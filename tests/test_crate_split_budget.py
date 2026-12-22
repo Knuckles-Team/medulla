@@ -2098,12 +2098,12 @@ def test_medulla_protocol_types_result_contract_split_is_within_budget() -> None
     MEDULLA-CONTRACT-R077.3 row 8: the declared result markers and their visitor
     machinery (every domain but the registry-welded `query`/`storage`), the wire
     support types the Method variants name (support_01..support_04), the error
-    registry, the messaging wire shapes, the blob modality contract, the shard
-    fan-out report and the self-contained change-envelope leaf items moved down;
+    registry, the messaging wire shapes, the blob modality contract, the storage wire
+    bodies, the shard fan-out report and the self-contained change-envelope leaf items
+    moved down;
     the origin depends on the new crate and the edge only runs downward. The
     blocked pairs stayed with the Method registry: the change-envelope aggregate
-    (welded to MutationBatch/Method), the storage wire (its inline tests
-    round-trip Method::SqlSourceBatch), protocol_fixtures, domain_scope and the
+    (welded to MutationBatch/Method), protocol_fixtures, domain_scope and the
     protocol facade itself.
     """
     new = REPO / "crates" / "medulla-protocol-types-result-contract"
@@ -2123,6 +2123,10 @@ def test_medulla_protocol_types_result_contract_split_is_within_budget() -> None
         "messaging_wire.rs",
         "blob_contract.rs",
         "fanout.rs",
+        "storage_wire.rs",
+        "storage_wire/kv.rs",
+        "storage_wire/source_batch.rs",
+        "storage_wire/source_batch/values.rs",
         "support_01.rs",
         "support_02.rs",
         "support_03.rs",

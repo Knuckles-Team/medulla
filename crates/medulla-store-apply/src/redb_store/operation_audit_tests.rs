@@ -464,7 +464,7 @@ fn evidence_is_bounded_rendered_in_the_chain_line_and_part_of_the_outcome_equali
         "{line}"
     );
 
-    // A different map is a different request context: it does not close.
+    // Another map after the close is another outcome of the same request.
     let mut other = same.clone();
     other.evidence.insert("redaction_count".into(), "4".into());
     assert!(store.append(&other).is_err());
@@ -497,6 +497,60 @@ fn evidence_is_bounded_rendered_in_the_chain_line_and_part_of_the_outcome_equali
     for refused in [too_many, too_long, bad_key, pipe, semicolon, control] {
         assert_eq!(refused.validate().unwrap_err(), invalid);
     }
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R031.3
+#[test]
+fn an_outcome_adds_its_own_evidence_and_never_changes_or_drops_the_reserved_part() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::seeded(dir.path());
+    let mut reserved = event("request-add", "reserved");
+    reserved.evidence.insert("grant".into(), "g1".into());
+    let reservation = store.append(&reserved).unwrap();
+    // The reservation stays open for a process that starts later.
+    drop(store);
+    let mut store = Store::reopened(dir.path());
+
+    let mut outcome = reserved.clone();
+    outcome.status = AuditStatus::Ok;
+    outcome
+        .evidence
+        .insert("redaction_count".into(), "2".into());
+    outcome.evidence.insert("hooks".into(), "one:allow".into());
+    let mut changed = outcome.clone();
+    changed.evidence.insert("grant".into(), "g2".into());
+    let mut dropped = outcome.clone();
+    dropped.evidence.remove("grant");
+    let mut unknown = outcome.clone();
+    unknown.evidence.insert("approval".into(), "given".into());
+    let entries = store.chain_entries();
+    for refused in [&changed, &dropped, &unknown] {
+        assert_eq!(
+            store.append(refused).unwrap_err(),
+            AUDIT_RESERVATION_MISMATCH
+        );
+    }
+    assert_eq!(store.chain_entries(), entries, "a refusal writes nothing");
+
+    let closed = store.append(&outcome).unwrap();
+    assert_eq!(closed.reservation_seq, reservation.seq);
+    let line = store.line(closed.seq);
+    let tail = format!(
+        "|evidence=grant=g1;hooks=one:allow;redaction_count=2\
+         |evidence_added=hooks,redaction_count|reservation={}",
+        reservation.seq
+    );
+    assert!(line.ends_with(&tail), "{line}");
+
+    // An exact retry answers the stored outcome; other evidence is a conflict.
+    assert!(store.append(&outcome).unwrap().replayed);
+    outcome.evidence.insert("rule_ids".into(), "r1".into());
+    assert_eq!(
+        store.append(&outcome).unwrap_err(),
+        AUDIT_IDEMPOTENCY_CONFLICT
+    );
+    // The added keys are part of the hashed entry, and the chain verifies.
+    store.chain_entries();
 }
 
 // spec: MEDULLA-IDENTITY-R023.14

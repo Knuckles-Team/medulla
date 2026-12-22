@@ -138,7 +138,9 @@ fn harness_config_sample() -> Method {
 #[cfg(feature = "query")]
 fn sql_source_batch() -> Method {
     use super::sql_source::{batch, SqlSourceTarget};
-    use crate::storage_wire::{SqlSourceBatchRequest, SqlSourceCell};
+    use medulla_protocol_types_result_contract::storage_wire::{
+        SqlSourceBatchRequest, SqlSourceCell,
+    };
     use medulla_types_contract::contract::Digest256;
 
     let target = SqlSourceTarget {

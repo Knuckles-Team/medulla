@@ -5,13 +5,12 @@ use super::*;
 /// (CONCEPT:MEDULLA-KG.query.txn-cross-modal-ryow). The overlay is built under the (brief) state read + per-txn
 /// lock, then the CPU-heavy plan runs OFF-lock on the blocking pool — the same
 /// off-lock idiom as `run_unified`. Not result-cached (staged writes don't bump
-/// `version()`). RLS filters the committed base snapshot to the caller's visible
-/// rows BEFORE the txn's own staged writes are overlaid, so the txn always reads
-/// its own writes while committed data stays isolation-scoped.
+/// `version()`). The rows the caller may not read stay absent, also when the txn writes to
+/// their ids ([`overlay_own_writes`](medulla_server_api_knob_config::read_scope::overlay_own_writes)).
 #[cfg(feature = "query")]
 /// The txn-resolution half of [`run_unified_overlaid`]: verify the txn exists and is
-/// owned by `caller`, then snapshot its target graph's committed base (RLS-filtered)
-/// plus its staged write-set/embeddings, holding only the cheap state read + per-txn
+/// owned by the caller, then snapshot its target graph's complete committed base, which the
+/// caller of this function narrows, plus its staged write-set/embeddings, holding only the cheap state read + per-txn
 /// lock for the duration — everything returned is OWNED, so no lock is held across
 /// the off-lock compute the caller runs next.
 #[cfg(feature = "query")]
@@ -21,8 +20,6 @@ pub async fn run_unified_overlaid_resolve_txn(
     req_id: u64,
     txn_id: &str,
     read_authority: Option<&GraphReadAuthority>,
-    caller: &str,
-    #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
 ) -> Result<
     (
         medulla_graph_core::graph::GraphView,
@@ -33,8 +30,6 @@ pub async fn run_unified_overlaid_resolve_txn(
     ),
     Response,
 > {
-    #[cfg(not(feature = "security"))]
-    let _ = caller;
     let s = state.read().await;
     let Some(entry) = s.open_txns.get(txn_id) else {
         return Err(Response::err(
@@ -69,10 +64,7 @@ pub async fn run_unified_overlaid_resolve_txn(
     let core = g.core.clone();
     // Committed base snapshot (O(V+E) structural copy), taken at ONE point in time
     // so the cross-modal read is snapshot-isolated.
-    #[cfg_attr(not(feature = "security"), allow(unused_mut))]
-    let mut view = core.analysis_snapshot();
-    #[cfg(feature = "security")]
-    rls.filter_view(caller, &mut view);
+    let view = core.analysis_snapshot();
     Ok((
         view,
         guard.write_set.clone(),
@@ -158,9 +150,6 @@ pub struct OverlaidTxn<'a> {
     pub req_id: u64,
     pub txn_id: &'a str,
     pub read_authority: Option<&'a GraphReadAuthority>,
-    pub caller: &'a str,
-    #[cfg(feature = "security")]
-    pub rls: &'a Arc<medulla_isolation::isolation::IsolationLayer>,
 }
 
 /// [`run_unified_overlaid`] with a caller-chosen finisher over the fully bound, txn-
@@ -185,9 +174,6 @@ where
         req_id,
         txn_id,
         read_authority,
-        caller,
-        #[cfg(feature = "security")]
-        rls,
     } = txn;
     // Resolve the txn's target core + snapshot its staged write-set/embeddings while
     // holding only the cheap state read + per-txn lock; everything moved into the
@@ -196,16 +182,8 @@ where
     // / served-text-index-binding: the committed `SemanticStore`/text index are pushed
     // down via a guard taken INSIDE the off-lock closure below (not cloned here), so
     // `committed_semantic` is no longer materialized eagerly — see the closure.
-    let (mut view, write_set, vectors, core, _tsdb_graph) = run_unified_overlaid_resolve_txn(
-        state,
-        req_id,
-        txn_id,
-        read_authority,
-        caller,
-        #[cfg(feature = "security")]
-        rls,
-    )
-    .await?;
+    let (mut view, write_set, vectors, core, _tsdb_graph) =
+        run_unified_overlaid_resolve_txn(state, req_id, txn_id, read_authority).await?;
     #[cfg(feature = "tsdb")]
     let tsdb_scope = served_tsdb_scope(&plan, &_tsdb_graph, read_authority)
         .map_err(|denied| Response::err(req_id, denied))?;
@@ -228,18 +206,16 @@ where
     // backed with no in-memory overlay, so this dep-free map is the RYOW source.
     #[cfg(feature = "tsdb")]
     let staged_series = run_unified_overlaid_staged_series(state, txn_id).await;
-    // Overlay the txn's staged graph writes onto the RLS-filtered committed snapshot.
-    overlay_write_set(&mut view, &write_set);
-    // CONCEPT:MEDULLA-KG.query.overlay-leg-rls-filter — RLS on the STAGED-OVERLAY leg too. The committed base was
-    // `filter_view`d above, but the staged write-set is overlaid AFTER that filter, so a
-    // staged node the caller may not see (an owned+private `_owner`/`_visibility` blob)
-    // would otherwise leak through an in-txn fused read. Re-filter the overlaid view so
-    // BOTH the committed and the staged legs of a fused `Reason → Rank` honor per-agent
-    // row visibility. A no-op when no RLS rules are registered (`has_rules()==false`
-    // short-circuits `filter_view`), so the single-tenant RYOW path is byte-for-byte
-    // unchanged.
-    #[cfg(feature = "security")]
-    rls.filter_view(caller, &mut view);
+    // CONCEPT:MEDULLA-KG.query.overlay-leg-rls-filter: the caller's row view holds for the committed
+    // rows and for the staged ones laid over them.
+    let narrow = |view: &mut medulla_graph_core::graph::GraphView| {
+        if let Some(authority) = read_authority {
+            authority.filter_view(view);
+        }
+    };
+    medulla_server_api_knob_config::read_scope::overlay_own_writes(&mut view, narrow, |view| {
+        overlay_write_set(view, &write_set)
+    });
     compute_off_lock(req_id, move || {
         run_unified_with_staged_finish(
             plan,

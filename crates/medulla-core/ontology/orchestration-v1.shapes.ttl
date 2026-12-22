@@ -87,10 +87,12 @@
         """
     ] .
 
-# A library member that provides no capability is useless to coverage.
+# A library member that provides no capability is useless to coverage. It is reported, not
+# refused: agents, guardrail rules and model profiles are members and declare no capability.
 :LibraryMemberShape a sh:NodeShape ;
     sh:targetSubjectsOf :memberOfLibrary ;
-    sh:property [ sh:path :providesCapability ; sh:minCount 1 ] .
+    sh:property [ sh:path :providesCapability ; sh:minCount 1 ;
+        sh:severity sh:Warning ] .
 
 # Every projected best practice names exactly one task class, as an IRI.
 :RuleScopeShape a sh:NodeShape ;

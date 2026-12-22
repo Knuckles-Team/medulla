@@ -1,8 +1,8 @@
 use super::*;
 use medulla_identity_core_types::acl::RequestContextClaims;
 use medulla_protocol_types::protocol_fixtures::sql_source::SqlSourceTarget;
-use medulla_protocol_types::storage_wire::SqlSourceJson;
-use medulla_protocol_types::storage_wire::SqlSourceText;
+use medulla_protocol_types_result_contract::storage_wire::SqlSourceJson;
+use medulla_protocol_types_result_contract::storage_wire::SqlSourceText;
 use medulla_server_auth::sql_catalog_acl::create_owned_table;
 use medulla_server_auth::sql_catalog_acl::grant;
 use medulla_server_auth::sql_catalog_acl::SqlPrivilege;

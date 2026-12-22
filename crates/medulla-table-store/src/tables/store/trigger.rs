@@ -31,7 +31,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use medulla_result_types::row_predicate::{CmpOp, RowPredicate};
 use medulla_statechart::transition::transition;
 use medulla_statechart::{Action, Context, EventInput};
-use medulla_storage::{trigger_reaction_key, trigger_statement_counter_key, SQL_TRIGGER_REACTIONS};
+use medulla_storage::SQL_TRIGGER_REACTIONS;
+use medulla_storage_schema::sql_names::{trigger_reaction_key, trigger_statement_counter_key};
 use medulla_tables::schema::{Cell, TableSchema};
 use medulla_tables::trigger::{
     TriggerEvent, TriggerReaction, TriggerSpec, TriggerTiming, TRIGGER_DEPTH, TRIGGER_EXISTS,

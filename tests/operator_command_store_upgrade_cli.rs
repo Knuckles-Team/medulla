@@ -10,20 +10,8 @@
 //! status propagation) was untested at the CLI boundary R007 names.
 #![cfg(all(feature = "server", feature = "security"))]
 
+use crate::test_support::server_bin;
 use std::process::{Command, Output};
-
-fn server_bin() -> std::path::PathBuf {
-    // `cargo test` defines this at compile time; `cargo check`/`clippy` may not, so
-    // fall back to the binary cargo places next to this test's own executable.
-    if let Some(path) = option_env!("CARGO_BIN_EXE_medulla-server") {
-        return path.into();
-    }
-    let exe = std::env::current_exe().unwrap_or_default();
-    exe.parent()
-        .and_then(std::path::Path::parent)
-        .unwrap_or_else(|| std::path::Path::new("."))
-        .join("medulla-server")
-}
 
 fn run(args: &[&str]) -> Output {
     Command::new(server_bin())

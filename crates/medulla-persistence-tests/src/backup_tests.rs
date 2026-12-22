@@ -5,7 +5,7 @@ use medulla_persistence_shardops::backup::*;
 #[allow(unused_imports)]
 use medulla_persistence_shardops::shard_migrate;
 #[allow(unused_imports)]
-use medulla_protocol_types::storage_wire::RecoveryStoreCounts;
+use medulla_protocol_types_result_contract::storage_wire::RecoveryStoreCounts;
 #[allow(unused_imports)]
 use medulla_store::redb_store::shard::Shard;
 #[allow(unused_imports)]
@@ -380,7 +380,8 @@ async fn backup_restore_carries_non_shard_durable_stores() {
 #[cfg(feature = "query")]
 #[tokio::test(flavor = "multi_thread")]
 async fn backup_restore_carries_the_served_sql_catalogs() {
-    use medulla_server_auth::sql_tables::{bundled_catalogs, tenant_table_store, SQL_CATALOG_DIR};
+    use medulla_server_auth::sql_tables::{bundled_catalogs, tenant_table_store};
+    use medulla_storage_schema::sql_names::SQL_CATALOG_DIR;
     use medulla_table_store::tables::TableStore;
     use medulla_tables::schema::{Column, ColumnType, TableSchema};
     #[cfg(feature = "security")]

@@ -117,6 +117,7 @@ promql = ["dep:medulla-numeric", "dep:medulla-tsdb", "medulla-tsdb/promql", "med
 traces = ["dep:medulla-numeric", "dep:medulla-tsdb", "medulla-tsdb/traces", "medulla-persistence/traces", "medulla-server-api/traces", "medulla-store/traces", "query", "redb", "server", "text", "tsdb"]
 pgwire = ["dep:rustix", "medulla-raft/pgwire", "query", "redb", "server"]
 [dev-dependencies]
+medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-persistence = { path = "../medulla-persistence", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }

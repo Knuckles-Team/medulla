@@ -433,6 +433,9 @@ impl Serving<'_> {
                 .map_err(|error| format!("drift refresh receipt: {error}"))?;
             if let Some(object) = value.as_object_mut() {
                 object.remove("type");
+                medulla_server_api_knob_config::mutation_batch::node_stamp::remove_writer_stamps(
+                    object,
+                );
             }
             let recorded: DriftRefreshed = serde_json::from_value(value)
                 .map_err(|error| format!("drift refresh receipt: {error}"))?;

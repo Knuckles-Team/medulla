@@ -1,7 +1,7 @@
 use super::*;
 use medulla_protocol_types::protocol_fixtures::sql_source::change;
 use medulla_protocol_types::protocol_fixtures::sql_source::id;
-use medulla_protocol_types::storage_wire::SqlSourceCell;
+use medulla_protocol_types_result_contract::storage_wire::SqlSourceCell;
 use medulla_tables::schema::Cell;
 
 mod served;
@@ -59,8 +59,10 @@ fn typed_rls_requires_explicit_matching_stamp_and_never_rewrites_cells() {
         let mut rows = batch.rows.as_slice().to_vec();
         let mut row = rows.remove(0).as_slice().to_vec();
         row[1] = SqlSourceCell::Json(
-            medulla_protocol_types::storage_wire::SqlSourceJson::new(serde_json::json!("bob"))
-                .unwrap(),
+            medulla_protocol_types_result_contract::storage_wire::SqlSourceJson::new(
+                serde_json::json!("bob"),
+            )
+            .unwrap(),
         );
         batch.rows = medulla_types_contract::contract::BoundedVec::new(vec![
             medulla_types_contract::contract::BoundedVec::new(row).unwrap(),
@@ -99,7 +101,7 @@ fn tenant_and_grant_isolation_ignore_descriptor_claims() {
     let ungranted = authority("carol", "tenant-a", "descriptor-isolation", true);
     let claims = change(&request, |batch| {
         batch.source_descriptor.metadata =
-            medulla_protocol_types::storage_wire::SqlSourceJson::new(
+            medulla_protocol_types_result_contract::storage_wire::SqlSourceJson::new(
                 serde_json::json!({"owner":"carol","permission":"insert","tenant":"tenant-a"}),
             )
             .unwrap();

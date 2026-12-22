@@ -15,6 +15,31 @@ use tokio::sync::RwLock;
 #[cfg(feature = "redb")]
 use medulla_persistence::redb_backend::RedbBackend;
 
+/// The `medulla-server` binary of this build. `cargo test` names it at compile time;
+/// `cargo check` and `clippy` may not, so the fallback is the layout cargo produces.
+pub fn server_bin() -> std::path::PathBuf {
+    if let Some(path) = option_env!("CARGO_BIN_EXE_medulla-server") {
+        return path.into();
+    }
+    let exe = std::env::current_exe().unwrap_or_default();
+    exe.parent()
+        .and_then(std::path::Path::parent)
+        .unwrap_or_else(|| std::path::Path::new("."))
+        .join("medulla-server")
+}
+
+/// A command for [`server_bin`] that inherits no setting of the test process. The two paths
+/// it keeps are infrastructure, not configuration: a server linked against a prebuilt shared
+/// library finds it through the loader path cargo hands this test.
+pub fn isolated_server_command() -> std::process::Command {
+    let mut command = std::process::Command::new(server_bin());
+    command.env_clear();
+    for name in ["PATH", "LD_LIBRARY_PATH"] {
+        command.envs(std::env::var_os(name).map(|path| (name, path)));
+    }
+    command
+}
+
 pub type SharedPersistence = Arc<dyn PersistenceBackend>;
 pub type SharedState = Arc<RwLock<ServerState>>;
 

@@ -2081,7 +2081,7 @@ async fn lease_consumption_expiry_through_signed_dispatch() {
 #[tokio::test]
 async fn served_profile_keeps_declared_class_and_refuses_mismatch() {
     use clap::Parser;
-    use medulla_protocol_types::storage_wire::{KvEntry, KvNamespaceClass};
+    use medulla_protocol_types_result_contract::storage_wire::{KvEntry, KvNamespaceClass};
     use medulla_server::server_startup::{validate_deployment_profile, ServerArgs};
     use medulla_server_blob::kv::KvStateExt;
 

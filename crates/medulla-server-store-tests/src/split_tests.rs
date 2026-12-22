@@ -25,6 +25,9 @@ mod server_api_mutation_inventory;
 #[cfg(all(test, feature = "redb"))]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 mod server_api_saga;
+#[cfg(all(test, feature = "query"))]
+#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
+mod sql_catalog_access;
 #[cfg(test)]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 mod store_run_owner;

@@ -560,6 +560,12 @@ pub fn plan_foreign_names(ops: &[medulla_query_types::wire::Op]) -> Vec<String> 
     names
 }
 
+/// What a caller does when a foreign read was opened with a digest that is not this engine's:
+/// another engine version may digest the same plan differently.
+pub const STALE_PLAN_PIN: &str =
+    "the read was opened with another digest than this engine's digest of the query; run EXPLAIN \
+     again and open the foreign read with the digests it returns";
+
 /// The plan pin shared by explain and foreign-read binding, also available
 /// in query-only builds without the federation feature.
 #[cfg(feature = "query")]

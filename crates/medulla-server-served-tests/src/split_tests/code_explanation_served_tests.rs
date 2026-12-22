@@ -1,6 +1,6 @@
 // The served explanation proofs (MEDULLA-MEDIA-VOCAB-R001.103): `CodeExplanation` and
 // `CodeExplanationNote` records are committed through `SourceIngest`, then read back as a
-// `source:read` reader by repository, path, symbol and revision.
+// reader holding `source:read` and `kg:read` by repository, path, symbol and revision.
 
 use medulla_protocol_types::protocol::Method;
 use medulla_types::code_explanation::{
@@ -111,7 +111,7 @@ async fn explanation_and_notes_read_back_by_revision_and_refuse_stale() {
             served
                 .verified_for_tenant(
                     tenant,
-                    &["source:read"],
+                    &["source:read", "kg:read"],
                     Method::CodeExplanationRead {
                         request: Box::new(request),
                     },
@@ -151,7 +151,7 @@ async fn explanation_and_notes_read_back_by_revision_and_refuse_stale() {
         served
             .verified(
                 TENANT,
-                &["source:read"],
+                &["source:read", "kg:read"],
                 Method::CodeExplanationNotes {
                     request: Box::new(page(0, Some(2))),
                 },
@@ -165,7 +165,7 @@ async fn explanation_and_notes_read_back_by_revision_and_refuse_stale() {
         served
             .verified(
                 TENANT,
-                &["source:read"],
+                &["source:read", "kg:read"],
                 Method::CodeExplanationNotes {
                     request: Box::new(page(2, None)),
                 },

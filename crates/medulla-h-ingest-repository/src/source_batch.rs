@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use medulla_protocol_types::{
+use medulla_protocol_types_result_contract::{
     storage_wire::SqlSourceBatchRequest, storage_wire::SqlSourceBatchResult,
 };
 use medulla_table_store::tables::TableStore;

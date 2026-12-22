@@ -25,6 +25,10 @@ struct DraftAuthority<'a> {
     current_version: u64,
     graph: &'a str,
     principal: String,
+    /// The graph the draft's rows are stamped against; `None` when it does not exist yet.
+    core: Option<Arc<medulla_graph_core::graph::GraphCore>>,
+    /// Whether the caller is the engine itself, which owns no row.
+    system: bool,
     verified: &'a VerifiedRequestContext,
     created_at_ms: u64,
 }
@@ -43,7 +47,7 @@ impl DraftAuthority<'_> {
             .mutation
             .ordered_operations()?
             .iter()
-            .map(|operation| operation.method.clone())
+            .map(|operation| self.owned_by_caller(operation.method.clone()))
             .collect();
         let batch = medulla_server_api::batch_compile::compile_methods_with_outbox(
             medulla_server_api::batch_compile::CompileBatch {
@@ -77,6 +81,32 @@ impl DraftAuthority<'_> {
             draft.mutation.outbox.clone(),
         )?;
         Ok(draft.into_envelope(batch))
+    }
+
+    /// `method` with its new nodes owned by the calling agent, by the rule of a gateway write
+    /// (MEDULLA-IDENTITY-R760.6): the row rules compare the owner with the agent id, never with
+    /// the hashed principal the batch is attributed to.
+    fn owned_by_caller(&self, method: Method) -> Method {
+        use medulla_server_api_knob_config::mutation_batch::node_stamp;
+        let agent = self.verified.agent_id();
+        node_stamp::stamp_one_create_aware(
+            method,
+            &node_stamp::NodeWriter {
+                principal: Some(agent),
+                tenant: &medulla_types::tenant_identity::tenant_scope_of(self.verified.tenant()),
+                owner: if self.system {
+                    node_stamp::OwnerStamp::Never
+                } else {
+                    node_stamp::OwnerStamp::Always
+                },
+            },
+            &|node_id: &str| {
+                self.core
+                    .as_ref()
+                    .and_then(|core| core.get_node_properties(node_id))
+                    .is_some_and(|stored| !node_stamp::row_owned_by(&stored, agent))
+            },
+        )
     }
 }
 
@@ -130,12 +160,24 @@ pub async fn compile_change_envelope_drafts(
     let current_version = current_graph_version(state, &req.graph)
         .await
         .map_err(|error| Box::new(Response::err(req.id, error)))?;
+    let (core, system) = {
+        let state = timed_read(state).await;
+        let system = medulla_server_mutation::mutation::writer_is_system(
+            &state.isolation,
+            Some(verified.agent_id()),
+            state.local_anonymous,
+        );
+        let entry = state.registry.get(&req.graph);
+        (entry.map(|entry| entry.core.clone()), system)
+    };
     let authority = DraftAuthority {
         req_id: req.id,
         batch: matches!(req.method, Method::ApplyChangeEnvelopeDrafts { .. }),
         current_version,
         graph: &req.graph,
         principal: verified.principal_persistence_id(),
+        core,
+        system,
         verified,
         created_at_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
     };
@@ -271,6 +313,8 @@ pub mod tests {
             current_version: 3,
             graph: "graph-a",
             principal: verified.principal_persistence_id(),
+            core: None,
+            system: false,
             verified: &verified,
             created_at_ms: 10,
         };
@@ -313,6 +357,8 @@ pub mod tests {
             current_version: 3,
             graph: "graph-a",
             principal: verified.principal_persistence_id(),
+            core: None,
+            system: false,
             verified: &verified,
             created_at_ms: 10,
         };

@@ -2,6 +2,7 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
+use medulla_server_api_knob_config::mutation_batch::node_stamp::remove_writer_stamps;
 use medulla_types_contract::contract::Nonce;
 
 #[cfg(feature = "program-optimization")]
@@ -435,8 +436,11 @@ fn load_program_revision_identity(
     let revision_properties = core
         .get_node_properties(revision_ref.as_str())
         .ok_or_else(|| "durable program revision is missing".to_string())?;
-    let revision_value = medulla_types::msgpack::decode_property_value(&revision_properties)
+    let mut revision_value = medulla_types::msgpack::decode_property_value(&revision_properties)
         .map_err(|_| "durable program revision is not decodable".to_string())?;
+    if let Some(row) = revision_value.as_object_mut() {
+        remove_writer_stamps(row);
+    }
     let identity =
         medulla_program::ProgramRevisionIdentity::from_durable_properties(&revision_value)
             .map_err(|error| format!("durable program revision is invalid: {error}"))?;
@@ -460,6 +464,7 @@ fn validate_program_candidate_chain(
         .as_object()
         .cloned()
         .ok_or_else(|| "durable program candidate record is not an object".to_string())?;
+    remove_writer_stamps(&mut candidate_object);
     if candidate_object.remove("type")
         != Some(serde_json::Value::String("ProgramCandidate".to_string()))
     {

@@ -49,6 +49,6 @@
 :skillContainerLifecycle a :Skill .
 :skillImageVerify a :Skill .
 :skillHealthVerify a :Skill .
-:profileLocal a :ModelProfile ; :contextWindow 32768 .
+:profileLocal a :ModelProfile ; :contextWindowTokens 32768 .
 
 :ruleNoLatest a :BestPractice ; :appliesToTaskClass swarm:SequentialDependency .
