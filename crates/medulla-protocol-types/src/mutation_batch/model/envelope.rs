@@ -449,8 +449,7 @@ pub(crate) fn canonical_payload_digest_matches_record(
     outbox: &[MutationOutboxIntent],
     authoritative_state: Option<&MutationStateDescriptor>,
 ) -> Result<bool, String> {
-    // The direct form is tried first: it serializes once, while a canonical form builds a value
-    // tree of many times the size of a large payload.
+    // The direct form is tried first: it is the cheapest one.
     for form in [
         OperationByteForm::DirectMsgpack,
         OperationByteForm::Canonical,
@@ -646,7 +645,7 @@ fn clock_normalized_method(
 /// The byte forms a batch's operations have been digested under.
 ///
 /// [`OperationByteForm::Canonical`] is the current mint form: every method goes
-/// through `canonical_value_of`, so the nested `serde_json::Value` parts no
+/// through `canonical_msgpack`, so the nested `serde_json::Value` parts no
 /// longer depend on the order a client wrote their keys, while struct fields keep
 /// their declared order. [`OperationByteForm::DirectMsgpack`] is the form every
 /// release through v3.3.5 minted with: the method's msgpack bytes as they are.
@@ -678,12 +677,9 @@ fn digest_operations(
         let method = match form {
             OperationByteForm::Canonical | OperationByteForm::CanonicalWithNodeTxFrom => {
                 // A method embeds `serde_json::Value` fields that keep insertion order under
-                // `preserve_order`; the canonical value sorts them so a retry whose client wrote
+                // `preserve_order`; the canonical form sorts them so a retry whose client wrote
                 // nested keys in another order is a replay, not a conflict.
-                rmp_serde::to_vec_named(&medulla_types_contract::contract::canonical_value_of(
-                    normalized.as_ref(),
-                )?)
-                .map_err(|e| e.to_string())?
+                super::canonical_msgpack::canonical_msgpack(normalized.as_ref())?
             }
             OperationByteForm::DirectMsgpack => {
                 rmp_serde::to_vec_named(normalized.as_ref()).map_err(|e| e.to_string())?
