@@ -66,6 +66,24 @@ impl DispatchApi for DispatchSeam {
         ))
     }
 
+    fn ensure_internal_tenant_graph<'a>(
+        &'a self,
+        state: &'a Arc<RwLock<ServerState>>,
+        req_id: u64,
+        verified: &'a VerifiedRequestContext,
+        graph_name: &'a str,
+        idempotency_key: &'a str,
+    ) -> SeamFuture<'a, Result<(), String>> {
+        Box::pin(ensure_internal_graph(
+            state,
+            req_id,
+            verified,
+            graph_name,
+            idempotency_key,
+            medulla_protocol_types_result_contract::support_04::GraphType::Tenant,
+        ))
+    }
+
     fn verified_served_registration<'a>(
         &'a self,
         state: &'a Arc<RwLock<ServerState>>,
@@ -467,6 +485,28 @@ pub async fn ensure_internal_global_graph(
     graph_name: &str,
     idempotency_key: &str,
 ) -> Result<(), String> {
+    ensure_internal_graph(
+        state,
+        req_id,
+        verified,
+        graph_name,
+        idempotency_key,
+        medulla_protocol_types_result_contract::support_04::GraphType::Global,
+    )
+    .await
+}
+
+/// Create one engine-owned graph of `graph_type`. A tenant graph records the verified
+/// caller's tenant as its owner, exactly as the public `CreateGraph` does.
+async fn ensure_internal_graph(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    verified: &VerifiedRequestContext,
+    graph_name: &str,
+    idempotency_key: &str,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+) -> Result<(), String> {
+    use medulla_protocol_types_result_contract::support_04::GraphType;
     if state.read().await.registry.exists(graph_name) {
         // MEDULLA-DURABLE-KERNEL-R861.3: a catalog record is not a resident
         // graph; open it through the routed lazy-open path or refuse typed.
@@ -494,14 +534,15 @@ pub async fn ensure_internal_global_graph(
     // `tenant__` storage-graph naming as malformed is what kept a restarted
     // engine from opening its own store. An owner is never derived from the
     // graph name here: it is the caller's verified tenant, or nothing.
-    if !verified.tenant().trim().is_empty() {
+    // A tenant graph takes its owner from the lifecycle's own tenant rule.
+    if graph_type != GraphType::Tenant && !verified.tenant().trim().is_empty() {
         request = request.with_graph_owner_tenant(verified.tenant());
     }
     let response = medulla_server_router_arms::dispatch::router::create_graph(
         state,
         request,
         graph_name.to_string(),
-        medulla_protocol_types_result_contract::support_04::GraphType::Global,
+        graph_type,
     )
     .await;
     if let Some(error) = response.error {

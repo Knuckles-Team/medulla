@@ -28,6 +28,10 @@
 //! * A retired entry removes its triples.
 //! * A crash between the commit and the acknowledgement redelivers the row,
 //!   which the offset then skips.
+//! * Rows settle in claim order. A row the originator may not project (it holds no role in the
+//!   tenant), or whose commit is refused for good, is rejected once with its reason. A failure
+//!   that may pass later ends the sweep: the row is redelivered under the outbox's bounded
+//!   attempts, and no later row is tried before it.
 //! * The worker reads only the deployment tenant's outbox, and a row whose
 //!   entry names another tenant is rejected unread as an invalid event.
 //!
@@ -167,15 +171,22 @@ pub fn cursor_partition(agent_id: &str) -> String {
     hex::encode(Sha256::digest(agent_id.as_bytes()))
 }
 
+/// The content-version object one agent's projection is stored under.
+pub fn content_object_id(source: &str, agent_id: &str) -> String {
+    format!("{source}:{}", cursor_partition(agent_id))
+}
+
 /// The governed draft that commits one [`ProjectionStep::Commit`] for
 /// `agent_id` of `tenant`: the removal, then the addition, and the consumer
-/// offset as the envelope's change cursor. `None` for a skip.
+/// offset as the envelope's change cursor. `previous_digest` is the digest of the content
+/// version the graph holds, which the new version must chain from. `None` for a skip.
 #[cfg(feature = "rdf")]
 pub fn draft_for_step(
     source: &str,
     tenant: &str,
     agent_id: &str,
     step: &ProjectionStep,
+    previous_digest: Option<String>,
 ) -> Result<Option<medulla_protocol_types::change_envelope::ChangeEnvelopeDraft>, String> {
     use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
     use medulla_protocol_types::change_envelope::{
@@ -230,7 +241,7 @@ pub fn draft_for_step(
     digest.update([0]);
     digest.update(add.as_bytes());
     let payload_digest = hex::encode(digest.finalize());
-    let object_id = format!("{source}:{partition}");
+    let object_id = content_object_id(source, agent_id);
     Ok(Some(ChangeEnvelopeDraft {
         schema_version: CHANGE_ENVELOPE_VERSION,
         envelope_id: envelope_id.clone(),
@@ -252,7 +263,7 @@ pub fn draft_for_step(
             object_id: object_id.clone(),
             digest_algorithm: "sha256".to_string(),
             digest: payload_digest,
-            previous_digest: None,
+            previous_digest,
             source_version: ContentVersionPosition::Sequence(*revision),
         },
         cursor: Some(ChangeCursor {
@@ -294,7 +305,9 @@ pub mod worker {
         AgentLibraryStore, AGENT_LIBRARY_OUTBOX_TOPIC,
     };
     use medulla_protocol_types::protocol::{Method, Request};
-    use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, CursorPosition};
+    use medulla_protocol_types_result_contract::change_envelope::{
+        ChangeCursor, ContentVersion, CursorPosition,
+    };
     use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_server_api::state::ServerState;
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
@@ -303,8 +316,8 @@ pub mod worker {
     use medulla_work_types::scheduler_config::{OrchestrationLimits, SchedulerConfig};
 
     use super::{
-        cursor_partition, draft_for_step, plan_component_step, plan_step, ProjectionStep,
-        COMPONENT_CURSOR_SOURCE, CURSOR_SOURCE,
+        content_object_id, cursor_partition, draft_for_step, plan_component_step, plan_step,
+        ProjectionStep, COMPONENT_CURSOR_SOURCE, CURSOR_SOURCE,
     };
     use medulla_agent_types::agent_component::{AgentComponentEntry, AgentComponentOutboxEvent};
     use medulla_persistence_records::agent_component::AGENT_COMPONENT_OUTBOX_TOPIC;
@@ -349,6 +362,66 @@ pub mod worker {
     /// The service the worker signs its graph writes as.
     #[cfg(feature = "jobs")]
     const PROJECTION_SERVICE: &str = "agent-library-projection";
+    /// How often one row is projected again at once after another writer of the tenant graph
+    /// committed first.
+    const WRITE_CONFLICT_RETRIES: u32 = 3;
+    /// The closed list of refusals a later delivery can pass: another writer won the graph, or
+    /// the engine could not serve the call. Every other refusal is final.
+    const RETRYABLE_CODES: &[&str] = &[
+        "WRITE_CONFLICT",
+        "STALE_VERSION",
+        "STALE_CONTENT_VERSION",
+        "STALE_CURSOR",
+        "BUSY",
+        "UNAVAILABLE",
+        "ENGINE_UNAVAILABLE",
+        "DURABLE_READ_UNAVAILABLE",
+        "AUDIT_UNAVAILABLE",
+        "INTERNAL",
+    ];
+
+    /// How one claimed row that did not commit ends.
+    #[derive(Debug, PartialEq, Eq)]
+    pub(super) enum Settle {
+        /// The lease is left to expire, so the row is redelivered.
+        Retry(String),
+        /// The row is resolved as not projectable.
+        Reject(OutboxRejectReason, String),
+    }
+
+    impl Settle {
+        fn invalid(error: impl ToString) -> Self {
+            Self::Reject(OutboxRejectReason::InvalidEvent, error.to_string())
+        }
+    }
+
+    /// The code a refusal text leads with.
+    fn refusal_code(refusal: &str) -> &str {
+        refusal.split_once(':').map_or(refusal, |(code, _)| code)
+    }
+
+    /// Whether a refused dispatch may pass later. A denial is the domain's own answer: the
+    /// originator holds no role in the tenant, and no retry changes that.
+    pub(super) fn classify(refusal: String) -> Settle {
+        let code = refusal_code(&refusal);
+        if RETRYABLE_CODES.contains(&code) {
+            Settle::Retry(refusal)
+        } else if code == "ACCESS_DENIED" {
+            Settle::Reject(OutboxRejectReason::DomainRefused, refusal)
+        } else {
+            Settle::Reject(OutboxRejectReason::ProjectionFailed, refusal)
+        }
+    }
+
+    fn reject_label(reason: OutboxRejectReason) -> &'static str {
+        match reason {
+            OutboxRejectReason::InvalidEvent => "invalid_event",
+            OutboxRejectReason::DomainRefused => "domain_refused",
+            OutboxRejectReason::ProjectionFailed => "projection_failed",
+            OutboxRejectReason::Operator => "operator",
+        }
+    }
+
     /// How long a claimed row stays leased.
     const LEASE_MS: u64 = 60_000;
     /// Idle back-off between sweeps.
@@ -442,24 +515,39 @@ pub mod worker {
         }
         let mut settled = 0usize;
         for lease in outcome.claims {
-            // One row's failure never ends the sweep. An unresolved lease
-            // expires and the row is redelivered under the outbox's bounded
-            // attempts; the stored offset keeps the retry idempotent.
-            match project(state, &store, &tenant, &lease, stream).await {
-                Ok(reason) => match resolve(&store, &tenant, lease, reason, stream).await {
-                    Ok(()) => settled += 1,
-                    Err(error) => tracing::warn!(
-                        code = "AGENT_LIBRARY_PROJECTION_SETTLE_FAILED",
+            let reason = match project(state, &store, &tenant, &lease, stream).await {
+                Ok(()) => None,
+                Err(Settle::Reject(reason, error)) => {
+                    tracing::warn!(
+                        code = "AGENT_LIBRARY_PROJECTION_REJECTED",
+                        reason = reject_label(reason),
                         %error,
-                        "agent library projection: one row could not be resolved"
-                    ),
-                },
-                Err(error) => tracing::warn!(
-                    code = "AGENT_LIBRARY_PROJECTION_FAILED",
+                        "agent library projection: one row was refused and is rejected"
+                    );
+                    Some(reason)
+                }
+                // The stream is strictly ordered: a row behind an unresolved one cannot be
+                // acknowledged, so the sweep ends here. The lease expires, the row is
+                // redelivered under the outbox's bounded attempts, and the stored offset keeps
+                // the retry idempotent.
+                Err(Settle::Retry(error)) => {
+                    tracing::warn!(
+                        code = "AGENT_LIBRARY_PROJECTION_FAILED",
+                        %error,
+                        "agent library projection: one row failed and will be redelivered"
+                    );
+                    break;
+                }
+            };
+            if let Err(error) = resolve(&store, &tenant, lease, reason, stream).await {
+                tracing::warn!(
+                    code = "AGENT_LIBRARY_PROJECTION_SETTLE_FAILED",
                     %error,
-                    "agent library projection: one row failed and will be redelivered"
-                ),
+                    "agent library projection: one row could not be resolved"
+                );
+                break;
             }
+            settled += 1;
         }
         // Progress is a settled row. A sweep whose every claim failed reports none, so the
         // worker takes its idle back-off instead of spinning on the failing row.
@@ -504,15 +592,37 @@ pub mod worker {
         .await
     }
 
-    /// Project one leased row. `Ok(None)` acknowledges it, `Ok(Some(reason))`
-    /// rejects it, `Err` leaves the lease to expire for a redelivery.
+    /// Project one leased row; `Ok` acknowledges it. Another writer of the tenant graph can
+    /// commit between the offset read and the commit, so a lost race reads again at once, a
+    /// bounded number of times.
     async fn project(
         state: &Arc<RwLock<ServerState>>,
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
         lease: &MutationOutboxLease,
         stream: Stream,
-    ) -> Result<Option<OutboxRejectReason>, String> {
+    ) -> Result<(), Settle> {
+        let mut retries = 0;
+        loop {
+            match project_once(state, store, tenant, lease, stream).await {
+                Err(Settle::Retry(error))
+                    if retries < WRITE_CONFLICT_RETRIES
+                        && refusal_code(&error) == "WRITE_CONFLICT" =>
+                {
+                    retries += 1;
+                }
+                settled => return settled,
+            }
+        }
+    }
+
+    async fn project_once(
+        state: &Arc<RwLock<ServerState>>,
+        store: &Arc<AgentLibraryStore>,
+        tenant: &str,
+        lease: &MutationOutboxLease,
+        stream: Stream,
+    ) -> Result<(), Settle> {
         // The originator of the row: the authenticated caller the gateway
         // recorded on the outbox event (`performing_actor`). Every projection
         // of the row commits as that principal (MEDULLA-PLACEMENT-R790.3).
@@ -523,10 +633,14 @@ pub mod worker {
                 let Ok(event) = medulla_storage_recovery::codec::decode_ledger_record::<
                     AgentLibraryOutboxEvent,
                 >(&lease.record.intent.payload) else {
-                    return Ok(Some(OutboxRejectReason::InvalidEvent));
+                    return Err(Settle::invalid(
+                        "the outbox event is not a valid event of this tenant",
+                    ));
                 };
                 if event.validate().is_err() || event.entry.tenant_id != tenant {
-                    return Ok(Some(OutboxRejectReason::InvalidEvent));
+                    return Err(Settle::invalid(
+                        "the outbox event is not a valid event of this tenant",
+                    ));
                 }
                 let originator = event.performing_actor.clone();
                 (Some(event), None, originator)
@@ -535,10 +649,14 @@ pub mod worker {
                 let Ok(event) = medulla_storage_recovery::codec::decode_ledger_record::<
                     AgentComponentOutboxEvent,
                 >(&lease.record.intent.payload) else {
-                    return Ok(Some(OutboxRejectReason::InvalidEvent));
+                    return Err(Settle::invalid(
+                        "the outbox event is not a valid event of this tenant",
+                    ));
                 };
                 if event.validate().is_err() || event.component.tenant_id != tenant {
-                    return Ok(Some(OutboxRejectReason::InvalidEvent));
+                    return Err(Settle::invalid(
+                        "the outbox event is not a valid event of this tenant",
+                    ));
                 }
                 let originator = event.performing_actor.clone();
                 (None, Some(event.component), originator)
@@ -547,7 +665,7 @@ pub mod worker {
         let agent_id = match (&event, &component) {
             (Some(event), _) => event.entry.agent_id.clone(),
             (None, Some(component)) => component.component_id.clone(),
-            (None, None) => return Ok(Some(OutboxRejectReason::InvalidEvent)),
+            (None, None) => return Err(Settle::invalid("the outbox event names no subject")),
         };
         let (anonymous, server, registered) = {
             let state = state.read().await;
@@ -568,13 +686,14 @@ pub mod worker {
                 registered.iter().map(String::as_str),
             )
             .ok_or_else(|| {
-                "AGENT_LIBRARY_ORIGINATOR_UNKNOWN: the outbox event's performing actor is no registered agent; its projection is refused"
-                    .to_string()
+                Settle::invalid(
+                    "AGENT_LIBRARY_ORIGINATOR_UNKNOWN: the outbox event's performing actor is no registered agent; its projection is refused",
+                )
             })?
         };
         let graph = medulla_identity_core_types_relations::tenancy::tenant_graph(
             &medulla_identity_core_types_relations::tenancy::TenantId::new(tenant)
-                .map_err(|error| error.to_string())?,
+                .map_err(Settle::invalid)?,
         );
         let session = format!(
             "{}:{tenant}:{}",
@@ -582,16 +701,28 @@ pub mod worker {
             cursor_partition(&agent_id)
         );
         let context = service_context(anonymous, &server, &originator, session.clone())?;
-        medulla_server_api::api::reentry::ensure_internal_global_graph(
+        // The graph is the tenant's own, so the originator reaches it with its tenant role
+        // (MEDULLA-IDENTITY-R765.3) and with nothing else.
+        medulla_server_api::api::reentry::ensure_internal_tenant_graph(
             state, 0, &context, &graph, &session,
         )
-        .await?;
+        .await
+        .map_err(classify)?;
         let stored =
             stored_offset(state, &context, &graph, tenant, &agent_id, stream.source()).await?;
+        let previous_digest = match stored {
+            Some(_) => {
+                let object_id = content_object_id(stream.source(), &agent_id);
+                stored_digest(state, &context, &graph, tenant, object_id).await?
+            }
+            None => None,
+        };
         let step = match (&event, &component) {
             (Some(event), _) => {
                 let previous_entry = match stored {
-                    Some(revision) => previous_revision(store, tenant, &agent_id, revision).await?,
+                    Some(revision) => previous_revision(store, tenant, &agent_id, revision)
+                        .await
+                        .map_err(Settle::Retry)?,
                     None => None,
                 };
                 plan_step(event.kind, &event.entry, stored, previous_entry.as_ref())
@@ -599,19 +730,24 @@ pub mod worker {
             (None, Some(component)) => {
                 let previous = match stored {
                     Some(revision) => {
-                        previous_component_revision(store, tenant, &agent_id, revision).await?
+                        previous_component_revision(store, tenant, &agent_id, revision)
+                            .await
+                            .map_err(Settle::Retry)?
                     }
                     None => None,
                 };
                 plan_component_step(component, stored, previous.as_ref())
             }
-            (None, None) => return Ok(Some(OutboxRejectReason::InvalidEvent)),
+            (None, None) => return Err(Settle::invalid("the outbox event names no subject")),
         };
-        let Some(draft) = draft_for_step(stream.source(), tenant, &agent_id, &step)? else {
-            return Ok(None);
+        let Some(draft) =
+            draft_for_step(stream.source(), tenant, &agent_id, &step, previous_digest)
+                .map_err(Settle::invalid)?
+        else {
+            return Ok(());
         };
         let ProjectionStep::Commit { revision, .. } = step else {
-            return Ok(None);
+            return Ok(());
         };
         let commit_context = service_context(
             anonymous,
@@ -636,8 +772,8 @@ pub mod worker {
         )
         .await;
         match response.refusal_text() {
-            Some(refusal) => Err(refusal),
-            None => Ok(None),
+            Some(refusal) => Err(classify(refusal)),
+            None => Ok(()),
         }
     }
 
@@ -693,17 +829,53 @@ pub mod worker {
         tenant: &str,
         agent_id: &str,
         source: &str,
-    ) -> Result<Option<u64>, String> {
+    ) -> Result<Option<u64>, Settle> {
+        let method = Method::GetChangeCursor {
+            source: source.to_string(),
+            partition: cursor_partition(agent_id),
+            tenant: tenant.to_string(),
+        };
+        let cursor: Option<ChangeCursor> = read_stored(state, context, graph, method).await?;
+        match cursor.map(|cursor| cursor.position) {
+            Some(CursorPosition::Sequence(revision)) => Ok(Some(revision)),
+            Some(_) => Err(Settle::Retry(
+                "the stored projection offset is not an entry revision".to_string(),
+            )),
+            None => Ok(None),
+        }
+    }
+
+    /// The digest of the content version the graph holds for `object_id`.
+    async fn stored_digest(
+        state: &Arc<RwLock<ServerState>>,
+        context: &VerifiedRequestContext,
+        graph: &str,
+        tenant: &str,
+        object_id: String,
+    ) -> Result<Option<String>, Settle> {
+        let method = Method::GetContentVersion {
+            object_id,
+            tenant: tenant.to_string(),
+        };
+        let version: Option<ContentVersion> = read_stored(state, context, graph, method).await?;
+        Ok(version.map(|version| version.digest))
+    }
+
+    /// Read one stored delivery record of the graph as the originator. A record that does not
+    /// decode is left for the bounded attempts: no revision is written over a corrupt offset.
+    async fn read_stored<T: serde::de::DeserializeOwned>(
+        state: &Arc<RwLock<ServerState>>,
+        context: &VerifiedRequestContext,
+        graph: &str,
+        method: Method,
+    ) -> Result<Option<T>, Settle> {
+        let corrupt = || Settle::Retry("the stored projection offset is corrupt".to_string());
         let request = Request {
             id: 0,
             graph: graph.to_string(),
             auth_token: String::new(),
             agent_id: Some(context.agent_id().to_string()),
-            method: Method::GetChangeCursor {
-                source: source.to_string(),
-                partition: cursor_partition(agent_id),
-                tenant: tenant.to_string(),
-            },
+            method,
             trace_id: None,
         };
         let response = medulla_server_api::api::reentry::dispatch_verified_request(
@@ -713,23 +885,19 @@ pub mod worker {
         )
         .await;
         if let Some(refusal) = response.refusal_text() {
-            return Err(refusal);
+            return Err(classify(refusal));
         }
-        let cursor: Option<ChangeCursor> = match response.result {
+        match response.result {
             Some(ResultPayload::Raw(bytes)) => medulla_types::msgpack::decode_bounded(
                 &bytes,
                 medulla_types::msgpack::MsgpackLimits::new(64 * 1024, 1_000, 16),
             )
-            .map_err(|_| "the stored projection offset is corrupt".to_string())?,
-            Some(ResultPayload::Json(value)) => serde_json::from_value(value)
-                .map_err(|_| "the stored projection offset is corrupt".to_string())?,
-            None => None,
-            Some(_) => return Err("the stored projection offset has an invalid shape".into()),
-        };
-        match cursor.map(|cursor| cursor.position) {
-            Some(CursorPosition::Sequence(revision)) => Ok(Some(revision)),
-            Some(_) => Err("the stored projection offset is not an entry revision".into()),
+            .map_err(|_| corrupt()),
+            Some(ResultPayload::Json(value)) => {
+                serde_json::from_value(value).map_err(|_| corrupt())
+            }
             None => Ok(None),
+            Some(_) => Err(corrupt()),
         }
     }
 
@@ -748,7 +916,7 @@ pub mod worker {
         server: &medulla_server_api_knob_config::server_context::ServerContext,
         originator: &str,
         key: String,
-    ) -> Result<VerifiedRequestContext, String> {
+    ) -> Result<VerifiedRequestContext, Settle> {
         if anonymous {
             return Ok(VerifiedRequestContext::anonymous_local(Some(key)));
         }
@@ -759,21 +927,26 @@ pub mod worker {
     fn originator_context(
         server: &medulla_server_api_knob_config::server_context::ServerContext,
         originator: &str,
-    ) -> Result<VerifiedRequestContext, String> {
+    ) -> Result<VerifiedRequestContext, Settle> {
         if originator.trim().is_empty() {
-            return Err(
-                "AGENT_LIBRARY_NO_ORIGINATOR: the outbox event names no performing actor; its projection is refused"
-                    .to_string(),
-            );
+            return Err(Settle::invalid(
+                "AGENT_LIBRARY_NO_ORIGINATOR: the outbox event names no performing actor; its projection is refused",
+            ));
         }
-        let tenant = server.request_policy()?.expected_tenant.clone();
+        let tenant = server
+            .request_policy()
+            .map_err(|error| Settle::Retry(error.to_string()))?
+            .expected_tenant
+            .clone();
         let authority = medulla_jobs::actor_authority::actor_authority(
             originator,
             &tenant,
             medulla_jobs::actor_authority::AGENT_LIBRARY_PROJECTION_SCOPES,
         )
         .map_err(|error| {
-            format!("the agent library projection authority was not captured: {error:?}")
+            Settle::invalid(format!(
+                "the agent library projection authority was not captured: {error:?}"
+            ))
         })?;
         Ok(VerifiedRequestContext::acting_for_job(
             &authority,
@@ -789,11 +962,12 @@ pub mod worker {
     fn originator_context(
         _server: &medulla_server_api_knob_config::server_context::ServerContext,
         _originator: &str,
-    ) -> Result<VerifiedRequestContext, String> {
-        Err(
+    ) -> Result<VerifiedRequestContext, Settle> {
+        Err(Settle::Reject(
+            OutboxRejectReason::ProjectionFailed,
             "AGENT_LIBRARY_NO_JOB_AUTHORITY: this build carries no job authority (the \"jobs\" feature is off); the projection is refused"
                 .to_string(),
-        )
+        ))
     }
 
     async fn resolve(
@@ -803,7 +977,9 @@ pub mod worker {
         reason: Option<OutboxRejectReason>,
         stream: Stream,
     ) -> Result<(), String> {
-        let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+        // The row settles at the instant its lease was granted: the lease is fenced by its epoch,
+        // so a page that took longer than one lease still resolves the rows nobody re-claimed.
+        let now_ms = lease.lease_until_ms.saturating_sub(LEASE_MS);
         let (store, tenant) = (Arc::clone(store), tenant.to_string());
         let Some(reason) = reason else {
             return medulla_server_api::api::dispatch_support::blocking_task(
@@ -815,7 +991,7 @@ pub mod worker {
         medulla_kernel::metrics::process().outbox_dead_lettered(
             stream.consumer(),
             stream.topic(),
-            "invalid_event",
+            reject_label(reason),
             1,
         );
         let write = OutboxWrite::Reject {
@@ -849,6 +1025,29 @@ mod tests {
         // Five rows claimed, none settled: the worker takes its idle back-off between sweeps.
         assert!(!worker::made_progress(0));
         assert!(worker::made_progress(1));
+    }
+
+    // spec: MEDULLA-ORCH-VOCAB-R003.6.1
+    #[cfg(feature = "redb")]
+    #[test]
+    fn a_denial_is_final_and_a_lost_race_is_retried() {
+        use medulla_transaction::OutboxRejectReason;
+        use worker::{classify, Settle};
+        for (refusal, reason) in [
+            ("ACCESS_DENIED: no role", OutboxRejectReason::DomainRefused),
+            ("SHACL_VIOLATION: x", OutboxRejectReason::ProjectionFailed),
+        ] {
+            assert_eq!(
+                classify(refusal.to_string()),
+                Settle::Reject(reason, refusal.to_string())
+            );
+        }
+        for refusal in ["WRITE_CONFLICT: expected 1", "ENGINE_UNAVAILABLE", "BUSY"] {
+            assert_eq!(
+                classify(refusal.to_string()),
+                Settle::Retry(refusal.to_string())
+            );
+        }
     }
 
     fn pin(component_id: &str, kind: AgentComponentKind) -> ComponentDependency {
@@ -922,7 +1121,8 @@ mod tests {
 
         // A newer revision removes the stored revision's triples, then adds its own.
         let step = plan_step(publish, &second, Some(1), Some(&first));
-        let draft = draft_for_step(CURSOR_SOURCE, "tenant-a", "agent-a", &step)
+        let held = Some("f".repeat(64));
+        let draft = draft_for_step(CURSOR_SOURCE, "tenant-a", "agent-a", &step, held.clone())
             .unwrap()
             .expect("a newer revision commits");
         let methods: Vec<&Method> = draft
@@ -933,6 +1133,8 @@ mod tests {
             .collect();
         assert!(matches!(methods[0], Method::RemoveTriples { .. }));
         assert!(matches!(methods[1], Method::AddTriples { .. }));
+        // The new content version chains from the one the graph holds.
+        assert_eq!(draft.content_version.previous_digest, held);
         let cursor = draft.cursor.expect("the offset rides the same commit");
         assert_eq!(cursor.source, CURSOR_SOURCE);
         assert_eq!(cursor.position, CursorPosition::Sequence(2));
@@ -956,11 +1158,15 @@ mod tests {
             plan_step(AgentLibraryMutationKind::Retire, &tombstone, None, None),
             ProjectionStep::Skip
         );
-        assert!(
-            draft_for_step(CURSOR_SOURCE, "tenant-a", "agent-a", &ProjectionStep::Skip)
-                .unwrap()
-                .is_none()
-        );
+        assert!(draft_for_step(
+            CURSOR_SOURCE,
+            "tenant-a",
+            "agent-a",
+            &ProjectionStep::Skip,
+            None
+        )
+        .unwrap()
+        .is_none());
     }
 
     fn card(revision: u64, lifecycle: AgentLibraryLifecycle) -> AgentComponentEntry {
@@ -1023,7 +1229,7 @@ mod tests {
 
         // A newer revision removes the stored triples, then adds its own, under the component source.
         let step = plan_component_step(&second, Some(1), Some(&first));
-        let draft = draft_for_step(COMPONENT_CURSOR_SOURCE, "tenant-a", "card-a", &step)
+        let draft = draft_for_step(COMPONENT_CURSOR_SOURCE, "tenant-a", "card-a", &step, None)
             .unwrap()
             .expect("a newer revision commits");
         assert!(draft.envelope_id.starts_with("agent-component-projection:"));
