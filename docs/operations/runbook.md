@@ -189,9 +189,14 @@ Upgrade a large store as its own step, without a startup limit, so that nothing 
    `store-upgrade inspect` on the stopped original says for each store what the next start does:
    `closed cleanly, a start without an upgrade is short`, `complete, but the next start reads the
    whole store`, or `not closed cleanly`. A copy never has a valid marker.
-4. Copy the data directory byte for byte to another disk. This copy is the way back.
+4. Copy the data directory byte for byte to another disk. This copy is the way back. A store file
+   knows the file that it was written to, so the earlier release does not open the copy itself,
+   nor a file that replaced the original. To go back, stop the new release, delete the `.clean`
+   files, and write the copy into the files that are there:
+   `cp -a <copy>/. <data-dir>`. `cp` keeps an existing file and writes its content; `mv`, `tar` and
+   `rsync` without `--inplace` put a new file in its place.
 5. Run `store-upgrade rebind` and then `store-upgrade inspect` of the new release on a further
-   copy. Both name every store file, also those in subdirectories; compare the names with the
+   copy, with `--copied-from` naming the original directory. Both name every store file, also those in subdirectories; compare the names with the
    directory. Go on only with `result: ready`.
 6. Run `store-upgrade apply --confirm` of the new release on the original data directory, and
    `store-upgrade inspect` again.
