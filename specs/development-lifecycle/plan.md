@@ -284,6 +284,10 @@ Where a state belongs to a layer that already exists, it moves into that layer i
 
 The kernel metrics set the pattern for a registry-shaped static. All 78 declarations (the registry, the graph-label slots and the 76 collectors, across `metrics.rs` and its `decision`, `outbox`, `views`, `work_item` and `store_migration` files) are fields of one `KernelMetrics` (`crates/medulla-kernel/src/metrics/series.rs`). `KernelMetrics::new` builds a fresh registry and registers every series on it, so two values share no series and no label slots; the recording calls are methods (`record.rs` and the family files), and the exposition endpoint is `KernelMetrics::serve`. Without the `metrics` feature `KernelMetrics` is an empty value with no-op methods. The process holds one value, `metrics::process()`, which `main` serves and the OTLP export renders; every call site names it (`medulla_kernel::metrics::process().access_denied()`), so the sites left to wire are one grep. The next step per crate: the struct the call sites already hold takes the value (`ServerState` first, handed `process()` by `main`, so the exposition is unchanged), its call sites record on that field, and `process()` goes when no site names it. Bound test: `crates/medulla-kernel/src/metrics/tests.rs::two_kernel_metrics_values_share_no_series`.
 
+#### Release planning
+
+The four questions are pure functions over the spec artifact graph, as the other competency questions are. The query language has no negation, so "every open row in no manifest" is a question and not a stored query. The scope answer is a proposal: a person or a gate lands it as a release manifest, and the ingested manifest binds. Priority is one field of `Goal`, because a goal already carries the owner's intent and already targets rows. The release stage is one machine on the release node, fed by recorded jobs and one governed action. Each stage is bound to the artifact digests, so a sign-off never covers bytes that were not run.
+
 ### Interfaces and data model
 
 - `RecordRelease { tenant, repo, version, ref, changeset_head, artifact_digests }` returns the sealed release record.
@@ -423,7 +427,7 @@ unchanged.
 - `PIPE-GATES-R004`, `PIPE-CONNSPEC-R009` and `PIPE-RELEASE-R025` publish verdicts, read the derived state and compute release plans. Contract: `contracts/gate-verdicts-and-release.md`.
 - `MERISTEM-SCM-R011.2` performs one task run for `MEDULLA-SDLC-R015.3`. Contract: `contracts/task-run.md`.
 - `ARBORA-OPS-R896` serves the delivery methods of `MEDULLA-SDLC-R019.14`. Contract: `contracts/autonomous-delivery.md`.
-- `RM-WORKSPACE-HOST-R005.1` reports workspace facts and trust. `MEDULLA-SDLC-R040.1` and `MEDULLA-SDLC-R040.2` provide. Contract: `contracts/workspace-facts.md`.
+- `MEDULLA-SDLC-R040.1` and `MEDULLA-SDLC-R040.2` provide the workspace records; the workspace host reports the facts. Contract: `contracts/workspace-facts.md`.
 
 The decisions this spec consumes stay inside medulla: `MEDULLA-DECISION-ENGINE-R134.111`, `R705`, `R654`, `R811`, `R817`, `R805` and `R179`.
 

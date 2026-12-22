@@ -209,7 +209,7 @@ Original pack types, digest vectors, clients, body holders, grace reconciliation
 
 The existing rendered-package path must gate catalog exposure on a `RecordedRunValidationV1`. Bind it to tenant, skill, candidate revision, exact rendered content digest, graph revision, and validation-policy reference `{policy_iri, policy_revision}`. Each sorted unique `run_refs` entry carries `{run_ref, package_content_digest, graph_revision, policy_revision, outcome, evidence_digest}`. `run_set_digest` hashes its canonical encoding. Require `run_set_complete=true`. Each run attests the same package and policy revisions. Missing, failed, partial, stale, mismatched, or cross-tenant evidence refuses publication before `skill_row` returns a publishable package. Meristem `record_outcome`/`SkillGraphPipeline` remains the run/candidate producer. Medulla `render_skill_package` and `skill_row` bind and enforce the receipt.
 
-**Open dependency:** the reviewed Meristem rows do not define the validation operation, receipt producer fields, run-set selection, or pass criterion. Meristem must publish those semantics before a passing cross-owner journey can be accepted. Until then absence of a receipt refuses; this does not close the positive producer path. Preserve `MERISTEM-HARNESS-R022.2/.5/.6`, `MERISTEM-HARNESS-R004.1`, and `MEDULLA-TYPED-PACKS-R100.1/.5/.6`. Source hash: `96ff38761f9e21d52f608ba593c902aff4c93ca7b1ed13088ad39efd3e968a3a`.
+**Open dependency:** the reviewed Meristem rows do not define the validation operation, receipt producer fields, run-set selection, or pass criterion. Meristem must publish those semantics before a passing cross-owner journey can be accepted. Until then absence of a receipt refuses; this does not close the positive producer path. Preserve `MERISTEM-HARNESS-CYCLE-R041.1`, `MERISTEM-HARNESS-CYCLE-R041.2`, `MERISTEM-HARNESS-CYCLE-R022.2`, `MERISTEM-HARNESS-CYCLE-R064`, and `MEDULLA-TYPED-PACKS-R100.1/.5/.6`. Source hash: `96ff38761f9e21d52f608ba593c902aff4c93ca7b1ed13088ad39efd3e968a3a`.
 
 ### `MEDULLA-TYPED-PACKS-R097.2.7` — EG:35
 
@@ -283,7 +283,7 @@ Extend the typed fleet catalog with workflow registration identity, version/cont
 
 Producer/consumer: Medulla typed registry and SourceIngest R002 own durable registration; Meristem owns lazy client initialization/execution; preserve ARBORA-HOST-R022 workflow-store semantics.
 
-**Open owner prerequisite:** MERISTEM-CONTROL-R037.5 only fills a requirement gap; it does not define lazy initialization timing, the first-use operation, or the execution receipt. No exact Meristem companion requirement ID is identified. Keep that consumer as an explicit open dependency until its owner publishes the operation and receipt; no invocation evidence is claimed.
+**Owner rows:** MERISTEM-RUN-R005.1 resolves each workflow through the registry before the first step and starts no engine. ARBORA-OPS-R873 starts the engine once, on the first invocation, and its receipt records the resolved identity and one start event. Both stay open dependencies until they are served; no invocation evidence is claimed.
 Source record SHA-256: `f73767d1a3fdba29a702254ed1db2c9904158b6136f6f4b38a3c9a0d3e4fcb03`. Verification remains planned until independently served by each named owner.
 
 ### Extension of R071

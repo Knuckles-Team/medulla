@@ -230,6 +230,7 @@ none
 - Connector operation contracts for the mapping fixtures: `CONN-UPTIME-KUMA-AGENT-CONNECTOR-CONTENT-R003`, `CONN-ERPNEXT-AGENT-CONNECTOR-CONTENT-R002` and `CONN-CONTAINER-MANAGER-MCP-CONNECTOR-CONTENT-R003` provide, `MEDULLA-CQ-XSRC-R003.4` consumes. Contract: [connector-operation-contracts.md](contracts/connector-operation-contracts.md).
 - UQL operation behind the agent-claims acceptance: `ARBORA-OPS-R018` provides, `MEDULLA-CQ-XSRC-R009` consumes. Contract: [arbora-uql-operation.md](contracts/arbora-uql-operation.md).
 - The reasoning-over-any-data scenario: `MEDULLA-CQ-XSRC-R051` provides the fixture and the engine side, `ARBORA-ACCEPTANCE-R006.9` consumes it through arbora `ask` and `why`. Contract: [reasoning-over-any-data-scenario.md](contracts/reasoning-over-any-data-scenario.md).
+- Competency run record: `MEDULLA-CQ-XSRC-R060` provides, `PIPE-PAGES-R118` consumes. Contract: [competency-run-record.md](contracts/competency-run-record.md).
 
 ### Withdrawn verification evidence
 

@@ -1,22 +1,23 @@
-# Seam: heal execution approval receipt
+# Seam: heal execution approval
 
-Provider: arbora ARBORA-OPS-R070
-Provider: arbora ARBORA-OPS-R070.8
+Provider: medulla MEDULLA-ORCH-VOCAB-R821.4
+Provider: medulla MEDULLA-ORCH-VOCAB-R821.6
 Provider: arbora ARBORA-OPS-R070.9
+Consumer: arbora ARBORA-OPS-R070.8
 Consumer: medulla MEDULLA-DECISION-ENGINE-R704.8
 
 ## Wire shape
 
-The host serves one confirmation-receipt operation per proposed write (the order-proposal confirmation pattern of `ARBORA-OPS-R070`, generalized to any operation). `MEDULLA-DECISION-ENGINE-R704.8` reads the receipt state when a step executes. An irreversible step (delete, prune, wipe, remove data, revoke, overwrite without a backup, or anything that moves money) always needs a per-run receipt. A recoverable step (restart, stop and start, reboot, scale, reload, reopen a tunnel) needs none inside an `AutoRunnable` playbook whose approval names that operation, the target scope and a run limit; outside such a playbook it needs a receipt. The effect class comes from the served operation, and an undeclared operation is irreversible. The engine never mints a receipt.
+The governed action of `MEDULLA-ORCH-VOCAB-R821` is the only record of an approval. `MEDULLA-DECISION-ENGINE-R704.8` reads it in the engine's own store. The host gives the declared effect class of each operation (`ARBORA-OPS-R070.9`), sends `begin` before the call and reports the result. An irreversible step (delete, prune, wipe, remove data, revoke, overwrite without a backup, or anything that moves money) always needs its own approved action. A recoverable step (restart, stop and start, reboot, scale, reload, reopen a tunnel) is approved by reference inside an `AutoRunnable` playbook whose approval names that operation, the target scope and a run limit; outside such a playbook people approve its action. An undeclared operation is irreversible. The engine never approves by itself.
 
 ## Refusal codes
 
-`APPROVAL_REQUIRED` when a step that needs a receipt has none; `PLAYBOOK_SCOPE_EXCEEDED` when a run would pass the approved limit; `PLAYBOOK_EVALUATE_ONLY` (`MEDULLA-DECISION-ENGINE-R704.4`) keeps the untested-playbook refusal.
+`APPROVAL_REQUIRED` when a step that needs an approved action has none for this run; `PLAYBOOK_SCOPE_EXCEEDED` when a run would pass the approved limit; `PLAYBOOK_EVALUATE_ONLY` (`MEDULLA-DECISION-ENGINE-R704.4`) keeps the untested-playbook refusal.
 
 ## Authoritative types
 
-The receipt is the host's confirmation record; the playbook and its test binding are `MEDULLA-DECISION-ENGINE-R704.1` and `MEDULLA-DECISION-ENGINE-R704.7`.
+The action is `MEDULLA-ORCH-VOCAB-R821.4`; the playbook and its test binding are `MEDULLA-DECISION-ENGINE-R704.1` and `MEDULLA-DECISION-ENGINE-R704.7`.
 
 ## Test vectors
 
-`crates/medulla-h-decide-served-tests/src/decide/stat_tests/playbook_triage_tests.rs::a_tested_playbook_executes_only_with_a_receipt` proves the split; the host proves its receipt operation in its own served suite.
+`crates/medulla-h-decide-served-stat-tests/src/decide/stat_tests/playbook_triage_tests.rs::a_tested_approved_playbook_runs_and_a_destructive_step_needs_an_approved_action` proves the split; the host proves its side in its own served suite.

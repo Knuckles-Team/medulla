@@ -272,6 +272,12 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 - D-7: A workspace record starts in the state of its first fact, because no record exists before it. The host state Absent is the lack of a record.
 - D-8: The host reports snapshots of the nine-field seam, and the engine uses the host event names. Reason: the host row `RM-WORKSPACE-HOST-R009.2` reads `workspace_list` snapshots.
 
+- D-9: The size of a row is the count of distinct files its tasks name. Reason: the standard forbids a typed time or effort size, and the task cards already name the files. Rejected: a typed size field.
+- D-10: Owner priority is a field of `Goal`. Reason: a goal already targets rows and is written by a person. Rejected: a priority column in requirements.md, because it would churn specs and conflict in merges.
+- D-11: Two slots exist, `next` and `following`. Reason: a longer plan changes before it is used. Rejected: a dated roadmap.
+- D-12: The release sign-off is a governed action bound to the artifact digests. Reason: one approval record exists for every kind. Rejected: a second approval flag on the release.
+- D-13: Release order is computed from row and package edges. Reason: a fixed list of repositories goes stale. Rejected: a train order in a file.
+
 ## Alternatives
 
 - Rewrite each disagreeing row to match the code. Rejected: that changes a specified behaviour without its owner.

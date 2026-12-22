@@ -144,3 +144,15 @@ The paging rows (R873, R873.1, R873.2) are tasks T262 to T264 of the durable ker
   - Accept: `cargo test -p medulla-observe registry::warmups::tests`.
   - Docs: `specs/engine-observability/data-model.md`.
   - Depends: MEDULLA-OBSERVE-R007.2.
+- [ ] T265 [US1] MEDULLA-OBSERVE-R007.7 Report a service that did not start.
+  - Files: `src/main.rs`, `crates/medulla-observe/src/registry/warmups.rs`, new: `tests/test_health_names_failed_service.py`.
+  - Outcome: The test must break one store and read the health answer.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_health_names_failed_service.py::test_a_monitoring_store_that_does_not_open_is_named -q`.
+- [ ] T266 [US1] MEDULLA-OBSERVE-R014 Log the time of each start phase.
+  - Files: `crates/medulla-persistence-ops/src/store_upgrade/auto_migrate.rs`, `src/main.rs`, new: `tests/test_start_phase_times.py`.
+  - Outcome: The test must compare the sum with a measured time.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_start_phase_times.py::test_the_logged_phases_add_up_to_the_start_time -q`.

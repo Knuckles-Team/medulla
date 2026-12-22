@@ -340,12 +340,12 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
   - Accept: `cargo nextest run -p medulla-rdf --features owl link_keys_meal_nutrition` and `pytest tests/federated/test_link_key_joins_served.py -q -k nutrient`.
 - [ ] T060 [US7] MEDULLA-CQ-XSRC-R051 Exit gate: reasoning over any data, one question entailed across a virtual graph and a connector, answered and explained (rollup)
 - [ ] T061 [US7] MEDULLA-CQ-XSRC-R051.1 Fixture: one SQL table, one connector's records, one linking ontology, one scripted question
-  - Files: `tests/fixtures/reasoning` (new: `tests/fixtures/reasoning`), `tests/fixtures/reasoning/allergen_food.sql` (new: `tests/fixtures/reasoning/allergen_food.sql`), `tests/fixtures/reasoning/allergen_food.r2rml.ttl` (new: `tests/fixtures/reasoning/allergen_food.r2rml.ttl`), `tests/fixtures/reasoning/recipe_records.json` (new: `tests/fixtures/reasoning/recipe_records.json`), `tests/fixtures/reasoning/allergens.ttl` (new: `tests/fixtures/reasoning/allergens.ttl`), `tests/fixtures/reasoning/question.json` (new: `tests/fixtures/reasoning/question.json`), `tests/fixtures/reasoning/load.py` (new: `tests/fixtures/reasoning/load.py`), `tests/fixtures/reasoning/test_fixture.py` (new: `tests/fixtures/reasoning/test_fixture.py`).
-  - Types: `def load_question() -> dict[str, object]` in `tests/fixtures/reasoning/load.py` returning the parsed `question.json` with the keys `text`, `planner_answer`, `expected_record_id`, `expected_rule_prefixes` and `expected_sources`; `def load_records() -> list[dict[str, object]]` returning the 4 `SourceRecord`s of `recipe_records.json`.
+  - Files: `tests/fixtures/reasoning` (new: `tests/fixtures/reasoning`), `tests/fixtures/reasoning/allergen_food.sql` (new: `tests/fixtures/reasoning/allergen_food.sql`), `tests/fixtures/reasoning/allergen_food.r2rml.ttl` (new: `tests/fixtures/reasoning/allergen_food.r2rml.ttl`), `tests/fixtures/reasoning/recipe_records.json` (new: `tests/fixtures/reasoning/recipe_records.json`), `tests/fixtures/reasoning/allergens.ttl` (new: `tests/fixtures/reasoning/allergens.ttl`), `tests/fixtures/reasoning/question.json` (new: `tests/fixtures/reasoning/question.json`), `tests/fixtures/reasoning/digests.json` (new: `tests/fixtures/reasoning/digests.json`), `tests/fixtures/reasoning/load.py` (new: `tests/fixtures/reasoning/load.py`), `tests/fixtures/reasoning/test_fixture.py` (new: `tests/fixtures/reasoning/test_fixture.py`).
+  - Types: `def load_question() -> dict[str, object]` in `tests/fixtures/reasoning/load.py` returning the parsed `question.json` with the keys `text`, `planner_answer`, `expected_record_id`, `expected_rule_prefixes` and `expected_sources`; `def load_records() -> list[dict[str, object]]` returning the 4 `SourceRecord`s of `recipe_records.json`; `def load_digests() -> dict[str, str]` returning the 5 entries of `digests.json`.
   - Wire: n/a: the fixture files are test data and change no engine method Wire change: no.
   - Refusal triggers: none. The row declares no refusal code; a fixture inconsistency fails the pytest assertions.
   - Machine: n/a: fixture files hold no lifecycle
-  - Storage: The 5 data files and the loader live under `tests/fixtures/reasoning`; the SQL table `allergen_food(food_label text primary key, allergen text)` holds 3 rows and the JSON holds 4 records (2 `foods`, 2 `recipes`). Migration: none.
+  - Storage: The 5 data files, their `digests.json` and the loader live under `tests/fixtures/reasoning`; the SQL table `allergen_food(food_label text primary key, allergen text)` holds 3 rows and the JSON holds 4 records (2 `foods`, 2 `recipes`). Migration: none.
   - Flags: No cargo feature; the Python test runs in the default pytest profile, and the SQL part needs the `pg_source` fixture of `tests/federation/conftest.py`.
   - Semantics: Concurrency: the files are read-only. Idempotency: loading twice returns equal values. Durability: the SQL fixture is created by the test inside a disposable Postgres instance and dropped with it; nothing persists.
   - Limits: 3 SQL rows, 4 JSON records, 3 allergen axioms and 1 question; the files total under 8 KiB.
@@ -399,3 +399,16 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
   - Out of scope: The served methods and the Rust types (MEDULLA-CQ-XSRC-R008.4, MEDULLA-CQ-XSRC-R004.6); the Python mirror of `SupplyChainImpactReport` (MEDULLA-CQ-XSRC-R011).
   - Docs: `specs/cross-source-competency/data-model.md` (the Python mirror section).
   - Accept: `pytest tests/test_decide_question_mirrors.py -q` and `pytest tests/test_generated_models.py -q`.
+- [ ] T073 [US6] MEDULLA-CQ-XSRC-R060 Each run of a competency question leaves a record.
+  - Files: new: `tests/competency_run_record.rs`, new: `tests/support/competency_run_record.rs`.
+  - Types: `struct CompetencyRunRecord { question_id, commit, outcome, evidence_digest, finished_at }`; `enum RunOutcome { Passed, Failed, NotRun }`.
+  - Wire: `competency-runs.json` with `schema_version`, `as_of` and `records`. Wire change: no served method changes.
+  - Refusal triggers: RUN_RECORD_INCOMPLETE: a field of the record is empty.
+  - Machine: n/a: a record is written once per run.
+  - Storage: one file per run in the artifact directory of the build. Migration: none.
+  - Semantics: the export keeps the latest record of each question.
+  - Limits: one record per question and run.
+  - Observability: the runner prints the count of each outcome.
+  - Security: the record holds a digest and no answer text.
+  - Out of scope: the page that shows the pass rate (`PIPE-PAGES-R118`).
+  - Accept: `cargo test --locked --test competency_run_record`.

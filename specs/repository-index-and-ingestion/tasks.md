@@ -459,3 +459,9 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Out of scope: The grammar tables (MEDULLA-REPO-INGEST-R010 and R012.1), the mapping fixtures (MEDULLA-REPO-INGEST-R012.3) and reasoning itself (MEDULLA-FEDERATED-QUERY).
   - Docs: `docs/capabilities.md` (dialect coverage table is described, not copied).
   - Accept: `cargo test -p medulla-compute --lib parser::dialect_coverage`, `python3 -m pytest tests/repo_index/test_dialect_coverage.py -q`.
+- [ ] T120 [US1] MEDULLA-REPO-INGEST-R006.8 Register the server's own paper intake schedule under a job authority and repeat a refused attempt.
+  - Files: `crates/medulla-server/src/paper_intake_schedule.rs`, `crates/medulla-server/src/server_startup.rs`, `crates/medulla-types-contract/src/readiness_report.rs`, `tests/ingest/test_paper_intake_schedule_served.py`.
+  - Outcome: The served test must start an engine with sign-in and an empty store, bootstrap it, and use the schedule that the server registered; it must not create a schedule of its own. A second case refuses the first attempt and checks the readiness entry and the later success.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/ingest/test_paper_intake_schedule_served.py::test_the_schedule_the_server_registers_fires_on_a_new_signed_in_engine -q`.

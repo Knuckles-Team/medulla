@@ -74,3 +74,9 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T067 [US6] MEDULLA-SRC-AUTH-R802 RETIRED: no remaining lifecycle in this feature
 - [ ] T068 [US6] MEDULLA-SRC-AUTH-R802.1 RETIRED: `MappingApprovalState` never moves after construction
 - [ ] T070 [US3] MEDULLA-SRC-AUTH-R004.5.1 The fixture's class universe holds named classes only: absorb skips anonymous subclass axioms
+- [ ] T071 [US1] MEDULLA-SRC-AUTH-R014.1 System roles and precedence profiles are ontology terms
+- [ ] T072 [US1] MEDULLA-SRC-AUTH-R014.2 The shipped household and asset profile
+- [ ] T073 [US1] MEDULLA-SRC-AUTH-R014.3 A proposed row takes its rank from the profile
+- [ ] T074 [US2] MEDULLA-SRC-AUTH-R014.4 The coverage reply names the write target
+- [ ] T075 [US2] MEDULLA-SRC-AUTH-R014.5 A mirror is declared and is never a target
+- [ ] T076 [US2] MEDULLA-SRC-AUTH-R014.6 Served proof of the precedence

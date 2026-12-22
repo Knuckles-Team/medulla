@@ -1350,3 +1350,27 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Accept: `cargo test -p medulla-tensor half_cast_rounds_to_nearest_even_or_refuses_overflow`; `cargo test -p medulla-tensor half_ops_equal_f32_rounded_once`.
   - Docs: `docs/uql.md` gains the half dtypes in its tensor section.
   - Depends: MEDULLA-FEDERATED-QUERY-R763.
+- [ ] T629 [US1] MEDULLA-FEDERATED-QUERY-R752.4 Join loaded values with the held values of a node.
+  - Files: `crates/medulla-rdf/src/mapping/lowering.rs`, new: `tests/federated/test_add_triples_keeps_values_served.py`.
+  - Outcome: No route that loads triples must drop a value.
+  - Refusal triggers: HOST_TOO_OLD.
+  - Release: 3.3.7, after the engine and its clients replace values explicitly.
+  - Accept: `pytest tests/federated/test_add_triples_keeps_values_served.py::test_a_second_value_joins_the_first_on_every_route -q`.
+- [ ] T630 [US1] MEDULLA-FEDERATED-QUERY-R752.5 Replace the single-valued properties of a catalog asset.
+  - Files: `crates/medulla-server-router-arms/src/dispatch/router/catalog_emit.rs`, `crates/medulla-catalog/src/emit.rs`, new: `tests/catalog/test_catalog_emit_replaces_served.py`.
+  - Outcome: An asset must not collect old revisions, times or owners.
+  - Refusal triggers: CATALOG_EMIT_FAILED.
+  - Release: 3.3.7, before MEDULLA-FEDERATED-QUERY-R752.4.
+  - Accept: `pytest tests/catalog/test_catalog_emit_replaces_served.py::test_a_second_commit_replaces_owner_revision_and_time -q`.
+- [ ] T631 [US1] MEDULLA-FEDERATED-QUERY-R752.6 Compare both ways by a test, then lower staged triples against the graph.
+  - Files: `crates/medulla-server-ops/src/api/query_txn/txn_support.rs`, `crates/medulla-wire-core/src/wire/mod.rs`, `crates/medulla-h-txn/src/txn/staging.rs`, `tests/pgwire_roundtrip.rs`.
+  - Outcome: No route to a transaction must lose a property or store a relation twice.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7, after MEDULLA-FEDERATED-QUERY-R752.4.
+  - Accept: `cargo test --test pgwire_roundtrip a_sparql_update_over_the_wire_equals_the_native_update`.
+- [ ] T632 [US1] MEDULLA-FEDERATED-QUERY-R766 Put the revisions of all sources in the key.
+  - Files: `crates/medulla-h-query/src/query.rs`, `crates/medulla-query-cache/src/result_cache.rs`, new: `tests/federated/test_result_cache_sources_served.py`.
+  - Outcome: The test must repeat one text for each kind of source.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/federated/test_result_cache_sources_served.py::test_a_repeated_series_scan_sees_an_append -q`.

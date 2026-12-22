@@ -49,6 +49,31 @@ Tasks mirror the rows of requirements.md, producer first: vocabulary, then rules
   - Accept: `cargo nextest run -p medulla-core --test business_ops_vocab -E 'test(tax_terms)'`.
   - Depends: MEDULLA-BUSINESS-OPS-R001.6.
 - [ ] T029 [US1] MEDULLA-BUSINESS-OPS-R006 Add the loop fixture and the served question over the existing joins. Bound to crates/medulla-core/tests/business_ops_vocab.rs::the_loop_question_names_each_link_or_the_first_missing_one.
+- [ ] T030 [US1] MEDULLA-BUSINESS-OPS-R007.1 Stock, storage place and shopping list terms
+- [ ] T031 [US2] MEDULLA-BUSINESS-OPS-R007.2 Offer, seller and product claim terms
+- [ ] T032 [US4] MEDULLA-BUSINESS-OPS-R007.3 Asset care and checkout terms
+- [ ] T033 [US4] MEDULLA-BUSINESS-OPS-R007.4 Bill of materials terms
+- [ ] T034 [US1] MEDULLA-BUSINESS-OPS-R007.5 One product across the stock, recipe, diary and offer records
+- [ ] T035 [US1] MEDULLA-BUSINESS-OPS-R008.1 Stored queries for stock, expiry and low stock
+- [ ] T036 [US4] MEDULLA-BUSINESS-OPS-R008.2 Stored query for where a thing is
+- [ ] T037 [US1] MEDULLA-BUSINESS-OPS-R008.3 Rule kind `shortfall`
+- [ ] T038 [US2] MEDULLA-BUSINESS-OPS-R008.4 Rule kind `deal`
+- [ ] T039 [US2] MEDULLA-BUSINESS-OPS-R008.5 Rule kind `offer_choice`
+- [ ] T040 [US2] MEDULLA-BUSINESS-OPS-R008.6 Stored query for spend against plan cost
+- [ ] T041 [US4] MEDULLA-BUSINESS-OPS-R008.7 Stored queries for warranty and lifecycle
+- [ ] T042 [US2] MEDULLA-BUSINESS-OPS-R008.8 Price history keeps the household's own observations
+- [ ] T054 [US2] MEDULLA-BUSINESS-OPS-R008.9 A price that may not be kept reaches a rule without being stored
+- [ ] T043 [US3] MEDULLA-BUSINESS-OPS-R009.1 Target and intake terms
+- [ ] T044 [US3] MEDULLA-BUSINESS-OPS-R009.2 Rule kind `nutrition_target`
+- [ ] T045 [US3] MEDULLA-BUSINESS-OPS-R009.3 Rule kind `plan_fit`
+- [ ] T046 [US3] MEDULLA-BUSINESS-OPS-R009.4 Rule kind `intake_trend`
+- [ ] T047 [US3] MEDULLA-BUSINESS-OPS-R009.5 Health records stay private
+- [ ] T048 [US5] MEDULLA-BUSINESS-OPS-R010.1 Prospect, consent, suppression and campaign terms
+- [ ] T049 [US5] MEDULLA-BUSINESS-OPS-R010.2 Rule kind `send_eligibility` for email
+- [ ] T050 [US5] MEDULLA-BUSINESS-OPS-R010.3 Rule kind `send_eligibility` for calls and texts
+- [ ] T051 [US5] MEDULLA-BUSINESS-OPS-R010.4 An opt-out is immediate, permanent and complete
+- [ ] T052 [US5] MEDULLA-BUSINESS-OPS-R010.5 Prospect match and lead state
+- [ ] T053 [US5] MEDULLA-BUSINESS-OPS-R010.6 Campaign and won-work queries
   - Files: `crates/medulla-source-types/src/business_loop.rs` (new: `crates/medulla-source-types/src/business_loop.rs`), `crates/medulla-source-types/src/lib.rs` (add `pub mod business_loop;` beside `pub mod business_digest;`), `crates/medulla-core/ontology/business_ops-v1.ttl` (declare `:lineOfInvoice`, `:paymentOfInvoice` and `:returnCoversInvoice`), `crates/medulla-types-contract/src/contract/server_error_code.rs` (add `LoopAnchorNotFound`), `crates/medulla-capabilities/src/error_routing.rs` (route the code under `StoredQueryCall`), `crates/medulla-server-served-tests/src/split_tests/business_ops_served_tests.rs` (add the served test).
   - Types: `pub const LOOP_ANCHOR_NOT_FOUND: &str = "LOOP_ANCHOR_NOT_FOUND";` `pub fn loop_queries() -> [StoredQuery; 5]`; `pub enum LoopLeg { Stock, Invoice, Payment, Tax }`; `pub struct LoopLink { pub leg: LoopLeg, pub node_id: String, pub venue_connector: Option<String>, pub venue_record_id: Option<String> }`; `pub enum LoopLegState { Present(Vec<LoopLink>), Missing, Unreached }`; `pub struct LoopReport { pub anchor: String, pub legs: [(LoopLeg, LoopLegState); 4], pub first_missing: Option<LoopLeg> }`; `pub fn loop_report(anchor: &str, rows: &LoopRows) -> LoopReport` where `LoopRows { stock: Vec<LoopLink>, invoice: Vec<LoopLink>, payment: Vec<LoopLink>, tax: Vec<LoopLink> }`.
   - Wire: method `StoredQueryCall { name, version: None, args }` for each of the five names, request and response unchanged (`StoredCall.rows`); the report is assembled by the caller from the five answers with `loop_report`. Wire change: no.

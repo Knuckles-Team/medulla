@@ -21,7 +21,7 @@
 - Contract: `crates/medulla-shacl/src/icv.rs:164` (`check_write`) guards the writes of the shapes.
 - Config: `crates/medulla-work-types/src/scheduler_config.rs:887` shows where knobs live.
 - Existing rows: MEDULLA-MACHINE-R003.1, MEDULLA-MACHINE-R004.2, MEDULLA-MACHINE-R005.3, MEDULLA-MACHINE-R006.4, MEDULLA-DECISION-ENGINE-R001, MEDULLA-DECISION-ENGINE-R009, MEDULLA-DECISION-ENGINE-R652.10, MEDULLA-DECISION-ENGINE-R652.11, MEDULLA-LEAN-JUSTIFICATION-R001, MEDULLA-LEAN-JUSTIFICATION-R007, MEDULLA-TYPED-PACKS-R051.2, MEDULLA-FEDERATED-QUERY-R650.3.
-- Cross-repo rows: CONN-LEAN-MCP-R033, CONN-LEAN-MCP-R010, CONN-DATA-SCIENCE-MCP-NETWORK-TRAINING-R001, CONN-TUNNEL-MANAGER-DEVICE-DEPLOYMENT-R001, ARBORA-OPS-R943, OVERSTORY-DECIDE-R012.
+- Cross-repo rows: CONN-LEAN-MCP-R033, CONN-LEAN-MCP-R010, CONN-DATA-SCIENCE-MCP-NETWORK-TRAINING-R001, CONN-TUNNEL-MANAGER-DEVICE-DEPLOYMENT-R001, ARBORA-OPS-R943, OVERSTORY-DECIDE-R013.
 
 ## Assumptions
 
@@ -70,6 +70,6 @@
 - R-4: A changed device can leave a stale record in force. Closed by: MEDULLA-NETWORK-DESIGN-R003.2
 - R-5: A missing checker can pass silently. Closed by: MEDULLA-NETWORK-DESIGN-R004.1
 - R-6: A network with only a receipt-level proof can reach deployment. Closed by: MEDULLA-NETWORK-DESIGN-R001.8
-- R-7: An approval receipt can be forged or replayed. Closed by: MEDULLA-NETWORK-DESIGN-R001.9
+- R-7: An approval can be forged or replayed. Closed by: MEDULLA-NETWORK-DESIGN-R001.9
 - R-8: A probe of another host can overwrite a profile. Closed by: MEDULLA-NETWORK-DESIGN-R003.1
 - R-9: A profile change before deployment can leave an approval on stale facts. Closed by: MEDULLA-NETWORK-DESIGN-R003.2
