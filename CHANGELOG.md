@@ -959,6 +959,10 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   for the check that failed. The server log has the details under the same `error_ref`.
 - **A data directory under `/tmp` or `.cache` can be upgraded and restored.** The folder for the working
   copy is judged by its properties and not by its name. A refusal names the property that is missing.
+- **A backup and a move of a graph between shards no longer run together.** The one that starts second
+  is refused (`BACKUP_REFUSED` or `BACKUP_RUNNING`). Repeat it when the first one has ended.
+- **After a restore every client must read again before it writes.** A version a client read before the
+  restore can exist again with other content. The server does not check this.
 - **The server refuses node and edge properties that it could not read back.** The write is refused
   on every way into the store, also when a whole graph image is written.
 - **Before you change `GRAPH_SERVICE_AUTH_SECRET`: earlier media records are lost to the server.**

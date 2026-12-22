@@ -324,6 +324,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-DURABLE-KERNEL-R862.11: the check of a backup or restore that failed.
     ("Backup", &["BACKUP_REFUSED"]),
     ("Restore", &["BACKUP_REFUSED"]),
+    // MEDULLA-DURABLE-KERNEL-R862.10.1: no move while a backup runs.
+    ("Reshard", &["BACKUP_RUNNING"]),
+    ("RebalanceExecute", &["BACKUP_RUNNING"]),
     // MEDULLA-DURABLE-KERNEL-R068.6: a commit over several graphs that stopped after a graph.
     ("Commit", &["TRANSACTION_PARTIALLY_COMMITTED"]),
     // MEDULLA-CONTRACT-R054: the served contract read's pagination refusals.

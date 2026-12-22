@@ -396,6 +396,7 @@ impl RedbBackend {
             shards,
             catalog: None,
             routing_epoch: Arc::new(RwLock::new(())),
+            move_or_backup: Default::default(),
             admin_mutations,
             node_info,
             cluster_hierarchy,

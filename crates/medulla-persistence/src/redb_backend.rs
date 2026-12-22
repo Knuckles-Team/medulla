@@ -673,6 +673,8 @@ pub struct RedbBackend {
     /// rows). When NO catalog is attached (the default) the write path never touches this
     /// — MEDULLA-026 is byte-for-byte unchanged.
     routing_epoch: Arc<RwLock<()>>,
+    /// Keeps a backup and an online move apart.
+    move_or_backup: medulla_persistence_shardops::move_or_backup::MoveOrBackup,
     /// Local durable projection of cluster-wide/admin saga authority: in clustered
     /// serving this file is replayable consensus state on every group member rather than
     /// a pod-local coordinator, and single-node serving uses the same image directly.

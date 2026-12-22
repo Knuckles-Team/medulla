@@ -326,6 +326,8 @@ medulla-server restore --bundle "${BACKUP_BUNDLE:?}" --persist-dir "${TARGET_PER
 A bundle of an earlier 3.x version restores too, also after it was copied to another disk or host:
 the restore brings its own copy of each store to the current layout and only reads the bundle.
 The copy is made in the target directory, which needs the room for it.
+After a restore every client must read again before it writes: a version it read before the restore
+can exist again with other content, and the server does not check this.
 A refused restore prints its reason and leaves no store file. After a restore that was killed, run
 the same command again; until then the server refuses to start on the directory with
 `RESTORE_INCOMPLETE` and names the command. A restore to a point in time is complete only after the

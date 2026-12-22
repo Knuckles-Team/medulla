@@ -25,11 +25,13 @@ pub enum RefusedCheck {
     OtherStores,
     /// The transactions that were open when the backup started.
     OpenTransactions,
+    /// No graph moves between shards.
+    MovingGraph,
 }
 
 impl RefusedCheck {
     /// Every check.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::BundleFolder,
         Self::Manifest,
         Self::DataKey,
@@ -39,6 +41,7 @@ impl RefusedCheck {
         Self::GraphStores,
         Self::OtherStores,
         Self::OpenTransactions,
+        Self::MovingGraph,
     ];
 
     /// The sentence for the caller. It names no path, no content and no tenant.
@@ -70,6 +73,9 @@ impl RefusedCheck {
             Self::OpenTransactions => {
                 "administration records or transactions over several shards changed during the \
                  backup; repeat the backup"
+            }
+            Self::MovingGraph => {
+                "a graph is being moved between shards; repeat the backup after the move"
             }
         }
     }
