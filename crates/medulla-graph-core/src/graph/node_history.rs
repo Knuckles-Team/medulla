@@ -105,8 +105,15 @@ impl NodeHistory {
     /// Stamp every pending prior image with `version`, the version the writes became
     /// visible at, then enforce the retention bound.
     pub fn stamp(&self, version: u64) {
-        let limit = NODE_HISTORY_LIMIT.load(Ordering::Acquire);
+        self.stamp_within(version, NODE_HISTORY_LIMIT.load(Ordering::Acquire));
+    }
+
+    fn stamp_within(&self, version: u64, limit: usize) {
         let mut inner = self.inner.lock();
+        if limit == 0 {
+            // Nothing was recorded, so no earlier version can be answered.
+            inner.floor = inner.floor.max(version);
+        }
         let pending = std::mem::take(&mut inner.pending);
         let mut seen = HashSet::new();
         for (id, prior) in pending {
@@ -279,6 +286,17 @@ mod tests {
                 current: 9
             })
         );
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R121.2
+    #[test]
+    fn a_graph_that_keeps_no_history_refuses_every_earlier_version() {
+        let history = NodeHistory::default();
+        history.stamp_within(1, 0);
+        history.stamp_within(2, 0);
+        let at = |version| history.image_at("n", version, 2, || Some(blob("newest")));
+        assert_eq!(at(1), Err(NodeHistoryError::Retired { asked: 1, floor: 2 }));
+        assert_eq!(at(2), Ok(Some(blob("newest"))));
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R121.2
