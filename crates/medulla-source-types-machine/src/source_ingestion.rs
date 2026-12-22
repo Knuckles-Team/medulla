@@ -408,6 +408,9 @@ pub struct SourceMappingReceipt {
     pub kind: SourceMappingKind,
     pub mapping_reference: String,
     pub mapping_digest: Digest256,
+    /// A receipt stored by 3.3.5 holds the digest of the whole pack here. A replay answers it
+    /// unchanged: it equals no content digest, so the difference shows.
+    #[serde(alias = "connector_pack_digest")]
     pub connector_pack_content_digest: Digest256,
     pub catalog: medulla_catalog_types::connector_pack::McpCatalogSnapshotBinding,
 }
