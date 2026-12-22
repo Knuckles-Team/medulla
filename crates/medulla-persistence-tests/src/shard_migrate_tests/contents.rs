@@ -9,8 +9,9 @@ use medulla_persistence_shardops::online_reshard::{graft_graph_from, reserve_gra
 use medulla_persistence_shardops::tenant_catalog::TenantCatalog;
 use medulla_storage::{
     export_graph_table_rows, owner_row_key, owner_table_names, visit_graph_scoped_tables,
-    GraphTableVisitor, OwnerLayout, RowKey, ShardContents, TableRows, TABLES_NOT_MOVED,
+    GraphTableVisitor, OwnerLayout, RowKey, ShardContents, TABLES_NOT_MOVED,
 };
+use medulla_storage_recovery::tables::TableRows;
 use medulla_store::redb_store::store_read::encode_meta_with_incarnation;
 use medulla_store::redb_store::{EDGES, NODES, XSHARD_DECISION_CERTIFICATE};
 use std::collections::{BTreeMap, BTreeSet};
@@ -71,11 +72,11 @@ fn seed_every_table(path: &Path, scopes: &[&str], file_rows: Option<u64>) {
         }
         by_name!(
             XSHARD_DECISION_CERTIFICATE,
-            medulla_storage::MATVIEWS,
-            medulla_storage::PLAN_MATVIEWS,
-            medulla_storage::MATVIEW_OPERATOR_STATE,
-            medulla_storage::SERIES_META,
-            medulla_storage::SERIES_PROJECTION_STATE
+            medulla_storage_recovery::shard_tables::MATVIEWS,
+            medulla_storage_recovery::shard_tables::PLAN_MATVIEWS,
+            medulla_storage_recovery::shard_tables::MATVIEW_OPERATOR_STATE,
+            medulla_storage_recovery::shard_tables::SERIES_META,
+            medulla_storage_recovery::shard_tables::SERIES_PROJECTION_STATE
         );
         let mut prepared = control.open_table(XSHARD_PREPARE).unwrap();
         prepared.insert((name.as_str(), 1), row.as_bytes()).unwrap();
@@ -85,7 +86,9 @@ fn seed_every_table(path: &Path, scopes: &[&str], file_rows: Option<u64>) {
         log.insert((file, 7), row.as_bytes()).unwrap();
         let mut meta = control.open_table(RAFT_META).unwrap();
         meta.insert((file, "vote"), row.as_bytes()).unwrap();
-        let mut chunks = control.open_table(medulla_storage::SERIES_CHUNKS).unwrap();
+        let mut chunks = control
+            .open_table(medulla_storage_recovery::shard_tables::SERIES_CHUNKS)
+            .unwrap();
         chunks.insert((name.as_str(), 0), row.as_bytes()).unwrap();
     }
     write.finish().unwrap();
@@ -139,12 +142,12 @@ fn file_rows_of(dir: &Path) -> BTreeMap<&'static str, usize> {
             XSHARD_PREPARE,
             XSHARD_DECISION,
             XSHARD_DECISION_CERTIFICATE,
-            medulla_storage::MATVIEWS,
-            medulla_storage::PLAN_MATVIEWS,
-            medulla_storage::MATVIEW_OPERATOR_STATE,
-            medulla_storage::SERIES_CHUNKS,
-            medulla_storage::SERIES_META,
-            medulla_storage::SERIES_PROJECTION_STATE,
+            medulla_storage_recovery::shard_tables::MATVIEWS,
+            medulla_storage_recovery::shard_tables::PLAN_MATVIEWS,
+            medulla_storage_recovery::shard_tables::MATVIEW_OPERATOR_STATE,
+            medulla_storage_recovery::shard_tables::SERIES_CHUNKS,
+            medulla_storage_recovery::shard_tables::SERIES_META,
+            medulla_storage_recovery::shard_tables::SERIES_PROJECTION_STATE,
         );
     }
     counts

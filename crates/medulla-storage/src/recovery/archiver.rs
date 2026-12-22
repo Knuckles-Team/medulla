@@ -11,15 +11,16 @@
 //! point-in-time target type stays
 //! [`medulla_storage_recovery::recovery::archive::ReplayTarget`].
 
-use crate::object::archive::{ArchiveRefusal, ObjectArchive};
 use crate::owner::row_key::GRAPH_SHARD_CONTROL_GRAPH;
 use crate::StorageKernel;
 use medulla_mutation_types::mutation_scope::MutationScope;
 use medulla_protocol_types::mutation_batch::MutationBatchStatus;
 use medulla_storage_recovery::codec::decode_batch_record;
+use medulla_storage_recovery::object::archive::{
+    ArchivePassReport, ArchivePolicy, ArchiveRefusal, ArchiveSegment, ObjectArchive,
+};
 use medulla_storage_recovery::tables::BATCHES;
 use redb::ReadableTable;
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Fixed overhead charged to one encoded segment on top of its scope key and
@@ -27,33 +28,6 @@ use std::collections::BTreeMap;
 const SEGMENT_OVERHEAD_BYTES: u64 = 64;
 /// Overhead charged per record (msgpack binary header), a safe upper bound.
 const RECORD_OVERHEAD_BYTES: u64 = 5;
-
-/// The three `archive.*` knobs of one archiver.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ArchivePolicy {
-    /// Upper bound on one encoded segment; a record is never split, so one
-    /// record larger than this forms its own segment.
-    pub segment_bytes: u64,
-    /// Segment retention in seconds (`MEDULLA-ENGINE-PARITY-R016.4`).
-    pub retain_s: u64,
-    /// Seconds between archive passes.
-    pub interval_s: u64,
-}
-
-/// One archive segment: the stored ledger bytes of consecutive committed
-/// records of one scope, exactly as the `ledger_batches` table holds them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ArchiveSegment {
-    pub scope_key: String,
-    pub records: Vec<serde_bytes::ByteBuf>,
-}
-
-/// What one archive pass wrote.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct ArchivePassReport {
-    pub segments_written: u64,
-    pub records_archived: u64,
-}
 
 fn refusal_text(refusal: &ArchiveRefusal) -> String {
     format!("{}: {refusal:?}", refusal.wire_code())

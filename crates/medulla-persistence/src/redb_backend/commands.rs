@@ -145,7 +145,7 @@ pub enum Cmd {
         graph: String,
         nodes: Vec<(String, Vec<u8>)>,
         edges: Vec<(String, String, Vec<u8>)>,
-        tables: Vec<medulla_storage::TableRows>,
+        tables: Vec<medulla_storage_recovery::tables::TableRows>,
         graph_version: u64,
         done: oneshot::Sender<Result<(), String>>,
     },
@@ -186,7 +186,7 @@ pub enum Cmd {
     /// snapshot or a graph copy.
     ReadGraphTableRows {
         graph: String,
-        reply: std::sync::mpsc::SyncSender<Result<Vec<medulla_storage::TableRows>, String>>,
+        reply: std::sync::mpsc::SyncSender<Result<Vec<medulla_storage_recovery::tables::TableRows>, String>>,
     },
     /// Read ONE BOUNDED page of one graph's durable rows (CONCEPT:MEDULLA-KG.sharding.paged-lazy-open, L38
     /// "paged adjacency") — the memory-bounded sibling of `ReadGraphDump` a paged

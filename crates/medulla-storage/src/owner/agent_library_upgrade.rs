@@ -17,8 +17,6 @@ use super::lineage::{
     GRAPH_SHARD_BEFORE_ENRICHMENT, JOBS_BEFORE_JOB_MACHINE, KV_BEFORE_NAMESPACE_COLD,
     RBAC_BEFORE_DATA_PRODUCTS, RBAC_BEFORE_PROFILE_GRANTS, SEMANTIC_INDEX_BEFORE_PROMOTION,
 };
-use super::offline_upgrade::problems::Problems;
-use super::offline_upgrade::{capacity_lease_state, reservation_tombstone};
 use super::persisted_layout::LayoutPredecessor;
 use super::registry::predecessor_evidence;
 use super::sql_checkpoint_upgrade::{
@@ -35,6 +33,8 @@ use medulla_storage_recovery::physical::incarnation::{
     StoreIncarnation, STORAGE_KERNEL_SCHEMA_VERSION,
 };
 use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
+use medulla_storage_recovery::row_upgrade::problems::Problems;
+use medulla_storage_recovery::row_upgrade::{capacity_lease_state, reservation_tombstone};
 use redb::{Database, MultimapTableHandle, ReadTransaction, ReadableDatabase, TableHandle};
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -74,11 +74,11 @@ impl RbacSource {
         match self {
             Self::BeforeProfileGrants => (
                 &RBAC_BEFORE_PROFILE_GRANTS,
-                super::lineage::RBAC_PRE_PROFILE_GRANTS_DIGEST,
+                medulla_storage_schema::predecessors::RBAC_PRE_PROFILE_GRANTS_DIGEST,
             ),
             Self::BeforeDataProducts => (
                 &RBAC_BEFORE_DATA_PRODUCTS,
-                super::lineage::RBAC_PRE_DATA_PRODUCTS_DIGEST,
+                medulla_storage_schema::predecessors::RBAC_PRE_DATA_PRODUCTS_DIGEST,
             ),
         }
     }
@@ -101,15 +101,15 @@ impl JobsSource {
         match self {
             Self::LegacyJobs => (
                 &JOBS_BEFORE_JOB_MACHINE,
-                super::lineage::JOBS_PRE_JOB_MACHINE_DIGEST,
+                medulla_storage_schema::predecessors::JOBS_PRE_JOB_MACHINE_DIGEST,
             ),
             Self::WithoutTaskTotals => (
                 &super::lineage::JOBS_BEFORE_TASK_QUEUE,
-                super::lineage::JOBS_PRE_TASK_QUEUE_DIGEST,
+                medulla_storage_schema::predecessors::JOBS_PRE_TASK_QUEUE_DIGEST,
             ),
             Self::NoDeadLetterTable => (
                 &super::lineage::JOBS_BEFORE_TASK_DEAD_LETTER,
-                super::lineage::JOBS_PRE_TASK_DEAD_LETTER_DIGEST,
+                medulla_storage_schema::predecessors::JOBS_PRE_TASK_DEAD_LETTER_DIGEST,
             ),
         }
     }
@@ -134,19 +134,19 @@ impl AgentLibrarySource {
         match self {
             Self::McpCatalog => (
                 &AGENT_LIBRARY_BEFORE_MCP_CATALOG,
-                super::lineage::AGENT_LIBRARY_PRE_MCP_CATALOG_DIGEST,
+                medulla_storage_schema::predecessors::AGENT_LIBRARY_PRE_MCP_CATALOG_DIGEST,
             ),
             Self::ConceptLineage => (
                 &AGENT_LIBRARY_BEFORE_CONCEPT_LINEAGE,
-                super::lineage::AGENT_LIBRARY_PRE_CONCEPT_LINEAGE_DIGEST,
+                medulla_storage_schema::predecessors::AGENT_LIBRARY_PRE_CONCEPT_LINEAGE_DIGEST,
             ),
             Self::CapabilityReward => (
                 &AGENT_LIBRARY_BEFORE_CAPABILITY_REWARD,
-                super::lineage::AGENT_LIBRARY_PRE_CAPABILITY_REWARD_DIGEST,
+                medulla_storage_schema::predecessors::AGENT_LIBRARY_PRE_CAPABILITY_REWARD_DIGEST,
             ),
             Self::RetryAllowances => (
                 &AGENT_LIBRARY_BEFORE_RETRY_ALLOWANCES,
-                super::lineage::AGENT_LIBRARY_PRE_RETRY_ALLOWANCES_DIGEST,
+                medulla_storage_schema::predecessors::AGENT_LIBRARY_PRE_RETRY_ALLOWANCES_DIGEST,
             ),
         }
     }
@@ -183,43 +183,43 @@ impl GraphShardSource {
         match self {
             Self::BeforeEnrichment => (
                 &GRAPH_SHARD_BEFORE_ENRICHMENT,
-                super::lineage::GRAPH_SHARD_PRE_ENRICHMENT_DIGEST,
+                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_ENRICHMENT_DIGEST,
             ),
             Self::BeforeAuditRequests => (
                 &GRAPH_SHARD_BEFORE_AUDIT_REQUESTS,
-                super::lineage::GRAPH_SHARD_PRE_AUDIT_REQUESTS_DIGEST,
+                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_AUDIT_REQUESTS_DIGEST,
             ),
             Self::BeforeCurrentPlans => (
                 &GRAPH_SHARD_BEFORE_CURRENT_PLANS,
-                super::lineage::GRAPH_SHARD_PRE_CURRENT_PLANS_DIGEST,
+                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_CURRENT_PLANS_DIGEST,
             ),
             Self::BeforeRunCheckpoints => (
                 &super::lineage::GRAPH_SHARD_BEFORE_RUN_CHECKPOINTS,
-                super::lineage::GRAPH_SHARD_PRE_RUN_CHECKPOINTS_DIGEST,
+                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_RUN_CHECKPOINTS_DIGEST,
             ),
             Self::BeforeEffectReceipts => (
                 &super::lineage::GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS,
-                super::lineage::GRAPH_SHARD_PRE_EFFECT_RECEIPTS_DIGEST,
+                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_EFFECT_RECEIPTS_DIGEST,
             ),
             Self::BeforeDecisionCertificates => (
                 &super::lineage::GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES,
-                super::lineage::GRAPH_SHARD_PRE_DECISION_CERTIFICATES_DIGEST,
+                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_DECISION_CERTIFICATES_DIGEST,
             ),
             Self::BeforeReservationTombstoneRemoval => (
                 &super::lineage::GRAPH_SHARD_BEFORE_RESERVATION_TOMBSTONE_REMOVAL,
-                super::lineage::GRAPH_SHARD_PRE_RESERVATION_TOMBSTONE_REMOVAL_DIGEST,
+                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_RESERVATION_TOMBSTONE_REMOVAL_DIGEST,
             ),
             Self::BeforeWriteLedger => (
                 &super::lineage::GRAPH_SHARD_BEFORE_WRITE_LEDGER,
-                super::lineage::GRAPH_SHARD_PRE_WRITE_LEDGER_DIGEST,
+                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_WRITE_LEDGER_DIGEST,
             ),
             Self::BeforeWorkItemTransitions => (
                 &super::lineage::GRAPH_SHARD_BEFORE_WORK_ITEM_TRANSITIONS,
-                super::lineage::GRAPH_SHARD_PRE_WORK_ITEM_TRANSITIONS_DIGEST,
+                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_WORK_ITEM_TRANSITIONS_DIGEST,
             ),
             Self::BeforeObserverEvents => (
                 &super::lineage::GRAPH_SHARD_BEFORE_OBSERVER_EVENTS,
-                super::lineage::GRAPH_SHARD_PRE_OBSERVER_EVENTS_DIGEST,
+                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_OBSERVER_EVENTS_DIGEST,
             ),
         }
     }
@@ -260,9 +260,11 @@ impl UpgradeTarget {
         match self {
             Self::AgentLibrary(source) => source.descriptor().1,
             Self::GraphShard(source) => source.frozen_digest(),
-            Self::SemanticIndex => super::lineage::SEMANTIC_INDEX_PRE_PROMOTION_DIGEST,
+            Self::SemanticIndex => {
+                medulla_storage_schema::predecessors::SEMANTIC_INDEX_PRE_PROMOTION_DIGEST
+            }
             Self::Rbac(source) => source.descriptor().1,
-            Self::Kv => super::lineage::KV_PRE_NAMESPACE_COLD_DIGEST,
+            Self::Kv => medulla_storage_schema::predecessors::KV_PRE_NAMESPACE_COLD_DIGEST,
             Self::Jobs(source) => source.descriptor().1,
         }
     }

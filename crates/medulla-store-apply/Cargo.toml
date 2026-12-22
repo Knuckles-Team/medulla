@@ -21,6 +21,7 @@ tempfile = { version = "3", optional = true }
 hex = "0.4"
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-storage = { path = "../medulla-storage" }
+medulla-storage-recovery = { path = "../medulla-storage-recovery" }
 medulla-transaction = { path = "../medulla-transaction" }
 medulla-tsdb = { path = "../medulla-tsdb", optional = true }
 medulla-types = { path = "../medulla-types" }

@@ -96,9 +96,10 @@ use crate::shard_layout::{shard_index, RAFT_META};
 #[cfg(feature = "security")]
 use crate::shard_layout::{ENCRYPTION_CANARY, ENCRYPTION_KEY_BINDING_KEY};
 use crate::tenant_catalog::TenantCatalog;
-use medulla_storage::{
-    GraphShardOwner, ScopedRead, ShardContents, MATVIEWS, MATVIEW_OPERATOR_STATE, PLAN_MATVIEWS,
-    SERIES_CHUNKS, SERIES_META, SERIES_PROJECTION_STATE,
+use medulla_storage::{GraphShardOwner, ScopedRead, ShardContents};
+use medulla_storage_recovery::shard_tables::{
+    MATVIEWS, MATVIEW_OPERATOR_STATE, PLAN_MATVIEWS, SERIES_CHUNKS, SERIES_META,
+    SERIES_PROJECTION_STATE,
 };
 use medulla_store::redb_layout::discover_indexed_shards;
 use medulla_store::redb_layout::retired_single_shard;

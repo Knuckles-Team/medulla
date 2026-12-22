@@ -63,7 +63,7 @@ Decision: the why-not of a placement answer is the sealed `WhyNot` of the decisi
 - Schedule machine: `crates/medulla-types-contract/src/schedule_machine.rs` (`ScheduleState::apply`), reached from `crates/medulla-h-jobs/src/jobs/schedules.rs:294` (`set_state`).
 - Capacity lease machine: `crates/medulla-mutation-types/src/capacity_lease.rs:234` (`CapacityLeaseState`) and `:705` (`CapacityLease::fire`), owned by MEDULLA-PLACEMENT-R782.1 and MEDULLA-PLACEMENT-R786.3.
 - Circuit breaker machine: `crates/medulla-resource/src/admission.rs:263` (`CircuitBreaker::apply`), owned by MEDULLA-PLACEMENT-R784.1.
-- Reservation upgrade: `crates/medulla-storage/src/owner/offline_upgrade/reservation_tombstone.rs:92` (`convert`), owned by MEDULLA-PLACEMENT-R781.4.
+- Reservation upgrade: `crates/medulla-storage-recovery/src/row_upgrade/reservation_tombstone.rs:92` (`convert`), owned by MEDULLA-PLACEMENT-R781.4.
 - Job authority: `crates/medulla-h-jobs/src/jobs/submit.rs:86` (`captured_authority`), owned by MEDULLA-PLACEMENT-R790.1.
 - Client placement: `medulla/placement.py:315` (`PlacementDirectory`) and `medulla/placement.py:191` (`Breaker`), owned by MEDULLA-PLACEMENT-R611.1.
 <!-- frag:MEDULLA-PLACEMENT-R786.10 -->

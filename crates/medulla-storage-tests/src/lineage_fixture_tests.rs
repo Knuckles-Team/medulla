@@ -13,6 +13,7 @@ use medulla_storage::owner::layout::OwnerLayout;
 use medulla_storage::owner::lineage::*;
 use medulla_storage::owner::persisted_layout::create_predecessor_owner_file;
 use medulla_storage::owner::persisted_layout::LayoutPredecessor;
+use medulla_storage_schema::predecessors::*;
 
 /// Each recorded generation: its fixture, the predecessor the registry must
 /// recognize it as, and the digest that generation pinned as current.

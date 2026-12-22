@@ -40,7 +40,7 @@ crates/medulla-sql-system-catalog/src/catalog.rs:1172 PgStatActivityRow SM-STRIN
 crates/medulla-statechart/src/instance.rs:110 MachineInstance SM-UNTESTED-EDGE rule 4: from=Active event=ReachFinal
 crates/medulla-statechart/src/instance.rs:110 MachineInstance SM-UNTESTED-EDGE rule 4: from=Final event=LeaveFinal
 crates/medulla-statechart/src/instance.rs:110 MachineInstance SM-UNTESTED-EDGE rule 4: from=Final event=RemainFinal
-crates/medulla-storage/src/owner/offline_upgrade/reservation_tombstone.rs:32 OldRecordFacts SM-STRING-VALUE rule 2: state: String
+crates/medulla-storage-recovery/src/row_upgrade/reservation_tombstone.rs:32 OldRecordFacts SM-STRING-VALUE rule 2: state: String
 crates/medulla-store/src/redb_store/commit_timing.rs:29 CommitPhaseTimer SM-STRING-VALUE rule 2: phase: &'static str
 crates/medulla-types-contract/src/readiness_report.rs:16 GraphReadiness SM-STRING-VALUE rule 2: state: String
 crates/medulla-types-contract/src/readiness_report.rs:31 Blocker SM-STRING-VALUE rule 2: state: String

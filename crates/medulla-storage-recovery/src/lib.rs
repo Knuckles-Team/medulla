@@ -21,6 +21,11 @@
 pub mod codec;
 #[allow(missing_docs)] // docs pending: moved partition (MEDULLA-CONTRACT-R076.3 row 9)
 pub mod payload;
+#[allow(missing_docs)] // docs pending: moved partition of medulla-storage
+pub mod row_upgrade;
+/// The graph shard table definitions.
+#[allow(missing_docs)] // table definitions, each named by its own table
+pub mod shard_tables;
 #[allow(missing_docs)] // docs pending: moved partition (MEDULLA-CONTRACT-R076.3 row 9)
 pub mod tables;
 

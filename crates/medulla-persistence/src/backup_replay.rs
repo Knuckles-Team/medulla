@@ -18,9 +18,9 @@ use std::path::Path;
 use medulla_mutation_types::mutation_scope::MutationScope;
 use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_storage::object::archive::{ArchiveRefusal as ObjectRefusal, ObjectArchive};
-use medulla_storage::ArchiveSegment;
 use medulla_storage_recovery::codec::decode_batch_record;
+use medulla_storage_recovery::object::archive::ArchiveSegment;
+use medulla_storage_recovery::object::archive::{ArchiveRefusal as ObjectRefusal, ObjectArchive};
 use medulla_storage_recovery::recovery::archive::{ArchiveBounds, ArchiveRefusal, ReplayTarget};
 
 use crate::redb_backend::RedbBackend;
