@@ -249,7 +249,7 @@ fn compose_candidate(
     // The candidate replaces the stored revision of this ontology.
     staged.detach_dynamic(key);
     staged.attach_dynamic(key.to_string(), source)?;
-    medulla_server_api::schema_compose::validate_entering_schema(&staged).map(|_| ())
+    medulla_server_api::schema_compose::validate_entering_schema(&staged)
 }
 
 /// The counts and ids of data and consumers the move from `from` to `to`

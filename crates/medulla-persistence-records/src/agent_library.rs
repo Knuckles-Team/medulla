@@ -40,6 +40,7 @@ use medulla_transaction::{AdmittedMutation, AdmittedOwnerWrite, MutationKernel};
 use medulla_server_api::api::persistence::BundledStoreSource;
 
 pub mod admission;
+pub mod arrivals;
 mod batch;
 pub mod context;
 mod control_rows;
@@ -83,6 +84,8 @@ pub struct AgentLibraryStore {
     bootstrap: Arc<OwnedStoreHandle<medulla_storage::AgentLibraryOwner>>,
     scopes: Mutex<HashMap<String, Arc<OwnedStoreHandle<medulla_storage::AgentLibraryOwner>>>>,
     serving_principal: String,
+    /// How many commits have added outbox rows since this store was opened.
+    arrivals: tokio::sync::watch::Sender<u64>,
     /// Derived, rebuildable per-process state that callers keep beside the
     /// store (the tool index of `Decide`). Holds no authority and is never
     /// persisted; see [`AgentLibraryStore::derived_slot`].
@@ -130,6 +133,7 @@ impl AgentLibraryStore {
             bootstrap,
             scopes: Mutex::new(HashMap::new()),
             serving_principal,
+            arrivals: tokio::sync::watch::Sender::new(0),
             derived: Mutex::new(HashMap::new()),
         })
     }

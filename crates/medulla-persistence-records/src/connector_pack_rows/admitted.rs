@@ -122,7 +122,7 @@ impl AgentLibraryStore {
         let (txn, committed) = within_write(txn, |txn| {
             self.stage_pack_write(txn, &admission, &identity, effects, apply)
         })?;
-        self.mutations.commit(txn, &committed.0)?;
+        self.commit_batch(txn, &committed.0)?;
         Ok(committed.1)
     }
 

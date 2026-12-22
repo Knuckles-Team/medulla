@@ -779,6 +779,64 @@ async fn pack_projection_prevalidation_memoizes_the_entering_schema_verdict() {
     assert_eq!(error, commit_error);
 }
 
+/// MEDULLA-TYPED-PACKS-R051.1: two attaches are checked at the same time against the same graph,
+/// and each is sound alone. Together they contradict each other, so the commit that comes second
+/// checks again and refuses.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn two_checked_attaches_that_contradict_each_other_do_not_both_land() {
+    let core = Arc::new(GraphCore::new());
+    let pack = |name: &str, body: &str| {
+        let ontology = format!(
+            "@prefix owl: <http://www.w3.org/2002/07/owl#> . \
+             @prefix ex: <http://example/two-attaches/> . {body}"
+        );
+        let documents = PackSourceDocuments {
+            external_schemas: Vec::new(),
+            shapes: Vec::new(),
+            ontologies: vec![pack_document(
+                &format!("ontology://{name}/a.ttl"),
+                Arc::from(ontology),
+            )],
+            crosswalks: Vec::new(),
+        };
+        let connector = medulla_types_contract::contract::ResourceId::new(name).unwrap();
+        (connector, format!("pack:{name}:1:aaaa"), documents)
+    };
+    let left = pack(
+        "two-attaches-left",
+        "ex:A a owl:Class ; owl:disjointWith ex:B . ex:B a owl:Class . ex:x a ex:A .",
+    );
+    let right = pack("two-attaches-right", "ex:x a ex:B .");
+    let check = |(connector, record, documents): &(_, String, PackSourceDocuments)| {
+        let (core, connector, record, documents) = (
+            Arc::clone(&core),
+            medulla_types_contract::contract::ResourceId::clone(connector),
+            record.clone(),
+            documents.clone(),
+        );
+        async move { prevalidate_pack_source(&core, PACK_TENANT, &connector, &record, documents).await }
+    };
+    let (first, second) = tokio::join!(check(&left), check(&right));
+    assert_eq!((first, second), (Ok(()), Ok(())));
+
+    let commit = |(connector, record, documents): (_, String, PackSourceDocuments)| {
+        apply_pack_source(
+            &core,
+            "shared",
+            PACK_TENANT,
+            &connector,
+            &record,
+            documents,
+            None,
+        )
+    };
+    assert!(commit(left).unwrap().changed);
+    let installed = core.schema_sources();
+    let error = commit(right).unwrap_err();
+    assert!(error.starts_with("ONTOLOGY_INCONSISTENT"), "{error}");
+    assert_eq!(core.schema_sources(), installed);
+}
+
 /// A core-metadata crosswalk record for `local`, pinned to the live core revision.
 fn core_crosswalk_body(local: &str, target: &str, category: &str) -> Arc<str> {
     use medulla_catalog_types::domain_pack::{

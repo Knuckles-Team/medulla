@@ -39,6 +39,7 @@ use medulla_catalog_types::graph_schema::{
 };
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_persistence_records::agent_component::AGENT_COMPONENT_OUTBOX_TOPIC;
+use medulla_persistence_records::agent_library::arrivals::Arrivals;
 use medulla_transaction::OutboxRejectReason;
 
 use medulla_server_api::state::ServerState;
@@ -53,7 +54,7 @@ const NATIVE_SOURCE: &str = "native-component-projection";
 /// The label a failed blocking store task names.
 const BLOCKING_TASK: &str = "native component projection";
 
-/// Idle back-off between sweeps.
+/// How long an idle worker waits at most; a commit with outbox rows ends the wait.
 const IDLE: Duration = Duration::from_millis(500);
 
 /// The ontology namespace the projected nodes and predicates live in.
@@ -78,9 +79,10 @@ pub(crate) async fn run(state: Arc<RwLock<ServerState>>) {
             medulla_observe::registry::tasks::ProgressCursor::Counter(turns),
             turns,
         );
+        let arrivals = Arrivals::from_now(&state).await;
         match sweep(&state, &subscribed).await {
             Ok(true) => {}
-            Ok(false) => tokio::time::sleep(IDLE).await,
+            Ok(false) => arrivals.wait(IDLE).await,
             Err(error) => {
                 tracing::warn!(
                     code = "NATIVE_COMPONENT_PROJECTION_SWEEP_FAILED",
@@ -109,7 +111,7 @@ pub async fn sweep(
         .await?;
         subscribed.store(true, Ordering::Release);
     }
-    let outcome = super::claim(&store, &tenant, NATIVE_CONSUMER).await?;
+    let outcome = super::claim(&store, &tenant, NATIVE_CONSUMER, super::CLAIM_LIMIT).await?;
     super::report(&outcome, NATIVE_CONSUMER, AGENT_COMPONENT_OUTBOX_TOPIC);
     let progressed = !outcome.claims.is_empty();
     // The stream is strictly ordered: rows settle in claim order, and a row

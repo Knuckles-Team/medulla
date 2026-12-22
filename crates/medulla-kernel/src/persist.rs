@@ -41,8 +41,8 @@ pub fn sanitize(name: &str) -> String {
 }
 
 /// Apply an Ebbinghaus decay sweep across every registered graph. The sweep changes the rows in
-/// memory only. Each graph is noted first as one whose rows are not all in memory, so no write
-/// takes them for the stored ones (MEDULLA-DURABLE-KERNEL-R064.5).
+/// memory only. Each graph is noted as one whose rows are not all in memory, so no write takes
+/// them for the stored ones (MEDULLA-DURABLE-KERNEL-R064.5).
 pub async fn decay_all<S: ResidentProjectionHost + Send + Sync>(
     state: &Arc<RwLock<S>>,
     half_life_secs: f64,
@@ -63,8 +63,7 @@ pub async fn decay_all<S: ResidentProjectionHost + Send + Sync>(
         .as_secs();
     let mut total = medulla_types::types::DecayStats::default();
     for core in entries {
-        core.note_eviction();
-        let stats = core.decay_sweep(now, half_life_secs, floor, prune);
+        let stats = core.decay_sweep_in_memory(now, half_life_secs, floor, prune);
         total.nodes_decayed += stats.nodes_decayed;
         total.edges_decayed += stats.edges_decayed;
         total.nodes_pruned += stats.nodes_pruned;

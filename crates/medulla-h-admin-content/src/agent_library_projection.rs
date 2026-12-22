@@ -322,6 +322,7 @@ pub mod worker {
     };
     use medulla_agent_types::agent_component::{AgentComponentEntry, AgentComponentOutboxEvent};
     use medulla_persistence_records::agent_component::AGENT_COMPONENT_OUTBOX_TOPIC;
+    use medulla_persistence_records::agent_library::arrivals::Arrivals;
 
     /// The label a failed blocking store task names.
     const BLOCKING_TASK: &str = "agent library projection";
@@ -426,7 +427,7 @@ pub mod worker {
 
     /// How long a claimed row stays leased.
     const LEASE_MS: u64 = 60_000;
-    /// Idle back-off between sweeps.
+    /// How long an idle worker waits at most; a commit with outbox rows ends the wait.
     const IDLE: Duration = Duration::from_millis(500);
 
     /// Run the projection worker over the entries stream.
@@ -448,9 +449,10 @@ pub mod worker {
                 medulla_observe::registry::tasks::ProgressCursor::Counter(turns),
                 turns,
             );
+            let arrivals = Arrivals::from_now(&state).await;
             match sweep_stream(&state, &subscribed, stream).await {
                 Ok(true) => {}
-                Ok(false) => tokio::time::sleep(IDLE).await,
+                Ok(false) => arrivals.wait(IDLE).await,
                 Err(error) => {
                     tracing::warn!(
                         code = "AGENT_LIBRARY_PROJECTION_SWEEP_FAILED",
