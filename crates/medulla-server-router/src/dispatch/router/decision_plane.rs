@@ -37,13 +37,19 @@ async fn commit_planned_write(
             Ok(bytes) => bytes,
             Err(_) => return Response::err(req_id, "planned write encoding failed"),
         };
+        let write = match medulla_protocol_types::mutation_batch::planned_from_stored_rows(
+            Method::BatchUpdate { operations_msgpack },
+        ) {
+            Ok(write) => write,
+            Err(refusal) => return Response::err(req_id, refusal),
+        };
         let response = dispatch_graph_op(
             state,
             &plan.graph,
             req_id,
             Some(verified.agent_id()),
             verified,
-            Method::BatchUpdate { operations_msgpack },
+            write,
         )
         .await;
         if let Some(refusal) = response.refusal_text() {

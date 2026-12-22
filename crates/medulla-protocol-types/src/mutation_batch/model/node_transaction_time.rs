@@ -91,6 +91,20 @@ pub fn without_node_transaction_time(method: &Method) -> Result<Cow<'_, Method>,
     Ok(stripped.map_or(Cow::Borrowed(method), Cow::Owned))
 }
 
+/// A write the engine planned from stored rows, without the transaction time those rows carry:
+/// the commit assigns its own, as for a caller's write.
+pub fn planned_from_stored_rows(method: Method) -> Result<Method, String> {
+    if named_transaction_time(&method)?.is_none() {
+        return Ok(method);
+    }
+    let stripped = edit_node_writes(&method, &mut |_, properties| {
+        let before = properties.len();
+        properties.retain(|key, _| key != NODE_TX_FROM && key != NODE_TX_TO);
+        properties.len() != before
+    })?;
+    Ok(stripped.unwrap_or(method))
+}
+
 /// Whether `blob` can hold `key`. A scan, not a decode: most blobs answer `false` here and are
 /// never decoded.
 fn mentions(blob: &[u8], key: &str) -> bool {
@@ -416,5 +430,25 @@ mod tests {
             seen,
             [(Some("a".to_owned()), false), (Some("b".to_owned()), true)]
         );
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R078.1
+    #[test]
+    fn a_write_planned_from_stored_rows_leaves_the_transaction_time_to_the_commit() {
+        let planned = Method::BatchUpdate {
+            operations_msgpack: rmp_serde::to_vec_named(&json!([
+                {"op": "upsert_node", "id": "a", "properties": {"v": 2, "tx_from": 5, "tx_to": 9}},
+                {"op": "add_edge", "source": "a", "target": "b", "properties": {"tx_from": 5}},
+            ]))
+            .unwrap(),
+        };
+        let Method::BatchUpdate { operations_msgpack } = planned_from_stored_rows(planned).unwrap()
+        else {
+            panic!("a batch stays a batch");
+        };
+        let operations =
+            medulla_types::msgpack::decode_property_value(&operations_msgpack).unwrap();
+        assert_eq!(operations[0]["properties"], json!({"v": 2}));
+        assert_eq!(operations[1]["properties"], json!({"tx_from": 5}));
     }
 }
