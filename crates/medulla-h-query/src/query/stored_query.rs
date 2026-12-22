@@ -352,6 +352,31 @@ fn check_text(language: StoredQueryLanguage, text: &str) -> Result<(), StoredQue
     }
 }
 
+/// Parse a stored UQL text and admit its sources for the caller: the author when it is stored,
+/// and the caller of each run before a kept result is looked up. Answers whether the text writes
+/// a source out in full (MEDULLA-UNIFIED-DATA-PLANE-R942).
+fn admit_uql(ctx: &QueryHandlerCtx<'_>, query: &StoredQuery) -> Result<bool, StoredQueryRefusal> {
+    let statement =
+        medulla_uql::parse_statement_at(&query.text, &placeholder_params(query), ctx.now_secs)
+            .map_err(|error| refuse(STORED_QUERY_INVALID, error.render(&query.text)))?;
+    #[cfg(feature = "federation")]
+    let written = medulla_server_ops::api::query_txn::inline_source::admit_plan(
+        ctx.read_authority.and_then(GraphReadAuthority::carrier),
+        &medulla_plan_uql::uql::serve::binding_plan(&statement).ops,
+    )
+    .map_err(|refused| match refused.split_once(": ") {
+        Some((code, detail)) => refuse(code, detail),
+        None => internal(refused),
+    })?
+    .is_some();
+    #[cfg(not(feature = "federation"))]
+    let written = {
+        let _ = statement;
+        false
+    };
+    Ok(written)
+}
+
 /// `StoredQueryPut`: validate, then publish one immutable version. The author is the
 /// verified caller; the first author of a name owns every later version.
 pub(crate) fn handle_stored_put(
@@ -362,25 +387,7 @@ pub(crate) fn handle_stored_put(
         .validate(medulla_server_api_knob_config::knob_config::knobs().stored_query_min_period_s)?;
     match query.language {
         StoredQueryLanguage::Uql => {
-            let statement = medulla_uql::parse_statement_at(
-                &query.text,
-                &placeholder_params(&query),
-                ctx.now_secs,
-            )
-            .map_err(|error| refuse(STORED_QUERY_INVALID, error.render(&query.text)))?;
-            // MEDULLA-UNIFIED-DATA-PLANE-R942: the author must hold the right now; each call
-            // checks its own caller again.
-            #[cfg(feature = "federation")]
-            medulla_server_ops::api::query_txn::inline_source::admit_plan(
-                ctx.read_authority.and_then(GraphReadAuthority::carrier),
-                &medulla_plan_uql::uql::serve::binding_plan(&statement).ops,
-            )
-            .map_err(|refused| match refused.split_once(": ") {
-                Some((code, detail)) => refuse(code, detail),
-                None => internal(refused),
-            })?;
-            #[cfg(not(feature = "federation"))]
-            let _ = statement;
+            admit_uql(ctx, &query)?;
         }
         StoredQueryLanguage::Sql | StoredQueryLanguage::Sparql => {
             let text = query
@@ -860,11 +867,14 @@ pub(crate) async fn handle_stored_call(
         // whether the name exists.
         return Err(not_found());
     }
+    let written = matches!(query.language, StoredQueryLanguage::Uql) && admit_uql(ctx, query)?;
     let bound = query.bind(args)?;
     let now = now_ms();
     // The lint runs before each run; it warns and never stops the run.
     let warnings = lint_version(ctx, &recorded_references(ctx.core, name, version));
-    if !query.materialize {
+    // The rows of a source written out in full are answered and not kept: a kept result is a
+    // node the whole tenant can read.
+    if !query.materialize || written {
         let (columns, rows, generation) =
             run_stored(ctx, query, &bound).await.map_err(run_refusal)?;
         let row_count = rows.as_array().map_or(0, |rows| rows.len() as u64);
