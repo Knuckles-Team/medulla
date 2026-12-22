@@ -543,6 +543,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "NODE_NOT_FOUND",
         ],
     ),
+    // MEDULLA-IDENTITY-R760.9: a derived write anchored at a missing or unreadable node.
+    ("TxnPlanWriteback", &["NODE_NOT_FOUND"]),
+    ("TxnMaterializeBelief", &["NODE_NOT_FOUND"]),
     // MEDULLA-UNIFIED-DATA-PLANE-R765: an invisible source and a non-owner share.
     ("GetForeignSource", &["SOURCE_NOT_FOUND"]),
     ("ProbeForeignSource", &["SOURCE_NOT_FOUND"]),
