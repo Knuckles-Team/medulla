@@ -1240,6 +1240,101 @@ async fn a_save_keeps_the_owner_and_the_sharing_and_a_reader_does_not_save() {
     assert_eq!(memory_rows(&state).await, before);
 }
 
+/// The ids and contents of the memory rows that `agent` gets by a graph read, a label read and a
+/// query.
+#[cfg(all(feature = "security", feature = "cypher"))]
+async fn rows_read_directly(state: &test_support::SharedState, agent: &str, first: u64) -> String {
+    let mut seen = String::new();
+    let ids: Vec<String> = memory_rows(state).await.into_keys().collect();
+    let by_id = ids
+        .into_iter()
+        .map(|node_id| Method::GetNodeProperties { node_id });
+    let by_label = ["MemorySnapshot", "MemoryRevision", "MemoryCandidate"].map(|label| {
+        Method::GetNodesByLabel {
+            label: label.into(),
+            after: None,
+            limit: 100,
+        }
+    });
+    let query = Method::CypherQuery {
+        query: "MATCH (n) RETURN n.content".into(),
+        mode: medulla_protocol_types::protocol::CypherMode::Read,
+        view: None,
+    };
+    for (id, method) in (first..).zip(by_id.chain(by_label).chain([query])) {
+        let answer = send_as(state, agent, id, GRAPH, method).await;
+        assert!(answer.error.is_none(), "{answer:?}");
+        if let Some(ResultPayload::Raw(bytes)) = &answer.result {
+            seen.push_str(&String::from_utf8_lossy(bytes));
+        }
+        seen.push_str(&format!("{:?}", answer.result));
+    }
+    seen
+}
+
+/// Only the head of a document is shared: the withdrawal of a share closes its older rows too.
+// spec: MEDULLA-DURABLE-KERNEL-R085.12
+#[cfg(all(feature = "security", feature = "cypher"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_withdrawn_share_closes_every_row_of_the_document() {
+    let (_dir, _backend, state) = durable_graph(
+        SECRET,
+        ENCRYPTION_KEY,
+        "memory-sync-withdrawn",
+        journey_isolation(),
+        GRAPH,
+    )
+    .await;
+    let first = submit("a1", None, "text one");
+    let _: SyncOutcome = json_of(send_as(&state, CLIENT_ALPHA, 2, GRAPH, first).await);
+    for (id, head, content) in [(3, 1, "text two"), (4, 2, "text three")] {
+        let saved = rewrite_as(&state, CLIENT_ALPHA, id, head, content).await;
+        let _: SyncOutcome = json_of(saved);
+    }
+    let kept = submit("a2", None, "text kept");
+    let kept: SyncOutcome = json_of(send_as(&state, CLIENT_ALPHA, 5, GRAPH, kept).await);
+    assert!(
+        matches!(kept, SyncOutcome::ConflictRetained { .. }),
+        "{kept:?}"
+    );
+
+    // While the share stands, a member reads an older revision and the conflict through the
+    // memory operations.
+    let older = |revision| Method::ReadMemorySnapshot {
+        doc_id: DOC.to_string(),
+        revision,
+    };
+    let read = send_as(&state, CLIENT_BETA, 6, GRAPH, older(Some(1))).await;
+    assert_eq!(json_of::<MemorySnapshotRead>(read).content, "text one");
+    let conflict = submit("b1", None, "text kept");
+    let conflict: SyncOutcome = json_of(send_as(&state, CLIENT_BETA, 7, GRAPH, conflict).await);
+    assert!(
+        matches!(conflict, SyncOutcome::ConflictRetained { .. }),
+        "{conflict:?}"
+    );
+    let direct = rows_read_directly(&state, CLIENT_BETA, 100).await;
+    assert!(direct.contains("text three"), "the head is shared");
+    for closed in ["text one", "text two", "text kept"] {
+        assert!(!direct.contains(closed), "{closed}");
+    }
+
+    change_head(&state, |row| {
+        row.remove("_grants");
+    })
+    .await;
+    let direct = rows_read_directly(&state, CLIENT_BETA, 200).await;
+    assert!(!direct.contains("text "), "{direct}");
+    for (id, revision) in [(300, None), (301, Some(1)), (302, Some(3))] {
+        let read = send_as(&state, CLIENT_BETA, id, GRAPH, older(revision)).await;
+        assert_eq!(read.error.as_deref(), Some("MEMSYNC_NOT_AVAILABLE"));
+    }
+    // The owner still reads all of it.
+    let owner = rows_read_directly(&state, CLIENT_ALPHA, 400).await;
+    for text in ["text one", "text two", "text three", "text kept"] {
+        assert!(owner.contains(text), "{text}");
+    }
+}
+
 /// The open conflicts whose author is not known, as the engine's own identity counts them.
 #[cfg(all(feature = "security", feature = "cypher"))]
 async fn conflicts_without_author(state: &test_support::SharedState, id: u64) -> i64 {
