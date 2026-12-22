@@ -1427,9 +1427,14 @@ pub fn optional_sweep_secs(variable: &str) -> u64 {
 }
 
 pub async fn memcap_tick(state: SharedState, max_nodes_per_graph: usize) {
-    let evicted = medulla_kernel::persist::evict_oversized_all(&state, max_nodes_per_graph).await;
-    if evicted > 0 {
-        tracing::info!("Memory cap: evicted {} LRU node(s) over cap", evicted);
+    let over = medulla_kernel::persist::nodes_over_cap(&state, max_nodes_per_graph).await;
+    if medulla_kernel::metrics::process().set_nodes_over_cap(over as u64) {
+        tracing::warn!(
+            nodes_over_cap = over,
+            max_nodes_per_graph,
+            "a graph holds more nodes than MEDULLA_MAX_NODES_PER_GRAPH; it stays in memory whole. \
+             Give the engine more memory or split the graph"
+        );
     }
 }
 

@@ -38,7 +38,9 @@ pub trait StoredNodeRows {
 
 impl StoredNodeRows for GraphCore {
     fn stored(&self, node_id: &str) -> Result<Option<Vec<u8>>, String> {
-        Ok(self.get_node_properties(node_id))
+        // A row that can not be read is not an absent one (MEDULLA-DURABLE-KERNEL-R086.1).
+        self.get_node_properties_checked(node_id)
+            .map_err(|_| "DURABLE_READ_UNAVAILABLE".to_string())
     }
 }
 

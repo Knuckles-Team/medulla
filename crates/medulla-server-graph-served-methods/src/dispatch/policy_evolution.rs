@@ -114,6 +114,8 @@ async fn admit_against_graph(
     record_id: &str,
     record: &PolicyEvolutionRecord,
 ) -> Result<bool, String> {
+    let _open =
+        medulla_server_api::api::reentry::open_graphs(state, vec![graph.to_string()]).await?;
     let current = timed_read(state).await;
     let records = GraphRecords {
         core: current.registry.get(graph).map(|entry| entry.core.as_ref()),
@@ -222,6 +224,13 @@ async fn get(
     verified: &VerifiedRequestContext,
     request: PolicyRecordGetRequest,
 ) -> Response {
+    let _open =
+        match medulla_server_api::api::reentry::open_graphs(state, vec![target.graph.to_string()])
+            .await
+        {
+            Ok(open) => open,
+            Err(refusal) => return Response::err(target.req_id, refusal),
+        };
     let current = timed_read(state).await;
     let records = GraphRecords {
         core: current

@@ -60,6 +60,17 @@ mod sparql_dataset_served_tests;
 // moved to medulla-server-served-observability-tests's split_tests; only main's new
 // node_count_by_source_tests stays declared here.
 mod node_count_by_source_tests;
+#[cfg(all(
+    test,
+    unix,
+    feature = "redb",
+    feature = "blob",
+    feature = "query",
+    feature = "shacl",
+    feature = "security",
+    feature = "sparql-http"
+))]
+mod whole_graph_eviction_served_tests;
 #[cfg(test)]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 #[cfg(feature = "query")]

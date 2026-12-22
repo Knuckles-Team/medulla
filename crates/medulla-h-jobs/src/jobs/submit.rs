@@ -393,6 +393,9 @@ pub(super) async fn resolve_submit_graph_core(
     authority: &CarrierAuthority,
     graph: &str,
 ) -> Result<Arc<medulla_graph_core::graph::GraphCore>, Response> {
+    let _open = medulla_server_api::api::reentry::open_graphs(state, vec![graph.to_string()])
+        .await
+        .map_err(|refusal| Response::err(req_id, refusal))?;
     let s = state.read().await;
     let Some(entry) = s.registry.get(graph) else {
         return Err(Response::err(

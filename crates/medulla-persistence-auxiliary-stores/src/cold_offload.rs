@@ -2,17 +2,14 @@
 //!
 //! ## What it solves
 //!
-//! KG-2.191 read-through bounds RAM at NODE granularity (an evicted node serves from
-//! redb). KG-2.234's budget enforcer reclaims the COLDEST graphs only once a tenant is
-//! over its memory budget. Neither bounds RAM for the long tail of tenants that are simply
+//! KG-2.234's budget enforcer reclaims the COLDEST graphs only once a tenant is
+//! over its memory budget. It does not bound RAM for the long tail of tenants that are simply
 //! IDLE: with 100M tenants, a graph untouched for hours should not keep its whole in-RAM
 //! topology/props/vectors resident just because the box is under its global budget.
 //!
 //! This adds time-windowed WHOLE-graph offload: a graph not accessed for longer than a
-//! window is hibernated (its in-RAM state dropped via [`GraphCore::hibernate`], the SAME
-//! primitive the budget enforcer uses) while its durable redb rows are retained, so reads
-//! serve through the existing KG-2.191 node read-through and a full topology rebuild
-//! rehydrates from the durable dump on demand. It complements — does not replace — the
+//! window leaves memory whole ([`take_out_of_memory`], which the budget enforcer uses too)
+//! while its durable redb rows are retained, and the next access loads it again. It complements — does not replace — the
 //! budget-pressure path: this is proactive (idle-driven), that is reactive (budget-driven).
 //!
 //! Offload is durability-gated: every resident node must be confirmed in the
@@ -233,44 +230,111 @@ impl ColdTenantTracker {
     }
 }
 
-/// Offload one resident graph's whole in-RAM state, durability-gated (CONCEPT:MEDULLA-KG.sharding.medulla-r6).
-/// Returns the freed node count, or `None` when it was NOT safe to drop (durability could
-/// not be confirmed — the graph stays resident, no loss). Reuses [`GraphCore::hibernate`]
-/// (KG-2.224) so reads serve via the KG-2.191 read-through afterward.
-pub fn offload_graph_core(
+/// Whether the authoritative store holds every row of `core`, so that its memory can be given up.
+/// A failed or incomplete answer of the store counts as no.
+pub fn every_row_is_stored(
     core: &GraphCore,
     backend: &Arc<dyn PersistenceBackend>,
     graph_name: &str,
-) -> Option<usize> {
+) -> bool {
     if core.node_count() == 0 {
-        return Some(0); // already empty / hibernated
+        return true;
     }
-    // The topology is the authoritative resident-node set.  `get_nodes()` is
-    // the property projection and may omit a topology resident while a
-    // partially materialized/recovered core is being reconciled.  Never let a
-    // durability proof silently skip such an id: hibernating in that state
-    // would discard the topology-only projection and make the graph appear
-    // complete in RAM after the durable check.
+    // The topology names the rows in memory; `get_nodes()` holds their content and may lack a
+    // row the topology has. Such a graph is not taken apart on the word of the store alone.
     let node_ids = core.node_ids();
-    let property_ids: HashSet<String> = core
+    let with_content: HashSet<String> = core
         .get_nodes()
         .into_iter()
         .map(|(node_id, _)| node_id)
         .collect();
     if node_ids.len() != core.node_count()
-        || property_ids.len() != node_ids.len()
-        || node_ids
-            .iter()
-            .any(|node_id| !property_ids.contains(node_id))
+        || with_content.len() != node_ids.len()
+        || node_ids.iter().any(|id| !with_content.contains(id))
     {
-        return None;
+        return false;
     }
     let fname = medulla_kernel::persist::sanitize(graph_name);
-    let presence = backend.durable_node_presence(&fname, &node_ids).ok()?;
-    if presence.len() != node_ids.len() || presence.iter().any(|present| !present) {
+    backend
+        .durable_node_presence(&fname, &node_ids)
+        .is_ok_and(|presence| {
+            presence.len() == node_ids.len() && presence.iter().all(|present| *present)
+        })
+}
+
+/// Take the graph of `handle` out of memory with all its rows, or leave it there with all of them
+/// (MEDULLA-DURABLE-KERNEL-R086.2). Rules, queries, counts and exports read the graph in memory,
+/// so one that is served never lacks a row the store holds. The next access loads it again.
+///
+/// `None` when it stays: the store does not confirm every row, it is `__commons__`, or somebody
+/// else holds it (a request, a transaction, a cursor, a subscription). Otherwise the number of
+/// nodes it held. The caller holds the write lane of the graph and no other reference to it.
+pub async fn take_out_of_memory(
+    state: &Arc<RwLock<ServerState>>,
+    handle: &GraphHandle,
+) -> Option<usize> {
+    let persistence = {
+        let s = state.read().await;
+        if !s.registry.is_current_handle(handle) {
+            return None;
+        }
+        s.persistence.clone()?
+    };
+    if !can_be_loaded_again(&handle.core, &persistence, &handle.name) {
         return None;
     }
-    Some(core.hibernate())
+    retire(&mut *state.write().await, handle)
+}
+
+/// Whether loading `graph_name` gives back what `core` holds: the store has every row and has
+/// committed exactly the version the graph in memory stands at.
+fn can_be_loaded_again(
+    core: &GraphCore,
+    backend: &Arc<dyn PersistenceBackend>,
+    graph_name: &str,
+) -> bool {
+    use futures_util::FutureExt as _;
+    let version = core.version();
+    let fname = medulla_kernel::persist::sanitize(graph_name);
+    // A local store answers at once; one that has to wait has not confirmed anything.
+    let committed = backend.read_mutation_graph_version(&fname).now_or_never();
+    matches!(committed, Some(Ok(Some(committed))) if committed == version)
+        && every_row_is_stored(core, backend, graph_name)
+        && core.version() == version
+}
+
+/// Whether anybody besides the resident entry and `handle` uses the graph, or nothing is
+/// installed that could load it again. While the caller holds `state` for writing nobody new can
+/// take the graph from the registry.
+fn must_stay(state: &ServerState, handle: &GraphHandle) -> bool {
+    /// The resident entry and `handle`.
+    const OWN_HOLDERS: usize = 2;
+    Arc::strong_count(&handle.core) > OWN_HOLDERS
+        || !state.registry.can_load_again()
+        || transaction_is_open(state, &handle.name)
+}
+
+/// Remove the graph of `handle` from the resident set unless it must stay. Its content is not
+/// touched, so nobody ever sees it emptied.
+fn retire(state: &mut ServerState, handle: &GraphHandle) -> Option<usize> {
+    if must_stay(state, handle) {
+        return None;
+    }
+    let nodes = handle.core.node_count();
+    state
+        .registry
+        .evict_resident_if_current(handle)
+        .then_some(nodes)
+}
+
+/// Whether an open transaction names `graph`. It holds the name and what it read, not the graph.
+/// One that somebody is using at this moment counts as naming it.
+fn transaction_is_open(state: &ServerState, graph: &str) -> bool {
+    state.open_txns.iter().any(|txn| {
+        txn.value()
+            .try_lock()
+            .is_none_or(|txn| txn.touched_graphs().iter().any(|name| name == graph))
+    })
 }
 
 /// Sweep the registry and offload every graph idle longer than `idle_window`
@@ -338,41 +402,14 @@ async fn offload_one_cold_tenant(
     // authority between the presence check and hibernation.
     let _lifecycle_guard =
         medulla_server_api_knob_config::routed_write_coalescer::lock_graph(name).await;
-    let persistence = {
-        let s = state.read().await;
-        if !s.registry.is_current_handle(handle) {
-            return false;
-        }
-        s.persistence.clone()
-    };
-    let Some(persistence) = persistence else {
-        return false;
-    };
     if handle.core.node_count() == 0 {
         return false; // nothing resident to drop
     }
-    let Some(freed) = offload_graph_core(&handle.core, &persistence, name) else {
-        return false;
-    };
-    if freed == 0 {
+    if take_out_of_memory(state, handle).await.is_none() {
         return false;
     }
-    // U-148 / BUG-130: `offload_graph_core` only drops this graph's RAM
-    // (`GraphCore::hibernate`) — it never removes the registry's residency
-    // entry. Left as-is, `is_resident(name)` stays `true` with zero
-    // topology, so the lazy-open dispatch path never rehydrates it and
-    // every whole-graph read (Cypher, counts, traversal) observes a
-    // permanently empty snapshot. Mirror `admit_capacity`'s already-correct
-    // pattern: transition the now durability-confirmed-empty entry to
-    // catalog-only so the NEXT access takes the existing bounded durable
-    // lazy-open instead.
-    let mut s = state.write().await;
-    if s.registry.evict_resident_if_current(handle) {
-        tracker.mark_offloaded(handle);
-        true
-    } else {
-        false
-    }
+    tracker.mark_offloaded(handle);
+    true
 }
 
 // ── Bounded hot-context cache: admission control + lazy open (CONCEPT:MEDULLA-KG.sharding.lazy-graph-catalog,
@@ -382,8 +419,8 @@ async fn offload_one_cold_tenant(
 // the engine KNOW about millions of graphs at the cost of a metadata row each. This
 // section bounds how many of them are simultaneously RESIDENT (a real `GraphCore`):
 // a cap on hot contexts, enforced by evicting the coldest resident graph — by this
-// tracker's last-access recency, reusing the SAME durability-gated `offload_graph_core`
-// hibernate path R6 cold-offload uses — before a new one is admitted. `__commons__`
+// tracker's last-access recency, under the SAME durability gate
+// the R6 cold offload uses — before a new one is admitted. `__commons__`
 // is never evicted.
 
 pub const DEFAULT_PRODUCTION_MAX_RESIDENT_GRAPHS: usize = 1024;
@@ -400,9 +437,8 @@ pub fn max_resident_graphs() -> usize {
 /// Admit a new/lazily-opened graph into the bounded hot-context cache
 /// (CONCEPT:MEDULLA-KG.sharding.lazy-graph-catalog): while the resident set is AT `cap`, evict the
 /// COLDEST resident graph (`__commons__` and `incoming` itself excluded) —
-/// durability-gated via `offload_graph_core` (the same no-loss hibernate path the
-/// R6 idle sweep and the byte-budget enforcer use) — REMOVING it from the resident
-/// map entirely (`GraphRegistry::evict_resident`, not merely `hibernate`, so the
+/// durability-gated like the R6 idle sweep and the byte-budget enforcer — REMOVING it from the resident
+/// map entirely (`GraphRegistry::evict_resident`, so the
 /// freed memory includes the `GraphCore` structures themselves, not just its
 /// content). The catalog row survives, so the evicted graph re-opens on its next
 /// access. Takes the cap as an explicit parameter so tests can exercise a tight cap
@@ -414,6 +450,8 @@ pub fn admit_capacity(
     cap: usize,
 ) {
     let cap = cap.max(1);
+    // Graphs that can not leave now: in use, or not confirmed by the store.
+    let mut kept: HashSet<String> = HashSet::new();
     while s.registry.resident_len() >= cap {
         let Some(persistence) = s.persistence.clone() else {
             return;
@@ -422,22 +460,24 @@ pub fn admit_capacity(
             .registry
             .all_entries()
             .iter()
-            .filter(|e| e.name != "__commons__" && e.name != incoming)
+            .filter(|e| e.name != "__commons__" && e.name != incoming && !kept.contains(&e.name))
             .map(|e| e.name.clone())
             .collect();
         let victim = match tracker.coldest(candidate_names.into_iter()) {
             Some(v) => v,
-            None => return, // nothing evictable (only __commons__/incoming resident)
+            None => return, // none can leave now, so the new graph goes over the cap
         };
         let handle = match s.registry.handle(&victim) {
             Some(handle) => handle,
             None => return, // race: victim already gone
         };
-        if offload_graph_core(&handle.core, &persistence, &victim).is_none() {
-            return;
-        }
-        if !s.registry.evict_resident_if_current(&handle) {
-            return;
+        // The cheap question first: this runs under the lock of the whole server state.
+        if must_stay(s, &handle)
+            || !can_be_loaded_again(&handle.core, &persistence, &victim)
+            || retire(s, &handle).is_none()
+        {
+            kept.insert(victim);
+            continue;
         }
         tracker.forget(&victim);
     }

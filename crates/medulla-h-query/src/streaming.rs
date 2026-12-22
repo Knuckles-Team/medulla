@@ -70,13 +70,11 @@ async fn seed_value(
     state: &Arc<RwLock<ServerState>>,
     authority: &GraphReadAuthority,
     spec: &ContinuousQuerySpec,
-) -> f64 {
-    let core = {
-        let s = state.read().await;
-        match s.registry.get(&spec.graph).map(|e| e.core.clone()) {
-            Some(c) => c,
-            None => return 0.0,
-        }
+) -> Result<f64, String> {
+    let open =
+        medulla_server_api::api::reentry::open_graphs(state, vec![spec.graph.clone()]).await?;
+    let Some((_, core)) = open.into_iter().next() else {
+        return Ok(0.0);
     };
     let core = authority.project_core(&core);
     // Matching node rows: by label if set, else every visible node.
@@ -225,10 +223,15 @@ struct StreamingRequest<'a> {
 
 impl<'a> StreamingRequest<'a> {
     /// Attach the graph whose rows decide what the caller reads of an event.
-    async fn attach_graph(&self, graph: &str) {
-        if let Some(entry) = self.state.read().await.registry.get(graph) {
-            self.read_authority.attach_source(&entry.core);
+    async fn attach_graph(&self, graph: &str) -> Result<(), Response> {
+        let open =
+            medulla_server_api::api::reentry::open_graphs(self.state, vec![graph.to_string()])
+                .await
+                .map_err(|refusal| Response::err(self.req_id, refusal))?;
+        for (_, core) in &open {
+            self.read_authority.attach_source(core);
         }
+        Ok(())
     }
 
     async fn cdc_read(&self, graph: String, from_seq: u64, limit: u32) -> Response {
@@ -242,7 +245,9 @@ impl<'a> StreamingRequest<'a> {
             Ok(hub) => hub,
             Err(response) => return response,
         };
-        self.attach_graph(&access_graph).await;
+        if let Err(refusal) = self.attach_graph(&access_graph).await {
+            return refusal;
+        }
         // B-8: `read` now returns a typed `CdcReadResult` carrying
         // `gap`/`watermark`/`head_seq`/`epoch` instead of a bare `Vec<CdcEvent>`
         // (which made a genuinely-caught-up cursor and a silently-fallen-off-the-
@@ -277,7 +282,10 @@ impl<'a> StreamingRequest<'a> {
             Ok(hub) => hub,
             Err(response) => return response,
         };
-        let initial = seed_value(self.state, self.read_authority, &spec).await;
+        let initial = match seed_value(self.state, self.read_authority, &spec).await {
+            Ok(initial) => initial,
+            Err(refusal) => return Response::err(self.req_id, refusal),
+        };
         hub.register_query(owned_name(self.carrier, "cq", &name), spec, initial);
         Response::ok(
             self.req_id,
@@ -299,7 +307,10 @@ impl<'a> StreamingRequest<'a> {
         {
             return Response::err(self.req_id, error);
         }
-        let value = seed_value(self.state, self.read_authority, &spec).await;
+        let value = match seed_value(self.state, self.read_authority, &spec).await {
+            Ok(value) => value,
+            Err(refusal) => return Response::err(self.req_id, refusal),
+        };
         match hub.read_query(&storage_name) {
             Some(mut result) => {
                 result.name = name;
@@ -339,7 +350,9 @@ impl<'a> StreamingRequest<'a> {
             Ok(hub) => hub,
             Err(response) => return response,
         };
-        self.attach_graph(&graph).await;
+        if let Err(refusal) = self.attach_graph(&graph).await {
+            return refusal;
+        }
         // Arm the change-notification future BEFORE the first pending check so a
         // write landing in the gap between the check and the await still wakes us
         // (`Notify::notified()` captures any `notify_waiters` after its creation) —
@@ -583,7 +596,9 @@ impl<'a> StreamingRequest<'a> {
             Ok(hub) => hub,
             Err(response) => return response,
         };
-        self.attach_graph(&graph).await;
+        if let Err(refusal) = self.attach_graph(&graph).await {
+            return refusal;
+        }
         let prefix = owned_prefix(self.carrier, "trigger");
         // B-8 follow-up: `fired` now returns a typed `FiredTriggersResult`
         // (`gap`/`watermark`/`head_seq`/`epoch`) instead of a bare
