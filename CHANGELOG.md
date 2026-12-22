@@ -388,6 +388,17 @@ Rows shared with named persons are readable only by them and their owner. The na
 
 ---
 
+## Known limitations (3.3.6): ingested rows and serializable transactions
+
+- A source ingest cannot declare its rows as shared with the tenant. Its rows stay readable by the
+  system identity only, except where the source sends its own access list. To share one, the
+  system identity sets `_shared_scope` on it.
+- The conflict check of a serializable transaction compares with the whole graph, not only with the
+  rows its caller may read. A refused commit can therefore tell a caller that something changed in
+  rows it does not read. The answer names neither the row nor its content.
+
+---
+
 ## Security note: who may hold the engine secret
 
 Whoever holds the engine secret (`GRAPH_SERVICE_AUTH_SECRET`) acts as any principal unless
