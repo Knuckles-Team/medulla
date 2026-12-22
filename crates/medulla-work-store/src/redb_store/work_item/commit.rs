@@ -270,7 +270,11 @@ pub fn apply_commit_work_item_result_row(
         )?;
         validate_run_trace_receipt(extension)?;
         validate_recursive_trace_receipts(extension)?;
-        ensure_receipt_rows_absent(input.graph, &extension.receipt_nodes, input.nodes)?;
+        ensure_receipt_rows_absent(
+            (input.graph, input.tenant),
+            &extension.receipt_nodes,
+            input.nodes,
+        )?;
     }
     let now_s = input.now_ms as f64 / 1000.0;
     let committed_status = commit_work_item_apply_status(
@@ -518,7 +522,7 @@ fn require_digest_binding(
 }
 
 fn ensure_receipt_rows_absent(
-    graph: &str,
+    (graph, tenant): (&str, &str),
     receipt_nodes: &[medulla_result_types::outcome_bundle::ReceiptNode],
     nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
 ) -> Result<(), String> {
@@ -529,7 +533,7 @@ fn ensure_receipt_rows_absent(
             &receipt.node_id,
             Some(&receipt.properties_msgpack),
         )?;
-        super::row_guard::refuse_native_receipt(&receipt.properties_msgpack)?;
+        super::row_guard::refuse_forged_receipt(receipt, tenant)?;
         if nodes.get((graph, receipt.node_id.as_str()))?.is_some() {
             return Err(format!(
                 "terminal receipt node '{}' already exists",
@@ -1185,7 +1189,7 @@ mod tests {
 
     // spec: MEDULLA-IDENTITY-R763.2
     #[test]
-    fn a_receipt_plants_no_native_row() {
+    fn a_receipt_is_nothing_but_a_receipt_of_its_kind() {
         let temp = open("receipt-plants");
         seed(&temp.shard);
         let forged = [
@@ -1194,12 +1198,31 @@ mod tests {
             serde_json::json!({"labels": ["WorkItem"]}),
             serde_json::json!({"type": "ControlLease"}),
             serde_json::json!({"outcome_ref": "outcome:other"}),
+            serde_json::json!({"current_plan": "plan:other"}),
+            serde_json::json!({"tenant": "tenant-b"}),
+            serde_json::json!({"type": "Preference"}),
+            serde_json::json!({"node_type": "KnowledgeUnit"}),
+            serde_json::json!({"label": "Preference"}),
+            serde_json::json!({"labels": ["Note"]}),
+            serde_json::json!({"labels": "Note"}),
+            serde_json::json!({"type": null}),
+            serde_json::json!({"owner": "principal:other"}),
+            serde_json::json!({"owner_tenant": "tenant-a"}),
+            serde_json::json!({"share_scope": "tenant"}),
+            serde_json::json!({"_owner": "other"}),
+            serde_json::json!({"_owner_id": "other"}),
+            serde_json::json!({"_visibility": "public"}),
+            serde_json::json!({"_shared_scope": "org"}),
+            serde_json::json!({"_grants": ["other"]}),
+            serde_json::json!({"_schema": true}),
+            serde_json::json!({"_markings": []}),
+            serde_json::json!({"source_access_markings": []}),
+            serde_json::json!({"source_access_public": true}),
         ];
-        // The run trace, the tool call and the outcome evaluation of the bundle.
-        for position in 0..3 {
-            for (number, extra) in forged.iter().enumerate() {
-                let tag = format!("plant-{position}-{number}");
-                let mut method = commit_method(&tag, 5, "succeeded", false, "run:terminal");
+        let with = |tag: &str, position: usize, extra: &serde_json::Value| {
+            let trace = [trace_node("rt:root", None, &[])];
+            let mut method = commit_method_with(tag, 5, "succeeded", false, "run:terminal", &trace);
+            {
                 let Method::CommitWorkItemResult {
                     outcome_extension: Some(extension),
                     ..
@@ -1213,13 +1236,33 @@ mod tests {
                 row.extend(extra.as_object().unwrap().clone());
                 receipt.properties_msgpack = rmp_serde::to_vec_named(&row).unwrap();
                 receipt.payload_digest = hex::encode(Sha256::digest(&receipt.properties_msgpack));
-                let error = apply(&temp.shard, &tag, method, 1_000).unwrap_err();
-                assert!(error.starts_with("native "), "{tag}: {error}");
+            }
+            method
+        };
+        // The receipts of the bundle in their order.
+        let classes = [
+            "RunTrace",
+            "ToolCall",
+            "OutcomeEvaluation",
+            "RecursiveTraceNode",
+        ];
+        for (position, class) in classes.into_iter().enumerate() {
+            for (number, extra) in forged.iter().enumerate() {
+                let tag = format!("forged-{class}-{number}");
+                let error =
+                    apply(&temp.shard, &tag, with(&tag, position, extra), 1_000).unwrap_err();
+                assert!(
+                    error.starts_with("INVALID_ARGUMENT") || error.starts_with("native "),
+                    "{tag} {extra}: {error}"
+                );
             }
         }
-        // No refused commit changed the item: the same lease still commits.
-        let plain = commit_method("plain", 5, "succeeded", false, "run:terminal");
-        let done = apply(&temp.shard, "plain", plain, 1_000).unwrap();
+        // No refused commit changed the item, and a receipt may name its own class and tenant.
+        let own = serde_json::json!({
+            "type": "ToolCall", "node_type": "ToolCall", "labels": ["ToolCall"],
+            "tenant": "tenant-a"
+        });
+        let done = apply(&temp.shard, "own", with("own", 1, &own), 1_000).unwrap();
         assert_eq!(status_of(done), "succeeded");
     }
 
