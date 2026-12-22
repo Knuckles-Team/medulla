@@ -205,7 +205,7 @@ fn a_sql_catalog_that_can_not_be_converted_stops_the_upgrade_of_the_others() {
     old_graph_shard(dir.path());
     let catalogs = dir
         .path()
-        .join(medulla_server_auth::sql_tables::SQL_CATALOG_DIR);
+        .join(medulla_storage_schema::sql_names::SQL_CATALOG_DIR);
     std::fs::create_dir(&catalogs).unwrap();
     let catalog = catalogs.join("tenant-catalog").with_extension("redb");
     create_predecessor_owner_file(

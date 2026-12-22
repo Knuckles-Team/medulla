@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use medulla_storage::OwnerLayout;
 
 use medulla_persistence_shardops::durable_stores::{
-    bundled_store_authority, BackupScope, DURABLE_STORES,
+    bundled_store_authority, BackupScope, DURABLE_STORES, NESTED_STORES,
 };
 
 #[cfg(feature = "query")]
@@ -32,19 +32,6 @@ fn served_authority(file_name: &str) -> Option<(&'static str, OwnerLayout)> {
 /// is this prefix and its own file name, so it has no one static identity.
 pub(super) const SEMANTIC_INDEX_DIR: &str = "semantic-index";
 pub(super) const SEMANTIC_TENANT_PHYSICAL_PREFIX: &str = "eg-core:semantic-index:v3";
-
-/// The named stores that the server opens in a subdirectory, with the layout and physical identity
-/// of a store kind that has upgrades: the time series and blobs of the observability plane, and
-/// the index and objects of the S3 service.
-const NESTED_STORES: &[(&str, Option<(OwnerLayout, &str)>)] = &[
-    ("obs/series.redb", None),
-    ("obs/blob/blob.redb", None),
-    (
-        "s3-index/kv.redb",
-        Some((OwnerLayout::Kv, "epistemic-graph:s3-index")),
-    ),
-    ("s3-blob/blob.redb", None),
-];
 
 /// One owner store file found under the data directory.
 pub(super) struct StoreFile {
@@ -164,8 +151,8 @@ pub(super) fn store_identity(store: &StoreFile, layout: OwnerLayout) -> Option<S
     }
     let nested = NESTED_STORES
         .iter()
-        .find(|(name, _)| store.name == *name)
-        .and_then(|(_, served)| *served)
+        .find(|nested| store.name == nested.path)
+        .and_then(|nested| nested.served)
         .map(|(_, identity)| identity);
     nested
         .or_else(|| served_identity(layout))
@@ -229,9 +216,9 @@ fn named_files(data_dir: &Path) -> Vec<StoreFile> {
 fn nested_files(data_dir: &Path) -> impl Iterator<Item = StoreFile> + '_ {
     NESTED_STORES
         .iter()
-        .map(|(name, served)| (data_dir.join(name), served.map(|(layout, _)| layout)))
+        .map(|nested| (data_dir.join(nested.path), nested.served))
         .filter(|(path, _)| is_regular_file(path))
-        .map(|(path, layout)| StoreFile::new(data_dir, path, layout))
+        .map(|(path, served)| StoreFile::new(data_dir, path, served.map(|(layout, _)| layout)))
 }
 
 #[cfg(feature = "query")]
