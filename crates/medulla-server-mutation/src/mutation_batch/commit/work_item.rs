@@ -245,7 +245,7 @@ async fn commit_work_item_inner(
     let tenant = work_item_tenant(&method)?;
     // MEDULLA-IDENTITY-R763.2: only a replica applies what the log holds as it is.
     if !medulla_kernel::kernel::dispatch_support::is_replicated_apply() {
-        medulla_server_api_knob_config::work_item_submitter::require_submitter(&method)?;
+        medulla_server_api_knob_config::work_item_submitter::require_actor(&method)?;
     }
     if stable_idempotency_key.is_some_and(|key| key.trim().is_empty()) {
         return Err(

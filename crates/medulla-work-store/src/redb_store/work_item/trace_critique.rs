@@ -21,11 +21,13 @@ const RECURSIVE_TRACE_RECORD: &str = "recursive_trace";
 
 /// Read one critique page for `query.tenant`. A node of another tenant, or a
 /// row that is not a recursive trace node, reads as absent, so a foreign root
-/// is refused exactly like a missing one.
+/// is refused exactly like a missing one. A reader without a right on all
+/// items reads only the traces of the runs it submitted (MEDULLA-IDENTITY-R763.4).
 pub fn read_trace_critique(
     shard: &Shard,
     graph: &str,
     query: &TraceCritiqueQuery,
+    reader: &medulla_work_types_orchestration::work_item_read::WorkItemReader,
     content_authorized: bool,
     page_limit: u32,
     crypto: DurableCrypto<'_>,
@@ -53,6 +55,23 @@ pub fn read_trace_critique(
             .ok_or_else(|| format!("stored trace node '{node_id}' carries no record"))?;
         let node: RecursiveTraceNode = serde_json::from_value(record.clone())
             .map_err(|error| format!("stored trace node '{node_id}' does not decode: {error}"))?;
+        if !reader.all_items {
+            let run = super::run_owner::work_item_id(graph, &query.tenant, &node.run_id)?;
+            let submitter = nodes
+                .get((graph, run.as_str()))?
+                .map(|bytes| {
+                    crypto.unseal(bytes.value()).and_then(|bytes| {
+                        decode_durable::<serde_json::Map<String, serde_json::Value>>(&bytes)
+                    })
+                })
+                .transpose()?
+                .and_then(|row| {
+                    medulla_work_types_orchestration::work_item_read::submitter_of_row(&row)
+                });
+            if !reader.sees_content(submitter.as_ref()) {
+                return Ok(None);
+            }
+        }
         Ok(Some(node))
     })
     .map_err(|error| error.into_wire())

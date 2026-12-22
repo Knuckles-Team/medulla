@@ -201,7 +201,10 @@ pub(crate) async fn replay_before_library(
         })?;
     let submitter =
         medulla_server_api_knob_config::work_item_submitter::submitter_of(ctx.verified_context);
-    let same_submitter = stored.submitter.as_deref() == Some(&submitter);
+    let same_submitter = stored
+        .submitter
+        .as_deref()
+        .is_some_and(|actor| actor.submitter() == submitter);
     if !same_submitter || !replay_request_matches(request, &stored) {
         return Ok(Some(Response::err(
             ctx.req_id,
@@ -246,9 +249,10 @@ pub(crate) async fn submit_native(
     // MEDULLA-IDENTITY-R763.2: the lowered submit names the verified delegator, before the
     // proposal, so every replica applies the same value.
     if !medulla_kernel::kernel::dispatch_support::is_replicated_apply() {
-        medulla_server_api_knob_config::work_item_submitter::stamp_submitter(
+        medulla_server_api_knob_config::work_item_submitter::stamp_actor(
             &mut method,
             ctx.verified_context,
+            false,
         );
     }
     #[cfg(feature = "raft")]

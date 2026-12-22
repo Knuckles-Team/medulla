@@ -4824,7 +4824,12 @@ class WorkItemClient:
     # -- EH-219 typed caller-view reads -------------------------------------
 
     async def get(
-        self, *, tenant: str, work_item_id: str, include_submitter: bool = False
+        self,
+        *,
+        tenant: str,
+        work_item_id: str,
+        include_submitter: bool = False,
+        include_lease_expiry: bool = False,
     ) -> dict[str, Any] | None:
         """Return the caller's view of one WorkItem, or ``None`` when no
         WorkItem with this id is visible to ``tenant``.
@@ -4836,6 +4841,11 @@ class WorkItemClient:
         (MEDULLA-DURABLE-KERNEL-R820.1), plus ``workflow`` when the item was
         submitted for one (MEDULLA-TYPED-PACKS-R108.6); lease owner, epoch and
         fencing token are never returned. ``include_submitter`` adds ``submitter``.
+        ``include_lease_expiry`` adds ``lease_expires_at_ms`` to a held item for a
+        caller that may read all items of the tenant.
+
+        An item somebody else submitted answers without its content for any other
+        caller: ``input_ref`` and ``metadata`` are empty (MEDULLA-IDENTITY-R763.4).
         """
         params: dict[str, Any] = {
             "tenant": _string("GetWorkItem.tenant", tenant),
@@ -4843,6 +4853,8 @@ class WorkItemClient:
         }
         if include_submitter:
             params["include_submitter"] = True
+        if include_lease_expiry:
+            params["include_lease_expiry"] = True
         value = (
             await _gen.coordination.send_get_work_item(self._client, params)
         ).payload
@@ -5119,12 +5131,15 @@ class WorkItemClient:
         metadata_match: dict[str, Any] | None = None,
         submitter: str | None = None,
         include_submitter: bool = False,
+        include_lease_expiry: bool = False,
     ) -> dict[str, Any]:
         """Return one bounded page ``{"items": [...], "next_cursor": ...}`` of
         ``tenant``'s WorkItems, optionally of one ``kind`` and/or whose
         top-level ``metadata`` holds every ``metadata_match`` pair exactly
         (1..=8 keys; e.g. ``{"correlation_id": cid}``). ``submitter`` keeps only the
-        items that principal submitted; ``include_submitter`` adds it to each item.
+        items that principal submitted; ``include_submitter`` adds it to each item and
+        ``include_lease_expiry`` the end of its lease, as for :meth:`get`. A filter on
+        content the caller may not read finds nothing.
 
         A page stops at ``limit`` items or at the engine's scan/byte bound, so
         a page may be EMPTY and still carry ``next_cursor``: loop until it is
@@ -5142,6 +5157,8 @@ class WorkItemClient:
             params["submitter"] = _string("ListWorkItems.submitter", submitter)
         if include_submitter:
             params["include_submitter"] = True
+        if include_lease_expiry:
+            params["include_lease_expiry"] = True
         value = (
             await _gen.coordination.send_list_work_items(self._client, params)
         ).payload
@@ -5228,8 +5245,10 @@ _WORK_ITEM_VIEW_REQUIRED_FIELDS = frozenset(
     }
 )
 # The engine serializes these view fields only when present (`skip_serializing_if` on
-# the Rust `WorkItemView`): no workflow, or a submitter the read did not ask for.
-_WORK_ITEM_VIEW_OPTIONAL_FIELDS = frozenset({"workflow", "submitter"})
+# the Rust `WorkItemView`): no workflow, or a field the read did not ask for.
+_WORK_ITEM_VIEW_OPTIONAL_FIELDS = frozenset(
+    {"workflow", "submitter", "lease_expires_at_ms"}
+)
 
 
 def _work_item_view(value: Any) -> dict[str, Any]:

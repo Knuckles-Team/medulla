@@ -1,5 +1,5 @@
-//! The submitter an item records and the claim that names one (MEDULLA-IDENTITY-R763.2,
-//! MEDULLA-IDENTITY-R763.3).
+//! The submitter an item records, the claim that names one, and who may cancel or wait for an
+//! item (MEDULLA-IDENTITY-R763.2, MEDULLA-IDENTITY-R763.3, MEDULLA-IDENTITY-R763.5).
 
 use crate::redb_store::work_item::read::read_work_item;
 use crate::redb_store::work_item::test_shard::{
@@ -10,7 +10,8 @@ use crate::redb_store::{decode_durable, DurableCrypto};
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_result_types::epistemic_operations::{
-    ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult, WorkItemSubmitter,
+    ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult, WorkItemActor,
+    WorkItemSubmitter,
 };
 
 const TENANT: &str = "tenant";
@@ -23,7 +24,29 @@ fn submitter(principal: &str, tenant: &str) -> WorkItemSubmitter {
     }
 }
 
+fn actor(principal: &str, any_item: bool) -> WorkItemActor {
+    WorkItemActor {
+        principal: principal.into(),
+        tenant: TENANT.into(),
+        any_item,
+    }
+}
+
 fn submit(temp: &TempShard, id: &str, stamp: Option<WorkItemSubmitter>) -> Result<(), String> {
+    let stamp = stamp.map(|stamp| WorkItemActor {
+        principal: stamp.principal,
+        tenant: stamp.tenant,
+        any_item: false,
+    });
+    submit_after(temp, id, stamp, &[])
+}
+
+fn submit_after(
+    temp: &TempShard,
+    id: &str,
+    stamp: Option<WorkItemActor>,
+    depends_on: &[&str],
+) -> Result<(), String> {
     let mut request = run_request();
     request.run_id = None;
     request.work_item_id = Some(id.into());
@@ -33,6 +56,7 @@ fn submit(temp: &TempShard, id: &str, stamp: Option<WorkItemSubmitter>) -> Resul
         .map_or("none", |stamp| stamp.principal.as_str())
         .to_string();
     request.submitter = stamp.map(Box::new);
+    request.depends_on = depends_on.iter().map(|id| id.to_string()).collect();
     with_write(
         &temp.shard,
         &format!("submit/{id}/{principal}"),
@@ -183,4 +207,83 @@ fn the_row_keeps_the_stamp_and_no_generic_write_plants_one() {
     {
         assert!(check_guard(&temp.shard, &format!("forge-{index}"), method).is_err());
     }
+}
+
+fn cancel(temp: &TempShard, tag: &str, id: &str, canceller: Option<WorkItemActor>) -> String {
+    let method = Method::CancelWorkItem {
+        tenant: TENANT.into(),
+        work_item_id: id.into(),
+        reason_ref: None,
+        idempotency_key: format!("cancel-{tag}"),
+        canceller: canceller.map(Box::new),
+        now_ms: 3_000,
+    };
+    match apply(&temp.shard, &format!("cancel-{tag}"), method, 3_000).unwrap() {
+        ResultPayload::Json(value) => value["outcome"].as_str().unwrap().to_string(),
+        other => panic!("CancelWorkItem answers a JSON result, got {other:?}"),
+    }
+}
+
+// spec: MEDULLA-IDENTITY-R763.5
+#[test]
+fn only_the_submitter_or_an_administrator_cancels_an_item() {
+    let temp = open("submitter-cancel");
+    for id in ["first", "second"] {
+        submit(&temp, id, Some(submitter(OWNER, TENANT))).unwrap();
+    }
+    for id in ["unstamped", "older"] {
+        submit(&temp, id, None).unwrap();
+    }
+    let before = [
+        row(&temp, "first-0", "first"),
+        row(&temp, "unstamped-0", "unstamped"),
+    ];
+    let other = || Some(actor("principal:other", false));
+    let mut elsewhere = actor(OWNER, false);
+    elsewhere.tenant = "elsewhere".into();
+    for (tag, id, canceller) in [
+        ("other", "first", other()),
+        ("elsewhere", "first", Some(elsewhere)),
+        ("unstamped", "unstamped", other()),
+        ("unknown", "no-such-item", other()),
+    ] {
+        assert_eq!(cancel(&temp, tag, id, canceller), "missing", "{tag}");
+    }
+    assert_eq!(
+        before,
+        [
+            row(&temp, "first-1", "first"),
+            row(&temp, "unstamped-1", "unstamped")
+        ]
+    );
+    let administrator = || Some(actor("principal:admin", true));
+    for (tag, id, canceller) in [
+        ("own", "first", Some(actor(OWNER, false))),
+        ("admin", "second", administrator()),
+        ("admin-unstamped", "unstamped", administrator()),
+        // An entry of a log written before the engine recorded the canceller.
+        ("logged", "older", None),
+    ] {
+        assert_eq!(cancel(&temp, tag, id, canceller), "cancelled", "{tag}");
+    }
+}
+
+// spec: MEDULLA-IDENTITY-R763.5
+#[test]
+fn an_item_waits_only_for_items_its_submitter_may_see() {
+    let temp = open("submitter-dependency");
+    submit(&temp, "owned", Some(submitter(OWNER, TENANT))).unwrap();
+    submit(&temp, "unstamped", None).unwrap();
+    let after = |id: &str, actor: WorkItemActor, on: &str| {
+        submit_after(&temp, id, Some(actor), &[on]).map_err(|text| text.replace(on, "ITEM"))
+    };
+    let refusals = ["owned", "unstamped", "no-such-item"]
+        .map(|on| after(&format!("after-{on}"), actor("principal:other", false), on).unwrap_err());
+    assert!(refusals[0].contains("was not found"), "{refusals:?}");
+    assert!(
+        refusals.iter().all(|refusal| *refusal == refusals[0]),
+        "{refusals:?}"
+    );
+    after("own-next", actor(OWNER, false), "owned").unwrap();
+    after("admin-next", actor("principal:admin", true), "unstamped").unwrap();
 }

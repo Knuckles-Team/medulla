@@ -269,6 +269,29 @@ pub async fn admit_sandbox_agent(
     }
 }
 
+/// A submitted WorkItem and a cancel name their verified caller, never one the client sends
+/// (MEDULLA-IDENTITY-R763.2, MEDULLA-IDENTITY-R763.5).
+async fn stamp_work_item_actor(
+    state: &Arc<RwLock<ServerState>>,
+    req: &mut Request,
+    verified_context: &VerifiedRequestContext,
+) -> Result<(), Box<Response>> {
+    use medulla_server_api_knob_config::work_item_submitter as actor;
+    actor::refuse_client_actor(&req.method)
+        .map_err(|refusal| Box::new(Response::err(req.id, refusal)))?;
+    let any_item = match actor::wanted_right(&req.method) {
+        Some(action) => medulla_server_auth::access::holds_right_on_all_work_items(
+            &timed_read(state).await.isolation,
+            verified_context,
+            &req.graph,
+            action,
+        ),
+        None => false,
+    };
+    actor::stamp_actor(&mut req.method, verified_context, any_item);
+    Ok(())
+}
+
 pub async fn dispatch_preamble_checks(
     state: &Arc<RwLock<ServerState>>,
     mut req: Request,
@@ -297,13 +320,7 @@ pub async fn dispatch_preamble_checks(
     // and principal, never the request fields; a replica applies the stamp.
     if !state_machine_authorized {
         authorization::stamp_bus_identity(&mut req.method, verified_context);
-        // MEDULLA-IDENTITY-R763.2: a submitted WorkItem names its verified submitter.
-        medulla_server_api_knob_config::work_item_submitter::refuse_client_submitter(&req.method)
-            .map_err(|refusal| Box::new(Response::err(req.id, refusal)))?;
-        medulla_server_api_knob_config::work_item_submitter::stamp_submitter(
-            &mut req.method,
-            verified_context,
-        );
+        stamp_work_item_actor(state, &mut req, verified_context).await?;
     }
     let method_policy = medulla_capabilities::policy(&req.method);
     let action = method_policy.authz_action;

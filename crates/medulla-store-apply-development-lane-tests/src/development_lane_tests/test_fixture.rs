@@ -377,6 +377,7 @@ impl NativeLaneFixture {
                 idempotency_key: format!("cancel-item:{batch_suffix}"),
                 reason_ref: Some("reason:test".into()),
                 now_ms: committed_at_ms,
+                canceller: None,
             },
             batch_suffix,
             committed_at_ms,

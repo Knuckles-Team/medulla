@@ -141,6 +141,7 @@ fn work_item_mutations() -> Vec<Method> {
             idempotency_key: "cancel-idempotency".to_string(),
             reason_ref: Some("reason-ref".to_string()),
             now_ms: 40,
+            canceller: None,
         },
         Method::DeferWorkItem {
             tenant: "tenant-ref".to_string(),
