@@ -519,20 +519,16 @@ match; an absent or different reference is rejected before importing any shard.
 Restoring without a key is permitted only as a staged offline copy and it must be
 opened later with the original key material before serving encrypted data.
 
-### Point-in-time recovery (PITR)
+### Recovery to an earlier point
 
-Backup + restore are the low-RPO/RTO DR primitives. PITR to a target instant `T` is:
+A restore brings back the state of the backup bundle. The published packages and images do not
+archive the commits after a bundle, so nothing later than the newest bundle can be restored: the time
+between two backups is the most that a loss of the store costs. Back up as often as that allows.
 
-1. **Restore** the most recent backup bundle taken at or before `T` (`restore` CLI, above) —
-   this rebuilds the durable store to that bundle's crash-consistent point.
-2. **Replay the durable change-ledger tail forward** from the bundle's timestamp up to `T`. The
-   per-graph `LEDGER` table (`(graph, seq) → line`) captured verbatim in the bundle is the
-   ordered, timestamped durable history; replaying its entries whose commit time `≤ T` (and
-   discarding the tail beyond `T`) rolls the store to the exact instant. Restoring a *fresh*
-   bundle with no replay recovers to the backup instant (RPO = backup interval).
-
-The recovery objective is therefore tuned by backup cadence (RPO) and bundle size / shard count
-(RTO). Frequent bundles + ledger replay give a low-RPO, low-RTO disaster-recovery story.
+A build with the `object-store` feature archives committed batches to the object store that
+`MEDULLA_ARCHIVE_BACKEND` names, and its `restore` command goes on from the bundle to a named commit or
+time with `--to-seq` or `--to-time`. A build without the feature refuses to start when the variable is
+set.
 
 ## Observability
 
