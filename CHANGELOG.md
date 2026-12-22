@@ -32,6 +32,7 @@ and the store has every row. The next request opens it again.
 One query reads at most `sparql.dataset_max_graphs` graphs, 64 by default. 3.3.5 had no
 limit, but a query over HTTP left out every graph that was not in memory, without saying so.
 
+- **What counts:** over HTTP, `GRAPH ?g` without `FROM NAMED` counts every graph of the server.
 - **Who is affected:** a query over HTTP with `GRAPH ?g` and no `FROM NAMED`, on a store with more than
   64 graphs, and an HTTP query that names more than 64 graphs.
 - **What you see:** status 400 with `SPARQL_DATASET_LIMIT_EXCEEDED`, the number of graphs and the limit.
