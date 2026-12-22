@@ -210,8 +210,8 @@ pub fn refresh_durable_edge_index(
     core: &GraphCore,
     name: &str,
 ) -> Result<EdgeRefreshOutcome, String> {
-    let index =
-        edge_index(core, name).ok_or_else(|| format!("edge index `{name}` does not exist"))?;
+    let index = edge_index(core, name)
+        .ok_or_else(|| format!("EDGE_INDEX_NOT_FOUND: edge index `{name}` does not exist"))?;
     let outcome = index.refresh(core);
     if matches!(outcome, EdgeRefreshOutcome::Activated { .. }) {
         index.persist(store, graph)?;

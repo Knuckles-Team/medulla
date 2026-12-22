@@ -1649,5 +1649,17 @@ closed_error_codes! {
         SemanticIndexPlatformUnsupported => "SEMANTIC_INDEX_PLATFORM_UNSUPPORTED",
         /// MEDULLA-CONTRACT-R070.11: the private staging root for an offline store upgrade cannot be made.
         StoreUpgradeStagingUnavailable => "STORE_UPGRADE_STAGING_UNAVAILABLE",
+        /// MEDULLA-IDENTITY-R779: a read names an argument map the caller's view does not hold.
+        ArgumentMapNotFound => "ARGUMENT_MAP_NOT_FOUND",
+        /// MEDULLA-FEDERATED-QUERY-R700.5: an evaluation names semantics the engine does not have.
+        ArgumentMapInvalidSemantics => "ARGUMENT_MAP_INVALID_SEMANTICS",
+        /// MEDULLA-IDENTITY-R779: no such channel for this caller, absent or closed to it.
+        ChannelNotFound => "CHANNEL_NOT_FOUND",
+        /// MEDULLA-IDENTITY-R779: the caller registered no continuous query of this name.
+        ContinuousQueryNotFound => "CONTINUOUS_QUERY_NOT_FOUND",
+        /// MEDULLA-IDENTITY-R779: the graph holds no edge index of this name.
+        EdgeIndexNotFound => "EDGE_INDEX_NOT_FOUND",
+        /// MEDULLA-IDENTITY-R779: no such pipeline model or served version in the caller's view.
+        MiningModelNotFound => "MINING_MODEL_NOT_FOUND",
     }
 }

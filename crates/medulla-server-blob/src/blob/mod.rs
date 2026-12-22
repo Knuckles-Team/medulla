@@ -164,11 +164,11 @@ impl BlobCursors {
         let upload = self
             .uploads
             .get(&cursor)
-            .ok_or_else(|| "unknown upload cursor".to_string())?;
+            .ok_or_else(|| "CURSOR_INVALID: unknown upload cursor".to_string())?;
         if !owner_scope.is_empty() && upload.owner_scope == owner_scope {
             Ok(())
         } else {
-            Err("unknown upload cursor".to_string())
+            Err("CURSOR_INVALID: unknown upload cursor".to_string())
         }
     }
 
@@ -194,11 +194,11 @@ impl BlobCursors {
         let fetch = self
             .fetches
             .get(&cursor)
-            .ok_or_else(|| "unknown fetch cursor".to_string())?;
+            .ok_or_else(|| "CURSOR_INVALID: unknown fetch cursor".to_string())?;
         if !owner_scope.is_empty() && fetch.manifest.owner_scope == owner_scope {
             Ok(())
         } else {
-            Err("unknown fetch cursor".to_string())
+            Err("CURSOR_INVALID: unknown fetch cursor".to_string())
         }
     }
 
@@ -207,13 +207,13 @@ impl BlobCursors {
         let mut f = self
             .fetches
             .get_mut(&cursor)
-            .ok_or_else(|| "unknown fetch cursor".to_string())?;
+            .ok_or_else(|| "CURSOR_INVALID: unknown fetch cursor".to_string())?;
         let digest = f
             .manifest
             .chunks
             .get(idx as usize)
             .cloned()
-            .ok_or_else(|| "chunk idx out of range".to_string())?;
+            .ok_or_else(|| "INVALID_ARGUMENT: chunk idx out of range".to_string())?;
         f.last_active_ms = now_ms();
         Ok(digest)
     }

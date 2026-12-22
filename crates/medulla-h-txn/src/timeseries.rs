@@ -103,24 +103,30 @@ pub(crate) fn decode_wire_points(blob: &[u8]) -> Result<Vec<(i64, Vec<f64>)>, St
             64,
         ),
     )
-    .map_err(|_| "invalid or over-complex points_msgpack".to_string())?;
+    .map_err(|_| "INVALID_ARGUMENT: invalid or over-complex points_msgpack".to_string())?;
     if raw.len() > MAX_POINTS_PER_REQUEST {
-        return Err("time-series point count exceeds the resource limit".to_string());
+        return Err(
+            "INVALID_ARGUMENT: time-series point count exceeds the resource limit".to_string(),
+        );
     }
     let expected_width = raw.first().map(|(_, values)| values.len()).unwrap_or(0);
     if expected_width > MAX_FIELDS_PER_POINT {
-        return Err("time-series field count exceeds the resource limit".to_string());
+        return Err(
+            "INVALID_ARGUMENT: time-series field count exceeds the resource limit".to_string(),
+        );
     }
     let mut total_values = 0usize;
     for (_, values) in &raw {
-        total_values = total_values
-            .checked_add(values.len())
-            .ok_or_else(|| "time-series values exceed the resource limit".to_string())?;
+        total_values = total_values.checked_add(values.len()).ok_or_else(|| {
+            "INVALID_ARGUMENT: time-series values exceed the resource limit".to_string()
+        })?;
         if values.len() != expected_width
             || total_values > MAX_VALUES_PER_REQUEST
             || values.iter().any(|value| !value.is_finite())
         {
-            return Err("time-series points violate the input policy".to_string());
+            return Err(
+                "INVALID_ARGUMENT: time-series points violate the input policy".to_string(),
+            );
         }
     }
     Ok(raw)
@@ -143,7 +149,7 @@ fn parse_agg(s: &str) -> Result<Agg, String> {
         "mean" | "avg" => Agg::Mean,
         "sum" => Agg::Sum,
         "count" => Agg::Count,
-        other => return Err(format!("unknown aggregate '{other}'")),
+        other => return Err(format!("INVALID_ARGUMENT: unknown aggregate '{other}'")),
     })
 }
 
@@ -479,9 +485,9 @@ fn decode_left_timestamps(blob: &[u8]) -> Result<Vec<i64>, &'static str> {
             64,
         ),
     )
-    .map_err(|_| "invalid or over-complex left timestamp payload")?;
+    .map_err(|_| "INVALID_ARGUMENT: invalid or over-complex left timestamp payload")?;
     if values.len() > MAX_POINTS_PER_REQUEST {
-        return Err("left timestamp count exceeds the resource limit");
+        return Err("INVALID_ARGUMENT: left timestamp count exceeds the resource limit");
     }
     Ok(values)
 }

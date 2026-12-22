@@ -139,6 +139,35 @@ pub fn check_graph_access(
     )
 }
 
+/// The refusal of a request that names a graph with no registry entry (MEDULLA-IDENTITY-R779).
+/// It is decided as for a graph the caller has no share in, so only a caller that would read
+/// or write a graph of that name learns that there is none.
+pub fn absent_graph_refusal(
+    isolation: &IsolationLayer,
+    caller: Option<&str>,
+    graph_name: &str,
+    access: AccessLevel,
+) -> String {
+    let as_foreign = check_graph_access(
+        isolation,
+        caller,
+        graph_name,
+        medulla_protocol_types_result_contract::support_04::GraphType::Tenant,
+        None,
+        None,
+        access,
+    );
+    match as_foreign {
+        Err(denied) => denied,
+        Ok(()) => format!("GRAPH_NOT_FOUND: Graph '{graph_name}' not found"),
+    }
+}
+
+/// The one answer for a transaction id that is not open and for one another caller opened
+/// (MEDULLA-IDENTITY-R779).
+pub const TRANSACTION_NOT_OF_CALLER: &str =
+    "ACCESS_DENIED: the caller has no open transaction of this id";
+
 fn check_graph_access_with_policy(
     isolation: &IsolationLayer,
     caller: Option<&str>,
