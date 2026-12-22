@@ -13,9 +13,9 @@ use medulla_source_types_machine::source_ingestion::{SourceIngestionRequest, Sou
 use medulla_types_contract::contract::{BoundedVec, ResourceId};
 use serde_json::Value;
 
-use super::scale::{first_ingest, ingest, pack_graph, CONNECTOR, GRAPH};
+use super::scale::{declaration, first_ingest, ingest, pack_graph, CONNECTOR, GRAPH};
 use super::sql_columns::accepted;
-use super::{ok, Served, TENANT};
+use super::{build_pack, head_of, imported, ok, tool, Served, TENANT};
 
 async fn status(served: &Served, full: bool) -> Response {
     let request = ConnectorPackStatusRequest {
@@ -159,6 +159,33 @@ async fn an_ingest_without_the_wish_answers_the_plain_receipt() {
     let again = ingest(&served, "previous-ingest:again", &first_ingest()).await;
     let receipt = accepted(ok("SourceIngest", again));
     assert_eq!(receipt.receipt_id, plain["receipt_id"].as_str().unwrap());
+}
+
+// spec: MEDULLA-CONTRACT-R081.5
+/// The batch was mapped with the first pack, so its replay does not claim the second one.
+#[tokio::test]
+async fn a_replay_after_a_new_pack_does_not_claim_the_new_pack() {
+    let (served, _guard) = pack_graph("previous-replay").await;
+    let before: ConnectorPackStatus = ok("first status", status(&served, true).await);
+    let first = plain_ingest(&served, "previous-replay:first", first_ingest()).await;
+    let _: Value = ok("first ingest", first);
+
+    let pack = build_pack(
+        CONNECTOR,
+        &[declaration(), tool(CONNECTOR, "added", "One more tool.")],
+    );
+    let head = head_of(before.last_receipt.as_ref().expect("a receipt"));
+    let second = imported(&served, &pack, Some(head)).await;
+
+    let again = plain_ingest(&served, "previous-replay:again", first_ingest()).await;
+    let replay: Value = ok("replay", again);
+    assert_eq!(replay["disposition"], "replayed");
+    let before = serde_json::to_value(before.head.expect("a head")).unwrap();
+    let current = serde_json::to_value(second.pack_digest).unwrap();
+    for mapping in replay["mappings"].as_array().expect("mappings") {
+        assert_ne!(mapping["connector_pack_digest"], current);
+        assert_eq!(mapping["connector_pack_digest"], before["content_digest"]);
+    }
 }
 
 // spec: MEDULLA-CONTRACT-R081.5
