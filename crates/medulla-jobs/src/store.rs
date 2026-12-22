@@ -3775,17 +3775,20 @@ mod tests {
         let first: Vec<String> = (0..JOBS)
             .map(|index| store.submit(spec_of(index)).unwrap().job_id)
             .collect();
-        let start = std::sync::Barrier::new(JOBS + 1);
+        let gate = std::sync::RwLock::new(());
+        let arrived = std::sync::atomic::AtomicUsize::new(0);
+        let closed = gate.write().unwrap();
         std::thread::scope(|scope| {
             for (index, job_id) in first.iter().enumerate() {
-                let (store, start) = (&store, &start);
+                let (store, gate, arrived) = (&store, &gate, &arrived);
                 scope.spawn(move || {
                     let worker = format!("worker:{index}");
                     let quota = TenantJobQuota {
                         max_active: JOBS,
                         max_reserved_cpu_ms: u64::MAX,
                     };
-                    start.wait();
+                    arrived.fetch_add(1, Ordering::SeqCst);
+                    drop(gate.read().unwrap());
                     let claim = store
                         .claim_job(job_id, &worker, &[], now_ms(), 60_000, quota)
                         .unwrap()
@@ -3812,7 +3815,12 @@ mod tests {
                         .unwrap();
                 });
             }
-            start.wait();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            while arrived.load(Ordering::SeqCst) < JOBS && std::time::Instant::now() < deadline {
+                std::thread::yield_now();
+            }
+            drop(closed);
+            assert_eq!(arrived.load(Ordering::SeqCst), JOBS, "every worker started");
             for index in JOBS..3 * JOBS {
                 store.submit(spec_of(index)).unwrap();
             }
