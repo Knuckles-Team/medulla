@@ -5,6 +5,7 @@
 
 use arrow::array::RecordBatch;
 use bytes::Bytes;
+use medulla_catalog_source_types::allowed_files;
 use orc_rust::arrow_reader::ArrowReaderBuilder;
 use orc_rust::projection::ProjectionMask;
 use orc_rust::reader::metadata::FileMetadata;
@@ -189,18 +190,26 @@ pub trait FileBytes {
     fn read(&self, path: &str) -> Result<Bytes, MetastoreError>;
 }
 
-/// Reads data files from the local file system.
+/// Reads data files from the local file system. Each read checks the opened file against
+/// `allowed_roots` (`foreign.metastore.allowed_roots`).
 pub struct LocalFileBytes {
     pub source_label: String,
+    pub allowed_roots: Vec<std::path::PathBuf>,
 }
 
 impl FileBytes for LocalFileBytes {
     fn read(&self, path: &str) -> Result<Bytes, MetastoreError> {
-        std::fs::read(path)
-            .map(Bytes::from)
+        use std::io::Read as _;
+        let mut opened = allowed_files::open(std::path::Path::new(path), &self.allowed_roots)
+            .map_err(|_| super::thrift::outside_roots())?;
+        let mut bytes = Vec::new();
+        opened
+            .file
+            .read_to_end(&mut bytes)
             .map_err(|_| MetastoreError::SourceUnreachable {
                 source_label: self.source_label.clone(),
-            })
+            })?;
+        Ok(Bytes::from(bytes))
     }
 }
 

@@ -13,9 +13,15 @@ use std::sync::OnceLock;
 pub const FOREIGN_SQLITE_ALLOWED_ROOTS: &str = "foreign.sqlite.allowed_roots";
 /// The folders an attached DuckDB file may lie under.
 pub const FOREIGN_DUCKDB_ALLOWED_ROOTS: &str = "foreign.duckdb.allowed_roots";
+/// The folders the data files of a Hive metastore table may lie under.
+pub const FOREIGN_METASTORE_ALLOWED_ROOTS: &str = "foreign.metastore.allowed_roots";
 
 /// Every setting that holds a list of folders.
-pub const ROOT_LIST_KEYS: [&str; 2] = [FOREIGN_SQLITE_ALLOWED_ROOTS, FOREIGN_DUCKDB_ALLOWED_ROOTS];
+pub const ROOT_LIST_KEYS: [&str; 3] = [
+    FOREIGN_SQLITE_ALLOWED_ROOTS,
+    FOREIGN_DUCKDB_ALLOWED_ROOTS,
+    FOREIGN_METASTORE_ALLOWED_ROOTS,
+];
 
 static INSTALLED: [OnceLock<Vec<PathBuf>>; ROOT_LIST_KEYS.len()] =
     [const { OnceLock::new() }; ROOT_LIST_KEYS.len()];

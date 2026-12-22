@@ -120,7 +120,7 @@ Hot-path proof for `MEDULLA-UNIFIED-DATA-PLANE-R038.3`: `tests/federation/test_o
 
 | Behavior | `MEDULLA-UNIFIED-DATA-PLANE-R038.4.2` | `tests/federation/test_metastore_orc_avro_served.py::test_partition_pruned_scan`: A pushed predicate reads only the matching partitions and stripes. |
 
-| Wiring | `MEDULLA-UNIFIED-DATA-PLANE-R038.4.3` | `tests/federation/test_metastore_orc_avro_served.py::test_hive_function_registered_and_scoped`: A served query over a metastore table reaches the pruned scan. |
+| Wiring | `MEDULLA-UNIFIED-DATA-PLANE-R038.4.3` | `tests/federation/test_metastore_orc_avro_served.py::test_hive_function_registered_and_scoped`: A served query over a metastore table reaches the pruned scan. `::test_a_location_outside_the_allowed_roots_is_refused`: a table or a linked file outside the setting is refused by its name. `::test_a_metastore_address_that_is_not_allowed_is_never_dialled`: the refused address sees no connection. |
 
 | Refusal | `MEDULLA-UNIFIED-DATA-PLANE-R038.4.4` | `crates/medulla-lake/tests/metastore.rs::metastore_refusals`: Each case returns its code and reads no data file. |
 
