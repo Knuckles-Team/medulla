@@ -360,6 +360,7 @@ mod tests {
     #[test]
     fn a_loaded_graph_is_a_set() {
         use crate::mapping::{export_triples, load_triples, parse_turtle, IriStore};
+        use medulla_graph_core::graph::GraphCore;
         let body = "@prefix ex: <http://ex/> .
             @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
             ex:a a ex:C ; ex:p ex:b ; ex:q ex:b ; ex:l \"x\", \"y\" .
