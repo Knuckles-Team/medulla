@@ -28,10 +28,8 @@ use medulla_graph_schema_sources::OPERATOR_SOURCE_ID;
 
 use medulla_graph_schema_sources::IcvMode;
 
-/// The node type of one record of a graph's violation log (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
-pub const ICV_VIOLATION_LABEL: &str = "IcvViolation";
-/// Id prefix of a violation-log node: engine bookkeeping, never exported as RDF.
-pub const ICV_VIOLATION_ID_PREFIX: &str = "__icv_violation__:";
+pub use medulla_server_api_knob_config::violation_rows::ViolationLog;
+use medulla_server_api_knob_config::violation_rows::{self, LABEL as ICV_VIOLATION_LABEL};
 
 /// The mode of the graph's operator policy; `Enforce` when none is configured.
 pub fn icv_mode(core: &GraphCore) -> IcvMode {
@@ -40,10 +38,6 @@ pub fn icv_mode(core: &GraphCore) -> IcvMode {
         .get(OPERATOR_SOURCE_ID)
         .map(|source| source.icv_mode)
         .unwrap_or_default()
-}
-
-fn violation_seq(id: &str) -> Option<u64> {
-    id.strip_prefix(ICV_VIOLATION_ID_PREFIX)?.parse().ok()
 }
 
 /// The shape a violation names. A property shape is an anonymous node of the shapes graph, so
@@ -70,33 +64,6 @@ fn declared_shape(policy: &IcvPolicy, shape: &str) -> String {
     current
 }
 
-/// The change one accepted write makes to the graph's violation log
-/// (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
-#[derive(Debug, Default)]
-pub struct ViolationLog {
-    /// The records to write: node id and properties.
-    pub added: Vec<(String, Vec<u8>)>,
-    /// The oldest records, dropped beyond the log's bound.
-    pub dropped: Vec<String>,
-}
-
-impl ViolationLog {
-    /// Write the change to `core`: committed one-shot writes, because the log is read back by
-    /// label and the label index must not serve a stale answer.
-    pub fn apply(self, core: &GraphCore) {
-        for (id, record) in self.added {
-            core.put_node(id, record);
-        }
-        if self.dropped.is_empty() {
-            return;
-        }
-        for id in self.dropped {
-            core.remove_node(id);
-        }
-        core.mark_dirty();
-    }
-}
-
 /// The log change that appends the introduced violations to the one log the cores of `held` hold
 /// together and drops the oldest records beyond the bound (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
 fn violation_log(
@@ -104,19 +71,7 @@ fn violation_log(
     policy: &IcvPolicy,
     introduced: &[medulla_shacl::icv::IcvViolation],
 ) -> ViolationLog {
-    let mut log = ViolationLog::default();
-    if introduced.is_empty() {
-        return log;
-    }
-    let max =
-        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().icv_violation_log_max)
-            .unwrap_or(usize::MAX);
-    let mut seqs: std::collections::BTreeSet<u64> = held
-        .iter()
-        .flat_map(|core| core.get_nodes_by_label(ICV_VIOLATION_LABEL, 0))
-        .filter_map(|(id, _)| violation_seq(&id))
-        .collect();
-    let mut next = seqs.last().map_or(0, |last| last + 1);
+    let mut records = Vec::with_capacity(introduced.len());
     for violation in introduced {
         let result = &violation.result;
         let message = result
@@ -125,29 +80,14 @@ fn violation_log(
             .unwrap_or_else(|| result.constraint_component.clone());
         let record = serde_json::json!({
             "type": ICV_VIOLATION_LABEL,
-            "seq": next,
             "focus_node": result.focus_node,
             "shape": declared_shape(policy, &result.source_shape),
             "message": message,
             "batch_id": "",
         });
-        if let Ok(blob) = rmp_serde::to_vec_named(&record) {
-            log.added
-                .push((format!("{ICV_VIOLATION_ID_PREFIX}{next:020}"), blob));
-            seqs.insert(next);
-            next += 1;
-        }
+        records.extend(rmp_serde::to_vec_named(&record));
     }
-    let excess = seqs.len().saturating_sub(max.max(1));
-    for seq in seqs.into_iter().take(excess) {
-        let id = format!("{ICV_VIOLATION_ID_PREFIX}{seq:020}");
-        // One write can introduce more records than the log holds.
-        match log.added.iter().position(|(added, _)| *added == id) {
-            Some(position) => drop(log.added.remove(position)),
-            None => log.dropped.push(id),
-        }
-    }
-    log
+    ViolationLog::append(held, records)
 }
 
 /// The newest `limit` records of the graph's violation log, newest first
@@ -161,7 +101,7 @@ pub fn icv_violations(
         .get_nodes_by_label(ICV_VIOLATION_LABEL, 0)
         .into_iter()
         .filter_map(|(id, blob)| {
-            let seq = violation_seq(&id)?;
+            let seq = violation_rows::sequence(&id)?;
             let value = medulla_types::msgpack::decode_property_value(&blob).ok()?;
             let text = |key: &str| {
                 value
@@ -1680,10 +1620,13 @@ ex:PersonShape a sh:NodeShape ;
         };
         let records = judge(&staged);
         assert_eq!(records.added.len(), 1);
-        assert_eq!(violation_seq(&records.added[0].0), Some(1));
+        assert_eq!(violation_rows::sequence(&records.added[0].0), Some(1));
         assert!(icv_violations(fresh.as_ref(), 10).is_empty());
         records.apply(&staged);
-        assert_eq!(violation_seq(&judge(&staged).added[0].0), Some(2));
+        assert_eq!(
+            violation_rows::sequence(&judge(&staged).added[0].0),
+            Some(2)
+        );
     }
 
     const CLASS_SHAPES: &str = r#"

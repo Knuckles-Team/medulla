@@ -31,6 +31,7 @@ use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api_knob_config::mutation_batch::node_stamp::{
     stamp_staged_nodes, NodeWriter, OwnerStamp,
 };
+use medulla_server_api_knob_config::violation_rows::ViolationLog;
 use tokio::sync::RwLock;
 
 use super::triples::{guard_refusal, parse_either, parse_one_of};
@@ -84,15 +85,27 @@ pub struct RdfRowStage {
     removed: BTreeMap<String, Triple>,
 }
 
+/// What the lowering made of one envelope.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EnvelopeLowering {
+    /// It carries no RDF, so it commits the operations its caller sent.
+    Sent,
+    /// It carries the rows the lowering wrote. They passed the row rule of the caller, and the
+    /// engine's own rows among them were sent by no caller (MEDULLA-IDENTITY-R760.9).
+    Rows,
+    /// It expects another graph version and is left as it is.
+    Stale,
+}
+
 /// Rewrite the RDF operations of `envelope` as rows. `current_version` is the graph version the
 /// envelope will commit over; an envelope that expects another one is left as it is, for the
-/// version check to refuse. Answers whether the envelope is ready to commit as rows.
+/// version check to refuse.
 pub async fn lower_envelope(
     write: EnvelopeRdfWrite<'_>,
     stage: &mut RdfRowStage,
     envelope: &mut ChangeEnvelope,
     current_version: u64,
-) -> Result<bool, String> {
+) -> Result<EnvelopeLowering, String> {
     let rdf = envelope
         .mutation
         .operations
@@ -100,7 +113,7 @@ pub async fn lower_envelope(
         .filter(|operation| is_rdf(&operation.method))
         .count();
     if rdf == 0 {
-        return Ok(true);
+        return Ok(EnvelopeLowering::Sent);
     }
     if rdf != envelope.mutation.operations.len() {
         return Err(
@@ -109,10 +122,10 @@ pub async fn lower_envelope(
         );
     }
     if reuse_committed_rows(write, envelope).await? {
-        return Ok(true);
+        return Ok(EnvelopeLowering::Rows);
     }
     if envelope.mutation.version_expectation != VersionExpectation::Graph(current_version) {
-        return Ok(false);
+        return Ok(EnvelopeLowering::Stale);
     }
     let entailments =
         medulla_server_api::icv_guard::resolve_entailments(write.state, write.core, write.graph)
@@ -137,7 +150,7 @@ pub async fn lower_envelope(
             replaces_existing_node: rows.replaces_existing_node,
         },
     )?;
-    Ok(true)
+    Ok(EnvelopeLowering::Rows)
 }
 
 /// A retry of a committed envelope takes the rows that commit wrote: evaluated again they would
@@ -194,7 +207,12 @@ impl RdfRowStage {
             .collect::<Result<Vec<_>, _>>()?;
         let marker = format!("__named_graph__:{}", write.graph);
         self.load(write.core, &marker, &operations)?;
-        self.check(write, &visible, entailments, &operations)?;
+        let log = self.check(write, &visible, entailments, &operations)?;
+        for id in &log.dropped {
+            if let Some(record) = write.core.get_node_properties(id) {
+                self.rows.add_node_no_ledger(id.clone(), record);
+            }
+        }
 
         let before = self.rows.snapshot();
         let held: HashSet<String> = before.nodes.iter().map(|(id, _)| id.clone()).collect();
@@ -219,6 +237,7 @@ impl RdfRowStage {
         }
         rows.settle()?;
         stamp_staged_nodes(&self.rows, &held, writer)?;
+        log.apply(&self.rows);
         let mut delta = GraphRowDelta::between(&before, &self.rows.snapshot())?;
         if delta.operations().is_empty() {
             // The triples change nothing. The envelope still commits its cursor and content
@@ -277,7 +296,7 @@ impl RdfRowStage {
         visible: &Arc<GraphCore>,
         entailments: EntailmentFreshness,
         operations: &[RdfOperation],
-    ) -> Result<(), String> {
+    ) -> Result<ViolationLog, String> {
         for operation in operations {
             for triple in operation.triples() {
                 let key = triple.to_string();
@@ -291,8 +310,9 @@ impl RdfRowStage {
         }
         let added: Vec<Triple> = self.added.values().cloned().collect();
         let removed: Vec<Triple> = self.removed.values().cloned().collect();
-        medulla_server_api::icv_guard::check_before_write(
+        medulla_server_api::icv_guard::check_before_write_logged(
             visible,
+            &[write.core.as_ref(), self.rows.as_ref()],
             write.graph,
             &added,
             &removed,

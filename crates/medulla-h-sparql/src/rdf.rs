@@ -53,7 +53,7 @@ mod typed_triples;
 pub use catalog_guard::guard_graph_write;
 pub use dispatch::try_handle;
 #[cfg(feature = "shacl")]
-pub use envelope_rows::{lower_envelope, EnvelopeRdfWrite, RdfRowStage};
+pub use envelope_rows::{lower_envelope, EnvelopeLowering, EnvelopeRdfWrite, RdfRowStage};
 #[cfg(feature = "owl")]
 pub use reasoning::try_handle_distributed;
 #[cfg(all(feature = "shacl", feature = "owl-plan"))]

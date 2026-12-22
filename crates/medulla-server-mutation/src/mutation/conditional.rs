@@ -470,6 +470,7 @@ where
                 format!("mutation rejected by integrity policy: {rejection}"),
             ));
         }
+        rows.keep_log(&before);
     }
     let staged = rows
         .settle()
