@@ -37,6 +37,7 @@
 //! supplies the entailments for a policy that asks for them ([`check_write_with_inferences`]);
 //! the pure closed-world check over a supplied reasoned graph is provided here.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use medulla_rdf::oxrdf::{Graph, NamedNode, Term, Triple};
@@ -135,11 +136,19 @@ pub fn validate_icv_with_inferences(
     data_graph: &Graph,
     inferred: &[Triple],
 ) -> Result<IcvReport, String> {
-    let mut reasoned = data_graph.clone();
-    for t in inferred {
-        reasoned.insert(t);
+    validate_icv(shapes_graph, &entailed_view(data_graph, inferred))
+}
+
+/// `data_graph` with the `inferred` triples; the graph itself, not a copy, when there are none.
+fn entailed_view<'a>(data_graph: &'a Graph, inferred: &[Triple]) -> Cow<'a, Graph> {
+    if inferred.is_empty() {
+        return Cow::Borrowed(data_graph);
     }
-    validate_icv(shapes_graph, &reasoned)
+    let mut entailed = data_graph.clone();
+    for triple in inferred {
+        entailed.insert(triple);
+    }
+    Cow::Owned(entailed)
 }
 
 /// Convenience: parse a shapes + data Turtle document and run the closed-world ICV
@@ -640,4 +649,25 @@ fn nodekind_offender_filter(k: NodeKind) -> &'static str {
 /// Escape a string for embedding inside a double-quoted SPARQL literal.
 fn escape(s: &str) -> String {
     s.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // spec: MEDULLA-FEDERATED-QUERY-R740.1
+    #[test]
+    fn a_check_without_inferences_reads_the_graph_itself() {
+        let data = graph_from_turtle("@prefix ex: <http://ex/> . ex:a ex:p ex:b .").unwrap();
+        assert!(matches!(
+            entailed_view(&data, &[]),
+            Cow::Borrowed(view) if std::ptr::eq(view, &data)
+        ));
+        let node = |id: &str| NamedNode::new(format!("http://ex/{id}")).unwrap();
+        let inferred = Triple::new(node("b"), node("p"), node("a"));
+        let entailed = entailed_view(&data, std::slice::from_ref(&inferred));
+        assert_eq!(entailed.len(), 2);
+        assert!(entailed.contains(&inferred));
+        assert_eq!(data.len(), 1);
+    }
 }
