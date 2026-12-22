@@ -1,6 +1,8 @@
 //! Deterministic composition and validation of keyed graph schema sources.
 
 #[cfg(feature = "shacl")]
+mod accepted;
+#[cfg(feature = "shacl")]
 pub(crate) mod compiled;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -101,6 +103,11 @@ pub fn compose_installed(sources: &Arc<GraphSchemaSources>) -> Result<Arc<Compos
 /// that composes the same schema.
 pub fn validate_and_compose(sources: &GraphSchemaSources) -> Result<Arc<ComposedSchema>, String> {
     sources.validate()?;
+    compose_checked(sources)
+}
+
+/// [`validate_and_compose`] of sources whose document digests are proven.
+fn compose_checked(sources: &GraphSchemaSources) -> Result<Arc<ComposedSchema>, String> {
     if sources.dynamic.is_empty() {
         static IMMUTABLE_CORE: OnceLock<Result<Arc<ComposedSchema>, String>> = OnceLock::new();
         return IMMUTABLE_CORE
@@ -129,13 +136,12 @@ const SCHEMA_ENTRY_ABOX_BUDGET: medulla_reasoner::owl::DerivationBudget =
 /// already passed here and checks the terminology only. Bounded by
 /// [`SCHEMA_ENTRY_ABOX_BUDGET`]: an ABox the tableau cannot decide within it is refused
 /// with `VALIDATION_BUDGET_EXCEEDED`, never admitted undecided. An accepted
-/// verdict is remembered on the shared compiled entry.
-pub fn validate_entering_schema(
-    sources: &GraphSchemaSources,
-) -> Result<Arc<ComposedSchema>, String> {
-    let composed = validate_and_compose(sources)?;
-    composed.require_abox_consistency(SCHEMA_ENTRY_ABOX_BUDGET)?;
-    Ok(composed)
+/// verdict is remembered, on the shared compiled entry and by its digest, which outlasts it.
+pub fn validate_entering_schema(sources: &GraphSchemaSources) -> Result<(), String> {
+    sources.validate()?;
+    accepted::AcceptedSchemas::process().check(sources, SCHEMA_ENTRY_ABOX_STEPS, || {
+        compose_checked(sources)?.require_abox_consistency(SCHEMA_ENTRY_ABOX_BUDGET)
+    })
 }
 
 pub(super) fn compose_validated_sources(

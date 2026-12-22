@@ -380,7 +380,7 @@ async fn prewarm_composition(
     let entering = matches!(op, GraphSchemaOp::Attach { .. });
     medulla_server_api::api::dispatch_support::blocking_task("schema composition", move || {
         if entering {
-            medulla_server_api::schema_compose::validate_entering_schema(&sources).map(drop)
+            medulla_server_api::schema_compose::validate_entering_schema(&sources)
         } else {
             medulla_server_api::schema_compose::validate_and_compose(&sources).map(drop)
         }
@@ -478,6 +478,26 @@ async fn handle_attach_pack_gateway(
         Ok(source) => source,
         Err(error) => return Response::err(ctx.req_id, error),
     };
+    let documents = PackSourceDocuments {
+        shapes: resolved.shapes,
+        ontologies: resolved.ontologies,
+        crosswalks: resolved.crosswalks,
+        external_schemas: resolved.external_schemas,
+    };
+    let record_id = resolved.record_id;
+    // Before the write lane is taken (MEDULLA-TYPED-PACKS-R051.1). A refusal is left to the
+    // commit: a repeated call must get its first answer, whatever the graph holds by now.
+    if let Err(error) = prevalidate_pack_source(
+        ctx.core,
+        tenant_id,
+        connector,
+        &record_id,
+        documents.clone(),
+    )
+    .await
+    {
+        tracing::debug!(%error, "attach pack: the commit decides a refused check again");
+    }
     let connector = connector.clone();
     let expected_digest = expected_digest.map(str::to_owned);
     let graph_name = ctx.graph_name.to_string();
@@ -488,13 +508,8 @@ async fn handle_attach_pack_gateway(
             &graph_name,
             &tenant,
             &connector,
-            &resolved.record_id,
-            PackSourceDocuments {
-                shapes: resolved.shapes,
-                ontologies: resolved.ontologies,
-                crosswalks: resolved.crosswalks,
-                external_schemas: resolved.external_schemas,
-            },
+            &record_id,
+            documents,
             expected_digest.as_deref(),
         )
         .and_then(
@@ -507,6 +522,7 @@ async fn handle_attach_pack_gateway(
 }
 
 /// The engine-owned documents one pack record attaches.
+#[derive(Clone)]
 pub struct PackSourceDocuments {
     pub shapes: Vec<PackSchemaDocument>,
     pub ontologies: Vec<PackSchemaDocument>,
@@ -597,22 +613,34 @@ pub async fn prevalidate_pack_projection(
     record_id: &str,
     documents: &PackProjectionDocuments,
 ) -> Result<(), String> {
+    let documents = PackSourceDocuments {
+        shapes: documents.shapes.clone(),
+        ontologies: documents.ontologies.clone(),
+        crosswalks: documents.crosswalks.clone(),
+        external_schemas: documents.external_schemas.clone(),
+    };
+    prevalidate_pack_source(core, tenant, connector, record_id, documents).await
+}
+
+/// [`prevalidate_pack_projection`] of the documents alone, as `AttachPack` installs them.
+pub async fn prevalidate_pack_source(
+    core: &Arc<GraphCore>,
+    tenant: &str,
+    connector: &medulla_types_contract::contract::ResourceId,
+    record_id: &str,
+    documents: PackSourceDocuments,
+) -> Result<(), String> {
     let (candidate, _, _) = pack_candidate_sources(
         &core.schema_sources(),
         tenant,
         connector,
         record_id,
-        PackSourceDocuments {
-            shapes: documents.shapes.clone(),
-            ontologies: documents.ontologies.clone(),
-            crosswalks: documents.crosswalks.clone(),
-            external_schemas: documents.external_schemas.clone(),
-        },
+        documents,
         None,
     )?;
     medulla_server_api::api::dispatch_support::blocking_task(
         "pack projection schema validation",
-        move || medulla_server_api::schema_compose::validate_entering_schema(&candidate).map(drop),
+        move || medulla_server_api::schema_compose::validate_entering_schema(&candidate),
     )
     .await
 }
