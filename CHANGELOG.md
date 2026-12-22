@@ -148,13 +148,24 @@ they report success, and refuse with `MOVE_INCOMPLETE` and the name of the table
 The pack of a connector that was released before scion-sdk 0.18 is imported without its seed
 records. They come with the connector's next release.
 
-### Before you upgrade: remove every archive setting
+### Before you start 3.3.6
 
-The published packages and images cannot archive (they are built without the `object-store`
-feature), and earlier versions ignored the settings. The server now refuses to start while
-`MEDULLA_ARCHIVE_BACKEND`, `MEDULLA_ARCHIVE_SEGMENT_BYTES`, `MEDULLA_ARCHIVE_RETAIN_S` or
-`MEDULLA_ARCHIVE_INTERVAL_S` (or one of the `archive.*` knobs) is set. Remove them and take store
-backups: a restore brings back the state of a backup bundle and nothing later.
+The published packages and images have no object store (feature `object-store`, `blob-s3`,
+`cold-tier-s3`). Earlier versions ignored these settings, so the data was not where the settings
+said. The server now refuses to start while one of them is set:
+
+| Setting | What is really the case |
+| --- | --- |
+| `MEDULLA_ARCHIVE_BACKEND`, `MEDULLA_ARCHIVE_SEGMENT_BYTES`, `MEDULLA_ARCHIVE_RETAIN_S`, `MEDULLA_ARCHIVE_INTERVAL_S`, the `archive.*` knobs | Nothing is archived. A restore brings back a store backup and nothing later. |
+| `MEDULLA_BLOB_S3_BUCKET`, `MEDULLA_BLOB_S3_PREFIX` | Blobs are files in the data directory. A backup of the bucket holds none. |
+| `MEDULLA_COLD_S3_PREFIX` | Idle graphs stay in the data directory. |
+
+Remove the setting, or run a build with the feature. Back up the data directory as
+`docs/operations/runbook.md` section 4 describes.
+
+Other settings without effect in these builds do not stop the start. The server names them in one
+warning, and `Health` lists it as `ignored_settings`. Among them are `MEDULLA_CDC_KAFKA_*` (no
+change is published to Kafka) and `MEDULLA_LINEAGE_KAFKA_*` (no lineage event is sent to Kafka).
 
 ### Check these first: three answers change their shape and nothing fails
 

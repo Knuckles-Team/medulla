@@ -98,6 +98,33 @@ pub fn refused_sources_entry() -> Option<Warmup> {
     })
 }
 
+/// The name the report lists settings without effect under.
+pub const IGNORED_SETTINGS_NAME: &str = "ignored_settings";
+
+static IGNORED_SETTINGS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Note, once per process, the set settings that this build reads nowhere.
+pub fn note_ignored_settings(warning: String) {
+    // The service notes them once at its start; a second note would say the same.
+    IGNORED_SETTINGS.set(warning).ok();
+}
+
+/// The failed entry that names the settings without effect, or `None`. Like the refused sources
+/// it does not make the engine not ready (MEDULLA-ENGINE-PARITY-R016.1).
+pub fn ignored_settings_entry() -> Option<Warmup> {
+    IGNORED_SETTINGS.get().map(|warning| Warmup {
+        name: IGNORED_SETTINGS_NAME.to_string(),
+        state_text: "failed".to_string(),
+        since_unix_ms: 0,
+        took_ms: None,
+        waiting: 0,
+        waited_calls: 0,
+        waited_ms: 0,
+        gave_up: 0,
+        reason: Some(warning.clone()),
+    })
+}
+
 /// The most blockers one report lists.
 pub const MAX_HEALTH_BLOCKERS: usize = 100;
 
