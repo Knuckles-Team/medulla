@@ -75,6 +75,13 @@ pub mod store_copy_upgrade;
 #[cfg(feature = "redb")]
 pub mod restore_run;
 
+/// The rule that a backup and an online move exclude each other.
+pub mod move_or_backup;
+
+/// The checks of a backup and a restore, each with a sentence for the caller.
+#[cfg(feature = "redb")]
+pub mod refused_check;
+
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).
 #[cfg(test)]
 use medulla_test_ambient_auth as _;

@@ -968,6 +968,8 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   `MODALITY_DATA_KEY_REQUIRED`. A store that already holds data refuses a new key. A graph with
   media records that an earlier version wrote without the key was "not found" after a restart; it
   opens again, with its media records.
+  The compose files now ask for this key. For a volume that was filled without a key, remove the
+  line; the server refuses to start with a key it did not have before.
 - **A graph that can not be loaded is no longer "not found".** Requests on it, and a create with its
   name, are refused with `GRAPH_UNREADABLE`. Its rows stay in the store and the server log names
   the cause. A delete removes the rows, so only an administrator of the engine may delete it.
@@ -975,6 +977,14 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   Repeat the call.
 - **On 3.3.5, when a graph that existed is suddenly "not found":** do not delete it and do not set
   it up anew. Back up the data directory first, and start 3.3.6 with a copy of the directory.
+- **A refused `Backup` or `Restore` says why.** The answer has the code `BACKUP_REFUSED` and one sentence
+  for the check that failed. The server log has the details under the same `error_ref`.
+- **A data directory under `/tmp` or `.cache` can be upgraded and restored.** The folder for the working
+  copy is judged by its properties and not by its name. A refusal names the property that is missing.
+- **A backup and a move of a graph between shards no longer run together.** The one that starts second
+  is refused (`BACKUP_REFUSED` or `BACKUP_RUNNING`). Repeat it when the first one has ended.
+- **After a restore every client must read again before it writes.** A version a client read before the
+  restore can exist again with other content. The server does not check this.
 - **The server refuses node and edge properties that it could not read back.** The write is refused
   on every way into the store, also when a whole graph image is written.
 - **Before you change `GRAPH_SERVICE_AUTH_SECRET`: earlier media records are lost to the server.**

@@ -18,6 +18,8 @@ use tokio::sync::RwLock;
 use medulla_persistence_shardops::rebalance::plan_rebalance;
 use medulla_persistence_shardops::rebalance::shard_loads_from_catalog;
 use medulla_persistence_shardops::rebalance::shard_loads_from_graph_loads;
+#[cfg(feature = "redb")]
+use medulla_persistence_shardops::refused_check::{Refusal, RefusedCheck};
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
@@ -354,6 +356,7 @@ async fn handle_backup(
         Ok(value) => value,
         Err(error) => return Ok(Response::err(req_id, error)),
     };
+    let others = RefusedCheck::OtherStores.refusal();
     let ts = now_secs();
     // Durable stores this backend does NOT own but a restore is incomplete
     // without. redb's exclusive per-file lock means the backup path cannot open
@@ -375,7 +378,7 @@ async fn handle_backup(
         let mut guard = state.write().await;
         match guard.ensure_agent_library() {
             Ok(store) => Some(store),
-            Err(error) => return Ok(Response::err(req_id, error)),
+            Err(error) => return Ok(refuse_backup(req_id, &stage, others(error))),
         }
     };
     #[cfg(feature = "redb")]
@@ -385,7 +388,7 @@ async fn handle_backup(
             &guard,
         ) {
             Ok(registry) => Some(registry),
-            Err(error) => return Ok(Response::err(req_id, error)),
+            Err(error) => return Ok(refuse_backup(req_id, &stage, others(error))),
         }
     };
     // The SQL tables and grants of every tenant, each in files of its own.
@@ -395,7 +398,7 @@ async fn handle_backup(
         match persist_dir.map(|dir| {
             medulla_server_auth::sql_tables::bundled_catalogs(std::path::Path::new(&dir))
         }) {
-            Some(Err(error)) => return Ok(Response::err(req_id, error)),
+            Some(Err(error)) => return Ok(refuse_backup(req_id, &stage, others(error))),
             Some(Ok(catalogs)) => catalogs,
             None => Vec::new(),
         }
@@ -422,7 +425,7 @@ async fn handle_backup(
     for catalog in &sql_catalogs {
         extra_stores.push(catalog);
     }
-    match backend.backup(
+    match backend.backup_checked(
         &stage,
         medulla_version::VERSION,
         ts,
@@ -431,13 +434,8 @@ async fn handle_backup(
     ) {
         Ok(r) => {
             if let Err(error) = publish_backup_stage(&stage, &destination).await {
-                return Ok(Response::err(
-                    req_id,
-                    format!(
-                        "Backup publication failed; error_ref={}",
-                        opaque_ref(&error.to_string())
-                    ),
-                ));
+                let refusal = RefusedCheck::BundleFolder.refusal()(error);
+                return Ok(refuse_backup(req_id, &stage, refusal));
             }
             let receipt = medulla_protocol_types_result_contract::storage_wire::BackupReceipt {
                 shards: r.shards,
@@ -463,14 +461,26 @@ async fn handle_backup(
                 ),
             ))
         }
-        Err(e) => {
-            cleanup_backup_stage(&stage);
-            Ok(Response::err(
-                req_id,
-                format!("Backup failed; error_ref={}", opaque_ref(&e)),
-            ))
-        }
+        Err(refusal) => Ok(refuse_backup(req_id, &stage, refusal)),
     }
+}
+
+/// Answer the check of a backup or restore that failed, and remove what it wrote. The log of the
+/// server has the detail under the same reference (MEDULLA-DURABLE-KERNEL-R862.11).
+#[cfg(feature = "redb")]
+fn refuse_backup(req_id: u64, stage: &std::path::Path, refusal: Refusal) -> Response {
+    cleanup_backup_stage(stage);
+    let error_ref = opaque_ref(&refusal.detail);
+    tracing::warn!(
+        check = ?refusal.check,
+        %error_ref,
+        "backup or restore refused: {}",
+        refusal.detail
+    );
+    Response::err(
+        req_id,
+        format!("{}; error_ref={error_ref}", refusal.public_text()),
+    )
 }
 
 #[cfg(feature = "redb")]
@@ -569,8 +579,11 @@ async fn handle_restore(
     if let Err(error) = create_private_directory(&stage) {
         return Ok(Response::err(req_id, error));
     }
-    match medulla_persistence_shardops::backup::restore_bundle(&source, &stage, target_shards, None)
-    {
+    match medulla_persistence_shardops::backup::restore_bundle_checked(
+        &source,
+        &stage,
+        target_shards,
+    ) {
         Ok(r) => {
             // The receipt is portable and contains no local username or
             // filesystem reference. The deterministic stage token is
@@ -606,12 +619,6 @@ async fn handle_restore(
                 Err(error) => Ok(Response::err(req_id, error)),
             }
         }
-        Err(e) => {
-            cleanup_backup_stage(&stage);
-            Ok(Response::err(
-                req_id,
-                format!("Restore failed; error_ref={}", opaque_ref(&e)),
-            ))
-        }
+        Err(refusal) => Ok(refuse_backup(req_id, &stage, refusal)),
     }
 }

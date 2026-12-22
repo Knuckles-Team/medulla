@@ -114,6 +114,7 @@ use medulla_protocol_types_result_contract::storage_wire::RecoveryStoreCounts;
 use redb::ReadableTable;
 use sha2::{Digest, Sha256};
 
+use crate::refused_check::{Refusal, RefusedCheck};
 use crate::restore_run::{RestoreRun, RESTORE_STAGING_DIR};
 use crate::shard_migrate;
 use crate::store_copy_upgrade::upgrade_verified_copy;
@@ -1015,6 +1016,19 @@ pub fn restore_bundle(
     Ok(report)
 }
 
+/// [`restore_bundle`] without a point in time, whose refusal names the check that failed
+/// (MEDULLA-DURABLE-KERNEL-R862.11).
+pub fn restore_bundle_checked(
+    bundle_dir: &Path,
+    persist_dir: &Path,
+    target_shards: usize,
+) -> Result<RestoreReport, Refusal> {
+    let (report, ()) = checked_restore(bundle_dir, persist_dir, target_shards, None, None, |_| {
+        Ok(())
+    })?;
+    Ok(report)
+}
+
 /// [`restore_bundle`], and `then` on the restored stores before the restore counts as complete
 /// (MEDULLA-DURABLE-KERNEL-R862.13). `then` finds every store closed and leaves every store closed.
 /// If it fails, the restore is refused and leaves no store file; if the process is killed in it, the
@@ -1027,7 +1041,26 @@ pub fn restore_bundle_then<T>(
     command: Option<&str>,
     then: impl FnOnce(&RestoreReport) -> Result<T, String>,
 ) -> Result<(RestoreReport, T), String> {
-    let manifest = read_manifest(bundle_dir)?;
+    checked_restore(
+        bundle_dir,
+        persist_dir,
+        target_shards,
+        target,
+        command,
+        then,
+    )
+    .map_err(String::from)
+}
+
+fn checked_restore<T>(
+    bundle_dir: &Path,
+    persist_dir: &Path,
+    target_shards: usize,
+    target: Option<medulla_storage_recovery::recovery::archive::ReplayTarget>,
+    command: Option<&str>,
+    then: impl FnOnce(&RestoreReport) -> Result<T, String>,
+) -> Result<(RestoreReport, T), Refusal> {
+    let manifest = read_manifest(bundle_dir).map_err(RefusedCheck::Manifest.refusal())?;
     // The point-in-time boundary (MEDULLA-DURABLE-KERNEL-R007.1) is checked
     // BEFORE any destination effect: a refused target is typed —
     // [`medulla_storage_recovery::recovery::archive::ArchiveRefusal`] — and because the check happens while
@@ -1038,31 +1071,36 @@ pub fn restore_bundle_then<T>(
     if let Some(target) = target.as_ref() {
         medulla_storage_recovery::recovery::archive::replay_to(
             target,
-            &archive_bounds_from_manifest(&manifest)?,
+            &archive_bounds_from_manifest(&manifest)
+                .map_err(RefusedCheck::PointInTime.refusal())?,
         )
         .map_err(|refusal| {
             serde_json::to_string(&refusal).unwrap_or_else(|_| format!("{refusal:?}"))
-        })?;
+        })
+        .map_err(RefusedCheck::PointInTime.refusal())?;
     }
     #[cfg(feature = "security")]
-    validate_restore_key(&manifest)?;
+    validate_restore_key(&manifest).map_err(RefusedCheck::DataKey.refusal())?;
     if !(1..=64).contains(&target_shards) {
-        return Err("restore target shard count is outside bounds".to_string());
+        return Err(RefusedCheck::ShardCount.refusal()(
+            "restore target shard count is outside bounds".to_string(),
+        ));
     }
     let files = (0..target_shards)
         .map(medulla_store::redb_layout::shard_filename)
         .chain([ADMIN_MUTATIONS_FILE.to_string()])
         .chain(manifest.bundled_stores.keys().cloned())
         .collect();
-    let mut run = RestoreRun::begin(persist_dir, files, command)?;
+    let in_folder = RefusedCheck::RestoreFolder.refusal();
+    let mut run = RestoreRun::begin(persist_dir, files, command).map_err(&in_folder)?;
     let restored =
         restore_stores(bundle_dir, persist_dir, manifest, target_shards).and_then(|report| {
             run.release_directory();
-            let done = then(&report)?;
+            let done = then(&report).map_err(RefusedCheck::PointInTime.refusal())?;
             Ok((report, done))
         });
     match restored {
-        Ok(restored) => run.finish().map(|()| restored),
+        Ok(restored) => run.finish().map(|()| restored).map_err(&in_folder),
         Err(error) => {
             run.undo();
             Err(error)
@@ -1076,12 +1114,15 @@ fn restore_stores(
     persist_dir: &Path,
     manifest: BackupManifest,
     k: usize,
-) -> Result<RestoreReport, String> {
+) -> Result<RestoreReport, Refusal> {
     // The bundled stores come first: `catalog.redb` says where each graph has to lie.
-    let restored_stores = restore_bundled_stores(bundle_dir, persist_dir, &manifest)?;
-    let (migration, restored_counts) = restore_graph_shards(bundle_dir, persist_dir, &manifest, k)?;
+    let of_others = RefusedCheck::OtherStores.refusal();
+    let restored_stores =
+        restore_bundled_stores(bundle_dir, persist_dir, &manifest).map_err(&of_others)?;
+    let (migration, restored_counts) = restore_graph_shards(bundle_dir, persist_dir, &manifest, k)
+        .map_err(RefusedCheck::GraphStores.refusal())?;
     let (_restored_admin, restored_admin_counts) =
-        restore_admin_store(bundle_dir, persist_dir, &manifest)?;
+        restore_admin_store(bundle_dir, persist_dir, &manifest).map_err(&of_others)?;
     Ok(RestoreReport {
         manifest,
         restored_shards: k,

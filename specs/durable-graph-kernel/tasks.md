@@ -288,6 +288,12 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Files: `crates/medulla-persistence-shardops/src/restore_run.rs`, `crates/medulla-persistence-shardops/src/backup.rs`, `src/offline_tools/restore.rs`, `tests/test_restore_leftovers.py`
 - [x] T3301 [US3] MEDULLA-DURABLE-KERNEL-R862.14 A graph whose stored rows could not be loaded is named, and never created anew
   - Files: `crates/medulla-persistence-auxiliary-stores/src/read_through.rs`, `crates/medulla-core/src/registry.rs`, `crates/medulla-server-graph/src/dispatch/graph_pipeline/graph_access.rs`, `crates/medulla-server-router-arms/src/dispatch/router/lifecycle.rs`, `crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs`
+- [x] T3302 [US3] MEDULLA-DURABLE-KERNEL-R862.11 A refused backup or restore says why in plain words
+  - Files: `crates/medulla-persistence-shardops/src/refused_check.rs`, `crates/medulla-persistence-shardops/src/backup.rs`, `crates/medulla-persistence/src/redb_backend/backend_backup.rs`, `crates/medulla-h-admin/src/admin/cluster.rs`, `tests/test_restore_leftovers.py`
+- [x] T3303 [US3] MEDULLA-DURABLE-KERNEL-R862.7 A working folder is accepted by its properties, and a refusal names the missing one
+  - Files: `crates/medulla-storage/src/owner/sql_checkpoint_upgrade/preview.rs`, `crates/medulla-storage-tests/src/offline_upgrade_tests.rs`, `docs/operations/runbook.md`
+- [x] T3304 [US3] MEDULLA-DURABLE-KERNEL-R862.10.1 A backup and an online move of a graph refuse each other
+  - Files: `crates/medulla-persistence-shardops/src/move_or_backup.rs`, `crates/medulla-persistence/src/redb_backend/backend_routing.rs`, `crates/medulla-persistence/src/redb_backend/backend_backup.rs`, `crates/medulla-persistence-tests/src/shard_migrate_tests/contents.rs`
 - [x] T231 MEDULLA-DURABLE-KERNEL-R863 SyncMemorySnapshot calls the memory-change admission gate
 - [ ] T232 [US2] MEDULLA-DURABLE-KERNEL-R028.4.3 Reserve ordered conversation turns with native run admission
 - [ ] T233 [US2] MEDULLA-DURABLE-KERNEL-R028.4.4 Prove full-result replay, exact `IDEMPOTENCY_CONFLICT` and previous-patch replay of run admission through the ledger replay
