@@ -1819,6 +1819,42 @@ pub fn delta_flip_purge(
     Ok(report)
 }
 
+/// Finish a move that was cut off after its route change: the graph is routed to `destination`, and
+/// one of `others` still holds its ledger. Only a shard that the reservation or the marker of the
+/// move names is a source. `None` when no move is open.
+pub fn finish_cut_move<'a>(
+    destination: &Shard,
+    others: impl IntoIterator<Item = (usize, &'a Shard)>,
+    graph: &str,
+) -> Result<Option<(usize, GraftedScope)>, String> {
+    let identity = graph_scope_identity(graph)?;
+    if !destination.kernel().scope_binding_exists(&identity)? {
+        return Ok(None);
+    }
+    let handle = destination.graph(graph)?;
+    let reserved = GraftDestination::new(
+        destination.mutations(),
+        destination.kernel(),
+        handle.as_ref(),
+    );
+    for (index, source) in others {
+        if !source.kernel().scope_binding_exists(&identity)? {
+            continue;
+        }
+        let digest = hex::encode(source.kernel().owner_authority_digest()?);
+        let is_source = destination
+            .mutations()
+            .graft_reservation_matches(&reserved, &identity, &digest)?
+            || source_graft_marker(destination, source, &source.graph(graph)?)?
+                == SourceGraftMarker::ForThisDestination;
+        if is_source {
+            return graft_and_retire(source, destination, graph)
+                .map(|grafted| Some((index, grafted)));
+        }
+    }
+    Ok(None)
+}
+
 /// Refuse a destination that already holds rows of the graph and no reservation of a move that was
 /// cut off. A move would replace them, and they may be the only copy of a write.
 #[cfg(feature = "server")]
