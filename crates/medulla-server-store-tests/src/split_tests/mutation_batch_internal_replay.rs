@@ -660,6 +660,7 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             &first_result,
         )
         .with_identity(&first_identity)
+        .with_owner(Some("agent-that-ran-the-job"))
         .with_attempt_nonce(Some(Nonce::from_bytes([11; 32]))),
     )
     .await
@@ -680,6 +681,7 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             &first_result,
         )
         .with_identity(&first_identity)
+        .with_owner(Some("agent-that-ran-the-job"))
         .with_attempt_nonce(Some(Nonce::from_bytes([12; 32]))),
     )
     .await
@@ -1124,6 +1126,17 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
         resolve_program_promotion_identity(&restarted, &second_identity.revision_ref)
             .expect("resolve candidate and claim chain after job purge");
     assert_eq!(resolved_chain, second_identity);
+    // The first promotion ran for an agent: its rows carry that owner and still resolve.
+    let owned = restarted
+        .get_node_properties(first_identity.revision_ref.as_str())
+        .expect("durable owned revision");
+    let owned = medulla_types::msgpack::decode_property_value(&owned).expect("decode owned row");
+    assert_eq!(owned["_owner"], "agent-that-ran-the-job");
+    assert_eq!(
+        resolve_program_promotion_identity(&restarted, &first_identity.revision_ref)
+            .expect("an owned revision resolves"),
+        first_identity
+    );
     reopened_persistence.shutdown();
     drop(reopened_persistence);
     let candidate_record = second_identity.candidate_record.as_ref().unwrap();

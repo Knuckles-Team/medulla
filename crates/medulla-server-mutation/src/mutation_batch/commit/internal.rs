@@ -576,7 +576,7 @@ async fn commit_prepared_internal_graph(
     Ok(committed)
 }
 /// A digest of everything a [`crate::graph::GraphSnapshot`] persists, in a
-/// CANONICAL order.
+/// CANONICAL order, but its embedding space, which [`serves_image`] compares.
 fn canonical_graph_image_digest(
     snapshot: &medulla_graph_core::graph::GraphSnapshot,
 ) -> Result<String, String> {
@@ -603,12 +603,25 @@ fn canonical_graph_image_digest(
         edges,
         // The ledger is an append-ordered log: its order IS its content.
         &snapshot.ledger,
-        snapshot.semantic_store.space(),
         embeddings,
     );
     let bytes = rmp_serde::to_vec(&canonical)
         .map_err(|error| format!("canonical graph image encode failed: {error}"))?;
     Ok(hex::encode(Sha256::digest(bytes)))
+}
+
+/// Whether the serving image holds exactly what the `durable` one does. A space that only the
+/// serving store declares is no difference: a generation graph declares its space there when it
+/// becomes resident (MEDULLA-DECISION-ENGINE-R174.2). A space the durable image names must match.
+fn serves_image(
+    serving: &medulla_graph_core::graph::GraphSnapshot,
+    durable: &medulla_graph_core::graph::GraphSnapshot,
+) -> Result<bool, String> {
+    let space = durable.semantic_store.space();
+    if space.is_some() && serving.semantic_store.space() != space {
+        return Ok(false);
+    }
+    Ok(canonical_graph_image_digest(serving)? == canonical_graph_image_digest(durable)?)
 }
 
 pub(super) fn install_validated_internal_replay_snapshot(
@@ -655,7 +668,7 @@ fn verify_current_replay(
     core: &GraphCore,
     snapshot: medulla_graph_core::graph::GraphSnapshot,
 ) -> Result<(), String> {
-    if canonical_graph_image_digest(&core.snapshot())? != canonical_graph_image_digest(&snapshot)? {
+    if !serves_image(&core.snapshot(), &snapshot)? {
         return Err("serving graph image differs from its committed replay".to_string());
     }
     Ok(())
@@ -665,7 +678,7 @@ fn verify_newer_replay(
     core: &GraphCore,
     snapshot: medulla_graph_core::graph::GraphSnapshot,
 ) -> Result<(), String> {
-    if canonical_graph_image_digest(&core.snapshot())? != canonical_graph_image_digest(&snapshot)? {
+    if !serves_image(&core.snapshot(), &snapshot)? {
         return Err("serving graph image differs from its newer authoritative state".to_string());
     }
     Ok(())
@@ -1372,6 +1385,33 @@ mod tests {
             .unwrap()
             .to_msgpack()
             .unwrap()
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R174.8.4
+    #[test]
+    fn a_space_only_the_serving_store_declares_is_no_difference() {
+        let space = |revision: &str| {
+            medulla_index_types::embedding::EmbeddingSpaceRef::pinned(
+                "m", revision, "mh", "ph", 3, false,
+            )
+            .unwrap()
+        };
+        let image = |declared: Option<&str>, value: f32| {
+            let core = GraphCore::new();
+            let mut semantic = core.semantic_store.write();
+            if let Some(revision) = declared {
+                semantic.declare_space(space(revision)).unwrap();
+            }
+            semantic.add_embedding("a".into(), vec![value; 3]).unwrap();
+            drop(semantic);
+            core.snapshot()
+        };
+        let serves = |serving, durable| serves_image(&serving, &durable).unwrap();
+        assert!(serves(image(Some("1"), 1.0), image(None, 1.0)));
+        assert!(serves(image(Some("1"), 1.0), image(Some("1"), 1.0)));
+        assert!(!serves(image(Some("2"), 1.0), image(Some("1"), 1.0)));
+        assert!(!serves(image(None, 1.0), image(Some("1"), 1.0)));
+        assert!(!serves(image(Some("1"), 2.0), image(None, 1.0)));
     }
 
     /// A decodable segment of at least `bytes` bytes: one new node with that much text.

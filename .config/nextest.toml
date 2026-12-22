@@ -97,3 +97,12 @@ max-threads = 4
 [[profile.default.overrides]]
 filter = 'test(/^shard_open_budget::/)'
 threads-required = "num-test-threads"
+
+# --- Worker CPU ratio: the only test running ---
+#
+# MEDULLA-OBSERVE-R006.3 flags a worker whose thread uses at least 0.9 of a CPU over two
+# windows. Beside sibling tests the scheduler takes CPU from the three spinning threads and no
+# worker reaches the ratio, so the test takes every slot of the run.
+[[profile.default.overrides]]
+filter = 'test(/spinning_worker_is_flagged_in_runtime_section$/)'
+threads-required = "num-test-threads"
