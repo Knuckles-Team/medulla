@@ -312,6 +312,11 @@ macro_rules! __eg_method_chunk_10 {
     /// maps them and atomically commits graph material, provenance and cursor.
     SourceIngest {
         request: Box<medulla_source_types_machine::source_ingestion::SourceIngestionRequest>,
+        /// Whether the answer is the outcome of the batch, accepted or quarantined, with every
+        /// field this release knows. Without it the answer is the plain receipt of release
+        /// 3.3.5, whose client reads nothing else, and a quarantined batch is refused.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        full: bool,
     },
 
     /// Latest authoritative SourceIngest checkpoint for restart/failover CAS

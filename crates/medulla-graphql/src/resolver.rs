@@ -395,11 +395,17 @@ pub(crate) fn resolve_selection(
         // (CONCEPT:MEDULLA-KG.query.apollo-federation-subgraph), which typically select `__typename` alongside an inline
         // fragment per entity type.
         if f.name == "__typename" && f.selection.is_empty() {
-            let tn = node_labels(val)?
-                .into_iter()
-                .next()
-                .ok_or_else(|| format!("GraphQL: node `{node_id}` has no object type"))?;
-            obj.insert(f.alias.clone(), Value::String(tn));
+            let tn = match node_labels(val)?.into_iter().next() {
+                Some(label) => Value::String(label),
+                // Its content is withheld, its type with it (MEDULLA-IDENTITY-R944).
+                None if val.get(medulla_graph_core::rls::REDACTED_KEY)
+                    == Some(&Value::Bool(true)) =>
+                {
+                    Value::Null
+                }
+                None => return Err(format!("GraphQL: node `{node_id}` has no object type")),
+            };
+            obj.insert(f.alias.clone(), tn);
             continue;
         }
         if f.selection.is_empty() && f.args.is_empty() {

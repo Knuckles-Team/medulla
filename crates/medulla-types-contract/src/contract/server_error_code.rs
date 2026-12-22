@@ -266,6 +266,8 @@ closed_error_codes! {
         /// MEDULLA-IDENTITY-R742: a WorkItem names an agent-run delegation that is revoked,
         /// expired, or whose principal no longer holds its operations.
         DelegationInvalid => "DELEGATION_INVALID",
+        /// MEDULLA-IDENTITY-R763.3: a claim names a submitter who did not submit the item.
+        WorkItemSubmitterMismatch => "WORK_ITEM_SUBMITTER_MISMATCH",
         // MEDULLA-IDENTITY-R704.2: the refusal reasons of a resource access decision.
         ResourceUnknown => "RESOURCE_UNKNOWN",
         ResourceGrantMissing => "RESOURCE_GRANT_MISSING",
@@ -995,6 +997,8 @@ closed_error_codes! {
         HistoryMalformed => "HISTORY_MALFORMED",
         SourceBatchKindMismatch => "SOURCE_BATCH_KIND_MISMATCH",
         SourceBatchKindUnavailable => "SOURCE_BATCH_KIND_UNAVAILABLE",
+        /// The batch is stored in quarantine; the caller reads the plain receipt only.
+        SourceBatchQuarantined => "SOURCE_BATCH_QUARANTINED",
         SourceBindingInvalid => "SOURCE_BINDING_INVALID",
         SourceColumnProfileInvalid => "SOURCE_COLUMN_PROFILE_INVALID",
         SourceContainerInvalid => "SOURCE_CONTAINER_INVALID",
@@ -1035,6 +1039,8 @@ closed_error_codes! {
         SourceSchemaTypeMismatch => "SOURCE_SCHEMA_TYPE_MISMATCH",
         SourceWithdrawalUnknown => "SOURCE_WITHDRAWAL_UNKNOWN",
         SqlOwnerRepairPending => "SQL_OWNER_REPAIR_PENDING",
+        /// MEDULLA-UNIFIED-DATA-PLANE-R942: a source written inside a query by a caller who may not register one.
+        InlineSourceForbidden => "INLINE_SOURCE_FORBIDDEN",
         SqliteFileDenied => "SQLITE_FILE_DENIED",
         DuckdbFileDenied => "DUCKDB_FILE_DENIED",
         CapabilityUnsupported => "CAPABILITY_UNSUPPORTED",

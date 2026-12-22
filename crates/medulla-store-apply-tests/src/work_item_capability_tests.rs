@@ -129,6 +129,7 @@ fn claim_native(shard: &Shard, id: &str, worker: &str, now_ms: u64, key: &str) {
                 worker_ref: worker.to_string(),
                 now_ms,
                 lease_ms: 100_000,
+                expected_submitter: None,
                 max_tenant_in_flight: 64,
             },
         },

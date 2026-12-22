@@ -104,12 +104,12 @@ Every listener is opt-in (feature **and** address must be set). Full connect exa
 | `MEDULLA_MEMORY_BUDGET` / `…_TENANT_BUDGET` / `…_MEMCAP_INTERVAL` / `…_BUDGET_INTERVAL` | Per-tenant memory budget + autoscale signals (MEDULLA-KG.compute.lane-v, `cost`). |
 | `MEDULLA_COLD_OFFLOAD_SECS` | Cold-tier offload idle threshold (KG-2.233 `cold-tier`). |
 | `MEDULLA_TXN_TTL_SECS` / `…_TXN_MAX_PER_AGENT` / `…_TXN_MAX_PER_GRAPH` | Interactive-transaction TTL / caps. |
-| `MEDULLA_MAX_NODES_PER_GRAPH` / `…_MAX_RESPONSE_NODES` | Per-graph node ceiling / response cap. |
+| `MEDULLA_MAX_NODES_PER_GRAPH` / `…_MAX_RESPONSE_NODES` | Nodes per graph above which `medulla_nodes_over_cap` counts and the server warns (the graph stays whole) / response cap. |
 | `MEDULLA_MAX_REQUEST_BYTES` / `…_MAX_RESPONSE_BYTES` | Native protocol frame limits (bounded by a hard engine ceiling). |
 | `MEDULLA_CONNECTION_IO_TIMEOUT_SECS` / `…_TLS_HANDSHAKE_TIMEOUT_SECS` | Native connection `I/O` and TLS-handshake deadlines. The connection deadline closes a silent client only while none of its requests is in flight. |
 | `MEDULLA_GRAPHQL_MAX_CONNECTIONS` | GraphQL SSE process-wide cap across handshakes and sessions; `1..=10000`, default `128`, outside the range fails startup. |
 | `MEDULLA_GRAPHQL_MAX_SESSION_SECS` | Maximum GraphQL SSE session lifetime before a newly signed eg2 request is required; `1..=3600` seconds, default `300`, outside the range fails startup. |
-| `MEDULLA_TENANT_CATALOG` | Multi-tenant catalog path. |
+| `MEDULLA_TENANT_CATALOG` | `1` creates the tenant catalog `catalog.redb`, which online moves of graphs need. An existing file is used without this setting. |
 | `GRAPH_SERVICE_DECAY_HALF_LIFE` / `…_DECAY_FLOOR` / `…_DECAY_INTERVAL` | Ebbinghaus fact-decay (agent memory). |
 
 ## 4. Backup, restore & PITR (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore)
@@ -236,18 +236,46 @@ medulla-server store-upgrade apply "${GRAPH_SERVICE_PERSIST_DIR:?}" --confirm
 release, on the stopped data directory or on a copy of it (run `store-upgrade rebind` on a
 copy first). It ends with one result. `result: ready` has exit status `0`. `result: ready, but
 no way back` has `3`: the upgrade works, but the release that wrote the directory can not open
-it again, also not from a copy, because a stored answer is over the limits of 3.3.5 and earlier.
+it again, also not from a copy, because a stored answer is over the limits of 3.3.5 and earlier. A store that was not closed
+cleanly and waits for an upgrade gives the same result, because its answers can not be compared
+with those limits; the reason says which case it is.
 `result: refused` has `1` and lists every problem. It also refuses a set
 `MEDULLA_RAFT_NODE_ID`, because this version runs as one server; run the command with the
 environment of the server, or that answer is not valid. A store that was not closed cleanly and has no
 upgrade waiting is refused, because the check recovers nothing: start and stop the earlier
 release first. A file that you move aside lets the other stores be upgraded; its data is
-missing until you restore the file. `apply` upgrades no
-store while one has a problem. It is safe to run on every deployment: with
+missing until you restore the file. If `inspect` refuses, do not
+run `apply`: solve the problems first. `apply` upgrades no
+store while one has a problem; it lists the problems and does not exit `0`. It is safe to run on every deployment: with
 nothing to upgrade it changes no store and exits `0`. The upgrades and the full
 procedure are printed by
 `cargo run -p medulla-storage --example gen_owner_store_formats`, rendered from the
 layout lineage registry in `crates/medulla-storage/src/owner/lineage.rs`.
+
+**The tenant catalog.** `catalog.redb` names the shard of every graph that was moved. The
+engine does not start when this file is damaged, or when it is missing although a graph was
+moved. The error is `TENANT_CATALOG_UNUSABLE`. Do these steps:
+
+1. Stop the engine and copy the whole data directory.
+2. Run the command from the error message. It changes nothing and lists what it would write:
+
+    ```bash
+    medulla-server store-upgrade catalog-rebuild "${GRAPH_SERVICE_PERSIST_DIR:?}"
+    ```
+
+3. An interrupted move can leave a graph on two shards. The command then names both copies
+   with their node counts. Choose one with `--graph-on <graph>=<shard>`.
+4. Run the command again with `--confirm`, then start the engine.
+
+The command only reads the graph shard files. It keeps the old catalog as
+`catalog.redb.unusable-<n>`. A placement for a graph that does not exist yet, and a placement
+on another cluster node, are not in the new catalog. `TENANT_CATALOG_IN_USE` and
+`TENANT_CATALOG_NOT_ACCESSIBLE` do not mean that the file is damaged: stop the other process,
+or correct the access rights.
+
+`CatalogAssign`, `CatalogReassign` and `CatalogRemove` set the route of a graph only and move no
+data. For a graph that holds data, use `Reshard`, which moves it. If a route was set wrongly,
+assign the former shard again and restart the engine.
 
 A graph whose name begins with `tenant__` but does not end in `__default` or
 `____commons__`, such as `tenant__local`, records no owning tenant. The upgrade names it.
@@ -349,6 +377,31 @@ administration requires the normal durable admin policy.
 | Row-Level Security (per-agent read/plan-path view filter) | always in served mode | strict/default-deny across every wire; no runtime toggle |
 | Encryption-at-rest (redb value blobs) | `security` + `MEDULLA_ENCRYPTION_KEY` | ChaCha20-Poly1305 (RustCrypto — no ring/openssl); rides the redb tier |
 | Hash-chained tamper-evident audit log | `security` | over the durable ledger (sha2/hmac) |
+
+### What a deleted and a cleared graph leave behind
+
+`DeleteGraph` removes every row the graph owns, in one transaction with its catalog row. The audit
+record stays: the hash chain of a graph name continues over a deletion, so a new graph of the same
+name appends to the chain of the old one. Reading it needs the audit right and access to the graph
+of that name, and each reader sees only the lines of their own tenant.
+
+Grants go with the graph. `DeleteGraph` first removes every right that names it: role grants, the
+exact-graph roles, policy rules and ownership records of the identity store, and live elevations.
+Each removal is in the identity audit trail. If the delete then fails, the answer says that the graph
+still exists with its grants removed: delete again or grant again.
+
+A graph deleted before 3.3.6 left its grants behind, and no call lists the grants whose graph is
+gone. Remove them before you create a new graph with the same name. This lists and removes the grants
+of one name, with the Python client of an administrator:
+
+```python
+for grant in client.rbac.list()["grants"]:
+    if grant["resource"] == {"Graph": "<graph>"}:
+        print(grant, client.rbac.remove_grant(**grant))
+```
+
+`ClearGraph` empties a graph that goes on existing. It removes nodes, edges and the state derived
+from them, and keeps these tables: `audit_chain`, `audit_requests`, `change_blobs`, `change_cursors`, `change_envelopes`, `change_evidence`, `change_features`, `change_lineage`, `change_policies`, `content_versions`, `graph_creator`, `observer_events`, `provenance_anchor_members`, `work_item_admitted_requests`, `work_item_current_plans`, `work_item_effect_receipts`, `work_item_run_checkpoints`, `work_item_transitions`, `write_days`.
 
 ### Encryption key lifecycle (NE-028 / BUG-248)
 

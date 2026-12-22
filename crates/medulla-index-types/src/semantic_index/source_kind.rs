@@ -24,6 +24,12 @@ pub enum SemanticSourceKind {
 impl SemanticSourceKind {
     pub const ALL: [Self; 2] = [Self::Sql, Self::Graph];
 
+    /// Whether this is the default kind, which the wire leaves out.
+    #[must_use]
+    pub fn is_sql(&self) -> bool {
+        *self == Self::Sql
+    }
+
     /// The prefix of a source revision of this kind.
     pub fn revision_tag(self) -> &'static str {
         match self {

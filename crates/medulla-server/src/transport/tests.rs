@@ -64,6 +64,34 @@ async fn frame_decode_error_answers_its_id_and_preserves_next_request() {
     assert!(reader.is_empty());
 }
 
+// spec: MEDULLA-CONTRACT-R081.3
+#[test]
+fn a_request_of_another_release_is_refused_with_the_field_named() {
+    let frame = |method: &str, params: serde_json::Value| {
+        rmp_serde::to_vec_named(&serde_json::json!({
+            "id": 5, "graph": "g", "auth_token": "", "agent_id": null,
+            "method": method, "params": params,
+        }))
+        .expect("encode the frame")
+    };
+    let missing = decode_request_payload(&frame("PageRank", serde_json::json!({})), 4_096)
+        .expect_err("a required field is absent");
+    let detail = missing.error_detail.expect("detail");
+    assert!(
+        detail.starts_with("invalid request encoding: missing field `"),
+        "{detail}"
+    );
+    assert!(detail.ends_with("upgrade the client"), "{detail}");
+
+    let secret = "caller-chosen-name";
+    let mut params = serde_json::json!({"context": {}, "connector": "c"});
+    params[secret] = 1.into();
+    let op = serde_json::json!({"op": {"op": "retire", "request": params}});
+    let unknown = decode_request_payload(&frame("ConnectorPack", op), 4_096)
+        .expect_err("a field is unknown or absent");
+    assert!(!unknown.error_detail.expect("detail").contains(secret));
+}
+
 #[tokio::test]
 async fn invalid_prefix_closes_without_consuming_its_body() {
     let mut wire = 4_097_u32.to_be_bytes().to_vec();

@@ -548,85 +548,6 @@ pub(crate) fn clear_resource_rows_in_wtx(
     clear_resource_rows_impl(graph, &mut tables_ref, crypto)
 }
 
-/// Remove every current ChangeEnvelope projection for a graph inside the caller's
-/// open transaction. The immutable MutationBatch/outbox audit ledger is retained;
-/// current object/material/governance state cannot leak into a same-name graph.
-pub(crate) fn clear_change_material_rows(
-    write: &ShardWrite<'_>,
-    graph: &str,
-) -> Result<(), String> {
-    let mut envelopes = write
-        .graph(graph)?
-        .open_scoped_table(CHANGE_ENVELOPES)
-        .map_err(|e| e.to_string())?;
-    let envelope_keys: Vec<String> = envelopes
-        .scope_rows()
-        .map_err(|e| e.to_string())?
-        .map(|row| {
-            let (key, _) = row.map_err(|e| e.to_string())?;
-            Ok(key.value().1.to_string())
-        })
-        .collect::<Result<_, String>>()?;
-    for id in envelope_keys {
-        envelopes
-            .remove((graph, id.as_str()))
-            .map_err(|e| e.to_string())?;
-    }
-
-    macro_rules! purge_graph_three_part_table {
-        ($definition:expr) => {{
-            let mut table = write
-                .graph(graph)?
-                .open_scoped_table($definition)
-                .map_err(|e| e.to_string())?;
-            let keys: Vec<(String, String)> = table
-                .scope_rows()
-                .map_err(|e| e.to_string())?
-                .map(|row| {
-                    let (key, _) = row.map_err(|e| e.to_string())?;
-                    let (_, tenant, id) = key.value();
-                    Ok((tenant.to_string(), id.to_string()))
-                })
-                .collect::<Result<_, String>>()?;
-            for (tenant, id) in keys {
-                table
-                    .remove((graph, tenant.as_str(), id.as_str()))
-                    .map_err(|e| e.to_string())?;
-            }
-        }};
-    }
-    purge_graph_three_part_table!(CONTENT_VERSIONS);
-    purge_graph_three_part_table!(CHANGE_BLOBS);
-    purge_graph_three_part_table!(CHANGE_FEATURES);
-    purge_graph_three_part_table!(CHANGE_EVIDENCE);
-    purge_graph_three_part_table!(CHANGE_POLICIES);
-    purge_graph_three_part_table!(CHANGE_LINEAGE);
-
-    let mut cursors = write
-        .graph(graph)?
-        .open_scoped_table(CHANGE_CURSORS)
-        .map_err(|e| e.to_string())?;
-    let cursor_keys: Vec<(String, String, String)> = cursors
-        .scope_rows()
-        .map_err(|e| e.to_string())?
-        .map(|row| {
-            let (key, _) = row.map_err(|e| e.to_string())?;
-            let (_, tenant, source, partition) = key.value();
-            Ok((
-                tenant.to_string(),
-                source.to_string(),
-                partition.to_string(),
-            ))
-        })
-        .collect::<Result<_, String>>()?;
-    for (tenant, source, partition) in cursor_keys {
-        cursors
-            .remove((graph, tenant.as_str(), source.as_str(), partition.as_str()))
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
 /// Admitted-member variant used by online reshard imports.  The member's bound
 /// graph identity supplies the scope; the graph argument is checked before any
 /// table is opened, then every removal goes through the scoped owner handles.
@@ -704,7 +625,7 @@ pub fn clear_change_material_rows_in_wtx(
 /// hand-sweep. Replay keys, receipts, outbox rows, delivery leases, projection
 /// cursors, the version and the fence are ledger rows now, and the kernel
 /// removes them with the binding; the payload half is
-/// [`GraphShardRetirement`], which sweeps the 41 scope-prefixed tables through
+/// [`GraphShardRetirement`], which sweeps every graph-scoped table through
 /// the capability's own scope. The retired binding is also what replaces
 /// `mutation_lifecycle_head`: a request carrying the old incarnation's scope is
 /// refused at the kernel before any replay or admission question arises

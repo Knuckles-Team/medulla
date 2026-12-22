@@ -129,6 +129,7 @@ async fn seed_terminal_work_item(state: &test_support::SharedState, node: &str) 
                 worker_ref: worker.to_string(),
                 now_ms: SEED_CLOCK_MS,
                 lease_ms: 60_000,
+                expected_submitter: None,
                 max_tenant_in_flight: 10,
             },
         },

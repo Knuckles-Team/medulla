@@ -297,13 +297,4 @@ mod durable {
             next_after_seq,
         })
     }
-
-    /// Remove the log of the tenant scope a retired scope bound.
-    pub fn retire_graph_rows(
-        write: &medulla_storage::PhysicalWriteCapability<'_, medulla_storage::GraphShardOwner>,
-    ) -> Result<(), String> {
-        write
-            .scoped_owner_table_mut(OBSERVER_EVENTS)?
-            .purge_scope_rows()
-    }
 }

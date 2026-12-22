@@ -6,6 +6,16 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+/// Whether something kept until the millisecond `until_ms` may no longer be served; without one,
+/// time alone never ends it (MEDULLA-IDENTITY-R943).
+pub fn time_is_up(until_ms: Option<u64>) -> bool {
+    until_ms.is_some_and(|until| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(true, |now| now.as_millis() >= u128::from(until))
+    })
+}
+
 /// CONCEPT:MEDULLA-KG.coordination.dependency-scoped-cache-invalidation (W1.6/P7) — the per-graph
 /// dependency clock backing the result cache's dependency-scoped invalidation: a write
 /// bumps only the label / property-key / node / edge dimensions it actually touched, so a

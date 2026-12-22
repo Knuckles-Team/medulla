@@ -31,6 +31,9 @@ pub enum StatusWriter {
     Caller,
     /// `HarnessEdit` applying `EditMachine`: the one writer of `editStatus`.
     EditMachine,
+    /// `MemoryRemember`: the one writer of the row that counts the memory a tenant uses. For
+    /// `editStatus` it is a caller.
+    MemoryUsage,
     /// A replica re-compiling a batch the leader already admitted.
     Replicated,
 }

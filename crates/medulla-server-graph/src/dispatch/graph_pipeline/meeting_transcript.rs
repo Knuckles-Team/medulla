@@ -35,7 +35,7 @@ fn visible_properties(ctx: &GraphOpRouting<'_>, node_id: &str) -> Option<Vec<u8>
     let visible = ctx
         .read_authority
         .as_ref()
-        .is_none_or(|authority| authority.node_visible(ctx.core, node_id));
+        .is_none_or(|authority| authority.row_readable(ctx.core, node_id));
     ctx.core.get_node_properties(node_id).filter(|_| visible)
 }
 

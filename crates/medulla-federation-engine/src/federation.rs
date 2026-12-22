@@ -30,6 +30,7 @@
 //! The whole module is gated behind `federation` (which implies `query`): a default /
 //! Pi build links no ureq/rustls/ring and carries no `ForeignScan` variant.
 
+use crate::inline_source::InlineSourceGrant;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -2127,6 +2128,9 @@ pub struct ForeignSourceRegistry {
     /// The destinations the registry's sources may dial beyond public HTTPS. Empty (every
     /// internal destination refused) unless the registry's builder declares a list.
     allow: crate::federation_ssrf::OutboundAllow,
+    /// The administrator on whose behalf a query over this registry may carry a source written
+    /// out in full. Absent, only registered names resolve.
+    inline_sources: Option<InlineSourceGrant>,
 }
 
 impl ForeignSourceRegistry {
@@ -2146,6 +2150,16 @@ impl ForeignSourceRegistry {
     /// The destinations this registry's sources may dial beyond public HTTPS.
     pub fn allow(&self) -> &crate::federation_ssrf::OutboundAllow {
         &self.allow
+    }
+
+    /// Let the queries of `grant`'s administrator carry sources written out in full.
+    pub fn grant_inline_sources(&mut self, grant: InlineSourceGrant) {
+        self.inline_sources = Some(grant);
+    }
+
+    /// The administrator whose queries may carry sources written out in full, if any.
+    pub fn inline_sources(&self) -> Option<&InlineSourceGrant> {
+        self.inline_sources.as_ref()
     }
 
     /// Bound only by the served, verified owner registry after EH-400 checks the

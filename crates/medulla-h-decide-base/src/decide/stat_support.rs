@@ -131,6 +131,8 @@ pub async fn historical_views(
                 }
             }
         }
+        medulla_isolation::isolation::principal_rows::remove_kept_rows(&mut view, None, agent_id);
+        medulla_graph_core::row_markings::withhold_marked_rows(&mut view, &Default::default());
         views.insert((graph, version), view);
     }
     Ok(views)

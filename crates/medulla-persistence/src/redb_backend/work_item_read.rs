@@ -367,6 +367,7 @@ impl RedbBackend {
         &self,
         graph_fname: &str,
         query: medulla_decision_program_types::decision::recursive_trace::TraceCritiqueQuery,
+        reader: medulla_work_types_orchestration::work_item_read::WorkItemReader,
         content_authorized: bool,
         page_limit: u32,
     ) -> Result<medulla_decision_program_types::decision::recursive_trace::TraceCritiquePage, String>
@@ -377,6 +378,7 @@ impl RedbBackend {
                 shard,
                 &graph,
                 &query,
+                &reader,
                 content_authorized,
                 page_limit,
                 crypto,

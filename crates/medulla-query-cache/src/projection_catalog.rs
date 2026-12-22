@@ -173,6 +173,14 @@ impl ProjectionCatalog {
         Some(blob)
     }
 
+    /// Forget every projection a write has made wrong. A name belongs to one reader and its rights,
+    /// so a reader whose rights changed never asks for its old names again.
+    pub fn forget_stale(&self, clock: &DepClock) {
+        self.inner
+            .lock()
+            .retain(|_, entry| clock.is_valid(&entry.deps, entry.computed_at));
+    }
+
     /// Drop a named projection (`gds.graph.drop`). `true` iff it existed.
     pub fn drop_projection(&self, name: &str) -> bool {
         self.inner.lock().remove(name).is_some()

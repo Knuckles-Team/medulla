@@ -60,9 +60,21 @@ pub async fn handle_record(
     // the commit. A document the principal cannot read is refused exactly like an absent
     // one, so the refusal leaks nothing about it.
     let mut readable = ctx.core.analysis_snapshot();
-    ctx.isolation
-        .filter_view(ctx.caller.unwrap_or(principal), &mut readable);
-    if !readable.node_map.contains_key(document_ref.as_str()) {
+    medulla_server_api_knob_config::row_sight::narrow_view(
+        ctx.read_authority,
+        ctx.isolation,
+        ctx.caller.unwrap_or(principal),
+        &mut readable,
+    );
+    // The feedback of a document is about its content and outlives the request: a marked one
+    // answers as an absent one, for a holder too (MEDULLA-IDENTITY-R944).
+    medulla_graph_core::row_markings::withhold_marked_rows(&mut readable, &Default::default());
+    let readable_document = readable.node_map.contains_key(document_ref.as_str())
+        && !readable
+            .node_properties
+            .get(document_ref.as_str())
+            .is_some_and(|blob| medulla_graph_core::rls::is_withheld(blob));
+    if !readable_document {
         return Some(Response::err(
             ctx.req_id,
             format!(

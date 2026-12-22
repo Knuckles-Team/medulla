@@ -135,10 +135,10 @@ impl GraphVectors {
     #[cfg(feature = "security")]
     fn visible(&self, id: &str) -> bool {
         self.core.get_node_properties(id).is_some_and(|blob| {
-            self.isolation.can_see_row(
-                &self.caller,
-                &medulla_graph_core::rls::row_visibility(&blob),
-            )
+            // A learned artefact outlives the request it was made by, so no marked row enters it
+            // (MEDULLA-IDENTITY-R944).
+            self.isolation
+                .reads_content(&self.caller, &blob, &Default::default())
         })
     }
 

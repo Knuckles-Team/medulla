@@ -123,7 +123,7 @@ fn contract_covers(
     contracts: &[String],
 ) -> Result<Vec<(String, String)>, String> {
     let visible =
-        |id: &str| read_authority.is_none_or(|authority| authority.node_visible(core, id));
+        |id: &str| read_authority.is_none_or(|authority| authority.row_readable(core, id));
     let out = outgoing_edges(core);
     let mut covers = Vec::new();
     for contract in contracts {
@@ -155,7 +155,7 @@ fn impact_rows(
     read_authority: Option<&GraphReadAuthority>,
 ) -> Result<Vec<ImpactRow>, String> {
     let visible =
-        |id: &str| read_authority.is_none_or(|authority| authority.node_visible(core, id));
+        |id: &str| read_authority.is_none_or(|authority| authority.row_readable(core, id));
     let out = outgoing_edges(core);
     let targets = |relation: &str, from: &str| -> Vec<String> {
         out.get(&(relation.to_string(), from.to_string()))

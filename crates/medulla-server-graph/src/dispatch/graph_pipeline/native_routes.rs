@@ -326,9 +326,15 @@ async fn route_work_item_reads(
         Method::GetWorkItem {
             tenant,
             work_item_id,
+            include_submitter,
+            include_lease_expiry,
         } => medulla_h_jobs::work_item_read::WorkItemRead::Get {
             tenant,
             work_item_id,
+            extras: medulla_work_types_orchestration::work_item_read::WorkItemExtras {
+                submitter: include_submitter,
+                lease_expiry: include_lease_expiry,
+            },
         },
         Method::ListWorkItemTransitions {
             tenant,
@@ -347,6 +353,9 @@ async fn route_work_item_reads(
             limit,
             kind,
             metadata_match,
+            submitter,
+            include_submitter,
+            include_lease_expiry,
         } => medulla_h_jobs::work_item_read::WorkItemRead::List(
             medulla_work_types_orchestration::work_item_read::WorkItemListRequest {
                 tenant,
@@ -354,6 +363,12 @@ async fn route_work_item_reads(
                 limit,
                 kind,
                 metadata_match,
+                submitter,
+                extras: medulla_work_types_orchestration::work_item_read::WorkItemExtras {
+                    submitter: include_submitter,
+                    lease_expiry: include_lease_expiry,
+                },
+                reader: work_item_reader(&ctx),
             },
         ),
         Method::GetWorkItemOutcome {
@@ -437,6 +452,30 @@ async fn route_owner_bound_work_item_reads(
     Ok(answer_work_item_read(ctx, read).await)
 }
 
+/// Who reads: the verified caller, and whether all items of its tenant are open to it
+/// (MEDULLA-IDENTITY-R763.4).
+#[cfg(feature = "redb")]
+fn work_item_reader(
+    ctx: &GraphOpRouting<'_>,
+) -> medulla_work_types_orchestration::work_item_read::WorkItemReader {
+    #[cfg(feature = "security")]
+    let all_items = medulla_server_auth::access::holds_right_on_all_work_items(
+        ctx.rls,
+        ctx.verified_context,
+        ctx.graph_name,
+        medulla_identity_core_types::acl::RbacAction::Read,
+    );
+    // A build without identities has one owner.
+    #[cfg(not(feature = "security"))]
+    let all_items = true;
+    medulla_work_types_orchestration::work_item_read::WorkItemReader {
+        submitter: medulla_server_api_knob_config::work_item_submitter::submitter_of(
+            ctx.verified_context,
+        ),
+        all_items,
+    }
+}
+
 #[cfg(feature = "redb")]
 async fn answer_work_item_read(
     ctx: GraphOpRouting<'_>,
@@ -455,10 +494,11 @@ async fn answer_work_item_read(
     {
         return *response;
     }
+    let reader = work_item_reader(&ctx);
     medulla_h_jobs::work_item_read::answer(
         ctx.req_id,
         ctx.graph_name,
-        ctx.verified_context.tenant(),
+        &reader,
         ctx.persistence,
         read,
     )
@@ -527,7 +567,7 @@ async fn route_source_ingestion_or_resources(
         Method::LineageIngest { events } => {
             return Ok(super::lineage_ingest::route_lineage_ingest(ctx, events).await);
         }
-        Method::SourceIngest { request } => {
+        Method::SourceIngest { request, full } => {
             // MEDULLA-INGEST-WORKER-R605.3: routing runs before graph resolution.
             if let Some(graph) = ingest_reroute(&ctx, request.as_batch()).await {
                 return Ok(boxed(dispatch_graph_op(
@@ -536,7 +576,7 @@ async fn route_source_ingestion_or_resources(
                     ctx.req_id,
                     ctx.caller,
                     ctx.verified_context,
-                    Method::SourceIngest { request },
+                    Method::SourceIngest { request, full },
                 ))
                 .await);
             }
@@ -546,10 +586,10 @@ async fn route_source_ingestion_or_resources(
             // the staging route runs only when the request is not already on that graph.
             if let Some(target) = staging_target(request.as_batch()) {
                 if ctx.graph_name != target.graph_name().as_str() {
-                    return Ok(route_staging(ctx, *request, target).await);
+                    return Ok(route_staging(ctx, *request, full, target).await);
                 }
             }
-            SourceIngestionRoute::Ingest(request)
+            SourceIngestionRoute::Ingest { request, full }
         }
         Method::SourceIngestStatus { connector, stream } => SourceIngestionRoute::Status(
             medulla_source_types_machine::source_ingestion::SourceIngestStatusRequest {
@@ -593,6 +633,7 @@ fn staging_target(
 async fn route_staging(
     ctx: GraphOpRouting<'_>,
     _request: medulla_source_types_machine::source_ingestion::SourceIngestionRequest,
+    _full: bool,
     _target: medulla_ingestion_types::extracted_fact::StagingTarget,
 ) -> Response {
     Response::err(
@@ -608,6 +649,7 @@ async fn route_staging(
 async fn route_staging(
     ctx: GraphOpRouting<'_>,
     request: medulla_source_types_machine::source_ingestion::SourceIngestionRequest,
+    full: bool,
     target: medulla_ingestion_types::extracted_fact::StagingTarget,
 ) -> Response {
     use medulla_types_contract::contract::ServerErrorCode;
@@ -733,6 +775,7 @@ async fn route_staging(
         ctx.verified_context,
         Method::SourceIngest {
             request: Box::new(request),
+            full,
         },
     ))
     .await
@@ -815,9 +858,18 @@ async fn route_source_ingestion_dispatch(
 
     let response = match source_method {
         SourceIngestionRoute::Status(request) => route_source_ingestion_status(ctx, request).await,
-        SourceIngestionRoute::Ingest(request) => {
-            hop(|| route_source_ingestion_request(ctx, *request, placement_epoch, fencing_token))
-                .await
+        SourceIngestionRoute::Ingest { request, full } => {
+            let (state, verified) = (ctx.state, ctx.verified_context);
+            let connector = request.as_batch().connector.clone();
+            let response = hop(|| {
+                route_source_ingestion_request(ctx, *request, placement_epoch, fencing_token)
+            })
+            .await;
+            if full {
+                response
+            } else {
+                previous_release_answer(state, verified, &connector, response).await
+            }
         }
         SourceIngestionRoute::IndexRepository {
             files_msgpack,
@@ -834,6 +886,31 @@ async fn route_source_ingestion_dispatch(
         }
     };
     Ok(response)
+}
+
+/// The answer of a client that did not ask for the full one (MEDULLA-CONTRACT-R081.5).
+#[cfg(all(feature = "redb", feature = "blob"))]
+async fn previous_release_answer(
+    state: &Arc<RwLock<ServerState>>,
+    verified: &VerifiedRequestContext,
+    connector: &medulla_types_contract::contract::ResourceId,
+    response: Response,
+) -> Response {
+    medulla_h_ingest_transcript::source_ingestion::previous_release::answer(
+        state, verified, connector, response,
+    )
+    .await
+}
+
+/// Without both features no batch is accepted, so every response is a refusal already.
+#[cfg(not(all(feature = "redb", feature = "blob")))]
+async fn previous_release_answer(
+    _state: &Arc<RwLock<ServerState>>,
+    _verified: &VerifiedRequestContext,
+    _connector: &medulla_types_contract::contract::ResourceId,
+    response: Response,
+) -> Response {
+    response
 }
 
 async fn route_source_ingestion_status(
@@ -941,13 +1018,25 @@ async fn apply_source_batch(
         Err(error) => return Err(Box::new(Response::err(ctx.req_id, error))),
     };
     let envelope = prepared.envelope.clone();
-    let response = match held {
-        Some(held) => {
-            crate::dispatch::change_envelope::apply_lowered_change_envelope(ctx, held, envelope)
-                .await
-        }
-        None => crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await,
-    };
+    // A source writes the records it owns also where it marked them itself
+    // (MEDULLA-IDENTITY-R944). The writes are judged in this task.
+    let response = medulla_kernel::kernel::dispatch_support::with_marked_row_work(
+        medulla_kernel::kernel::dispatch_support::MarkedRowWork::SourceSync,
+        async {
+            match held {
+                Some(held) => {
+                    crate::dispatch::change_envelope::apply_lowered_change_envelope(
+                        ctx, held, envelope,
+                    )
+                    .await
+                }
+                None => {
+                    crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await
+                }
+            }
+        },
+    )
+    .await;
     // A writer that lost the stream to a concurrent batch is owed
     // STALE_CONTENT_VERSION, not the kernel's bare WRITE_CONFLICT.
     let response = match (response.refusal_text(), ctx.persistence.as_ref()) {
@@ -1210,7 +1299,10 @@ async fn fresh_turns(
 }
 
 enum SourceIngestionRoute {
-    Ingest(Box<medulla_source_types_machine::source_ingestion::SourceIngestionRequest>),
+    Ingest {
+        request: Box<medulla_source_types_machine::source_ingestion::SourceIngestionRequest>,
+        full: bool,
+    },
     Status(medulla_source_types_machine::source_ingestion::SourceIngestStatusRequest),
     /// EH-280 — a branch-aware batch commits its projection through the
     /// same placement fence and ChangeEnvelope authority as source ingestion.

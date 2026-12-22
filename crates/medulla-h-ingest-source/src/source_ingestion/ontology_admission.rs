@@ -573,11 +573,16 @@ fn introduced_violations(
         .iter()
         .flat_map(|position| candidates[*position].triples.iter().cloned())
         .collect();
-    let check = policy
-        .check_with_inferences(&focus.base, &additions, &[], &focus.inferred)
+    let introduced = policy
+        .introduced(
+            &policy.compiled().whole(),
+            &focus.base,
+            &additions,
+            &[],
+            &focus.inferred,
+        )
         .map_err(|error| format!("shape check failed: {error}"))?;
-    Ok(check
-        .introduced
+    Ok(introduced
         .iter()
         .map(|violation| &violation.result)
         .filter(|result| result.severity == medulla_shacl::report::Severity::Violation)

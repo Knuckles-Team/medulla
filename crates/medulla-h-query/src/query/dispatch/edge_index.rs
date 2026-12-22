@@ -173,12 +173,21 @@ fn search(
     let version = ctx.core.version();
     let mut view = ctx.core.analysis_snapshot();
     authority.filter_view(&mut view);
+    // A hit tells the content of the edge, so an edge needs both ends readable.
+    view.edge_properties.retain(|(source, target), _| {
+        [source, target].iter().all(|end| {
+            !view
+                .node_properties
+                .get(*end)
+                .is_some_and(|blob| medulla_graph_core::rls::is_withheld(blob))
+        })
+    });
     let scope = EdgeScope {
         tenant: tenant.to_string(),
         purpose: request.purpose.clone(),
     };
     let prefilter = edge_prefilter(&request);
-    let visible = |blob: &[u8]| authority.can_see_blob(blob);
+    let visible = |blob: &[u8]| authority.can_see_node(blob, false);
     let vector: Vec<f32>;
     let query = match &request.query {
         wire::EdgeSearchQuery::Vector { vector: values } => {

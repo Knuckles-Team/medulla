@@ -6,8 +6,8 @@
 //! [`medulla_core_vocabulary::glossary::GlossaryLabelIndex`]: a word-prefix index over preferred and
 //! alternative labels, so a search verifies only the terms of its rarest query word.
 //!
-//! The terms and their index are built once per graph version and caller and reused until the
-//! graph changes, so a search never rescans every term. A term another tenant owns, or one the
+//! The terms and their index are built once per graph version and reader, and reused until the
+//! graph or the rights of the reader change, so a search never rescans every term. A term another tenant owns, or one the
 //! caller may not read, is never in the list.
 
 use std::collections::HashMap;
@@ -30,7 +30,7 @@ const RECORD_PROPERTY: &str = "record";
 const TENANT_PROPERTY: &str = medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
 /// Most term nodes one search reads.
 const MAX_TERMS_READ: usize = 1_000_000;
-/// Most (graph, caller) term lists kept; past it the cache is dropped and rebuilt on demand.
+/// Most (graph, reader) term lists kept; past it the cache is dropped and rebuilt on demand.
 const MAX_CACHED_LISTS: usize = 16;
 
 /// The terms a caller can read and their label index.
@@ -40,10 +40,19 @@ struct TermList {
     index: GlossaryLabelIndex,
 }
 
-type CacheKey = (String, String, String);
+/// The graph and the reader: the caller with its rights, tenant, principal and markings
+/// (MEDULLA-IDENTITY-R943).
+type CacheKey = (String, String);
 
-/// The cached term list of one key with the version it was built at.
-type CacheEntries = HashMap<CacheKey, (u64, Arc<TermList>)>;
+/// One kept term list.
+struct Kept {
+    version: u64,
+    /// The millisecond from which time alone makes it wrong.
+    until_ms: Option<u64>,
+    list: Arc<TermList>,
+}
+
+type CacheEntries = HashMap<CacheKey, Kept>;
 
 fn cache() -> &'static Mutex<CacheEntries> {
     static CACHE: OnceLock<Mutex<CacheEntries>> = OnceLock::new();
@@ -82,27 +91,45 @@ fn build(ctx: &QueryHandlerCtx<'_>, tenant: &str) -> TermList {
     TermList { iris, terms, index }
 }
 
+/// Everything the visibility of a term is decided by, as one key.
+fn reader_key(ctx: &QueryHandlerCtx<'_>, tenant: &str) -> String {
+    #[cfg(feature = "security")]
+    let reader = ctx.read_authority.map_or_else(
+        || ctx.rls.read_key(ctx.caller),
+        medulla_server_api_knob_config::carrier::GraphReadAuthority::view_cache_key,
+    );
+    #[cfg(not(feature = "security"))]
+    let reader = ctx.caller;
+    format!("{tenant}\0{reader}")
+}
+
 /// The caller's term list at the graph's current version, built at most once per version.
 fn term_list(ctx: &QueryHandlerCtx<'_>, tenant: &str) -> Arc<TermList> {
     let version = ctx.core.version();
-    let key = (
-        ctx.graph_name.to_string(),
-        tenant.to_string(),
-        ctx.caller.to_string(),
-    );
+    let key = (ctx.graph_name.to_string(), reader_key(ctx, tenant));
     if let Ok(cached) = cache().lock() {
-        if let Some((cached_version, list)) = cached.get(&key) {
-            if *cached_version == version {
-                return Arc::clone(list);
+        if let Some(kept) = cached.get(&key) {
+            if kept.version == version && !medulla_query_cache::time_is_up(kept.until_ms) {
+                return Arc::clone(&kept.list);
             }
         }
     }
     let list = Arc::new(build(ctx, tenant));
+    let until_ms = ctx
+        .core
+        .rows_end_at_ms(list.iris.iter().map(String::as_str));
     if let Ok(mut cached) = cache().lock() {
         if cached.len() >= MAX_CACHED_LISTS {
             cached.clear();
         }
-        cached.insert(key, (version, Arc::clone(&list)));
+        cached.insert(
+            key,
+            Kept {
+                version,
+                until_ms,
+                list: Arc::clone(&list),
+            },
+        );
     }
     list
 }

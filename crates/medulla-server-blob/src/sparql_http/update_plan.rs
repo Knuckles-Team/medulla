@@ -94,7 +94,7 @@ pub async fn plan_update(
 
     #[cfg(feature = "shacl")]
     {
-        let live = snapshot_authorized_graphs(state, authorized_graphs).await;
+        let live = snapshot_authorized_graphs(state, authorized_graphs).await?;
         // The freshness of each touched graph's entailments, read where the status lives
         // (MEDULLA-UNIFIED-DATA-PLANE-R796.1); the guard never assumes it.
         let mut entailments = HashMap::new();
@@ -123,17 +123,16 @@ pub async fn plan_update(
 async fn snapshot_authorized_graphs(
     state: &Arc<RwLock<ServerState>>,
     authorized_graphs: &[String],
-) -> LiveGraphSnapshot {
+) -> Result<LiveGraphSnapshot, String> {
     let s = state.read().await;
     authorized_graphs
         .iter()
         .map(|name| {
-            (
+            let entry = s.registry.loaded(name)?;
+            Ok((
                 name.clone(),
-                s.registry
-                    .get(name)
-                    .map(|entry| (entry.graph_type, entry.core.clone(), entry.owner.clone())),
-            )
+                entry.map(|entry| (entry.graph_type, entry.core.clone(), entry.owner.clone())),
+            ))
         })
         .collect()
 }
@@ -199,7 +198,6 @@ fn stage_graph<'a>(
 ) -> Result<StagedGraph<'a>, String> {
     use medulla_server_api_knob_config::caller_rows::{AccessKeys, CallerRows};
     let owner = existing.and_then(|(_, _, owner)| owner.as_deref());
-    let caller = writer.caller(name, owner)?;
     let (graph_type, core) = match existing {
         Some((graph_type, core, _)) => (*graph_type, Arc::clone(core)),
         None => (
@@ -207,6 +205,7 @@ fn stage_graph<'a>(
             Arc::new(GraphCore::new()),
         ),
     };
+    let caller = writer.caller(&core, name, owner)?;
     // The version is read BEFORE the image, so a write landing between the two leaves a
     // base older than the image and the commit refuses; it never accepts a newer image on
     // an older base the other way round.

@@ -15,12 +15,12 @@ async fn resolve_union_cores(
     read_authority: &GraphReadAuthority,
     graphs: &[String],
 ) -> Result<Vec<Arc<GraphCore>>, String> {
+    let _open = medulla_server_api::api::reentry::open_graphs(state, graphs.to_vec()).await?;
     let s = state.read().await;
     let mut cores = Vec::with_capacity(graphs.len());
     for name in graphs {
-        let entry = match s.registry.get(name) {
-            Some(e) => e,
-            None => continue,
+        let Some(entry) = s.registry.loaded(name)? else {
+            continue;
         };
         check_graph_access(
             &s.isolation,
@@ -73,6 +73,12 @@ async fn handle_diff_against(
     core: &Arc<GraphCore>,
     other_graph: String,
 ) -> Response {
+    let _open =
+        match medulla_server_api::api::reentry::open_graphs(state, vec![other_graph.clone()]).await
+        {
+            Ok(open) => open,
+            Err(refusal) => return Response::err(req_id, refusal),
+        };
     let s_lock = state.read().await;
     let other_entry = match s_lock.registry.get(&other_graph) {
         Some(e) => e,

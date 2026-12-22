@@ -30,6 +30,7 @@ pub(super) fn staged_commit_error(req_id: u64, error: &str) -> Response {
 /// [`super::conditional::commit_conditional_stage_and_diff`].
 pub(super) fn diff_and_serialize_staged_mutation(
     ctx: &MutationCtx<'_>,
+    method: &Method,
     base_snapshot_for_delta: &medulla_graph_core::graph::GraphSnapshot,
     staged_snapshot: &medulla_graph_core::graph::GraphSnapshot,
 ) -> Result<(medulla_kernel::graph_delta::GraphRowDelta, Vec<u8>), Box<Response>> {
@@ -52,6 +53,11 @@ pub(super) fn diff_and_serialize_staged_mutation(
         base_snapshot_for_delta,
         row_delta.operations(),
     ) {
+        return Err(Box::new(Response::err(ctx.req_id, refused)));
+    }
+    if let Err(refused) =
+        super::row_write_guard::refuse_staged_row_writes(ctx, method, row_delta.operations())
+    {
         return Err(Box::new(Response::err(ctx.req_id, refused)));
     }
     let state_msgpack = match row_delta.to_msgpack() {

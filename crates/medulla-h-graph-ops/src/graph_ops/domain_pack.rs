@@ -142,6 +142,11 @@ pub async fn handle_domain_pack(
             "INVALID_ARGUMENT: a domain pack run commits through the mutation gateway",
         );
     };
+    let _open =
+        match medulla_server_api::api::reentry::open_graphs(state, vec![graph.to_string()]).await {
+            Ok(open) => open,
+            Err(refusal) => return Response::err(req_id, refusal),
+        };
     let core = {
         let guard = state.read().await;
         let Some(entry) = guard.registry.get(graph) else {

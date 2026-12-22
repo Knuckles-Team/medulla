@@ -226,10 +226,14 @@ pub fn check_graph_op_access(
         access,
         state_machine_authorized,
     )?;
-    let Some(entry) = s.registry.get(graph_name) else {
-        let refusal = unreadable_graph_refusal(s, &op, state_machine_authorized)
-            .unwrap_or_else(|| format!("INVALID_ARGUMENT: Graph '{graph_name}' not found"));
+    if let Some(refusal) = unreadable_graph_refusal(s, &op, state_machine_authorized) {
         return Err(Box::new(Response::err(req_id, refusal)));
+    }
+    let Some(entry) = s.registry.get_in_any_phase(graph_name) else {
+        return Err(Box::new(Response::err(
+            req_id,
+            format!("INVALID_ARGUMENT: Graph '{graph_name}' not found"),
+        )));
     };
     check_materialization_valid(&s.registry, req_id, graph_name)?;
     let row_rule_decides = medulla_server_auth::access::admits_tenant_control_work_item(
@@ -260,9 +264,8 @@ pub fn check_graph_op_access(
     })
 }
 
-/// The answer for a graph that is not resident because its stored rows could not be loaded: the
-/// access refusal for a caller without access, else `GRAPH_UNREADABLE`. `None` for a graph that
-/// does not exist.
+/// The answer for a graph whose stored rows could not be loaded: the access refusal for a caller
+/// without access, else `GRAPH_UNREADABLE`. `None` for every other graph.
 fn unreadable_graph_refusal(
     s: &ServerState,
     op: &GraphOpAccess<'_>,

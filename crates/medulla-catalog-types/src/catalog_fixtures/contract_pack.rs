@@ -165,6 +165,7 @@ pub fn ops() -> Vec<(&'static str, ConnectorPackOp)> {
                 request: ConnectorPackStatusRequest {
                     tenant_id: "tenant-a".to_string(),
                     connector: connector(),
+                    full: true,
                 },
             },
         ),

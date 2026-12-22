@@ -139,6 +139,11 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T150 [US6] MEDULLA-IDENTITY-R762 No code mints a fixed service actor outside the job runner (after T105)
 - [ ] T129 [US6] MEDULLA-IDENTITY-R763 A tenant principal reads and submits only its own tenant's WorkItems on the control graph
 - [ ] T134 [US6] MEDULLA-IDENTITY-R763.1 A SubmitWorkItem command context names the request graph, or the submit refuses INVALID_ARGUMENT
+- [ ] T188 [US6] MEDULLA-IDENTITY-R763.2 A WorkItem records who submitted it (after T129)
+- [ ] T189 [US6] MEDULLA-IDENTITY-R763.3 A claim can name the submitter it expects (after T188)
+- [ ] T190 [US6] MEDULLA-IDENTITY-R763.4 A person reads its own WorkItems in full and the outline of the others (after T188)
+- [ ] T191 [US6] MEDULLA-IDENTITY-R763.5 Only the submitter or an administrator cancels a WorkItem or lets another wait for it (after T190)
+- [ ] T192 [US6] MEDULLA-IDENTITY-R763.6 A reader of all items can ask when a lease ends (after T190)
 - [ ] T098 MEDULLA-IDENTITY-R023.16 Tenant observer event log
 - [ ] T151 [US7] MEDULLA-IDENTITY-R737 A person ingests telemetry spans of its own sessions, attributed to the verified principal
 - [ ] T152 [US7] MEDULLA-IDENTITY-R738 A person's telemetry event omits the principal pseudonym and the engine derives it
@@ -471,3 +476,9 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: IDENTITY_COLLISION, MFA_CODE_INVALID, MFA_LOCKED.
   - Release: 3.3.7.
   - Accept: `cargo test -p medulla-identity-core-types-store a_recovery_code_session_replaces_the_authenticator_in_one_step`.
+- [ ] T185 [US1] MEDULLA-IDENTITY-R778 End grants with their graph.
+  - Files: `crates/medulla-server-router-arms/src/dispatch/router/lifecycle.rs`, new: `crates/medulla-isolation/src/isolation/graph_end.rs`, new: `crates/medulla-identity-core-types-store/src/store/graph_end.rs`, `crates/medulla-identity-types/src/rbac_elevation/ledger.rs`, new: `tests/test_graph_delete_grants.py`.
+  - Outcome: The test must grant, delete, restart, create again and try as the earlier grantee.
+  - Refusal triggers: INTERNAL.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/test_graph_delete_grants.py -q`.

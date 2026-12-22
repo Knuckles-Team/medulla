@@ -30,13 +30,20 @@ pub(super) async fn begin_txn(
         }
     };
     // The request envelope's graph is the default target; `graph` overrides it.
-    let s = state.read().await;
     let graph_name = graph.unwrap_or_default();
     let graph_name = if graph_name.is_empty() {
         return Response::err(req_id, "INVALID_ARGUMENT: BeginTxn requires a target graph");
     } else {
         graph_name
     };
+    // From here on the open transaction keeps the graph in memory.
+    let _open = match medulla_server_api::api::reentry::open_graphs(state, vec![graph_name.clone()])
+        .await
+    {
+        Ok(open) => open,
+        Err(refusal) => return Response::err(req_id, refusal),
+    };
+    let s = state.read().await;
     let entry = match s.registry.get(&graph_name) {
         Some(e) => e,
         None => {
@@ -148,6 +155,11 @@ pub(super) async fn stage(
     target_graph: Option<&str>,
     op: Method,
 ) -> Response {
+    let named = target_graph.map(str::to_string).into_iter().collect();
+    let _open = match medulla_server_api::api::reentry::open_graphs(state, named).await {
+        Ok(open) => open,
+        Err(refusal) => return Response::err(req_id, refusal),
+    };
     let s = state.read().await;
     // Resolve the txn's target core so we can capture the OCC read-set fingerprint
     // of every node the op references at staging time.

@@ -2325,18 +2325,8 @@ impl WireSession {
         graph: &str,
     ) -> WireResult<Arc<medulla_graph_core::graph::GraphCore>> {
         let s = self.state.read().await;
-        match s.registry.get(graph) {
-            Some(_)
-                if s.registry
-                    .materialization_manifest(graph)
-                    .is_some_and(|manifest| !manifest.valid()) =>
-            {
-                Err(user_err(format!(
-                    "{}: graph '{graph}' is still opening; retry",
-                    medulla_types_contract::contract::ServerErrorCode::PartialMaterialization
-                )))
-            }
-            Some(e) => Ok(e.core.clone()),
+        match s.registry.loaded(graph).map_err(user_err)? {
+            Some(entry) => Ok(entry.core.clone()),
             None => Err(user_err(format!("graph '{graph}' not found"))),
         }
     }
@@ -2359,7 +2349,7 @@ impl WireSession {
         let actor = self.verified_actor()?;
         self.open_cold_graph(graph).await;
         let s = self.state.read().await;
-        let (graph_type, owner) = match s.registry.get(graph) {
+        let (graph_type, owner) = match s.registry.loaded(graph).map_err(user_err)? {
             Some(e) => (e.graph_type, e.owner.clone()),
             // A missing graph is reported by the caller's own resolve; allow here so
             // the not-found error surfaces instead of a misleading ACCESS_DENIED.

@@ -77,6 +77,9 @@ async fn staging_root_for_writer(
     actor: &str,
     graph: &str,
 ) -> Result<PathBuf, Box<Response>> {
+    let _open = medulla_server_api::api::reentry::open_graphs(state, vec![graph.to_string()])
+        .await
+        .map_err(|refusal| Box::new(Response::err(req_id, refusal)))?;
     let current = timed_read(state).await;
     if let Some(entry) = current.registry.get(graph) {
         if let Err(error) = check_graph_access(
@@ -429,7 +432,7 @@ async fn commit_sealed(
             let target = StageTarget {
                 base: &base,
                 graph: &graph,
-                caller: writer.caller(&graph, graph_owner.as_deref())?,
+                caller: writer.caller(&base, &graph, graph_owner.as_deref())?,
                 replace,
             };
             build_rows(target, &batches, max_bytes, stamps)

@@ -71,7 +71,9 @@ pub mod importing;
 
 /// Tenant principals on the control graph's WorkItems (MEDULLA-IDENTITY-R763).
 mod control_work_items;
-pub use control_work_items::{admits_tenant_control_work_item, CONTROL_GRAPH};
+pub use control_work_items::{
+    admits_tenant_control_work_item, holds_right_on_all_work_items, CONTROL_GRAPH,
+};
 
 /// Whether a wire `Method::Sql` statement mutates state (CONCEPT:MEDULLA-KG.query.mirrors-pgwire). Reuses the
 /// SAME `medulla_sql::sql::classify` the pgwire shim routes on, so a graph-node DML
@@ -348,7 +350,7 @@ mod l10_broker_stream_write_tests {
         assert!(requires_write(&Method::BrokerAckTag {
             delivery_tag: 1,
             consumer: "c1".into(),
-            now_ms: 0,
+            now_ms: Some(0),
         }));
     }
 
@@ -421,7 +423,7 @@ mod l10_broker_stream_write_tests {
             Method::BrokerAckTag {
                 delivery_tag: 1,
                 consumer: "c1".into(),
-                now_ms: 0,
+                now_ms: Some(0),
             },
             Method::BrokerNackTag {
                 delivery_tag: 1,
@@ -847,7 +849,7 @@ mod universal_row_read_tests {
     }
 
     /// The equivalence oracle for the `HasNode`/`HasNodesBatch` point-lookup fast
-    /// path (`GraphReadAuthority::node_visible`).
+    /// path (`GraphReadAuthority::row_exists`).
     ///
     /// That fast path exists so a boolean membership question stops paying for a
     /// whole `O(V log V + E log E + V*d)` projection. The ONLY thing that makes it
@@ -881,10 +883,10 @@ mod universal_row_read_tests {
                 "does-not-exist",
             ] {
                 assert_eq!(
-                    authority.node_visible(&core, node_id),
+                    authority.row_exists(&core, node_id),
                     projected.has_node(node_id),
                     "point-lookup fast path disagreed with the projection for \
-                     actor={agent_id} node={node_id}: node_visible() is the \
+                     actor={agent_id} node={node_id}: row_exists() is the \
                      short-circuit `HasNode`/`HasNodesBatch` take instead of \
                      building a filtered core, so any disagreement is an RLS \
                      divergence between the two read paths"

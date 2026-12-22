@@ -52,6 +52,7 @@ mod orphan_policy;
 mod outbox;
 #[cfg(all(feature = "owl", feature = "shacl"))]
 mod pack_source;
+mod previous_release;
 #[cfg(all(feature = "owl", feature = "shacl"))]
 mod process_sync;
 mod scale;
@@ -901,6 +902,7 @@ async fn status_answers_while_the_server_state_lock_is_held() {
                 request: medulla_catalog_types::connector_pack::ConnectorPackStatusRequest {
                     tenant_id: TENANT.to_string(),
                     connector: ResourceId::new("bug009-status").unwrap(),
+                    full: true,
                 },
             },
         ),

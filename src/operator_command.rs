@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use medulla_persistence_ops::{
     store_upgrade,
-    store_upgrade::{ApplyOptions, RebindOptions},
+    store_upgrade::{ApplyOptions, CatalogRebuildOptions, RebindOptions},
 };
 
 #[derive(clap::Subcommand, Debug)]
@@ -144,6 +144,33 @@ pub(super) enum StoreUpgradeVerb {
         #[arg(long)]
         confirm: bool,
     },
+    /// Write a missing or unusable `catalog.redb` again from the graph shard files
+    /// (MEDULLA-DURABLE-KERNEL-R007.2). The engine must be stopped. Without `--confirm`
+    /// it changes nothing and shows the placements it would write. The shard files are
+    /// only read, and the old catalog file is moved aside. Exit status: 0 done, planned
+    /// or nothing to do, 1 refused.
+    CatalogRebuild {
+        /// The engine's persistence directory.
+        #[arg(env = "GRAPH_SERVICE_PERSIST_DIR", value_name = "DATA_DIR")]
+        data_dir: PathBuf,
+        /// The shard whose copy is used, for a graph that lies on more than one shard.
+        #[arg(long, value_name = "GRAPH=SHARD", value_parser = graph_on)]
+        graph_on: Vec<(String, u32)>,
+        /// Write the catalog.
+        #[arg(long)]
+        confirm: bool,
+    },
+}
+
+/// Parse `GRAPH=SHARD`; a graph name may itself hold an equals sign.
+fn graph_on(value: &str) -> Result<(String, u32), String> {
+    let (graph, shard) = value
+        .rsplit_once('=')
+        .ok_or_else(|| "expected GRAPH=SHARD".to_string())?;
+    let shard = shard
+        .parse()
+        .map_err(|_| format!("{shard} is not a shard number"))?;
+    Ok((graph.to_string(), shard))
 }
 
 /// Run an offline operator command instead of the service, when the command
@@ -228,13 +255,26 @@ impl OperatorCommand {
                     confirm,
                 },
             ),
+            StoreUpgradeVerb::CatalogRebuild {
+                data_dir,
+                graph_on,
+                confirm,
+            } => store_upgrade::catalog_rebuild(
+                &data_dir,
+                &CatalogRebuildOptions { graph_on, confirm },
+            ),
         };
-        print!("{}", report.render());
-        if let Some(error) = &report.error {
-            eprintln!("error: store-upgrade {} refused: {error}", report.verb);
-        }
-        report.exit_code
+        finish(&report)
     }
+}
+
+/// Print the report of a store command; the result is the exit status of the process.
+fn finish(report: &store_upgrade::Report) -> i32 {
+    print!("{}", report.render());
+    if let Some(error) = &report.error {
+        eprintln!("error: store-upgrade {} refused: {error}", report.verb);
+    }
+    report.exit_code
 }
 
 /// The settings of this environment with which the server refuses to start
@@ -320,6 +360,21 @@ mod tests {
                 verb: StoreUpgradeVerb::Rebind { confirm: true, .. }
             })
         ));
+        let rebuild = Cli::try_parse_from([
+            "server",
+            "store-upgrade",
+            "catalog-rebuild",
+            "/data",
+            "--graph-on",
+            "a=b=2",
+        ])
+        .unwrap();
+        assert!(matches!(
+            rebuild.command,
+            Some(OperatorCommand::StoreUpgrade {
+                verb: StoreUpgradeVerb::CatalogRebuild { confirm: false, graph_on, .. }
+            }) if graph_on == [("a=b".to_string(), 2)]
+        ));
         #[cfg(feature = "security")]
         {
             let set = Cli::try_parse_from([
@@ -355,6 +410,70 @@ mod tests {
             },
         };
         assert_eq!(command.run(), store_upgrade::EXIT_FAILED);
+    }
+
+    /// A directory with an Agent Library that waits for its upgrade. An inspection refuses to
+    /// stage below the system temporary directory.
+    fn waiting_store() -> tempfile::TempDir {
+        let parent = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
+        std::fs::create_dir_all(&parent).unwrap();
+        let dir = tempfile::tempdir_in(parent).unwrap();
+        medulla_storage::create_predecessor_owner_file(
+            &dir.path().join("agent_library.redb"),
+            medulla_storage::PhysicalStoreIdentity::new(
+                medulla_persistence_shardops::durable_stores::AGENT_LIBRARY_PHYSICAL_STORE,
+            )
+            .unwrap(),
+            &medulla_storage::AGENT_LIBRARY_BEFORE_MCP_CATALOG,
+        )
+        .unwrap();
+        dir
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R070
+    #[test]
+    fn apply_exits_zero_only_when_every_store_is_upgraded() {
+        let apply = |dir: &std::path::Path| {
+            let dir = dir.to_str().unwrap();
+            Cli::try_parse_from(["server", "store-upgrade", "apply", dir, "--confirm"])
+                .unwrap()
+                .command
+                .unwrap()
+                .run()
+        };
+        let dir = waiting_store();
+        let library = dir.path().join("agent_library.redb");
+        let waiting = std::fs::read(&library).unwrap();
+
+        let full_disk = ApplyOptions {
+            confirm: true,
+            available_bytes: Some(|_| Ok(0)),
+            ..ApplyOptions::default()
+        };
+        let report = store_upgrade::apply(dir.path(), &full_disk);
+        assert!(report.render().contains("bytes of free space"));
+        assert_eq!(finish(&report), store_upgrade::EXIT_FAILED);
+
+        let damaged = dir.path().join("kv.redb");
+        std::fs::write(&damaged, b"these bytes are no store").unwrap();
+        assert_eq!(apply(dir.path()), store_upgrade::EXIT_UNDETERMINED);
+        std::fs::remove_file(damaged).unwrap();
+
+        let blob = dir
+            .path()
+            .join(medulla_storage::BLOB_BEFORE_HOLDERS.file_name);
+        medulla_storage::create_predecessor_owner_file(
+            &blob,
+            medulla_storage::PhysicalStoreIdentity::new("test:blob").unwrap(),
+            &medulla_storage::BLOB_BEFORE_HOLDERS,
+        )
+        .unwrap();
+        assert_eq!(apply(dir.path()), store_upgrade::EXIT_BLOCKED);
+        std::fs::remove_file(blob).unwrap();
+        assert_eq!(std::fs::read(&library).unwrap(), waiting);
+
+        assert_eq!(apply(dir.path()), store_upgrade::EXIT_NOTHING_TO_DO);
+        assert_ne!(std::fs::read(&library).unwrap(), waiting);
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R070

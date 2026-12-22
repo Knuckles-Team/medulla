@@ -10,6 +10,7 @@ use medulla_exec_incremental::rowset::RowSet;
 use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_federation_engine::federation_opt::session::FederationSession;
 use medulla_federation_engine::federation_opt::trace::{redacted_label, EstimateProvenance};
+use medulla_federation_engine::inline_source::{self, InlineSourceGrant};
 use medulla_query_types::wire::Op;
 
 /// What one query binds to reach foreign sources: the owner's registry and the per-query
@@ -23,6 +24,9 @@ pub struct FederatedExec<'a> {
     /// The destinations an inline source may dial beyond public HTTPS, when the builder
     /// declares them; otherwise the registry's list, else none.
     pub allow: Option<&'a medulla_federation_engine::federation_ssrf::OutboundAllow>,
+    /// The administrator on whose behalf a plan may carry a source written out in full, when
+    /// the builder names one; otherwise the registry's, else none.
+    inline_sources: Option<&'a InlineSourceGrant>,
 }
 
 impl<'a> FederatedExec<'a> {
@@ -35,7 +39,20 @@ impl<'a> FederatedExec<'a> {
             registry,
             session,
             allow: None,
+            inline_sources: registry.and_then(ForeignSourceRegistry::inline_sources),
         }
+    }
+
+    /// This executor, run on behalf of the administrator `grant` names.
+    pub fn with_inline_sources(mut self, grant: &'a InlineSourceGrant) -> Self {
+        self.inline_sources = Some(grant);
+        self
+    }
+
+    /// Whether this executor may read `source`: a registered name always, a source written out
+    /// in full only for an administrator (MEDULLA-UNIFIED-DATA-PLANE-R942).
+    fn admits(&self, source: &ForeignSourceSpec) -> bool {
+        source.registered_name().is_some() || self.inline_sources.is_some()
     }
 
     /// This executor, whose inline sources may dial the destinations `allow` names.
@@ -91,6 +108,9 @@ impl ForeignExecutor for FederatedExec<'_> {
         join: bool,
         _ctx: &PlanCtx,
     ) -> Result<RowSet, String> {
+        if !self.admits(source) {
+            return Err(inline_source::refusal());
+        }
         super::run::foreign_scan(
             op,
             input,
@@ -133,7 +153,7 @@ impl ForeignExecutor for FederatedExec<'_> {
                 // Resolve exactly as `foreign_scan` and `foreign_named` do, so the shape
                 // digest is the key `kept_for` reads at run time.
                 let remote = match op {
-                    Op::ForeignScan { source, .. } => {
+                    Op::ForeignScan { source, .. } if self.admits(source) => {
                         super::remote::resolve(source, self.registry, self.outbound_allow())
                     }
                     Op::Foreign { name } => self
@@ -170,7 +190,7 @@ impl ForeignExecutor for FederatedExec<'_> {
         // while none is kept (MEDULLA-CQ-ORCH-R011.3).
         ops.iter().find_map(|op| {
             let remote = match op {
-                Op::ForeignScan { source, .. } => {
+                Op::ForeignScan { source, .. } if self.admits(source) => {
                     super::remote::resolve(source, self.registry, self.outbound_allow())
                 }
                 Op::Foreign { name } => self

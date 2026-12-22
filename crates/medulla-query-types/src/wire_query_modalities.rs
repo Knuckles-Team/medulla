@@ -607,6 +607,47 @@ pub enum ForeignSourceSpec {
     },
 }
 
+#[cfg(feature = "federation")]
+impl ForeignSourceSpec {
+    /// The registered name this spec refers to, or `None` for a source written out in full
+    /// (its address, file or operation stands in the spec itself). Every kind is listed, so a
+    /// new kind does not compile until it is placed on one side.
+    pub fn registered_name(&self) -> Option<&str> {
+        match self {
+            Self::Named { name } => Some(name),
+            Self::RemoteEngine { .. }
+            | Self::HttpJson { .. }
+            | Self::Sql { .. }
+            | Self::Trino { .. }
+            | Self::Cypher { .. }
+            | Self::SparkBatch { .. }
+            | Self::Api { .. }
+            | Self::Mcp { .. }
+            | Self::A2a { .. }
+            | Self::EventStream { .. }
+            | Self::GraphQl { .. }
+            | Self::SqliteFile { .. }
+            | Self::Metastore { .. }
+            | Self::Warehouse { .. }
+            | Self::ClickHouse { .. }
+            | Self::BrainGuarded { .. } => None,
+        }
+    }
+}
+
+/// Whether `ops` hold a source written out in full, at the top level or in a branch of an
+/// [`Op::FuseRrf`] at any depth.
+#[cfg(feature = "federation")]
+pub fn has_inline_source(ops: &[super::Op]) -> bool {
+    ops.iter().any(|op| match op {
+        super::Op::ForeignScan { source, .. } => source.registered_name().is_none(),
+        super::Op::FuseRrf { branches, .. } => {
+            branches.iter().any(|branch| has_inline_source(branch))
+        }
+        _ => false,
+    })
+}
+
 /// Declared capabilities of an operation-bound foreign source
 /// (CONCEPT:MEDULLA-KG.query.query-federation, FQR-11): what the REGISTRATION asserts the
 /// bound operation can do, never introspected from the caller's request. A key filter
@@ -627,7 +668,7 @@ pub struct ForeignOperationCapabilities {
     /// The source declares `access_kind: raw`: it holds raw text the connector scans for the
     /// engine through `raw_search`, `raw_read_span` and `raw_check_context`, each bounded by
     /// the bytes it may scan (MEDULLA-FEDERATED-QUERY-R729).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub raw: bool,
 }
 

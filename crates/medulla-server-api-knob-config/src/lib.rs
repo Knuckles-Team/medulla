@@ -49,10 +49,14 @@ pub mod request_replay;
 #[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
 pub mod read_scope;
 
+/// What one verified request sees of one row (MEDULLA-IDENTITY-R944).
+pub mod row_sight;
+
 #[allow(missing_docs)]
 pub mod routed_write_coalescer;
 
 pub mod server_context;
+pub mod work_item_submitter;
 
 #[allow(missing_docs)]
 pub mod batch_compile;

@@ -40,6 +40,9 @@ pub mod shard_migrate;
 #[cfg(feature = "redb")]
 pub mod tenant_catalog;
 
+#[cfg(feature = "redb")]
+pub mod catalog_rebuild;
+
 // M3 keystone (CONCEPT:MEDULLA-KG.backend.catalog-shard-resolve / MEDULLA-034), redb-only:
 // `online_reshard` moves ONE graph between shards while the engine RUNS (verbatim
 // row copy + catalog route flip + source GC), building on MEDULLA-030's copy + MEDULLA-031's

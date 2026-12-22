@@ -300,7 +300,7 @@ where
     .map_err(|error| Response::err(ctx.req_id, error))?;
     let staged_snapshot = staged.snapshot();
     let (row_delta, state_msgpack) =
-        diff_and_serialize_staged_mutation(ctx, &base_snapshot_for_delta, &staged_snapshot)
+        diff_and_serialize_staged_mutation(ctx, method, &base_snapshot_for_delta, &staged_snapshot)
             .map_err(|response| *response)?;
     Ok(StagedMutation {
         payload,

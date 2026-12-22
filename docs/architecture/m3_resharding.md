@@ -271,9 +271,11 @@ property blob is wrong). Listed as its own P0 in the gaps report (Wave 5).
 Wire the catalog into the live open path and expose assign/reassign over the protocol.
 
 > **Current implementation.** `RedbBackend::open` calls
-> `maybe_attach_catalog_from_env`: it attaches `TenantCatalog::open(dir)` when
+> `catalog_for_start`: it attaches `TenantCatalog::open(dir)` when
 > `MEDULLA_TENANT_CATALOG=1` OR a durable `catalog.redb` already exists (a populated
-> catalog from a prior run is honored); otherwise NO catalog — pure MEDULLA-026. Empty/absent = byte-
+> catalog from a prior run is honored). A catalog that can not be opened, or that is missing or
+> empty although a graph was moved, refuses the start; `store-upgrade catalog-rebuild` writes it
+> again from the shard files. Otherwise NO catalog — pure MEDULLA-026. Empty/absent = byte-
 > for-byte FNV-1a, verified by `catalog_auto_attach_gate_and_empty_is_fnv1a`. `RedbBackend::catalog()`
 > exposes the catalog for the admin/API to populate/persist (`assign`/`reassign`/`remove` are durable).
 > The current protocol surface includes `Reshard`, `Catalog*`, `RebalancePlan`,
@@ -288,11 +290,10 @@ redb tier; colder-than-redb object storage remains a separate design.
 
 > **Current implementation (no object tier dependency).** `crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs`:
 > a `ColdTenantTracker` (`touch`/`cold_graphs(window)`/offload bookkeeping) + `offload_cold_tenants`
-> which hibernates every graph idle longer than a window via `GraphCore::hibernate` (MEDULLA-KG.storage.100m-tenant),
-> retaining the durable redb rows so reads serve through the MEDULLA-KG.storage.read-through-seam-exercised node read-through (extends
-> the node-level read-through to whole-graph cold offload, exactly as R6 asks). Durability-gated,
-> `__commons__` never offloaded. Complements the MEDULLA-KG.compute.lane-v budget enforcer (idle-driven vs budget-
-> driven). Test `cold_offload_evicts_then_serves_on_access` proves evict-then-serve. This needed
+> which takes every graph idle longer than a window out of memory whole and retains the durable
+> redb rows; the next access opens it again. A graph that is in use or not confirmed by the store
+> stays, `__commons__` is never offloaded. Complements the MEDULLA-KG.compute.lane-v budget enforcer (idle-driven vs budget-
+> driven). Test `an_idle_graph_leaves_memory_unless_it_is_in_use` proves evict-then-serve. This needed
 > **no R4 dep** — it bounds RAM by dropping in-RAM state, not by spilling to an object store.
 > The current dispatch `touch()` wiring and interval scheduler are present on
 > `main`; the remaining arm is actual object-store offload via

@@ -202,6 +202,7 @@ pub struct KernelMetrics {
     pub(super) coalescer_queue_bytes: IntGauge,
     pub(super) coalescer_operations_total: IntGauge,
     pub(super) budget_evictions: IntCounter,
+    pub(super) nodes_over_cap: IntGauge,
     pub(super) budget_hibernations: IntCounter,
     // CONCEPT:MEDULLA-OS.observability.slow-query-descriptor — slow-query counter. Increments once per query whose
     // end-to-end execution met/exceeded MEDULLA_SLOW_QUERY_MS; stays at
@@ -586,6 +587,11 @@ impl KernelMetrics {
             coalescer_operations_total: gauge(&registry,
             "medulla_write_coalescer_operations_total",
             "Structural operations applied by the coalescer, including inline fallback",
+        ),
+            nodes_over_cap: gauge(&registry,
+            "medulla_nodes_over_cap",
+            "Nodes the graphs in memory hold above MEDULLA_MAX_NODES_PER_GRAPH; such a \
+             graph stays in memory whole and needs more memory than planned",
         ),
             budget_evictions: counter(&registry,
             "medulla_budget_evictions_total",

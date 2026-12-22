@@ -102,6 +102,8 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T090 MEDULLA-DURABLE-KERNEL-R063.2 A version-2 graph metadata row is lifted to the current representation on read
 - [x] T091 MEDULLA-DURABLE-KERNEL-R064 Compiled shape memoization is benchmarked against parsing per write
 - [ ] T338 [US1] MEDULLA-DURABLE-KERNEL-R064.1 A SHACL-SPARQL constraint costs the triples its pattern reaches
+- [ ] T3184 [US1] MEDULLA-DURABLE-KERNEL-R064.2 A write is checked by the shapes that read it, and nothing is read for the others
+- [ ] T3185 [US1] MEDULLA-DURABLE-KERNEL-R064.3 A shape that cannot be evaluated over the stored data is reported with its cause
 - [ ] T092 [US1] MEDULLA-DURABLE-KERNEL-R065.1 The transaction coordinator lane is disjoint from graph lanes
 - [ ] T093 [US1] MEDULLA-DURABLE-KERNEL-R066 Published contract metadata matches BlobRef/BlobUnref idempotent behavior
 - [ ] T094 [US5] MEDULLA-DURABLE-KERNEL-R067 Trace capture isolates each test's events from concurrent noise
@@ -169,7 +171,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [x] T137 MEDULLA-DURABLE-KERNEL-R085.7 Retention: conflicts and revisions survive restart and collection
 - [x] T138 MEDULLA-DURABLE-KERNEL-R085.8 Hot-path proof: complete served memory-sync journey
 - [ ] T139 MEDULLA-DURABLE-KERNEL-R086.1 Model: durable node read outcome
-- [ ] T140 MEDULLA-DURABLE-KERNEL-R086.2 Behavior: memory-only eviction
+- [ ] T140 MEDULLA-DURABLE-KERNEL-R086.2 Behavior: a graph leaves memory whole
 - [ ] T141 MEDULLA-DURABLE-KERNEL-R086.3 Behavior: cache-miss read serves durable bytes without growing RAM
 - [ ] T142 MEDULLA-DURABLE-KERNEL-R086.4 Wiring
   - Files: `src/main.rs`, `crates/medulla-core/src/registry.rs`, `crates/medulla-persistence-auxiliary-stores/src/read_through.rs`, `crates/medulla-persistence/src/redb_backend/trait_graph.rs`, `crates/medulla-store/src/redb_store/store_read.rs`, `crates/medulla-persistence-tests/src/read_through_wiring_tests.rs`
@@ -188,10 +190,11 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Docs: `docs/architecture/engine.md` (the read-through section).
   - Depends: MEDULLA-DURABLE-KERNEL-R086.1.
 - [ ] T143 MEDULLA-DURABLE-KERNEL-R086.5 Scoped reads: graph authority and row visibility on the fallback
-- [ ] T144 MEDULLA-DURABLE-KERNEL-R086.6 Refusal: unsafe eviction keeps the candidate
+- [ ] T144 MEDULLA-DURABLE-KERNEL-R086.6 Refusal: a graph that is in use or not confirmed stays
 - [ ] T145 MEDULLA-DURABLE-KERNEL-R086.7 Refusal: unavailable reads
 - [ ] T146 MEDULLA-DURABLE-KERNEL-R086.8 Restart: an evicted node reads back after restart
 - [ ] T147 MEDULLA-DURABLE-KERNEL-R086.9 Evidence and hot-path proof: served eviction journey
+- [ ] T3182 MEDULLA-DURABLE-KERNEL-R086.11 Refusal: a graph that is not in memory is not a missing graph
 - [ ] T148 MEDULLA-DURABLE-KERNEL-R095.1000 Model: served agent bus roster
 - [ ] T149 MEDULLA-DURABLE-KERNEL-R095.1001 Behavior: register, heartbeat and roster
 - [ ] T150 MEDULLA-DURABLE-KERNEL-R095.1002 Wiring: bus methods reach the gateway and arbora
@@ -527,11 +530,11 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Machine: n/a: the residency states of a graph (catalog-only, resident, hibernated) are the existing registry states and this row adds no state or transition.
   - Storage: no new table: the catalog row is the existing `graph_meta` row and the graph rows stay in the shard files. Migration: none.
   - Flags: no cargo feature; knobs `max_resident_graphs` (default 1024, range 1 to 1,048,576, unit graphs, Fixed) and `cold_offload_secs` (default 300, range 1 to 86,400, unit seconds, Tunable); the bench runs in the nightly profile with feature `full` only.
-  - Semantics: concurrency: `admit_capacity` runs under the registry write lock of `ServerState`, evicts the coldest resident graph synchronously and fences with the incarnation id so stale async work cannot reopen an evicted graph; idempotency: evicting an already evicted graph is a no-op and a repeated first touch returns the resident graph; durability: eviction is gated by `offload_graph_core`, which refuses to drop a graph that has unflushed durable work.
+  - Semantics: concurrency: `admit_capacity` runs under the registry write lock of `ServerState`, evicts the coldest resident graph synchronously and fences with the incarnation id so stale async work cannot reopen an evicted graph; idempotency: evicting an already evicted graph is a no-op and a repeated first touch returns the resident graph; durability: eviction goes through `take_out_of_memory`, which keeps a graph that is in use or that the store does not confirm.
   - Limits: catalog-only footprint at most 1 KiB per graph; boot at 1,000,000 graphs at most 30 s and 2 GiB; first touch of a 10,000-node local graph p95 at most 25 ms; resident count at most cap plus 1 over 100,000 touches; unrelated-read p99 at most 2 times idle p99 during 100 rehydrates per second; the bench sizes are 10^4, 10^5 and 10^6 graphs; a measurement on this platform replaces the starting defaults.
   - Observability: gauge `medulla_graph_hibernated{graph}` (existing, bounded label set) and new gauge `medulla_resident_graphs`; counter `medulla_graph_rehydrations_total`; histogram `medulla_graph_first_touch_seconds`; the bench receipt.
   - Security: no new scope: a touch is authorized by the request that routes to the graph, and rehydrate runs under that request's verified tenant; the registry keeps one entry per graph name bound to its owning tenant, so a hibernated graph is never opened for another tenant.
-  - Out of scope: an object-store cold tier for idle graphs (MEDULLA-OBJECT-STORAGE-BACKEND-R007), per-tenant encryption keys, placement of graphs across nodes (MEDULLA-PLACEMENT), and the node-level eviction of R086.
+  - Out of scope: an object-store cold tier for idle graphs (MEDULLA-OBJECT-STORAGE-BACKEND-R007), per-tenant encryption keys, placement of graphs across nodes (MEDULLA-PLACEMENT), and the eviction step of R086.
   - Docs: `docs/architecture/scale_claims.md` (rows for the catalog footprint, boot and first touch), `docs/benchmarks.md`.
   - Accept: `cargo test -p medulla-persistence-tests --lib resident_set_never_exceeds_cap_plus_one_under_churn` and `cargo bench -p medulla-engine --features full --bench cold_graph_scale`.
 - [x] T3162 [US6] MEDULLA-DURABLE-KERNEL-R895.1 A graph whose stored vectors can not be read opens and refuses its vectors
@@ -1434,3 +1437,15 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: WRITE_CONFLICT.
   - Release: 3.3.6.
   - Accept: `pytest tests/test_concurrent_tenant_writes.py -q`.
+- [ ] T3182 [US1] MEDULLA-DURABLE-KERNEL-R007.2 Refuse a start without a usable tenant catalog and add the rebuild command.
+  - Files: `crates/medulla-persistence/src/redb_backend/backend_open.rs`, new: `crates/medulla-persistence-shardops/src/catalog_rebuild.rs`, new: `crates/medulla-persistence-ops/src/store_upgrade/catalog_rebuild.rs`, `src/operator_command.rs`.
+  - Outcome: The tests must cover a damaged, a missing and an empty catalog, a graph on two shards and a running engine.
+  - Refusal triggers: TENANT_CATALOG_UNUSABLE, TENANT_CATALOG_IN_USE, TENANT_CATALOG_NOT_ACCESSIBLE, TENANT_CATALOG_AMBIGUOUS.
+  - Release: 3.3.6.
+  - Accept: `cargo nextest run -p medulla-persistence-ops catalog_rebuild_tests`.
+- [ ] T3183 [US1] MEDULLA-DURABLE-KERNEL-R007.3 Empty every table of a deleted graph from the one registry list.
+  - Files: new: `crates/medulla-store-apply/src/redb_store/graph_scope_rows.rs`, `crates/medulla-store-apply/src/redb_store/store_batch.rs`, `crates/medulla-store-apply/src/redb_store/store_control.rs`, `crates/medulla-store-apply/src/redb_store/crossmodal.rs`, `crates/medulla-store-apply/src/redb_store/store_retirement.rs`.
+  - Outcome: The tests must cover each way of deleting, the rows of an earlier version and a neighbour graph.
+  - Refusal triggers: none.
+  - Release: 3.3.6.
+  - Accept: `cargo nextest run -p medulla-store-apply-development-lane-tests graph_delete_tests`.

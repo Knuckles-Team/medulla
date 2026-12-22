@@ -382,6 +382,9 @@ pub struct GraphCore {
     /// immutable core catalog and graph-local dynamic set are one snapshot value,
     /// so rollback, recovery and Raft installation cannot mix schema versions.
     schema_sources: RwLock<Arc<GraphSchemaSources>>,
+    /// Rows a claim over this image does not pick: its caller may not read them. Only a staged
+    /// image of one write holds any; it is no part of a snapshot.
+    unclaimable: RwLock<std::collections::HashSet<String>>,
     /// Has this serving projection changed since its last observer pass? Starts
     /// `true` so a freshly created or loaded graph is observed once; authoritative
     /// durability is handled separately at each mutation commit.
@@ -563,6 +566,10 @@ pub struct GraphCore {
     /// instead of a second whole `GraphCore`. See `crate::rls_view_cache`.
     #[cfg(feature = "security")]
     rls_view_cache: crate::rls_view_cache::FilteredViewCache,
+    /// On a copy made for one reader: `GraphView::kept_until_ms` of the view it was made from.
+    pub kept_until_ms: Option<u64>,
+    /// On such a copy: `GraphView::hidden_units` of that view.
+    pub hidden_units: usize,
     /// perf/row-visibility-index: cached `node_id -> RowVisibility` for every
     /// currently-live node, mirroring `label_index`'s exact shape and idiom
     /// (`RwLock<Option<HashMap<..>>>`, built lazily via [`Self::live_visibility_index`]

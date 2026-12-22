@@ -164,19 +164,16 @@ fn handle_get_node_properties(
     let props = match resident {
         Some(props) => Some(props),
         None => match raw_core.get_node_properties_checked(node_id) {
-            Ok(props) => props.filter(|props| {
-                // MEDULLA-IDENTITY-R706: a governed source record is decided by the source gate
-                // alone, as the bulk projection decides it; the point read takes the same gate.
-                match read_authority.source_gate_allows(props, raw_core) {
-                    Some(allowed) => allowed,
-                    None => read_authority.can_see_node(props, raw_core.is_schema_node(node_id)),
-                }
-            }),
+            // MEDULLA-IDENTITY-R944: the one answer the projection takes for every row.
+            Ok(props) => {
+                props.and_then(|props| read_authority.readable_row(raw_core, node_id, props))
+            }
             Err(error) => return durable_read_unavailable(req_id, &error),
         },
     };
-    // MEDULLA-IDENTITY-R023.4: a knowledge unit the caller may not see refuses with the
-    // unit id only. The caller comes from the verified read authority.
+    // MEDULLA-IDENTITY-R023.4: a unit another principal keeps to itself is absent above, like
+    // every row the caller may not see. Of the units it may see, a superseded version refuses
+    // with the unit id only.
     if let Some(blob) = props.as_ref() {
         let caller = medulla_server_api_knob_config::read_scope::ReadCaller::from_authority(
             Some(read_authority),

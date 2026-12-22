@@ -12,6 +12,8 @@ pub mod crossmodal;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod dump;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
+pub mod graph_scope_rows;
+
 pub mod method_rows;
 #[cfg(any(test, feature = "test-support"))]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
@@ -42,6 +44,7 @@ pub mod store_retry;
 pub mod store_state;
 
 use crossmodal::*;
+use graph_scope_rows::is_delete;
 use medulla_lane_store::redb_store::development_lane;
 use medulla_resource_store::redb_store::capacity_lease;
 use medulla_resource_store::redb_store::resource::*;

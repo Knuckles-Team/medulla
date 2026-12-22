@@ -76,6 +76,21 @@ pub async fn try_handle(
     }
 }
 
+/// The clock of an ack, or the refusal that names the field the request leaves out.
+fn ack_clock(method: &str, consumer: &str, now_ms: Option<u64>) -> Result<u64, String> {
+    let missing = if consumer.is_empty() {
+        "consumer"
+    } else if let Some(now_ms) = now_ms {
+        return Ok(now_ms);
+    } else {
+        "now_ms"
+    };
+    Err(format!(
+        "INVALID_ARGUMENT: {method} needs `{missing}`; a client older than this engine does not \
+         send it: upgrade the client"
+    ))
+}
+
 async fn try_handle_exchange(
     ctx: &MutationCtx<'_>,
     plan: &MutationPlan,
@@ -342,8 +357,11 @@ async fn try_handle_delivery(
             consumer,
             now_ms,
         } => {
-            let (queue, node_id, consumer, now_ms) =
-                (queue.clone(), node_id.clone(), consumer.clone(), *now_ms);
+            let now_ms = match ack_clock("BrokerAck", consumer, *now_ms) {
+                Ok(now_ms) => now_ms,
+                Err(refused) => return Some(Response::err(ctx.req_id, refused)),
+            };
+            let (queue, node_id, consumer) = (queue.clone(), node_id.clone(), consumer.clone());
             commit_gateway(ctx, plan, method, move |core| {
                 let existed =
                     medulla_core::broker::broker_ack(core, &queue, &node_id, &consumer, now_ms)
@@ -479,7 +497,11 @@ async fn try_handle_tag_confirmations(
             consumer,
             now_ms,
         } => {
-            let (delivery_tag, consumer, now_ms) = (*delivery_tag, consumer.clone(), *now_ms);
+            let now_ms = match ack_clock("BrokerAckTag", consumer, *now_ms) {
+                Ok(now_ms) => now_ms,
+                Err(refused) => return Some(Response::err(ctx.req_id, refused)),
+            };
+            let (delivery_tag, consumer) = (*delivery_tag, consumer.clone());
             commit_gateway(ctx, plan, method, move |core| {
                 let existed =
                     medulla_core::broker::broker_ack_tag(core, delivery_tag, &consumer, now_ms)

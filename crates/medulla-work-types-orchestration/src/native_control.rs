@@ -128,7 +128,7 @@ pub struct CapacityAcquireRequest {
     pub token_budget: Option<u64>,
     /// How long a lease that cannot be granted now waits in its cell's queue; absent means
     /// the knob `capacity.build_slot.queue_ttl_ms` (MEDULLA-PLACEMENT-R786.4).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue_ttl_ms: Option<u64>,
 }
 
@@ -397,6 +397,10 @@ pub struct SubmitWorkItemRequest {
     /// run asset links to its definition from the row and never from the caller's trace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workflow: Option<crate::orchestration::workflows::WorkflowIdentity>,
+    /// ENGINE-WRITTEN: the verified submitter, stamped before consensus. A client value is
+    /// refused (MEDULLA-IDENTITY-R763.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub submitter: Option<Box<medulla_result_types::epistemic_operations::WorkItemActor>>,
     pub schema_version: NativeControlSchemaVersion,
     pub context: RequestContext,
     pub work_item_id: Option<String>,

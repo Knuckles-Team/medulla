@@ -33,9 +33,8 @@ impl StorageFaultLatch {
         Ok(())
     }
 
-    /// Latch the store and return the refusal. The first fault of a store is logged and
-    /// reported, a later one is only refused.
-    pub(crate) fn record(&self, cause: &str) -> String {
+    /// Latch the store. The first fault of a store is logged and reported.
+    fn record(&self, cause: &str) {
         if !self.latched.swap(true, Ordering::AcqRel) {
             note_storage_fault(&self.path);
             tracing::error!(
@@ -45,23 +44,32 @@ impl StorageFaultLatch {
                 "storage_fault_latched: the store refuses every write until the engine starts again"
             );
         }
-        refusal(&self.path)
     }
 
-    /// The refusal of a write transaction that did not begin.
+    /// The refusal of a write transaction that did not begin: nothing of it was written.
     pub(crate) fn of_begin(&self, error: &TransactionError) -> String {
         match error {
             TransactionError::Storage(cause) if is_io_fault(cause) => {
-                self.record(&cause.to_string())
+                self.record(&cause.to_string());
+                refusal(&self.path)
             }
             _ => error.to_string(),
         }
     }
 
-    /// The refusal of a write transaction that did not commit.
+    /// The answer to a write whose commit failed. After an I/O error its outcome is open: redb
+    /// can fail after it wrote the new header, and then the next start finds the write.
     pub(crate) fn of_commit(&self, error: &CommitError) -> String {
         match error {
-            CommitError::Storage(cause) if is_io_fault(cause) => self.record(&cause.to_string()),
+            CommitError::Storage(cause) if is_io_fault(cause) => {
+                self.record(&cause.to_string());
+                format!(
+                    "{STORAGE_FAULT_LATCHED}: an I/O error ended the commit to the store '{}': it is \
+                     not known whether this write is kept until the engine starts again; read \
+                     before you send it again. Every later write is refused",
+                    store_file_name(&self.path)
+                )
+            }
             _ => error.to_string(),
         }
     }
@@ -176,10 +184,17 @@ mod tests {
         );
         assert_eq!(reported(), 1);
 
+        assert!(first.contains("not known"), "the outcome is open: {first}");
+
         // Room on the disk does not help before the file is opened again.
         full.store(false, Ordering::SeqCst);
         for _ in 0..2 {
-            assert_eq!(store.begin_write().err(), Some(first.clone()));
+            let later = store.begin_write().err().expect("a later write is refused");
+            assert!(later.starts_with("STORAGE_FAULT_LATCHED: "), "{later}");
+            assert!(
+                later.contains(NAME) && !later.contains("not known"),
+                "{later}"
+            );
         }
         assert_eq!(reported(), 1, "a store is reported once");
     }

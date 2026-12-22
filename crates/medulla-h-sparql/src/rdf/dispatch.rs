@@ -544,7 +544,7 @@ async fn visible_pack_graphs(
             .into_iter()
             .filter(|name| name != graph_name)
             .collect();
-        Ok(medulla_server_api::api::reentry::resident_graph_cores(state, names).await)
+        medulla_server_api::api::reentry::open_graphs(state, names).await
     }
     #[cfg(not(feature = "redb"))]
     {
@@ -623,6 +623,14 @@ async fn try_handle_obda(
     let authority = read_authority
         .and_then(GraphReadAuthority::carrier)
         .expect("SparqlVirtual must carry verified tenant authority");
+    // MEDULLA-UNIFIED-DATA-PLANE-R942: an external source here is an address the caller wrote.
+    #[cfg(feature = "federation")]
+    if let Err(refused) = medulla_server_ops::api::query_txn::inline_source::require(
+        Some(authority),
+        !external_sources.is_empty(),
+    ) {
+        return Some(Response::err(req_id, refused));
+    }
     let (persist_dir, federation_allow) = {
         let current = state.read().await;
         (
@@ -805,11 +813,25 @@ async fn try_handle_validation(
         #[cfg(feature = "shacl")]
         Method::IcvViolations { limit } => {
             let limit = usize::try_from(*limit).unwrap_or(usize::MAX);
+            let (checked, name) = (Arc::clone(core), graph_name.to_string());
+            let unevaluable = medulla_server_api::api::dispatch_support::blocking_task(
+                "integrity policy status",
+                move || medulla_server_api::icv_guard::unevaluable_shapes(&checked, &name),
+            )
+            .await;
+            let unevaluable = match unevaluable {
+                Ok(unevaluable) => unevaluable,
+                Err(error) => return Some(Response::err(req_id, error)),
+            };
             let view = medulla_query_types::rdf_report::IcvViolationsView {
+                unevaluable,
                 violations: {
                     // A record about a row the caller may not read is not its to read.
                     let hidden = read_authority
-                        .filter(|authority| authority.row_level_security_active())
+                        .filter(|authority| {
+                            authority.row_level_security_active()
+                                || authority.lacks_a_marking_of(core)
+                        })
                         .map(|authority| authority.hidden_rows(core, graph_name))
                         .unwrap_or_default();
                     let mut records =

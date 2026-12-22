@@ -252,6 +252,14 @@ pub struct OwnedForeignRegistry {
 }
 
 impl OwnedForeignRegistry {
+    /// Let this query carry sources written out in full, on behalf of `grant`'s administrator.
+    pub fn grant_inline_sources(
+        &mut self,
+        grant: medulla_federation_engine::inline_source::InlineSourceGrant,
+    ) {
+        self.registry.grant_inline_sources(grant);
+    }
+
     /// Install the verified owner of this query's fragments with the EH-400 freshness proof of
     /// its named sources. A source `sources` leaves out is read live and never kept.
     #[cfg(feature = "result-cache")]
@@ -750,18 +758,22 @@ impl ForeignSourceCatalog {
         Ok(descriptor)
     }
 
-    /// Resolve the registry a served plan needs: `None` when the plan names no
-    /// registered source, the caller's own registry otherwise. A name-resolving plan
-    /// without a verified carrier is refused rather than run with no scope.
+    /// Resolve the registry a served plan needs: `None` when the plan reads no foreign source,
+    /// the caller's own registry otherwise. A plan that names a source and has no verified
+    /// carrier is refused rather than run with no scope. A source written out in full is
+    /// refused unless the caller may register one (MEDULLA-UNIFIED-DATA-PLANE-R942); it needs
+    /// the registry for the outbound allow the operator declared
+    /// (MEDULLA-FEDERATED-QUERY-R043).
     pub fn resolve_for_plan(
         &self,
         ops: &[medulla_query_types::wire::Op],
         caller: Option<&CarrierAuthority>,
         isolation: &IsolationLayer,
     ) -> Result<Option<OwnedForeignRegistry>, String> {
-        if !crate::api::query_txn::query_support::plan_needs_foreign(ops) {
+        if !crate::api::query_txn::query_support::plan_has_foreign_op(ops) {
             return Ok(None);
         }
+        let grant = super::inline_source::admit_plan(caller, ops)?;
         let Some(caller) = caller else {
             medulla_kernel::metrics::process().access_denied();
             return Err(
@@ -769,12 +781,15 @@ impl ForeignSourceCatalog {
                     .to_string(),
             );
         };
-        let registry = self.registry_for(caller, isolation);
+        let mut registry = self.registry_for(caller, isolation);
         if self.plan_names_another_owners_source(ops, caller, isolation) {
             medulla_kernel::metrics::process().access_denied();
             return Err(
                 "ACCESS_DENIED: foreign source is outside the caller's owner scope".to_string(),
             );
+        }
+        if let Some(grant) = grant {
+            registry.grant_inline_sources(grant);
         }
         Ok(Some(registry))
     }

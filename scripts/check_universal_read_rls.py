@@ -46,8 +46,11 @@ def require_query_result_cache_rls(query: str, rdf: str, dispatch: str) -> None:
     require(
         all(
             (
-                'format!("rls:{caller}:{kind}")' in query,
-                'format!("rls:{caller}:sparql")' in rdf,
+                # The key names the whole verified reader, not only the actor.
+                "GraphReadAuthority::view_cache_key" in query,
+                'format!("rls:{reader}:{kind}")' in query,
+                "|a| a.view_cache_key()" in rdf,
+                'format!("rls:{reader}:sparql")' in rdf,
                 "let verified_actor = match read_authority" in dispatch,
             )
         ),
@@ -322,6 +325,7 @@ def main() -> None:
         )
     )
     rdf = rdf_handler_source()
+    row_sight = read("crates/medulla-server-api-knob-config/src/row_sight.rs")
     distributed = read("crates/medulla-h-txn/src/dist_compute.rs")
     pregel = read("crates/medulla-raft-xshard/src/pregel.rs")
     wire = read("crates/medulla-wire-core/src/wire/mod.rs")
@@ -572,7 +576,10 @@ def main() -> None:
         ("rdf", rdf),
         ("knowledge", knowledge),
     ):
-        require("filter_view" in source, f"{source_name} handler lost snapshot RLS")
+        require(
+            "filter_view" in source or "row_sight::narrow_view(" in source,
+            f"{source_name} handler lost snapshot RLS",
+        )
         require(
             'caller.unwrap_or("")' not in source,
             f"{source_name} handler still admits an empty actor sentinel",
@@ -586,8 +593,9 @@ def main() -> None:
                 # Every snapshot filter goes through the one chokepoint helper, which
                 # projects the verified authority and falls back to the isolation layer.
                 "rls_filter(rls, authority, caller, &mut snap);" in rdf,
-                "None => rls.filter_view(caller, view)," in rdf,
-                "Some(authority) => authority.filter_view(view)," in rdf,
+                "row_sight::narrow_view(authority, rls, caller, view);" in rdf,
+                "None => isolation.filter_view(caller, view)," in row_sight,
+                "Some(authority) => authority.filter_view(view)," in row_sight,
             )
         ),
         "an RDF export/reasoning/validation read bypasses graph or row RLS",
@@ -672,7 +680,8 @@ def main() -> None:
             "pub fn owns",
             "pub fn is_admin",
             "pub fn unauthenticated_carrier_denied",
-            "pub fn can_see_blob",
+            "pub fn can_see_node",
+            "pub fn readable_feed_image",
         ),
         "carrier authority is missing {token!r}",
         lambda token, source: token in source,
@@ -800,8 +809,9 @@ def main() -> None:
         all(
             (
                 "fn sanitize_event(" in streaming,
-                "authority.can_see_blob(&event.before)" in streaming,
-                "authority.can_see_blob(&event.after)" in streaming,
+                # Both images of a change pass the one rule for a row.
+                "authority.readable_feed_image(&event.node_id, target, image)"
+                in streaming,
                 "authorize_graph(state, carrier" in streaming,
                 # `owned_name(carrier, "cq"` / `("trigger"` were exact call
                 # strings that stopped matching when the handler became a method

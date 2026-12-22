@@ -175,10 +175,7 @@ pub use finish::transition_work_item_terminal_hold;
 pub use links::{
     validate_checkpoint_lane_links, validate_current_lane_links_in_wtx, validate_lane_links_in_wtx,
 };
-pub use rows::{
-    clear_native_graph_rows_in_wtx, clear_native_graph_rows_in_wtx_with_lane_tables,
-    retire_graph_rows,
-};
+pub use rows::{clear_native_graph_rows_in_wtx, clear_native_graph_rows_in_wtx_with_lane_tables};
 #[cfg(any(test, feature = "server"))]
 pub use status::read_development_lane_status;
 

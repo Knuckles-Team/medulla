@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Changed (3.3.6): a graph is in memory whole or not at all
+
+`MEDULLA_MAX_NODES_PER_GRAPH` no longer removes single nodes of a graph from memory. A graph leaves
+memory whole, when it is idle, when room is needed or by `EvictLRU`, and only while nobody uses it
+and the store has every row. The next request opens it again.
+
+- **Before you upgrade:** a graph with more nodes than the setting now needs memory for all of them.
+  Plan for at least 2 GiB per million nodes, more with long properties or vectors. The default of the
+  setting is the number of nodes that fit in half of the reserved memory at 2,048 bytes each.
+- **What you see:** the new gauge `medulla_nodes_over_cap` counts the nodes above the setting, and the
+  server logs one warning. Add memory or divide the data over several graphs.
+- `EvictLRU` answers the number of nodes of the graph that left, or 0. A graph that is in use stays,
+  and the answer carries the detail `EVICTION_UNCONFIRMED`.
+- A request that names a second graph opens it first. While that graph is still being opened, the
+  request is refused with `PARTIAL_MATERIALIZATION`; repeat it.
+
+---
+
 ## Upgrade note (3.3.6): sources that need a setting
 
 ## Not in 3.3.6: a cluster
@@ -41,6 +59,209 @@ could not be restored from its next backup.
 
 A restore and a migration now compare the number and the content of the rows of every table before
 they report success, and refuse with `MOVE_INCOMPLETE` and the name of the table otherwise.
+
+## Upgrading to 3.3.6: what an older client can and cannot do
+
+The pack of a connector that was released before scion-sdk 0.18 is imported without its seed
+records. They come with the connector's next release.
+
+### Check these first: three answers change their shape and nothing fails
+
+A 3.3.5 client does not refuse these answers. It hands the object to the program, which
+expects a list and reads the wrong thing without an error. Change the program that reads
+them when you upgrade the server.
+
+| Call | 3.3.5 answer | 3.3.6 answer |
+| --- | --- | --- |
+| `PageRank` | `[["a", 0.6], ["b", 0.4]]` | `{"scores": [{"node_id": "a", "score": 0.6}, {"node_id": "b", "score": 0.4}]}` |
+| `GetShortestPath` | `["a", "b"]`, or `null` for no path | `{"path": ["a", "b"]}`, or `{"path": null}` |
+| `CommunityDetection` | `[["a", "b"], ["c"]]` | `{"communities": [["a", "b"], ["c"]]}` |
+
+A request that names `node_ids` also gets a `scope` object in the answer. The 3.3.6 client
+returns `PageRankView`, `ShortestPathView` and `CommunityDetectionView`.
+
+### All other changes
+
+A 3.3.6 server accepts the requests of a 3.3.5 client, except the ones in this table. It refuses
+them with the name of the field and the advice to upgrade the client. Some answers have changed
+too: a program that reads one of the old names needs the 3.3.6 client.
+
+| Call | Request or answer | 3.3.5 | 3.3.6 | What to do |
+| --- | --- | --- | --- | --- |
+| `BrokerAck` | request | no `consumer` | `consumer` is needed | Name the consumer that holds the message. |
+| `Consolidate`; `SyncMemorySnapshot` over existing content | request | no receipts | `admit_receipt_digests` is needed (`MEMORY_RECEIPT_REQUIRED`) | Name the admission receipts. |
+| `ConnectorPack` import | request | `entries` | `pages` | Import with the 3.3.6 client. |
+| `ConnectorPack` retire | request | `uris` | `uri_pages` | Retire with the 3.3.6 client. |
+| `EncodeDocument` with a policy | request | no `space` | `space` is needed | Name the embedding space. |
+| `AnalyticsJob` `WorkerCheckpoint` | request | `stage` | `label` | Upgrade the client. |
+| `FinanceMarket` `signal_advance` | request | `state` | `checkpoint` | Upgrade the client. |
+| `PolicyEvolution` evaluation | request | `version_id`, `baseline_version_id` | `revision_ref`, `champion_revision_ref`, `subject`, `evaluator_kind` | Upgrade the client. |
+| `DecisionLog`, `Decide` with a harness configuration | both | part tag `status` | `decision` | Upgrade the client. |
+| `Decide` with a fan-out result | both | `status` | `outcome` | Upgrade the client. |
+| Decisions that abstain for a capability | both | `iri` | `capability` | Upgrade the client. |
+| `CommitWorkItemResult`, `CancelWorkItem` | answer | `status` | `outcome` | Read the new name. |
+| `ApplyChangeEnvelopes`, `ApplyChangeEnvelopeDrafts` | answer | `status` | `result` | Read the new name. |
+| `GetWorkItemOutcome` | answer | `status` | `availability` | Read the new name. |
+| `Uql` proof steps | answer | `stage` | `clause` | Read the new name. |
+| `Sparql`, `SparqlVirtual` | answer | a cell is text | a cell is a typed term (`kind`, `value`, `datatype`, `language`) | Upgrade the client; the 3.3.5 client cannot read the rows. |
+| `Health` | answer | `status` | `readiness` | Read `readiness`. |
+| Resource reservations (`ResourceReservationStatus`) | answer | `tombstone` | gone | Do not read it. |
+| `Backup` | answer | `aborted` | gone | Do not read it. |
+| `Identity` second factor | request | `enroll_totp`, `confirm_totp`, `verify_totp` | `enroll`, `confirm`, `verify` | Upgrade the client. |
+| `AuditAppend` | request | any `status` text | `reserved`, `ok`, `error` or `denied` | Send one of the four. |
+| `ForeignSourceSpec` Cypher | request | backends `Neo4j`, `FalkorDb` | only `Age` (`FOREIGN_CYPHER_BACKEND_UNKNOWN`) | Use an `Age` source. |
+| `DataPrepDeclare` | answer | `content_digest` always | absent for a refused declaration (`refusal_code`, `refused`) | Read `refused` first. |
+| `DocumentDelete` | answer | `index_pending` | `orphan_report` | Do not read it. |
+| `DecisionLog` harness adoption | answer | `supersedes_ref` | gone | Do not read it. |
+| `SyncMemorySnapshot` | answer | `state` | `standing` | Read the new name. |
+| `MutationOutbox`, `SemanticIndex` | answer | `status` | `standing` of a consumer, `disposition` of an outcome | Read the new name. |
+| `SourceIngest` with `full` | answer | `connector_pack_digest` | `connector_pack_content_digest` | Read the new name. |
+| `AnalyticsJob` | answer | `cancel_requested`, `lease`, `not_before_ms`, checkpoint `stage` | gone; `label` | Upgrade the client. |
+| `FinanceMarket` replay | answer | flip record `status` | `kind` | Read the new name. |
+| `ApproveEntityLink` | answer | `application` is one of a fixed list | any application name | Accept unknown names. |
+| `ConnectorPack` retire | answer | `retired` | `retired_pages` | Retire with the 3.3.6 client. |
+
+- `IcvConfigure` from a 3.3.5 client does not know `inferences`: it switches off a check of
+  entailed triples that a 3.3.6 client has switched on. Renew the shapes with the 3.3.6 client.
+- Stop the 3.3.5 server cleanly before you open its store with 3.3.6. A log entry that is not
+  yet applied can hold one of the calls above in its old form.
+- A 3.3.6 client can talk to a 3.3.5 server as long as it uses no field, call or answer that is
+  new or renamed in 3.3.6.
+- We did not measure what happens to the schema projection of a pack that a 3.3.5 server
+  imported. If the pack status shows no projection after the upgrade, import the pack again.
+
+### Answers the 3.3.5 client cannot read
+
+The typed readers of the 3.3.5 client refuse an answer with a field, a name or a value they do not
+know. A connector that was released before 3.3.6 keeps working: the server answers its pack status
+and its source ingest in the form of 3.3.5. The 3.3.6 client asks for the full form (request field
+`full`). In the form of 3.3.5 a batch that the server puts in quarantine is refused with
+`SOURCE_BATCH_QUARANTINED`: the batch is stored, so repair the source and do not send the same
+batch again.
+
+These readers need the 3.3.6 client. Without it, read the raw result.
+
+- Changed names, or fields that are new in most answers:
+  `decode_acquire_capacity`, `decode_apply_change_envelope_drafts`,
+  `decode_apply_change_envelopes`, `decode_apply_multisig_mutation`, `decode_apply_mutation`,
+  `decode_backup`, `decode_cancel_work_item`, `decode_capability_coverage`,
+  `decode_capacity_status`, `decode_cdc_read`, `decode_claim_work_item`,
+  `decode_commit_work_item_result`, `decode_community_detection`, `decode_decide`,
+  `decode_discover`, `decode_enrich_document`, `decode_get_change_envelope`,
+  `decode_get_control_lease`, `decode_get_run_checkpoint`, `decode_get_run_work_item`,
+  `decode_get_shortest_path`, `decode_get_subgraph`, `decode_get_work_item`,
+  `decode_get_work_item_outcome`, `decode_health`, `decode_issue_control_lease`,
+  `decode_issue_host_start_grant`, `decode_list_control_leases`, `decode_list_work_items`,
+  `decode_multi_graph_batch_update`, `decode_nl_query_explain`, `decode_page_rank`,
+  `decode_query_work_item_reservation`, `decode_rank_by_provenance`,
+  `decode_reclaim_work_item_resources`, `decode_reconcile_capacity`,
+  `decode_release_work_item_resources`, `decode_renew_work_item_lease`,
+  `decode_reserve_work_item_resources`, `decode_revision_proposal_list`,
+  `decode_select_web_pages`, `decode_sparql`, `decode_sparql_virtual`,
+  `decode_transition_control_lease`, `decode_ts_define_series`, `decode_txn_uql`, `decode_uql`,
+  `decode_watch`, `send_agent_assemble`, `send_connector_pack_import`, `send_fleet_catalog_list`,
+  `send_fleet_catalog_lookup`, `send_graph_schema_classes`, `send_policy_evolution_get`.
+- Only an answer that uses a new option or a new value is refused: `decode_add_triples`,
+  `decode_apply_change_envelope`, `decode_apply_change_envelope_draft`, `decode_decision_eval`,
+  `decode_decision_fit`, `decode_foreign_read_open`, `decode_get_current_plan`,
+  `decode_get_session_usage`, `decode_identity`, `decode_list_graphs`,
+  `decode_mine_risk_propagation`, `decode_nl_query_plan`, `decode_reclaim_expired_capacity`,
+  `decode_release_capacity`, `decode_renew_capacity`, `decode_throttle_capacity_cell`,
+  `decode_update_capacity_cell`, `send_agent_component_current`, `send_agent_component_search`,
+  `send_decision_commit`, `send_graph_schema`, `send_graph_schema_list`, `send_ontology_inspect`.
+- The call is gone: `send_evict_below`, `decode_feature_ledger`.
+
+## Changed (3.3.6): the markings of a row apply to every read and every write
+
+- A request reads the content of a marked row only when it holds every marking of the row as a
+  scope `marking:<name>`. This holds on every read method, for administrators and the `System`
+  role too, and a wildcard scope holds no marking. **Before you upgrade, give the people and
+  services that work with marked rows the scopes they need.**
+- Without the marking, a read by id answers `{"_redacted": true, "_missing_markings": [...]}`,
+  and the row is no hit of a label, a filter, a count or a search. Markings a connector sent
+  (`source_access_markings`) count like those of a classification claim (`_markings`).
+- A row whose stored markings are not a list of names is withheld from everyone.
+- A row keeps its markings: no write removes one. The owner of a row may add markings to it;
+  anybody else proposes a claim with `ClassificationClaim`, which a steward promotes. A new row
+  may be created with markings.
+- A write adds only a registered marking: the graph holds the node `marking:<name>`. The refusal
+  names the marking that is missing. Markings a source sends are taken as they are.
+- **To take a marking off a row:** a source sends the record again without the marking; the
+  identity that brought the record in, or `System`, does that. Any other marking goes when
+  somebody who may delete the row deletes it and writes it again.
+- The external change sink and the ROS2 bridge send a change of a marked row without its content.
+  An edge at a marked row is sent with its properties: keep confidential values out of edges.
+- **An edge at a marked row** is added, changed and removed only by a request that holds the
+  marking, `System` and administrators included. A service that links to such rows (provenance,
+  runs) needs the scope `marking:<name>` for each marking by name. A refused link answers as a
+  link to a missing node does (`INVALID_ARGUMENT`) and does not name the marking; an atomic
+  batch with one refused link is refused as a whole.
+- **When a connector gets another service identity**, the new one can neither open nor unmark the
+  records the first one brought in. Import them again as `System`.
+- Decisions, learned artefacts and exported bundles contain no marked rows (MEDULLA-IDENTITY-R944).
+
+---
+
+## Changed (3.3.6): a work item belongs to the person who submitted it
+
+- A person reads the work items they submitted in full. Of other people's items in the tenant
+  they see the id, kind, status, version and time; `input_ref` and `metadata` are empty. Only the
+  submitter or an administrator cancels an item.
+- An administrator here is the System role or a stored Admin grant on `__control__` through a role
+  that is no tenant role. A stored Read grant through such a role opens the items for reading
+  only. A grant on all graphs counts too, so give one to no ordinary role.
+- Items submitted before the upgrade have no submitter: only such an administrator, a holder of
+  that Read grant, or the system identity sees them. So let running work finish, or give the right
+  first.
+- A submit or cancel sent before the upgrade and repeated afterwards with the same idempotency key
+  is refused with `IDEMPOTENCY_CONFLICT`.
+- A receipt in `CommitWorkItemResult` names only its own class and the tenant of its item. The
+  commit is refused when the receipt's properties carry a field that the engine or the row rules
+  own, such as an owner, sharing, markings or `trace_ref`. The references belong in the outcome
+  bundle.
+- A whole graph image (state algorithm `sha256`) is no longer accepted as a write. An old
+  replicated log entry of that form is refused; no write path of this engine commits one
+  (MEDULLA-IDENTITY-R763).
+
+---
+
+## Fixed (3.3.6): a changed right acts on the next read
+
+A change of a caller's role, teams, managed agents or tenant sharing takes effect on the
+caller's next read, also in an open session and without a write to the graph. A registration
+that repeats the same rights costs no caller anything (MEDULLA-IDENTITY-R943).
+
+- An answer that holds a confidential or restricted record is kept only until the record closes
+  by the age of its source synchronization.
+- A named graph projection (`gds.graph.project`) belongs to the reader that made it. Another
+  caller makes its own, also under the same name. A read inside an open transaction makes none.
+- Every read leaves out the private knowledge units and the principal metadata of others, also
+  when one agent carries several principals (MEDULLA-IDENTITY-R023.3). A read by id answers for
+  such a row as for one that does not exist; `UNIT_OUT_OF_SCOPE` stands for a superseded version
+  only. A knowledge unit without a readable `owner` or `share_scope` is open to the owner of the
+  row only. Statistics, learned artefacts and skill telemetry read no private unit.
+- The engine keeps one filtered copy of a graph per principal, no longer per agent. An agent that
+  carries many principals needs more memory and more first reads.
+- A repeated `TSSCAN` shows the points appended since, and a repeated SPARQL query with `NOW`,
+  `RAND`, `UUID`, `STRUUID` or `BNODE` is evaluated each time.
+
+## Upgrade note (3.3.6): a source written inside a query needs `federation:admin`
+
+A query, plan, stored query, plan view, analytical job, mining plan or virtual graph query
+that carries a foreign source written out in full is refused `INLINE_SOURCE_FORBIDDEN`
+unless its caller holds `federation:admin`, the right that registers a source. This also
+applies to what was stored before the upgrade. The way out: an administrator registers the
+source, and the query reads it by its name. Queries that name registered sources do not
+change (MEDULLA-UNIFIED-DATA-PLANE-R942).
+
+---
+
+## Changed (3.3.6): a shape that cannot be evaluated refuses only the writes that touch it
+
+A SHACL shape whose evaluation fails on the stored data now refuses only the writes that
+touch what it reads, where it refused every write to the graph before; the failing shapes
+and their causes are listed by `IcvViolations` (`icv_unevaluable_shapes` in the Python
+client).
 
 ---
 
@@ -89,7 +310,8 @@ After an I/O error, for example on a full disk, the engine refused every write a
 ready. It now reports not ready: `/readyz` answers 503 and names the store file, and the refused
 writes have the code `STORAGE_FAULT_LATCHED`. `/healthz` stays 200, and nothing restarts the engine
 by itself: set an alert on the metric `medulla_storage_fault_latched`, which is 1 for each such file.
-The state ends when the engine starts again after the repair. See
+The state ends when the engine starts again after the repair. The outcome of the write that met the
+error is not known until then: read before you send it again. See
 [engine observability](docs/interfaces/engine-observability.md#a-store-that-takes-no-more-writes).
 
 ## Behaviour changes (3.3.6): a transaction over several graphs
@@ -127,6 +349,26 @@ is planned for 3.3.7 (MEDULLA-DURABLE-KERNEL-R068.2).
 
 ---
 
+## Upgrade note (3.3.6): stored rows and who reads them
+
+An upgrade changes no stored row, and nobody loses sight of one. The rows below were written by a
+3.3.5 server and read there, then read again after a 3.3.6 server opened the same store. The
+answers are the same in both.
+
+| Written in 3.3.5 by | Writer reads it | Another member | Graph administrator | System |
+| --- | --- | --- | --- | --- |
+| `AddNode` of a member | yes | yes | yes | yes |
+| `AddNode` of a member, `_shared_scope: private` | yes | no | no | yes |
+| Batch update, triples, SPARQL update, Cypher, a transaction, trajectory, summary or consolidated memory of a member | no | no | no | yes |
+| Source ingest of a connector | no | no | no | yes |
+| `AddNode` of the system identity | not applicable | no | no | yes |
+
+New rows differ in the third line: 3.3.6 gives a row its writer as owner on these paths, so its
+writer and the readers of the graph see it. To give an older row an owner, the system identity
+sets `_owner_id` on it with `CompareAndSetNodeFields`.
+
+---
+
 ## Security note: who may hold the engine secret
 
 Whoever holds the engine secret (`GRAPH_SERVICE_AUTH_SECRET`) acts as any principal unless
@@ -145,6 +387,25 @@ and refuses the imports that rely on it with `IMPORTER_MISMATCH`. Bindings alrea
 rewritten once at the first start; one that matches no known user or agent refuses
 `CONNECTOR_PACK_IMPORTER_UNRESOLVED` until it is bound again. Change the setting together with
 the version: 3.3.5 reads only the earlier form (MEDULLA-TYPED-PACKS-R074.2).
+
+## Known limitation (3.3.6): a catalog placement moves no data
+
+`CatalogAssign`, `CatalogReassign` and `CatalogRemove` set the route of a graph only. For a graph
+that holds data, use `Reshard`, which moves it. If a route was set wrongly, assign the former
+shard again and restart the engine: with the wrong route, the graph is not found after a restart.
+
+## Upgrade note (3.3.6): what a member may change in a shared graph
+
+Whoever may write to a graph changes the rows of it they may read, and no other row. A row
+shared for reading can therefore be changed by every reader who also may write to the graph;
+a share gives no separate right to change. Only the owner removes a row or changes who may read
+it. A private row, a row of another tenant and a row whose marking the caller does not hold
+answer every write as a missing row does. A claim passes over them, and a sweep leaves them as
+they are (MEDULLA-IDENTITY-R760.5).
+
+A row that names no owner stays as it was: only the system identity reads and changes it, unless
+its own tags make it public. No stored row is changed by the upgrade. A broker message is
+acknowledged or rejected only under the queue it stands in.
 
 ---
 
@@ -272,6 +533,12 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   carries the raw rejected value and its source.
 
 ## [Unreleased]
+
+### Fixed
+- **Requests of a 3.3.5 client verify again.** A few new request fields were part of the signed
+  body even when they were empty, so the server answered `AUTH_BAD_SIGNATURE` to `UnifiedQuery`,
+  `ExplainPlan`, `AddTriples`, `AcquireCapacity`, `IndexRepository` and other calls of the
+  previous client. An empty new field is left out of the request now.
 
 ### Changed
 - **Stricter SHACL validation** — a property shape is checked over every node its `sh:path`
@@ -579,6 +846,13 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   `IMPORTER_MISMATCH`, which names the bound importer and the caller. Before the upgrade, compare
   the importing identity of the old and the new deployment. If they differ, a pack
   administrator binds the new one with `ConnectorPack.Bind`.
+- **A damaged tenant catalog stops the start.** Earlier versions started without `catalog.redb` and
+  did not find a graph that had been moved to another shard. The start is now refused with
+  `TENANT_CATALOG_UNUSABLE`, and `medulla-server store-upgrade catalog-rebuild <data-dir>` writes
+  the file again.
+- **A deleted graph leaves only its audit record.** Earlier versions kept some rows, such as write
+  counts and run checkpoints, and a new graph of the same name found them. Creating a graph also
+  removes what an earlier version left under its name.
 - **Time series of version 3.3.3 and earlier are readable again.** Versions 3.3.4 and 3.3.5
   could not read a chunk of a time series that an earlier version stored: a range read was
   refused, and a UQL `TSSCAN` answered without its points. The points were never removed. If you
