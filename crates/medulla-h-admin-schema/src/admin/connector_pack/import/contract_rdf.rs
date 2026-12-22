@@ -11,22 +11,9 @@ use medulla_catalog_types::connector_pack::PackViolationCode;
 use medulla_rdf::oxrdf::{Graph, Literal, NamedNode, NamedOrBlankNode, Term, Triple};
 use serde_json::Value;
 
-use crate::admin::connector_pack::surface_vocab::{CONNECTOR_BASE, CP, RDF_TYPE};
+use crate::admin::connector_pack::surface_vocab::{segment, CONNECTOR_BASE, CP, RDF_TYPE};
 
 const CONTRACT_BASE: &str = medulla_types::ontology_iri!("connector-pack/contract/");
-
-/// Percent-encode one IRI path segment (RFC 3986 unreserved characters stay).
-pub fn segment(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for byte in value.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            out.push(byte as char);
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
-}
 
 fn cp(local: &str) -> NamedNode {
     NamedNode::new_unchecked(format!("{CP}{local}"))
