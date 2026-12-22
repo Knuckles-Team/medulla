@@ -502,6 +502,8 @@ fn connect_remote_engine(endpoint: &str) -> Result<std::net::TcpStream, String> 
     if endpoint.is_empty() || endpoint.len() > MAX_REMOTE_ENGINE_ENDPOINT_BYTES {
         return Err("federation: invalid remote engine endpoint".to_string());
     }
+    // MEDULLA-FEDERATED-QUERY-R043.3: only a port the operator named is dialled.
+    medulla_catalog_source_types::remote_engine_ports::check(endpoint)?;
     let addresses: Vec<_> = endpoint
         .to_socket_addrs()
         .map_err(|_| "federation: unable to resolve remote engine endpoint".to_string())?

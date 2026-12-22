@@ -1386,3 +1386,9 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Refusal triggers: SOURCE_TLS_REQUIRED for a server without TLS or without a valid certificate, for a mode that can fall back to plain text or that does not check the name, and for an authority file outside the allowed folders.
   - Release: 3.3.6.
   - Accept: `pytest tests/test_sql_source_connection.py -q`.
+- [x] T636 [US1] MEDULLA-FEDERATED-QUERY-R043.3 Name the ports.
+  - Files: `crates/medulla-federation-engine/src/federation.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs`, `src/main.rs`, new: `crates/medulla-catalog-source-types/src/remote_engine_ports.rs`, `tests/test_remote_engine_ports.py`.
+  - Outcome: The test must use a named port and another port on the same host, at the registration and in a plan; the other port receives no connection.
+  - Refusal triggers: OUTBOUND_TARGET_DENIED for a port that is not in the list and for an address without a port.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/test_remote_engine_ports.py -q`.

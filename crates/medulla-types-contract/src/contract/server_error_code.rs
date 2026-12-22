@@ -976,6 +976,8 @@ closed_error_codes! {
         SourceQuotaExceeded => "SOURCE_QUOTA_EXCEEDED",
         SourceQuotaInvalid => "SOURCE_QUOTA_INVALID",
         SourceUnavailable => "SOURCE_UNAVAILABLE",
+        /// MEDULLA-FEDERATED-QUERY-R043.3: the operator did not name the port of a remote engine.
+        OutboundTargetDenied => "OUTBOUND_TARGET_DENIED",
         /// MEDULLA-FEDERATED-QUERY-R043.1: a SQL source gave no connection with a checked
         /// certificate, or its address names a mode that can fall back to plain text.
         SourceTlsRequired => "SOURCE_TLS_REQUIRED",

@@ -1270,6 +1270,10 @@ fn verify_outbound_before_register(
     if let ForeignSourceSpec::Sql { dsn, .. } = spec {
         return medulla_federation_engine::federation_ssrf::check_sql_dsn(dsn, allow);
     }
+    // MEDULLA-FEDERATED-QUERY-R043.3: another engine is reached on a named port only.
+    if let ForeignSourceSpec::RemoteEngine { endpoint, .. } = spec {
+        return medulla_catalog_source_types::remote_engine_ports::check(endpoint);
+    }
     if let ForeignSourceSpec::Metastore {
         endpoint,
         database_filter,

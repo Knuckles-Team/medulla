@@ -1212,6 +1212,7 @@ pub fn load_knobs(
         if !ROOT_LIST_KEYS.contains(&name)
             && !USAGE_TEXT_KEYS.contains(&name)
             && name != DEFAULT_INGEST_GRAPH_KEY
+            && name != FOREIGN_ENGINE_ALLOWED_PORTS
             && !KNOB_TABLE.iter().any(|spec| spec.name == name)
         {
             return Err(refusal(
@@ -1425,6 +1426,31 @@ pub fn load_allowed_roots(
         roots.push(path);
     }
     Ok(roots)
+}
+
+/// The list-valued key naming the ports a remote engine may be reached on
+/// (MEDULLA-FEDERATED-QUERY-R043.3); the default is the empty list.
+pub use medulla_catalog_source_types::remote_engine_ports::FOREIGN_ENGINE_ALLOWED_PORTS;
+
+/// Read [`FOREIGN_ENGINE_ALLOWED_PORTS`]: the last `--knob` for the key, else its environment
+/// name. A value that is no list of ports refuses startup with `KNOB_INVALID`.
+pub fn load_remote_engine_ports(
+    args: &[String],
+    env: impl Fn(&str) -> Option<String>,
+) -> Result<std::collections::BTreeSet<u16>, KnobRefusal> {
+    let key = FOREIGN_ENGINE_ALLOWED_PORTS;
+    let from_cli = args.iter().rev().find_map(|arg| {
+        let (name, value) = arg.split_once('=')?;
+        (name.trim() == key).then(|| value.to_string())
+    });
+    let raw = from_cli.or_else(|| env(&root_list_env_name(key)));
+    medulla_catalog_source_types::remote_engine_ports::parse(raw.as_deref().unwrap_or(""))
+        .map_err(|reason| refusal(ServerErrorCode::KnobInvalid, key, reason))
+}
+
+/// Hand the startup-loaded ports to the one check of a remote engine's address.
+pub fn install_remote_engine_ports(ports: std::collections::BTreeSet<u16>) {
+    medulla_catalog_source_types::remote_engine_ports::allow(ports);
 }
 
 /// Hand the startup-loaded roots of `key` to the one file check; the first install wins.
@@ -1943,6 +1969,23 @@ mod root_list_tests {
         assert_eq!(from_env, vec![std::path::PathBuf::from("/data/c")]);
         let relative = vec!["foreign.duckdb.allowed_roots=data/a".to_string()];
         assert!(load_allowed_roots(FOREIGN_DUCKDB_ALLOWED_ROOTS, &relative, |_| None).is_err());
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R043.3
+    #[test]
+    fn the_ports_of_remote_engines_come_from_the_setting() {
+        let args = vec!["foreign.engine.allowed_ports=7001,7002".to_string()];
+        assert!(load_knobs(&args, |_| None).is_ok(), "the name is known");
+        let ports = load_remote_engine_ports(&args, |_| None).unwrap();
+        assert_eq!(ports.into_iter().collect::<Vec<_>>(), [7001, 7002]);
+        assert!(load_remote_engine_ports(&[], |_| None).unwrap().is_empty());
+        let from_env = load_remote_engine_ports(&[], |name| {
+            (name == "MEDULLA_FOREIGN_ENGINE_ALLOWED_PORTS").then(|| "7003".to_string())
+        })
+        .unwrap();
+        assert_eq!(from_env.into_iter().collect::<Vec<_>>(), [7003]);
+        let wrong = vec!["foreign.engine.allowed_ports=all".to_string()];
+        assert!(load_remote_engine_ports(&wrong, |_| None).is_err());
     }
 
     #[test]

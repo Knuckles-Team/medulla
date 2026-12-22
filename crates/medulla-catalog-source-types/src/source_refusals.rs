@@ -1,10 +1,11 @@
 //! The refusals of a source whose connection the operator has to set up
-//! (MEDULLA-FEDERATED-QUERY-R043.1).
+//! (MEDULLA-FEDERATED-QUERY-R043.1, R043.3).
 //!
 //! The place that opens a connection knows the reason and the setting; a caller further up
 //! knows the name of the source and adds it with [`with_source`]. A text here never holds an
 //! address, a credential or the words of the remote server.
 
+use crate::remote_engine_ports::PORT_REFUSAL;
 pub use medulla_types_contract::readiness_report::{
     note_source_refused, refused_source_count, source_registered, source_removed,
 };
@@ -12,13 +13,19 @@ pub use medulla_types_contract::readiness_report::{
 /// Typed refusal: a SQL source gave no connection with a checked certificate.
 pub const SOURCE_TLS_REQUIRED: &str = "SOURCE_TLS_REQUIRED";
 
+/// Typed refusal: the operator did not name the destination of a source.
+pub const OUTBOUND_TARGET_DENIED: &str = "OUTBOUND_TARGET_DENIED";
+
 /// The refusal of a server without TLS or without a valid certificate for its name.
 pub const TLS_REFUSAL: &str = "SOURCE_TLS_REQUIRED: the server offers no TLS or no valid \
      certificate for its name; name the file of its certificate authority in the address \
      (sslrootcert for PostgreSQL, ssl-ca for MySQL and MariaDB), or name a weaker sslmode there";
 
 /// The refusals a read answers in place of the error `error`, by their code.
-const READ_REFUSALS: [(&str, &str); 1] = [(SOURCE_TLS_REQUIRED, TLS_REFUSAL)];
+const READ_REFUSALS: [(&str, &str); 2] = [
+    (SOURCE_TLS_REQUIRED, TLS_REFUSAL),
+    (OUTBOUND_TARGET_DENIED, PORT_REFUSAL),
+];
 
 /// Whether `error` is one of these refusals.
 pub fn is_source_refusal(error: &str) -> bool {
@@ -66,5 +73,7 @@ mod tests {
             Some(TLS_REFUSAL)
         );
         assert_eq!(refusal_of_read("SOURCE_TLS_REQUIRED_NOT: x"), None);
+        assert!(with_source("peer", PORT_REFUSAL.to_string())
+            .starts_with("OUTBOUND_TARGET_DENIED: source 'peer': the port"));
     }
 }
