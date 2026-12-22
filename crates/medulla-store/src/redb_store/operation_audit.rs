@@ -159,6 +159,15 @@ const IRI_FIELD_MAX: usize = 2048;
 pub const EVIDENCE_MAX_KEYS: usize = 16;
 /// The bound of one evidence key or value, in bytes.
 pub const EVIDENCE_FIELD_MAX: usize = 256;
+/// The evidence only a finished call knows: what the screen, the redaction and the hooks
+/// did to its answer. An outcome may add these keys to its reservation, and no other.
+pub const OUTCOME_EVIDENCE_KEYS: [&str; 5] = [
+    "finding_classes",
+    "hooks",
+    "redaction_count",
+    "rule_ids",
+    "screen_verdict",
+];
 
 /// Evidence is a privacy-safe map of identifiers and counts: every key a
 /// bounded token, every value bounded with no control character and none of
@@ -242,10 +251,36 @@ impl OperationAuditEvent {
         )))
     }
 
-    /// Everything an outcome must share with its reservation.
+    /// The outcome evidence this event adds to a reservation, in sorted order.
+    fn added_keys(&self, reserved_keys: &[String]) -> Vec<&str> {
+        self.evidence
+            .keys()
+            .map(String::as_str)
+            .filter(|key| OUTCOME_EVIDENCE_KEYS.contains(key))
+            .filter(|key| !reserved_keys.iter().any(|reserved| reserved == key))
+            .collect()
+    }
+
+    /// The event as its reservation must have seen it: without the outcome evidence it
+    /// adds. Any other key stays, so an outcome that adds one does not match.
+    fn as_reserved(&self, reserved_keys: &[String]) -> Self {
+        let mut reserved = self.clone();
+        for key in self.added_keys(reserved_keys) {
+            reserved.evidence.remove(key);
+        }
+        reserved
+    }
+
+    /// Everything an outcome must share with its reservation. Evidence enters only when
+    /// there is some, so a reservation a release without evidence left open still closes.
     fn context_fingerprint(&self) -> Hash {
+        let evidence = if self.evidence.is_empty() {
+            String::new()
+        } else {
+            format!("\0{}", evidence_text(&self.evidence))
+        };
         Sha256::digest(format!(
-            "{}\0{}\0{}\0{}\0{}\0{}\0{}\0{}\0{}\0{}",
+            "{}\0{}\0{}\0{}\0{}\0{}\0{}\0{}\0{}{evidence}",
             self.tenant,
             self.principal,
             self.request_id,
@@ -255,15 +290,23 @@ impl OperationAuditEvent {
             self.audit_class,
             self.subject_iri.as_deref().unwrap_or(""),
             self.policy_iri.as_deref().unwrap_or(""),
-            evidence_text(&self.evidence),
         ))
         .into()
     }
 
     /// The chain line. An outcome names the sequence of the reservation it
-    /// closes, so the link is part of the tamper-evident entry itself.
-    fn line(&self, reservation: Option<u64>) -> String {
-        let link = reservation.map_or_else(String::new, |seq| format!("|reservation={seq}"));
+    /// closes, so the link is part of the tamper-evident entry itself. It also
+    /// names the evidence keys that were added after the call.
+    fn line(&self, reservation: Option<&AuditRequestRecord>) -> String {
+        let link = reservation.map_or_else(String::new, |reserved| {
+            let added = self.added_keys(&reserved.evidence_keys);
+            let added = if added.is_empty() {
+                String::new()
+            } else {
+                format!("|evidence_added={}", added.join(","))
+            };
+            format!("{added}|reservation={}", reserved.seq)
+        });
         let subject = self
             .subject_iri
             .as_deref()
@@ -297,6 +340,10 @@ struct AuditRequestRecord {
     context_fingerprint: Hash,
     seq: u64,
     entry_hash: Hash,
+    /// The evidence keys of the event. An outcome repeats those of its reservation with
+    /// the same values. A record of a release without evidence has none.
+    #[serde(default)]
+    evidence_keys: Vec<String>,
 }
 
 /// What one append resolved to, before it is durable.
@@ -345,6 +392,7 @@ impl AppendScope<'_, '_> {
             context_fingerprint: event.context_fingerprint(),
             seq,
             entry_hash,
+            evidence_keys: event.evidence.keys().cloned().collect(),
         };
         let encoded = rmp_serde::to_vec_named(&record).map_err(|e| e.to_string())?;
         self.requests
@@ -369,18 +417,20 @@ impl AppendScope<'_, '_> {
     }
 
     /// Link the terminal outcome to its reservation, which must exist and
-    /// must have been made for the same request context.
+    /// must have been made for the same request context. The outcome may add
+    /// [`OUTCOME_EVIDENCE_KEYS`]; it never changes or drops what was reserved.
     fn close(&mut self, event: &OperationAuditEvent) -> Result<Applied, String> {
         let reservation = self
             .record(&event.request_key(RESERVE_PHASE))?
             .ok_or_else(|| AUDIT_RESERVATION_REQUIRED.to_string())?;
-        if reservation.context_fingerprint != event.context_fingerprint() {
+        let context = event.as_reserved(&reservation.evidence_keys);
+        if reservation.context_fingerprint != context.context_fingerprint() {
             return Err(AUDIT_RESERVATION_MISMATCH.to_string());
         }
         let (record, replayed) = self.append_once(
             &event.request_key(OUTCOME_PHASE),
             event,
-            &event.line(Some(reservation.seq)),
+            &event.line(Some(&reservation)),
         )?;
         Ok(Applied {
             reservation_seq: reservation.seq,
@@ -577,4 +627,59 @@ pub fn operation_audit_read(
             ..proof
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The request record of 3.3.3 to 3.3.5: four fields and no evidence keys.
+    #[derive(serde::Serialize)]
+    struct ReleasedRecord {
+        fingerprint: Hash,
+        context_fingerprint: Hash,
+        seq: u64,
+        entry_hash: Hash,
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R031.3
+    #[test]
+    fn a_reservation_a_released_engine_left_open_matches_an_outcome_with_evidence() {
+        // The context hash as those releases computed it: nine fields, no evidence.
+        let digest = "a".repeat(64);
+        let context = Sha256::digest(format!(
+            "t\0svc:caller\0request-old\0graph.nodes.write\0http\0{digest}\0event\0\0"
+        ));
+        let released = rmp_serde::to_vec_named(&ReleasedRecord {
+            fingerprint: [1; 32],
+            context_fingerprint: context.into(),
+            seq: 7,
+            entry_hash: [2; 32],
+        })
+        .unwrap();
+        let reservation: AuditRequestRecord = rmp_serde::from_slice(&released).unwrap();
+        assert!(reservation.evidence_keys.is_empty());
+
+        let outcome = OperationAuditEvent {
+            tenant: "t".into(),
+            principal: "svc:caller".into(),
+            op: "graph.nodes.write".into(),
+            surface: "http".into(),
+            params_sha256: digest,
+            status: AuditStatus::Ok,
+            request_id: "request-old".into(),
+            audit_class: "event".into(),
+            subject_iri: None,
+            policy_iri: None,
+            evidence: [("redaction_count".to_string(), "1".to_string())].into(),
+        };
+        let reserved = outcome.as_reserved(&reservation.evidence_keys);
+        assert_eq!(
+            reserved.context_fingerprint(),
+            reservation.context_fingerprint
+        );
+        assert!(outcome.line(Some(&reservation)).ends_with(
+            "|class=event|evidence=redaction_count=1|evidence_added=redaction_count|reservation=7"
+        ));
+    }
 }
