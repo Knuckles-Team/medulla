@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import os
+import socket
+from pathlib import Path
 
 import pytest
 
@@ -119,10 +121,23 @@ def _write_avro_events(root) -> HmsTable:
     return table
 
 
+@pytest.fixture(scope="module")
+def warehouse_root(tmp_path_factory):
+    """The one folder the engine of this module may read metastore files from."""
+    return tmp_path_factory.mktemp("warehouse")
+
+
+@pytest.fixture(scope="module")
+def engine_env(engine_env, warehouse_root):
+    roots = {"MEDULLA_FOREIGN_METASTORE_ALLOWED_ROOTS": str(warehouse_root)}
+    return {**engine_env, **roots}
+
+
 @pytest.fixture
-def metastore(tmp_path, hms_port):
+def metastore(warehouse_root, request, hms_port):
+    root = warehouse_root / request.node.name
     server = RecordedMetastore(
-        [_write_orc_facts(tmp_path), _write_avro_events(tmp_path)], hms_port
+        [_write_orc_facts(root), _write_avro_events(root)], hms_port
     )
     yield server
     server.close()
@@ -271,3 +286,43 @@ def test_partition_pruned_scan(clean_graph, metastore, hms_port):
         row for rows_ in EVENTS.values() for row in rows_
     )
     assert _receipt(warnings)["partitions_read"] == len(EVENTS)
+
+
+@pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R038.4.3")
+def test_a_location_outside_the_allowed_roots_is_refused(
+    clean_graph, warehouse_root, tmp_path, hms_port
+):
+    """The catalog names the files, the setting names the folders they may lie in."""
+    inside = _write_orc_facts(warehouse_root / "own")
+    outside = _write_orc_facts(tmp_path)
+    linked = _write_orc_facts(warehouse_root / "linked")
+    outside.name, linked.name = "outside", "linked"
+    day, location = linked.partitions[0]
+    part = Path(location) / "part-0.orc"
+    part.unlink()
+    part.symlink_to(Path(outside.partitions[0][1]) / "part-0.orc")
+    server = RecordedMetastore([inside, outside, linked], hms_port)
+    try:
+        clean_graph.query.register_foreign_source("hive-r", _source(hms_port))
+        count = "SELECT count(*) AS n FROM hive('hive-r', 'db.{}')"
+        assert clean_graph.query.sql(count.format("orc_facts")) == [{"n": 6}]
+        for table in ("outside", "linked"):
+            with pytest.raises(EngineResponseError) as refused:
+                clean_graph.query.sql(count.format(table))
+            assert "foreign.metastore.allowed_roots" in str(refused.value)
+            assert str(tmp_path) not in str(refused.value)
+    finally:
+        server.close()
+
+
+@pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R038.4.3")
+def test_a_metastore_address_that_is_not_allowed_is_never_dialled(clean_graph):
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        listener.settimeout(1)
+        with pytest.raises(EngineResponseError) as refused:
+            clean_graph.query.register_foreign_source(
+                "hive-internal", _source(listener.getsockname()[1])
+            )
+        assert "destination is not allowed" in str(refused.value)
+        with pytest.raises(TimeoutError):
+            listener.accept()

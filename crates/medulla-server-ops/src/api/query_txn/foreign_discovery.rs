@@ -141,7 +141,7 @@ impl SourceDiscoverer for MetastoreDiscoverer {
         &'a self,
         name: &'a str,
         spec: &'a ForeignSourceSpec,
-        _allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
+        allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
     ) -> DiscoveryFuture<'a> {
         Box::pin(async move {
             let unreachable = |_| DiscoveryRefusal {
@@ -157,7 +157,13 @@ impl SourceDiscoverer for MetastoreDiscoverer {
             else {
                 return Ok(hash_lines(&declared_shape(spec)));
             };
-            let client = super::hive_sources::hms_client(name, endpoint, database_filter.clone());
+            let client =
+                super::hive_sources::hms_client(name, endpoint, database_filter.clone(), allow)
+                    .map_err(|_| DiscoveryRefusal {
+                        code: ServerErrorCode::DiscoveryUnreachable,
+                        source: name.to_string(),
+                        detail: "metastore destination is not allowed".to_string(),
+                    })?;
             let page =
                 medulla_server_api_knob_config::knob_config::knobs().metastore_list_page_size;
             let limits = ScanLimits::new(page, u64::MAX);

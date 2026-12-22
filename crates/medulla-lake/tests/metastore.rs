@@ -554,6 +554,7 @@ fn orc_stripe_pruning_skips_non_matching_stripes() {
     ));
     let reader = LocalFileBytes {
         source_label: "warehouse".into(),
+        allowed_roots: vec![path.parent().unwrap().to_path_buf()],
     };
     let files = OrcFiles {
         bytes: &reader,
@@ -650,6 +651,7 @@ fn avro_reader_schema_projection() {
     std::fs::write(&path, &bytes).unwrap();
     let local = LocalFileBytes {
         source_label: "hms".into(),
+        allowed_roots: vec![dir.path().to_path_buf()],
     };
     let files = AvroFiles {
         bytes: &local,
@@ -660,4 +662,74 @@ fn avro_reader_schema_projection() {
     assert_eq!(batches.len(), 1);
     assert_eq!(batches[0].num_columns(), 3);
     assert_eq!(opened.bytes_read, bytes.len() as u64);
+}
+
+// spec: MEDULLA-UNIFIED-DATA-PLANE-R038.4.3
+#[cfg(unix)]
+#[test]
+fn a_location_is_listed_and_read_only_under_the_allowed_roots() {
+    use medulla_lake::metastore::orc::FileBytes;
+    use medulla_lake::metastore::thrift::list_files;
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let base = std::fs::canonicalize(dir.path()).unwrap();
+    let (root, other) = (base.join("in"), base.join("out"));
+    std::fs::create_dir_all(root.join("day=mon")).unwrap();
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(root.join("day=mon/a.orc"), b"own").unwrap();
+    std::fs::write(other.join("b.orc"), b"other").unwrap();
+    let roots = vec![root.clone()];
+    let list = |location: &str| list_files(location, &roots, "hms");
+    let shown = root.display().to_string();
+
+    for location in [
+        shown.clone(),
+        format!("file:{shown}"),
+        format!("file://{shown}"),
+        format!("file://localhost{shown}"),
+    ] {
+        let files = list(&location).unwrap();
+        assert_eq!(files.len(), 1, "{location}");
+        assert!(files[0].path.ends_with("day=mon/a.orc"));
+    }
+    let refused = "source file is outside foreign.metastore.allowed_roots";
+    let outside = other.display().to_string();
+    for location in [
+        outside.clone(),
+        format!("file://{outside}"),
+        format!("{shown}/../out"),
+        format!("file://{shown}/%2e%2e/out"),
+        format!("file://elsewhere{shown}"),
+        format!("{outside}/none"),
+        "in".to_string(),
+        String::new(),
+        "s3://bucket/in".to_string(),
+    ] {
+        let error = list(&location).unwrap_err();
+        assert_eq!(
+            error,
+            MetastoreError::SpecInvalid(refused.into()),
+            "{location}"
+        );
+    }
+    // The empty list refuses every folder.
+    assert!(list_files(&shown, &[], "hms").is_err());
+
+    // A linked file and a linked folder that leave the root.
+    let local = LocalFileBytes {
+        source_label: "hms".into(),
+        allowed_roots: roots.clone(),
+    };
+    let own = root.join("day=mon/a.orc").display().to_string();
+    assert_eq!(&local.read(&own).unwrap()[..], b"own");
+    for (target, link) in [(other.join("b.orc"), "link.orc"), (other, "day=tue")] {
+        let link = root.join(link);
+        symlink(target, &link).unwrap();
+        assert!(list(&shown).is_err(), "{link:?}");
+        assert!(local.read(link.to_str().unwrap()).is_err());
+        std::fs::remove_file(&link).unwrap();
+    }
+    // A link back to a folder above is listed once.
+    symlink(&root, root.join("again")).unwrap();
+    assert_eq!(list(&shown).unwrap().len(), 1);
 }

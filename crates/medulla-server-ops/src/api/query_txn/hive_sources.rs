@@ -4,38 +4,54 @@
 //! [`OwnedHiveSources`] is built from [`ForeignSourceCatalog::registry_for`], so it holds exactly
 //! the metastore sources the verified caller owns (or holds an exact share grant for). A name
 //! another tenant registered is not in the list and resolves to the same refusal as a name nobody
-//! registered. Scan limits and the connect timeout are the resolved `metastore.*` knob values.
+//! registered. A location the catalog names is read only under `foreign.metastore.allowed_roots`.
+//! Scan limits and the connect timeout are the resolved `metastore.*` knob values.
 
 use std::sync::Arc;
 use std::time::Duration;
 
+use medulla_federation_engine::federation_ssrf::{check_metastore_endpoint, OutboundAllow};
 use medulla_lake::metastore::orc::LocalFileBytes;
 use medulla_lake::metastore::scan::ScanLimits;
 use medulla_lake::metastore::thrift::HmsClient;
 use medulla_lake::metastore::MetastoreError;
 use medulla_query_types::wire::ForeignSourceSpec;
+use medulla_server_api_knob_config::knob_config::{allowed_roots, FOREIGN_METASTORE_ALLOWED_ROOTS};
 use medulla_sql::sql::metastore_federation::{HiveSource, HiveSources};
 
-/// The metastore client of one registered source, timeout from `metastore.timeout_ms`.
-pub fn hms_client(label: &str, endpoint: &str, database_filter: Option<String>) -> HmsClient {
+/// The metastore client of one registered source, timeout from `metastore.timeout_ms`. The
+/// endpoint passes the outbound gate here, before any connection of a registration, a discovery
+/// or a query, and the client dials only the addresses the gate admitted.
+pub fn hms_client(
+    label: &str,
+    endpoint: &str,
+    database_filter: Option<String>,
+    allow: &OutboundAllow,
+) -> Result<HmsClient, MetastoreError> {
+    let addresses =
+        check_metastore_endpoint(endpoint, allow).map_err(MetastoreError::SpecInvalid)?;
     let timeout_ms = medulla_server_api_knob_config::knob_config::knobs().metastore_timeout_ms;
-    HmsClient::new(
-        endpoint,
+    Ok(HmsClient::new(
+        addresses,
         label,
         database_filter,
         Duration::from_millis(timeout_ms),
-    )
+        allowed_roots(FOREIGN_METASTORE_ALLOWED_ROOTS).to_vec(),
+    ))
 }
 
 /// The metastore sources one caller may name, by registered name.
 pub struct OwnedHiveSources {
     sources: Vec<(String, String, Option<String>)>,
+    allow: OutboundAllow,
 }
 
 impl OwnedHiveSources {
-    /// Keeps the `Metastore` entries of `registry` names with their specs.
+    /// Keeps the `Metastore` entries of `registry` names with their specs; `allow` is the
+    /// server's outbound allow-list.
     pub fn from_specs<'a>(
         specs: impl IntoIterator<Item = (&'a str, &'a ForeignSourceSpec)>,
+        allow: OutboundAllow,
     ) -> Self {
         let mut sources: Vec<_> = specs
             .into_iter()
@@ -49,7 +65,7 @@ impl OwnedHiveSources {
             })
             .collect();
         sources.sort_by(|a, b| a.0.cmp(&b.0));
-        Self { sources }
+        Self { sources, allow }
     }
 }
 
@@ -73,9 +89,10 @@ impl HiveSources for OwnedHiveSources {
         let knobs = medulla_server_api_knob_config::knob_config::knobs();
         Ok(HiveSource {
             label: name.clone(),
-            client: Arc::new(hms_client(name, endpoint, filter.clone())),
+            client: Arc::new(hms_client(name, endpoint, filter.clone(), &self.allow)?),
             bytes: Arc::new(LocalFileBytes {
                 source_label: name.clone(),
+                allowed_roots: allowed_roots(FOREIGN_METASTORE_ALLOWED_ROOTS).to_vec(),
             }),
             limits: ScanLimits::new(
                 knobs.metastore_list_page_size,

@@ -423,8 +423,12 @@ pub fn check_sql_dsn(dsn: &str, allow: &OutboundAllow) -> Result<(), String> {
 
 /// Admit a metastore `host:port` endpoint through the same resolve, sensitive-range and exact
 /// allow-list gate as an HTTP destination (MEDULLA-UNIFIED-DATA-PLANE-R038.4.3). An endpoint
-/// with no host or a bad port is refused.
-pub fn check_metastore_endpoint(endpoint: &str, allow: &OutboundAllow) -> Result<(), String> {
+/// with no host or a bad port is refused. The answer is the checked addresses: a caller dials
+/// these and never resolves the name again.
+pub fn check_metastore_endpoint(
+    endpoint: &str,
+    allow: &OutboundAllow,
+) -> Result<Vec<std::net::SocketAddr>, String> {
     const REFUSED: &str = "federation: metastore destination is not allowed";
     let (host, port) = parse_http_authority(endpoint, 9083).map_err(|_| REFUSED.to_string())?;
     let host = normalize_http_host(host).map_err(|_| REFUSED.to_string())?;
@@ -435,7 +439,7 @@ pub fn check_metastore_endpoint(endpoint: &str, allow: &OutboundAllow) -> Result
     if sensitive && !allowlisted {
         return Err(REFUSED.to_string());
     }
-    Ok(())
+    Ok(addresses)
 }
 
 /// One `host[:port]` of a SQL DSN through the shared resolve + sensitive-range + allow-list gate.

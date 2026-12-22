@@ -734,6 +734,9 @@ async fn hive_scope(
         .collect();
     let sources = medulla_server_ops::api::query_txn::hive_sources::OwnedHiveSources::from_specs(
         specs.iter().map(|(name, spec)| (name.as_str(), spec)),
+        medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries(
+            guard.federation_allow.iter().cloned(),
+        ),
     );
     Some(medulla_sql::sql::metastore_federation::HiveScope::new(
         Arc::new(sources),

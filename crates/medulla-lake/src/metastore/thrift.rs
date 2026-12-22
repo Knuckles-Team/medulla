@@ -6,9 +6,15 @@
 //! The codec is the strict binary protocol, written out here so the lake crate takes no new
 //! dependency. Unknown fields of a reply are skipped, so a newer metastore can add fields.
 
+use std::collections::HashSet;
 use std::io::{Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{SocketAddr, TcpStream};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+use medulla_catalog_source_types::allowed_files::{
+    self, FileRefusal, FOREIGN_METASTORE_ALLOWED_ROOTS,
+};
 
 use super::{
     FileStats, LakeFileFormat, MetastoreClient, MetastoreColumn, MetastoreError, MetastoreTable,
@@ -209,26 +215,31 @@ impl<'a> Reader<'a> {
 }
 
 /// The metastore client of one registered catalog. `database_filter` bounds the databases a
-/// caller may name; the endpoint is never part of any refusal.
+/// caller may name; the endpoint is never part of any refusal. `addresses` are the
+/// addresses the outbound gate admitted for the endpoint; no name is resolved here. `allowed_roots` are the folders
+/// whose files a location of the catalog may name (`foreign.metastore.allowed_roots`).
 pub struct HmsClient {
-    endpoint: String,
+    addresses: Vec<SocketAddr>,
     source_label: String,
     database_filter: Option<String>,
     timeout: Duration,
+    allowed_roots: Vec<PathBuf>,
 }
 
 impl HmsClient {
     pub fn new(
-        endpoint: impl Into<String>,
+        addresses: Vec<SocketAddr>,
         source_label: impl Into<String>,
         database_filter: Option<String>,
         timeout: Duration,
+        allowed_roots: Vec<PathBuf>,
     ) -> Self {
         Self {
-            endpoint: endpoint.into(),
+            addresses,
             source_label: source_label.into(),
             database_filter,
             timeout,
+            allowed_roots,
         }
     }
 
@@ -250,14 +261,11 @@ impl HmsClient {
     /// One call: send the encoded message, read one reply struct and return it. A thrift
     /// application exception or a declared metastore exception (reply field 1) is a refusal.
     fn call(&self, name: &str, args: Writer) -> Result<Value, MetastoreError> {
-        let address = self
-            .endpoint
-            .to_socket_addrs()
-            .map_err(|_| self.unreachable())?
-            .next()
+        let mut stream = self
+            .addresses
+            .iter()
+            .find_map(|address| TcpStream::connect_timeout(address, self.timeout).ok())
             .ok_or_else(|| self.unreachable())?;
-        let mut stream =
-            TcpStream::connect_timeout(&address, self.timeout).map_err(|_| self.unreachable())?;
         stream
             .set_read_timeout(Some(self.timeout))
             .and_then(|_| stream.set_write_timeout(Some(self.timeout)))
@@ -395,7 +403,7 @@ impl HmsClient {
                     _ => String::new(),
                 })
                 .collect(),
-            files: list_files(&location, &self.source_label)?,
+            files: list_files(&location, &self.allowed_roots, &self.source_label)?,
             location,
         })
     }
@@ -411,34 +419,63 @@ fn format_of(input_format: &str) -> LakeFileFormat {
     }
 }
 
-/// The local path of a warehouse location (`file:` URIs and plain paths).
-pub fn local_path(location: &str) -> &str {
-    location
-        .strip_prefix("file://")
-        .or_else(|| location.strip_prefix("file:"))
-        .unwrap_or(location)
+/// The absolute local path of a warehouse location: a plain path, `file:/path`, `file:///path`
+/// or `file://localhost/path`. Another host or scheme has no local path. The path is taken
+/// literally: a percent sign is a character of the name.
+pub fn local_path(location: &str) -> Option<&Path> {
+    let path = match location.strip_prefix("file:") {
+        Some(rest) => match rest.strip_prefix("//") {
+            Some(authority) => authority.strip_prefix("localhost").unwrap_or(authority),
+            None => rest,
+        },
+        None => location,
+    };
+    Some(Path::new(path)).filter(|path| path.is_absolute())
+}
+
+/// The refusal of a location or file outside the allowed folders. It is the same for a path
+/// that does not exist, so an answer says nothing about files outside the folders.
+pub(crate) fn outside_roots() -> MetastoreError {
+    MetastoreError::SpecInvalid(FileRefusal::Outside.text(FOREIGN_METASTORE_ALLOWED_ROOTS))
 }
 
 /// The data files below a partition location, recursive; names starting with `_` or `.` are
-/// metadata, never data. A location that cannot be listed names the source, never the path.
-pub fn list_files(location: &str, source_label: &str) -> Result<Vec<FileStats>, MetastoreError> {
+/// metadata, never data. The location, and every folder and file that a link names, must lie
+/// under `roots`. A location that cannot be listed names the source, never the path.
+pub fn list_files(
+    location: &str,
+    roots: &[PathBuf],
+    source_label: &str,
+) -> Result<Vec<FileStats>, MetastoreError> {
     let unreachable = || MetastoreError::SourceUnreachable {
         source_label: source_label.to_string(),
     };
     let mut files = Vec::new();
-    let mut pending = vec![std::path::PathBuf::from(local_path(location))];
+    let resolve =
+        |path: &Path| allowed_files::resolve(path, roots).map_err(|_: FileRefusal| outside_roots());
+    let mut pending = vec![local_path(location)
+        .ok_or_else(outside_roots)?
+        .to_path_buf()];
+    let mut seen = HashSet::new();
     while let Some(dir) = pending.pop() {
+        let dir = resolve(&dir)?;
+        // A link to a folder above would never end.
+        if !seen.insert(dir.clone()) {
+            continue;
+        }
         for entry in std::fs::read_dir(&dir).map_err(|_| unreachable())? {
             let entry = entry.map_err(|_| unreachable())?;
             let hidden = entry.file_name().to_string_lossy().starts_with(['_', '.']);
-            let meta = entry.metadata().map_err(|_| unreachable())?;
+            if hidden {
+                continue;
+            }
+            let path = resolve(&entry.path())?;
+            let meta = std::fs::metadata(&path).map_err(|_| unreachable())?;
             if meta.is_dir() {
-                if !hidden {
-                    pending.push(entry.path());
-                }
-            } else if !hidden {
+                pending.push(path);
+            } else {
                 files.push(FileStats {
-                    path: entry.path().to_string_lossy().into_owned(),
+                    path: path.to_string_lossy().into_owned(),
                     bytes: meta.len(),
                     rows: 0,
                     column_min_max: Default::default(),
@@ -550,7 +587,7 @@ impl HmsClient {
         let location = table.field(7).map(|sd| sd.text(2)).unwrap_or_default();
         Ok(PartitionInfo {
             values: Vec::new(),
-            files: list_files(&location, &self.source_label)?,
+            files: list_files(&location, &self.allowed_roots, &self.source_label)?,
             location,
         })
     }
