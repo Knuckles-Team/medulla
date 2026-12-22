@@ -1,0 +1,225 @@
+//! The rows an ingest writes, and who may write them again (MEDULLA-IDENTITY-R944).
+//!
+//! An ingest names no owner. A record and a source group therefore name the identity that first
+//! brought them in, and only that identity or `System` sends them again. The other rows of an
+//! ingest belong to no single source, as the position of a stream or an entity two sources
+//! mention: any ingest may replace them, and they are known by the ids the engine gives them.
+
+use serde_json::{Map, Value};
+
+use crate::authority_guard::BROUGHT_IN_BY_KEY;
+use crate::protocol::Method;
+use crate::sealed_guard::{decode_row, StoredNodeRows};
+
+type Row = Map<String, Value>;
+
+/// The ids of the rows that name who brought them in: records, bookmarks, papers and groups.
+const NAMED: [&str; 4] = ["source:", "source_group:", "bookmark:", "paper:"];
+
+/// The ids of the rows every ingest may replace. An id is a digest over the tenant and the
+/// parts of the row, or an id the engine checked, so it reaches no row of another writer.
+const SHARED: [&str; 23] = [
+    "action:",
+    "candidate_claim:",
+    "chunk:",
+    "chunk_facts:",
+    "fact_entity:",
+    "fact_pair:",
+    "fact_provenance:",
+    "knowledge_atom:",
+    "lsh-bucket:",
+    "media-tag:",
+    "ontology_proposal:",
+    "policycandidate:",
+    "rejected_candidate:",
+    "skill-compilation:",
+    "skill-directory:",
+    "source-container:",
+    "source-enum-run:",
+    "source-ingest:",
+    "source-live-set:",
+    "source-reconcile-plan:",
+    "source-relationship:",
+    "transcript-message:",
+    "transcript-thread:",
+];
+
+/// The property every ingested record carries: its id at the source.
+const SOURCE_RECORD_ID: &str = medulla_types::ontology_iri!("core#sourceRecordId");
+
+fn ownerless(row: &Row) -> bool {
+    row.get("_owner_id").or(row.get("_owner")).is_none()
+}
+
+/// The identity that first brought `row` in. A row with an owner was written by somebody else
+/// than an ingest, so a name in it counts for nothing.
+fn bringer(row: &Row) -> Option<&str> {
+    if !ownerless(row) {
+        return None;
+    }
+    row.get(BROUGHT_IN_BY_KEY)?.as_str()
+}
+
+/// The same of a stored row.
+pub fn brought_in_by(stored: &[u8]) -> Option<String> {
+    bringer(&decode_row(stored)?).map(str::to_owned)
+}
+
+/// Whether every ingest may replace the stored row `id`. The caller has asked that the row has
+/// no owner, no marking and no access of a source, and is of the caller's tenant.
+pub fn is_shared_by_ingests(id: &str, stored: &[u8]) -> bool {
+    if SHARED.iter().any(|prefix| id.starts_with(prefix)) {
+        return true;
+    }
+    let Some(row) = decode_row(stored) else {
+        return false;
+    };
+    // The id of a derived text is the digest of the file and the text, without a prefix.
+    if row.get("type").and_then(Value::as_str) == Some("MediaDerivation") {
+        return id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit());
+    }
+    // A record an earlier version stored names nobody yet, and a paper that is only cited so far
+    // was brought in by nobody. A group without a name opens records, so it is not shared.
+    !row.contains_key(BROUGHT_IN_BY_KEY)
+        && (id.starts_with("source:")
+            || (id.starts_with("bookmark:") && row.contains_key(SOURCE_RECORD_ID))
+            || (id.starts_with("paper:") && (is_stub(&row) || row.contains_key(SOURCE_RECORD_ID))))
+}
+
+fn is_stub(row: &Row) -> bool {
+    row.get("stub").and_then(Value::as_bool) == Some(true)
+}
+
+/// `methods` of an ingest by `agent`, with the name of who first brought each record in. A
+/// record that is replaced keeps its name and whom the administrator shared it with.
+pub fn name_who_brought_in(
+    rows: &dyn StoredNodeRows,
+    agent: &str,
+    methods: &mut [Method],
+) -> Result<(), String> {
+    for method in methods {
+        let (id, blob, whole) = match method {
+            Method::AddNode {
+                node_id,
+                properties_msgpack,
+            } => (node_id, properties_msgpack, true),
+            Method::CompareAndSetNodeFields {
+                node_id,
+                updates_msgpack,
+                ..
+            } => (node_id, updates_msgpack, false),
+            _ => continue,
+        };
+        if !NAMED.iter().any(|prefix| id.starts_with(prefix)) {
+            continue;
+        }
+        let mut row = decode_row(blob).ok_or("INVALID_ARGUMENT: an ingested row is no map")?;
+        let stored = match rows.stored(id)? {
+            Some(stored) => decode_row(&stored),
+            None => None,
+        };
+        let before = stored.filter(ownerless).unwrap_or_default();
+        let named = bringer(&before);
+        if whole {
+            if is_stub(&row) {
+                continue;
+            }
+            for key in ["_shared_scope", "_grants"] {
+                if let Some(kept) = before.get(key) {
+                    row.insert(key.into(), kept.clone());
+                }
+            }
+        } else if named.is_some() {
+            continue;
+        }
+        row.insert(BROUGHT_IN_BY_KEY.into(), named.unwrap_or(agent).into());
+        *blob = rmp_serde::to_vec_named(&row)
+            .map_err(|error| format!("INVALID_ARGUMENT: ingested row: {error}"))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Rows(Vec<(&'static str, Value)>);
+
+    impl StoredNodeRows for Rows {
+        fn stored(&self, node_id: &str) -> Result<Option<Vec<u8>>, String> {
+            let found = self.0.iter().find(|(id, _)| *id == node_id);
+            Ok(found.map(|(_, row)| rmp_serde::to_vec_named(row).unwrap()))
+        }
+    }
+
+    fn sent(rows: &Rows, id: &str, row: Value) -> Row {
+        let mut methods = [Method::AddNode {
+            node_id: id.into(),
+            properties_msgpack: rmp_serde::to_vec_named(&row).unwrap(),
+        }];
+        name_who_brought_in(rows, "alice", &mut methods).unwrap();
+        let [Method::AddNode {
+            properties_msgpack, ..
+        }] = &methods
+        else {
+            panic!("one method")
+        };
+        decode_row(properties_msgpack).unwrap()
+    }
+
+    // spec: MEDULLA-IDENTITY-R944
+    #[test]
+    fn a_record_keeps_the_name_and_the_share_it_has_and_a_planted_row_gives_none() {
+        let rows = Rows(vec![
+            (
+                "source:old",
+                serde_json::json!({BROUGHT_IN_BY_KEY: "bob", "_shared_scope": "org"}),
+            ),
+            (
+                "source:planted",
+                serde_json::json!({
+                    BROUGHT_IN_BY_KEY: "mallory", "_owner_id": "mallory", "_shared_scope": "org"
+                }),
+            ),
+        ]);
+        let claims = || serde_json::json!({BROUGHT_IN_BY_KEY: "carol"});
+        let old = sent(&rows, "source:old", claims());
+        assert_eq!(old[BROUGHT_IN_BY_KEY], "bob");
+        assert_eq!(old["_shared_scope"], "org");
+        for id in [
+            "source:planted",
+            "source:new",
+            "source_group:new",
+            "bookmark:new",
+        ] {
+            let row = sent(&rows, id, claims());
+            assert_eq!(row[BROUGHT_IN_BY_KEY], "alice", "{id}");
+            assert!(!row.contains_key("_shared_scope"), "{id}");
+        }
+        assert!(!sent(&rows, "paper:x", serde_json::json!({"stub": true}))
+            .contains_key(BROUGHT_IN_BY_KEY));
+        assert!(!sent(&rows, "fact_pair:x", serde_json::json!({})).contains_key(BROUGHT_IN_BY_KEY));
+    }
+
+    // spec: MEDULLA-IDENTITY-R944
+    #[test]
+    fn an_ingest_replaces_only_the_rows_of_the_closed_list() {
+        let shared = |id: &str, row: Value| {
+            is_shared_by_ingests(id, &rmp_serde::to_vec_named(&row).unwrap())
+        };
+        let none = || serde_json::json!({"type": "Tool"});
+        assert!(shared("source-live-set:1", none()) && shared("source:nameless", none()));
+        assert!(shared(
+            "bookmark:1",
+            serde_json::json!({SOURCE_RECORD_ID: "1"})
+        ));
+        assert!(shared("paper:1", serde_json::json!({"stub": true})));
+        for id in ["tool:x", "bookmark:1", "paper:1", "source_group:1", "note"] {
+            assert!(!shared(id, none()), "{id}");
+        }
+        assert!(!shared(
+            "source:1",
+            serde_json::json!({BROUGHT_IN_BY_KEY: "bob"})
+        ));
+    }
+}
