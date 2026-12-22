@@ -103,15 +103,54 @@ mod tests {
         let retry = write(serde_json::json!({"type": "Doc", "tx_from": 2}));
         let other = write(serde_json::json!({"type": "Note", "tx_from": 1}));
         let bytes = |operations: &[MutationOperation]| canonical_operations_bytes(operations);
-        let plain = write(serde_json::json!({"type": "Doc"}));
-        let tree = medulla_types_contract::contract::canonical_value_of(&plain).unwrap();
-        assert_eq!(
-            bytes(&first).unwrap(),
-            rmp_serde::to_vec_named(&tree).unwrap(),
-            "a store holds notices with a digest over this form"
-        );
         assert_eq!(bytes(&first).unwrap(), bytes(&retry).unwrap());
         assert_ne!(bytes(&first).unwrap(), bytes(&other).unwrap());
+    }
+
+    /// A store holds notices whose digest covers the encoded value tree of the operations.
+    // spec: MEDULLA-DURABLE-KERNEL-R070
+    #[test]
+    fn the_operation_bytes_equal_the_encoded_value_tree() {
+        let blob = |value: serde_json::Value| rmp_serde::to_vec_named(&value).unwrap();
+        let nested = blob(serde_json::json!({
+            "z": {"y": [-1, 127, 128, 300, -40_000, 1.5, null], "a": "\u{e9}"},
+            "b": true,
+        }));
+        let methods = [
+            Method::AddNode {
+                node_id: "n".into(),
+                properties_msgpack: nested.clone(),
+            },
+            Method::AddEdge {
+                source_id: "n".into(),
+                target_id: "m".into(),
+                properties_msgpack: (0..=255).collect(),
+            },
+            Method::CompareAndSetNodeFields {
+                node_id: "n".into(),
+                conditions_msgpack: blob(serde_json::json!({})),
+                updates_msgpack: nested,
+            },
+            Method::ApplyMutation {
+                event_type: "sparql_update".into(),
+                query: "INSERT DATA { }".into(),
+                idempotency_key: Some("k".into()),
+            },
+        ];
+        let operations: Vec<_> = (126..)
+            .zip(methods)
+            .map(|(ordinal, method)| MutationOperation {
+                ordinal,
+                surface: MutationSurface::Graph,
+                domain: DurabilityDomain::GraphRows,
+                method,
+            })
+            .collect();
+        let tree = medulla_types_contract::contract::canonical_value_of(&operations).unwrap();
+        assert_eq!(
+            canonical_operations_bytes(&operations).unwrap(),
+            rmp_serde::to_vec_named(&tree).unwrap()
+        );
     }
 
     #[test]
