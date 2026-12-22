@@ -517,8 +517,7 @@ pub async fn apply_served_modality(
                 "served modality operations require authoritative redb persistence",
             );
         };
-        // The record is sealed with a key of its own. A store without a data key would accept
-        // the row and refuse to load its graph after a restart, so the write is refused here,
+        // Media is stored only where the whole store is encrypted. The write is refused here,
         // before the replicated and the local path part.
         if !persistence.reopens_sealed_values() {
             return Response::err(

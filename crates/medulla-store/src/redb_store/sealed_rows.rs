@@ -27,7 +27,10 @@ impl medulla_kernel::sealed_guard::StoredNodeRows for DurableRows<'_, '_> {
         else {
             return Ok(None);
         };
-        self.crypto.unseal(value.value()).map(Some)
+        self.crypto
+            .unseal_node(self.graph, node_id, value.value())
+            .map(Some)
+            .map_err(|unreadable| unreadable.to_string())
     }
 }
 
@@ -62,8 +65,9 @@ pub fn edge_end_exists(
     if !records.admitted() {
         let blob = stored
             .as_ref()
-            .map(|value| crypto.unseal(value.value()))
-            .transpose()?;
+            .map(|value| crypto.unseal_node(graph, node_id, value.value()))
+            .transpose()
+            .map_err(|unreadable| unreadable.to_string())?;
         refuse_governance_row(node_id, blob.as_deref())?;
     }
     Ok(stored.is_some())
@@ -81,8 +85,11 @@ pub fn refuse_record_clear(
     }
     for row in nodes.scope_rows().map_err(|error| error.to_string())? {
         let (key, value) = row.map_err(|error| error.to_string())?;
-        let (_, node_id) = key.value();
-        refuse_governance_row(node_id, Some(&crypto.unseal(value.value())?))?;
+        let (graph, node_id) = key.value();
+        let stored = crypto
+            .unseal_node(graph, node_id, value.value())
+            .map_err(|unreadable| unreadable.to_string())?;
+        refuse_governance_row(node_id, Some(&stored))?;
     }
     Ok(())
 }

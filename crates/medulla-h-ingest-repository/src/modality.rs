@@ -114,7 +114,8 @@ impl ModalityAuthority {
 
     pub fn node_id(&self, modality: ServedModalityKind) -> String {
         format!(
-            "__eg_internal_served_{}_{}",
+            "{}{}_{}",
+            medulla_kernel::crypto::SERVED_MODALITY_ROW_PREFIX,
             modality_name(modality),
             self.partition_token
         )

@@ -43,7 +43,7 @@ one main build now. Only `raft`/`compute-dist` (the `cluster` layer) and `gpu-cu
 | `--tcp-addr` / `GRAPH_SERVICE_TCP_ADDR` | Native TCP listener; a routable bind requires TLS. | disabled |
 | `GRAPH_SERVICE_TLS_CERT` / `GRAPH_SERVICE_TLS_KEY` | PEM server identity for native TCP TLS. Both are required together. | (none) |
 | `GRAPH_SERVICE_TLS_CLIENT_CA` | Optional client CA bundle; setting it requires mTLS. | (none) |
-| `GRAPH_SERVICE_AUTH_SECRET` | Non-empty HMAC secret for `eg2.` plus protocol-specific credential derivation. **Required.** | (none) |
+| `GRAPH_SERVICE_AUTH_SECRET` | Non-empty HMAC secret for `eg2.` plus protocol-specific credential derivation. Changing it hides every media record stored before (see `../architecture/modality_serving.md`). **Required.** | (none) |
 | `MEDULLA_ENCRYPTION_KEY` | Encryption-at-rest key material for redb value blobs (feature `security`). Keep it in the deployment secret/KMS boundary; it is never persisted or logged. Required before the first start if the server stores [media records](../architecture/modality_serving.md#live-graph-service). | (none) |
 | `MEDULLA_ENCRYPTION_KEY_ID` | Stable, non-secret KMS object identifier pinned into each encrypted shard and backup manifest. Existing single-secret deployments default to `legacy`; changing it is an explicit offline rotation boundary. | `legacy` |
 | `MEDULLA_ENCRYPTION_KEY_VERSION` | Stable, non-secret key version pinned beside the encryption canary. Existing single-secret deployments default to `1`; changing it is an explicit offline rotation boundary. | `1` |

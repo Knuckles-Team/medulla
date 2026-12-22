@@ -1,8 +1,7 @@
 """MEDULLA-UNIFIED-DATA-PLANE-R798: media records need a store with a data key.
 
-A served media record is sealed with a key of its own. A store without a data key
-does not load a graph that holds a sealed row, so the engine refuses to write one and
-the graph stays readable over a restart.
+The engine stores media only where the whole store is encrypted. The graph stays
+readable over a restart in both cases.
 """
 
 from __future__ import annotations

@@ -434,6 +434,10 @@ pub fn is_sealed(stored: &[u8]) -> bool {
     stored.len() > 1 + NONCE_LEN && stored[0] == MAGIC
 }
 
+/// The start of the id of every graph row that holds a served media record. The media runtime seals
+/// the payload of such a row with a key of its own before the row reaches the store.
+pub const SERVED_MODALITY_ROW_PREFIX: &str = "__eg_internal_served_";
+
 /// The KMS hook seam: resolve raw key material. Today it reads
 /// `MEDULLA_ENCRYPTION_KEY`; a KMS-backed deployment swaps this for a fetch
 /// of the data key (envelope encryption). Returns `None` ⇒ encryption disabled.

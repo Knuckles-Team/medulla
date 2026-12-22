@@ -518,7 +518,8 @@ impl SanitizedModalityRaftCommand {
 
     fn validate_partition(&self) -> Result<(), String> {
         let expected_prefix = format!(
-            "__eg_internal_served_{}_",
+            "{}{}_",
+            medulla_kernel::crypto::SERVED_MODALITY_ROW_PREFIX,
             sanitized_modality_name(self.modality)
         );
         let Some(partition) = self.node_id.strip_prefix(&expected_prefix) else {

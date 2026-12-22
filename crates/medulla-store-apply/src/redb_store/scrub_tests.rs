@@ -2,6 +2,7 @@
 //! and named, a bounded walk skips nothing, and the cursor resumes.
 
 use super::*;
+use crate::redb_store::dump::{read_graph_dump, read_graph_dump_page, PageCursorRef};
 use crate::redb_store::store_control::commit_ops;
 use medulla_protocol_types::protocol::Method;
 use medulla_store::redb_store::store_read::read_one_node;
@@ -32,23 +33,30 @@ fn payload(id: &str) -> Vec<u8> {
 fn planted_shard(tag: &str) -> (Shard, std::path::PathBuf) {
     let path = temp_path("medulla-scrub", tag);
     let shard = Shard::open(&path).expect("open scrub shard");
-    let mut ops: Vec<(String, Method)> = NODE_IDS
+    let nodes = NODE_IDS.map(|id| (id, payload(id)));
+    commit_nodes(&shard, &nodes, &format!("scrub-plant-{tag}"));
+    (shard, path)
+}
+
+/// Commit `nodes` to `GRAPH` in a store without a data key.
+fn commit_nodes(shard: &Shard, nodes: &[(&str, Vec<u8>)], drain_id: &str) {
+    let mut ops: Vec<(String, Method)> = nodes
         .iter()
-        .map(|id| {
+        .map(|(id, properties)| {
             let method = Method::AddNode {
                 node_id: (*id).to_string(),
-                properties_msgpack: payload(id),
+                properties_msgpack: properties.clone(),
             };
             (GRAPH.to_string(), method)
         })
         .collect();
     commit_ops(
-        &shard,
+        shard,
         crate::redb_store::store_control::DrainInput {
             ops: &mut ops,
             raft_log_ops: &mut Vec::new(),
             write_counts: &mut Vec::new(),
-            drain_id: &format!("scrub-plant-{tag}"),
+            drain_id,
             committed_at_ms: 1,
         },
         DurableCrypto::none(),
@@ -56,7 +64,54 @@ fn planted_shard(tag: &str) -> (Shard, std::path::PathBuf) {
         &mut medulla_store::redb_store::AuditTailCache::new(),
     )
     .expect("an unreadable payload commits: nothing on the write path opens it");
-    (shard, path)
+}
+
+/// A served media row is sealed by the media runtime. A store without a data key gives it back as
+/// it was written, on every read, and a later write may replace it.
+// spec: MEDULLA-UNIFIED-DATA-PLANE-R798.1
+#[cfg(feature = "security")]
+#[test]
+fn a_media_row_of_a_store_without_a_data_key_is_read_as_written() {
+    let path = temp_path("medulla-scrub", "media");
+    let shard = Shard::open(&path).expect("open shard");
+    let media = format!(
+        "{}document_{}",
+        medulla_kernel::crypto::SERVED_MODALITY_ROW_PREFIX,
+        "a".repeat(64)
+    );
+    let nodes = [("n0", payload("n0")), (&media, sealed_without_key())];
+    commit_nodes(&shard, &nodes, "media-first");
+    commit_nodes(&shard, &nodes[1..], "media-again");
+    let mut expected = nodes.map(|(id, bytes)| (id.to_string(), bytes)).to_vec();
+    expected.sort();
+
+    let plain = DurableCrypto::none();
+    let dump = read_graph_dump(&shard, GRAPH, plain)
+        .expect("the graph is read")
+        .expect("the graph exists");
+    assert_eq!(dump.nodes, expected);
+    let page = read_graph_dump_page(
+        &shard,
+        GRAPH,
+        plain,
+        PageCursorRef {
+            node_offset: 0,
+            edge_offset: 0,
+            node_after: None,
+            edge_after: None,
+            page_size: 10,
+        },
+    )
+    .expect("the page is read")
+    .expect("the graph exists");
+    assert_eq!(page.nodes, expected);
+    let one = read_one_node(&shard, GRAPH, &media, plain).expect("the row is read");
+    assert_eq!(one, Some(sealed_without_key()));
+    let budget = ScrubBudget { rows: 100 };
+    let pass = scrub_pass(&shard, plain, &ScrubCursor::default(), budget).expect("scrub pass");
+    assert_eq!(pass.findings, vec![]);
+    drop(shard);
+    let _ = std::fs::remove_file(&path);
 }
 
 fn expected_finding() -> NodeUnreadable {

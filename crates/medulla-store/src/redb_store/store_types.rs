@@ -313,6 +313,9 @@ impl<'a> DurableCrypto<'a> {
     /// [`Self::unseal`] for one node row: a failure names the row it was
     /// found on (EH-384), so a read or dump of a corrupt node fails closed with
     /// `NODE_UNREADABLE:` and the graph and node id.
+    ///
+    /// A store without a data key holds the payload of a node as it was given. The payload of a
+    /// served media row is sealed by the media runtime, so its framing says nothing about the store.
     #[inline]
     pub fn unseal_node(
         &self,
@@ -320,8 +323,14 @@ impl<'a> DurableCrypto<'a> {
         node_id: &str,
         stored: &[u8],
     ) -> Result<Vec<u8>, NodeUnreadable> {
-        self.open(stored)
-            .map_err(|cause| NodeUnreadable::new(graph, node_id, cause))
+        let opened = self.open(stored);
+        #[cfg(feature = "security")]
+        if opened == Err(UnsealFailure::SealedWithoutKey)
+            && node_id.starts_with(medulla_kernel::crypto::SERVED_MODALITY_ROW_PREFIX)
+        {
+            return Ok(stored.to_vec());
+        }
+        opened.map_err(|cause| NodeUnreadable::new(graph, node_id, cause))
     }
 
     /// The typed form every unseal goes through: the closed reason a stored
