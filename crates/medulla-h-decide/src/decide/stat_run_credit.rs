@@ -102,7 +102,10 @@ pub fn stored_receipt(
 ) -> Result<Option<RunCreditReceipt>, String> {
     store
         .decision_artifact(tenant_id, &run_key(run_id))?
-        .map(|bytes| decode_artifact(&bytes, "run credit receipt"))
+        .map(|bytes| {
+            decode_artifact::<RunCreditReceipt>(&bytes, "run credit receipt")
+                .map(RunCreditReceipt::with_proven_success)
+        })
         .transpose()
 }
 
@@ -171,8 +174,10 @@ pub(super) fn record_run(
 
     let outcome_digest = json_digest(&outcome)?;
     for attempt in 0..2 {
-        if let Some(stored) = stored_receipt(ctx.store, ctx.tenant_id, &outcome.run_id)? {
+        if let Some(mut stored) = stored_receipt(ctx.store, ctx.tenant_id, &outcome.run_id)? {
             if stored.outcome_digest == outcome_digest {
+                // The digest covers `success`, so the repeated outcome states the stored one.
+                stored.success = outcome.success;
                 return Ok(stored);
             }
             return Err(refusal(

@@ -149,6 +149,16 @@ pub struct RunCreditReceipt {
     pub receipt_digest: String,
 }
 
+impl RunCreditReceipt {
+    /// The receipt with the success its counts prove: only a run that succeeded counts
+    /// positives or negatives. Release 3.3.5 stored the counts without `success`.
+    #[must_use]
+    pub fn with_proven_success(mut self) -> Self {
+        self.success |= self.positive_count > 0 || self.negative_count > 0;
+        self
+    }
+}
+
 /// Whether `text` is a SHA-256 digest: 64 lowercase hex characters.
 pub fn is_sha256_hex(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
@@ -237,6 +247,20 @@ mod tests {
             cited_row_ids: BoundedVec::new(vec!["r1".to_string(), "r2".to_string()]).unwrap(),
             success: true,
             steps: BoundedVec::new(steps).unwrap(),
+        }
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R829.5
+    #[test]
+    fn a_receipt_without_success_reads_the_success_its_counts_prove() {
+        for (positives, negatives, success) in [(1, 0, true), (0, 1, true), (0, 0, false)] {
+            let row = serde_json::json!({
+                "run_id": "run-1", "decision_ids": ["d1"], "outcome_digest": "ab".repeat(32),
+                "positive_count": positives, "negative_count": negatives, "steps": [],
+                "premises": [], "receipt_digest": "cd".repeat(32),
+            });
+            let receipt: RunCreditReceipt = serde_json::from_value(row).unwrap();
+            assert_eq!(receipt.with_proven_success().success, success);
         }
     }
 
