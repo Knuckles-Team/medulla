@@ -475,11 +475,26 @@ owner, agent and tenant it runs for are its writer's. The owner is the agent tha
 schedule: a second agent that acts for the same person cannot change it, so use the first agent
 or make the schedule anew.
 
-**After the upgrade, each owner updates its schedules once.** A schedule of an earlier release does
-not say which agent it runs as, so it fires nothing: `ScheduleTicks` shows its windows as `refused`
-with `SCHEDULE_NO_ORIGINATOR`. `ScheduleUpdate` by the owner starts it again. A schedule that names
-another owner than its agent, or that was made by an agent acting for somebody else, answers the
-same; make it with the agent it shall run as. A refused window does not stop other schedules.
+**Schedules of an earlier release wait for their owner.** 3.3.5 did not store which agent a
+schedule runs as, so 3.3.6 runs none of them before its owner confirms it:
+
+- `ScheduleGet` and `ScheduleList` show such a schedule as `paused`, `ScheduleTicks` shows its
+  windows as `refused` with `SCHEDULE_NO_ORIGINATOR`, and the engine logs the number for each graph
+  once after it starts.
+- One `ScheduleResume` with the name of the schedule confirms it and changes nothing else. The owner
+  does this for its own. An administrator may do it for one of somebody else; the schedule then
+  belongs to the administrator and runs as that administrator.
+- **Before you start 3.3.6**, list the schedules that already name an agent. 3.3.5 does not write
+  that field, so review what this query finds and remove it. Run it on 3.3.5 as the System identity,
+  once for each graph that holds schedules:
+
+  ```cypher
+  MATCH (s) WHERE s.type = 'Schedule' AND s.schedule_body CONTAINS '"originator"'
+  RETURN s.name, s._owner
+  ```
+
+A schedule made by an agent that acts for somebody else names no agent either, and answers the same;
+make it with the agent it shall run as. A refused window does not stop other schedules.
 
 A row that names no owner stays as it was: only the system identity reads and changes it, unless
 its own tags make it public. No stored row is changed by the upgrade. A broker message is

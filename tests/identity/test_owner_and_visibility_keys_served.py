@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import uuid
 from collections.abc import Callable, Iterator, Mapping
 
@@ -16,9 +17,9 @@ import pytest
 from medulla.client import EngineResponseError, SyncMedullaClient
 
 try:
-    from conftest import register_commons_agents, request_context
+    from conftest import TEST_AGENT_ID, register_commons_agents, request_context
 except ModuleNotFoundError:  # package-root import
-    from tests.conftest import register_commons_agents, request_context
+    from tests.conftest import TEST_AGENT_ID, register_commons_agents, request_context
 
 pytestmark = pytest.mark.spec("MEDULLA-IDENTITY-R760.4", "MEDULLA-IDENTITY-R760.6")
 
@@ -282,6 +283,97 @@ def test_a_person_keeps_control_of_the_schedule_it_made(people: People) -> None:
         with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
             people.clients["b"].nodes.remove(node)
         assert people.system.nodes.properties(node) == stored
+    finally:
+        jobs.schedule_delete(GRAPH, name)
+
+
+@pytest.fixture
+def older_schedule(people: People) -> Iterator[tuple[str, str]]:
+    """The name and the node of a schedule of release 3.3.5: it names no agent."""
+    name = f"older-{uuid.uuid4().hex}"
+    every = {"interval": {"every_ms": 1_000, "start_ms": 0}}
+    people.clients["owner"].jobs.schedule_create(
+        GRAPH, name, every, "association.refresh"
+    )
+    (node,) = [
+        node
+        for node, row in people.system.nodes.list_by_label("Schedule")
+        if row.get("name") == name
+    ]
+    body = json.loads(people.system.nodes.properties(node)["schedule_body"])
+    assert body.pop("originator") == people.names["owner"]
+    people.system.nodes.update(node, {"schedule_body": json.dumps(body)})
+    try:
+        yield name, node
+    finally:
+        people.system.nodes.remove(node)
+
+
+def _outcomes(people: People, name: str) -> set[tuple[str, str]]:
+    ticks = people.system.jobs.schedule_ticks(GRAPH, name, limit=200)["ticks"]
+    return {(tick["outcome"], tick["reason"]) for tick in ticks}
+
+
+def _until(met: Callable[[], bool]) -> None:
+    deadline = time.monotonic() + 30
+    while not met():
+        assert time.monotonic() < deadline
+        time.sleep(0.2)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R761.1.3")
+def test_a_schedule_of_an_earlier_release_waits_until_its_owner_resumes_it(
+    people: People, older_schedule: tuple[str, str]
+) -> None:
+    name, node = older_schedule
+    owner, other = people.clients["owner"].jobs, people.clients["b"].jobs
+    waiting = owner.schedule_get(GRAPH, name)
+    assert waiting["state"] == "paused"
+    listed = owner.schedule_list(GRAPH)["schedules"]
+    assert [row["state"] for row in listed if row["name"] == name] == ["paused"]
+    # Its windows are recorded with the reason, and none fires.
+    refused = ("refused", "SCHEDULE_NO_ORIGINATOR")
+    _until(lambda: refused in _outcomes(people, name))
+    assert "fired" not in {outcome for outcome, _ in _outcomes(people, name)}
+
+    with pytest.raises(EngineResponseError, match="SCHEDULE_NOT_OWNER"):
+        other.schedule_resume(GRAPH, name)
+    resumed = owner.schedule_resume(GRAPH, name)
+    changed = {key for key in waiting if waiting[key] != resumed[key]}
+    assert changed == {"state", "resumed_ms"}
+    assert resumed["state"] == "enabled"
+    body = json.loads(people.system.nodes.properties(node)["schedule_body"])
+    assert body["originator"] == people.names["owner"]
+    _until(lambda: ("fired", "") in _outcomes(people, name))
+    # A second resume changes nothing.
+    assert owner.schedule_resume(GRAPH, name) == resumed
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R761.1.3")
+def test_an_administrator_confirms_a_waiting_schedule_as_its_own(
+    people: People, older_schedule: tuple[str, str]
+) -> None:
+    name, node = older_schedule
+    before = people.clients["owner"].jobs.schedule_get(GRAPH, name)
+    confirmed = people.system.jobs.schedule_resume(GRAPH, name)
+    assert confirmed["state"] == "enabled"
+    assert confirmed["owner"] != before["owner"]
+    body = json.loads(people.system.nodes.properties(node)["schedule_body"])
+    assert body["originator"] == TEST_AGENT_ID
+    # It is no longer the former owner's.
+    with pytest.raises(EngineResponseError, match="SCHEDULE_NOT_OWNER"):
+        people.clients["owner"].jobs.schedule_pause(GRAPH, name)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R761.1.3")
+def test_an_administrator_takes_no_schedule_that_runs(people: People) -> None:
+    jobs = people.clients["owner"].jobs
+    name = f"runs-{uuid.uuid4().hex}"
+    every = {"interval": {"every_ms": 3_600_000, "start_ms": 0}}
+    jobs.schedule_create(GRAPH, name, every, "association.refresh")
+    try:
+        with pytest.raises(EngineResponseError, match="SCHEDULE_NOT_OWNER"):
+            people.system.jobs.schedule_resume(GRAPH, name)
     finally:
         jobs.schedule_delete(GRAPH, name)
 

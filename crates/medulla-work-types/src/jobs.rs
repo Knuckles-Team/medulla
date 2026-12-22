@@ -135,7 +135,9 @@ pub enum JobOp {
     /// idempotent.
     SchedulePause { graph: String, name: String },
     /// Resume a paused schedule; windows that passed while paused are not fired. Owner only,
-    /// idempotent.
+    /// idempotent. It also confirms a schedule of an earlier release, which reads as paused until
+    /// then; an administrator may confirm one of somebody else, and it is then the
+    /// administrator's.
     ScheduleResume { graph: String, name: String },
     /// Remove a schedule. Owner only.
     ScheduleDelete { graph: String, name: String },
