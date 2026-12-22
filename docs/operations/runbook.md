@@ -177,6 +177,9 @@ Upgrade a large store as its own step, without a startup limit, so that nothing 
 2. Let running calls and jobs finish, and stop the clients. A call that the earlier release
    applied can not be repeated on the new one: the answer is `IDEMPOTENCY_CONFLICT`, and nothing
    is applied twice.
+   A job that is not finished ends as `Failed` with the reason `JOB_AUTHORITY_REVOKED` on the
+   new release and must be submitted again. The reason means here that the job carries no record
+   of who may run it, not that somebody lost a right. The log gives the number of such jobs.
 3. Stop the earlier release and wait until it has ended by itself. It closes the stores after
    the stop signal, so give the stop enough time, for example a long termination grace period.
    After a clean stop the log ends with `Shutdown complete`, and beside every store file lies a

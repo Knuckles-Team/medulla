@@ -843,6 +843,23 @@ impl JobStore {
         Ok((ready, active, publishing))
     }
 
+    /// How many unfinished jobs carry no authority record, as a job does that an earlier
+    /// release accepted. The job runner ends each of them as failed instead of running it.
+    pub fn unfinished_without_authority(&self) -> Result<usize> {
+        let read = self.scoped_read()?;
+        let table = read.open_owner_table(JOBS).map_err(redb_err)?;
+        let mut found = 0;
+        for entry in table.iter().map_err(redb_err)? {
+            let (_, value) = entry.map_err(redb_err)?;
+            let job = decode_job(value.value())?;
+            let unauthorized = job.policy.authority.is_none() && !job.policy.housekeeping;
+            if unauthorized && !job.state.is_terminal() {
+                found += 1;
+            }
+        }
+        Ok(found)
+    }
+
     /// Lease the highest-priority eligible job. Selection, quota evaluation,
     /// lease-epoch increment, state transition and durable MutationBatch record
     /// share one immediate redb transaction.
@@ -4686,6 +4703,42 @@ mod tests {
             .claim_next("worker:second", &[], now + 1, 10_000, quota)
             .unwrap()
             .is_none());
+    }
+
+    /// MEDULLA-IDENTITY-R761.1: the start names how many jobs the runner will refuse.
+    #[test]
+    fn unfinished_jobs_without_an_authority_record_are_counted() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_dev_store_in_dir(dir.path()).unwrap();
+        store.submit(spec("g1", 1)).unwrap();
+        store.submit(spec("g1", 2)).unwrap();
+        let mut housekeeping = spec("g1", 3);
+        housekeeping.policy.housekeeping = true;
+        store.submit(housekeeping).unwrap();
+        let mut authorized = spec("g1", 4);
+        authorized.policy.authority = Some(crate::model::JobAuthority {
+            originator: "agent:planner".into(),
+            tenant: "acme".into(),
+            scopes: vec!["kg:read".into()],
+            delegation: Vec::new(),
+        });
+        store.submit(authorized).unwrap();
+        assert_eq!(store.unfinished_without_authority().unwrap(), 2);
+
+        let now = now_ms();
+        let quota = TenantJobQuota {
+            max_active: 9,
+            max_reserved_cpu_ms: u64::MAX,
+        };
+        while let Some(claim) = store
+            .claim_next("worker:a", &[], now, 10_000, quota)
+            .unwrap()
+        {
+            store
+                .fail_terminal_fenced(&claim.job.job_id, "worker:a", claim.lease.epoch, "x", now)
+                .unwrap();
+        }
+        assert_eq!(store.unfinished_without_authority().unwrap(), 0);
     }
 
     #[test]

@@ -155,6 +155,20 @@ fn job_store(persist_dir: Option<&str>) -> Result<Arc<JobStore>, String> {
     medulla_jobs::store::process_job_store(|| open_job_store(persist_path))
 }
 
+/// Say in the log how many unfinished jobs will end as failed because they carry no authority
+/// record. Both openers of the job store call it, before any worker claims a job.
+pub fn report_jobs_without_authority(store: &JobStore) {
+    match store.unfinished_without_authority() {
+        Ok(0) => {}
+        Ok(jobs) => tracing::warn!(
+            jobs,
+            "unfinished jobs of an earlier release carry no authority record; each ends as \
+             failed with JOB_AUTHORITY_REVOKED and must be submitted again"
+        ),
+        Err(error) => tracing::warn!(%error, "the unfinished jobs could not be counted"),
+    }
+}
+
 fn open_job_store(persist_path: &std::path::Path) -> Result<Arc<JobStore>, String> {
     let authority = medulla_kernel::store_authority::process_authority();
     let proof = authority.proof();
@@ -166,6 +180,7 @@ fn open_job_store(persist_path: &std::path::Path) -> Result<Arc<JobStore>, Strin
     )
     .map(|store| {
         store.set_claim_pacing(claim_pacing_from_knobs());
+        report_jobs_without_authority(&store);
         Arc::new(store)
     })
     .map_err(|_| "analytics job projection is unavailable".to_string())
