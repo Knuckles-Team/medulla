@@ -2061,6 +2061,7 @@ class BackupReceipt(BaseModel):
     admin_batches: Annotated[int, Field(ge=0)]
     bundled_stores: dict[str, Annotated[int, Field(ge=0)]]
     encrypted_recovery_plans: Annotated[int, Field(ge=0)]
+    excluded_stores: dict[str, str]
     graph_scopes: Annotated[int, Field(ge=0)]
     prepared_parents: Annotated[int, Field(ge=0)]
     shard_counts: list[RecoveryStoreCounts]

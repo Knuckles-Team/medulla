@@ -130,7 +130,8 @@ non-shard durable store the bundle carries, with its copied row count; `excluded
 names every durable store the bundle deliberately does NOT carry, with the reason. The
 notable exclusion is `blob.redb` — content-addressed blob bytes are unbounded in size
 and are not copied into a bundle, so a restore leaves blob references dangling until an
-operator copies `blob.redb` alongside the bundle. A bundle whose `bundled_stores` map is
+operator copies `blob.redb` alongside the bundle. The answer of `Backup` carries the same
+names in `excluded_stores`, limited to the files this engine holds on disk. A bundle whose `bundled_stores` map is
 **empty** was written before this scope was declared: restoring it brings back graph
 shards and coordinator receipts only, and the engine comes up with NO RBAC/identity
 state — no roles, no grants, no registered identities, and a `Consumed` bootstrap that

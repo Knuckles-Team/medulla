@@ -355,6 +355,15 @@ pub fn excluded_store_reasons() -> BTreeMap<String, String> {
         .collect()
 }
 
+/// The deliberately uncaptured stores that `persist_dir` holds, as `file name → reason`: what a
+/// backup of this engine leaves out, for the answer of the backup itself.
+pub fn excluded_stores_present(persist_dir: &std::path::Path) -> BTreeMap<String, String> {
+    excluded_store_reasons()
+        .into_iter()
+        .filter(|(file_name, _)| persist_dir.join(file_name).is_file())
+        .collect()
+}
+
 /// Adapter that presents the isolation layer's durable RBAC/identity store as a
 /// [`BundledStoreSource`].
 ///
@@ -937,5 +946,22 @@ pub mod tests {
                 }
             }
         }
+    }
+
+    /// A backup names the uncaptured stores this directory holds, and no other.
+    #[test]
+    fn excluded_stores_present_names_the_files_of_the_directory() {
+        let dir = std::env::temp_dir().join(format!("medulla-excluded-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for file_name in ["series.redb", "rbac.redb"] {
+            std::fs::write(dir.join(file_name), b"x").unwrap();
+        }
+        let present = excluded_stores_present(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(present.keys().collect::<Vec<_>>(), ["series.redb"]);
+        assert_eq!(
+            present["series.redb"],
+            excluded_store_reasons()["series.redb"]
+        );
     }
 }

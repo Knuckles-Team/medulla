@@ -446,6 +446,12 @@ async fn handle_backup(
                 xshard_prepares: r.xshard_prepares,
                 xshard_decisions: r.xshard_decisions,
                 bundled_stores: r.bundled_stores,
+                excluded_stores: backend
+                    .persist_dir()
+                    .map(|dir| {
+                        medulla_persistence_shardops::durable_stores::excluded_stores_present(&dir)
+                    })
+                    .unwrap_or_default(),
                 admin_batches: r.admin_mutations.batches,
                 prepared_parents: r.admin_mutations.prepared,
                 encrypted_recovery_plans: r.admin_mutations.encrypted_private_payloads,

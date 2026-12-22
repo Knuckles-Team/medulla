@@ -182,9 +182,14 @@ def test_copied_bundle_restores_and_serves(tmp_path):
         await _serves_both_graphs(store.socket)
         client = await _connect(store.socket, _context())
         try:
-            await client.admin.backup(BUNDLE, label="copy-restore")
+            receipt = await client.admin.backup(BUNDLE, label="copy-restore")
         finally:
             await client.close()
+        # The answer names the stores on disk that the bundle leaves out.
+        held = {path.name for path in store.persist.glob("*.redb")}
+        assert set(receipt["excluded_stores"]) <= held, receipt
+        assert "blob.redb" in receipt["excluded_stores"], receipt
+        assert not set(receipt["bundled_stores"]) & set(receipt["excluded_stores"])
 
     store.run(binary, back_up, **{BACKUP_ROOT_ENV: str(backup_root)})
     bundle = backup_root / BUNDLE
