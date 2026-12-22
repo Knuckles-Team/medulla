@@ -308,7 +308,7 @@ pub(super) async fn prepare_consensus_job_publication(
         promotion,
     };
     prepared.validate()?;
-    rmp_serde::to_vec_named(&prepared).map_err(|error| error.to_string())
+    medulla_types::msgpack::encode_stored_row(&prepared, MAX_JOB_PUBLICATION_PLAN_BYTES)
 }
 
 #[cfg(feature = "raft")]
@@ -318,11 +318,7 @@ pub fn decode_prepared_job_publication(bytes: &[u8]) -> Result<PreparedJobPublic
     }
     let prepared: PreparedJobPublication = medulla_types::msgpack::decode_bounded(
         bytes,
-        medulla_types::msgpack::MsgpackLimits::new(
-            MAX_JOB_PUBLICATION_PLAN_BYTES,
-            1_000_000,
-            medulla_types::msgpack::DEFAULT_MAX_DEPTH,
-        ),
+        medulla_types::msgpack::MsgpackLimits::stored_row(MAX_JOB_PUBLICATION_PLAN_BYTES),
     )
     .map_err(|_| "job publication prepare result is invalid".to_string())?;
     prepared.validate()?;
@@ -354,7 +350,8 @@ pub fn build_job_publication_commands(
         fencing_token,
     };
     routed.validate()?;
-    let commit = rmp_serde::to_vec_named(&routed).map_err(|error| error.to_string())?;
+    let commit =
+        medulla_types::msgpack::encode_stored_row(&routed, MAX_JOB_PUBLICATION_PLAN_BYTES)?;
     let finalize = rmp_serde::to_vec_named(&finalize).map_err(|error| error.to_string())?;
     if commit.len() > MAX_JOB_PUBLICATION_PLAN_BYTES
         || finalize.len() > MAX_JOB_PUBLICATION_PLAN_BYTES
@@ -371,11 +368,7 @@ pub(super) fn decode_routed_job_publication(bytes: &[u8]) -> Result<RoutedJobPub
     }
     let plan: RoutedJobPublication = medulla_types::msgpack::decode_bounded(
         bytes,
-        medulla_types::msgpack::MsgpackLimits::new(
-            MAX_JOB_PUBLICATION_PLAN_BYTES,
-            1_000_000,
-            medulla_types::msgpack::DEFAULT_MAX_DEPTH,
-        ),
+        medulla_types::msgpack::MsgpackLimits::stored_row(MAX_JOB_PUBLICATION_PLAN_BYTES),
     )
     .map_err(|_| "job publication commit plan is invalid".to_string())?;
     plan.validate()?;

@@ -213,7 +213,6 @@ use medulla_raft_command::request::RaftRequest;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 const MAX_PREPARED_TXN_BYTES: usize = 256 * 1024 * 1024;
-const MAX_PREPARED_TXN_ITEMS: usize = 4_000_000;
 const MAX_PREPARED_SLICES: usize = 100_000;
 const MAX_PREPARED_METHODS: usize = 1_000_000;
 const MAX_PREPARED_GRAPH_NAME_BYTES: usize = 4_096;
@@ -818,7 +817,7 @@ impl CrossShardCoordinator {
                 let result: medulla_protocol_types_result_contract::support_04::ResultPayload =
                     medulla_types::msgpack::decode_bounded(
                         bytes,
-                        medulla_types::msgpack::MsgpackLimits::new(64 * 1024 * 1024, 1_000_000, 64),
+                        medulla_types::msgpack::MsgpackLimits::stored_row(64 * 1024 * 1024),
                     )
                     .map_err(|_| "transaction parent has an invalid result".to_string())?;
                 let medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(
