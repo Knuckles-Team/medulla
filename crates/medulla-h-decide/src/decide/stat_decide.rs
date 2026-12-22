@@ -45,6 +45,7 @@ use {
     medulla_decision_types::decision::statistical::StatisticalDecisionRecord,
     medulla_decision_types::decision::statistical::StatisticalInputs,
     medulla_decision_types::decision::statistical::StatisticalOutcome,
+    medulla_decision_types::decision::statistical::MAX_DECIDE_RECORDS,
 };
 
 use super::stat_nl::binding;
@@ -201,10 +202,13 @@ pub(super) async fn serve(
             request.evidence_streams.as_slice(),
         )
         .map_err(|refused| refused.message())?;
-        if request.max_records == Some(0) {
+        if request
+            .max_records
+            .is_some_and(|records| records == 0 || records > MAX_DECIDE_RECORDS)
+        {
             return Err(refusal(
                 StatisticalErrorCode::ParameterInvalid,
-                "max_records must be at least 1",
+                &format!("max_records must be 1 to {MAX_DECIDE_RECORDS}"),
             ));
         }
         Ok(())

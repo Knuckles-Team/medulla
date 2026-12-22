@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use super::*;
 use medulla_decision_types::decision::instruction_disclosure::{
-    instructions_hash, DisclosureTiming, InstructionVersion,
+    instructions_hash, DisclosureTiming, InstructionVersion, INSTRUCTION_VERSION_MARKER,
 };
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use {
@@ -44,9 +44,11 @@ fn digest_of(set: &str, version: u64) -> String {
 fn view_of(versions: &[InstructionVersion]) -> medulla_graph_core::graph::GraphView {
     let core = medulla_graph_core::graph::GraphCore::new();
     for stored in versions {
+        let mut properties = serde_json::to_value(stored).unwrap();
+        properties[INSTRUCTION_VERSION_MARKER] = true.into();
         core.add_node(
             stored.node_id(),
-            rmp_serde::to_vec_named(&stored.to_node_properties()).unwrap(),
+            rmp_serde::to_vec_named(&properties).unwrap(),
         );
     }
     core.analysis_snapshot()

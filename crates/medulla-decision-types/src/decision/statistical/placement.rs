@@ -448,16 +448,6 @@ pub enum HeavyCapability {
     VideoTranscode,
 }
 
-/// One host's declared capability and its current headroom.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub struct HostCapability {
-    pub host_iri: String,
-    pub capability: HeavyCapability,
-    pub headroom: u64,
-}
-
 /// The routing premises of one claim (MEDULLA-PLACEMENT-R004.5): the hosts that declared the
 /// capability, the host that claimed, and the generation of the declaration read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -472,37 +462,6 @@ pub struct RoutingDecision {
     pub chosen: String,
     /// The commons graph version read with the declaration.
     pub topology_generation: u64,
-}
-
-/// The capability a heavy job class requires.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub struct RoutingFact {
-    pub job_class: String,
-    pub required_capability: HeavyCapability,
-}
-
-/// The default host order: most headroom first, ties by host IRI. A named,
-/// replaceable default (MEDULLA-PLACEMENT-R004.2).
-pub fn most_headroom_first(a: &HostCapability, b: &HostCapability) -> std::cmp::Ordering {
-    b.headroom
-        .cmp(&a.headroom)
-        .then_with(|| a.host_iri.cmp(&b.host_iri))
-}
-
-/// The hosts that declare the capability `job` requires, in
-/// [`most_headroom_first`] order. Hosts without it are absent.
-pub fn route_heavy_job<'a>(
-    job: &RoutingFact,
-    hosts: &'a [HostCapability],
-) -> Vec<&'a HostCapability> {
-    let mut capable: Vec<_> = hosts
-        .iter()
-        .filter(|host| host.capability == job.required_capability)
-        .collect();
-    capable.sort_by(|a, b| most_headroom_first(a, b));
-    capable
 }
 
 #[cfg(test)]
@@ -830,54 +789,5 @@ mod tests {
         // Without a request cap the policy cap still applies.
         let verdict = place(&all_candidates(), &facts, &roomy()).unwrap();
         assert_eq!(verdict.eliminated.len(), 1);
-    }
-
-    // spec: MEDULLA-PLACEMENT-R004.1
-    #[test]
-    fn capability_types_round_trip() {
-        let host = HostCapability {
-            host_iri: "eg:host/gpu-1".into(),
-            capability: HeavyCapability::Gpu,
-            headroom: 7,
-        };
-        let fact = RoutingFact {
-            job_class: "backtest".into(),
-            required_capability: HeavyCapability::Backtest,
-        };
-        assert_eq!(
-            serde_json::from_value::<HostCapability>(serde_json::to_value(&host).unwrap()).unwrap(),
-            host
-        );
-        assert_eq!(
-            serde_json::from_value::<RoutingFact>(serde_json::to_value(&fact).unwrap()).unwrap(),
-            fact
-        );
-        let undeclared =
-            serde_json::json!({"host_iri": "h", "capability": "teleport", "headroom": 1});
-        assert!(serde_json::from_value::<HostCapability>(undeclared).is_err());
-    }
-
-    // spec: MEDULLA-PLACEMENT-R004.2
-    #[test]
-    fn route_orders_by_headroom() {
-        let host = |iri: &str, capability, headroom| HostCapability {
-            host_iri: iri.into(),
-            capability,
-            headroom,
-        };
-        let hosts = [
-            host("eg:host/a", HeavyCapability::Gpu, 2),
-            host("eg:host/b", HeavyCapability::Gpu, 9),
-            host("eg:host/c", HeavyCapability::LargeMemory, 50),
-        ];
-        let job = RoutingFact {
-            job_class: "training".into(),
-            required_capability: HeavyCapability::Gpu,
-        };
-        let routed: Vec<_> = route_heavy_job(&job, &hosts)
-            .into_iter()
-            .map(|h| h.host_iri.as_str())
-            .collect();
-        assert_eq!(routed, ["eg:host/b", "eg:host/a"]);
     }
 }
