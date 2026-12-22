@@ -196,3 +196,67 @@ async fn a_planted_defect_row_refuses_no_filing_and_is_never_overwritten() {
         assert_eq!(after[id], before[id]);
     }
 }
+
+/// The stored bytes of the row `id`, after memory let go of it.
+async fn evicted(state: &test_support::SharedState, id: &str) -> Vec<u8> {
+    let core = state.read().await.registry.get(GRAPH).unwrap().core.clone();
+    core.evict_resident_nodes(&[id.to_string()]);
+    assert!(!core.has_node(id));
+    core.get_node_properties(id).expect("the store holds it")
+}
+
+/// A row that only the durable store holds is as taken as a row in memory.
+// spec: MEDULLA-DURABLE-KERNEL-R086.13
+#[tokio::test(flavor = "multi_thread")]
+async fn a_row_that_left_memory_is_never_replaced_by_a_defect_or_a_delivery() {
+    let (_dir, backend, state) = test_support::durable_graph_state(
+        SECRET,
+        ENCRYPTION_KEY,
+        "evicted-ids",
+        common::current_isolation(),
+        GRAPH,
+    )
+    .await;
+    test_support::install_read_through(&state, backend.clone()).await;
+    let add = |id: &str, row: serde_json::Value| Method::AddNode {
+        node_id: id.into(),
+        properties_msgpack: rmp_serde::to_vec_named(&row).unwrap(),
+    };
+    let first = "defect:repo/def-0001";
+    let damaged = serde_json::json!({"type": "Defect", "defect_record": "{cut off"});
+    accept(&state, 10, add(first, damaged)).await;
+    let before = evicted(&state, first).await;
+    accept(&state, 11, file_defect("one", "the disk is full")).await;
+    assert_eq!(evicted(&state, first).await, before);
+    assert!(rows(&state).await.contains_key("defect:repo/def-0002"));
+
+    let open = || Method::DeliveryOpen {
+        request: medulla_source_types::delivery::DeliveryOpenRequest {
+            repo: "repo".into(),
+            slice_root: "ROW-1".into(),
+            scope_rows: vec!["ROW-1".into()],
+            dispatch_decision_id: "decision-1".into(),
+            policy_version: "1".into(),
+            origin: Default::default(),
+            run_trace_id: "run-1".into(),
+            evidence_digests: Vec::new(),
+        },
+    };
+    accept(&state, 20, open()).await;
+    let delivery = rows(&state)
+        .await
+        .into_keys()
+        .find(|id| id.starts_with("delivery:"))
+        .expect("the delivery is stored");
+    // The open of the same delivery finds it after it left memory.
+    let before = evicted(&state, &delivery).await;
+    accept(&state, 21, open()).await;
+    assert_eq!(evicted(&state, &delivery).await, before);
+
+    let damaged = serde_json::json!({"type": "Delivery", "delivery_record": "{cut off"});
+    accept(&state, 22, add(&delivery, damaged)).await;
+    let before = evicted(&state, &delivery).await;
+    let refused = send(&state, 23, open()).await;
+    assert_eq!(refused.error.as_deref(), Some("GRAPH_UNREADABLE"));
+    assert_eq!(evicted(&state, &delivery).await, before);
+}
