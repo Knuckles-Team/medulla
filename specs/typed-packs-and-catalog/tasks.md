@@ -398,7 +398,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Docs: `docs/capabilities.md` (the skill row fields).
   - Accept: `cargo test -p medulla-h-admin-schema --features rdf --lib import::front_matter::tests` and `cargo test -p medulla-h-admin-tests --features redb --lib connector_pack_served::skill_package_render::listed_skill_carries_front_matter_domain_and_tags`.
 - [ ] T366 [US2] MEDULLA-TYPED-PACKS-R023.1 A pack has no entry cap: its index arrives in ordered pages
-- [ ] T367 [US2] MEDULLA-TYPED-PACKS-R023.2 A large section is chunked, not admitted by a larger constant
+- [x] T367 [US2] MEDULLA-TYPED-PACKS-R023.2 A large section is chunked, not admitted by a larger constant
 - [ ] T368 [US2] MEDULLA-TYPED-PACKS-R023.3 SHACL validation runs in bounded slices
 - [ ] T371 [US3] MEDULLA-TYPED-PACKS-R011.1 Agent Library list: one cursor-paged page of the tenant's agents
 - [ ] T372 [US3] MEDULLA-TYPED-PACKS-R011.2 Agent Library kinds: get and a kind on list

@@ -7,6 +7,7 @@ import hashlib
 import uuid
 from typing import Any
 
+import pytest
 from conftest import TEST_TENANT
 from test_connector_pack_client import _catalog
 from test_connector_pack_planted import IMPORTER, _bind, _context, pack_admin_client
@@ -16,11 +17,16 @@ from medulla import (
     ConnectorPackClient,
     ConnectorPackEntryContent,
 )
-from medulla.connector_pack import connector_pack_import_key
+from medulla.connector_pack import MAX_PACK_BODY_BYTES, connector_pack_import_key
 from medulla.generated.connector_pack import (
     PackAnnotations,
     PackEntryKind,
     PackProducer,
+)
+
+_SKILL = (
+    b"---\nname: body\ndescription: stable content fixture\n---\n\n"
+    b"body from the signed pack\n"
 )
 
 
@@ -33,12 +39,20 @@ def test_stable_content_returns_body() -> None:
     A dispatch-only refusal does not satisfy this acceptance.
     """
 
+    _import_and_read_back(_SKILL)
+
+
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R023.2")
+def test_a_body_over_one_chunk_built_by_the_client_reads_back_whole() -> None:
+    """The client's builder splits a large body; the engine imports and joins it."""
+
+    line = b"one line of a long reference\n"
+    _import_and_read_back(_SKILL + line * (MAX_PACK_BODY_BYTES // len(line) + 1))
+
+
+def _import_and_read_back(body: bytes) -> None:
     async def exercise() -> None:
         connector = f"stable-content-{uuid.uuid4().hex[:10]}"
-        body = (
-            b"---\nname: body\ndescription: stable content fixture\n---\n\n"
-            b"body from the signed pack\n"
-        )
         # MEDULLA-TYPED-PACKS-R074.1/R074.2: the import runs as the provisioned
         # pack-admin importer the binding names; the body read goes through the
         # same client (a pack-read op the importer holds).
