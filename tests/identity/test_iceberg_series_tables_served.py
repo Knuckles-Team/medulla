@@ -1,7 +1,7 @@
-"""The table the engine makes from a person's time series is no table for anybody else.
+"""The Iceberg listener does not start beside the sweep that makes series tables.
 
-The sweep that makes the tables runs once a second. The reader waits for its log
-line, so the catalog is not empty merely because the sweep has not run yet.
+Those tables record no owner, so the listener could show them to nobody. Alone it
+starts, says that its catalog is empty, and admits no token with `kg:admin`.
 """
 
 # spec: MEDULLA-UNIFIED-DATA-PLANE-R039
@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import http.client
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
 
 import pytest
 from conftest import (
@@ -26,6 +29,7 @@ from medulla.client import SyncMedullaClient
 
 pytestmark = pytest.mark.no_engine
 DRAINED = "Lake materialize sweep: 1 series drained, 0 errors"
+REFUSED = "does not start, because MEDULLA_LAKE_MATERIALIZE_INTERVAL_SECS is set"
 
 
 def _get(port: int, path: str, token: str | None) -> tuple[int, str]:
@@ -39,36 +43,49 @@ def _get(port: int, path: str, token: str | None) -> tuple[int, str]:
         connection.close()
 
 
-def test_the_series_of_a_person_is_no_table_for_others(tmp_path) -> None:
+def test_the_listener_does_not_start_beside_the_sweep(tmp_path) -> None:
     issuer = _Issuer()
     (port,) = _free_ports(1)
-    env = {
+    listener = {
         "MEDULLA_ICEBERG_ADDR": f"127.0.0.1:{port}",
         "MEDULLA_ICEBERG_JWT_ISSUER": ISSUER,
         "MEDULLA_ICEBERG_JWT_AUDIENCE": AUDIENCE,
         "MEDULLA_ICEBERG_JWKS_URL": issuer.url,
-        "MEDULLA_LAKE_MATERIALIZE_INTERVAL_SECS": "1",
     }
-    process, socket_path, log_path = _start_engine(tmp_path, "series-tables", env)
+    sweep = {"MEDULLA_LAKE_MATERIALIZE_INTERVAL_SECS": "1"}
     try:
-        wait_for_server(process, socket_path, name="series-tables", log_path=log_path)
-        _write_a_series(socket_path)
-        deadline = time.monotonic() + 60
-        while DRAINED not in log_path.read_text(errors="replace"):
-            assert time.monotonic() < deadline, "the sweep made no table"
-            time.sleep(0.2)
-        reader = issuer.token(AUDIENCE, sub="usr:reader", roles=[], scope="kg:read")
-        status, namespaces = _get(port, "/v1/namespaces", reader)
-        assert (status, '"engine"' in namespaces) == (200, False), namespaces
-        status, tables = _get(port, "/v1/namespaces/engine/tables", reader)
-        assert "pulse" not in tables and status in (200, 404), tables
-        admin = issuer.token(AUDIENCE, sub="usr:admin", roles=[], scope="kg:admin")
-        for token in (None, admin):
-            assert _get(port, "/v1/namespaces", token)[0] == 403
+        with _engine(tmp_path, "series-sweep", listener | sweep) as (socket_path, log):
+            _write_a_series(socket_path)
+            _wait_for(log, DRAINED)
+            assert REFUSED in log.read_text(errors="replace")
+            with pytest.raises(ConnectionRefusedError):
+                _get(port, "/v1/namespaces", None)
+        with _engine(tmp_path, "listener-only", listener) as (_, log):
+            _wait_for(log, "In this version its catalog is empty")
+            for scope, status in (("kg:read", 200), ("kg:admin", 403)):
+                token = issuer.token(AUDIENCE, sub="usr:a", roles=[], scope=scope)
+                assert _get(port, "/v1/namespaces", token)[0] == status
+            assert _get(port, "/v1/namespaces", None)[0] == 403
     finally:
-        stop_server(process, name="series-tables", log_path=log_path)
         issuer.server.shutdown()
         issuer.server.server_close()
+
+
+@contextmanager
+def _engine(root: Path, name: str, env: dict[str, str]) -> Iterator[tuple[str, Path]]:
+    process, socket_path, log_path = _start_engine(root, name, env)
+    try:
+        wait_for_server(process, socket_path, name=name, log_path=log_path)
+        yield socket_path, log_path
+    finally:
+        stop_server(process, name=name, log_path=log_path)
+
+
+def _wait_for(log: Path, line: str) -> None:
+    deadline = time.monotonic() + 60
+    while line not in log.read_text(errors="replace"):
+        assert time.monotonic() < deadline, f"the log never said: {line}"
+        time.sleep(0.2)
 
 
 def _write_a_series(socket_path: str) -> None:

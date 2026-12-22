@@ -65,10 +65,13 @@ This concerns the listener of `MEDULLA_SPARQL_ADDR`: `/sparql` queries and `GET`
 ## Upgrade note (3.3.6): time series in the Iceberg catalog
 
 - **Who is affected:** a server with both `MEDULLA_LAKE_MATERIALIZE_INTERVAL_SECS` and `--iceberg-addr` set.
-- **What changes:** the catalog no longer shows the tables the engine makes from time series. Until 3.3.5
-  every accepted token could read them, although a series belongs to one person.
-- **What you see:** a reader does not find these tables. In this version nobody reads them over this listener.
-- **What to do:** read a series with the time series calls (`TsRange` and the others), as its owner.
+- **What changes:** nobody reads the tables the engine makes from time series over this listener in this
+  version. Until 3.3.5 every accepted token could read them, although a series belongs to one person.
+- **What you see:** with both settings the Iceberg listener does not start, and the log says why. The server
+  itself starts and keeps making the tables. Without the interval the listener starts, but its catalog is
+  empty.
+- **What to do:** unset one of the two settings. Read a series with the time series calls (`TsRange` and the
+  others), as its owner. Access for the owner over Iceberg is planned for 3.3.7.
 
 ---
 
