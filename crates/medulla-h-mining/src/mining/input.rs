@@ -208,17 +208,25 @@ pub(super) fn gather_plan_rows(
                 .to_string(),
         );
     }
+    // MEDULLA-UNIFIED-DATA-PLANE-R942: a source written into the plan needs the right to
+    // register one. No `ServerState` here, so no registered source resolves.
+    #[cfg(all(feature = "federation", feature = "tsdb"))]
+    let caller = tsdb
+        .read_authority
+        .and_then(medulla_server_api_knob_config::carrier::GraphReadAuthority::carrier);
+    #[cfg(all(feature = "federation", not(feature = "tsdb")))]
+    let caller = None;
+    #[cfg(feature = "federation")]
+    let foreign =
+        medulla_server_ops::api::query_txn::inline_source::registry_for_plan(caller, &plan.ops)?;
     let store = core.semantic_store.read();
     let rows = match medulla_h_query_read_explain_handlers::query::planning::run_unified_with(
         plan.clone(),
         &snap,
         &store,
-        // CONCEPT:MEDULLA-KG.query.closure-backed-source — no `ServerState` here, so no
-        // registered foreign sources: a NAMED foreign leg in a mining-sourced plan is
-        // the clean "no registry attached" typed error, never silently-local rows.
         indexes.served(
             #[cfg(feature = "federation")]
-            None,
+            foreign.as_ref(),
         ),
         #[cfg(feature = "tsdb")]
         match &tsdb_scope {

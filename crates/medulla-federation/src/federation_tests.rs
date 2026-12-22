@@ -195,7 +195,14 @@ fn foreign_join_with_local_equals_manual_join() {
         },
         Op::Limit { k: 10 },
     ]);
-    let federated = crate::federation_opt::FederatedExec::default().with_allow(&allow);
+    let administrator = medulla_federation_engine::inline_source::InlineSourceGrant::for_scopes(
+        "test-administrator",
+        &["federation:admin"],
+    )
+    .expect("an administrator");
+    let federated = crate::federation_opt::FederatedExec::default()
+        .with_allow(&allow)
+        .with_inline_sources(&administrator);
     let ctx = PlanCtx::new(&fx.view, &fx.semantic).with_foreign_executor(&federated);
     let fused = execute(&plan, &ctx).unwrap();
 
@@ -256,7 +263,14 @@ fn foreign_scan_as_a_pure_source_replaces_the_input() {
         },
         Op::Limit { k: 10 },
     ]);
-    let federated = crate::federation_opt::FederatedExec::default().with_allow(&allow);
+    let administrator = medulla_federation_engine::inline_source::InlineSourceGrant::for_scopes(
+        "test-administrator",
+        &["federation:admin"],
+    )
+    .expect("an administrator");
+    let federated = crate::federation_opt::FederatedExec::default()
+        .with_allow(&allow)
+        .with_inline_sources(&administrator);
     let ctx = PlanCtx::new(&fx.view, &fx.semantic).with_foreign_executor(&federated);
     let out: RowSet = execute(&plan, &ctx).unwrap();
     let mut ids = out.ids();

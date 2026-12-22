@@ -362,8 +362,25 @@ pub(crate) fn handle_stored_put(
         .validate(medulla_server_api_knob_config::knob_config::knobs().stored_query_min_period_s)?;
     match query.language {
         StoredQueryLanguage::Uql => {
-            medulla_uql::parse_statement_at(&query.text, &placeholder_params(&query), ctx.now_secs)
-                .map_err(|error| refuse(STORED_QUERY_INVALID, error.render(&query.text)))?;
+            let statement = medulla_uql::parse_statement_at(
+                &query.text,
+                &placeholder_params(&query),
+                ctx.now_secs,
+            )
+            .map_err(|error| refuse(STORED_QUERY_INVALID, error.render(&query.text)))?;
+            // MEDULLA-UNIFIED-DATA-PLANE-R942: the author must hold the right now; each call
+            // checks its own caller again.
+            #[cfg(feature = "federation")]
+            medulla_server_ops::api::query_txn::inline_source::admit_plan(
+                ctx.read_authority.and_then(GraphReadAuthority::carrier),
+                &medulla_plan_uql::uql::serve::binding_plan(&statement).ops,
+            )
+            .map_err(|refused| match refused.split_once(": ") {
+                Some((code, detail)) => refuse(code, detail),
+                None => internal(refused),
+            })?;
+            #[cfg(not(feature = "federation"))]
+            let _ = statement;
         }
         StoredQueryLanguage::Sql | StoredQueryLanguage::Sparql => {
             let text = query

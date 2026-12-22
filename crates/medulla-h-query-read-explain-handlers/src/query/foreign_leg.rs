@@ -6,10 +6,33 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_server_ops::api::query_txn::foreign_catalog::OwnedForeignRegistry;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
 
+/// The foreign leg of `plan` for the verified caller. A plan that carries a source written out in
+/// full is refused here unless the caller may register one (MEDULLA-UNIFIED-DATA-PLANE-R942):
+/// before any connection, and before the result cache is asked.
+pub async fn served_foreign_leg(
+    state: &Arc<RwLock<ServerState>>,
+    plan: &medulla_query_types::wire::Plan,
+    read_authority: Option<&GraphReadAuthority>,
+    execution: Option<&medulla_catalog_types::foreign_read::ForeignReadExecutionRef>,
+    executions: &[medulla_catalog_types::foreign_read::ForeignReadExecutionRef],
+    same_as: Option<medulla_catalog_source_types::entity_link_proposal::SameAsResolver>,
+) -> Result<ForeignLeg, String> {
+    let grant = medulla_server_ops::api::query_txn::inline_source::admit_plan(
+        read_authority.and_then(GraphReadAuthority::carrier),
+        &plan.ops,
+    )?;
+    let mut leg =
+        resolve_foreign_leg(state, plan, read_authority, execution, executions, same_as).await?;
+    if let (Some(registry), Some(grant)) = (leg.registry.as_mut(), grant) {
+        registry.grant_inline_sources(grant);
+    }
+    Ok(leg)
+}
+
 /// [`ForeignSourceCatalog::resolve_for_plan`] against the server's catalog for a served
 /// plan, with the caller's verified carrier taken from its read authority. `Err` is the
 /// caller-facing refusal text.
-pub async fn served_foreign_leg(
+async fn resolve_foreign_leg(
     state: &Arc<RwLock<ServerState>>,
     plan: &medulla_query_types::wire::Plan,
     read_authority: Option<&GraphReadAuthority>,

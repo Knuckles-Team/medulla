@@ -3111,6 +3111,29 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
             "SOURCE_REGISTRATION_NOT_FOUND",
         ]);
     }
+    // MEDULLA-UNIFIED-DATA-PLANE-R942: every method that takes a plan, a query text that can
+    // hold a source, or an external source.
+    if matches!(
+        id,
+        "UnifiedQuery"
+            | "Uql"
+            | "StoredQueryCall"
+            | "StoredQueryPut"
+            | "RetrievalRound"
+            | "TxnUnifiedQuery"
+            | "PlanMatViewDefine"
+            | "AnalyticsJob"
+            | "SparqlVirtual"
+            | "NlQuery"
+            | "NlQueryExplain"
+            | "MineCluster"
+            | "MineAnomaly"
+            | "MineClassifyFit"
+            | "MineClassifyPredict"
+            | "MineReduce"
+    ) {
+        codes.insert("INLINE_SOURCE_FORBIDDEN");
+    }
     // MEDULLA-FEDERATED-QUERY-R081.103.5: every method that reads the points of a series.
     if matches!(
         id,

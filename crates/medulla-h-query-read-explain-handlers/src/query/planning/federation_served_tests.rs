@@ -67,14 +67,26 @@ fn key_only_source() -> ForeignSourceSpec {
 
 #[test]
 fn a_served_scan_of_a_key_only_source_is_refused_by_the_optimizer() {
-    let err = run(
+    let scan = || {
         vec![Op::ForeignScan {
             source: Box::new(key_only_source()),
             join: false,
-        }],
-        None,
-    )
-    .unwrap_err();
+        }]
+    };
+    // MEDULLA-UNIFIED-DATA-PLANE-R942: a way that resolves no caller reads no such source.
+    for registry in [None, Some(&ForeignSourceRegistry::new())] {
+        let refused = run(scan(), registry).unwrap_err();
+        assert!(refused.starts_with("INLINE_SOURCE_FORBIDDEN"), "{refused}");
+    }
+    let mut registry = ForeignSourceRegistry::new();
+    registry.grant_inline_sources(
+        medulla_federation_engine::inline_source::InlineSourceGrant::for_scopes(
+            "test-administrator",
+            &["federation:admin"],
+        )
+        .expect("an administrator"),
+    );
+    let err = run(scan(), Some(&registry)).unwrap_err();
     assert!(
         err.starts_with(medulla_federation_engine::federation_opt::REQUIRES_KEYS),
         "the served path must plan with source capabilities: {err}"
