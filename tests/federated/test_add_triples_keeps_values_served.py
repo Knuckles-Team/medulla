@@ -7,6 +7,7 @@ MEDULLA-FEDERATED-QUERY-R752.5: with ``replace_named`` the held values of the
 
 from __future__ import annotations
 
+import contextlib
 import os
 import threading
 import uuid
@@ -14,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from _sparql_solutions import solution_values
-from conftest import request_context
+from conftest import register_commons_agents, request_context
 
 from medulla.client import EngineResponseError, SyncMedullaClient
 
@@ -25,11 +26,11 @@ SHAPES = """
 """
 
 
-def _connect(graph: str) -> SyncMedullaClient:
+def _connect(graph: str, context: dict[str, object] | None = None) -> SyncMedullaClient:
     return SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         graph_name=graph,
-        verified_context=request_context(),
+        verified_context=context or request_context(),
     )
 
 
@@ -165,3 +166,27 @@ def test_a_load_has_no_word_for_an_access_key(
         )
 
     assert graph_client.nodes.properties(f"<{EX}a>") == stored
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R752.5")
+def test_a_replacing_load_leaves_a_private_row_of_another(graph_client, graph) -> None:
+    run = uuid.uuid4().hex[:8]
+    owner_id, writer_id = f"replace-owner-{run}", f"replace-writer-{run}"
+    register_commons_agents(owner_id, writer_id, graph=graph)
+    owner = _connect(graph, request_context(agent_id=owner_id))
+    writer = _connect(graph, request_context(agent_id=writer_id))
+    try:
+        owner.nodes.add(f"<{EX}a>", {"_shared_scope": "private"})
+        owner.rdf.add_triples(ntriples=_line("digest", '"mine"'))
+        stored = graph_client.nodes.properties(f"<{EX}a>")
+
+        # The row rule may refuse, or the writer may not see the row at all.
+        with contextlib.suppress(EngineResponseError):
+            writer.rdf.add_triples(
+                ntriples=_line("digest", '"theirs"'), replace_named=True
+            )
+
+        assert graph_client.nodes.properties(f"<{EX}a>") == stored
+    finally:
+        owner.close()
+        writer.close()
