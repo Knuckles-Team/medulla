@@ -31,9 +31,7 @@ const KV_COLD_CACHE_ONLY: LayoutPredecessor = LayoutPredecessor {
 };
 const STRAY: redb::TableDefinition<&str, &[u8]> = redb::TableDefinition::new("stray_table");
 
-/// A private data directory on local disk. Offline inspection refuses a
-/// staging root under the system temporary directory, so the directory lives
-/// under this package's build output instead.
+/// A private data directory on local disk, under this package's build output.
 pub(super) fn data_dir() -> tempfile::TempDir {
     let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
     std::fs::create_dir_all(&parent).unwrap();
