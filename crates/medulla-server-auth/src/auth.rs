@@ -1288,6 +1288,8 @@ pub fn validate_verified_context_startup(
     server.request_policy()?;
     server.replay_ledger()?;
     signer_registry()?;
+    #[cfg(feature = "oidc")]
+    medulla_server_api_knob_config::oidc::check_token_settings(|name| std::env::var(name).ok())?;
     // A partially configured OIDC identity binding (issuer set without
     // audience/JWKS URL) fails server startup here, same as every other
     // secure-context config error, rather than lazily on the first request.

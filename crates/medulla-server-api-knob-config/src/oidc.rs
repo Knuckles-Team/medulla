@@ -51,6 +51,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
 
+use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::jwk::JwkSet;
 use jsonwebtoken::{decode, decode_header, Algorithm, DecodingKey, Validation};
 use serde::Deserialize;
@@ -130,6 +131,64 @@ const PRIMARY_AUDIENCE_ENVS: &[&str] = &["MEDULLA_OIDC_JWT_AUDIENCE", "OIDC_AUDI
 /// Env: explicit primary-protocol JWKS URL. No generic fallback, same reasoning
 /// as [`JWKS_URL_ENV`].
 const PRIMARY_JWKS_URL_ENV: &str = "MEDULLA_OIDC_JWKS_URL";
+
+/// The issuer settings, audience settings and key setting of every surface that verifies a
+/// token. The first issuer and audience name of a surface is its own; the others are shared.
+const SURFACE_SETTINGS: [(&[&str], &[&str], &str); 5] = [
+    (
+        PRIMARY_ISSUER_ENVS,
+        PRIMARY_AUDIENCE_ENVS,
+        PRIMARY_JWKS_URL_ENV,
+    ),
+    (ISSUER_ENVS, AUDIENCE_ENVS, JWKS_URL_ENV),
+    (
+        SPARQL_ISSUER_ENVS,
+        SPARQL_AUDIENCE_ENVS,
+        SPARQL_JWKS_URL_ENV,
+    ),
+    (
+        ICEBERG_ISSUER_ENVS,
+        ICEBERG_AUDIENCE_ENVS,
+        ICEBERG_JWKS_URL_ENV,
+    ),
+    (OBS_ISSUER_ENVS, OBS_AUDIENCE_ENVS, OBS_JWKS_URL_ENV),
+];
+
+/// Refuse a surface whose own issuer or key setting is present while its issuer or audience is
+/// empty (MEDULLA-IDENTITY-R001.1). A surface that only sees the shared settings is not
+/// configured by them: it denies every token until its own key setting is present.
+pub fn check_token_settings(lookup: impl Fn(&str) -> Option<String>) -> Result<(), String> {
+    let present = |name: &str| lookup(name).is_some_and(|value| !value.trim().is_empty());
+    for (issuers, audiences, keys) in SURFACE_SETTINGS {
+        let Some(given) = [keys, issuers[0]].into_iter().find(|name| present(name)) else {
+            continue;
+        };
+        for names in [issuers, audiences] {
+            if !names.iter().any(|name| present(name)) {
+                return Err(format!(
+                    "{given} is set but {} is empty: a token can not be verified without it",
+                    names.join(" or ")
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Why a token was refused, in words that never carry a part of the token.
+fn refusal_reason(kind: &ErrorKind) -> &'static str {
+    match kind {
+        ErrorKind::MissingRequiredClaim(claim) if claim == "aud" => "the token names no audience",
+        ErrorKind::MissingRequiredClaim(claim) if claim == "iss" => "the token names no issuer",
+        ErrorKind::MissingRequiredClaim(_) => "the token has no expiry",
+        ErrorKind::InvalidAudience => "the token is for another audience",
+        ErrorKind::InvalidIssuer => "the token is from another issuer",
+        ErrorKind::ExpiredSignature => "the token has expired",
+        ErrorKind::ImmatureSignature => "the token is not valid yet",
+        ErrorKind::InvalidSignature => "the signature does not match",
+        _ => "the token is malformed",
+    }
+}
 
 fn env_first(names: &[&str]) -> Option<String> {
     names.iter().find_map(|n| {
@@ -669,16 +728,27 @@ impl JwtValidator {
         let mut validation = Validation::new(header.alg);
         validation.set_issuer(&[&self.issuer]);
         validation.set_audience(&[&self.audience]);
-        // exp is validated by default; require it to be present.
-        validation.required_spec_claims = ["exp"].iter().map(|s| s.to_string()).collect();
+        // The library compares `iss` and `aud` only when the token carries them.
+        validation.set_required_spec_claims(&["exp", "iss", "aud"]);
+        validation.validate_nbf = true;
+        let checked = |key: &DecodingKey| match decode::<T>(token, key, &validation) {
+            Ok(data) => Some(data.claims),
+            Err(error) => {
+                tracing::warn!(
+                    reason = refusal_reason(error.kind()),
+                    expected_issuer = %self.issuer,
+                    expected_audience = %self.audience,
+                    "identity token refused"
+                );
+                None
+            }
+        };
 
         // Fast path: kid already cached.
         {
             let guard = self.keys.read().ok()?;
             if let Some(key) = guard.get(&kid) {
-                return decode::<T>(token, key, &validation)
-                    .ok()
-                    .map(|data| data.claims);
+                return checked(key);
             }
         }
         // A rotated-out key (cached before, removed from the realm's JWKS):
@@ -689,9 +759,7 @@ impl JwtValidator {
             if !inside_window {
                 return None;
             }
-            return decode::<T>(token, key, &validation)
-                .ok()
-                .map(|data| data.claims);
+            return checked(key);
         }
         // kid miss ⇒ a possible signing-key rotation: re-fetch once, then retry.
         if self.refresh().is_err() {
@@ -699,9 +767,7 @@ impl JwtValidator {
         }
         let guard = self.keys.read().ok()?;
         let key = guard.get(&kid)?;
-        decode::<T>(token, key, &validation)
-            .ok()
-            .map(|data| data.claims)
+        checked(key)
     }
 
     /// [`decode_with_at`](Self::decode_with_at) on the deployment's own clock.
@@ -900,6 +966,109 @@ pub mod tests {
         claims["iss"] = serde_json::json!("https://not-trusted.example.test/realms/eg");
         let token = sign(KID, &claims);
         assert!(!validator().validate(&token));
+    }
+
+    /// `base_claims` with `claim` set to `value`, or without it for `None`.
+    #[cfg(test)]
+    fn claims_with(claim: &str, value: Option<serde_json::Value>) -> serde_json::Value {
+        let mut claims = base_claims();
+        let fields = claims.as_object_mut().unwrap();
+        match value {
+            Some(value) => fields.insert(claim.to_string(), value),
+            None => fields.remove(claim),
+        };
+        claims
+    }
+
+    // spec: MEDULLA-IDENTITY-R001.1
+    #[test]
+    fn a_token_without_an_audience_or_an_issuer_is_refused() {
+        use serde_json::json;
+        let refused = [
+            ("aud", None),
+            ("aud", Some(json!(null))),
+            ("aud", Some(json!(""))),
+            ("aud", Some(json!([]))),
+            ("aud", Some(json!([""]))),
+            ("aud", Some(json!(["some-other-service"]))),
+            ("iss", None),
+            ("iss", Some(json!(null))),
+            ("iss", Some(json!(""))),
+        ];
+        for (claim, value) in refused {
+            let token = sign(KID, &claims_with(claim, value.clone()));
+            assert!(!validator().validate(&token), "{claim}: {value:?}");
+            assert!(
+                validator().validate_claims(&token).is_none(),
+                "{claim}: {value:?}"
+            );
+        }
+        let several = claims_with("aud", Some(json!(["some-other-service", AUDIENCE])));
+        assert!(validator().validate(&sign(KID, &several)));
+    }
+
+    // spec: MEDULLA-IDENTITY-R001.1
+    #[test]
+    fn a_token_that_is_not_valid_yet_is_refused() {
+        for (not_before, accepted) in [(now() + 3600, false), (now() + 5, true), (now() - 5, true)]
+        {
+            let claims = claims_with("nbf", Some(serde_json::json!(not_before)));
+            assert_eq!(validator().validate(&sign(KID, &claims)), accepted);
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R001.1
+    #[test]
+    fn a_surface_with_keys_or_an_issuer_needs_a_named_issuer_and_audience() {
+        let check = |set: &[(&str, &str)]| {
+            check_token_settings(|name| {
+                let found = set.iter().find(|(key, _)| *key == name);
+                found.map(|(_, value)| value.to_string())
+            })
+        };
+        for (issuers, audiences, keys) in SURFACE_SETTINGS {
+            let (issuer, audience) = (issuers[0], audiences[0]);
+            for given in [&[(keys, "k")][..], &[(keys, "k"), (issuer, " ")]] {
+                let error = check(given).expect_err("no issuer");
+                assert!(error.contains(keys) && error.contains(issuer), "{error}");
+            }
+            for given in [
+                &[(issuer, "i")][..],
+                &[(keys, "k"), (issuer, "i"), (audience, "")],
+            ] {
+                let error = check(given).expect_err("no audience");
+                assert!(error.contains(audience), "{error}");
+            }
+            check(&[(keys, "k"), (issuer, "i"), (audience, "a")]).expect("complete");
+            check(&[(keys, "k"), ("OIDC_ISSUER", "i"), ("OIDC_AUDIENCE", "a")]).expect("shared");
+        }
+        check(&[]).expect("no surface verifies tokens");
+        check(&[("OIDC_ISSUER", "i")]).expect("the shared issuer alone configures no surface");
+    }
+
+    // spec: MEDULLA-IDENTITY-R001.1
+    #[test]
+    fn a_refusal_is_explained_without_a_part_of_the_token() {
+        let reason = |claims: &serde_json::Value| {
+            let mut validation = Validation::new(Algorithm::RS256);
+            validation.set_required_spec_claims(&["exp", "iss", "aud"]);
+            validation.set_audience(&[AUDIENCE]);
+            let guard = validator();
+            let keys = guard.keys.read().unwrap();
+            let error = decode::<BindingClaims>(&sign(KID, claims), &keys[KID], &validation)
+                .expect_err("refused");
+            refusal_reason(error.kind())
+        };
+        assert_eq!(
+            reason(&claims_with("aud", None)),
+            "the token names no audience"
+        );
+        assert_eq!(
+            reason(&claims_with("iss", None)),
+            "the token names no issuer"
+        );
+        let misshapen = claims_with("sub", Some(serde_json::json!({"private": "value"})));
+        assert_eq!(reason(&misshapen), "the token is malformed");
     }
 
     #[test]
