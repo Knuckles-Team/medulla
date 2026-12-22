@@ -154,8 +154,7 @@ struct TableEntry {
     mutation_revision: u64,
     /// `None` = a table the engine made itself: the materialization sweep drains every time
     /// series into one, and a series belongs to one person, whose name the sweep does not
-    /// know. No ordinary reader sees it, and the listener admits
-    /// no administrator token. `Some(owner_scope)` = a
+    /// know. Only an administrator reads it. `Some(owner_scope)` = a
     /// table created through the authenticated Iceberg-REST `CreateTable` path,
     /// tagged with its creating carrier's `CarrierAuthority::owner_scope()` (the
     /// SAME per-agent ownership key `GraphReadAuthority`'s row-level security
