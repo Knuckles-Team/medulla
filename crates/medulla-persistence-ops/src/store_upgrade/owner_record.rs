@@ -73,6 +73,8 @@ fn canonical_tenant_slug(name: &str) -> Option<String> {
 pub struct OwnerRecords {
     /// The rows written with their owning tenant, or, in a plan, the rows that wait for it.
     pub recorded: usize,
+    /// The graphs that wait for their owning tenant, in a plan.
+    pub waiting: Vec<String>,
     /// The graphs whose name begins with the tenant prefix but proves no owning tenant.
     pub without_owner: Vec<String>,
 }
@@ -83,6 +85,13 @@ const NAMED_GRAPHS: usize = 20;
 impl OwnerRecords {
     /// `report` with the note of the graphs that keep no owning tenant.
     pub(super) fn annotate(&self, mut report: StoreReport) -> StoreReport {
+        if !self.waiting.is_empty() {
+            report.detail = format!(
+                "{}; the upgrade records the owning tenant of {}",
+                report.detail,
+                named(&self.waiting)
+            );
+        }
         if let Some(note) = self.without_owner_note() {
             report.detail = format!("{}; {note}", report.detail);
         }
@@ -94,16 +103,21 @@ impl OwnerRecords {
         if self.without_owner.is_empty() {
             return None;
         }
-        let shown = self.without_owner.len().min(NAMED_GRAPHS);
-        let more = match self.without_owner.len() - shown {
-            0 => String::new(),
-            hidden => format!(" and {hidden} more"),
-        };
         Some(format!(
-            "no owning tenant is recorded for {}{more}: the name does not prove one; the stored \
+            "no owning tenant is recorded for {}: the name does not prove one; the stored \
              grants still decide who reads the graph, and an administrator can grant access to it",
-            self.without_owner[..shown].join(", ")
+            named(&self.without_owner)
         ))
+    }
+}
+
+/// The names of `graphs`, the ones past the limit as a count.
+fn named(graphs: &[String]) -> String {
+    let shown = graphs.len().min(NAMED_GRAPHS);
+    let names = graphs[..shown].join(", ");
+    match graphs.len() - shown {
+        0 => names,
+        hidden => format!("{names} and {hidden} more"),
     }
 }
 
@@ -122,6 +136,7 @@ pub fn record_tenant_graph_owners(path: &Path) -> Result<OwnerRecords, String> {
     };
     Ok(OwnerRecords {
         recorded,
+        waiting: Vec::new(),
         without_owner,
     })
 }
@@ -131,6 +146,10 @@ pub(super) fn planned_tenant_graph_owners(path: &Path) -> Result<OwnerRecords, S
     let (rewrites, without_owner) = plan_owner_rewrites(path)?;
     Ok(OwnerRecords {
         recorded: rewrites.len(),
+        waiting: rewrites
+            .into_iter()
+            .map(|(_, record, _)| record.name)
+            .collect(),
         without_owner,
     })
 }
