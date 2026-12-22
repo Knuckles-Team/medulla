@@ -210,6 +210,15 @@ change (MEDULLA-UNIFIED-DATA-PLANE-R942).
 
 ---
 
+## Changed (3.3.6): a shape that cannot be evaluated refuses only the writes that touch it
+
+A SHACL shape whose evaluation fails on the stored data now refuses only the writes that
+touch what it reads, where it refused every write to the graph before; the failing shapes
+and their causes are listed by `IcvViolations` (`icv_unevaluable_shapes` in the Python
+client).
+
+---
+
 ## Known limitation (3.3.6): a multi-graph write that stops partway is refused on retry
 
 The engine starts as before, but it can refuse a source that worked until now. The refusal names

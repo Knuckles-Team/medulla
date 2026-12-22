@@ -387,7 +387,7 @@ fn measure_shape(
         .unwrap_or(&target.target);
     let composed =
         medulla_server_api::schema_compose::validate_and_compose(&core.schema_sources())?;
-    if composed.shapes.is_empty() {
+    if composed.shapes().is_empty() {
         return Err("the graph has no committed GraphSchema shapes".to_string());
     }
     let view = rows.view(core);
@@ -421,7 +421,7 @@ fn measure_shape(
             .map_err(|_| format!("node `{node_id}` has no RDF identity under the shape"))?;
         focus.push(Term::NamedNode(node));
     }
-    let report = medulla_shacl::validate_nodes(&composed.shapes, &data, iri, &focus)?;
+    let report = medulla_shacl::validate_nodes(composed.shapes(), &data, iri, &focus)?;
     let violating: std::collections::HashSet<&str> = report
         .results
         .iter()
