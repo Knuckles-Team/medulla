@@ -32,7 +32,8 @@ could not be restored from its next backup.
   source, the rows of those tables may be lost, unless a backup from before the migration exists.
   With 3.3.6 it works on a copy and leaves the source byte for byte as it was.
 - **An online move** of a graph left those rows in the old shard file or removed them. A backup
-  from before the move holds them.
+  from before the move holds them. An online move onto a shard that already holds rows of the graph
+  is now refused with `GRAPH_COPY_ON_DESTINATION`, whichever table they are in.
 - **The audit chain** of a graph that was moved online to another shard and back again, without a
   restart in between, could be damaged by the next audit line. It now continues where it was.
 

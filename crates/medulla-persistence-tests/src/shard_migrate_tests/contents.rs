@@ -5,6 +5,7 @@
 
 use super::*;
 use medulla_persistence_shardops::backup::restore_bundle;
+use medulla_persistence_shardops::online_reshard::{graft_graph_from, reserve_graft_destination};
 use medulla_persistence_shardops::tenant_catalog::TenantCatalog;
 use medulla_storage::{
     export_graph_table_rows, owner_row_key, owner_table_names, visit_graph_scoped_tables,
@@ -477,5 +478,74 @@ async fn an_audit_chain_continues_after_a_move_there_and_back() {
         "{lines:?}"
     );
     backend.shutdown();
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+/// An online move refuses a destination with rows that it did not write, also when they lie in one
+/// table only. It completes on the reservation of a move that was cut off, and nobody else writes
+/// there in between.
+// spec: MEDULLA-DURABLE-KERNEL-R862.6
+#[test]
+fn an_online_move_does_not_replace_another_copy() {
+    let root = local_test_dir("contents-destination");
+    let file = |name: &str| {
+        let dir = root.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.join(shard_filename(0))
+    };
+    seed_every_table(&file("source"), &["alpha"], None);
+    seed_every_table(&file("whole"), &["alpha"], None);
+    // One row, in a table that no other check looks at, and no catalog row.
+    const CHECKPOINTS: TableDefinition<'static, (&str, &str), &[u8]> =
+        TableDefinition::new("run_checkpoints");
+    {
+        let shard = Shard::open(file("one")).unwrap();
+        let members = shard.graph_members(&["alpha"]).unwrap();
+        let (group, batches) = shard.admit_maintenance(&members, "one-row").unwrap();
+        let write = ShardWrite::open(&shard, &group, &members, &batches).unwrap();
+        write
+            .graph("alpha")
+            .unwrap()
+            .open_scoped_table(CHECKPOINTS)
+            .unwrap()
+            .insert(("alpha", "run"), &b"only copy"[..])
+            .unwrap();
+        write.finish().unwrap();
+        shard.commit_drain(group, &batches, 1).unwrap();
+    }
+    let source_before = contents_of(&root.join("source"));
+    for name in ["whole", "one"] {
+        let before = scopes_of(&root.join(name));
+        {
+            let source = Shard::open(file("source")).unwrap();
+            let destination = Shard::open(file(name)).unwrap();
+            for refusal in [
+                reserve_graft_destination(&destination, &source, "alpha").unwrap_err(),
+                graft_graph_from(&destination, &source, "alpha").unwrap_err(),
+            ] {
+                assert!(
+                    refusal.starts_with("GRAPH_COPY_ON_DESTINATION: "),
+                    "{refusal}"
+                );
+                assert!(refusal.contains("run_checkpoints"), "{refusal}");
+            }
+        }
+        assert_eq!(scopes_of(&root.join(name)), before, "{name}");
+    }
+    assert_eq!(contents_of(&root.join("source")), source_before);
+
+    let rows = scopes_of(&root.join("source"));
+    {
+        let source = Shard::open(file("source")).unwrap();
+        let destination = Shard::open(file("cut-off")).unwrap();
+        reserve_graft_destination(&destination, &source, "alpha").unwrap();
+        let members = destination.graph_members(&["alpha"]).unwrap();
+        assert!(destination
+            .admit_maintenance(&members, "wrong-route")
+            .is_err());
+        reserve_graft_destination(&destination, &source, "alpha").unwrap();
+        graft_graph_from(&destination, &source, "alpha").unwrap();
+    }
+    assert_eq!(scopes_of(&root.join("cut-off")), rows);
     std::fs::remove_dir_all(root).unwrap();
 }

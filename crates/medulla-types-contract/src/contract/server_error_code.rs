@@ -786,6 +786,8 @@ closed_error_codes! {
         PackRecordUndecodable => "PACK_RECORD_UNDECODABLE",
         /// A stored chunk of a time series is damaged; the text names the series (MEDULLA-FEDERATED-QUERY-R081.103.5).
         SeriesChunkUnreadable => "SERIES_CHUNK_UNREADABLE",
+        /// The destination shard of an online move already holds rows of the graph that the move did not write (MEDULLA-DURABLE-KERNEL-R862.6).
+        GraphCopyOnDestination => "GRAPH_COPY_ON_DESTINATION",
         PackProjectionStoreBusy => "PACK_PROJECTION_STORE_BUSY",
         PackRevisionNotVisible => "PACK_REVISION_NOT_VISIBLE",
         PackTooLarge => "PACK_TOO_LARGE",
