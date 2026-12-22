@@ -60,7 +60,9 @@ impl From<RowsImageRefusal> for WholeImage {
 /// The one row `method` reads and writes, when the method names it.
 ///
 /// A method belongs here only when every guard of its commit and the closure that applies it
-/// read nothing but the rows it names: on the small image any other row looks absent.
+/// read nothing but the rows it names: on the small image any other row looks absent, and a
+/// check that takes an absent row for a harmless one would let the write through. A new guard or
+/// closure of these methods that needs another row reads it from the live graph (`ctx.core`).
 /// Other writes follow with MEDULLA-DURABLE-KERNEL-R926.
 fn named_row(method: &Method) -> Option<&str> {
     match method {
@@ -131,5 +133,20 @@ mod tests {
         };
         assert_eq!(named_row(&create), Some("n"));
         assert_eq!(named_row(&Method::ClearGraph), None);
+        // A write that names further rows, or removes edges with its row, needs the whole image.
+        assert_eq!(
+            named_row(&Method::AddEdge {
+                source_id: "n".to_string(),
+                target_id: "m".to_string(),
+                properties_msgpack: Vec::new(),
+            }),
+            None
+        );
+        assert_eq!(
+            named_row(&Method::RemoveNode {
+                node_id: "n".to_string()
+            }),
+            None
+        );
     }
 }
