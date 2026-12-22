@@ -128,9 +128,7 @@ async fn read_source(
             .map_err(unread)?;
         (Vec::new(), blocks)
     } else {
-        let points = store
-            .range_scoped(&key, from, to)
-            .map_err(unread)?;
+        let points = store.range_scoped(&key, from, to).map_err(unread)?;
         (points, Vec::new())
     };
     Ok(Source {

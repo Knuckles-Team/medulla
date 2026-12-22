@@ -417,14 +417,19 @@ fn content_upgrade_stores(stores: &[StoreFile]) -> Result<(), AutoMigrationError
             continue;
         }
         match super::owner_record::record_tenant_graph_owners(&store.path) {
-            Ok(0) => {}
-            Ok(recorded) => {
-                tracing::info!(
-                    store = %store.name,
-                    recorded,
-                    "store migration: recorded the owning tenant of existing tenant graphs"
-                );
-                medulla_kernel::metrics::process().store_migration_step("owner_record", "recorded");
+            Ok(done) => {
+                if done.recorded > 0 {
+                    tracing::info!(
+                        store = %store.name,
+                        recorded = done.recorded,
+                        "store migration: recorded the owning tenant of existing tenant graphs"
+                    );
+                    medulla_kernel::metrics::process()
+                        .store_migration_step("owner_record", "recorded");
+                }
+                if let Some(note) = done.without_owner_note() {
+                    tracing::info!(store = %store.name, "store migration: {note}");
+                }
             }
             Err(error) => {
                 let refusal = AutoMigrationError::Failed {
