@@ -262,6 +262,8 @@ mod one_store {
                 .arg(&socket)
                 .env_clear()
                 .env("PATH", std::env::var("PATH").unwrap_or_default())
+                // A build against the prebuilt DuckDB library finds it here.
+                .envs(std::env::var_os("LD_LIBRARY_PATH").map(|path| ("LD_LIBRARY_PATH", path)))
                 .env("GRAPH_SERVICE_AUTH_SECRET", AUTH_SECRET)
                 .env("GRAPH_SERVICE_PERSIST_DIR", dir.join("persist"))
                 .env("MEDULLA_SIGNER_KEYS_JSON", signers.to_string())
