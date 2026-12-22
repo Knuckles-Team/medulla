@@ -159,6 +159,7 @@ fn inspect_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Str
     let mut no_way_back = Vec::new();
     let mut reports = Vec::with_capacity(stores.len());
     for (store, format) in found {
+        let closed = format.closed_cleanly();
         let mut finding = check_store(store, format, &staging);
         match check_receipts(store, &finding, &staging) {
             Ok(reasons) => no_way_back.extend(reasons),
@@ -167,7 +168,9 @@ fn inspect_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Str
         if let Some(error) = finding.problem(store) {
             problems.refuse(store, error);
         }
-        reports.push(finding.report(store));
+        let mut report = finding.report(store);
+        report.closed_cleanly = closed;
+        reports.push(report);
     }
     staging.remove_if_empty();
     let problems = problems

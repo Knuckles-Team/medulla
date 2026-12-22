@@ -134,6 +134,17 @@ pub(super) enum Format {
     Empty,
 }
 
+impl Format {
+    /// Whether the engine closed the file; unknown for a file that opens as no store.
+    pub(super) fn closed_cleanly(&self) -> Option<bool> {
+        match self {
+            Self::Declared(_) | Self::Undeclared(_) => Some(true),
+            Self::Unclean => Some(false),
+            Self::Damaged(_) | Self::Empty => None,
+        }
+    }
+}
+
 /// Room for the growth of one store file by its upgrade: new tables and rewritten rows.
 fn growth_reserve(bytes: u64) -> u64 {
     bytes / 4 + 1024 * 1024
