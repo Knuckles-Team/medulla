@@ -210,3 +210,33 @@ fn dropping_requires_a_disabled_generation_then_tombstones_it_once() {
     assert!(changed.contains("different content"), "{changed}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_binding_that_never_built_drops_and_one_that_is_building_does_not() {
+    let dir = tmp_dir("lifecycle-drop-pending");
+    let codes = open_store(&dir);
+    let pending = binding_for_generation(REVISION, 1);
+    codes.store_binding(&pending, 1).unwrap();
+    assert_eq!(durable_state(&codes), SemanticBindingState::Pending);
+
+    let dropped = codes
+        .drop_binding_operation(1, 2, ACTOR, "drop-pending", nonce(2))
+        .unwrap();
+    assert!(!dropped.replayed);
+    assert_eq!(durable_state(&codes), SemanticBindingState::Dropping);
+    assert!(tombstone_of(&codes, 1).is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let dir = tmp_dir("lifecycle-drop-building");
+    let codes = open_store(&dir);
+    codes.store_binding(&pending, 1).unwrap();
+    codes
+        .transition_binding_operation(1, SemanticBindingState::Building, 2, ACTOR, "b", nonce(2))
+        .unwrap();
+    let refused = refusal(codes.drop_binding_operation(1, 3, ACTOR, "drop-building", nonce(3)));
+    assert!(
+        refused.contains("expected disabled or failed generation"),
+        "{refused}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

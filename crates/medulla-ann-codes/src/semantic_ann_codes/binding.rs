@@ -362,7 +362,7 @@ impl SemanticCodeStore {
     }
 
     /// Drop is a two-proof lifecycle operation: the binding must first be in
-    /// Disabled/Failed state, then the canonical tombstone and Dropping state
+    /// Disabled/Failed state (or still Pending with no live generation), then the canonical tombstone and Dropping state
     /// are written in the same caller-attributed mutation. The old binding row
     /// remains as the durable tombstone's identity anchor.
     pub fn drop_binding_operation(
