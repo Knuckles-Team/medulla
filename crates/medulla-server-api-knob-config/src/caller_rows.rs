@@ -38,8 +38,6 @@ use serde_json::{Map, Value};
 
 use crate::carrier::GraphReadAuthority;
 
-const ASSIGNMENT_PAGE: usize = 100_000;
-
 /// The id prefix of the row that counts the memory a tenant uses.
 const USAGE_COUNTER_PREFIX: &str = "memory-quota:";
 
@@ -72,7 +70,7 @@ pub enum EngineRows {
 
 /// The stewardship assignments of the graph, as stored.
 pub(crate) fn stored_assignments(core: &GraphCore) -> Vec<Vec<u8>> {
-    core.get_nodes_by_label_page(ASSIGNMENT_LABEL, None, ASSIGNMENT_PAGE)
+    crate::rights_rows::rows_of_label(core, ASSIGNMENT_LABEL)
         .into_iter()
         .map(|(_, blob)| blob)
         .collect()
@@ -710,10 +708,9 @@ impl<'a> RowReader<'a> {
                 .isolation
                 .source_gate_for_blob(self.writer.agent, stored, &mut || {
                     Arc::clone(self.groups.get_or_init(|| {
-                        Arc::new(medulla_graph_core::rls::SourceGroups::from_view(
-                            &self.core.analysis_snapshot(),
-                            &|agent| self.writer.isolation.is_system(agent),
-                        ))
+                        Arc::new(crate::rights_rows::source_groups(self.core, &|agent| {
+                            self.writer.isolation.is_system(agent)
+                        }))
                     }))
                 })?;
         Some(verdict || self.owns(stored) || self.writer.follows_the_source(stored))
@@ -756,9 +753,9 @@ impl<'a> RowReader<'a> {
         if medulla_types::tenant_identity::same_tenant(stamp, tenant) {
             return true;
         }
-        let reach = self.reach.get_or_init(|| {
-            crate::read_scope::tenant_reach(&self.core.analysis_snapshot(), tenant)
-        });
+        let reach = self
+            .reach
+            .get_or_init(|| crate::read_scope::tenant_reach_of(self.core, tenant));
         crate::read_scope::tenant_admits(stamp, tenant, reach)
     }
 
