@@ -43,6 +43,14 @@ pub fn refuse_governance_write(
     Ok(())
 }
 
+/// Refuse an edge write that names a governance record by its reserved id. The id alone decides,
+/// so the answer is the same whether or not the graph holds the record.
+pub fn refuse_reserved_ends(method: &Method) -> Result<(), String> {
+    edge_endpoints(method)?.iter().try_for_each(|id| {
+        governance_kind_of_id(id).map_or(Ok(()), |kind| Err(governance_refusal(kind, id)))
+    })
+}
+
 /// Refuse `ClearGraph` of a graph that holds a governance record, unless `system` clears it.
 ///
 /// Clearing removes every row, so it removes every receipt, spent mark and rule in one call:
