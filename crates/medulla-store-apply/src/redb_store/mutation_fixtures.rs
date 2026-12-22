@@ -161,6 +161,7 @@ pub fn native_claim_batch(
                 worker_ref: worker_id.into(),
                 now_ms,
                 lease_ms,
+                expected_submitter: None,
                 max_tenant_in_flight,
             },
         },

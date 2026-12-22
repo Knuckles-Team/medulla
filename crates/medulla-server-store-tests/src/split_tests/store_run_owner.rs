@@ -373,6 +373,7 @@ fn ordinary_completion_native_fence_and_terminal_noop_preserve_binding() {
             worker_ref: "worker".into(),
             now_ms: 2000,
             lease_ms: 60000,
+            expected_submitter: None,
             max_tenant_in_flight: 64,
         },
     };

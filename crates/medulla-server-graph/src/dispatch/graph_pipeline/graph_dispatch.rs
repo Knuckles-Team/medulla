@@ -142,6 +142,75 @@ fn refuse_client_session(capture: &GraphDispatchCapture<'_>, method: &Method) ->
     .map(|code| Response::err(capture.req_id, code.as_str()))
 }
 
+/// One WorkItem of the caller's tenant as the engine itself needs it for a decision, with its
+/// content whoever submitted it. The same gate and leader barrier as the served read; the
+/// answer never leaves the engine.
+#[cfg(feature = "redb")]
+pub async fn work_item_for_engine(
+    state: &Arc<RwLock<ServerState>>,
+    ctx: GraphOpContext<'_>,
+    tenant: &str,
+    work_item_id: &str,
+) -> Option<medulla_work_types_orchestration::work_item_read::WorkItemView> {
+    use medulla_h_jobs::work_item_read::{answer, WorkItemRead};
+    let method = Method::GetWorkItem {
+        tenant: tenant.to_string(),
+        work_item_id: work_item_id.to_string(),
+        include_submitter: false,
+        include_lease_expiry: false,
+    };
+    let capture = capture_graph_dispatch(state, ctx, &method).await.ok()?;
+    #[cfg(feature = "raft")]
+    {
+        let routed = resolve_routed_raft(
+            capture.req_id,
+            capture.graph_name,
+            capture.multi_raft.as_ref(),
+        )
+        .await
+        .ok()?;
+        enforce_native_read_leadership(
+            capture.req_id,
+            capture.graph_name,
+            capture.multi_raft.as_ref(),
+            routed.as_ref(),
+            "WorkItem reads require the current placement leader",
+            "WorkItem read linearizability barrier failed",
+        )
+        .await
+        .ok()?;
+    }
+    let reader = medulla_work_types_orchestration::work_item_read::WorkItemReader {
+        submitter: medulla_server_api_knob_config::work_item_submitter::submitter_of(
+            capture.verified_context,
+        ),
+        all_items: true,
+    };
+    let read = WorkItemRead::Get {
+        tenant: tenant.to_string(),
+        work_item_id: work_item_id.to_string(),
+        extras: Default::default(),
+    };
+    let response = answer(
+        capture.req_id,
+        capture.graph_name,
+        &reader,
+        &capture.persistence,
+        read,
+    )
+    .await;
+    match response.result {
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
+            rmp_serde::from_slice::<
+                Option<medulla_work_types_orchestration::work_item_read::WorkItemView>,
+            >(&bytes)
+            .ok()
+            .flatten()
+        }
+        _ => None,
+    }
+}
+
 pub async fn dispatch_graph_op_inner(
     state: &Arc<RwLock<ServerState>>,
     ctx: GraphOpContext<'_>,

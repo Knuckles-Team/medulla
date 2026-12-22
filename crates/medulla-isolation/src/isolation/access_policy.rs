@@ -635,6 +635,121 @@ impl IsolationLayer {
             .get(agent_id)
             .is_some_and(|identity| identity.role == AgentRole::System)
     }
+
+    /// Whether `agent_id` holds `action` on `graph_name` by its own standing: the System role, or
+    /// a stored Allow through a role that is no tenant role. A Deny of any of its roles wins. A
+    /// membership in a tenant and an elevation are no standing right (MEDULLA-IDENTITY-R763.4).
+    pub fn holds_standing_right(
+        &self,
+        agent_id: &str,
+        graph_name: &str,
+        action: medulla_identity_core_types::acl::RbacAction,
+    ) -> bool {
+        #[cfg(feature = "security")]
+        {
+            use medulla_identity_core_types::acl::{GrantEffect, ResourceContext};
+            let Some(store) = self.persist.as_ref() else {
+                return false;
+            };
+            let Ok(authority) = store.authority_snapshot() else {
+                return false;
+            };
+            let Some(identity) = authority.identities().get(agent_id) else {
+                return false;
+            };
+            if identity.role == AgentRole::System {
+                return true;
+            }
+            let policy = authority.policy();
+            let resource = ResourceContext::graph(graph_name);
+            let standing = policy
+                .expand_roles(&identity.roles)
+                .into_iter()
+                .filter(|role| {
+                    !medulla_identity_core_types_store::store::is_tenant_role(store_role_id(role))
+                })
+                .collect::<Vec<_>>();
+            policy.evaluate(&identity.roles, &resource, action) == Some(GrantEffect::Allow)
+                && policy.grants().iter().any(|grant| {
+                    grant.effect == GrantEffect::Allow
+                        && grant.action == action
+                        && grant.resource.matches(&resource)
+                        && standing.contains(&grant.role)
+                })
+        }
+        #[cfg(not(feature = "security"))]
+        {
+            let _ = (graph_name, action);
+            self.agents
+                .get(agent_id)
+                .is_some_and(|identity| identity.role == AgentRole::System)
+        }
+    }
+}
+
+#[cfg(all(test, feature = "security"))]
+mod standing_right_tests {
+    use super::*;
+    use crate::isolation::{AgentIdentity, AgentRole};
+    use medulla_identity_core_types::acl::{Grant, GrantEffect, RbacAction, ResourceSelector};
+
+    const GRAPH: &str = "__control__";
+
+    fn grant(role: &str, resource: ResourceSelector, effect: GrantEffect) -> Grant {
+        Grant {
+            role: role.into(),
+            resource,
+            action: RbacAction::Admin,
+            effect,
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R763.4
+    #[test]
+    fn a_standing_right_is_a_stored_grant_of_a_role_that_is_no_tenant_role() {
+        let mut layer = IsolationLayer::new();
+        let control = || ResourceSelector::Graph(GRAPH.into());
+        for (role, resource, effect) in [
+            ("idm:administrator", control(), GrantEffect::Allow),
+            ("tenant:alpha", control(), GrantEffect::Allow),
+            ("idm:barred", control(), GrantEffect::Deny),
+            (
+                "idm:elsewhere",
+                ResourceSelector::Graph("other".into()),
+                GrantEffect::Allow,
+            ),
+        ] {
+            layer.add_grant(grant(role, resource, effect));
+        }
+        for (agent, role, roles, expected) in [
+            ("system", AgentRole::System, vec![], true),
+            (
+                "admin",
+                AgentRole::Agent,
+                vec!["tenant:beta", "idm:administrator"],
+                true,
+            ),
+            ("member", AgentRole::Agent, vec!["tenant:alpha"], false),
+            (
+                "barred",
+                AgentRole::Agent,
+                vec!["idm:administrator", "idm:barred"],
+                false,
+            ),
+            ("elsewhere", AgentRole::Agent, vec!["idm:elsewhere"], false),
+        ] {
+            layer.register_agent(AgentIdentity {
+                agent_id: agent.into(),
+                role,
+                teams: Vec::new(),
+                roles: roles.into_iter().map(str::to_string).collect(),
+            });
+            let holds = |action| layer.holds_standing_right(agent, GRAPH, action);
+            assert_eq!(holds(RbacAction::Admin), expected, "{agent}");
+            assert_eq!(holds(RbacAction::Read), agent == "system", "{agent}");
+        }
+        assert!(!layer.holds_standing_right("unknown", GRAPH, RbacAction::Admin));
+    }
 }
 
 #[cfg(all(test, feature = "security"))]

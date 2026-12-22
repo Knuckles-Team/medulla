@@ -96,6 +96,45 @@ pub struct PlacementRouteRequest {
     pub client_epoch: u64,
 }
 
+/// Who submitted a WorkItem: the principal and tenant of the verified request, written by the
+/// engine and never taken from a body (MEDULLA-IDENTITY-R763.2).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct WorkItemSubmitter {
+    pub principal: String,
+    pub tenant: String,
+}
+
+/// Who acts on a WorkItem, as the engine writes it onto a submit or a cancel before consensus.
+/// A client value is refused.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct WorkItemActor {
+    pub principal: String,
+    pub tenant: String,
+    /// The actor may act on an item of the tenant that somebody else submitted
+    /// (MEDULLA-IDENTITY-R763.5).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub any_item: bool,
+}
+
+impl WorkItemActor {
+    /// The submitter a row records for this actor.
+    pub fn submitter(&self) -> WorkItemSubmitter {
+        WorkItemSubmitter {
+            principal: self.principal.clone(),
+            tenant: self.tenant.clone(),
+        }
+    }
+
+    /// Whether the actor may act on an item `submitter` submitted; `None` is an item without one.
+    pub fn may_act_on(&self, submitter: Option<&WorkItemSubmitter>) -> bool {
+        self.any_item || submitter.is_some_and(|submitter| *submitter == self.submitter())
+    }
+}
+
 super::common::strict_nullable_request! {
 pub struct ClaimWorkItemRequest {
     pub schema_version: ClaimWorkItemRequestSchemaVersion,
@@ -121,6 +160,10 @@ pub struct ClaimWorkItemRequest {
     pub lease_ms: u64,
     #[cfg_attr(feature = "contract-schema", schemars(range(min = 1, max = 4096), extend("x-medulla-strict-scalar" = true)))]
     pub max_tenant_in_flight: u64,
+    /// The principal the named item must have been submitted by. It needs `work_item_id`;
+    /// another submitter refuses `WORK_ITEM_SUBMITTER_MISMATCH` and writes nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_submitter: Option<String>,
 }
 }
 
@@ -172,6 +215,9 @@ pub struct ClaimWorkItemResult {
     pub selected_agent_id: Option<String>,
     #[serde(deserialize_with = "deserialize_required_option")]
     pub delegation_id: Option<String>,
+    /// The verified submitter, present only when the claim named `expected_submitter`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub submitter: Option<WorkItemSubmitter>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

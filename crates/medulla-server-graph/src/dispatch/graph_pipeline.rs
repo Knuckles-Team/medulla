@@ -52,6 +52,7 @@ pub use repository_index::plan_held_underfunded_park;
 ))]
 pub use repository_index::{decode_pending_enrichment_intent, enrichment_intent_for_snapshot};
 mod work_governance;
+pub use dispatch_helpers::GraphOpContext;
 use dispatch_helpers::*;
 #[cfg(any(
     feature = "query",
@@ -62,6 +63,8 @@ use dispatch_helpers::*;
 use gateway::*;
 use graph_access::*;
 use graph_dispatch::dispatch_graph_op_inner;
+#[cfg(feature = "redb")]
+pub use graph_dispatch::work_item_for_engine;
 pub(super) use graph_dispatch::GraphOpRouting;
 #[cfg(all(feature = "raft", feature = "modality-serving"))]
 use modality::*;

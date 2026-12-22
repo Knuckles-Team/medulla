@@ -4308,8 +4308,11 @@ class WorkItemClient:
     @staticmethod
     def _claim_request(request: dict[str, Any]) -> dict[str, Any]:
         """The ClaimWorkItem request: identity, filters, lease window, quota."""
+        expected = request.get("expected_submitter")
         value = _exact_mapping(
-            "ClaimWorkItem request", request, _CLAIM_WORK_ITEM_REQUEST_FIELDS
+            "ClaimWorkItem request",
+            {key: item for key, item in request.items() if key != "expected_submitter"},
+            _CLAIM_WORK_ITEM_REQUEST_FIELDS,
         )
         if value["schema_version"] != "1":
             raise ValueError("ClaimWorkItem schema_version must be 1")
@@ -4323,7 +4326,29 @@ class WorkItemClient:
         tenant_limit = _integer("max_tenant_in_flight", value["max_tenant_in_flight"])
         if not 1 <= tenant_limit <= 4096:
             raise ValueError("max_tenant_in_flight must be between 1 and 4096")
+        if expected is not None:
+            _string("ClaimWorkItem.expected_submitter", expected)
+            if value["work_item_id"] is None:
+                raise ValueError("expected_submitter needs work_item_id")
+            value = {**value, "expected_submitter": expected}
         return value
+
+    @staticmethod
+    def _claim_submitter(result: Any, request: dict[str, Any]) -> Any:
+        """The submitter of a granted claim that named one; it must be the one named."""
+        expected = request.get("expected_submitter")
+        submitter = result.pop("submitter", None) if isinstance(result, dict) else None
+        if (
+            expected is None
+            or not isinstance(result, dict)
+            or not result.get("claimed")
+        ):
+            if submitter is not None:
+                raise ValueError("ClaimWorkItem result carries an unasked submitter")
+            return None
+        if submitter != {"principal": expected, "tenant": request["tenant_ref"]}:
+            raise ValueError("ClaimWorkItem result submitter is not the expected one")
+        return submitter
 
     @staticmethod
     def _claim_granted(answer: dict[str, Any]) -> None:
@@ -4392,6 +4417,12 @@ class WorkItemClient:
         intentional retry. It is kept outside the request body because the
         native claim contract derives its replay identity from the authenticated
         envelope plus the normalized request.
+
+        ``expected_submitter`` in the request names the principal that must have
+        submitted ``work_item_id``. Any other submitter, a missing one and an unknown
+        item refuse ``WORK_ITEM_SUBMITTER_MISMATCH``; a granted claim then also
+        returns ``submitter``. Send it only to an engine whose ``Health.ops`` holds
+        ``ClaimWorkItem.expected_submitter``.
         """
         value = self._claim_request(request)
         if idempotency_key is not None:
@@ -4403,7 +4434,9 @@ class WorkItemClient:
                 idempotency_key=idempotency_key,
             )
         ).payload
-        return self._claim_result(result)
+        submitter = self._claim_submitter(result, value)
+        answer = self._claim_result(result)
+        return answer if submitter is None else {**answer, "submitter": submitter}
 
     async def mint_capability(self, request: dict[str, Any]) -> dict[str, Any]:
         """Mint/replay an opaque capability for the caller's live WorkItem lease.
@@ -4791,7 +4824,14 @@ class WorkItemClient:
 
     # -- EH-219 typed caller-view reads -------------------------------------
 
-    async def get(self, *, tenant: str, work_item_id: str) -> dict[str, Any] | None:
+    async def get(
+        self,
+        *,
+        tenant: str,
+        work_item_id: str,
+        include_submitter: bool = False,
+        include_lease_expiry: bool = False,
+    ) -> dict[str, Any] | None:
         """Return the caller's view of one WorkItem, or ``None`` when no
         WorkItem with this id is visible to ``tenant``.
 
@@ -4801,16 +4841,23 @@ class WorkItemClient:
         revision), ``updated_at_ms``, ``effect_phase`` and ``effect_receipt``
         (MEDULLA-DURABLE-KERNEL-R820.1), plus ``workflow`` when the item was
         submitted for one (MEDULLA-TYPED-PACKS-R108.6); lease owner, epoch and
-        fencing token are never returned.
+        fencing token are never returned. ``include_submitter`` adds ``submitter``.
+        ``include_lease_expiry`` adds ``lease_expires_at_ms`` to a held item for a
+        caller that may read all items of the tenant.
+
+        An item somebody else submitted answers without its content for any other
+        caller: ``input_ref`` and ``metadata`` are empty (MEDULLA-IDENTITY-R763.4).
         """
+        params: dict[str, Any] = {
+            "tenant": _string("GetWorkItem.tenant", tenant),
+            "work_item_id": _string("GetWorkItem.work_item_id", work_item_id),
+        }
+        if include_submitter:
+            params["include_submitter"] = True
+        if include_lease_expiry:
+            params["include_lease_expiry"] = True
         value = (
-            await _gen.coordination.send_get_work_item(
-                self._client,
-                {
-                    "tenant": _string("GetWorkItem.tenant", tenant),
-                    "work_item_id": _string("GetWorkItem.work_item_id", work_item_id),
-                },
-            )
+            await _gen.coordination.send_get_work_item(self._client, params)
         ).payload
         if value is None:
             return None
@@ -5083,11 +5130,17 @@ class WorkItemClient:
         limit: int = 100,
         kind: str | None = None,
         metadata_match: dict[str, Any] | None = None,
+        submitter: str | None = None,
+        include_submitter: bool = False,
+        include_lease_expiry: bool = False,
     ) -> dict[str, Any]:
         """Return one bounded page ``{"items": [...], "next_cursor": ...}`` of
         ``tenant``'s WorkItems, optionally of one ``kind`` and/or whose
         top-level ``metadata`` holds every ``metadata_match`` pair exactly
-        (1..=8 keys; e.g. ``{"correlation_id": cid}``).
+        (1..=8 keys; e.g. ``{"correlation_id": cid}``). ``submitter`` keeps only the
+        items that principal submitted; ``include_submitter`` adds it to each item and
+        ``include_lease_expiry`` the end of its lease, as for :meth:`get`. A filter on
+        content the caller may not read finds nothing.
 
         A page stops at ``limit`` items or at the engine's scan/byte bound, so
         a page may be EMPTY and still carry ``next_cursor``: loop until it is
@@ -5101,6 +5154,12 @@ class WorkItemClient:
         }
         if metadata_match is not None:
             params["metadata_match"] = dict(metadata_match)
+        if submitter is not None:
+            params["submitter"] = _string("ListWorkItems.submitter", submitter)
+        if include_submitter:
+            params["include_submitter"] = True
+        if include_lease_expiry:
+            params["include_lease_expiry"] = True
         value = (
             await _gen.coordination.send_list_work_items(self._client, params)
         ).payload
@@ -5186,10 +5245,11 @@ _WORK_ITEM_VIEW_REQUIRED_FIELDS = frozenset(
         "effect_receipt",
     }
 )
-# `workflow` is the one view field the engine serializes only when present
-# (`skip_serializing_if` on the Rust `WorkItemView`), so its absence is the
-# answer for an item of no workflow, never a contract breach.
-_WORK_ITEM_VIEW_OPTIONAL_FIELDS = frozenset({"workflow"})
+# The engine serializes these view fields only when present (`skip_serializing_if` on
+# the Rust `WorkItemView`): no workflow, or a field the read did not ask for.
+_WORK_ITEM_VIEW_OPTIONAL_FIELDS = frozenset(
+    {"workflow", "submitter", "lease_expires_at_ms"}
+)
 
 
 def _work_item_view(value: Any) -> dict[str, Any]:

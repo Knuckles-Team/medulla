@@ -150,6 +150,7 @@ fn claim_request(worker: &str, now_ms: u64, lease_ms: u64) -> Method {
             worker_ref: worker.to_string(),
             now_ms,
             lease_ms,
+            expected_submitter: None,
             max_tenant_in_flight: 10,
         },
     }
