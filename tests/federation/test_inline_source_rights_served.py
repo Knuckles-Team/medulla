@@ -31,6 +31,8 @@ pytestmark = pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R942")
 
 BASE = f"http://127.0.0.1:{INLINE_PORT}"
 CODE = "INLINE_SOURCE_FORBIDDEN"
+#: What the outside server says when it fails, and the user part of an address.
+PRIVATE_TEXT, USER_PART = "outside-server-text", "reader:user-part"
 # Every right these ways need, and not the one that registers a source.
 ORDINARY = ["kg:read", "kg:write", "txn:control", "matview:admin"]
 ROWS = ["inline-1", "inline-2"]
@@ -82,6 +84,9 @@ def listener() -> Iterator[Listener]:
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
+            if self.path == "/broken":
+                self.send_error(500, explain=PRIVATE_TEXT)
+                return
             payload = json.dumps({"data": [{"id": row} for row in ROWS]}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -261,6 +266,44 @@ async def test_an_administrator_reads_a_written_source_within_the_address_rule(
     with pytest.raises(EngineResponseError) as refused:
         await administrator.query.unified([scan(outside)])
     assert CODE not in str(refused.value)
+
+
+FAILING: dict[str, tuple[dict[str, Any], str]] = {
+    "http": (
+        {"HttpJson": {**HTTP_SOURCE["HttpJson"], "url": f"{BASE}/broken"}},
+        "HTTP JSON source returned an error",
+    ),
+    "sql": (
+        {
+            "Sql": {
+                **SOURCES["sql"]["Sql"],
+                "dsn": f"postgres://{USER_PART}@127.0.0.1:{INLINE_PORT}/db",
+            }
+        },
+        "postgres",
+    ),
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("way", ["plan", "mining"])
+@pytest.mark.parametrize("kind", FAILING)
+async def test_a_source_that_fails_names_its_kind_and_nothing_of_the_server(
+    kind: str, way: str, administrator: MedullaClient, listener: Listener
+) -> None:
+    """Mining passes on the error of its plan, so it tells no more than the plan."""
+    source, names = FAILING[kind]
+    plan = [scan(source)]
+    with pytest.raises(EngineResponseError) as refused:
+        if way == "plan":
+            await administrator.query.unified(plan)
+        else:
+            await administrator.mining.cluster(plan=plan)
+    text = str(refused.value)
+    assert names in text, text
+    for private in (PRIVATE_TEXT, USER_PART, "user-part", str(INLINE_PORT)):
+        assert private not in text
+    assert listener.connections, "the source was asked"
 
 
 @pytest.mark.asyncio
