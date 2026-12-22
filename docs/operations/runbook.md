@@ -191,11 +191,14 @@ Upgrade a large store as its own step, without a startup limit, so that nothing 
    whole store`, or `not closed cleanly`. A copy never has a valid marker.
 4. Copy the data directory byte for byte to another disk. This copy is the way back.
 5. Run `store-upgrade rebind` and then `store-upgrade inspect` of the new release on a further
-   copy. Go on only with `result: ready`.
+   copy. Both name every store file, also those in subdirectories; compare the names with the
+   directory. Go on only with `result: ready`.
 6. Run `store-upgrade apply --confirm` of the new release on the original data directory, and
    `store-upgrade inspect` again.
 7. Start the new release. It finds nothing to upgrade. While a graph is loading, a read of it
    answers `PARTIAL_MATERIALIZATION` with `retryable: true`; repeat it.
+   Compare the services that listen with those of the earlier release. A service that can not
+   open its store does not stop the server; the log then has an error `... is NOT running`.
 
 If you let the first start do the upgrade instead, give the startup limit of the deployment
 enough time for it. The data directory must not be under `/tmp`. Set

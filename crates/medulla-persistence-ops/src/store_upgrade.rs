@@ -53,7 +53,7 @@ pub use rebind::{rebind, RebindOptions};
 
 use auto_migrate::check_stores;
 use check::{check_free_space, check_receipts, check_store, classify_stores, Finding};
-use discover::{discover, store_identity, StoreFile};
+use discover::{discover, discover_complete, store_identity, StoreFile};
 pub use report::{
     Closed, Report, StoreReport, StoreStatus, Verdict, EXIT_BLOCKED, EXIT_FAILED,
     EXIT_NOTHING_TO_DO, EXIT_NO_WAY_BACK, EXIT_UNDETERMINED,
@@ -152,7 +152,7 @@ fn inspect_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Str
         );
     }
     let staging = Staging::new(&data_dir, options);
-    let stores = discover(&data_dir)?;
+    let stores = discover_complete(&data_dir, false)?;
     let mut problems = auto_migrate::AutoMigration::default();
     let found = classify_stores(&stores, &mut problems);
     check_free_space(&found, &staging, &mut problems);
@@ -198,7 +198,7 @@ fn apply_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Strin
     // running engine makes this fail, and no engine can start during the run.
     let _lease = medulla_core_lifecycle::persist_lock::acquire(&data_dir.to_string_lossy())?;
     let staging = Staging::new(&data_dir, options);
-    let stores = discover(&data_dir)?;
+    let stores = discover_complete(&data_dir, false)?;
     let mut checks = auto_migrate::AutoMigration::default();
     let checked = check_stores(
         &stores,
