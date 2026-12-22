@@ -88,6 +88,7 @@ raft = ["redb", "medulla-server-api/raft", "medulla-server-auth/raft", "medulla-
 rdf = ["dep:medulla-rdf", "medulla-server-api/rdf", "medulla-kernel/rdf", "medulla-protocol-types/rdf", "medulla-rdf?/rdf", "medulla-types/rdf"]
 reasoning = ["medulla-server-api/reasoning", "medulla-server-cdc/reasoning", "medulla-kernel/reasoning"]
 redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "medulla-server-api/redb", "medulla-kernel/redb"]
+security = ["redb", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-protocol-types-result-contract/security", "medulla-rdf?/security", "medulla-server-api/security", "medulla-server-api-knob-config/security", "medulla-server-auth/security", "medulla-server-cdc/security", "medulla-types/security"]
 shacl = ["rdf", "dep:medulla-shacl", "medulla-server-api/shacl", "medulla-server-cdc/shacl", "medulla-kernel/shacl"]
 sparql-http = ["shacl", "medulla-server-api/sparql-http", "redb"]
 statechart = ["medulla-server-api/statechart", "medulla-capabilities/statechart", "medulla-protocol-types/statechart", "medulla-work-types/statechart"]

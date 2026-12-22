@@ -89,7 +89,7 @@ medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]
-security = ["medulla-isolation/security", "medulla-server-api/security", "medulla-h-jobs-executor-quality/security"]
+security = ["medulla-isolation/security", "medulla-server-api/security", "medulla-h-jobs-executor-quality/security", "medulla-server-mutation/security"]
 default = []
 ann-redb = ["redb", "medulla-ann-codes/ann-redb", "medulla-core/ann-redb", "medulla-server-api/ann-redb", "medulla-server-ops/ann-redb", "medulla-h-jobs-executor-quality/ann-redb"]
 jobs = ["dep:medulla-jobs", "medulla-capabilities/jobs", "medulla-agent-types/jobs", "medulla-persistence/jobs", "medulla-protocol-types/jobs", "medulla-raft/jobs", "medulla-raft-command/jobs", "medulla-server-api/jobs", "medulla-server-mutation/jobs", "medulla-server-ops/jobs", "medulla-types/jobs", "medulla-work-types/jobs", "medulla-work-types/program-optimization", "epistemic", "query", "redb", "server", "medulla-h-jobs-executor-quality/jobs"]
