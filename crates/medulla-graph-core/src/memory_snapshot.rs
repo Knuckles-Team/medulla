@@ -121,7 +121,13 @@ pub fn read(core: &GraphCore, doc: &DocId, revision: Option<u64>) -> Option<Memo
         None => head_node_id(doc),
         Some(revision) => revision_node_id(doc, revision),
     };
-    load_row::<RevisionRow>(core, &id).map(|row| MemorySnapshotRead {
+    core.get_node_properties(&id)
+        .and_then(|bytes| read_of(&bytes))
+}
+
+/// The answer of one head or revision row.
+pub fn read_of(row: &[u8]) -> Option<MemorySnapshotRead> {
+    decode_row::<RevisionRow>(row).map(|row| MemorySnapshotRead {
         head: row.head,
         content: row.content,
         search_state: None,

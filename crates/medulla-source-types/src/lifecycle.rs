@@ -1431,17 +1431,20 @@ impl DefectWrite {
     }
 
     /// The filing under a free number: a new defect never takes a node id that `taken` knows, so
-    /// no filing changes a row it did not read as a defect.
-    pub fn under_free_number(mut self, taken: impl Fn(&str) -> bool) -> Self {
+    /// no filing changes a row it did not read as a defect. An error of `taken` ends the filing.
+    pub fn under_free_number(
+        mut self,
+        taken: impl Fn(&str) -> Result<bool, String>,
+    ) -> Result<Self, String> {
         if self.outcome == DefectFileOutcome::Created {
             let number = self.defect.id.strip_prefix(DEFECT_ID_PREFIX);
             let mut number: usize = number.and_then(|text| text.parse().ok()).unwrap_or(1);
-            while taken(&self.node_id()) {
+            while taken(&self.node_id())? {
                 number += 1;
                 self.defect.id = defect_id(number);
             }
         }
-        self
+        Ok(self)
     }
 
     /// The flat properties of the one `Defect` node of this filing, without the tenant stamp. The

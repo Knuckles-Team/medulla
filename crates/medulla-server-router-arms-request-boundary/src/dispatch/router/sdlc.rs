@@ -909,7 +909,7 @@ async fn file_defect_write(
 ) -> Result<DefectWrite, String> {
     let (core, existing) = load_defects(state, target, &request.repo).await?;
     let write = medulla_h_ingest_repository::defect_intake::file_defect(existing, request);
-    Ok(write.under_free_number(|id| core.has_node(id)))
+    write.under_free_number(|id| core.is_stored(id))
 }
 
 /// The graph and the stored defects of `repo` the caller can see, owned by the verified tenant. A
@@ -934,9 +934,10 @@ async fn load_defects(
         .get_nodes_by_label(DEFECT_TYPE, MAX_DEFECTS_READ)
         .into_iter()
         .filter(|(node_id, blob)| authority.can_see_node(blob, core.is_schema_node(node_id)))
-        .filter_map(|(_, blob)| {
-            let node = medulla_types::msgpack::decode_property_value(&blob).ok()?;
-            defect_from_node(&node, tenant)
+        .filter_map(|(id, blob)| {
+            medulla_graph_core::unreadable::listed(&id, &blob, Some(tenant), |node| {
+                defect_from_node(node, tenant)
+            })
         })
         .filter(|defect| defect.repo == repo)
         .collect();
