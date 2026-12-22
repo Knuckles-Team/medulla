@@ -948,6 +948,8 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   `MODALITY_DATA_KEY_REQUIRED`. A store that already holds data refuses a new key. A graph with
   media records that an earlier version wrote without the key was "not found" after a restart; it
   opens again, with its media records.
+  The compose files now ask for this key. For a volume that was filled without a key, remove the
+  line; the server refuses to start with a key it did not have before.
 - **A graph that can not be loaded is no longer "not found".** Requests on it, and a create with its
   name, are refused with `GRAPH_UNREADABLE`. Its rows stay in the store and the server log names
   the cause. A delete removes the rows, so only an administrator of the engine may delete it.
