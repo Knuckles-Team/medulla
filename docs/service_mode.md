@@ -101,6 +101,8 @@ bind: `127.0.0.1:9101` (one port per shard).
 | `medulla_access_denied_total` | counter | — | Isolation-ACL denials |
 | `medulla_raft_entries_refused_total` | counter | `kind` | Committed replicated entries this replica refused; `kind="decided_transaction"` can mean that it lacks rows other replicas hold |
 | `medulla_damaged_server_registrations` | gauge | — | Stored server registrations that cannot be read; the log names them |
+| `medulla_whole_image_writes_total` | counter | `reason` | Writes to one named row that were still staged on a copy of the whole graph |
+| `medulla_stored_image_writes_total` | counter | `reason` | Writes that read the whole graph back from the store because the graph in memory was not certain to be the stored one |
 | `medulla_tx_stamp_refused_total` | counter | — | Node writes refused because they named `tx_from` or `tx_to` |
 
 The `graph` label is capped at 128 distinct names; graphs beyond the cap

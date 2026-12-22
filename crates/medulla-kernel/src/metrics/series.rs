@@ -113,6 +113,7 @@ pub struct KernelMetrics {
     // MEDULLA-DURABLE-KERNEL-R064.4: writes that name their rows and were staged on the whole
     // graph. `reason` is one of seven fixed words.
     pub(super) whole_image_writes: IntCounterVec,
+    pub(super) stored_image_writes: IntCounterVec,
     pub(super) graph_ops: IntCounterVec,
     pub(super) graph_nodes: IntGaugeVec,
     pub(super) graph_edges: IntGaugeVec,
@@ -391,6 +392,11 @@ impl KernelMetrics {
             whole_image_writes: counter_vec(&registry,
             "medulla_whole_image_writes_total",
             "Writes that name their rows and were still staged on a copy of the whole graph, by reason",
+            &["reason"],
+        ),
+            stored_image_writes: counter_vec(&registry,
+            "medulla_stored_image_writes_total",
+            "Writes whose base image was read from the store instead of memory, by reason",
             &["reason"],
         ),
             graph_ops: counter_vec(&registry,
