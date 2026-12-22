@@ -1,8 +1,8 @@
 //! One-shot data migration of every retired ontology namespace (medulla rename,
 //! 2026-10-30; single organization ontology base, 2026-11-12): every stored IRI
-//! under a retired namespace in [`NAMESPACE_REWRITES`] is rewritten to its
+//! under a retired namespace in `NAMESPACE_REWRITES` is rewritten to its
 //! replacement under the one ontology base, and every retired class IRI in
-//! [`RETIRED_TERMS`] (`medulla_h_admin_schema::retired_terms`, a renamed or merged class under that base) is rewritten to
+//! `RETIRED_TERMS` (`medulla_h_admin_schema::retired_terms`, a renamed or merged class under that base) is rewritten to
 //! the class that replaces it.
 //!
 //! Stored node ids, edge endpoints and every MessagePack string inside node and
@@ -24,7 +24,7 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
-use medulla_h_admin_schema::retired_terms::RETIRED_TERMS;
+use medulla_h_admin_schema::retired_terms::{may_hold_retired, rewrite_text, rewrite_traced};
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
@@ -35,291 +35,12 @@ const MIGRATION_SERVICE: &str = "namespace-migration";
 /// rewrites, and nothing else.
 const MIGRATION_SCOPES: &[&str] = &["kg:read", "kg:write"];
 
-/// Every retired namespace and the IRI that replaces its prefix, most specific
-/// first; the first matching entry wins. An old IRI ending in `#` or `/` is a
-/// prefix (the rest of the IRI is kept); any other old IRI is a whole IRI and
-/// matches only when no name character follows it. The replacements derive from
-/// the one ontology base. The 14 governed-concept paths that existed under both
-/// legacy product tokens merge into one concept each, so both token paths map to
-/// the same prefix.
-pub const NAMESPACE_REWRITES: &[(&str, &str)] = &[
-    // The legacy `au:` alias: three names live in core (the machine class among them), everything
-    // else in infrastructure.
-    (
-        "http://agent-utilities.dev/ontology#HardwareNode",
-        medulla_types::ontology_iri!("core#Machine"),
-    ),
-    (
-        "http://agent-utilities.dev/ontology#Agent",
-        medulla_types::ontology_iri!("core#Agent"),
-    ),
-    (
-        "http://agent-utilities.dev/ontology#WorldModel",
-        medulla_types::ontology_iri!("core#WorldModel"),
-    ),
-    (
-        "https://agent-utilities.dev/ontology#HardwareNode",
-        medulla_types::ontology_iri!("core#Machine"),
-    ),
-    (
-        "https://agent-utilities.dev/ontology#Agent",
-        medulla_types::ontology_iri!("core#Agent"),
-    ),
-    (
-        "https://agent-utilities.dev/ontology#WorldModel",
-        medulla_types::ontology_iri!("core#WorldModel"),
-    ),
-    (
-        "http://agent-utilities.dev/ontology#",
-        medulla_types::ontology_iri!("infrastructure#"),
-    ),
-    (
-        "https://agent-utilities.dev/ontology#",
-        medulla_types::ontology_iri!("infrastructure#"),
-    ),
-    (
-        "http://agent-utilities.dev/ontology",
-        medulla_types::ontology_iri!("infrastructure"),
-    ),
-    (
-        "https://agent-utilities.dev/ontology",
-        medulla_types::ontology_iri!("infrastructure"),
-    ),
-    // The engine's runtime assertion vocabulary (both retired spellings).
-    (
-        "http://medulla/owl#",
-        medulla_types::ontology_iri!("reasoning#"),
-    ),
-    (
-        "http://epistemic-graph/owl#",
-        medulla_types::ontology_iri!("reasoning#"),
-    ),
-    // Governed concepts, schemes and pillars.
-    (
-        "http://knuckles.team/kg/concept/AU/",
-        medulla_types::ontology_iri!("concept#"),
-    ),
-    (
-        "http://knuckles.team/kg/concept/EG/",
-        medulla_types::ontology_iri!("concept#"),
-    ),
-    (
-        "http://knuckles.team/kg/scheme/AU",
-        medulla_types::ontology_iri!("concept-scheme#governed-concepts"),
-    ),
-    (
-        "http://knuckles.team/kg/scheme/EG",
-        medulla_types::ontology_iri!("concept-scheme#governed-concepts"),
-    ),
-    (
-        "http://knuckles.team/kg/pillar/",
-        medulla_types::ontology_iri!("pillar#"),
-    ),
-    // Modules renamed for their domain or moved under the connector prefix.
-    (
-        "http://knuckles.team/kg/arbora#",
-        medulla_types::ontology_iri!("admission#"),
-    ),
-    (
-        "http://knuckles.team/kg/bellwether-mcp/shape#",
-        medulla_types::ontology_iri!("connector/bellwether-shapes#"),
-    ),
-    (
-        "http://knuckles.team/kg/artcraft/workflows#",
-        medulla_types::ontology_iri!("connector/artcraft-workflows#"),
-    ),
-    (
-        "http://knuckles.team/kg/artcraft/",
-        medulla_types::ontology_iri!("connector/"),
-    ),
-    (
-        "http://knuckles.team/kg/arr",
-        medulla_types::ontology_iri!("connector/arr"),
-    ),
-    (
-        "http://knuckles.team/kg/arr#",
-        medulla_types::ontology_iri!("connector/arr#"),
-    ),
-    (
-        "http://knuckles.team/kg/qbittorrent",
-        medulla_types::ontology_iri!("connector/qbittorrent"),
-    ),
-    (
-        "http://knuckles.team/kg/qbittorrent#",
-        medulla_types::ontology_iri!("connector/qbittorrent#"),
-    ),
-    (
-        "http://knuckles.team/kg/erpnext",
-        medulla_types::ontology_iri!("connector/erpnext"),
-    ),
-    (
-        "http://knuckles.team/kg/erpnext#",
-        medulla_types::ontology_iri!("connector/erpnext#"),
-    ),
-    (
-        "http://knuckles.team/kg/emerald-finance",
-        medulla_types::ontology_iri!("connector/emerald-finance"),
-    ),
-    (
-        "http://knuckles.team/kg/emerald-finance#",
-        medulla_types::ontology_iri!("connector/emerald-finance#"),
-    ),
-    (
-        "https://knuckles-team.github.io/agent-connector-sdk/access#",
-        medulla_types::ontology_iri!("access#"),
-    ),
-    (
-        "https://knuckles-team.github.io/scion-sdk/access#",
-        medulla_types::ontology_iri!("access#"),
-    ),
-    (
-        "https://knuckles-team.github.io/scion-sdk/lifecycle",
-        medulla_types::ontology_iri!("connector-lifecycle"),
-    ),
-    (
-        "https://knuckles-team.github.io/scion-sdk/lifecycle#",
-        medulla_types::ontology_iri!("connector-lifecycle#"),
-    ),
-    (
-        "https://knuckles-team.github.io/scion-sdk/breaker#",
-        medulla_types::ontology_iri!("circuit-breaker#"),
-    ),
-    (
-        "https://knuckles-team.github.io/scion-sdk/stream",
-        medulla_types::ontology_iri!("stream-transport"),
-    ),
-    (
-        "https://knuckles-team.github.io/scion-sdk/stream#",
-        medulla_types::ontology_iri!("stream-transport#"),
-    ),
-    (
-        "https://knuckles-team.github.io/scion-sdk/contract",
-        medulla_types::ontology_iri!("surface-contract"),
-    ),
-    (
-        "https://knuckles-team.github.io/scion-sdk/contract#",
-        medulla_types::ontology_iri!("surface-contract#"),
-    ),
-    (
-        "http://knuckles.team/xsrc#",
-        medulla_types::ontology_iri!("source-record#"),
-    ),
-    (
-        "http://knuckles.team/xsrc/",
-        medulla_types::ontology_iri!("source-record/"),
-    ),
-    (
-        "http://knuckles.team/test/",
-        medulla_types::ontology_iri!("test/"),
-    ),
-    (
-        "https://example.invalid/ontology/",
-        medulla_types::ontology_iri!("connector/"),
-    ),
-    // The shared core vocabulary, its document, and every other `kg/<module>`.
-    (
-        "http://knuckles.team/kg#",
-        medulla_types::ontology_iri!("core#"),
-    ),
-    (
-        "http://knuckles.team/kg",
-        medulla_types::ontology_iri!("core"),
-    ),
-    ("http://knuckles.team/kg/", medulla_types::ontology_base!()),
-];
-
-/// Host fragments every entry of [`NAMESPACE_REWRITES`] contains; a quick filter.
-const RETIRED_MARKERS: [&str; 7] = [
-    "knuckles.team/",
-    "medulla/owl#",
-    "epistemic-graph/owl#",
-    "agent-utilities.dev/ontology",
-    "example.invalid/ontology/",
-    "knuckles-team.github.io/agent-connector-sdk/",
-    "knuckles-team.github.io/scion-sdk/",
-];
-
-fn name_char(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'#' | b'/')
-}
-
-/// The first rewrite entry matching the start of `tail`, with the byte length of
-/// the old text it covers.
-fn matching_rewrite(tail: &str) -> Option<(usize, &'static str, &'static str)> {
-    RETIRED_TERMS
-        .iter()
-        .chain(NAMESPACE_REWRITES)
-        .find_map(|(old, new)| {
-            let rest = tail.strip_prefix(old)?;
-            let prefix = old.ends_with(['#', '/']);
-            let whole = prefix || !rest.as_bytes().first().copied().is_some_and(name_char);
-            whole.then_some((old.len(), *old, *new))
-        })
-}
-
-/// Whether `text` may hold a retired IRI: a retired-namespace host fragment or a
-/// retired class IRI (a quick filter; matching decides).
-fn may_hold_retired(text: &[u8]) -> bool {
-    let holds = |needle: &str| {
-        text.windows(needle.len())
-            .any(|window| window == needle.as_bytes())
-    };
-    RETIRED_MARKERS.iter().any(|marker| holds(marker))
-        || RETIRED_TERMS.iter().any(|(old, _)| holds(old))
-}
-
-/// Rewrite `text` until it holds no retired IRI: a retired-namespace IRI whose
-/// replacement is itself a retired class IRI is rewritten twice. Replacements
-/// never hold a retired IRI, so the second pass is the last.
-fn rewrite_traced(text: &str, mut seen: Option<&mut BTreeSet<&'static str>>) -> Option<String> {
-    let mut current = rewrite_pass(text, seen.as_deref_mut())?;
-    while let Some(next) = rewrite_pass(&current, seen.as_deref_mut()) {
-        current = next;
-    }
-    Some(current)
-}
-
-fn rewrite_pass(text: &str, mut seen: Option<&mut BTreeSet<&'static str>>) -> Option<String> {
-    if !may_hold_retired(text.as_bytes()) {
-        return None;
-    }
-    let mut out = String::with_capacity(text.len() + 32);
-    let mut rest = text;
-    let mut changed = false;
-    while let Some(at) = rest.find("http") {
-        out.push_str(&rest[..at]);
-        let tail = &rest[at..];
-        match matching_rewrite(tail) {
-            Some((len, old, new)) => {
-                out.push_str(new);
-                rest = &tail[len..];
-                changed = true;
-                if let Some(seen) = seen.as_deref_mut() {
-                    seen.insert(old);
-                }
-            }
-            None => {
-                out.push_str("http");
-                rest = &tail[4..];
-            }
-        }
-    }
-    out.push_str(rest);
-    changed.then_some(out)
-}
-
-/// `text` with every retired-namespace occurrence rewritten, or `None` when it
-/// holds none.
-pub fn rewrite_text(text: &str) -> Option<String> {
-    rewrite_traced(text, None)
-}
-
 fn holds_retired(bytes: &[u8]) -> bool {
     may_hold_retired(bytes)
 }
 
-/// Every retired namespace or term (as spelled in [`NAMESPACE_REWRITES`] and
-/// [`RETIRED_TERMS`]) that `bytes` still holds.
+/// Every retired namespace or term (as spelled in `NAMESPACE_REWRITES` and
+/// `RETIRED_TERMS`) that `bytes` still holds.
 fn namespaces_in(bytes: &[u8], seen: &mut BTreeSet<&'static str>) {
     if !holds_retired(bytes) {
         return;
@@ -680,7 +401,7 @@ pub struct MigrationReport {
     /// The graphs the pass refused, in the order it met them.
     pub refusals: Vec<MigrationRefusal>,
     /// Every retired namespace found stored and rewritten, in the spelling of
-    /// [`NAMESPACE_REWRITES`].
+    /// `NAMESPACE_REWRITES`.
     pub namespaces: BTreeSet<&'static str>,
 }
 
@@ -904,6 +625,7 @@ fn migration_context(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use medulla_h_admin_schema::retired_terms::{NAMESPACE_REWRITES, RETIRED_TERMS};
 
     fn props(value: &serde_json::Value) -> Vec<u8> {
         rmp_serde::to_vec_named(value).unwrap()

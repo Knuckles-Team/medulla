@@ -13,7 +13,7 @@ use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 
 use super::{parent_classes, IndexValidator};
 use crate::admin::connector_pack::surface_vocab::{
-    is_member_uri, link_object, names_another_connector, Object,
+    foreign_link, in_current_names, is_member_uri, link_object, names_another_connector, Object,
 };
 
 /// The most refusals one pack reports.
@@ -54,6 +54,15 @@ impl Scope<'_> {
     }
 
     fn check(&self, triple: &Triple) -> Option<Refusal> {
+        // What the statement says in current names, which the stored graph will hold.
+        if let Some(current) = in_current_names(triple) {
+            if let Some(detail) = authored_stamp_violation(std::slice::from_ref(&current)) {
+                return Some((PackViolationCode::ContractShaclViolation, detail));
+            }
+            if let Some(iri) = foreign_link(self.connector, &current) {
+                return Some(mismatch(iri));
+            }
+        }
         if let Some(detail) = authored_stamp_violation(std::slice::from_ref(triple)) {
             return Some((PackViolationCode::ContractShaclViolation, detail));
         }
