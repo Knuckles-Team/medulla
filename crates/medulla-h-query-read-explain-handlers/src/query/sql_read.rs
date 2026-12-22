@@ -609,7 +609,7 @@ pub async fn handle_unified_query(
         #[cfg(feature = "security")]
         rls,
         #[cfg(feature = "security")]
-        Some(read_authority),
+        ctx.read_authority,
     );
     #[cfg(not(feature = "result-cache"))]
     let _ = version;

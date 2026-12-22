@@ -942,12 +942,12 @@ pub(super) async fn load_chain(target: &super::BranchTarget) -> Result<Vec<Chain
 
 // Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
 #[allow(clippy::result_large_err)]
-async fn resolve_chain(
+async fn resolve_chain<'a>(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
-    verified: &VerifiedRequestContext,
+    verified: &'a VerifiedRequestContext,
     reference: BranchRef,
-) -> Result<(Vec<ChainEntry>, RequestSight<'_>), Response> {
+) -> Result<(Vec<ChainEntry>, RequestSight<'a>), Response> {
     let target = super::resolve_target(state, verified, reference)
         .await
         .map_err(|error| super::target_error_response(req_id, error))?;
