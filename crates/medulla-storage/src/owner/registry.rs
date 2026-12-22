@@ -854,6 +854,16 @@ pub fn declared_table_names(layout: OwnerLayout) -> Vec<&'static str> {
     names
 }
 
+/// Whether `name` is one of [`declared_table_names`]. Every table open of a
+/// capability asks this, so it builds no list.
+pub fn is_declared_table_name(layout: OwnerLayout, name: &str) -> bool {
+    static LEDGER: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+    owner_table_names(layout).contains(&name)
+        || LEDGER
+            .get_or_init(medulla_storage_recovery::tables::ledger_table_names)
+            .contains(&name)
+}
+
 /// Exactly the owner tables one layout declares -- the ledger and the three
 /// physical-identity tables are never in this set.
 ///

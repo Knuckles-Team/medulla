@@ -3163,6 +3163,22 @@ fn mark_matviews_stale_in(wtx: &SqlWrite<'_>, txn: &TableTxn) -> Result<Vec<Stri
     Ok(marked)
 }
 
+/// The index registrations of one table, read once for every row a statement writes to it:
+/// no row write can change them.
+struct TableIndexes {
+    secondary: Vec<SecondaryIndexSpec>,
+    has_ann: bool,
+}
+
+impl TableIndexes {
+    fn read_in(wtx: &SqlWrite<'_>, tenant_scope: &str, table: &str) -> Result<Self, String> {
+        Ok(Self {
+            secondary: list_secondary_indexes_write(wtx, tenant_scope, table)?,
+            has_ann: ann_durable::has_registration_in(wtx, table)?,
+        })
+    }
+}
+
 fn maintain_secondary_row_in(
     wtx: &SqlWrite<'_>,
     tenant_scope: &str,
@@ -3172,10 +3188,26 @@ fn maintain_secondary_row_in(
     old: Option<&[Cell]>,
     new: Option<&[Cell]>,
 ) -> Result<(), String> {
+    let indexes = TableIndexes::read_in(wtx, tenant_scope, table)?;
+    maintain_indexed_row_in(wtx, &indexes, table, schema, rowid, old, new)
+}
+
+/// The one row-write chokepoint: every index entry and change stamp of one row.
+fn maintain_indexed_row_in(
+    wtx: &SqlWrite<'_>,
+    indexes: &TableIndexes,
+    table: &str,
+    schema: &TableSchema,
+    rowid: u64,
+    old: Option<&[Cell]>,
+    new: Option<&[Cell]>,
+) -> Result<(), String> {
     row_log::note_row(table, rowid);
-    ann_durable::record_ann_change_in(wtx, table, rowid)?;
+    if indexes.has_ann {
+        ann_durable::record_ann_change_in(wtx, table, rowid)?;
+    }
     unique_keys::maintain_row_in(wtx, table, schema, rowid, old, new)?;
-    let specs = list_secondary_indexes_write(wtx, tenant_scope, table)?;
+    let specs = &indexes.secondary;
     if specs.is_empty() {
         return Ok(());
     }
@@ -3183,15 +3215,15 @@ fn maintain_secondary_row_in(
     for spec in specs {
         // A stale definition is deliberately ignored. Its reader returns None
         // and scans; it must never block ordinary DML after a schema migration.
-        if validate_secondary_spec(&spec, schema).is_err() {
+        if validate_secondary_spec(spec, schema).is_err() {
             continue;
         }
         if let Some(old) = old.filter(|cells| spec.covers_row(schema, cells)) {
-            let key = secondary_entry_key(&spec, schema, old, rowid)?;
+            let key = secondary_entry_key(spec, schema, old, rowid)?;
             entries.remove(key.as_str()).map_err(map_err)?;
         }
         if let Some(new) = new.filter(|cells| spec.covers_row(schema, cells)) {
-            let key = secondary_entry_key(&spec, schema, new, rowid)?;
+            let key = secondary_entry_key(spec, schema, new, rowid)?;
             if spec.unique && !spec.key_has_null(schema, new) {
                 let value_prefix = secondary_value_prefix(&key);
                 let high = format!("{value_prefix}\u{10ffff}");
@@ -3201,7 +3233,7 @@ fn maintain_secondary_row_in(
                 {
                     let (existing, _) = item.map_err(map_err)?;
                     if rowid_from_entry_key(existing.value()) != Some(rowid) {
-                        return Err(unique_index_violation(&spec));
+                        return Err(unique_index_violation(spec));
                     }
                 }
             }

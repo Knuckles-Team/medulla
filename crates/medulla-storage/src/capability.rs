@@ -7,7 +7,7 @@
 
 use crate::owner::domain::OwnerDomain;
 use crate::owner::handle::OwnedStoreHandle;
-use crate::owner::registry::{declared_table_names, owner_table_names};
+use crate::owner::registry::{is_declared_table_name, owner_table_names};
 use crate::owner::row_key::{is_control_scope, owner_row_key, OwnerRowScope, RowKey};
 use crate::physical::binding::{
     binding_for_read, binding_for_write, ledger_scope_key, retire_scope_in,
@@ -40,7 +40,7 @@ fn permit_table(store: &PhysicalStore, name: &str) -> Result<(), String> {
     if IDENTITY_TABLES.contains(&name) {
         return Err("capability may not open a physical-identity table".to_string());
     }
-    if !declared_table_names(store.manifest().layout).contains(&name) {
+    if !is_declared_table_name(store.manifest().layout, name) {
         return Err("capability may not open an undeclared table".to_string());
     }
     Ok(())
