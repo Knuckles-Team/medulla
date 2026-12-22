@@ -164,11 +164,16 @@ fn can_see_node_for_identities(
             .map(|blob| row_visibility(blob))
             .unwrap_or_else(RowVisibility::default_public),
     };
-    let identity = identities.get(agent_id);
-    let is_system = identity.is_some_and(|identity| identity.role == AgentRole::System);
-    let roles: &[String] = identity.map_or(&[], |identity| identity.roles.as_slice());
+    let is_system = |agent: &str| {
+        identities
+            .get(agent)
+            .is_some_and(|identity| identity.role == AgentRole::System)
+    };
+    let roles: &[String] = identities
+        .get(agent_id)
+        .map_or(&[], |identity| identity.roles.as_slice());
     if let Some(allowed) =
-        super::access_policy::source_gate(agent_id, is_system, roles, view, id, groups)
+        super::access_policy::source_gate(agent_id, &is_system, roles, view, id, groups)
     {
         return allowed;
     }
