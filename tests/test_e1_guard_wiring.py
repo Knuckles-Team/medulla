@@ -28,7 +28,10 @@ def test_universal_read_protocol_child_variant_is_composed_and_required() -> Non
     assert "KnowledgeStream {" in protocol
     module.require_protocol_inventory(protocol, policies)
 
-    omitted = protocol.replace("KnowledgeStream {", "KnowledgeStreamRemoved {", 1)
+    # The enum variant, not a match arm that names it.
+    variant = "    KnowledgeStream {\n"
+    assert protocol.count(variant) == 1
+    omitted = protocol.replace(variant, "    KnowledgeStreamRemoved {\n")
     with pytest.raises(SystemExit, match="protocol/policy inventories differ"):
         module.require_protocol_inventory(omitted, policies)
 
@@ -76,7 +79,7 @@ def test_universal_read_cache_key_follows_query_children() -> None:
     dispatch = module.served_dispatch_source()
     module.require_query_result_cache_rls(query, rdf, dispatch)
 
-    broken = query.replace('format!("rls:{caller}:{kind}")', 'format!("{kind}")', 1)
+    broken = query.replace('format!("rls:{reader}:{kind}")', 'format!("{kind}")', 1)
     with pytest.raises(SystemExit, match="result-cache actor key"):
         module.require_query_result_cache_rls(broken, rdf, dispatch)
 
@@ -87,8 +90,8 @@ def test_universal_read_guard_rejects_an_unprojected_sql_snapshot() -> None:
     module._check_sql_wire_read_contract(wire)
 
     broken = wire.replace(
-        "self.filter_view_for_verified_actor(&mut snap).await?",
-        "self.filter_view_for_verified_actor_removed(&mut snap).await?",
+        "carrier.row_filter(&state.isolation, &view)",
+        "carrier.row_filter_removed(&state.isolation, &view)",
         1,
     )
     with pytest.raises(SystemExit, match="SQL-wire snapshot bypasses"):
