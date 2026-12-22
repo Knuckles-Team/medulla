@@ -5,7 +5,9 @@
 //! knows the name of the source and adds it with [`with_source`]. A text here never holds an
 //! address, a credential or the words of the remote server.
 
-pub use medulla_types_contract::readiness_report::{note_source_refused, refused_source_count};
+pub use medulla_types_contract::readiness_report::{
+    note_source_refused, refused_source_count, source_registered, source_removed,
+};
 
 /// Typed refusal: a SQL source gave no connection with a checked certificate.
 pub const SOURCE_TLS_REQUIRED: &str = "SOURCE_TLS_REQUIRED";

@@ -476,16 +476,21 @@ that the address names.
 | Server | What to write in the address |
 |--------|------------------------------|
 | It has a certificate of your own authority, or a self-signed one | `sslrootcert=/srv/ca/db.pem` for PostgreSQL, `ssl-ca=/srv/ca/db.pem` for MySQL and MariaDB. The file must lie in a folder of `foreign.sql.allowed_roots`. |
-| Its certificate has another name | `sslmode=verify-ca`, or `ssl-mode=VERIFY_CA` for MySQL and MariaDB |
+| Its certificate has another name | Give the server a certificate for the name in the address, or write the name of the certificate in the address. |
 | Its certificate cannot be checked | `sslmode=require`, or `ssl-mode=REQUIRED`. The connection is encrypted, but anyone on the way can pose as the server. |
 | It has no TLS | `sslmode=disable`, or `ssl-mode=DISABLED`. The password and all rows travel in plain text. |
 
-The list of sources shows the choice as `connection_security`: `verified`, `authority_only`,
-`unverified` or `plain_text`. The modes `prefer`, `allow` and `PREFERRED` are refused, because they
+An authority that the address names is trusted in addition to the authorities of the host. A
+certificate of either must be for the name of the server. So `verify-ca` and `VERIFY_CA`, which do
+not check the name, are refused: any public certificate would pass.
+
+The list of sources shows the choice as `connection_security`: `verified`, `unverified` or
+`plain_text`. The modes `prefer`, `allow` and `PREFERRED` are refused, because they
 fall back to plain text without a word.
 
 `Health` and `/readyz` list the entry `foreign_sources` under `warmups` with the state `failed`
-while a source is refused, and its reason holds their number. A refused source does not stop the
+while the connection of a registered source is refused, and its reason holds the number of such
+sources. A registration that is refused is not counted, because its caller gets the refusal. A refused source does not stop the
 start and does not make the engine not ready.
 
 ### Natural-language query (`/nl`, `nl-query`)

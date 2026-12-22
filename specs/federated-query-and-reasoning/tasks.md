@@ -1383,6 +1383,6 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [x] T634 [US1] MEDULLA-FEDERATED-QUERY-R043.1 Check the certificate by default.
   - Files: `crates/medulla-federation-engine/src/sql_target.rs`, `crates/medulla-catalog-source-types/src/allowed_files.rs`, `crates/medulla-types-contract/src/readiness_report.rs`, `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs`, new: `crates/medulla-catalog-source-types/src/source_refusals.rs`, `tests/test_sql_source_connection.py`.
   - Outcome: The test must use a valid certificate, one for another name, one of an unknown authority and a server without TLS, for PostgreSQL and MySQL; a refused server receives no login.
-  - Refusal triggers: SOURCE_TLS_REQUIRED for a server without TLS or without a valid certificate, for a mode that can fall back to plain text, and for an authority file outside the allowed folders.
+  - Refusal triggers: SOURCE_TLS_REQUIRED for a server without TLS or without a valid certificate, for a mode that can fall back to plain text or that does not check the name, and for an authority file outside the allowed folders.
   - Release: 3.3.6.
   - Accept: `pytest tests/test_sql_source_connection.py -q`.

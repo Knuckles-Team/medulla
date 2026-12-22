@@ -40,7 +40,13 @@ def _free_port() -> int:
 SERVERS = [
     (kind, case)
     for kind in ("postgres", "mysql")
-    for case in ("valid", "other_name", "unknown_authority", "no_tls")
+    for case in (
+        "valid",
+        "other_name",
+        "host_other_name",
+        "unknown_authority",
+        "no_tls",
+    )
 ]
 PORTS = {server: _free_port() for server in SERVERS}
 
@@ -82,8 +88,10 @@ def certificates(tmp_path_factory: pytest.TempPathFactory) -> Path:
     folder = tmp_path_factory.mktemp("sql-certificates")
     _authority(folder, "known")
     _authority(folder, "unknown")
+    _authority(folder, "host")
     _certificate(folder, "valid", "known", "IP:127.0.0.1")
     _certificate(folder, "other_name", "known", "DNS:other.example.invalid")
+    _certificate(folder, "host_other_name", "host", "DNS:other.example.invalid")
     _certificate(folder, "unknown_authority", "unknown", "IP:127.0.0.1")
     return folder
 
@@ -95,6 +103,8 @@ def engine_env(certificates: Path) -> dict[str, str]:
             f"127.0.0.1:{port}" for port in PORTS.values()
         ),
         "MEDULLA_FOREIGN_SQL_ALLOWED_ROOTS": str(certificates),
+        # The authorities that the host of the engine trusts.
+        "SSL_CERT_FILE": str(certificates / "host.pem"),
     }
 
 
@@ -246,15 +256,18 @@ def test_the_certificate_is_checked_by_default(
     assert REFUSED in answer, answer
     assert len(valid.logins) == before
 
-    # The engine goes on and counts the refused sources, where a strict client reads it.
+    # An authority of the host is trusted, but only for the name of the server.
+    server = stand_ins[(kind, "host_other_name")]
+    _, answer = _register(clean_graph, _dsn(kind, "host_other_name", ""))
+    assert REFUSED in answer, answer
+    assert server.connections and not server.logins
+
+    # The engine goes on. A refused registration is no source, so nothing is counted,
+    # and a strict client reads the report.
     health = clean_graph.health()
     HealthReport.model_validate(health)
-    [entry] = [
-        entry
-        for entry in health["readiness"]["warmups"]
-        if entry["name"] == "foreign_sources"
-    ]
-    assert entry["state"] == "failed" and "setting" in entry["reason"], entry
+    names = [entry["name"] for entry in health["readiness"].get("warmups", [])]
+    assert "foreign_sources" not in names, health["readiness"]
 
 
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R043.1")
