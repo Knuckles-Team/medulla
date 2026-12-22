@@ -404,7 +404,8 @@ def _envelope(graph: str, *operations: tuple[str, dict | None]) -> dict:
                     "ordinal": ordinal,
                     "surface": "graph",
                     "domain": "graph_rows",
-                    "method": {"method": method, "params": params},
+                    "method": {"method": method}
+                    | ({} if params is None else {"params": params}),
                 }
                 for ordinal, (method, params) in enumerate(operations)
             ],
@@ -421,7 +422,7 @@ def _envelope(graph: str, *operations: tuple[str, dict | None]) -> dict:
 
 
 def _triples(ntriples: str) -> dict:
-    return {"turtle": "", "ntriples": ntriples, "nquads": "", "trig": ""}
+    return {"turtle": "", "ntriples": ntriples}
 
 
 ENVELOPE_WRITES = {
