@@ -15,9 +15,7 @@ use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_blob::blob::store::ChunkStore;
 use medulla_server_graph::dispatch::graph_client::write_attempt_purpose;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
-use medulla_server_graph_request_boundary::dispatch::shared::{
-    authorized_graph_read, ensure_graph_resident,
-};
+use medulla_server_graph_request_boundary::dispatch::shared::authorized_graph_read;
 use medulla_source_types::source_changeset::{Changeset, ChangesetIndex, PathOp};
 use serde_json::{json, Value};
 use tokio::sync::RwLock;
@@ -342,7 +340,7 @@ fn refused(error: &str) -> ChangesetIndex {
 }
 
 /// Re-index the code graph of `changeset`, carried by branch commit `commit_id`.
-/// `None` when the repository graph is not resident: there is no index to keep.
+/// `None` when there is no repository graph the caller reads: there is no index to keep.
 pub async fn reindex(
     state: &Arc<RwLock<ServerState>>,
     verified: &VerifiedRequestContext,
@@ -353,7 +351,11 @@ pub async fn reindex(
     req_id: u64,
 ) -> Option<ChangesetIndex> {
     let repo = changeset.repo.clone();
-    ensure_graph_resident(state, &repo).await;
+    let _open = match medulla_server_api::api::reentry::open_graphs(state, vec![repo.clone()]).await
+    {
+        Ok(open) => open,
+        Err(refusal) => return Some(refused(&refusal)),
+    };
     let core = {
         let current = state.read().await;
         authorized_graph_read(&current, &repo, verified, "GRAPH_NOT_FOUND")

@@ -10,10 +10,8 @@ from typing import Annotated, Any, Literal, Union
 from pydantic import (
     AfterValidator,
     BaseModel,
-    BeforeValidator,
     ConfigDict,
     Field,
-    PlainSerializer,
     StringConstraints,
 )
 
@@ -329,6 +327,7 @@ from ._shared import (
     ViolationWithdrawn,
     WeightedLevel,
     WhyNot,
+    _EgOctets,
 )
 from .agent_component import (
     AgentComponentContentRequest,
@@ -747,23 +746,6 @@ from .write_back import (
     WriteBackReceiptRecordAttempt,
     WriteBackReceiptRecordReconciliation,
 )
-
-
-def _eg_octets(value):
-    if isinstance(value, list):
-        if any(type(item) is not int or not 0 <= item <= 255 for item in value):
-            raise ValueError("engine octets must be integers between 0 and 255")
-        return bytes(value)
-    if not isinstance(value, bytes):
-        raise ValueError("engine octets must be bytes or an integer array")
-    return value
-
-
-_EgOctets = Annotated[
-    bytes,
-    BeforeValidator(_eg_octets),
-    PlainSerializer(list, return_type=list[int], when_used="json"),
-]
 
 
 def _eg_utf8_text(max_bytes):

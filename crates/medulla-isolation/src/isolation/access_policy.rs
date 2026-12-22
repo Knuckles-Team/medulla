@@ -403,7 +403,8 @@ impl IsolationLayer {
         let Some(owner) = visibility.owner.as_deref() else {
             return self.is_system(agent_id)
                 || visibility.schema
-                || (visibility.tagged && visibility.public);
+                || (visibility.tagged && visibility.public)
+                || self.grants_admit(agent_id, &visibility.grants);
         };
         self.is_system(agent_id)
             || visibility.schema

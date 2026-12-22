@@ -20,7 +20,6 @@ use medulla_identity_core_types::acl::ShareGrant;
 use medulla_identity_core_types_relations::segment::ShareScope;
 use medulla_isolation::isolation::share::{
     share_authority, share_transition, ShareActor, ShareDelegation, ShareOp, ShareState,
-    SCOPE_COMMONS, SCOPE_ORG,
 };
 use medulla_protocol_types::result_contract::storage::{
     AccessRequestDecide, AccessRequestOpen, DataProductRegister,
@@ -396,9 +395,7 @@ async fn plan_dataset_share(
         Err(refusal) => return Err(refusal),
     };
     let current = state_of(dataset, &properties);
-    let open_to_tenant = current.shared_scope == SCOPE_COMMONS
-        || (current.shared_scope == SCOPE_ORG && current.grants.is_empty());
-    if open_to_tenant || current.grants.iter().any(|grantee| grantee == principal) {
+    if current.open_to_tenant() || current.grants.iter().any(|grantee| grantee == principal) {
         return Ok(None);
     }
     let actor = ShareActor {
