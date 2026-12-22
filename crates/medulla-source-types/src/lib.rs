@@ -45,6 +45,8 @@ pub mod agent_goal;
 pub mod connector_run;
 // MEDULLA-UNIFIED-DATA-PLANE-R791 — source connections and their approved field mappings.
 pub mod source_connection;
+// MEDULLA-UNIFIED-DATA-PLANE-R765 — the served foreign source catalog views.
+pub mod foreign_source_catalog;
 // MEDULLA-IDENTITY-R740 — the layered configuration read.
 pub mod config_layers;
 pub mod spec_question;

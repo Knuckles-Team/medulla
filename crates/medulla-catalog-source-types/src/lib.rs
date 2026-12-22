@@ -142,8 +142,6 @@ pub mod attached_source_dialect;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod attached_source_governance;
 // MEDULLA-UNIFIED-DATA-PLANE-R014.2.3 -- the catalog probe state machine.
-/// MEDULLA-UNIFIED-DATA-PLANE-R765 — the served foreign source catalog views.
-pub mod foreign_source_catalog;
 pub mod probe_machine;
 
 // MEDULLA-UNIFIED-DATA-PLANE-R761.1 — column profile record.

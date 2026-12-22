@@ -854,8 +854,8 @@ impl ForeignSourceCatalog {
         &self,
         caller: &CarrierAuthority,
         isolation: &IsolationLayer,
-    ) -> Vec<medulla_catalog_source_types::foreign_source_catalog::ForeignSourceView> {
-        use medulla_catalog_source_types::foreign_source_catalog::ForeignSourceView;
+    ) -> Vec<medulla_source_types::foreign_source_catalog::ForeignSourceView> {
+        use medulla_source_types::foreign_source_catalog::ForeignSourceView;
         let mut views: Vec<ForeignSourceView> = self
             .entries
             .iter()
@@ -895,7 +895,7 @@ impl ForeignSourceCatalog {
         caller: &CarrierAuthority,
         isolation: &IsolationLayer,
         name: &str,
-    ) -> Option<medulla_catalog_source_types::foreign_source_catalog::ForeignSourceView> {
+    ) -> Option<medulla_source_types::foreign_source_catalog::ForeignSourceView> {
         self.visible_sources(caller, isolation)
             .into_iter()
             .find(|view| view.name == name)

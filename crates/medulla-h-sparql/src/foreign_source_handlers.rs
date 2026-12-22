@@ -157,7 +157,7 @@ fn source_not_found(req_id: u64, name: &str) -> Response {
         req_id,
         format!(
             "{}: no source {name} is visible to the caller",
-            medulla_catalog_source_types::foreign_source_catalog::SOURCE_NOT_FOUND
+            medulla_source_types::foreign_source_catalog::SOURCE_NOT_FOUND
         ),
     )
 }
@@ -173,9 +173,9 @@ fn check_share_request(
     grantees: &[String],
 ) -> Result<(), String> {
     use {
-        medulla_catalog_source_types::foreign_source_catalog::MAX_SHARE_GRANTEES,
-        medulla_catalog_source_types::foreign_source_catalog::SOURCE_NOT_FOUND,
-        medulla_catalog_source_types::foreign_source_catalog::SOURCE_OWNER_REQUIRED,
+        medulla_source_types::foreign_source_catalog::MAX_SHARE_GRANTEES,
+        medulla_source_types::foreign_source_catalog::SOURCE_NOT_FOUND,
+        medulla_source_types::foreign_source_catalog::SOURCE_OWNER_REQUIRED,
     };
     if catalog.owns_source(owner, name) {
         if grantees.is_empty() || grantees.len() > MAX_SHARE_GRANTEES {
@@ -355,7 +355,7 @@ pub async fn try_handle(
                     ResultPayload::of::<
                         medulla_protocol_types_result_contract::result_contract::cluster::ProbeForeignSource,
                     >(
-                        medulla_catalog_source_types::foreign_source_catalog::ForeignSourceProbe {
+                        medulla_source_types::foreign_source_catalog::ForeignSourceProbe {
                             name: view.name,
                             probe_state: view.probe_state,
                         },

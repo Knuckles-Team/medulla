@@ -16,12 +16,12 @@ use std::collections::BTreeMap;
 use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_types_contract::contract::Digest256;
 use {
-    medulla_catalog_source_types::foreign_source_catalog::ForeignSourceParityAnswer,
-    medulla_catalog_source_types::foreign_source_catalog::MAX_PARITY_SAMPLE,
-    medulla_catalog_source_types::foreign_source_catalog::MAX_PARITY_TABLES,
-    medulla_catalog_source_types::foreign_source_catalog::PARITY_SAMPLE_INVALID,
-    medulla_catalog_source_types::foreign_source_catalog::PARITY_TABLES_INVALID,
-    medulla_catalog_source_types::foreign_source_catalog::SOURCE_NOT_FOUND,
+    medulla_source_types::foreign_source_catalog::ForeignSourceParityAnswer,
+    medulla_source_types::foreign_source_catalog::MAX_PARITY_SAMPLE,
+    medulla_source_types::foreign_source_catalog::MAX_PARITY_TABLES,
+    medulla_source_types::foreign_source_catalog::PARITY_SAMPLE_INVALID,
+    medulla_source_types::foreign_source_catalog::PARITY_TABLES_INVALID,
+    medulla_source_types::foreign_source_catalog::SOURCE_NOT_FOUND,
 };
 
 /// The domain the sample digest is framed under.

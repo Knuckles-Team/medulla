@@ -69,13 +69,13 @@ method_results! {
     CancelRequest(CancelRequest) => Bool<bool>;
     RegisterForeignSource(RegisterForeignSource) => Text<String>;
     RegisterGraphView(RegisterGraphView) => Text<String>;
-    ListForeignSources(ListForeignSources) => Json<Vec<medulla_catalog_source_types::foreign_source_catalog::ForeignSourceView>>;
-    GetForeignSource(GetForeignSource) => Json<medulla_catalog_source_types::foreign_source_catalog::ForeignSourceView>;
-    ProbeForeignSource(ProbeForeignSource) => Json<medulla_catalog_source_types::foreign_source_catalog::ForeignSourceProbe>;
+    ListForeignSources(ListForeignSources) => Json<Vec<medulla_source_types::foreign_source_catalog::ForeignSourceView>>;
+    GetForeignSource(GetForeignSource) => Json<medulla_source_types::foreign_source_catalog::ForeignSourceView>;
+    ProbeForeignSource(ProbeForeignSource) => Json<medulla_source_types::foreign_source_catalog::ForeignSourceProbe>;
     ShareForeignSource(ShareForeignSource) => Text<String>;
     UnshareForeignSource(UnshareForeignSource) => Text<String>;
     ForeignSourceDetach(ForeignSourceDetach) => Text<String>;
-    ForeignSourceParity(ForeignSourceParity) => Json<medulla_catalog_source_types::foreign_source_catalog::ForeignSourceParityAnswer>;
+    ForeignSourceParity(ForeignSourceParity) => Json<medulla_source_types::foreign_source_catalog::ForeignSourceParityAnswer>;
     RegisterUdf(RegisterUdf) => Text<String>;
     CreateMatView(CreateMatView) => Count<u64>;
     #[cfg(feature = "compute-dist")]
