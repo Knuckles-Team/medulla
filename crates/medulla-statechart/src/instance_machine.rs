@@ -132,9 +132,8 @@ mod tests {
     // spec: MEDULLA-ENGINE-PARITY-R021.1
     #[test]
     fn every_legal_transition_applies() {
-        let machine = &INSTANCE_MACHINE;
-        assert_eq!(machine.edges.len(), 4);
-        for edge in machine.edges {
+        assert_eq!(INSTANCE_MACHINE.edges.len(), 4);
+        for edge in INSTANCE_MACHINE.edges {
             assert_eq!(edge.from.apply(edge.event), Ok(edge.to), "{}", edge.id);
         }
         assert_eq!(InstanceStatus::initial(), InstanceStatus::Active);
