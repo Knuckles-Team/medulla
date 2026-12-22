@@ -132,6 +132,30 @@ fn open_sidecars(
     Ok((admin, node_info, hierarchy))
 }
 
+/// Tell the operator of an empty store what it means to fill it without a data key: the key can
+/// not be added later (MEDULLA-UNIFIED-DATA-PLANE-R798.3).
+#[cfg(feature = "security")]
+fn warn_of_a_missing_data_key(
+    prepared: &[(PreparedShard, String)],
+    crypto: &medulla_kernel::crypto::AtRestConfig,
+) -> Result<(), String> {
+    if crypto.required() == medulla_kernel::crypto::EncryptionRequiredMode::Off {
+        return Ok(());
+    }
+    for (shard, _) in prepared {
+        if !shard.starts_without_a_data_key()? {
+            return Ok(());
+        }
+    }
+    tracing::warn!(
+        "this store is empty and {} is not set: media records are refused, and the key can not \
+         be added once the store holds data. To use media records, stop the server now, set the \
+         key and start again.",
+        medulla_kernel::crypto::ENCRYPTION_KEY_ENV,
+    );
+    Ok(())
+}
+
 fn spawn_shards(
     prepared: Vec<(PreparedShard, String)>,
     capacity: usize,
@@ -382,6 +406,8 @@ impl RedbBackend {
             return Err(error);
         }
         let (admin_mutations, node_info, cluster_hierarchy) = sidecars?;
+        #[cfg(feature = "security")]
+        warn_of_a_missing_data_key(&prepared, crypto)?;
         // PHASE 2: every shard agreed, so commit each decided plan and start each
         // writer thread.
         let shards = spawn_shards(prepared, capacity, flush_threshold, &group_commit)?;

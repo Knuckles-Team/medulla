@@ -83,6 +83,8 @@ mod backend_routing;
 mod backend_shard_routes;
 mod backend_write_ledger;
 pub mod commands;
+#[cfg(all(test, feature = "security"))]
+mod data_key_warning_tests;
 #[cfg(test)]
 mod group_commit_queue_tests;
 #[cfg(any(feature = "compute-dist", feature = "matview"))]

@@ -87,6 +87,7 @@ published wheel variants.
 
 ```bash
 export GRAPH_SERVICE_AUTH_SECRET="$(openssl rand -hex 32)"
+export MEDULLA_ENCRYPTION_KEY="$(openssl rand -hex 32)"   # keep it: without it the data can not be read
 : "${MEDULLA_SIGNER_KEYS_JSON:?load from a secret provider}"
 : "${TLS_CERT_FILE:?required}"
 : "${TLS_KEY_FILE:?required}"
