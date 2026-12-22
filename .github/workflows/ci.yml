@@ -1570,7 +1570,8 @@ jobs:
             jobs: 2
           - {name: linux-aarch64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, jobs: 2}
           - {name: windows-x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc, jobs: 2}
-          - {name: macos-aarch64, runner: macos-15, target: aarch64-apple-darwin, jobs: 2}
+          # One job: with two, the wheel did not finish in six hours (see release.yml).
+          - {name: macos-aarch64, runner: macos-15, target: aarch64-apple-darwin, jobs: 1}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1737,7 +1738,8 @@ jobs:
           # toolchain regression on a platform this fleet does not deploy to
           # must not withhold the Linux wheels, which ARE the supported
           # install target.
-          - {name: macos-aarch64, runner: macos-15, target: aarch64-apple-darwin, jobs: 2, optional: true}
+          # One job: with two, the wheel did not finish in six hours (see release.yml).
+          - {name: macos-aarch64, runner: macos-15, target: aarch64-apple-darwin, jobs: 1, optional: true}
     steps:
       # fetch-depth 0: the dev version counts the commits since the last tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

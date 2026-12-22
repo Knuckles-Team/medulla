@@ -336,7 +336,10 @@ jobs:
             runner: macos-15
             target: aarch64-apple-darwin
             maturin_args: ""
-            jobs: 2
+            # One job, like linux-aarch64, although the runner has less memory. With two jobs
+            # the wait at `medulla-storage` took 195 minutes here and 14 minutes on
+            # linux-aarch64 with one job (dispatch run 48540875498, cancelled at six hours).
+            jobs: 1
             optional: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
