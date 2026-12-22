@@ -627,7 +627,7 @@ pub struct ForeignOperationCapabilities {
     /// The source declares `access_kind: raw`: it holds raw text the connector scans for the
     /// engine through `raw_search`, `raw_read_span` and `raw_check_context`, each bounded by
     /// the bytes it may scan (MEDULLA-FEDERATED-QUERY-R729).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub raw: bool,
 }
 

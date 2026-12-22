@@ -591,7 +591,7 @@ mod tests {
                 queue: "q".into(),
                 node_id: "x".into(),
                 consumer: "c".into(),
-                now_ms: 0,
+                now_ms: Some(0),
             },
             #[cfg(feature = "broker")]
             Method::BrokerReject {
@@ -651,7 +651,7 @@ mod tests {
             Method::BrokerAckTag {
                 delivery_tag: 0,
                 consumer: "c".into(),
-                now_ms: 0,
+                now_ms: Some(0),
             },
             #[cfg(feature = "broker")]
             Method::BrokerNackTag {

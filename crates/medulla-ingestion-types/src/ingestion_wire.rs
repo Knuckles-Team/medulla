@@ -307,7 +307,7 @@ pub struct IndexRepositoryScope {
     /// The branch of the branch registry whose changeset chain the index reads for
     /// requirement citations (MEDULLA-SDLC-R014.3). Absent means the repository's
     /// default branch, `main`. `refs` are git ref names and are not read here.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
 }
 
