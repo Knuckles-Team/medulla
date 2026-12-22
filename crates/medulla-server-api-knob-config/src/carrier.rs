@@ -684,27 +684,29 @@ impl GraphReadAuthority {
     }
 
     /// Whether the caller sees the row at all: what [`Self::filter_view`] decides before it asks
-    /// for the markings, for one row and without a view.
-    pub(crate) fn row_admitted(&self, core: &GraphCore, id: &str, blob: &[u8]) -> bool {
+    /// for the markings, for one row and without a view. `rights` keeps what the graph says about
+    /// rights for the other rows of the same read.
+    pub(crate) fn row_admitted(
+        &self,
+        core: &GraphCore,
+        rights: &crate::rights_rows::Rights,
+        id: &str,
+        blob: &[u8],
+    ) -> bool {
         #[cfg(feature = "security")]
         {
             self.isolation.admits_row(
                 &self.actor,
-                id,
                 blob,
                 core.is_schema_node(id),
-                &mut || {
-                    Arc::new(crate::rights_rows::source_groups(core, &|agent| {
-                        self.isolation.is_system(agent)
-                    }))
-                },
-                || crate::caller_rows::stored_assignments(core),
+                &mut || rights.groups(core, &|agent| self.isolation.is_system(agent)),
+                || rights.stewards(core, &self.actor, id),
             ) && self.tenant_admits_blob(blob)
                 && !self.kept_by_another(id, blob)
         }
         #[cfg(not(feature = "security"))]
         {
-            let _ = (core, id, blob);
+            let _ = (core, rights, id, blob);
             true
         }
     }
@@ -780,8 +782,7 @@ impl GraphReadAuthority {
     /// row whose content the request may not read. An answer that gives or uses content asks
     /// [`Self::row_readable`].
     pub fn row_exists(&self, core: &GraphCore, node_id: &str) -> bool {
-        self.sight_of(core, node_id)
-            .is_some_and(|sight| sight != crate::row_sight::RowSight::Hidden)
+        crate::row_sight::RowReads::new(core, self).exists(node_id)
     }
 
     /// Whether the caller may read the content of the row `node_id`, without building a
@@ -790,14 +791,8 @@ impl GraphReadAuthority {
         self.sight_of(core, node_id) == Some(crate::row_sight::RowSight::Full)
     }
 
-    /// What the caller sees of the row `node_id`; `None` when the graph has none. A row without
-    /// properties holds no content and is judged as the bulk filter judges it.
     fn sight_of(&self, core: &GraphCore, node_id: &str) -> Option<crate::row_sight::RowSight> {
-        if let Some(blob) = core.get_node_properties(node_id) {
-            return Some(self.row_sight(core, node_id, &blob));
-        }
-        core.has_node(node_id)
-            .then_some(crate::row_sight::RowSight::Full)
+        crate::row_sight::RowReads::new(core, self).sight_of(node_id)
     }
 
     /// [`Self::readable_image`] against the graph this authority reads. Without an attached graph
@@ -843,7 +838,7 @@ impl GraphReadAuthority {
                 (RowSight::Full, RowSight::Full) => Some(image.to_vec()),
             };
         };
-        if !self.row_admitted(core, node_id, image) {
+        if !self.row_admitted(core, &Default::default(), node_id, image) {
             return None;
         }
         let ends = [node_id, target].map(|end| self.sight_of(core, end));
