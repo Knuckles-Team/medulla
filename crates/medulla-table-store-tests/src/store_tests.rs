@@ -5,7 +5,7 @@
 /// Reopen the store at `path` through the development composition root --
 /// the same grant `open_temp` opened it with. RF-RULING-004 makes the
 /// verifier the composition root's, so a reopen has to present it again.
-fn reopen(path: &std::path::Path) -> TableStore {
+pub(crate) fn reopen(path: &std::path::Path) -> TableStore {
     TableStore::open(
         path,
         dev_scope_grant::dev_verifier(),
@@ -846,6 +846,11 @@ fn sql_test_envelope(identity: &MutationScopeIdentity, batch_id: &str) -> Mutati
 }
 
 fn sql_batch(batch_id: &str) -> MutationBatch {
+    sql_batch_at(batch_id, 0)
+}
+
+/// [`sql_batch`] for a scope whose committed version is `version`.
+pub(crate) fn sql_batch_at(batch_id: &str, version: u64) -> MutationBatch {
     let identity = MutationScopeIdentity::native(
         ScopeTenantId::new("tenant-a").unwrap(),
         DurabilityDomain::SqlCatalog,
@@ -860,7 +865,7 @@ fn sql_batch(batch_id: &str) -> MutationBatch {
         envelope: sql_test_envelope(&identity, batch_id),
         identity,
         placement_epoch: 0,
-        version_expectation: VersionExpectation::Native(0),
+        version_expectation: VersionExpectation::Native(version),
         fencing_token: None,
         authoritative_state: None,
         operations: vec![MutationOperation {

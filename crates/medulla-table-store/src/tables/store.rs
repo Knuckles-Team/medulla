@@ -71,15 +71,16 @@ mod ann_durable;
 mod ann_source;
 mod authority;
 mod column_blocks;
+#[cfg(any(test, feature = "test-support"))]
+mod commit_hook;
+mod copied_rows;
 mod deferred_fk;
 #[cfg(any(test, feature = "dev-scope-grant"))]
 pub mod dev_scope_grant;
 mod edge_durable;
 mod matview_maintain;
-mod occ;
 mod outbox;
 mod row_insert;
-mod row_log;
 mod secondary_ddl;
 mod sequence;
 mod source_batch;
@@ -91,8 +92,9 @@ pub use ann_durable::{GenerationWrite, StoredGeneration};
 pub use ann_source::{AnnChangedRows, AnnRowReader, AnnSourceRows, ScanExtent};
 use authority::{sql_scope_identity, SqlAuthority, SqlMutation};
 pub use column_blocks::BuildBatch;
-pub use occ::{retry_on_conflict, OccLog, TXN_CONFLICT, TXN_RETRY_EXHAUSTED, TXN_SNAPSHOT_EXPIRED};
-pub use row_log::{CopiedRow, CopiedRows};
+pub use copied_rows::{CopiedRow, CopiedRows};
+use medulla_table_catalog::occ::{self, retry_on_conflict};
+use medulla_table_catalog::row_log;
 pub use trigger::{
     install_trigger_depth_max, install_trigger_machine_source, resolve_trigger_spec,
     TriggerMachineSource,
@@ -342,6 +344,9 @@ pub struct TableStore {
     /// The commit sequence and the ring of recent write sets, shared by every
     /// clone of this store (R002.2).
     occ: Arc<occ::OccLog>,
+    /// Test seam: runs inside a commit, see [`commit_hook::CommitHook`].
+    #[cfg(any(test, feature = "test-support"))]
+    commit_hook: Arc<commit_hook::CommitHook>,
     /// The rows recent commits wrote, by source epoch (R008.2), shared by every clone.
     row_log: Arc<row_log::RowLog>,
     /// The Arrow blocks full reads built (R008.2), shared by every clone.
@@ -458,6 +463,7 @@ impl TableStore {
             .map_err(|error| format!("SQL table-store tenant scope is invalid: {error}"))?;
         let authority =
             SqlAuthority::open(path.as_ref(), &tenant_scope, verifier, principal, proof)?;
+        let opened_at = authority.source_snapshot(&authority.read()?)?.epoch;
         let store = Self {
             authority: Arc::new(authority),
             source_authority: Arc::new(RwLock::new(())),
@@ -465,7 +471,9 @@ impl TableStore {
             scope: Arc::from(tenant_scope),
             ann: Arc::default(),
             sequence_blocks: Arc::default(),
-            occ: Arc::default(),
+            occ: Arc::new(occ::OccLog::opened_at(opened_at)),
+            #[cfg(any(test, feature = "test-support"))]
+            commit_hook: Arc::default(),
             row_log: Arc::default(),
             column_blocks: Arc::default(),
             row_sink: Arc::default(),
@@ -489,7 +497,9 @@ impl TableStore {
     pub fn backup_closed_file(path: &Path, destination: &Path) -> Result<u64, String> {
         let kernel = medulla_storage::StorageKernel::open_owner::<medulla_storage::SqlOwner>(
             path,
-            medulla_storage::PhysicalStoreIdentity::new(medulla_storage::SQL_PHYSICAL_STORE)?,
+            medulla_storage::PhysicalStoreIdentity::new(
+                medulla_storage_schema::sql_names::SQL_PHYSICAL_STORE,
+            )?,
             None,
         )?;
         medulla_storage::backup_recovery_store(&kernel, destination).map(|kept| kept.batches)
@@ -2299,6 +2309,8 @@ impl TableStore {
             Some(result) => result,
             None => rmp_serde::to_vec_named(&affected).map_err(|e| e.to_string())?,
         };
+        #[cfg(any(test, feature = "test-support"))]
+        self.commit_hook.run(SqlMutationCrashpoint::BeforeCommit);
         let committed = finish_and_commit_sql_mutation(
             mutation,
             batch,
@@ -2306,11 +2318,16 @@ impl TableStore {
             committed_at_ms,
             crashpoint,
         );
-        if let (Err(error), Some(seq)) = (&committed, recorded) {
-            // A failure before the commit point leaves no commit behind; one
-            // after it (the injected acknowledgement loss) keeps its write set.
-            if !error.contains("after SQL mutation commit") {
-                self.occ.retract(seq);
+        #[cfg(any(test, feature = "test-support"))]
+        self.commit_hook
+            .run(SqlMutationCrashpoint::AfterCommitBeforeAck);
+        if let Some(seq) = recorded {
+            // A snapshot may name this commit only once its rows are readable. A failure
+            // before the commit point leaves no commit behind; one after it (the injected
+            // acknowledgement loss) keeps its write set.
+            match &committed {
+                Err(error) if !error.contains("after SQL mutation commit") => self.occ.retract(seq),
+                _ => self.occ.publish(seq),
             }
         }
         committed.map(|commit| {
@@ -4061,7 +4078,7 @@ fn drop_column_in(
         sequence::drop_in(
             wtx,
             tenant_scope,
-            &medulla_storage::serial_sequence_name(table, column),
+            &medulla_storage_schema::sql_names::serial_sequence_name(table, column),
             true,
         )?;
     }
@@ -4227,8 +4244,8 @@ fn rename_column_in(
         sequence::rename_in(
             wtx,
             tenant_scope,
-            &medulla_storage::serial_sequence_name(table, from),
-            &medulla_storage::serial_sequence_name(table, to),
+            &medulla_storage_schema::sql_names::serial_sequence_name(table, from),
+            &medulla_storage_schema::sql_names::serial_sequence_name(table, to),
         )?;
     }
     schema.columns_mut()[idx].name = to.to_string();
@@ -4293,8 +4310,8 @@ fn rename_table_in(
         sequence::rename_in(
             wtx,
             tenant_scope,
-            &medulla_storage::serial_sequence_name(table, &column.name),
-            &medulla_storage::serial_sequence_name(new_name, &column.name),
+            &medulla_storage_schema::sql_names::serial_sequence_name(table, &column.name),
+            &medulla_storage_schema::sql_names::serial_sequence_name(new_name, &column.name),
         )?;
     }
     // Rows: re-key each (table, rowid) -> (new_name, rowid).
@@ -4595,7 +4612,7 @@ fn create_serial_sequence_in(
     column: &str,
 ) -> Result<(), String> {
     let def = medulla_tables::sequence::Sequence {
-        name: medulla_storage::serial_sequence_name(table, column),
+        name: medulla_storage_schema::sql_names::serial_sequence_name(table, column),
         start: medulla_storage::SERIAL_SEQUENCE_START as i64,
         increment: medulla_storage::SERIAL_SEQUENCE_INCREMENT as i64,
         cache: medulla_storage::SERIAL_SEQUENCE_CACHE,
@@ -4616,7 +4633,7 @@ fn drop_serial_sequences_in(
         sequence::drop_in(
             wtx,
             tenant_scope,
-            &medulla_storage::serial_sequence_name(table, &column.name),
+            &medulla_storage_schema::sql_names::serial_sequence_name(table, &column.name),
             true,
         )?;
     }
@@ -4650,7 +4667,7 @@ fn alloc_rows(
         .enumerate()
         .filter(|(_, c)| c.serial)
     {
-        let name = medulla_storage::serial_sequence_name(table, &column.name);
+        let name = medulla_storage_schema::sql_names::serial_sequence_name(table, &column.name);
         let first = sequence::alloc_in(wtx, tenant_scope, &name, count)?;
         firsts.push((ci, first));
     }

@@ -16,11 +16,16 @@
 //! `MEDULLA_BLOB_S3_PREFIX` (default `cas/chunks`). Endpoint/credentials
 //! come from the standard AWS env (`AWS_ENDPOINT`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`,
 //! `AWS_SECRET_ACCESS_KEY`) — set `AWS_ENDPOINT` to a MinIO URL for MinIO.
+//!
+//! Do not run a sweep (`BlobGc`) while blobs are written: it can delete a chunk that a write
+//! of the same content has just reused (MEDULLA-CONTRACT-R080.3).
 
+mod object_runtime;
+
+use object_runtime::{call_limit, ObjectRuntime};
 use object_store::aws::AmazonS3Builder;
 use object_store::path::Path as ObjPath;
 use object_store::{ObjectStore, ObjectStoreExt};
-use tokio::runtime::Runtime;
 
 use super::store::{
     BlobManifest, ChunkStore, HolderChange, HolderOutcome, HolderReconcile, ReconcileStats,
@@ -28,18 +33,17 @@ use super::store::{
 };
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// Object-store-backed CAS. Chunk bytes live in S3/MinIO keyed by their digest;
 /// the manifests + refcounts live in a local redb sidecar (reusing
 /// [`RedbChunkStore`] for everything except the chunk bytes).
 pub struct S3ChunkStore {
-    store: Box<dyn ObjectStore>,
+    store: Arc<dyn ObjectStore>,
     prefix: String,
     /// Sidecar: manifests + refcounts (and the dedup presence check is an S3 HEAD).
     sidecar: RedbChunkStore,
-    /// A dedicated current-thread runtime to drive the async object_store calls
-    /// from this sync trait without requiring an ambient tokio runtime.
-    rt: Runtime,
+    rt: ObjectRuntime,
 }
 
 impl S3ChunkStore {
@@ -73,19 +77,18 @@ impl S3ChunkStore {
         // must have one before the first client is built (the ring provider the server's TLS
         // uses). Another installer winning the race is fine: any installed provider serves.
         let _ = rustls::crypto::ring::default_provider().install_default();
+        let retry = object_store::RetryConfig::default();
+        let limit = call_limit(&client, &retry)?;
         let store = client
+            .with_retry(retry)
             .with_bucket_name(bucket)
             .build()
             .map_err(|e| e.to_string())?;
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|e| e.to_string())?;
         Ok(Self {
-            store: Box::new(store),
+            store: Arc::new(store),
             prefix,
             sidecar: RedbChunkStore::open_external_chunk_sidecar(persist_dir)?,
-            rt,
+            rt: ObjectRuntime::start(limit)?,
         })
     }
 
@@ -100,12 +103,13 @@ impl S3ChunkStore {
     fn delete_chunk_objects(&self, digests: &BTreeSet<String>) -> Result<u64, String> {
         for digest in digests {
             let path = self.chunk_path(digest);
-            self.rt.block_on(async {
-                match self.store.delete(&path).await {
+            let store = Arc::clone(&self.store);
+            self.rt.wait("delete", async move {
+                match store.delete(&path).await {
                     Ok(_) | Err(object_store::Error::NotFound { .. }) => Ok(()),
                     Err(error) => Err(error.to_string()),
                 }
-            })?;
+            })??;
         }
         Ok(digests.len() as u64)
     }
@@ -118,27 +122,27 @@ impl ChunkStore for S3ChunkStore {
         }
         let digest = super::store::hex_digest(bytes);
         let path = self.chunk_path(&digest);
-        self.rt.block_on(async {
+        let store = Arc::clone(&self.store);
+        let payload = object_store::PutPayload::from(bytes.to_vec());
+        self.rt.wait("write", async move {
             // Dedup: a HEAD on the content-addressed key. Present ⇒ skip the PUT.
-            match self.store.head(&path).await {
-                Ok(_) => Ok((digest.clone(), false)),
+            match store.head(&path).await {
+                Ok(_) => Ok((digest, false)),
                 Err(object_store::Error::NotFound { .. }) => {
-                    self.store
-                        .put(&path, bytes.to_vec().into())
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    Ok((digest.clone(), true))
+                    store.put(&path, payload).await.map_err(|e| e.to_string())?;
+                    Ok((digest, true))
                 }
                 Err(e) => Err(e.to_string()),
             }
-        })
+        })?
     }
 
     fn get_chunk(&self, digest: &str) -> Result<Option<Vec<u8>>, String> {
         super::store::validate_digest(digest)?;
         let path = self.chunk_path(digest);
-        self.rt.block_on(async {
-            match self.store.head(&path).await {
+        let store = Arc::clone(&self.store);
+        self.rt.wait("read", async move {
+            match store.head(&path).await {
                 Ok(meta) if meta.size > super::store::MAX_BLOB_CHUNK_BYTES as u64 => {
                     return Err("stored blob chunk exceeds resource limits".to_string());
                 }
@@ -146,7 +150,7 @@ impl ChunkStore for S3ChunkStore {
                 Err(object_store::Error::NotFound { .. }) => return Ok(None),
                 Err(error) => return Err(error.to_string()),
             }
-            match self.store.get(&path).await {
+            match store.get(&path).await {
                 Ok(r) => {
                     let bytes = r.bytes().await.map_err(|e| e.to_string())?;
                     if bytes.len() > super::store::MAX_BLOB_CHUNK_BYTES {
@@ -157,7 +161,7 @@ impl ChunkStore for S3ChunkStore {
                 Err(object_store::Error::NotFound { .. }) => Ok(None),
                 Err(e) => Err(e.to_string()),
             }
-        })
+        })?
     }
 
     // Manifests + refcounts + GC bookkeeping live in the redb sidecar.
@@ -310,6 +314,35 @@ mod tests {
         assert!(created.is_empty(), "nothing is created: {created:?}");
     }
 
+    /// A served call may run on a runtime worker (a wire listener's connection task): every
+    /// object call answers there, and the store is dropped there without a panic.
+    // spec: MEDULLA-CONTRACT-R080.1
+    #[tokio::test]
+    async fn object_calls_answer_on_a_runtime_worker() {
+        use super::{ChunkStore, ObjectRuntime, RedbChunkStore};
+        let dir = tempfile::tempdir().expect("temp dir");
+        let persist = dir.path().to_str().expect("utf-8 temp path");
+        let store = S3ChunkStore {
+            store: std::sync::Arc::new(object_store::memory::InMemory::new()),
+            prefix: "cas/chunks".into(),
+            sidecar: RedbChunkStore::open_external_chunk_sidecar(persist).expect("sidecar"),
+            rt: ObjectRuntime::start(std::time::Duration::from_secs(60)).expect("runtime"),
+        };
+        let bytes = b"a chunk stored from a runtime worker";
+        let (digest, written) = store.put_chunk(bytes).expect("put");
+        assert!(written, "a new chunk is written");
+        assert!(
+            !store.put_chunk(bytes).expect("put again").1,
+            "deduplicated"
+        );
+        assert_eq!(store.get_chunk(&digest).expect("get"), Some(bytes.to_vec()));
+        store
+            .delete_chunk_objects(&std::collections::BTreeSet::from([digest.clone()]))
+            .expect("delete");
+        assert_eq!(store.get_chunk(&digest).expect("read after delete"), None);
+        drop(store);
+    }
+
     /// One live round trip against an S3-compatible object store: a chunk is put, read
     /// back, listed under its prefix, deleted, and is gone on the read after the delete.
     /// The endpoint, credentials and an existing bucket come from `MEDULLA_TEST_S3_*`
@@ -350,9 +383,16 @@ mod tests {
 
         let path = store.chunk_path(&digest);
         let parent = ObjPath::from(format!("round-trip/{}/{}", &digest[0..2], &digest[2..4]));
+        let objects = std::sync::Arc::clone(&store.store);
         let listed = store
             .rt
-            .block_on(store.store.list_with_delimiter(Some(&parent)))
+            .wait("list", async move {
+                objects
+                    .list_with_delimiter(Some(&parent))
+                    .await
+                    .map_err(|e| e.to_string())
+            })
+            .expect("an answer")
             .expect("list");
         assert!(
             listed.objects.iter().any(|object| object.location == path),

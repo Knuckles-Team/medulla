@@ -262,7 +262,7 @@ fn kv_put(
         Ok(outcome) => Response::ok(
             call.req_id,
             ResultPayload::of_ref::<results::KvPut>(
-                &medulla_protocol_types::storage_wire::KvWriteReceipt {
+                &medulla_protocol_types_result_contract::storage_wire::KvWriteReceipt {
                     version: outcome.version,
                 },
             ),

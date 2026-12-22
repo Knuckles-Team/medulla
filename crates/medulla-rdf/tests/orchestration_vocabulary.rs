@@ -663,6 +663,23 @@ mod vocabulary {
             ":useless a :Agent ; :memberOfLibrary :libMain .",
         );
         assert_eq!(found.len(), 1, "{found:?}");
+        // The shape reports; the write guard refuses only a `Violation`.
+        let report = medulla_shacl::validate_turtle(
+            SHAPES,
+            &format!("{TURTLE_PREFIXES}:useless a :Agent ; :memberOfLibrary :libMain ."),
+        )
+        .unwrap();
+        let member: Vec<_> = report
+            .results
+            .iter()
+            .filter(|r| {
+                r.path
+                    .as_deref()
+                    .is_some_and(|p| p.contains("providesCapability"))
+            })
+            .map(|r| r.severity)
+            .collect();
+        assert_eq!(member, [medulla_shacl::report::Severity::Warning]);
     }
 
     // spec: MEDULLA-ORCH-VOCAB-R003.7
@@ -757,10 +774,10 @@ mod vocabulary {
         class_declared(&view, ":ModelProfile");
         let classification = consistent_with(FIXTURE);
         assert!(classification.entails_subclass(&kg("ModelProfile"), &kg("Model")));
-        assert!(ask(&view, ":contextWindow rdfs:domain :Model"));
+        assert!(ask(&view, ":contextWindowTokens rdfs:domain :Model"));
         assert!(ask(
             &view_of(FIXTURE),
-            ":profileLocal a :ModelProfile ; :contextWindow 32768"
+            ":profileLocal a :ModelProfile ; :contextWindowTokens 32768"
         ));
     }
 
@@ -852,7 +869,7 @@ mod vocabulary {
         let window = table(
             &view,
             "SELECT ?window WHERE { :s3 :stepAssignedAgent ?agent . ?agent :usesModel ?m . \
-             ?m :contextWindow ?window }",
+             ?m :contextWindowTokens ?window }",
         );
         assert_eq!(window, cells(&[&[Some("32768")]]));
     }

@@ -12,6 +12,7 @@ name = "medulla_persistence_tests"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-storage-schema = { path = "../medulla-storage-schema" }
 medulla-persistence = { path = "../medulla-persistence", features = ["test-support"] }
 medulla-persistence-shardops = { path = "../medulla-persistence-shardops", features = ["test-support"] }
 medulla-result-types = { path = "../medulla-result-types" }

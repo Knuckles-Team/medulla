@@ -296,7 +296,7 @@ impl AdminSagaResultContract {
                 medulla_protocol_types_result_contract::result_contract::cluster::RebalanceExecution,
             >(result),
             Self::RestoreReceipt => {
-                validate_admin_json::<medulla_protocol_types::storage_wire::RestoreReceipt>(result)
+                validate_admin_json::<medulla_protocol_types_result_contract::storage_wire::RestoreReceipt>(result)
             }
             Self::MultiGraphBatchReport => validate_admin_json::<
                 medulla_protocol_types_result_contract::result_contract::transactions::MultiGraphBatchReport,

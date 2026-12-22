@@ -207,7 +207,7 @@ async fn resolve_cross_modal_target(
             AccessLevel::Write,
         )?;
         // MEDULLA-IDENTITY-R760.8: the cross-modal commit judges what the plan writes.
-        super::receipts::refuse_governance_txn(&s, caller, txn)?;
+        super::receipts::refuse_txn_rows(&s, caller, txn)?;
     }
     Ok((core, persistence))
 }
@@ -217,9 +217,10 @@ pub(crate) async fn commit_cross_modal_txn_with_nonce(
     request_id: u64,
     caller: Option<&str>,
     coordinator_id: &str,
-    txn: GraphTxnState,
+    mut txn: GraphTxnState,
     attempt_nonce: Option<Nonce>,
 ) -> Result<bool, String> {
+    super::receipts::bind_txn_rows(state, caller, &mut txn).await?;
     let (core, persistence) = resolve_cross_modal_target(state, caller, &txn).await?;
 
     let _mutation_guard =
@@ -252,7 +253,8 @@ pub(crate) async fn commit_cross_modal_txn_with_nonce(
         methods: &methods,
         measurements: &measurements,
     })
-    .await?
+    .await
+    .map_err(super::receipts::as_sent)?
     {
         return Ok(committed);
     }

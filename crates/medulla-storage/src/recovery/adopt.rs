@@ -16,7 +16,7 @@ use medulla_mutation_types::{
     mutation_scope::IncarnationId, mutation_scope::LogicalName,
     mutation_scope::MutationScopeIdentity, mutation_scope::ScopeTenantId,
 };
-use medulla_protocol_types::storage_wire::RecoveryStoreCounts;
+use medulla_protocol_types_result_contract::storage_wire::RecoveryStoreCounts;
 use medulla_storage_recovery::physical::incarnation::{require_persisted_root, StoreIncarnation};
 use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
 use medulla_storage_recovery::tables::{SCOPE_BINDINGS, STORE_ROOT, VERSIONS};

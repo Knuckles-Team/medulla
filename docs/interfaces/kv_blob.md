@@ -54,7 +54,8 @@ flowchart LR
   refcount mark-and-sweep GC.
 - **S3 / MinIO backend** (`blob-s3`, not in any tier bundle): chunk bytes go to object storage via the
   `object_store` SDK while manifests + refcounts stay in a redb sidecar — the protocol, manifest, and
-  linkage are byte-identical to the redb backend.
+  linkage are byte-identical to the redb backend. Do not run a blob sweep (`BlobGc`) while blobs
+  are written to this backend: it can delete a chunk that a write of the same content has just reused.
 - **Content-defined chunking** (Gear/FastCDC rolling-hash, variable boundaries) is shipped (MEDULLA-KG.storage.backward-manifest-read),
   replacing the earlier fixed 2 MiB split — sha256 CAS dedup + refcount GC are preserved.
 

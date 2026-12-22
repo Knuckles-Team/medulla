@@ -2,7 +2,8 @@
 //! medulla-table-store — SQL/PGQ property graphs, materialized views and their
 //! incremental programs, embedding bindings and column advice, ANN and scalar index
 //! plans, the staged transaction ops, and the owner-file catalog functions (layout,
-//! schema lookup and side catalogs, schema migrations, the secondary-index directory).
+//! schema lookup and side catalogs, schema migrations, the secondary-index directory), and the
+//! commit footprints a transaction validates against.
 //!
 //! Layer L4 (MEDULLA-CONTRACT-R056.11); it may depend only
 //! on crates of a lower level. Budget: 15,000 lines of Rust.
@@ -29,7 +30,11 @@ pub mod matview_incremental;
 #[cfg(feature = "sql")]
 pub mod migration;
 #[cfg(feature = "sql")]
+pub mod occ;
+#[cfg(feature = "sql")]
 pub mod property_graph;
+#[cfg(feature = "sql")]
+pub mod row_log;
 #[cfg(feature = "sql")]
 pub mod secondary;
 #[cfg(feature = "sql")]

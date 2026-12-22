@@ -28,7 +28,7 @@ macro_rules! __eg_method_chunk_7 {
     /// atomically. Its authority is process-local: clustered mode refuses it.
     #[cfg(feature = "query")]
     SqlSourceBatch {
-        batch: crate::storage_wire::SqlSourceBatchRequest,
+        batch: medulla_protocol_types_result_contract::storage_wire::SqlSourceBatchRequest,
     },
 
     // ── SQLite `.db` file import/export (CONCEPT:MEDULLA-KG.query.medulla-feature/MEDULLA-332) ─────────

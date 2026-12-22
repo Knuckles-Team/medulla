@@ -18,9 +18,10 @@ use program_job_support::{
     evaluated_journey, foreign_status, program_request, refused_submit, refused_submit_bytes,
 };
 
-/// The journey reads the evaluated `ProgramRevision` back from the graph, and
-/// another owner's read of the job is refused.
+/// The journey reads the evaluated `ProgramRevision` back from the graph, every row the
+/// publication wrote for the agent decodes, and another owner's read of the job is refused.
 // spec: MEDULLA-DECISION-ENGINE-R810.3
+// spec: MEDULLA-DECISION-ENGINE-R810.5
 #[test]
 fn program_optimize_job_end_to_end() {
     let driver = medulla_server::spawn_engine_driver(|| {
@@ -48,6 +49,8 @@ fn program_optimize_job_end_to_end() {
                 "the revision node is owned by the agent the job ran for"
             );
 
+            every_published_row_reads_back(&state, &journey.revision_ref).await;
+
             let foreign = foreign_status(&state, 3_000, &journey.job_id).await;
             assert!(
                 foreign.error.is_some(),
@@ -57,6 +60,58 @@ fn program_optimize_job_end_to_end() {
     })
     .expect("start engine driver");
     medulla_server::join_engine_driver(driver).expect("engine driver failed");
+}
+
+/// Every row the publication wrote for the agent decodes through the reader of its type. The rows
+/// come from the publication itself, so a type it starts to write fails here until it has an arm.
+async fn every_published_row_reads_back(state: &test_support::SharedState, revision_ref: &str) {
+    use medulla_result_types::epistemic_node::{Claim, Evidence};
+
+    let core = {
+        let guard = state.read().await;
+        let entry = guard.registry.get(program_job_support::GRAPH);
+        entry.expect("the job's graph").core.clone()
+    };
+    let snapshot = core.snapshot();
+    let mut read = std::collections::BTreeSet::new();
+    for (_, blob) in &snapshot.nodes {
+        let row = medulla_types::msgpack::decode_property_value(blob).expect("a property map");
+        if row["_owner"] != medulla_test_agent() {
+            continue;
+        }
+        let row_type = row["type"].as_str().expect("a published row has a type");
+        match row_type {
+            "Claim" => drop(Claim::from_properties(&row).expect("a stamped claim decodes")),
+            "Evidence" => {
+                drop(Evidence::from_properties(&row).expect("a stamped evidence row decodes"));
+            }
+            // Read by property: no typed record.
+            "Activity" | "KnowledgeBatch" => {}
+            // The resolver reads the revision, its candidate and both claims.
+            "ProgramRevision" | "ProgramCandidate" => {
+                let revision_ref = medulla_modality::OpaqueRef::new(revision_ref.to_string())
+                    .expect("a revision reference");
+                medulla_server_mutation::mutation_batch::resolve_program_promotion_identity(
+                    &core,
+                    &revision_ref,
+                )
+                .expect("the owned revision resolves");
+            }
+            other => panic!("the publication writes `{other}`: add its reader to this test"),
+        }
+        read.insert(row_type.to_string());
+    }
+    assert_eq!(
+        read.iter().map(String::as_str).collect::<Vec<_>>(),
+        [
+            "Activity",
+            "Claim",
+            "Evidence",
+            "KnowledgeBatch",
+            "ProgramCandidate",
+            "ProgramRevision",
+        ],
+    );
 }
 
 fn medulla_test_agent() -> &'static str {

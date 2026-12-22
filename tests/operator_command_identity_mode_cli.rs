@@ -2,6 +2,7 @@
 //! real compiled binary. It is the only path out of an anonymous (`none`) store.
 #![cfg(all(feature = "server", feature = "security"))]
 
+use crate::test_support::server_bin;
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
 
@@ -13,17 +14,6 @@ use medulla_server::server_startup::{
 use {
     medulla_identity_core_types::acl::AgentIdentity, medulla_identity_core_types::acl::AgentRole,
 };
-
-fn server_bin() -> std::path::PathBuf {
-    if let Some(path) = option_env!("CARGO_BIN_EXE_medulla-server") {
-        return path.into();
-    }
-    let exe = std::env::current_exe().unwrap_or_default();
-    exe.parent()
-        .and_then(std::path::Path::parent)
-        .unwrap_or_else(|| std::path::Path::new("."))
-        .join("medulla-server")
-}
 
 fn open_policy(dir: &std::path::Path) -> IsolationLayer {
     let authority = medulla_kernel::store_authority::process_authority();

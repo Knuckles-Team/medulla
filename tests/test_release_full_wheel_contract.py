@@ -642,8 +642,8 @@ def test_sdist_backend_imports_from_declared_isolated_source_tree(tmp_path):
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R053.9")
-def test_server_build_adds_swap_and_thin_links_aarch64():
-    # Swap and the ARM64/macOS/Windows link profile live in the shared wheel
+def test_server_build_adds_swap_and_thin_links_every_released_target():
+    # Swap and the thin link profile of the released targets live in the shared wheel
     # pass and the server build script, so the release legs and ci.yml's
     # warm-cache build both get them (a cache job without swap was OOM-killed
     # on main, and the fat-LTO Windows link OOM-killed rustc on the nightly
@@ -656,7 +656,10 @@ def test_server_build_adds_swap_and_thin_links_aarch64():
         "Build engine extension wheel"
     )
     script = (REPO / "scripts/build_release_server.sh").read_text(encoding="utf-8")
-    assert "aarch64-unknown-linux-gnu | *-apple-darwin | *-windows-*)" in script
+    assert (
+        "x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu"
+        " | *-apple-darwin | *-windows-*)" in script
+    )
     assert "export CARGO_PROFILE_RELEASE_SERVER_LTO=thin" in script
     assert "export CARGO_PROFILE_RELEASE_SERVER_CODEGEN_UNITS=16" in script
     release = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]

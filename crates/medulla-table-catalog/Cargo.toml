@@ -18,6 +18,7 @@ medulla-result-types = { path = "../medulla-result-types" }
 medulla-storage = { path = "../medulla-storage", optional = true }
 medulla-tables = { path = "../medulla-tables" }
 medulla-transaction = { path = "../medulla-transaction", optional = true }
+parking_lot = { version = "0.12", optional = true }
 medulla-transaction-occ = { path = "../medulla-transaction-occ", optional = true }
 medulla-types = { path = "../medulla-types" }
 redb = { workspace = true, optional = true }
@@ -29,7 +30,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
 # The catalog needs the SQL table model; it is compiled exactly when the table store's `sql` is.
-sql = ["medulla-tables/sql", "dep:redb", "dep:medulla-storage", "dep:medulla-transaction", "dep:medulla-transaction-occ", "dep:medulla-ann", "dep:sha2", "dep:hex"]
+sql = ["medulla-tables/sql", "dep:redb", "dep:medulla-storage", "dep:medulla-transaction", "dep:medulla-transaction-occ", "dep:parking_lot", "dep:medulla-ann", "dep:sha2", "dep:hex"]
 
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }

@@ -62,6 +62,9 @@ pub(super) struct ConsensusParticipantPlan {
     fencing_token: Option<u64>,
     #[serde(with = "serde_bytes")]
     recovery_plan: Vec<u8>,
+    /// The verified agent that owns the nodes the plan creates; none for a `System` writer.
+    #[serde(default)]
+    row_owner: Option<String>,
 }
 
 /// First phase of a clustered Commit. Every staging/control replica freezes the
@@ -229,12 +232,25 @@ pub(super) fn consensus_participant_id(coordinator_id: &str, graph_name: &str) -
 #[cfg(feature = "raft")]
 pub async fn build_consensus_transaction_fanout(
     state: &Arc<RwLock<ServerState>>,
+    caller: &str,
     prepared_bytes: &[u8],
 ) -> Result<ConsensusTransactionFanout, String> {
     let prepared = decode_consensus_prepared(prepared_bytes)?;
     let txn = GraphTxnState::decode_recovery_plan(&prepared.recovery_plan, String::new())?;
-    let (multi, graph_types) = {
+    let (multi, graph_types, row_owner) = {
         let current = state.read().await;
+        // A decided plan was judged before its decision and is only driven to its end.
+        let decided = match current
+            .persistence
+            .as_ref()
+            .and_then(|value| value.as_redb())
+        {
+            Some(redb) => redb.xshard_decision_get(&prepared.coordinator_id)? == Some(true),
+            None => false,
+        };
+        if !decided {
+            super::receipts::judge_clustered_plan(&current, caller, &txn)?;
+        }
         let multi = current.multi_raft().ok_or_else(|| {
             "consensus transaction requires MultiRaft placement authority".to_string()
         })?;
@@ -246,7 +262,8 @@ pub async fn build_consensus_transaction_fanout(
                 .ok_or_else(|| format!("Graph '{}' not found", graph))?;
             graph_types.insert(graph, entry.graph_type);
         }
-        (multi, graph_types)
+        let row_owner = super::receipts::row_owner(&current, caller);
+        (multi, graph_types, row_owner)
     };
 
     let mut participants = Vec::with_capacity(graph_types.len());
@@ -267,6 +284,7 @@ pub async fn build_consensus_transaction_fanout(
             placement_epoch: route.epoch,
             fencing_token: route.placed.then_some(route.fencing_token()),
             recovery_plan: prepared.recovery_plan.clone(),
+            row_owner: row_owner.clone(),
         };
         let sealed_plan_source = rmp_serde::to_vec_named(&participant_plan)
             .map_err(|_| "consensus participant plan encode failed".to_string())?;
@@ -562,6 +580,32 @@ pub(super) fn isolate_participant_transaction(
     Ok(txn)
 }
 
+/// Name `agent` as the owner of the nodes the participant creates. It reads only the rows of the
+/// participant's own graph, so every replica stamps the same.
+#[cfg(feature = "raft")]
+fn own_participant_rows(
+    core: &medulla_graph_core::graph::GraphCore,
+    agent: &str,
+    participant: &mut GraphTxnState,
+) {
+    use medulla_server_api_knob_config::mutation_batch::node_stamp;
+    let owner = node_stamp::NodeWriter {
+        principal: Some(agent),
+        tenant: &participant.tenant_scope,
+        owner: node_stamp::OwnerStamp::Always,
+    };
+    for methods in [
+        &mut participant.write_set,
+        &mut participant.axioms,
+        &mut participant.constructs,
+        &mut participant.plan_writeback,
+    ] {
+        for method in methods {
+            super::receipts::stamp_created(core, &owner, agent, method);
+        }
+    }
+}
+
 /// Apply a decided participant atomically in its owning graph/group. The child
 /// batch id binds graph + participant + parent, making command and snapshot replay
 /// idempotent. A missing/mismatched prepared intent never authorizes a first apply.
@@ -617,7 +661,10 @@ pub async fn apply_consensus_participant_commit(
     )
     .await?;
     let child_id = consensus_participant_child_id(coordinator_id, participant_id, &plan.graph_name);
-    let participant = isolate_participant_transaction(txn, &plan.graph_name, &core)?;
+    let mut participant = isolate_participant_transaction(txn, &plan.graph_name, &core)?;
+    if let Some(agent) = plan.row_owner.as_deref() {
+        own_participant_rows(&core, agent, &mut participant);
+    }
     let cross_modal = participant.is_cross_modal();
     let committed = if cross_modal {
         commit_cross_modal_txn_with_nonce(
@@ -649,6 +696,8 @@ pub async fn apply_consensus_participant_commit(
                 &ResultPayload::Bool(true),
             )
             .with_attempt_nonce(authority.attempt_nonce)
+            // The rows are stamped above; only the hashed principal is known here.
+            .with_row_owner(medulla_server_mutation::mutation_batch::RowOwner::Stamped)
             // Judged by the coordinator's `commit_recoverable_slices`, which proposed it.
             .with_governance_writer(true),
         )

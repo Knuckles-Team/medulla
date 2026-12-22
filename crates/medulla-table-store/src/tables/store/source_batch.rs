@@ -11,7 +11,7 @@ use super::{
     SqlMutationCrashpoint, SqlWrite, TableStore,
 };
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::{
+use medulla_protocol_types_result_contract::{
     storage_wire::SqlSourceBatchDigests, storage_wire::SqlSourceBatchRequest,
     storage_wire::SqlSourceBatchResult,
 };

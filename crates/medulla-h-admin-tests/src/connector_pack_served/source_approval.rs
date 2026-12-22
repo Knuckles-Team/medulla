@@ -910,7 +910,11 @@ async fn two_approved_sources_join_once_and_duplicate_refuses_atomically() {
             .collect(),
     );
     let digest = canonical_plan_digest(&plan).unwrap();
+    // The pin 3.3.5 returned for the same plan: its bytes in the writer's key order.
+    let digest_3_3_5 = Digest256::sha256(&rmp_serde::to_vec_named(&plan).unwrap());
+    assert_ne!(digest, digest_3_3_5);
     let mut executions = Vec::new();
+    let mut approvals = Vec::new();
     for registration in &registrations {
         let approved: medulla_catalog_types::connector_pack::ConnectorPackSourceApprovalResult = ok(
             "approve source",
@@ -924,6 +928,7 @@ async fn two_approved_sources_join_once_and_duplicate_refuses_atomically() {
             )
             .await,
         );
+        approvals.push(approved.clone());
         let _: String = ok(
             "register source",
             served
@@ -1044,6 +1049,54 @@ async fn two_approved_sources_join_once_and_duplicate_refuses_atomically() {
         mismatch_error.contains("FOREIGN_READ_QUERY_MISMATCH"),
         "{mismatch_error}"
     );
+    for (name, plan_digest, query_digest, code) in [
+        ("query", digest, digest_3_3_5, "FOREIGN_READ_QUERY_MISMATCH"),
+        ("plan", digest_3_3_5, digest, "FOREIGN_READ_PLAN_MISMATCH"),
+    ] {
+        let opened: ForeignReadOpenResult = ok(
+            "open with a 3.3.5 pin",
+            served
+                .call(
+                    &format!("r722-two-sources:open-3.3.5:{name}"),
+                    medulla_protocol_types::protocol::Method::ForeignReadOpen {
+                        request: Box::new(ForeignReadOpenRequest {
+                            schema_version: FOREIGN_READ_SCHEMA_VERSION,
+                            source_name: names[0].clone(),
+                            approval: approvals[0].clone(),
+                            plan_digest,
+                            query_digest,
+                            limits: ForeignReadLimits {
+                                max_rows: 10,
+                                max_bytes: 1024,
+                                chunk_rows: 2,
+                                chunk_bytes: 512,
+                                deadline_ms: 10_000,
+                            },
+                            submission: None,
+                        }),
+                    },
+                )
+                .await,
+        );
+        let refusal = served
+            .call(
+                &format!("r722-two-sources:query-3.3.5:{name}"),
+                medulla_protocol_types::protocol::Method::UnifiedQuery {
+                    plan: plan.clone(),
+                    foreign_execution: None,
+                    foreign_executions: BoundedVec::new(vec![opened.execution, executions[1]])
+                        .unwrap(),
+                    code_map: None,
+                    spec_report: None,
+                    retrieval: None,
+                    latency_class: Default::default(),
+                },
+            )
+            .await;
+        assert_eq!(refusal.error.as_deref(), Some(code), "{refusal:?}");
+        let help = refusal.error_detail.as_deref().unwrap_or_default();
+        assert!(help.contains("run EXPLAIN again"), "{refusal:?}");
+    }
     let result = served
         .call_on(
             LINK_GRAPH,

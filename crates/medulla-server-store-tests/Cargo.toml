@@ -130,4 +130,8 @@ medulla-server-mutation = { path = "../medulla-server-mutation", features = ["te
 medulla-server = { path = "../medulla-server", features = ["test-support"] }
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
+medulla-index-types = { path = "../medulla-index-types" }
+medulla-table-store = { path = "../medulla-table-store" }
+medulla-tables = { path = "../medulla-tables" }
+uuid = { version = "1.28", features = ["v4"] }
 tempfile = "3"

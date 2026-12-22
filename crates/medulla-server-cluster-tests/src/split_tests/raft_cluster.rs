@@ -933,11 +933,20 @@ mod placement_admin_wire_rpc {
         graph: &str,
         method: Method,
     ) -> medulla_protocol_types::protocol::Request {
+        signed_request_as(TEST_AGENT, id, graph, method)
+    }
+
+    fn signed_request_as(
+        agent: &str,
+        id: u64,
+        graph: &str,
+        method: Method,
+    ) -> medulla_protocol_types::protocol::Request {
         let context = RequestContextClaims {
-            principal: TEST_AGENT.to_string(),
+            principal: agent.to_string(),
             tenant: "tenant-shared".to_string(),
             audience: "medulla-test".to_string(),
-            agent_id: TEST_AGENT.to_string(),
+            agent_id: agent.to_string(),
             roles: Vec::new(),
             scopes: vec!["*".to_string()],
             policy_version: "policy-test".to_string(),
@@ -950,7 +959,7 @@ mod placement_admin_wire_rpc {
             id,
             graph: graph.to_string(),
             auth_token: String::new(),
-            agent_id: Some(TEST_AGENT.to_string()),
+            agent_id: Some(agent.to_string()),
             method,
             trace_id: None,
         };
@@ -1078,6 +1087,190 @@ mod placement_admin_wire_rpc {
     /// Wedge detector for the whole three-node placement scenario on a loaded
     /// build host, not a latency budget.
     const PLACEMENT_ADMIN_SCENARIO_TIMEOUT: Duration = Duration::from_secs(300);
+
+    /// Commit a transaction of `agent` on `state` that adds the node `id` with `properties`.
+    #[cfg(feature = "security")]
+    async fn add_in_transaction(
+        state: &Arc<RwLock<ServerState>>,
+        (agent, graph): (&str, &str),
+        id: &str,
+        properties: serde_json::Value,
+    ) -> Response {
+        let send = |method: Method| {
+            let request = signed_request_as(agent, 1, graph, method);
+            medulla_server_router::dispatch::request_boundary::dispatch(state, request)
+        };
+        let begun = send(Method::BeginTxn {
+            graph: Some(graph.to_string()),
+            isolation: None,
+        })
+        .await;
+        let Some(ResultPayload::String(txn_id)) = begun.result else {
+            panic!("{begun:?}");
+        };
+        let staged = send(Method::TxnAddNode {
+            txn_id: txn_id.clone(),
+            node_id: id.to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&properties).unwrap(),
+            graph: None,
+        })
+        .await;
+        assert!(staged.error.is_none(), "{staged:?}");
+        send(Method::Commit {
+            txn_id,
+            idempotency_key: Some(format!("{agent}:{id}")),
+        })
+        .await
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.6
+    // spec: MEDULLA-IDENTITY-R760.9
+    /// Every replica holds the same row and the same owner after a member's transaction, and a
+    /// refused transaction changes no replica.
+    #[cfg(feature = "security")]
+    #[test]
+    fn a_members_transaction_leaves_the_same_rows_on_every_replica() {
+        let driver = medulla_server::spawn_engine_driver(|| {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(4)
+                .thread_stack_size(medulla_server::ENGINE_WORKER_STACK_BYTES)
+                .enable_all()
+                .build()
+                .expect("build engine-contract runtime");
+            runtime.block_on(member_transaction_on_three_replicas());
+        });
+        let driver = driver.expect("spawn the engine test driver thread");
+        if let Err(error) = medulla_kernel::bounded_join::join_within(
+            driver,
+            "member transaction three-node cluster test driver",
+            PLACEMENT_ADMIN_SCENARIO_TIMEOUT,
+        ) {
+            panic!("{error}");
+        }
+    }
+
+    #[cfg(feature = "security")]
+    async fn member_transaction_on_three_replicas() {
+        use medulla_direct_state::direct_state::DEFAULT_GROUP;
+        use medulla_identity_core_types::acl::{
+            Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+        };
+        const GRAPH: &str = "acme:rows";
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let root = fresh_dir("member-transaction");
+        let ports = free_ports(3);
+        let mut states = BTreeMap::new();
+        let mut nodes = BTreeMap::new();
+        for node_id in 1..=3u64 {
+            let dir = format!("{root}/node{node_id}");
+            std::fs::create_dir_all(&dir).unwrap();
+            let backend = RedbBackend::open_with_shards_and_crypto(
+                dir.clone(),
+                4096,
+                1,
+                &medulla_kernel::crypto::test_at_rest_config(),
+            )
+            .expect("open the store of a replica");
+            let state = make_state_with_backend(&dir, Arc::new(backend)).await;
+            register_admin_agent(&state).await;
+            {
+                let mut state = state.write().await;
+                state.isolation.add_role(Role::new("writer"));
+                for action in [RbacAction::Read, RbacAction::Write] {
+                    state.isolation.add_grant(Grant {
+                        role: "writer".to_string(),
+                        resource: ResourceSelector::Graph(GRAPH.to_string()),
+                        action,
+                        effect: GrantEffect::Allow,
+                    });
+                }
+                for agent in ["member-a", "member-b"] {
+                    state.isolation.register_agent(AgentIdentity {
+                        agent_id: agent.to_string(),
+                        role: AgentRole::Agent,
+                        teams: Vec::new(),
+                        roles: vec!["writer".to_string()],
+                    });
+                }
+            }
+            let started = node::start(cluster_cfg(node_id, &ports), state.clone())
+                .await
+                .expect("start raft node");
+            states.insert(node_id, state);
+            nodes.insert(node_id, started);
+        }
+        let leader = wait_for_group_leader(&nodes, DEFAULT_GROUP, Duration::from_secs(15))
+            .await
+            .expect("a leader");
+        let leader = states[&leader].clone();
+        let create = Method::CreateGraph {
+            graph_name: GRAPH.to_string(),
+            graph_type: GraphType::Global,
+        };
+        let created = medulla_server_router::dispatch::request_boundary::dispatch(
+            &leader,
+            signed_request(1, create),
+        )
+        .await;
+        assert!(created.error.is_none(), "{created:?}");
+
+        let private = serde_json::json!({"type": "Note", "_shared_scope": "private"});
+        let committed =
+            add_in_transaction(&leader, ("member-a", GRAPH), "row", private.clone()).await;
+        assert!(committed.error.is_none(), "{committed:?}");
+        let rows = |id: &'static str| {
+            let states = states.clone();
+            async move {
+                let mut rows = Vec::new();
+                for state in states.values() {
+                    let state = state.read().await;
+                    let entry = state.registry.get(GRAPH);
+                    rows.push(entry.and_then(|entry| entry.core.get_node_properties(id)));
+                }
+                rows
+            }
+        };
+        wait_until(Duration::from_secs(10), || async {
+            rows("row").await.iter().all(Option::is_some)
+        })
+        .await
+        .expect("every replica holds the row");
+        let before = rows("row").await;
+        assert!(before.iter().all(|row| *row == before[0]), "{before:?}");
+        let row =
+            medulla_types::msgpack::decode_property_value(before[0].as_ref().unwrap()).unwrap();
+        assert_eq!(row["_owner_id"], "member-a");
+        assert_eq!(row["_shared_scope"], "private");
+
+        let taken = add_in_transaction(
+            &leader,
+            ("member-b", GRAPH),
+            "row",
+            serde_json::json!({"type": "Taken"}),
+        )
+        .await;
+        assert!(taken.error.is_some(), "{taken:?}");
+        let forged = serde_json::json!({"type": "Note", "_owner_id": "member-a"});
+        let forged = add_in_transaction(&leader, ("member-b", GRAPH), "forged", forged).await;
+        assert!(forged.error.is_some(), "{forged:?}");
+
+        // A later commit that every replica has applied proves the refused ones left nothing.
+        let last = add_in_transaction(&leader, ("member-b", GRAPH), "last", private).await;
+        assert!(last.error.is_none(), "{last:?}");
+        wait_until(Duration::from_secs(10), || async {
+            rows("last").await.iter().all(Option::is_some)
+        })
+        .await
+        .expect("every replica holds the last row");
+        assert_eq!(rows("row").await, before);
+        assert!(rows("forged").await.iter().all(Option::is_none));
+
+        for (_, node) in nodes {
+            node.multi.stop_listener();
+            let _ = node.handle.raft.shutdown().await;
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     async fn placement_admin_wire_rpcs_move_data_across_a_real_three_node_cluster_body() {
         use medulla_direct_state::direct_state::DEFAULT_GROUP;

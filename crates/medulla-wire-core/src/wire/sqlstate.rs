@@ -10,6 +10,8 @@ pub const SYSTEM_ERROR: &str = "58000";
 /// Every `(engine code, SQLSTATE)` pair, in one place.
 const TABLE: &[(&str, &str)] = &[
     ("TXN_CONFLICT", "40001"),
+    // The mutation scope notices the same race before the table log does: one answer for both.
+    ("WRITE_CONFLICT", "40001"),
     ("TXN_SNAPSHOT_EXPIRED", "40001"),
     ("TXN_RETRY_EXHAUSTED", "40001"),
     ("COMMIT_QUEUE_FULL", "53000"),
@@ -101,6 +103,12 @@ mod tests {
     #[test]
     fn prefix_carries_the_code() {
         assert_eq!(sqlstate_of_message("TXN_CONFLICT: key moved"), "40001");
+        assert_eq!(
+            sqlstate_of_message(
+                "WRITE_CONFLICT: native scope expected version 1 but authoritative version is 2"
+            ),
+            "40001"
+        );
         assert_eq!(sqlstate_of_message("COMMIT_QUEUE_FULL: retry"), "53000");
         assert_eq!(sqlstate_of_message("SEQUENCE_REWIND: setval(1)"), "55000");
         assert_eq!(sqlstate_of_message("UNKNOWN_CODE: x"), "58000");

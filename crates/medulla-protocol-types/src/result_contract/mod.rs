@@ -9,8 +9,8 @@
 //!   `change_envelope::ChangeEnvelopeRecord`, an envelope record welded to
 //!   `ChangeEnvelope`, which embeds `MutationBatch`, which is welded to the
 //!   `Method` enum.
-//! * `storage` — its results carry `storage_wire::SqlSourceBatchResult`, whose
-//!   inline wire tests round-trip `Method::SqlSourceBatch`.
+//! * `storage` — its result bodies are the `storage_wire` types of
+//!   medulla-protocol-types-result-contract; its markers stay with the storage methods.
 //! * `visit_all` — the published enumeration order spans every domain, so it
 //!   must see the stayed declarations and call into the moved ones.
 

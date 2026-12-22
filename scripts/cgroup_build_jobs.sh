@@ -9,6 +9,9 @@
 # recorded in the row. The figure comes from the kernel's records of the nightly budget
 # builds of 2026-12-17: at 4 jobs in a 32 GiB cgroup, rustc units were killed while still
 # growing at up to 10.1 GiB resident. 11 GiB plus the 25 percent margin (3 GiB) is 14 GiB.
+# At 2 jobs the runs of 2026-12-20 and 2026-12-21 peaked at 22.3 GiB resident for two units
+# together, about 11.2 GiB each, with no kill. They met the six-hour limit before the last
+# crates, so those crates are not in the figure.
 # The `measure-rustc-memory` dispatch of the nightly budget workflows refines it.
 # The memory limit is the cgroup memory.max, or host memory when that
 # is unbounded. MEDULLA_CGROUP_ROOT and MEDULLA_MEMINFO name the files to read (the test

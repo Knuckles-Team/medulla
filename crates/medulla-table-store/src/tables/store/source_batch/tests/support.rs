@@ -146,7 +146,7 @@ pub(super) fn commit_first(
 /// A single-row row set.
 pub(super) fn one_row(
     cells: Vec<SqlSourceCell>,
-) -> medulla_protocol_types::storage_wire::SqlSourceRows {
+) -> medulla_protocol_types_result_contract::storage_wire::SqlSourceRows {
     BoundedVec::new(vec![BoundedVec::new(cells).unwrap()]).unwrap()
 }
 
