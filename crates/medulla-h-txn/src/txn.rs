@@ -453,7 +453,7 @@ mod keyed_recovery_window_tests {
             20,
             Some(CALLER),
             first.owner_scope(),
-            first.tenant_scope(),
+            &first,
             Some(graph.to_string()),
             None,
         )

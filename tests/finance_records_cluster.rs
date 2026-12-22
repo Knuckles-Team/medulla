@@ -55,6 +55,16 @@ async fn make_state(dir: &str) -> Shared {
         SECRET,
     )
     .await;
+    // The harness state carries the policy of the harness; these requests are signed by `common`.
+    let policy = common::authority_config();
+    let lookup = |name: &str| {
+        let bound =
+            |(key, _): &&(&str, String)| *key == name && name != "MEDULLA_SECURITY_STATE_DIR";
+        policy.iter().find(bound).map(|(_, value)| value.clone())
+    };
+    let context =
+        medulla_server_api_knob_config::server_context::ServerContext::build(Some(dir), &lookup);
+    state.write().await.context = Arc::new(context);
     medulla_server::seams_install::install_seams_on(&state).await;
     state
 }

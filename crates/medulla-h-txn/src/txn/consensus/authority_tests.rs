@@ -105,6 +105,7 @@ async fn check_parent_only_phases(
     );
 }
 
+// spec: MEDULLA-DURABLE-KERNEL-R896
 #[tokio::test]
 async fn parent_only_phases_reject_foreign_tenant_with_same_principal() {
     let crypto = medulla_kernel::crypto::AtRestConfig::unencrypted()
@@ -182,6 +183,7 @@ async fn parent_only_phases_reject_foreign_tenant_with_same_principal() {
         check_terminal_success_replay(&state, &backend, &txn, &owner, key).await;
     }
     check_delegated_recovery(&state, &backend).await;
+    check_plan_without_staged_writes(&state, &backend).await;
     backend.shutdown();
     state.write().await.persistence = None;
     drop(state);
@@ -285,9 +287,7 @@ async fn check_delayed_abort_phases(
     }
     let (id, _) = participant_plan(parent, txn);
     assert!(backend.xshard_prepare_get(parent, id).unwrap().is_none());
-    assert!(!medulla_server_api::txn::consensus_graph_is_prepared(
-        &txn.graph
-    ));
+    assert!(!state.read().await.consensus_fences.is_prepared(&txn.graph));
 }
 
 async fn store_committed_child(
@@ -424,6 +424,62 @@ async fn check_terminal_success_replay(
     for result in delayed_phases(state, &parent, &changed, &authority).await {
         assert!(result.unwrap_err().contains("parent intent"));
     }
+}
+
+/// A replica that holds neither the staged writes nor the parent commits from the prepare entry, and
+/// a reopened one still reserves the graph in between.
+async fn check_plan_without_staged_writes(
+    state: &Arc<RwLock<ServerState>>,
+    backend: &Arc<RedbBackend>,
+) {
+    let owner = carrier("tenant-a");
+    let authority = phase_authority(&owner);
+    let mut txn = GraphTxnState::new(
+        &medulla_graph_core::graph::GraphCore::new(),
+        NewTxnArgs {
+            graph: "delegated-graph".into(),
+            tenant_scope: owner.tenant_scope().into(),
+            begin_version: 0,
+            isolation: medulla_server_api::txn::IsolationLevel::Snapshot,
+            predicate: None,
+            agent: owner.owner_scope().into(),
+            now_ms: 1,
+        },
+    );
+    txn.write_set.push(Method::AddNode {
+        node_id: "adopted".into(),
+        properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"type": "Record"}))
+            .unwrap(),
+    });
+    let parent = commit_receipt_id("lost-txn", None, Some(owner.tenant_scope()));
+    let (id, bytes) = participant_plan(&parent, &txn);
+    let foreign = phase_authority(&carrier("tenant-b"));
+    adopt_consensus_parent(backend, &parent, &txn, &foreign).unwrap();
+    assert!(validate_consensus_parent_authority(backend, &parent, &authority).is_err());
+
+    adopt_consensus_parent(backend, &parent, &txn, &authority).unwrap();
+    let digest = validate_consensus_parent_authority(backend, &parent, &authority)
+        .and_then(|saga| transaction_plan_digest(&saga.batch));
+    assert_eq!(digest.unwrap(), txn.replay_intent_digest().unwrap());
+
+    backend
+        .xshard_prepare_put(&parent, id, bytes)
+        .await
+        .unwrap();
+    let reopened = medulla_server_api::txn::ConsensusGraphFences::default();
+    reopened
+        .restore(|| backend.xshard_scan_prepares())
+        .await
+        .unwrap();
+    assert!(reopened.is_prepared("delegated-graph"));
+    assert!(reopened.acquire("delegated-graph", "another", 1).is_err());
+    assert!(
+        apply_consensus_participant_abort(state, &authority, &parent, id)
+            .await
+            .unwrap()
+    );
+    reopened.release("delegated-graph", &parent, id);
+    assert!(!reopened.is_prepared("delegated-graph"));
 }
 
 fn delegated_carrier(principal: &str) -> CarrierAuthority {
