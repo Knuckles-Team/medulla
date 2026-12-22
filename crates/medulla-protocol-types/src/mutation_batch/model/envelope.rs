@@ -506,6 +506,19 @@ pub fn canonical_payload_digest_with_node_tx_from_for_test(
     )
 }
 
+/// Test seam: the canonical bytes of `method` as they are written, and as the encoded value tree
+/// that defines them.
+#[cfg(any(test, feature = "test-support"))]
+pub fn canonical_method_bytes_for_test(
+    method: &crate::protocol::Method,
+) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let tree = medulla_types_contract::contract::canonical_value_of(method)?;
+    Ok((
+        super::canonical_msgpack::canonical_msgpack(method)?,
+        rmp_serde::to_vec_named(&tree).map_err(|error| error.to_string())?,
+    ))
+}
+
 fn canonical_payload_digest_in_form(
     identity: &MutationScopeIdentity,
     operations: &[MutationOperation],
