@@ -158,17 +158,23 @@ pub fn resolve_submit_work_item_dependency_row(
     graph: &str,
     dependency: &str,
     context_tenant: &str,
+    actor: Option<&medulla_result_types::epistemic_operations::WorkItemActor>,
     nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
     crypto: DurableCrypto<'_>,
 ) -> Result<bool, String> {
     if dependency.trim().is_empty() || dependency.len() > 512 {
         return Err("SubmitWorkItem dependency id is outside native bounds".to_string());
     }
-    let value = nodes
-        .get((graph, dependency))?
-        .ok_or_else(|| format!("SubmitWorkItem dependency '{dependency}' was not found"))?;
+    let absent = || format!("SubmitWorkItem dependency '{dependency}' was not found");
+    let value = nodes.get((graph, dependency))?.ok_or_else(absent)?;
     let props: serde_json::Map<String, serde_json::Value> =
         decode_durable(&crypto.unseal(value.value())?)?;
+    // MEDULLA-IDENTITY-R763.5: somebody else's item answers as an absent one, so its state is
+    // not readable through a dependency.
+    let submitter = medulla_work_types_orchestration::work_item_read::submitter_of_row(&props);
+    if actor.is_some_and(|actor| !actor.may_act_on(submitter.as_ref())) {
+        return Err(absent());
+    }
     if property_string(&props, "node_type") != "WorkItem" {
         return Err(format!(
             "SubmitWorkItem dependency '{dependency}' is not a WorkItem"
@@ -186,6 +192,7 @@ pub fn resolve_submit_work_item_dependency_rows(
     graph: &str,
     dependencies: &[String],
     context_tenant: &str,
+    actor: Option<&medulla_result_types::epistemic_operations::WorkItemActor>,
     nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
     crypto: DurableCrypto<'_>,
 ) -> Result<Vec<(String, bool)>, String> {
@@ -195,6 +202,7 @@ pub fn resolve_submit_work_item_dependency_rows(
             graph,
             dependency,
             context_tenant,
+            actor,
             nodes,
             crypto,
         )?;
@@ -220,6 +228,7 @@ pub fn validate_and_resolve_submit_work_item_dependencies(
         graph,
         &dependencies,
         request.context.tenant_id.as_str(),
+        request.submitter.as_deref(),
         nodes,
         crypto,
     )?;
@@ -700,7 +709,7 @@ pub fn write_submit_work_item_node_and_edges(
     if let Some(submitter) = request.submitter.as_deref() {
         props.insert(
             medulla_work_types_orchestration::work_item_read::WORK_ITEM_SUBMITTER.into(),
-            serde_json::to_value(submitter).map_err(|error| error.to_string())?,
+            serde_json::to_value(submitter.submitter()).map_err(|error| error.to_string())?,
         );
     }
     if let Some(owner) = owner {

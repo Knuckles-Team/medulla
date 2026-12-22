@@ -126,6 +126,9 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T134 [US6] MEDULLA-IDENTITY-R763.1 A SubmitWorkItem command context names the request graph, or the submit refuses INVALID_ARGUMENT
 - [ ] T188 [US6] MEDULLA-IDENTITY-R763.2 A WorkItem records who submitted it (after T129)
 - [ ] T189 [US6] MEDULLA-IDENTITY-R763.3 A claim can name the submitter it expects (after T188)
+- [ ] T190 [US6] MEDULLA-IDENTITY-R763.4 A person reads its own WorkItems in full and the outline of the others (after T188)
+- [ ] T191 [US6] MEDULLA-IDENTITY-R763.5 Only the submitter or an administrator cancels a WorkItem or lets another wait for it (after T190)
+- [ ] T192 [US6] MEDULLA-IDENTITY-R763.6 A reader of all items can ask when a lease ends (after T190)
 - [ ] T098 MEDULLA-IDENTITY-R023.16 Tenant observer event log
 - [ ] T151 [US7] MEDULLA-IDENTITY-R737 A person ingests telemetry spans of its own sessions, attributed to the verified principal
 - [ ] T152 [US7] MEDULLA-IDENTITY-R738 A person's telemetry event omits the principal pseudonym and the engine derives it

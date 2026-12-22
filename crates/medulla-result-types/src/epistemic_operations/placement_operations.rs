@@ -106,6 +106,35 @@ pub struct WorkItemSubmitter {
     pub tenant: String,
 }
 
+/// Who acts on a WorkItem, as the engine writes it onto a submit or a cancel before consensus.
+/// A client value is refused.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct WorkItemActor {
+    pub principal: String,
+    pub tenant: String,
+    /// The actor may act on an item of the tenant that somebody else submitted
+    /// (MEDULLA-IDENTITY-R763.5).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub any_item: bool,
+}
+
+impl WorkItemActor {
+    /// The submitter a row records for this actor.
+    pub fn submitter(&self) -> WorkItemSubmitter {
+        WorkItemSubmitter {
+            principal: self.principal.clone(),
+            tenant: self.tenant.clone(),
+        }
+    }
+
+    /// Whether the actor may act on an item `submitter` submitted; `None` is an item without one.
+    pub fn may_act_on(&self, submitter: Option<&WorkItemSubmitter>) -> bool {
+        self.any_item || submitter.is_some_and(|submitter| *submitter == self.submitter())
+    }
+}
+
 super::common::strict_nullable_request! {
 pub struct ClaimWorkItemRequest {
     pub schema_version: ClaimWorkItemRequestSchemaVersion,

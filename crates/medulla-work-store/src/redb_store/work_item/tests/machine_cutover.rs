@@ -227,6 +227,7 @@ fn cancel(id: &str, key: &str) -> Method {
         idempotency_key: key.to_string(),
         reason_ref: None,
         now_ms: 4_000,
+        canceller: None,
     }
 }
 

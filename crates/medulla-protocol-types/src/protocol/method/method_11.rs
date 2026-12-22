@@ -52,12 +52,16 @@ macro_rules! __eg_method_chunk_11 {
     /// this id is visible to `tenant`. `tenant` must equal the verified request
     /// tenant (`ACCESS_DENIED` otherwise); lease owner, epoch and fencing token
     /// are never returned. See [`crate::work_item_read`].
-    /// `include_submitter` adds the verified submitter (MEDULLA-IDENTITY-R763.2).
+    /// `include_submitter` adds the verified submitter (MEDULLA-IDENTITY-R763.2),
+    /// `include_lease_expiry` the end of a held lease for a reader of all items of the tenant.
+    /// Somebody else's item answers without its content (MEDULLA-IDENTITY-R763.4).
     GetWorkItem {
         tenant: String,
         work_item_id: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         include_submitter: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        include_lease_expiry: bool,
     },
     /// One page of a WorkItem's state-transition ledger, in ascending
     /// `lifecycle_revision` (commit order), or `null` when no row with this id is visible to
@@ -124,6 +128,8 @@ macro_rules! __eg_method_chunk_11 {
         /// Add the verified submitter to each item.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         include_submitter: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        include_lease_expiry: bool,
     },
 
     /// A terminal WorkItem of `tenant` and the provenance (RunTrace /

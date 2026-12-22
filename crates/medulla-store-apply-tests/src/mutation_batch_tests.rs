@@ -5113,6 +5113,7 @@ fn cancel_work_item_marks_ready_item_cancelled_and_replay_is_a_noop() {
             idempotency_key: "cancel-key".into(),
             reason_ref: Some("reason:sha256:two".into()),
             now_ms: 1_000,
+            canceller: None,
         },
     }];
     cancel
@@ -5678,6 +5679,7 @@ fn prepare_negative_terminal_case(
                     idempotency_key: format!("{tag}-cancel-op-key"),
                     reason_ref: Some("reason:sha256:noop".into()),
                     now_ms: 1_000,
+                    canceller: None,
                 },
             }];
             cancel

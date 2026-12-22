@@ -520,6 +520,29 @@ def test_reads_ask_for_the_submitter_only_when_told() -> None:
     assert not {"submitter", "include_submitter"} & engine.sent[0][1].keys()
 
 
+# spec: MEDULLA-IDENTITY-R763.6
+def test_reads_ask_for_the_end_of_a_lease_only_when_told() -> None:
+    view = {**VIEW, "status": "leased", "lease_expires_at_ms": 20_500}
+    engine = FakeEngine(view)
+    items = _work_items(engine)
+    answer = asyncio.run(
+        items.get(tenant="tenant-a", work_item_id="wi-1", include_lease_expiry=True)
+    )
+    assert answer == view
+    assert engine.sent[0][1]["include_lease_expiry"] is True
+
+    engine = FakeEngine({"items": [view], "next_cursor": None})
+    page = asyncio.run(
+        _work_items(engine).list(tenant="tenant-a", include_lease_expiry=True)
+    )
+    assert page["items"] == [view]
+    assert engine.sent[0][1]["include_lease_expiry"] is True
+
+    engine = FakeEngine({"items": [], "next_cursor": None})
+    asyncio.run(_work_items(engine).list(tenant="tenant-a"))
+    assert "include_lease_expiry" not in engine.sent[0][1]
+
+
 def _claim_request(**extra: Any) -> dict[str, Any]:
     return {
         "schema_version": "1",

@@ -327,10 +327,14 @@ async fn route_work_item_reads(
             tenant,
             work_item_id,
             include_submitter,
+            include_lease_expiry,
         } => medulla_h_jobs::work_item_read::WorkItemRead::Get {
             tenant,
             work_item_id,
-            include_submitter,
+            extras: medulla_work_types_orchestration::work_item_read::WorkItemExtras {
+                submitter: include_submitter,
+                lease_expiry: include_lease_expiry,
+            },
         },
         Method::ListWorkItemTransitions {
             tenant,
@@ -351,6 +355,7 @@ async fn route_work_item_reads(
             metadata_match,
             submitter,
             include_submitter,
+            include_lease_expiry,
         } => medulla_h_jobs::work_item_read::WorkItemRead::List(
             medulla_work_types_orchestration::work_item_read::WorkItemListRequest {
                 tenant,
@@ -359,7 +364,11 @@ async fn route_work_item_reads(
                 kind,
                 metadata_match,
                 submitter,
-                include_submitter,
+                extras: medulla_work_types_orchestration::work_item_read::WorkItemExtras {
+                    submitter: include_submitter,
+                    lease_expiry: include_lease_expiry,
+                },
+                reader: work_item_reader(&ctx),
             },
         ),
         Method::GetWorkItemOutcome {
@@ -443,6 +452,30 @@ async fn route_owner_bound_work_item_reads(
     Ok(answer_work_item_read(ctx, read).await)
 }
 
+/// Who reads: the verified caller, and whether all items of its tenant are open to it
+/// (MEDULLA-IDENTITY-R763.4).
+#[cfg(feature = "redb")]
+fn work_item_reader(
+    ctx: &GraphOpRouting<'_>,
+) -> medulla_work_types_orchestration::work_item_read::WorkItemReader {
+    #[cfg(feature = "security")]
+    let all_items = medulla_server_auth::access::holds_right_on_all_work_items(
+        ctx.rls,
+        ctx.verified_context,
+        ctx.graph_name,
+        medulla_identity_core_types::acl::RbacAction::Read,
+    );
+    // A build without identities has one owner.
+    #[cfg(not(feature = "security"))]
+    let all_items = true;
+    medulla_work_types_orchestration::work_item_read::WorkItemReader {
+        submitter: medulla_server_api_knob_config::work_item_submitter::submitter_of(
+            ctx.verified_context,
+        ),
+        all_items,
+    }
+}
+
 #[cfg(feature = "redb")]
 async fn answer_work_item_read(
     ctx: GraphOpRouting<'_>,
@@ -461,10 +494,11 @@ async fn answer_work_item_read(
     {
         return *response;
     }
+    let reader = work_item_reader(&ctx);
     medulla_h_jobs::work_item_read::answer(
         ctx.req_id,
         ctx.graph_name,
-        ctx.verified_context.tenant(),
+        &reader,
         ctx.persistence,
         read,
     )

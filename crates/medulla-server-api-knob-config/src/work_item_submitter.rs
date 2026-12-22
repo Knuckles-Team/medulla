@@ -1,10 +1,10 @@
-//! The verified submitter of a WorkItem (MEDULLA-IDENTITY-R763.2).
+//! Who submits or cancels a WorkItem (MEDULLA-IDENTITY-R763.2, MEDULLA-IDENTITY-R763.5).
 //!
-//! The engine writes it onto a submit before consensus, from the verified request context.
+//! The engine writes it onto the request before consensus, from the verified request context.
 //! A replica applies the logged value and never computes one from its own caller.
 
 use medulla_protocol_types::protocol::Method;
-use medulla_result_types::epistemic_operations::WorkItemSubmitter;
+use medulla_result_types::epistemic_operations::{WorkItemActor, WorkItemSubmitter};
 use medulla_work_types_orchestration::native_control::SubmitWorkItemRequest;
 
 use crate::authority_context::VerifiedRequestContext;
@@ -17,24 +17,36 @@ fn submissions(method: &Method) -> &[SubmitWorkItemRequest] {
     }
 }
 
-/// Refuse a submit that names its own submitter.
-pub fn refuse_client_submitter(method: &Method) -> Result<(), String> {
+/// Refuse a submit or cancel that names its own actor.
+pub fn refuse_client_actor(method: &Method) -> Result<(), String> {
     if submissions(method)
         .iter()
         .any(|request| request.submitter.is_some())
     {
         return Err("INVALID_ARGUMENT: submitter is written by the engine".to_string());
     }
+    if let Method::CancelWorkItem {
+        canceller: Some(_), ..
+    } = method
+    {
+        return Err("INVALID_ARGUMENT: canceller is written by the engine".to_string());
+    }
     Ok(())
 }
 
-/// Refuse to commit a submit no verified context has stamped.
-pub fn require_submitter(method: &Method) -> Result<(), String> {
+/// Refuse to commit a submit or cancel no verified context has stamped.
+pub fn require_actor(method: &Method) -> Result<(), String> {
     if submissions(method)
         .iter()
         .any(|request| request.submitter.is_none())
     {
         return Err("ACCESS_DENIED: a WorkItem submit has no verified submitter".to_string());
+    }
+    if let Method::CancelWorkItem {
+        canceller: None, ..
+    } = method
+    {
+        return Err("ACCESS_DENIED: a WorkItem cancel has no verified caller".to_string());
     }
     Ok(())
 }
@@ -48,14 +60,38 @@ pub fn submitter_of(context: &VerifiedRequestContext) -> WorkItemSubmitter {
     }
 }
 
-/// Write the verified submitter onto every item `method` submits.
-pub fn stamp_submitter(method: &mut Method, context: &VerifiedRequestContext) {
+/// The right on all items of the tenant that `method` would use, `None` when it uses none: a
+/// cancel needs Admin, a dependency on an item needs the right to read it.
+pub fn wanted_right(method: &Method) -> Option<medulla_identity_core_types::acl::RbacAction> {
+    use medulla_identity_core_types::acl::RbacAction;
+    if matches!(method, Method::CancelWorkItem { .. }) {
+        return Some(RbacAction::Admin);
+    }
+    submissions(method)
+        .iter()
+        .any(|request| !request.depends_on.is_empty())
+        .then_some(RbacAction::Read)
+}
+
+/// Write the verified caller onto every item `method` submits, and onto a cancel. `any_item`
+/// says whether the caller holds the [`wanted_right`].
+pub fn stamp_actor(method: &mut Method, context: &VerifiedRequestContext, any_item: bool) {
+    let WorkItemSubmitter { principal, tenant } = submitter_of(context);
+    let actor = Some(Box::new(WorkItemActor {
+        principal,
+        tenant,
+        any_item,
+    }));
     let requests = match method {
         Method::SubmitWorkItem { request } => std::slice::from_mut(request.as_mut()),
         Method::SubmitWorkItems { request } => request.requests.as_mut_slice(),
+        Method::CancelWorkItem { canceller, .. } => {
+            *canceller = actor;
+            return;
+        }
         _ => return,
     };
     for request in requests {
-        request.submitter = Some(Box::new(submitter_of(context)));
+        request.submitter.clone_from(&actor);
     }
 }

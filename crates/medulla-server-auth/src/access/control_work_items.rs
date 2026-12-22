@@ -10,8 +10,10 @@
 //! holding a tenant role, and leaves the row rules to decide. It never widens any other method,
 //! graph or principal, and a principal that passes the graph grant is unaffected by it.
 
+use medulla_identity_core_types::acl::RbacAction;
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_protocol_types::protocol::Method;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// The global graph that holds every tenant's WorkItems.
 pub const CONTROL_GRAPH: &str = "__control__";
@@ -30,6 +32,28 @@ pub fn admits_tenant_control_work_item(
         && caller
             .filter(|agent| !agent.trim().is_empty())
             .is_some_and(|agent| isolation.holds_tenant_role(agent))
+}
+
+/// Whether the caller of `context` holds `action` on every WorkItem of its verified tenant that
+/// `graph_name` holds (MEDULLA-IDENTITY-R763.4): by [`IsolationLayer::holds_standing_right`] on
+/// that graph, or by Admin on it. A request an agent carries for a principal needs the right of
+/// both. A build without the `security` feature has no identities, so one owner.
+pub fn holds_right_on_all_work_items(
+    isolation: &IsolationLayer,
+    context: &VerifiedRequestContext,
+    graph_name: &str,
+    action: RbacAction,
+) -> bool {
+    let holds = |agent: &str| {
+        [action, RbacAction::Admin]
+            .into_iter()
+            .any(|action| isolation.holds_standing_right(agent, graph_name, action))
+    };
+    if cfg!(not(feature = "security")) {
+        return true;
+    }
+    holds(context.agent_id())
+        && (context.claims().delegation.is_empty() || holds(context.principal()))
 }
 
 /// The five WorkItem calls whose every row is bound to the caller's verified tenant.
@@ -65,6 +89,7 @@ mod tests {
             tenant: "acme".into(),
             work_item_id: "item".into(),
             include_submitter: false,
+            include_lease_expiry: false,
         }
     }
 
@@ -77,6 +102,7 @@ mod tests {
             metadata_match: Default::default(),
             submitter: None,
             include_submitter: false,
+            include_lease_expiry: false,
         }
     }
 
@@ -87,6 +113,7 @@ mod tests {
             idempotency_key: "cancel-key".into(),
             reason_ref: None,
             now_ms: 1,
+            canceller: None,
         }
     }
 

@@ -304,9 +304,10 @@ mod worker {
                 .clone();
             let backend = Some(persistence);
             let mut method = Method::SubmitWorkItems { request };
-            medulla_server_api_knob_config::work_item_submitter::stamp_submitter(
+            medulla_server_api_knob_config::work_item_submitter::stamp_actor(
                 &mut method,
                 &verified,
+                false,
             );
             medulla_server_mutation::mutation_batch::commit_work_item(
                 WorkItemCommitRequest::new(

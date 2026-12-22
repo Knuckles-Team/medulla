@@ -173,6 +173,7 @@ fn get(named_tenant: &str, work_item_id: &str) -> Method {
         tenant: named_tenant.to_string(),
         work_item_id: work_item_id.to_string(),
         include_submitter: false,
+        include_lease_expiry: false,
     }
 }
 
@@ -185,6 +186,7 @@ fn list(named_tenant: &str) -> Method {
         metadata_match: None,
         submitter: None,
         include_submitter: false,
+        include_lease_expiry: false,
     }
 }
 
@@ -195,6 +197,7 @@ fn cancel(named_tenant: &str, work_item_id: &str) -> Method {
         idempotency_key: format!("cancel-{named_tenant}-{work_item_id}-{}", next_id()),
         reason_ref: None,
         now_ms: 2_000,
+        canceller: None,
     }
 }
 

@@ -20,7 +20,9 @@
 use medulla_persistence::AsRedb;
 use std::sync::Arc;
 
-use medulla_work_types_orchestration::work_item_read::WorkItemListRequest;
+use medulla_work_types_orchestration::work_item_read::{
+    WorkItemExtras, WorkItemListRequest, WorkItemReader,
+};
 
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
@@ -50,7 +52,7 @@ pub enum WorkItemRead {
     Get {
         tenant: String,
         work_item_id: String,
-        include_submitter: bool,
+        extras: WorkItemExtras,
     },
     /// MEDULLA-DURABLE-KERNEL-R028.2.1: one page of a WorkItem's transition ledger.
     Transitions {
@@ -114,18 +116,53 @@ impl WorkItemRead {
     }
 }
 
-/// Answer one WorkItem read for the verified carrier tenant.
+/// The reads that return what hangs on one item, beside [`WorkItemRead::Get`].
+impl WorkItemRead {
+    /// The `(tenant, work_item_id)` whose content this read returns.
+    fn content_of_item(&self) -> Option<(&str, &str)> {
+        match self {
+            Self::Transitions {
+                tenant,
+                work_item_id,
+                ..
+            }
+            | Self::Outcome {
+                tenant,
+                work_item_id,
+            } => Some((tenant.as_str(), work_item_id.as_str())),
+            Self::EffectReceipt(key) | Self::AdmittedRequest(key) => {
+                Some((key.tenant.as_str(), key.work_item_id.as_str()))
+            }
+            _ => None,
+        }
+    }
+
+    /// The answer for an item that does not exist.
+    fn absent(&self) -> Result<ResultPayload, String> {
+        use medulla_protocol_types_result_contract::result_contract::coordination as contract;
+        match self {
+            Self::Transitions { .. } => {
+                ResultPayload::of::<contract::ListWorkItemTransitions>(None)
+            }
+            Self::Outcome { .. } => ResultPayload::of::<contract::GetWorkItemOutcome>(None),
+            Self::EffectReceipt(_) => ResultPayload::of::<contract::GetEffectReceipt>(None),
+            _ => ResultPayload::of::<contract::GetAdmittedRequest>(None),
+        }
+    }
+}
+
+/// Answer one WorkItem read for `reader`, whose tenant is the verified carrier tenant.
 pub async fn answer(
     req_id: u64,
     graph_name: &str,
-    verified_tenant: &str,
+    reader: &WorkItemReader,
     persistence: &Option<Arc<dyn PersistenceBackend>>,
     read: WorkItemRead,
 ) -> Response {
     if let Err(denied) =
         medulla_h_jobs_executor_quality::native_write_authority::require_carrier_tenant(
             read.tenant(),
-            verified_tenant,
+            &reader.submitter.tenant,
         )
     {
         medulla_kernel::metrics::process().access_denied();
@@ -153,7 +190,7 @@ pub async fn answer(
     let graph = medulla_kernel::persist::sanitize(graph_name);
     let checkpoint = matches!(&read, WorkItemRead::Checkpoint { .. });
     let critique = matches!(&read, WorkItemRead::TraceCritique { .. });
-    match serve_native(&graph, persistence, read).await {
+    match serve_native(&graph, persistence, reader, read).await {
         Ok(payload) => Response::ok(req_id, payload),
         Err(error) if preserves_native_refusal(&error, checkpoint, critique) => {
             Response::err(req_id, error)
@@ -186,6 +223,7 @@ const TRACE_CRITIQUE_CODES: &[&str] = &[
 async fn serve_native(
     graph: &str,
     persistence: &Option<Arc<dyn PersistenceBackend>>,
+    reader: &WorkItemReader,
     read: WorkItemRead,
 ) -> Result<ResultPayload, String> {
     use medulla_protocol_types_result_contract::result_contract::coordination::GapGet;
@@ -200,6 +238,16 @@ async fn serve_native(
         .as_ref()
         .and_then(|backend| backend.as_redb())
         .ok_or_else(|| NATIVE_UNAVAILABLE.to_string())?;
+    // MEDULLA-IDENTITY-R763.4: what hangs on somebody else's item answers as for an absent one.
+    if let Some((tenant, work_item_id)) = read.content_of_item().filter(|_| !reader.all_items) {
+        let submitter = backend
+            .read_work_item(graph, tenant, work_item_id)
+            .await?
+            .and_then(|item| item.submitter);
+        if !reader.sees_content(submitter.as_ref()) {
+            return read.absent();
+        }
+    }
     match read {
         WorkItemRead::RunAdmission {
             tenant,
@@ -248,12 +296,13 @@ async fn serve_native(
         WorkItemRead::Get {
             tenant,
             work_item_id,
-            include_submitter,
+            extras,
         } => ResultPayload::of::<GetWorkItem>(
             backend
                 .read_work_item(graph, &tenant, &work_item_id)
                 .await?
-                .map(|view| view.disclosed(include_submitter)),
+                .and_then(|view| reader.sight(view))
+                .map(|view| view.disclosed(extras)),
         ),
         WorkItemRead::Transitions {
             tenant,
@@ -309,7 +358,13 @@ async fn serve_native(
                     .map_err(|error| error.to_string())?;
             ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::coordination::TraceCritique>(
                 backend
-                    .read_trace_critique(graph, query, content_authorized, page_limit)
+                    .read_trace_critique(
+                        graph,
+                        query,
+                        reader.clone(),
+                        content_authorized,
+                        page_limit,
+                    )
                     .await?,
             )
         }

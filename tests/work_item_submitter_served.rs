@@ -1,5 +1,6 @@
-//! MEDULLA-IDENTITY-R763.2 and MEDULLA-IDENTITY-R763.3 over the served dispatch: the engine
-//! records who submitted a WorkItem, and a claim can name the submitter it expects.
+//! MEDULLA-IDENTITY-R763.2 to MEDULLA-IDENTITY-R763.6 over the served dispatch: the engine
+//! records who submitted a WorkItem, a claim can name the submitter it expects, and a person
+//! reads and cancels its own items.
 
 #![cfg(all(feature = "server", feature = "security", feature = "redb"))]
 
@@ -10,15 +11,18 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+use medulla_identity_core_types::acl::{
+    AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector,
+};
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_protocol_types_result_contract::result_contract::coordination::{
-    WorkItemCommitOutcome, WorkItemTransition,
+    WorkItemCancelOutcome, WorkItemCommitOutcome, WorkItemTransition,
 };
 use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_result_types::epistemic_operations::{
     ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult, RequestContext,
-    RequestContextAuthenticationMethod, RequestContextSchemaVersion, WorkItemSubmitter,
+    RequestContextAuthenticationMethod, RequestContextSchemaVersion, WorkItemActor,
+    WorkItemSubmitter,
 };
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_auth::access::CONTROL_GRAPH;
@@ -40,6 +44,8 @@ const ANN: Caller = ("ann", TENANT);
 const BEN: Caller = ("ben", TENANT);
 const EVE: Caller = ("eve", "bravo");
 const WORKER: Caller = ("worker", TENANT);
+/// A person whose own role holds Admin on the control graph.
+const ADA: Caller = ("ada", TENANT);
 
 fn next_id() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -75,6 +81,11 @@ async fn served() -> test_support::SharedState {
             (BEN, AgentRole::Agent, vec!["idm:tenant:alpha".to_string()]),
             (EVE, AgentRole::Agent, vec!["tenant:bravo".to_string()]),
             (WORKER, AgentRole::System, Vec::new()),
+            (
+                ADA,
+                AgentRole::Agent,
+                vec!["tenant:alpha".to_string(), "idm:administrator".to_string()],
+            ),
         ] {
             s.isolation.register_agent(AgentIdentity {
                 agent_id: caller.0.to_string(),
@@ -83,8 +94,19 @@ async fn served() -> test_support::SharedState {
                 roles,
             });
         }
+        s.isolation
+            .add_grant(on_control("idm:administrator", RbacAction::Admin));
     }
     state
+}
+
+fn on_control(role: &str, action: RbacAction) -> Grant {
+    Grant {
+        role: role.to_string(),
+        resource: ResourceSelector::Graph(CONTROL_GRAPH.to_string()),
+        action,
+        effect: GrantEffect::Allow,
+    }
 }
 
 async fn call(state: &test_support::SharedState, caller: Caller, method: Method) -> Response {
@@ -217,6 +239,7 @@ fn get(caller: Caller, id: &str, include_submitter: bool) -> Method {
         tenant: caller.1.to_string(),
         work_item_id: id.to_string(),
         include_submitter,
+        include_lease_expiry: false,
     }
 }
 
@@ -229,6 +252,7 @@ fn list(caller: Caller, submitter: Option<String>, include_submitter: bool) -> M
         metadata_match: None,
         submitter,
         include_submitter,
+        include_lease_expiry: false,
     }
 }
 
@@ -265,7 +289,11 @@ async fn every_submit_records_the_verified_submitter_and_none_it_names() {
         for (index, named) in [stamp_of(ANN), stamp_of(caller)].into_iter().enumerate() {
             let late = id(&format!("late-{index}"));
             let mut request = submission(caller, &late);
-            request.submitter = Some(Box::new(named));
+            request.submitter = Some(Box::new(WorkItemActor {
+                principal: named.principal,
+                tenant: named.tenant,
+                any_item: true,
+            }));
             let plain = submission(caller, &format!("{late}-plain"));
             for method in [single(request.clone()), batch(vec![plain, request])] {
                 let refused = refusal(&call(&state, caller, method).await, "named submitter");
@@ -434,4 +462,256 @@ async fn a_worker_that_lost_its_lease_commits_nothing_to_the_item() {
     }
     let view = seen(&state, ANN, "own").await.expect("the item");
     assert_eq!(view.submitter, Some(stamp_of(ANN)));
+}
+
+/// Every read that names one item, as `(label, method)`.
+fn reads_of(caller: Caller, id: &str) -> Vec<(&'static str, Method)> {
+    let tenant = caller.1.to_string();
+    let work_item_id = id.to_string();
+    let key = medulla_work_types_orchestration::work_item_read::EffectRecordKey {
+        tenant: tenant.clone(),
+        session_ref: None,
+        work_item_id: work_item_id.clone(),
+        attempt: 1,
+    };
+    vec![
+        ("get", get(caller, id, true)),
+        (
+            "transitions",
+            Method::ListWorkItemTransitions {
+                tenant: tenant.clone(),
+                work_item_id: work_item_id.clone(),
+                cursor: None,
+                limit: 10,
+            },
+        ),
+        (
+            "outcome",
+            Method::GetWorkItemOutcome {
+                tenant,
+                work_item_id,
+            },
+        ),
+        (
+            "receipt",
+            Method::GetEffectReceipt {
+                request: key.clone(),
+            },
+        ),
+        ("request", Method::GetAdmittedRequest { request: key }),
+    ]
+}
+
+fn cancel(caller: Caller, id: &str) -> Method {
+    Method::CancelWorkItem {
+        tenant: caller.1.to_string(),
+        work_item_id: id.to_string(),
+        reason_ref: None,
+        idempotency_key: format!("cancel-{}", next_id()),
+        canceller: None,
+        now_ms: now_ms(),
+    }
+}
+
+async fn cancelled(state: &test_support::SharedState, caller: Caller, id: &str) -> String {
+    let response = call(state, caller, cancel(caller, id)).await;
+    assert_eq!(response.refusal_text(), None);
+    let Some(ResultPayload::Json(value)) = response.result else {
+        panic!("cancel did not return a JSON result");
+    };
+    let transition: WorkItemTransition<WorkItemCancelOutcome> =
+        serde_json::from_value(value).expect("decode the cancel");
+    format!("{:?}", transition.outcome)
+}
+
+async fn ids(state: &test_support::SharedState, caller: Caller, method: Method) -> Vec<String> {
+    let page: WorkItemPage = raw(&call(state, caller, method).await, "list");
+    page.items
+        .into_iter()
+        .map(|item| item.work_item_id)
+        .collect()
+}
+
+const TASK: &str = "the-task-of-ann";
+
+async fn with_a_task_of_ann(id: &str) -> test_support::SharedState {
+    let state = served().await;
+    let mut request = submission(ANN, id);
+    request.input_ref = format!("input:{TASK}");
+    request
+        .metadata
+        .insert("task".to_string(), serde_json::json!(TASK));
+    let made = call(&state, ANN, single(request)).await;
+    assert_eq!(made.refusal_text(), None);
+    state
+}
+
+// spec: MEDULLA-IDENTITY-R763.4
+#[tokio::test]
+async fn a_person_reads_the_item_of_another_without_its_content() {
+    let state = with_a_task_of_ann("anns").await;
+    for caller in [ANN, WORKER, ADA] {
+        let view = seen(&state, caller, "anns").await.expect("the item");
+        assert_eq!(view.input_ref, format!("input:{TASK}"), "{caller:?}");
+        assert_eq!(view.metadata["task"], TASK);
+        assert_eq!(view.submitter, Some(stamp_of(ANN)));
+    }
+
+    let whole = seen(&state, ANN, "anns").await.expect("own item");
+    let outline = seen(&state, BEN, "anns").await.expect("an outline");
+    assert_eq!(
+        outline,
+        WorkItemView {
+            input_ref: String::new(),
+            metadata: Default::default(),
+            submitter: None,
+            ..whole
+        }
+    );
+    assert_eq!(seen(&state, EVE, "anns").await, None);
+
+    // A filter on what a reader does not see does not tell that it is there.
+    for (caller, found) in [(ANN, 1), (BEN, 0), (EVE, 0), (WORKER, 1), (ADA, 1)] {
+        let mut by_task = list(caller, None, false);
+        if let Method::ListWorkItems { metadata_match, .. } = &mut by_task {
+            *metadata_match = serde_json::json!({"task": TASK}).as_object().cloned();
+        }
+        for method in [by_task, list(caller, Some(principal(ANN)), false)] {
+            assert_eq!(ids(&state, caller, method).await.len(), found, "{caller:?}");
+        }
+    }
+    assert_eq!(ids(&state, BEN, list(BEN, None, false)).await, ["anns"]);
+}
+
+// spec: MEDULLA-IDENTITY-R763.4
+#[tokio::test]
+async fn a_read_right_of_the_tenant_role_opens_no_item_of_another() {
+    let state = with_a_task_of_ann("anns").await;
+    {
+        let s = &mut *state.write().await;
+        for role in ["tenant:alpha", "idm:tenant:alpha"] {
+            s.isolation.add_grant(on_control(role, RbacAction::Read));
+        }
+    }
+    let answer = |caller: Caller, id: &'static str| {
+        let state = state.clone();
+        async move {
+            let mut answers = Vec::new();
+            for (label, method) in reads_of(caller, id) {
+                let response = call(&state, caller, method).await;
+                answers.push((label, raw_bytes(&response, label).to_vec()));
+            }
+            answers
+        }
+    };
+    let holds = |bytes: &[u8]| {
+        bytes
+            .windows(TASK.len())
+            .any(|part| part == TASK.as_bytes())
+    };
+    let foreign = answer(BEN, "anns").await;
+    let absent = answer(BEN, "no-such-item").await;
+    // The outline of an item is visible; everything that hangs on it reads as absent.
+    assert_eq!(foreign[1..], absent[1..]);
+    assert!(foreign.iter().all(|(_, bytes)| !holds(bytes)));
+    let own = answer(ANN, "anns").await;
+    assert!(holds(&own[0].1));
+    assert_ne!(own[1], absent[1], "the submitter reads its transitions");
+}
+
+// spec: MEDULLA-IDENTITY-R763.5
+#[tokio::test]
+async fn only_the_submitter_or_an_administrator_cancels() {
+    let state = with_a_task_of_ann("anns").await;
+    let made = call(&state, ANN, single(submission(ANN, "second"))).await;
+    assert_eq!(made.refusal_text(), None);
+    let before = seen(&state, WORKER, "anns").await;
+    let unknown = cancelled(&state, BEN, "no-such-item").await;
+    for caller in [BEN, EVE] {
+        assert_eq!(cancelled(&state, caller, "anns").await, unknown);
+    }
+    let mut forged = cancel(BEN, "anns");
+    if let Method::CancelWorkItem { canceller, .. } = &mut forged {
+        *canceller = Some(Box::new(WorkItemActor {
+            principal: principal(ANN),
+            tenant: TENANT.to_string(),
+            any_item: true,
+        }));
+    }
+    let refused = refusal(&call(&state, BEN, forged).await, "named canceller");
+    assert!(refused.contains("INVALID_ARGUMENT"), "{refused}");
+    assert_eq!(seen(&state, WORKER, "anns").await, before);
+
+    // The key of somebody's cancel gives its answer to nobody else.
+    let own = cancel(ANN, "anns");
+    let first = call_keyed(&state, ANN, "cancel-key", own.clone()).await;
+    assert_eq!(first.refusal_text(), None);
+    let again = call_keyed(&state, ANN, "cancel-key", own.clone()).await;
+    assert_eq!(again.refusal_text(), None);
+    let taken = call_keyed(&state, BEN, "cancel-key", own).await;
+    assert!(refusal(&taken, "a taken key").contains("IDEMPOTENCY_CONFLICT"));
+    assert!(taken.result.is_none());
+
+    assert_ne!(cancelled(&state, ADA, "second").await, unknown);
+    for id in ["anns", "second"] {
+        let view = seen(&state, ANN, id).await.expect("own item");
+        assert_eq!(serde_json::to_value(view.status).unwrap(), "cancelled");
+    }
+}
+
+// spec: MEDULLA-IDENTITY-R763.5
+#[tokio::test]
+async fn nobody_waits_for_an_item_of_another() {
+    let state = with_a_task_of_ann("anns").await;
+    let after = |caller: Caller, on: &str| {
+        let mut request = submission(caller, &format!("{}-after-{on}", caller.0));
+        request.depends_on = vec![on.to_string()];
+        request
+    };
+    let mut refusals = Vec::new();
+    for on in ["anns", "no-such-item"] {
+        for method in [single(after(BEN, on)), batch(vec![after(BEN, on)])] {
+            let refused = refusal(&call(&state, BEN, method).await, on);
+            refusals.push(refused.replace(on, "ITEM"));
+        }
+        assert_eq!(seen(&state, BEN, &format!("ben-after-{on}")).await, None);
+    }
+    assert_eq!(refusals[..2], refusals[2..]);
+    for caller in [ANN, ADA] {
+        let made = call(&state, caller, single(after(caller, "anns"))).await;
+        assert_eq!(made.refusal_text(), None, "{caller:?}");
+    }
+}
+
+// spec: MEDULLA-IDENTITY-R763.6
+#[tokio::test]
+async fn the_end_of_a_lease_is_told_to_a_reader_of_all_items_on_request() {
+    let state = with_a_task_of_ann("anns").await;
+    let expiry = |caller: Caller, include_lease_expiry: bool| {
+        let state = state.clone();
+        async move {
+            let method = Method::GetWorkItem {
+                tenant: caller.1.to_string(),
+                work_item_id: "anns".to_string(),
+                include_submitter: false,
+                include_lease_expiry,
+            };
+            let view: Option<WorkItemView> = raw(&call(&state, caller, method).await, "get");
+            view.expect("the item").lease_expires_at_ms
+        }
+    };
+    assert_eq!(expiry(WORKER, true).await, None, "nobody holds the item");
+    let held: ClaimWorkItemResult = raw(
+        &call(&state, WORKER, claim(Some("anns"), None, 1)).await,
+        "claim",
+    );
+    assert!(held.claimed);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    // A lease that ran out is still told, so its item is found.
+    let ended = expiry(WORKER, true).await.expect("a held item");
+    assert!(ended < now_ms());
+    assert_eq!(expiry(ADA, true).await, Some(ended));
+    for (caller, asked) in [(WORKER, false), (ANN, true), (BEN, true)] {
+        assert_eq!(expiry(caller, asked).await, None, "{caller:?}");
+    }
 }

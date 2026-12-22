@@ -400,7 +400,7 @@ pub struct SubmitWorkItemRequest {
     /// ENGINE-WRITTEN: the verified submitter, stamped before consensus. A client value is
     /// refused (MEDULLA-IDENTITY-R763.2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub submitter: Option<Box<medulla_result_types::epistemic_operations::WorkItemSubmitter>>,
+    pub submitter: Option<Box<medulla_result_types::epistemic_operations::WorkItemActor>>,
     pub schema_version: NativeControlSchemaVersion,
     pub context: RequestContext,
     pub work_item_id: Option<String>,

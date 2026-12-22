@@ -465,6 +465,62 @@ pub struct WorkItemView {
     /// The verified submitter, only when the read asks for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub submitter: Option<WorkItemSubmitter>,
+    /// When the lease of a held item ends, only when a reader of all items asks for it. It stays
+    /// after the lease has run out, until the item is claimed again or ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lease_expires_at_ms: Option<u64>,
+}
+
+/// Who reads WorkItems, and whether every item of the tenant is open to that reader
+/// (MEDULLA-IDENTITY-R763.4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkItemReader {
+    pub submitter: WorkItemSubmitter,
+    /// The reader holds a standing right on the graph that holds the items.
+    pub all_items: bool,
+}
+
+impl WorkItemReader {
+    /// Whether the reader sees an item `submitter` submitted with its content.
+    pub fn sees_content(&self, submitter: Option<&WorkItemSubmitter>) -> bool {
+        self.all_items || submitter == Some(&self.submitter)
+    }
+
+    /// What the reader sees of one item of its tenant: all of it, that it is there and how it
+    /// stands, or nothing for an item that records no submitter.
+    pub fn sight(&self, view: WorkItemView) -> Option<WorkItemView> {
+        if self.sees_content(view.submitter.as_ref()) {
+            let lease_expires_at_ms = view.lease_expires_at_ms.filter(|_| self.all_items);
+            return Some(WorkItemView {
+                lease_expires_at_ms,
+                ..view
+            });
+        }
+        view.submitter.as_ref()?;
+        Some(WorkItemView {
+            work_item_id: view.work_item_id,
+            kind: view.kind,
+            status: view.status,
+            version: view.version,
+            updated_at_ms: view.updated_at_ms,
+            // A released client requires these fields, so they stay and say nothing.
+            input_ref: String::new(),
+            metadata: Map::new(),
+            effect_phase: EffectPhase::default(),
+            effect_receipt: None,
+            workflow: None,
+            submitter: None,
+            lease_expires_at_ms: None,
+        })
+    }
+}
+
+/// The view fields a read returns only on request, because a released client refuses a field
+/// it does not know.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WorkItemExtras {
+    pub submitter: bool,
+    pub lease_expiry: bool,
 }
 
 impl WorkItemView {
@@ -510,15 +566,18 @@ impl WorkItemView {
                 .get(WORK_ITEM_ROW_WORKFLOW)
                 .and_then(|value| serde_json::from_value(value.clone()).ok()),
             submitter: submitter_of_row(row),
+            lease_expires_at_ms: row
+                .get("lease_expires_at")
+                .and_then(Value::as_f64)
+                .filter(|_| status.holds_lease())
+                .map(|seconds| seconds_to_ms(Some(seconds))),
         }))
     }
 
-    /// The view as the wire carries it: the submitter leaves only on request, because a
-    /// released client refuses a field it does not know.
-    pub fn disclosed(mut self, include_submitter: bool) -> Self {
-        if !include_submitter {
-            self.submitter = None;
-        }
+    /// The view as the wire carries it, with the asked `extras` only.
+    pub fn disclosed(mut self, extras: WorkItemExtras) -> Self {
+        self.submitter = self.submitter.filter(|_| extras.submitter);
+        self.lease_expires_at_ms = self.lease_expires_at_ms.filter(|_| extras.lease_expiry);
         self
     }
 }
@@ -707,7 +766,8 @@ pub struct WorkItemListRequest {
     pub metadata_match: Option<Map<String, Value>>,
     /// Keep only the items this principal submitted.
     pub submitter: Option<String>,
-    pub include_submitter: bool,
+    pub extras: WorkItemExtras,
+    pub reader: WorkItemReader,
 }
 
 impl WorkItemListRequest {
@@ -728,7 +788,8 @@ impl WorkItemListRequest {
         Ok(())
     }
 
-    /// Whether one visible item passes the kind, submitter and metadata filters.
+    /// Whether one item, as the reader sees it, passes the kind, submitter and metadata
+    /// filters. A filter on a field the reader does not see never matches.
     pub fn admits(&self, view: &WorkItemView) -> bool {
         let kind_ok = self.kind.as_deref().is_none_or(|kind| view.kind == kind);
         let submitter_ok = self.submitter.as_deref().is_none_or(|principal| {
@@ -773,8 +834,9 @@ impl KeysetListing for WorkItemListRequest {
     ) -> Result<Option<WorkItemView>, String> {
         let view = WorkItemView::from_tenant_row(row_id, row, &self.tenant)?;
         Ok(view
+            .and_then(|view| self.reader.sight(view))
             .filter(|view| self.admits(view))
-            .map(|view| view.disclosed(self.include_submitter)))
+            .map(|view| view.disclosed(self.extras)))
     }
 }
 

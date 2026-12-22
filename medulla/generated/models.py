@@ -21168,6 +21168,7 @@ class MethodCancelRequestParams(BaseModel):
 class MethodCancelWorkItemParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    canceller: WorkItemActor | None = None
     idempotency_key: str
     now_ms: Annotated[int, Field(ge=0)]
     reason_ref: str | None = None
@@ -22730,6 +22731,7 @@ class MethodGetWorkItemOutcomeParams(BaseModel):
 class MethodGetWorkItemParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    include_lease_expiry: bool = False
     include_submitter: bool = False
     tenant: str
     work_item_id: str
@@ -23002,6 +23004,7 @@ class MethodListWorkItemsParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     cursor: str | None = None
+    include_lease_expiry: bool = False
     include_submitter: bool = False
     kind: str | None = None
     limit: Annotated[int, Field(ge=0)]
@@ -32369,7 +32372,7 @@ class SubmitWorkItemRequest(BaseModel):
     provenance_refs: list[str]
     run_id: str | None = None
     schema_version: NativeControlSchemaVersion
-    submitter: WorkItemSubmitter | None = None
+    submitter: WorkItemActor | None = None
     work_item_id: str | None = None
     workflow: WorkflowIdentity | None = None
 
@@ -35331,6 +35334,14 @@ class WireLoginRevoked(BaseModel):
     revoked_ms: Annotated[int, Field(ge=0)]
 
 
+class WorkItemActor(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    any_item: bool = False
+    principal: str
+    tenant: str
+
+
 class WorkItemCancelOutcome(str, Enum):
     CANCELLED = "cancelled"
     MISSING = "missing"
@@ -35485,6 +35496,7 @@ class WorkItemView(BaseModel):
     )
     input_ref: str
     kind: str
+    lease_expires_at_ms: Annotated[int, Field(ge=0)] | None = None
     metadata: dict[str, Any]
     status: WorkItemStatus
     submitter: WorkItemSubmitter | None = None
@@ -54640,6 +54652,7 @@ __all__ = [
     "WireLoginKind",
     "WireLoginRevoke",
     "WireLoginRevoked",
+    "WorkItemActor",
     "WorkItemCancelOutcome",
     "WorkItemClaimCapabilityDecision",
     "WorkItemClaimCapabilityMintRequest",

@@ -447,6 +447,7 @@ macro_rules! __eg_method_chunk_0 {
     /// Cancel a pending WorkItem without first manufacturing a worker lease.
     /// Active, unexpired leases are never stolen: their current owner must use
     /// `CommitWorkItemResult` with the matching epoch/fencing token instead.
+    /// Only the submitter or an administrator cancels; for anybody else the item is `missing`.
     CancelWorkItem {
         tenant: String,
         work_item_id: String,
@@ -455,6 +456,10 @@ macro_rules! __eg_method_chunk_0 {
         /// persists a caller-supplied reason body in the control-plane node.
         #[serde(default)]
         reason_ref: Option<String>,
+        /// ENGINE-WRITTEN: who cancels, stamped before consensus. A client value is refused
+        /// (MEDULLA-IDENTITY-R763.5).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        canceller: Option<Box<medulla_result_types::epistemic_operations::WorkItemActor>>,
         now_ms: u64,
     },
 
