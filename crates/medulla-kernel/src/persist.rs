@@ -40,7 +40,9 @@ pub fn sanitize(name: &str) -> String {
     bounded
 }
 
-/// Apply an Ebbinghaus decay sweep across every registered graph.
+/// Apply an Ebbinghaus decay sweep across every registered graph. The sweep changes the rows in
+/// memory only. Each graph is noted first as one whose rows are not all in memory, so no write
+/// takes them for the stored ones (MEDULLA-DURABLE-KERNEL-R064.5).
 pub async fn decay_all<S: ResidentProjectionHost + Send + Sync>(
     state: &Arc<RwLock<S>>,
     half_life_secs: f64,
@@ -61,6 +63,7 @@ pub async fn decay_all<S: ResidentProjectionHost + Send + Sync>(
         .as_secs();
     let mut total = medulla_types::types::DecayStats::default();
     for core in entries {
+        core.note_eviction();
         let stats = core.decay_sweep(now, half_life_secs, floor, prune);
         total.nodes_decayed += stats.nodes_decayed;
         total.edges_decayed += stats.edges_decayed;
@@ -86,7 +89,26 @@ pub async fn nodes_over_cap<S: ResidentProjectionHost + Send + Sync>(
 
 #[cfg(test)]
 mod tests {
-    use super::sanitize;
+    use super::*;
+
+    struct OneGraph(Arc<GraphCore>);
+
+    impl ResidentProjectionHost for OneGraph {
+        fn resident_graphs(&self) -> Vec<(String, Arc<GraphCore>)> {
+            vec![("g".to_string(), Arc::clone(&self.0))]
+        }
+    }
+
+    /// MEDULLA-DURABLE-KERNEL-R064.5: after a sweep that only memory sees, a write reads the store.
+    #[tokio::test]
+    async fn a_graph_decayed_in_memory_is_no_base_for_a_write() {
+        let core = Arc::new(GraphCore::new());
+        core.add_node("a".to_string(), b"\x81\xaaconfidence\x01".to_vec());
+        assert!(core.snapshot_to_install().1);
+        let host = Arc::new(RwLock::new(OneGraph(Arc::clone(&core))));
+        decay_all(&host, 60.0, 0.0, false).await;
+        assert!(!core.snapshot_to_install().1);
+    }
 
     #[test]
     fn durable_keys_are_path_safe_bounded_and_non_aliasing() {
