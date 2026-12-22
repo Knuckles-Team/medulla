@@ -15,6 +15,7 @@ use super::*;
 
 #[cfg(all(feature = "blob", feature = "decide"))]
 use super::ontology_modelling as modelling;
+#[cfg(all(feature = "query", feature = "modality-serving", feature = "redb"))]
 use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 #[cfg(not(all(feature = "blob", feature = "decide")))]
 mod modelling {
