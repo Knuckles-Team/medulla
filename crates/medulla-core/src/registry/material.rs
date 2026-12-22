@@ -80,6 +80,7 @@ pub(super) fn finish_materialization(
     core: &Arc<GraphCore>,
     graph: &str,
 ) {
+    recount_memory_usage(core);
     let step = medulla_observe::startup().step("index_rebuild", graph);
     rebuild_secondary_indexes(core);
     let indexes_valid = secondary_indexes_valid(core);
@@ -144,6 +145,55 @@ pub(super) fn load_material(graph: &str, core: &Arc<GraphCore>, material: GraphM
     if !material.semantic.is_empty() {
         *core.semantic_store.write() = load_vectors(graph, &material.semantic);
     }
+    recount_memory_usage(core);
+}
+
+/// Set the usage counter of each tenant to the bytes of the memories that were loaded. The
+/// stored counter changes only with a write that names it, so a memory removed since then is
+/// still in it.
+fn recount_memory_usage(core: &GraphCore) {
+    const COUNTER: &str = "memory-quota:";
+    let decode = medulla_types::msgpack::decode_property_object;
+    let rows = &core.node_properties;
+    let mut counted: HashMap<String, usize> = rows
+        .iter()
+        .filter_map(|row| Some((row.key().strip_prefix(COUNTER)?.to_string(), 0)))
+        .collect();
+    if counted.is_empty() {
+        return;
+    }
+    for row in rows.iter() {
+        let Some(memory) = row.key().strip_prefix("memory:") else {
+            continue;
+        };
+        let Ok(props) = decode(row.value()) else {
+            continue;
+        };
+        let Some(tenant) = props.get("tenant_scope").and_then(|value| value.as_str()) else {
+            continue;
+        };
+        let of_tenant = memory.strip_prefix(tenant);
+        if of_tenant.is_some_and(|rest| rest.starts_with(':')) {
+            if let Some(bytes) = counted.get_mut(tenant) {
+                *bytes += row.value().len();
+            }
+        }
+    }
+    for (tenant, bytes) in counted {
+        let Some(mut row) = rows.get_mut(&format!("{COUNTER}{tenant}")) else {
+            continue;
+        };
+        let Ok(mut props) = decode(row.value()) else {
+            continue;
+        };
+        let bytes = serde_json::json!(bytes);
+        if props.get("bytes") != Some(&bytes) {
+            props.insert("bytes".to_string(), bytes);
+            if let Ok(blob) = rmp_serde::to_vec_named(&props) {
+                *row = Arc::new(blob);
+            }
+        }
+    }
 }
 
 /// Replay one [`MaterialPage`] into `core` via the SAME row and semantic-store calls [`GraphRegistry::open_lazy`]'s full-material path uses
@@ -189,42 +239,44 @@ mod tests {
 
     // spec: MEDULLA-DECISION-ENGINE-R154.1
     #[test]
-    fn loading_a_graph_is_no_write_of_its_rows() {
+    fn a_loaded_graph_counts_the_memories_it_has_and_writes_none() {
         let row = |value: serde_json::Value| rmp_serde::to_vec_named(&value).unwrap();
-        let counter = row(serde_json::json!({"bytes": 40}));
+        let memory = row(serde_json::json!({"tenant_scope": "t"}));
+        let foreign = row(serde_json::json!({"tenant_scope": "other"}));
         // In the order of the store: the usage counter of a tenant comes before its memories.
-        let nodes = vec![
-            ("memory-quota:t".to_string(), counter.clone()),
-            (
-                "memory:t:1".to_string(),
-                row(serde_json::json!({"tenant_scope": "t"})),
-            ),
-        ];
-        let edges = vec![(nodes[0].0.clone(), nodes[1].0.clone(), Vec::new())];
-        let whole = Arc::new(GraphCore::new());
-        load_material(
-            "whole",
-            &whole,
-            GraphMaterial {
+        let node = |id: &str, blob: &[u8]| (id.to_string(), blob.to_vec());
+        for stored in [0, memory.len(), 5_000] {
+            let nodes = vec![
+                node("memory-quota:t", &row(serde_json::json!({"bytes": stored}))),
+                node("memory:t:1", &memory),
+                node("memory:t:2", &foreign),
+                node("memory:t2:1", &foreign),
+            ];
+            let edges = vec![(nodes[0].0.clone(), nodes[1].0.clone(), Vec::new())];
+            let whole = Arc::new(GraphCore::new());
+            let material = GraphMaterial {
                 nodes: nodes.clone(),
                 edges: edges.clone(),
                 ..GraphMaterial::default()
-            },
-        );
-        let paged = Arc::new(GraphCore::new());
-        let page = MaterialPage {
-            nodes,
-            edges,
-            ..MaterialPage::default()
-        };
-        apply_material_page("paged", &paged, &page);
-        for core in [whole, paged] {
-            assert_eq!((core.node_count(), core.edge_count()), (2, 1));
-            assert_eq!(
-                core.get_node_properties("memory-quota:t"),
-                Some(counter.clone())
-            );
-            assert_eq!(core.ledger_len(), 0);
+            };
+            load_material("whole", &whole, material);
+            let paged = Arc::new(GraphCore::new());
+            let page = MaterialPage {
+                nodes,
+                edges,
+                ..MaterialPage::default()
+            };
+            apply_material_page("paged", &paged, &page);
+            let manifest = MaterializationManifest::catalog_only("i".to_string());
+            finish_materialization(&Arc::new(RwLock::new(manifest)), &paged, "paged");
+            for core in [whole, paged] {
+                assert_eq!((core.node_count(), core.edge_count()), (4, 1));
+                assert_eq!(
+                    core.get_node_properties("memory-quota:t"),
+                    Some(row(serde_json::json!({"bytes": memory.len()})))
+                );
+                assert_eq!(core.ledger_len(), 0);
+            }
         }
     }
 }
