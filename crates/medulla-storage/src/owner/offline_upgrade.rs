@@ -463,7 +463,7 @@ pub fn classify_recovered_owner_store_format(path: &Path) -> Result<RecoveredFor
 
 /// Whether the closed graph shard at `path` holds a node.
 pub fn graph_shard_holds_nodes(path: &Path) -> Result<bool, String> {
-    use redb::ReadableTableMetadata as _;
+    use redb::{ReadableDatabase as _, ReadableTableMetadata as _};
 
     let database = redb::ReadOnlyDatabase::open(path).map_err(|error| error.to_string())?;
     let read = database.begin_read().map_err(|error| error.to_string())?;
