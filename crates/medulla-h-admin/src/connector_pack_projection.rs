@@ -187,28 +187,17 @@ pub mod worker {
         let outcomes = project_claims(state, &store, &tenant, &outcome.claims, retry_at).await;
         // The stream is strictly ordered: leases resolve in claim order, after
         // the projections (which ran concurrently across connectors) decided them.
+        let mut acknowledged = Vec::new();
         for (lease, (reason, projected)) in outcome.claims.into_iter().zip(outcomes) {
-            // MEDULLA-TYPED-PACKS-R096.2: one row's failure never ends the sweep;
-            // the rows after it keep flowing.
-            match resolve(
-                &store,
-                &tenant,
-                lease,
-                reason,
-                CONSUMER,
-                CONNECTOR_PACK_IMPORT_TOPIC,
-            )
-            .await
-            {
-                Ok(()) if projected => committed_graphs += 1,
-                Ok(()) => {}
-                Err(error) => tracing::warn!(
-                    code = "CONNECTOR_PACK_PROJECTION_SETTLE_FAILED",
-                    %error,
-                    "connector pack projection: one row could not be resolved; the sweep continues"
-                ),
-            }
+            let Some(reason) = reason else {
+                acknowledged.push((lease, projected));
+                continue;
+            };
+            committed_graphs +=
+                acknowledge(&store, &tenant, std::mem::take(&mut acknowledged)).await;
+            settle(&store, &tenant, lease, Some(reason)).await;
         }
+        committed_graphs += acknowledge(&store, &tenant, acknowledged).await;
         progressed |= retry_due(state, &store, &tenant, retry_at).await;
         if progressed {
             // Bounded cadence: one INFO per non-empty sweep (a sweep claims at
@@ -222,6 +211,69 @@ pub mod worker {
             );
         }
         Ok(progressed)
+    }
+
+    /// Acknowledge a run of projected rows in one store transaction. When the run is refused,
+    /// its rows settle one by one, so one bad lease costs the others nothing. Returns how many
+    /// of the settled rows committed a graph.
+    async fn acknowledge(
+        store: &Arc<AgentLibraryStore>,
+        tenant: &str,
+        rows: Vec<(MutationOutboxLease, bool)>,
+    ) -> usize {
+        if rows.is_empty() {
+            return 0;
+        }
+        let rows = Arc::new(rows);
+        let (batch, target, scope) = (Arc::clone(&rows), Arc::clone(store), tenant.to_string());
+        let together =
+            medulla_server_api::api::dispatch_support::blocking_task(BLOCKING_TASK, move || {
+                let leases: Vec<_> = batch
+                    .iter()
+                    .map(|(lease, _)| (lease, granted_at(lease)))
+                    .collect();
+                target.outbox_ack_all(&scope, &leases)
+            })
+            .await
+            .is_ok();
+        let mut committed = 0;
+        for (lease, projected) in rows.iter() {
+            let settled = together || settle(store, tenant, lease.clone(), None).await;
+            committed += usize::from(settled && *projected);
+        }
+        committed
+    }
+
+    /// Settle one row, and say so when it could not be (MEDULLA-TYPED-PACKS-R096.2: one row's
+    /// failure never ends the sweep; the rows after it keep flowing).
+    async fn settle(
+        store: &Arc<AgentLibraryStore>,
+        tenant: &str,
+        lease: MutationOutboxLease,
+        reason: Option<OutboxRejectReason>,
+    ) -> bool {
+        let settled = resolve(
+            store,
+            tenant,
+            lease,
+            reason,
+            CONSUMER,
+            CONNECTOR_PACK_IMPORT_TOPIC,
+        )
+        .await;
+        if let Err(error) = &settled {
+            tracing::warn!(
+                code = "CONNECTOR_PACK_PROJECTION_SETTLE_FAILED",
+                %error,
+                "connector pack projection: one row could not be resolved; the sweep continues"
+            );
+        }
+        settled.is_ok()
+    }
+
+    /// The instant a lease was granted. Its row settles at this time (see [`resolve`]).
+    fn granted_at(lease: &MutationOutboxLease) -> u64 {
+        lease.lease_until_ms.saturating_sub(LEASE_MS)
     }
 
     /// The deployment tenant whose outbox the projection consumers poll.
@@ -414,7 +466,7 @@ pub mod worker {
         // epoch (a later claim of the row supersedes it), so the settlement never depends on
         // how long the projection ran against the wall clock: a slow projection that nobody
         // re-claimed still resolves its row instead of leaving it pending for good.
-        let now_ms = lease.lease_until_ms.saturating_sub(LEASE_MS);
+        let now_ms = granted_at(&lease);
         let (store, tenant) = (Arc::clone(store), tenant.to_string());
         let Some(reason) = reason else {
             return medulla_server_api::api::dispatch_support::blocking_task(

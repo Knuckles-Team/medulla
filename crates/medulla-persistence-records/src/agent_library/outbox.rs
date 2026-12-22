@@ -75,4 +75,15 @@ impl AgentLibraryStore {
         let owner = self.scope_handle(tenant_id)?;
         self.mutations.outbox_ack(&owner, lease, now_ms).map(drop)
     }
+
+    /// Acknowledge several held leases of `tenant_id`'s scope in their order and in one
+    /// transaction, each at its own instant: all of them or none.
+    pub fn outbox_ack_all(
+        &self,
+        tenant_id: &str,
+        leases: &[(&MutationOutboxLease, u64)],
+    ) -> Result<(), String> {
+        let owner = self.scope_handle(tenant_id)?;
+        self.mutations.outbox_ack_all(&owner, leases)
+    }
 }

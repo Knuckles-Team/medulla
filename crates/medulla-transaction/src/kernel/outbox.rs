@@ -73,6 +73,16 @@ impl MutationKernel {
         crate::outbox::ack(&self.authority, owner, lease, now_ms)
     }
 
+    /// Acknowledge several held leases of `owner`'s scope in their order, in one transaction,
+    /// each judged at its own instant. All of them are acknowledged or none.
+    pub fn outbox_ack_all<D: OwnerDomain>(
+        &self,
+        owner: &OwnedStoreHandle<D>,
+        leases: &[(&MutationOutboxLease, u64)],
+    ) -> Result<(), String> {
+        crate::outbox::ack_all(&self.authority, owner, leases)
+    }
+
     /// Validate one held lease inside an already-admitted owner transaction.
     ///
     /// This performs the exact checks [`Self::outbox_ack_in`] will repeat, but

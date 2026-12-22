@@ -26,8 +26,11 @@
 //! indexes, from `crate::commit::write_outbox`. That is the only hook this
 //! module places on the commit path.
 
+use std::borrow::Cow;
+
 use crate::admitted::AdmittedMutation;
 use crate::outbox::ensure_not_graft_fenced;
+use crate::outbox::proven::ProvenRows;
 use crate::outbox::rows::{
     decode_row, encode_row, validate_stamp, OutboxPosition, MAX_TEXT_SENTINEL,
 };
@@ -222,18 +225,31 @@ pub(crate) fn scan_in_write<D: OwnerDomain>(
     from: Option<&OutboxPosition>,
     limit: usize,
 ) -> Result<IndexPage, String> {
+    scan_through_in_write(write, scope, topic, from, None, limit)
+}
+
+/// [`scan_in_write`] that ends at `through`, when given: a caller that needs the rows up to one
+/// position reads none of those behind it.
+pub(crate) fn scan_through_in_write<D: OwnerDomain>(
+    write: &AdmittedMutation<'_, D>,
+    scope: &str,
+    topic: &str,
+    from: Option<&OutboxPosition>,
+    through: Option<&OutboxPosition>,
+    limit: usize,
+) -> Result<IndexPage, String> {
     let low = lower_bound(from);
+    let high = through.map_or(UPPER_BOUND, |position| lower_bound(Some(position)));
+    if low > high {
+        return Ok(IndexPage {
+            entries: Vec::new(),
+            truncated: false,
+        });
+    }
     let table = write.scoped_table(OUTBOX_TOPIC_INDEX)?;
     let rows = table.range_inclusive(
         (scope, topic, low.0, low.1, low.2, low.3),
-        (
-            scope,
-            topic,
-            UPPER_BOUND.0,
-            UPPER_BOUND.1,
-            UPPER_BOUND.2,
-            UPPER_BOUND.3,
-        ),
+        (scope, topic, high.0, high.1, high.2, high.3),
     )?;
     collect(rows.map(|row| row.map_err(|e| e.to_string())), from, limit)
 }
@@ -339,11 +355,29 @@ pub(crate) fn validate_position_in_write<D: OwnerDomain>(
     identity: &MutationScopeIdentity,
     position: &OutboxPosition,
 ) -> Result<(), String> {
-    let record = write
-        .scoped_table(OUTBOX)?
-        .get((scope, position.batch_id.as_str(), position.ordinal))?
-        .map(|value| decode_outbox_record(value.value()))
-        .transpose()?
+    proven_record_in_write(
+        write,
+        scope,
+        topic,
+        identity,
+        position,
+        &ProvenRows::default(),
+    )
+    .map(drop)
+}
+
+/// [`validate_position_in_write`] that also returns the record. A record prepared in `proven` is
+/// not decoded again; every check runs here all the same.
+pub(crate) fn proven_record_in_write<'r, D: OwnerDomain>(
+    write: &AdmittedMutation<'_, D>,
+    scope: &str,
+    topic: &str,
+    identity: &MutationScopeIdentity,
+    position: &OutboxPosition,
+    proven: &'r ProvenRows,
+) -> Result<Cow<'r, MutationOutboxRecord>, String> {
+    let record = proven
+        .record_in_write(write, scope, position)?
         .ok_or_else(|| {
             "CORRUPT_OUTBOX_INDEX: position names a missing primary outbox row".to_string()
         })?;
@@ -351,7 +385,7 @@ pub(crate) fn validate_position_in_write<D: OwnerDomain>(
     if !position_exists_in_write(write, scope, topic, position)? {
         return Err("CORRUPT_OUTBOX_INDEX: position is absent from the topic index".to_string());
     }
-    Ok(())
+    Ok(record)
 }
 
 pub(crate) fn validate_position_in_read<D: OwnerDomain>(
