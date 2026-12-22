@@ -65,9 +65,9 @@ async def _told(client: MedullaClient) -> str:
     assert context <= listed
     # The text index gives the same pieces, and no row the client does not read.
     ranked = await client.query.uql(
-        "MATCH () |> TEXT 'lighthouse' |> LIMIT 50 |> PROJECT text"
+        "MATCH () |> TEXT 'lighthouse' |> LIMIT 50 |> RETURN text"
     )
-    texts = {row.get("provenance", {}).get("text") for row in ranked["rows"]}
+    texts = {row["texts"].get("text") for row in ranked["rows"]}
     assert texts == {text for text in listed if "lighthouse" in text.lower()}
     return " ".join(sorted(listed))
 
