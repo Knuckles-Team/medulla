@@ -430,6 +430,16 @@ Rows shared with named persons are readable only by them and their owner. The na
 
 ---
 
+## Upgrade note (3.3.6): how a source names the roles that may read a record
+
+An entry in `access_read_roles` is compared exactly with the caller's agent id and roles. Roles of
+people from the identity store are written as `idm:<role>`; a role registered with `RbacAdmin` has
+no prefix. An entry `auditor` therefore does not admit a person whose role `auditor` comes from the
+identity store: write `idm:auditor` and import the record again. A group is written `group:<id>`.
+An email address admits nobody unless it is the agent id (MEDULLA-IDENTITY-R706).
+
+---
+
 ## Known limitations (3.3.6): ingested rows and serializable transactions
 
 - A source ingest cannot declare its rows as shared with the tenant. Its rows stay readable by the
