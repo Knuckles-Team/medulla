@@ -4,7 +4,6 @@ use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Arc, Weak};
 use std::thread::JoinHandle;
 
-
 // ── Sharded K-way durable writer (CONCEPT:MEDULLA-KG.backend.sharded-k-way-durable) ────────────────────────────
 //
 // redb is single-writer-PER-FILE: one authoritative shard + one writer thread
