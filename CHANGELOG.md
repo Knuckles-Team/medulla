@@ -462,9 +462,11 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   file that this version does not know refuses `inspect`, `apply` and `rebind` with
   `STORE_FILE_UNKNOWN` and its name. If the observability or the S3 service can not open its
   stores, the server logs an error that names the service and the command to run.
-- **Work items survive the upgrade; read them with the client of this version.** A waiting item can
+- **Work items survive the upgrade; use them with the client of this version.** A waiting item can
   be claimed and a leased one keeps its lease. The answer of `work_items.get` has the new field
-  `effect_receipt`, which the Python client of 3.3.5 and earlier refuses as an unknown field.
+  `effect_receipt`, and the answer of `work_items.claim` names the identity that the item was
+  submitted with. The Python client of 3.3.5 and earlier refuses answers with unknown fields, so
+  update a program that claims or reads work items together with the server.
 - **Capacity leases of an earlier version stay valid.** The upgrade stores an `active` lease as
   `granted` and a `reclaimed` lease as `expired`. The holder can renew and release it as before.
 - **What the engine stores, it can read again.** A write whose answer or request held more than
