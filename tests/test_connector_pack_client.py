@@ -20,7 +20,11 @@ from medulla import (
 from medulla import (
     PackImportResultUnchanged as ExportedUnchanged,
 )
-from medulla.connector_pack import connector_pack_import_key
+from medulla.connector_pack import (
+    MAX_PACK_BODY_BYTES,
+    MAX_PACK_SCHEMA_SECTION_BYTES,
+    connector_pack_import_key,
+)
 from medulla.generated.connector_pack import (
     AgentLibraryMutationContext,
     DeclaredCost,
@@ -38,6 +42,7 @@ from medulla.generated.connector_pack import (
     PackToolMode,
     PackWriteErrorCode,
 )
+from medulla.testing.synthetic.packs.digest import chunk_section
 
 pytestmark = pytest.mark.no_engine
 
@@ -194,6 +199,50 @@ def test_archive_builder_emits_gap_free_digest_pinned_sections() -> None:
         assert hashlib.sha256(content).hexdigest() == section.sha256
         cursor += section.length
     assert cursor == len(built.data)
+
+
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R023.2")
+def test_archive_builder_splits_a_section_only_over_its_bound() -> None:
+    def built(body: bytes, schema: bytes) -> Any:
+        entry = ConnectorPackEntryContent(
+            kind=PackEntryKind.TOOL,
+            uri="tool://connector-a/large",
+            name="large",
+            media_type="application/json",
+            body=body,
+            input_schema=schema,
+        )
+        server = ConnectorPackEntryContent(
+            kind=PackEntryKind.MCP_SERVER,
+            uri="mcp://connector-a/server",
+            name="connector-a",
+            media_type="application/json",
+            body=b"{}",
+        )
+        return ConnectorPackArchiveBuilder.build(server, [entry])
+
+    at_bound = built(b"b" * MAX_PACK_BODY_BYTES, b"s" * MAX_PACK_SCHEMA_SECTION_BYTES)
+    for section in (at_bound.entries[0].body, at_bound.entries[0].input_schema):
+        value = at_bound.data[section.offset : section.offset + section.length]
+        assert section.chunks == []
+        assert section.sha256 == hashlib.sha256(value).hexdigest()
+
+    over = built(
+        b"b" * (2 * MAX_PACK_BODY_BYTES + 1),
+        b"s" * (MAX_PACK_SCHEMA_SECTION_BYTES + 1),
+    )
+    bounds = (MAX_PACK_BODY_BYTES, MAX_PACK_SCHEMA_SECTION_BYTES)
+    sections = (over.entries[0].body, over.entries[0].input_schema)
+    for section, bound, count in zip(sections, bounds, (3, 2), strict=True):
+        assert [chunk.length for chunk in section.chunks] == [bound] * (count - 1) + [1]
+        assert sum(chunk.length for chunk in section.chunks) == section.length
+        plain = section.model_copy(update={"chunks": []})
+        # The engine's own rule, written a second time in the synthetic packs.
+        expected = chunk_section(over.data, plain, bound)
+        assert section.sha256 == expected.sha256
+        assert [chunk.sha256 for chunk in section.chunks] == [
+            chunk.sha256 for chunk in expected.chunks
+        ]
 
 
 def _context() -> AgentLibraryMutationContext:

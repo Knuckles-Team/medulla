@@ -883,7 +883,7 @@ Each line binds one row to its proving test. A test marked planned does not exis
   - Asserts: the first listed skill row has `domain == Some("finance")` and `tags == ["ledger", "close"]`; the second has `domain == None` and `tags == []`; `declared_domain_and_tags` returns the same values from the bytes and keeps written order.
   - Negative: a front matter with a 65-byte domain, 17 tags, a 65-byte tag or the tag `ledger ledger` makes `validate_skill_body` push MALFORMED_BODY and the import commits nothing; a skill of another tenant never appears in the first tenant's list.
 - `MEDULLA-TYPED-PACKS-R023.1`: `tests/test_connector_pack_paged.py::test_a_pack_of_ten_thousand_entries_imports_as_pages_into_one_head` and `::test_a_missing_or_reordered_page_refuses_the_whole_import` (planned)
-- `MEDULLA-TYPED-PACKS-R023.2`: `tests/test_connector_pack_paged.py::test_a_section_over_one_chunk_imports_and_reads_back_whole` and `::test_one_chunk_over_its_bound_is_pack_too_large` (planned)
+- `MEDULLA-TYPED-PACKS-R023.2`: `tests/test_connector_pack_paged.py::test_a_section_over_one_chunk_imports_and_reads_back_whole` and `::test_one_chunk_over_its_bound_is_pack_too_large` and `tests/test_connector_pack_client.py::test_archive_builder_splits_a_section_only_over_its_bound` and `tests/test_connector_pack_content.py::test_a_body_over_one_chunk_built_by_the_client_reads_back_whole`
 - `MEDULLA-TYPED-PACKS-R023.3`: `crates/medulla-h-admin-schema/tests/shacl_slices.rs::a_large_ontology_validates_in_slices_with_the_whole_union_result` and `::one_oversized_slice_is_validation_budget_exceeded` (planned)
 
 ## Failure modes

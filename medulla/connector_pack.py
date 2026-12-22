@@ -32,6 +32,7 @@ from .generated.connector_pack import (
     McpCatalogSnapshotBinding,
     PackAnnotations,
     PackArchiveRef,
+    PackChunk,
     PackEntry,
     PackEntryKind,
     PackEntryPage,
@@ -62,6 +63,11 @@ _PACK_DIGEST_DOMAIN = b"eg/connector-pack/v2"
 _PAGE_DIGEST_DOMAIN = b"eg/connector-pack-page/v1"
 # The per-page decode bound of every pack list (MEDULLA-TYPED-PACKS-R023.1).
 MAX_PACK_PAGE_ENTRIES = 1024
+#: The engine's bound for one chunk of an entry body, and of a schema section
+#: (MEDULLA-TYPED-PACKS-R023).
+MAX_PACK_BODY_BYTES = 2 << 20
+MAX_PACK_SCHEMA_SECTION_BYTES = 1 << 20
+_SECTION_CHUNKS_DIGEST_DOMAIN = b"eg/connector-pack-section-chunks/v1"
 _PACK_CONTENT_DIGEST_DOMAIN = b"eg/connector-pack-content/v1"
 _ENTRY_DIGEST_DOMAIN = b"eg/connector-pack-entry/v1"
 _ANNOTATIONS_DIGEST_DOMAIN = b"eg/connector-pack-annotations/v2"
@@ -240,6 +246,28 @@ def _references_digest(references: Sequence[PackRef] | None) -> bytes:
             [part for pair in pairs for part in pair],
         )
     )
+
+
+def _pack_section(value: bytes, offset: int, bound: int) -> PackSection:
+    """The section of ``value`` at ``offset``; one over ``bound`` is a list of chunks.
+
+    Each chunk carries its own digest, and the digest of a chunked section is the
+    framed digest of its chunk digests in order (MEDULLA-TYPED-PACKS-R023.2). A
+    section within the bound stays one piece, so its digest does not change.
+    """
+
+    if len(value) <= bound:
+        digest = hashlib.sha256(value).hexdigest()
+        return PackSection(offset=offset, length=len(value), sha256=digest)
+    parts = [value[start : start + bound] for start in range(0, len(value), bound)]
+    chunks = [
+        PackChunk(length=len(part), sha256=hashlib.sha256(part).hexdigest())
+        for part in parts
+    ]
+    digest = framed_sha256(
+        _SECTION_CHUNKS_DIGEST_DOMAIN, [_raw_digest(chunk.sha256) for chunk in chunks]
+    )
+    return PackSection(offset=offset, length=len(value), sha256=digest, chunks=chunks)
 
 
 def _entry_digest(entry: PackEntry) -> bytes:
@@ -463,21 +491,17 @@ class ConnectorPackArchiveBuilder:
 
         archive = bytearray()
 
-        def place(value: bytes | None) -> PackSection | None:
+        def place(value: bytes | None, bound: int) -> PackSection | None:
             if value is None:
                 return None
             if not isinstance(value, bytes):
                 raise TypeError("connector pack sections must be immutable bytes")
-            section = PackSection(
-                offset=len(archive),
-                length=len(value),
-                sha256=hashlib.sha256(value).hexdigest(),
-            )
+            section = _pack_section(value, len(archive), bound)
             archive.extend(value)
             return section
 
         def materialize(content: ConnectorPackEntryContent) -> PackEntry:
-            body = place(content.body)
+            body = place(content.body, MAX_PACK_BODY_BYTES)
             assert body is not None
             return PackEntry(
                 kind=content.kind,
@@ -485,8 +509,10 @@ class ConnectorPackArchiveBuilder:
                 name=content.name,
                 media_type=content.media_type,
                 body=body,
-                input_schema=place(content.input_schema),
-                output_schema=place(content.output_schema),
+                input_schema=place(content.input_schema, MAX_PACK_SCHEMA_SECTION_BYTES),
+                output_schema=place(
+                    content.output_schema, MAX_PACK_SCHEMA_SECTION_BYTES
+                ),
                 annotations=PackAnnotations.model_validate(content.annotations),
                 references=[PackRef.model_validate(ref) for ref in content.references],
             )
