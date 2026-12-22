@@ -466,7 +466,7 @@ repos:
     language: system
     pass_filenames: false
     always_run: true
-    stages: [manual]
+    stages: [pre-push, manual]
   - id: durable-table-registration-push
     name: Every durable table is in the owner registry, manifest and census
     entry: python3 -m scripts.source_gate_scope --scope push --scanner durable-table-registration
