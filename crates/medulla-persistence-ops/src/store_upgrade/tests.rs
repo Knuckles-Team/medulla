@@ -540,10 +540,7 @@ fn the_check_says_what_the_next_start_does_with_each_store() {
     assert_eq!(report.stores[0].closed, Some(Closed::Cleanly));
     assert!(report.render().contains("; closed cleanly"));
 
-    std::fs::remove_file(medulla_storage::physical::clean_marker::marker_path(
-        &library,
-    ))
-    .unwrap();
+    std::fs::remove_file(dir.path().join(format!("{AGENT_LIBRARY_FILE}.clean"))).unwrap();
     let report = inspect(dir.path());
     assert_eq!(report.stores[0].closed, Some(Closed::WithoutMarker));
     assert!(report
