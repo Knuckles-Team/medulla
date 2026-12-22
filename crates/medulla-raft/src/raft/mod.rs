@@ -509,8 +509,10 @@ impl RaftHandle {
     /// FOLLOWER, openraft returns a `ForwardToLeader` error carrying the current
     /// leader id, which the caller surfaces so the client retries against the
     /// leader. Returns `Ok` only after the entry is committed AND applied here.
-    pub async fn client_write(&self, req: RaftRequest) -> Result<RaftResponse, String> {
+    pub async fn client_write(&self, mut req: RaftRequest) -> Result<RaftResponse, String> {
         req.validate()?;
+        // MEDULLA-IDENTITY-R760.8: a new entry always says whether it may write records.
+        req.mutation = req.mutation.proposed_now();
         match self.raft.client_write(req).await {
             Ok(resp) => {
                 resp.data.validate()?;
