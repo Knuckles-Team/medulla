@@ -272,6 +272,10 @@ impl Report {
             for reason in &self.reasons {
                 out.push_str(&format!("  {reason}\n"));
             }
+            out.push_str(
+                "The settings were read from the environment of this command; run it with the \
+                 environment of the server.\n",
+            );
         }
         out.push_str(&serde_json::to_string(self).expect("a store-upgrade report is plain JSON"));
         out.push('\n');

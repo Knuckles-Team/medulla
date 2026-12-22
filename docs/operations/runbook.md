@@ -185,7 +185,9 @@ release, on the stopped data directory or on a copy of it (run `store-upgrade re
 copy first). It ends with one result. `result: ready` has exit status `0`. `result: ready, but
 no way back` has `3`: the upgrade works, but the release that wrote the directory can not open
 it again, also not from a copy, because a stored answer is over the limits of 3.3.5 and earlier.
-`result: refused` has `1` and lists every problem. A store that was not closed cleanly and has no
+`result: refused` has `1` and lists every problem. It also refuses a set
+`MEDULLA_RAFT_NODE_ID`, because this version runs as one server; run the command with the
+environment of the server, or that answer is not valid. A store that was not closed cleanly and has no
 upgrade waiting is refused, because the check recovers nothing: start and stop the earlier
 release first. A file that you move aside lets the other stores be upgraded; its data is
 missing until you restore the file. `apply` upgrades no
