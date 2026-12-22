@@ -19,6 +19,9 @@ pub const MAX_SEED_TRIPLES: usize = 50_000;
 /// Maximum UTF-8 byte size of all seed parts in one import.
 pub const MAX_SEED_BYTES: usize = 8 * 1024 * 1024;
 
+/// The SHACL predicate by which a shape names one node as its target.
+const SH_TARGET_NODE: &str = "http://www.w3.org/ns/shacl#targetNode";
+
 /// The canonical representation held by the later persistence/projection step.
 /// It deliberately keeps only the canonical N-Quads and digest; no caller-owned
 /// Turtle bytes can become a second graph representation.
@@ -218,17 +221,20 @@ fn validate_seed_part(
     }
     let report = medulla_shacl::validate(shapes, &data)
         .map_err(|error| format!("SEED_SHACL_VIOLATION: {error}"))?;
-    // A shape can name a node of the pack's ontology (`sh:targetNode`). The part does not hold
-    // that node, so it can neither satisfy nor break the shape: only the part's own nodes count.
-    let nodes: BTreeSet<String> = triples
+    // A shape can name a node of the pack's ontology (`sh:targetNode`). A part that does not
+    // describe that node, or only refers to it, can neither satisfy nor break the shape.
+    let described: BTreeSet<String> = triples
         .iter()
-        .flat_map(|triple| [triple.subject.to_string(), triple.object.to_string()])
+        .map(|triple| triple.subject.to_string())
         .collect();
-    if let Some(result) = report
-        .results
+    let named: BTreeSet<String> = shapes
         .iter()
-        .find(|result| nodes.contains(&result.focus_node))
-    {
+        .filter(|triple| triple.predicate.as_str() == SH_TARGET_NODE)
+        .map(|triple| triple.object.to_string())
+        .collect();
+    if let Some(result) = report.results.iter().find(|result| {
+        described.contains(&result.focus_node) || !named.contains(&result.focus_node)
+    }) {
         return Err(format!(
             "SEED_SHACL_VIOLATION: focus {}: {}",
             result.focus_node,
