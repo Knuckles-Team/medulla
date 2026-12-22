@@ -402,11 +402,7 @@ impl StorageKernel {
     pub fn scope_binding_exists(&self, identity: &MutationScopeIdentity) -> Result<bool, String> {
         identity.validate_digest()?;
         self.store.validate_physical_root()?;
-        let read = self
-            .store
-            .database()?
-            .begin_read()
-            .map_err(|error| error.to_string())?;
+        let read = self.store.begin_read()?;
         let manifest = validate_manifest_read(
             &read,
             &self.store.manifest().physical_identity,
