@@ -249,6 +249,21 @@ enum Subject {
 
 const ARTICLE_STATUS_LOCAL: &str = "articleStatus";
 
+/// The text of a stored literal: a plain string, or the `value` of the typed cell an RDF
+/// write stores.
+fn literal_text(cell: &serde_json::Value) -> Option<&str> {
+    cell.get("value").unwrap_or(cell).as_str()
+}
+
+/// Replace the text of a stored literal and keep the datatype it was written with.
+fn set_literal_text(cell: &mut serde_json::Value, text: &str) {
+    let slot = match cell.get("value") {
+        Some(_) => &mut cell["value"],
+        None => cell,
+    };
+    *slot = text.into();
+}
+
 /// The stored subject of `iri` in the caller's tenant.
 async fn stored_subject(
     state: &Arc<RwLock<ServerState>>,
@@ -261,7 +276,7 @@ async fn stored_subject(
     let is_article = properties
         .get("type")
         .and_then(serde_json::Value::as_str)
-        .is_some_and(|label| label == "Article" || label.ends_with("#Article"));
+        .is_some_and(|label| label == "ArticleAsset" || label.ends_with("#ArticleAsset"));
     if !is_article {
         return Ok(stored_term(state, target, iri)
             .await
@@ -292,7 +307,7 @@ async fn stored_subject(
         .ok_or_else(|| invalid(format!("article '{iri}' has no status")))?;
     let name = properties
         .get(&status_key)
-        .and_then(serde_json::Value::as_str)
+        .and_then(literal_text)
         .unwrap_or_default();
     let status: GlossaryTermStatus =
         serde_json::from_value(serde_json::Value::String(name.to_string()))
@@ -466,7 +481,12 @@ async fn transition(
             mut properties,
             ..
         } => {
-            properties.insert(status_key, status_name(to).into());
+            set_literal_text(
+                properties
+                    .entry(status_key)
+                    .or_insert(serde_json::Value::Null),
+                status_name(to),
+            );
             (properties, "article")
         }
     };
@@ -734,4 +754,24 @@ async fn review_description(
         status: None,
         written,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{literal_text, set_literal_text};
+    use serde_json::json;
+
+    // spec: MEDULLA-TYPED-PACKS-R108.13
+    #[test]
+    fn an_article_status_moves_in_the_form_it_was_stored_in() {
+        let datatype = "http://www.w3.org/2001/XMLSchema#string";
+        let mut typed = json!({"value": "draft", "datatype": datatype});
+        assert_eq!(literal_text(&typed), Some("draft"));
+        set_literal_text(&mut typed, "in_review");
+        assert_eq!(typed, json!({"value": "in_review", "datatype": datatype}));
+        let mut plain = json!("draft");
+        assert_eq!(literal_text(&plain), Some("draft"));
+        set_literal_text(&mut plain, "in_review");
+        assert_eq!(plain, json!("in_review"));
+    }
 }
