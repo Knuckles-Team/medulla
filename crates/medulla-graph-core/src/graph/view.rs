@@ -105,6 +105,9 @@ pub struct GraphView {
     /// The first millisecond at which time alone changes what the reader sees of the copy; `None`
     /// when only a write or a change of rights does. Nothing made from the copy is kept longer.
     pub kept_until_ms: Option<u64>,
+    /// How many knowledge units were removed because their principal keeps them from the reader,
+    /// for the read audit (MEDULLA-IDENTITY-R023.5).
+    pub hidden_units: usize,
 }
 
 /// Graph-level handles threaded into a [`GraphView`] (CONCEPT:MEDULLA-KG.query.named-graph-projection-catalog,
@@ -191,6 +194,7 @@ impl GraphView {
             visibility_index: self.visibility_index.clone(),
             reader: self.reader.clone(),
             kept_until_ms: self.kept_until_ms,
+            hidden_units: self.hidden_units,
         }
     }
 }

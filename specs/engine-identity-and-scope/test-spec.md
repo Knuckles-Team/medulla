@@ -90,8 +90,8 @@ Each leaf row binds the tests below. A test marked `(planned)` does not exist ye
 | Bound is read from the stored policy node | `MEDULLA-IDENTITY-R008.4` | `crates/medulla-isolation/tests/scope_bound.rs::plan_scope_field_is_ignored` (planned); `crates/medulla-isolation/tests/scope_bound.rs::missing_policy_node_is_empty_bound` (planned) |
 | Typed refusal ScopeExceedsPolicy with an audit record | `MEDULLA-IDENTITY-R008.5` | `crates/medulla-isolation/tests/scope_bound.rs::excess_plan_is_refused_and_audited` (planned); audit event `subject_iri` and `policy_iri` bounded at 2048 bytes |
 | End-to-end proof through the served handler | `MEDULLA-IDENTITY-R008.6` | `crates/medulla-h-decide-served-tests/src/decide/stat_tests/scope_bound_tests.rs::plan_scope_is_bounded_by_policy` (planned) |
-| Wiring: visible-unit filter on the served read path | `MEDULLA-IDENTITY-R023.3` | `tests/identity/test_segment_retrieval_served.py::test_retrieve_filters_by_principal` (planned) |
-| Refusal: point read outside scope | `MEDULLA-IDENTITY-R023.4` | `tests/identity/test_segment_retrieval_served.py::test_out_of_scope_read_names_id_only` (planned) |
+| Wiring: visible-unit filter on the served read path | `MEDULLA-IDENTITY-R023.3` | `tests/identity/test_every_read_method_sight_served.py::test_a_read_method_keeps_the_rows_of_another_principal` |
+| Refusal: point read outside scope | `MEDULLA-IDENTITY-R023.4` | `tests/identity/test_every_read_method_sight_served.py::test_a_row_of_another_principal_answers_as_an_absent_one` |
 | Evidence: read audit with hidden count | `MEDULLA-IDENTITY-R023.5` | `tests/identity/test_segment_retrieval_served.py::test_read_audit_counts_hidden` (planned) |
 | Hot-path journey: shared unit visible only in scope | `MEDULLA-IDENTITY-R023.6` | `tests/identity/test_segment_retrieval_served.py::test_shared_unit_visible_only_in_scope` (planned) |
 | Model: typed principal metadata | `MEDULLA-IDENTITY-R023.7` | `crates/medulla-identity-types/src/identity/metadata.rs::tests::typed_metadata_variants_round_trip` (planned); `tests/identity/test_typed_metadata_served.py::test_typed_metadata_served_journey` (planned) |

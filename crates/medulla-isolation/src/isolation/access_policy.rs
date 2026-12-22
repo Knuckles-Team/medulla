@@ -535,7 +535,8 @@ impl IsolationLayer {
     }
 
     /// Whether `agent_id` may read the content of a row held as a property blob by the row
-    /// rules, as a reader that holds the markings `held`.
+    /// rules, as a reader that holds the markings `held`. It knows no principal, so a row that one
+    /// keeps to itself is not read.
     #[cfg(feature = "security")]
     pub fn reads_content(
         &self,
@@ -545,6 +546,7 @@ impl IsolationLayer {
     ) -> bool {
         self.can_see_row(agent_id, &row_visibility(blob))
             && medulla_graph_core::row_markings::withheld_by_markings(blob, held).is_none()
+            && !super::principal_rows::blob_kept_from("", blob, || None, agent_id)
     }
 
     /// The source access gate: a governed source record is visible only to a caller its
@@ -566,20 +568,22 @@ impl IsolationLayer {
     }
 
     /// Narrow `view` to what `agent_id` may see by the row rules, for a reader that holds no
-    /// marking: the content of a marked row is withheld (MEDULLA-IDENTITY-R944). A request reads
-    /// through its verified authority, which knows the markings it holds.
+    /// marking and names no principal: the content of a marked row is withheld
+    /// (MEDULLA-IDENTITY-R944), and a row a principal keeps to itself is removed. A request reads
+    /// through its verified authority, which knows both.
     #[cfg(feature = "security")]
     pub fn filter_view(&self, agent_id: &str, view: &mut medulla_graph_core::graph::GraphView) {
-        self.filter_view_holding(agent_id, view, &std::collections::BTreeSet::new());
+        self.filter_view_holding(agent_id, view, &std::collections::BTreeSet::new(), None);
     }
 
-    /// [`Self::filter_view`] for a reader that holds the markings `held`.
+    /// [`Self::filter_view`] for a reader that holds the markings `held` and reads for `principal`.
     #[cfg(feature = "security")]
     pub fn filter_view_holding(
         &self,
         agent_id: &str,
         view: &mut medulla_graph_core::graph::GraphView,
         held: &std::collections::BTreeSet<String>,
+        principal: Option<&super::principal_rows::ReadPrincipal>,
     ) {
         let groups = SourceGroupMemo::default();
         let stewards = std::cell::OnceCell::new();
@@ -597,6 +601,8 @@ impl IsolationLayer {
         }
         view.edge_properties
             .retain(|(source, target), _| !hidden.contains(source) && !hidden.contains(target));
+        // Before the markings: the notice of a withheld row no longer says whose the row is.
+        super::principal_rows::remove_kept_rows(view, principal, agent_id);
         medulla_graph_core::row_markings::withhold_marked_rows(view, held);
         view.reader = self.read_key(agent_id);
         view.kept_until_ms = [view.kept_until_ms, groups.ends_at_ms.get()]

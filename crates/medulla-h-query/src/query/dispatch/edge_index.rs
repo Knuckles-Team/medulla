@@ -187,7 +187,7 @@ fn search(
         purpose: request.purpose.clone(),
     };
     let prefilter = edge_prefilter(&request);
-    let visible = |blob: &[u8]| authority.can_see_blob(blob);
+    let visible = |blob: &[u8]| authority.can_see_node(blob, false);
     let vector: Vec<f32>;
     let query = match &request.query {
         wire::EdgeSearchQuery::Vector { vector: values } => {

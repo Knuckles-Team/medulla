@@ -246,13 +246,19 @@ impl EmbeddedAuthority {
             },
         };
         // An embedded caller names an identity and no scope, so it holds no marking
-        // (MEDULLA-IDENTITY-R944).
+        // (MEDULLA-IDENTITY-R944) and reads no row a principal keeps to itself.
         let withheld = blob.is_some_and(|bytes| {
             medulla_graph_core::row_markings::withheld_by_markings(
                 bytes,
                 &std::collections::BTreeSet::new(),
             )
             .is_some()
+                || medulla_isolation::isolation::principal_rows::blob_kept_from(
+                    "",
+                    bytes,
+                    || None,
+                    agent_id,
+                )
         });
         !withheld && self.isolation.can_see_row(agent_id, &vis)
     }

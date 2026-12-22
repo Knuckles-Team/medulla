@@ -2,8 +2,10 @@
 
 Tests of reads and of writes share it. The author and the reader are members of one
 tenant. The engine takes no request of another tenant on this graph, so its System
-identity writes the row that belongs to one. Every row holds a secret of its own, so a
-test judges an answer by the secret it contains and never by the id.
+identity writes the row that belongs to one. Two rows belong to another principal the
+reader's own agent carries: the row rules admit the reader to both, so only the rule for
+the rows of principals withholds them. Every row holds a secret of its own, so a test
+judges an answer by the secret it contains and never by the id.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
-from conftest import register_commons_agents, request_context
+from conftest import TEST_TENANT, register_commons_agents, request_context
 
 from medulla.client import SyncMedullaClient
 
@@ -24,6 +26,8 @@ MARKING = "row-sight"
 VECTOR = [0.25, 0.5, 0.75, 1.0]
 #: The rows by kind: whose they are, and how they are shared.
 KINDS = ("own", "private", "shared", "marked", "sourced", "foreign")
+#: The rows of the other principal of the reader's agent, by kind, with their label.
+OF_PRINCIPAL = {"unit": "KnowledgeUnit", "preference": "Preference"}
 
 
 def _connect(context: dict[str, object]) -> SyncMedullaClient:
@@ -44,6 +48,8 @@ class RowSightSetup:
     #: The reader itself, in a request that holds the marking of the marked row.
     holder: SyncMedullaClient
     author: SyncMedullaClient
+    #: The reader's agent, carrying the principal that keeps two rows to itself.
+    principal: SyncMedullaClient
     system: SyncMedullaClient
     ids: dict[str, str] = field(default_factory=dict)
     secrets: dict[str, str] = field(default_factory=dict)
@@ -70,6 +76,33 @@ def register_marking(client: SyncMedullaClient, name: str) -> None:
     client.nodes.add(f"marking:{name}", {"type": "Marking", "_shared_scope": "org"})
 
 
+def _write_rows_of_principal(setup: RowSightSetup) -> None:
+    """A private knowledge unit and a private preference of the other principal."""
+    word = setup.word
+    secrets = {kind: f"secret-{uuid.uuid4().hex}" for kind in OF_PRINCIPAL}
+    rows: dict[str, dict[str, Any]] = {
+        "unit": {
+            "name": word,
+            "word": word,
+            "secret": secrets["unit"],
+            "owner": f"usr:p-{word}",
+            "owner_tenant": TEST_TENANT,
+            "version": 1,
+            "share_scope": "private",
+        },
+        "preference": {
+            "key": word,
+            "value": secrets["preference"],
+            "share": "private",
+        },
+    }
+    for kind, label in OF_PRINCIPAL.items():
+        node = f"{kind}-{word}"
+        setup.principal.nodes.add(node, {"type": label, **rows[kind]})
+        setup.principal.graph.add_embedding(node, VECTOR)
+        setup.ids[kind], setup.secrets[kind] = node, secrets[kind]
+
+
 @contextmanager
 def row_sight_setup() -> Iterator[RowSightSetup]:
     """Write the rows, and remove them afterwards."""
@@ -87,11 +120,14 @@ def row_sight_setup() -> Iterator[RowSightSetup]:
             request_context(agent_id=reader),
             request_context(agent_id=reader, scopes=marked),
             request_context(agent_id=author, scopes=marked),
+            request_context(agent_id=reader, principal=f"usr:p-{word}"),
         )
         for context in contexts:
             clients.append(_connect(context))
-        _, plain, holder, writer = clients
-        setup = RowSightSetup(word, f"Sight_{word}", plain, holder, writer, system, ids)
+        _, plain, holder, writer, principal = clients
+        setup = RowSightSetup(
+            word, f"Sight_{word}", plain, holder, writer, principal, system, ids
+        )
         rows: dict[str, tuple[SyncMedullaClient, dict[str, Any]]] = {
             "own": (setup.reader, {"_shared_scope": "private"}),
             "private": (setup.author, {"_shared_scope": "private"}),
@@ -133,6 +169,7 @@ def row_sight_setup() -> Iterator[RowSightSetup]:
             )
             keeper.graph.add_embedding(node, VECTOR)
             setup.ids[kind], setup.secrets[kind] = node, secret
+        _write_rows_of_principal(setup)
         yield setup
     finally:
         try:

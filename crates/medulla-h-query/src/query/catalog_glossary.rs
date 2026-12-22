@@ -96,7 +96,7 @@ fn reader_key(ctx: &QueryHandlerCtx<'_>, tenant: &str) -> String {
     #[cfg(feature = "security")]
     let reader = ctx.read_authority.map_or_else(
         || ctx.rls.read_key(ctx.caller),
-        medulla_server_api_knob_config::carrier::GraphReadAuthority::answer_cache_key,
+        medulla_server_api_knob_config::carrier::GraphReadAuthority::view_cache_key,
     );
     #[cfg(not(feature = "security"))]
     let reader = ctx.caller;
