@@ -47,8 +47,9 @@ pub fn slate_of(
     let Some(body) = store.decision_record_body(tenant_id, record_id)? else {
         return Ok(None);
     };
-    let record: DecisionRecord = serde_json::from_slice(&body)
-        .map_err(|error| format!("COMPONENT_BODY_UNAVAILABLE: {error}"))?;
+    let record: DecisionRecord =
+        medulla_persistence_records::previous_decision_form::decode_decision_body(&body)
+            .map_err(|error| format!("COMPONENT_BODY_UNAVAILABLE: {error}"))?;
     let DecisionOutcome::Solved {
         graph_digest,
         slots,

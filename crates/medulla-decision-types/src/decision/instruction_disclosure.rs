@@ -323,6 +323,10 @@ impl InstructionVersion {
         }
         let mut record = props.clone();
         record.remove(INSTRUCTION_VERSION_MARKER);
+        // A version stored by 3.3.5 names its timing `phase`.
+        if let Some(timing) = record.remove("phase") {
+            record.entry("timing").or_insert(timing);
+        }
         let version: Self = serde_json::from_value(serde_json::Value::Object(record)).ok()?;
         version.validate().ok()?;
         Some(version)
@@ -348,6 +352,29 @@ mod tests {
             at_ms: 1_000 * u64::from(version),
             instructions_hash: instructions_hash(&format!("instructions v{version}")),
         }
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R829.5
+    #[test]
+    fn a_stored_version_of_the_previous_release_keeps_its_timing() {
+        let version = InstructionVersion {
+            tenant_id: "t".into(),
+            instruction_set_id: "set-a".into(),
+            version: 1,
+            digest: instructions_hash("a"),
+            timing: DisclosureTiming::Initial,
+            trigger_iri: None,
+        };
+        let mut row = node_properties(&version);
+        let current = row.as_object().unwrap().clone();
+        assert_eq!(
+            InstructionVersion::from_node_properties(&current),
+            Some(version.clone())
+        );
+        let row = row.as_object_mut().unwrap();
+        let timing = row.remove("timing").unwrap();
+        row.insert("phase".into(), timing);
+        assert_eq!(InstructionVersion::from_node_properties(row), Some(version));
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R143.1

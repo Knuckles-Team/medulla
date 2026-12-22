@@ -393,16 +393,18 @@ impl AgentLibraryStore {
 /// Most bytes one stored decision artifact may occupy.
 const MAX_ARTIFACT_BYTES: usize = 16 * 1024 * 1024;
 
-/// Decode one stored decision artifact.
+/// Decode one stored decision artifact, also in the form of the previous release.
 pub fn decode_artifact<T: serde::de::DeserializeOwned>(
     bytes: &[u8],
     noun: &str,
 ) -> Result<T, String> {
-    medulla_types::msgpack::decode_bounded(
-        bytes,
-        medulla_types::msgpack::MsgpackLimits::stored_row(MAX_ARTIFACT_BYTES),
-    )
-    .map_err(|_| format!("CORRUPT_DECISION_ARTIFACT: invalid {noun}"))
+    let limits = medulla_types::msgpack::MsgpackLimits::stored_row(MAX_ARTIFACT_BYTES);
+    medulla_types::msgpack::decode_bounded(bytes, limits).or_else(|_| {
+        medulla_types::msgpack::decode_bounded(bytes, limits)
+            .ok()
+            .and_then(super::previous_decision_form::decode_previous)
+            .ok_or_else(|| format!("CORRUPT_DECISION_ARTIFACT: invalid {noun}"))
+    })
 }
 
 /// Encode one decision artifact for storage.
