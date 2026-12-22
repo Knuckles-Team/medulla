@@ -1349,6 +1349,14 @@ pub const MAX_DEFECT_TITLE_BYTES: usize = 512;
 /// The longest symptom text accepted.
 pub const MAX_SYMPTOM_TEXT_BYTES: usize = 64 * 1024;
 
+/// The prefix of a defect id inside its repository.
+const DEFECT_ID_PREFIX: &str = "def-";
+
+/// The id of the defect with `number` inside its repository.
+pub fn defect_id(number: usize) -> String {
+    format!("{DEFECT_ID_PREFIX}{number:04}")
+}
+
 /// The node id of a defect: `defect:<repo>/<id>`, unique across the graph.
 pub fn defect_node_id(repo: &str, id: &str) -> String {
     format!("defect:{repo}/{id}")
@@ -1420,6 +1428,20 @@ impl DefectWrite {
     /// The defect node id.
     pub fn node_id(&self) -> String {
         defect_node_id(&self.defect.repo, &self.defect.id)
+    }
+
+    /// The filing under a free number: a new defect never takes a node id that `taken` knows, so
+    /// no filing changes a row it did not read as a defect.
+    pub fn under_free_number(mut self, taken: impl Fn(&str) -> bool) -> Self {
+        if self.outcome == DefectFileOutcome::Created {
+            let number = self.defect.id.strip_prefix(DEFECT_ID_PREFIX);
+            let mut number: usize = number.and_then(|text| text.parse().ok()).unwrap_or(1);
+            while taken(&self.node_id()) {
+                number += 1;
+                self.defect.id = defect_id(number);
+            }
+        }
+        self
     }
 
     /// The flat properties of the one `Defect` node of this filing, without the tenant stamp. The

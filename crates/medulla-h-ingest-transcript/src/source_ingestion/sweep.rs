@@ -546,7 +546,10 @@ impl medulla_document::cascade::CascadeReader for CoreReader<'_> {
 
 fn node_type(core: &medulla_graph_core::graph::GraphCore, node_id: &str) -> Option<String> {
     let blob = core.get_node_properties(node_id)?;
-    let value = medulla_types::msgpack::decode_property_value(&blob).ok()?;
+    let value = medulla_graph_core::unreadable::decoded(
+        node_id,
+        medulla_types::msgpack::decode_property_value(&blob),
+    )?;
     value
         .get("type")
         .and_then(|value| value.as_str())
@@ -634,7 +637,19 @@ pub async fn reconcile_sweep(state: &Arc<RwLock<ServerState>>, now_ms: u64) -> R
         for (_, blob) in core.get_nodes_by_label(PLAN_NODE_TYPE, 0) {
             let plan: StoredPlan = rmp_serde::from_slice(&blob)
                 .map_err(|error| format!("SOURCE_RECONCILE_PLAN_INVALID: {error}"))?;
-            let (methods, count) = sweep_methods(&core, &plan, now_ms)?;
+            // A plan that meets a record it can not read deletes nothing; the other plans go on
+            // (MEDULLA-DURABLE-KERNEL-R086.13).
+            let planned = medulla_server_api::request_scope::refuse_unreadable(|| {
+                let planned = sweep_methods(&core, &plan, now_ms);
+                medulla_graph_core::unreadable::refuse_commit().map(|()| planned)
+            });
+            let (methods, count) = match planned.and_then(|planned| planned) {
+                Ok(planned) => planned?,
+                Err(refusal) => {
+                    tracing::warn!(%graph, run = %plan.run_id, "reconcile sweep: {refusal}");
+                    continue;
+                }
+            };
             if count == 0 {
                 continue;
             }

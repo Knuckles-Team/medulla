@@ -818,16 +818,17 @@ mod worker {
             .await?;
         let mut progressed = false;
         for lease in outcome.claims {
-            match claimed(
+            // Outside a request: the item keeps its own notes of stored rows it can not read.
+            let (outcome, _) = medulla_server_api::request_scope::watched(claimed(
                 state,
                 persistence.as_ref(),
                 graph,
                 &lease,
                 timeout_ms,
                 history,
-            )
-            .await
-            {
+            ))
+            .await;
+            match outcome {
                 Ok(()) => {
                     let now = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
                     persistence.ack_mutation_outbox(&fname, &lease, now).await?;
@@ -886,31 +887,26 @@ mod worker {
             .clone();
         let write_set = tokio::time::timeout(
             Duration::from_millis(timeout_ms),
-            tokio::task::spawn_blocking(medulla_graph_core::unreadable::carry(move || {
-                // The stored fact on the same subject decides each candidate.
-                let stored = |id: &str| {
-                    let bytes = core.get_node_properties(id)?;
-                    let value = medulla_graph_core::unreadable::decoded(
-                        id,
-                        medulla_types::msgpack::decode_property_value(&bytes),
-                    )?;
-                    crate::ingestion_rung::stored_rung(&value)
-                };
-                // The stored fingerprint of a file decides whether it re-enters enrichment.
-                let stored_print = |id: &str| {
-                    let bytes = core.get_node_properties(id)?;
-                    let value = medulla_graph_core::unreadable::decoded(
-                        id,
-                        medulla_types::msgpack::decode_property_value(&bytes),
-                    )?;
-                    super::fingerprint::stored_fingerprint(&value)
-                };
-                run_after_commit(&index, &run_item, &stored, &stored_print, &history)
-            })),
+            tokio::task::spawn_blocking(
+                medulla_kernel::kernel::dispatch_support::carry_engine_clock(move || {
+                    // The stored fact on the same subject decides each candidate.
+                    let stored = |id: &str| {
+                        crate::ingestion_rung::stored_row_rung(&core.get_node_properties(id)?)
+                    };
+                    // The stored fingerprint of a file decides whether it re-enters enrichment.
+                    let stored_print = |id: &str| {
+                        let bytes = core.get_node_properties(id)?;
+                        let value = medulla_types::msgpack::decode_property_value(&bytes).ok()?;
+                        super::fingerprint::stored_fingerprint(&value)
+                    };
+                    run_after_commit(&index, &run_item, &stored, &stored_print, &history)
+                }),
+            ),
         )
         .await
         .map_err(|_| format!("UNAVAILABLE: repository enrichment exceeded {timeout_ms} ms"))?
         .map_err(|error| format!("repository enrichment run failed: {error}"))??;
+        medulla_graph_core::unreadable::refuse_commit()?;
         commit(state, graph, &item, write_set).await
     }
 

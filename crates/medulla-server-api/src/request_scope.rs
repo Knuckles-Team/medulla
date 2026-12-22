@@ -36,6 +36,12 @@ pub fn refuse_unreadable<T>(work: impl FnOnce() -> T) -> Result<T, String> {
     medulla_semantic_index::unreadable::refuse_if_read(work)
 }
 
+/// The refusal that a commit of the running request got because the request met a stored row it
+/// can not read (MEDULLA-DURABLE-KERNEL-R086.13).
+pub fn refused_for_rows() -> Option<&'static str> {
+    medulla_semantic_index::unreadable::refused_for_rows()
+}
+
 /// Run `job`, which another task drives, in the scope of the request that made it.
 pub fn carried<F: Future>(job: F) -> impl Future<Output = F::Output> {
     let job = medulla_semantic_index::unreadable::Watched::carried(job);

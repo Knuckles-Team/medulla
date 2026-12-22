@@ -155,11 +155,7 @@ pub async fn dispatch_with_context(
         .in_scope(|| request_guard.apply(medulla_observe::machine::request::RequestEvent::Admit));
     let resp = medulla_observe::registry::requests::scope(
         request_guard.handle(),
-        // MEDULLA-DURABLE-KERNEL-R086.13: the unreadable rows a request meets are its own.
-        medulla_graph_core::unreadable::scope(tracing::Instrument::instrument(
-            dispatch_inner(state, req, context),
-            span.clone(),
-        )),
+        tracing::Instrument::instrument(dispatch_inner(state, req, context), span.clone()),
     )
     .await;
     span.in_scope(|| {

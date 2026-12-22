@@ -4,8 +4,8 @@
 
 use medulla_source_types::defect_machine::{DefectEvent, DefectFacts};
 use medulla_source_types::{
-    lifecycle::sha256_hex, lifecycle::Defect, lifecycle::DefectIntake, lifecycle::DefectStatus,
-    lifecycle::Severity, lifecycle::Symptom,
+    lifecycle::defect_id, lifecycle::sha256_hex, lifecycle::Defect, lifecycle::DefectIntake,
+    lifecycle::DefectStatus, lifecycle::Severity, lifecycle::Symptom,
 };
 use medulla_types_contract::transition_refused::TransitionRefused;
 
@@ -121,6 +121,19 @@ impl DefectBook {
         by_state(true).or_else(|| by_state(false))
     }
 
+    /// The first free id from the count of the defects on: a book may miss a number that is
+    /// stored and can not be read.
+    fn free_id(&self) -> String {
+        let mut number = self.defects.len() + 1;
+        loop {
+            let id = defect_id(number);
+            if !self.defects.iter().any(|defect| defect.id == id) {
+                return id;
+            }
+            number += 1;
+        }
+    }
+
     /// File a symptom. Equal normalized symptoms land on one defect.
     pub fn file(
         &mut self,
@@ -132,7 +145,7 @@ impl DefectBook {
     ) -> FileOutcome {
         let signature = signature_digest(&symptom.text);
         let Some(index) = self.find(repo, &signature) else {
-            let id = format!("def-{:04}", self.defects.len() + 1);
+            let id = self.free_id();
             self.defects.push(Defect {
                 id: id.clone(),
                 repo: repo.to_owned(),

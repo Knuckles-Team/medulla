@@ -107,17 +107,19 @@ pub async fn plan_failed_run(
         .core
         .get_nodes_by_label(DEFECT_TYPE, MAX_DEFECTS_READ)
         .into_iter()
-        .filter_map(|(id, blob)| {
-            medulla_graph_core::unreadable::own_row(&id, &blob, ("tenant_id", tenant_id), |blob| {
-                let node = medulla_types::msgpack::decode_property_value(blob).ok()?;
-                defect_from_node(&node, tenant_id)
-            })
+        .filter_map(|(_, blob)| {
+            let node = medulla_types::msgpack::decode_property_value(&blob).ok()?;
+            defect_from_node(&node, tenant_id)
         })
         .filter(|defect| defect.repo == request.repo)
         .collect();
     // The defect book numbers a new defect by position, so the stored order is the id order.
     existing.sort_by(|left, right| left.id.cmp(&right.id));
-    let write = seam.file_defect(existing, request);
+    // A row that is no readable defect refuses no trace, and the filing leaves it as it is
+    // (MEDULLA-DURABLE-KERNEL-R086.13).
+    let write = seam
+        .file_defect(existing, request)
+        .under_free_number(|id| ctx.core.has_node(id));
     let mut properties = write.node_properties()?;
     properties.insert("tenant_id".into(), tenant_id.into());
     // The person whose run opened the defect owns it; a later failure leaves the owner.
