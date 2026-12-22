@@ -143,10 +143,9 @@ pub(crate) fn handle_nl_query_plan(
             Response::err(
                 req_id,
                 format!(
-                    "{}: NlQuery: no NL planner configured — set an OpenAI-compatible endpoint \
-                     in the Arbora config.json (or MEDULLA_NL_ENDPOINT), or inject one via \
-                     medulla_server::set_nl_planner",
-                    medulla_nlq::nl::NL_PLANNER_UNCONFIGURED
+                    "{}: NlQuery: {}",
+                    medulla_nlq::nl::NL_PLANNER_UNCONFIGURED,
+                    medulla_h_query_read::nl::PLANNER_UNCONFIGURED_DETAIL
                 ),
             )
         })?;
@@ -456,7 +455,11 @@ pub(crate) fn nl_refusal(error: &medulla_nlq::nl::NlQueryError) -> String {
             medulla_nlq::nl::NL_DEFINITION_CONFLICT,
             ungrounded_detail(steps)
         ),
-        E::PlannerUnconfigured => format!("{}: {error}", medulla_nlq::nl::NL_PLANNER_UNCONFIGURED),
+        E::PlannerUnconfigured => format!(
+            "{}: NlQuery: {}",
+            medulla_nlq::nl::NL_PLANNER_UNCONFIGURED,
+            medulla_h_query_read::nl::PLANNER_UNCONFIGURED_DETAIL
+        ),
         E::MutationRefused { query } => {
             format!(
                 "{}: {error}: `{query}`",
@@ -592,11 +595,10 @@ pub(crate) async fn handle_nl_query_plan_only(
         Ok(None) => {
             return Ok(Response::err(
                 req_id,
-                "ENGINE_UNAVAILABLE: NlQuery: no NL planner configured — set an OpenAI-compatible \
-                     endpoint in the Arbora config.json (or \
-                     MEDULLA_NL_ENDPOINT), or inject one via \
-                     medulla_server::set_nl_planner"
-                    .to_string(),
+                format!(
+                    "ENGINE_UNAVAILABLE: NlQuery: {}",
+                    medulla_h_query_read::nl::PLANNER_UNCONFIGURED_DETAIL
+                ),
             ));
         }
         Err(error) => return Ok(Response::err(req_id, nl_config_refusal(&error))),

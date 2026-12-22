@@ -509,6 +509,7 @@ Hot-path proof for `MEDULLA-FEDERATED-QUERY-R091`: `tests/federation/test_plan_e
 | Refusal | `MEDULLA-FEDERATED-QUERY-R058.5` | `nl_regressions::planner_refuses_invalid_request_config_with_typed_errors` returns each `NlConfigError` variant. |
 | Served refusal | `MEDULLA-FEDERATED-QUERY-R058.5` | `nl_config_refusal_tests::invalid_planner_config_is_refused_with_code_and_key` sees `ENGINE_UNAVAILABLE` and the bad key in the detail. |
 | Raw value | `MEDULLA-FEDERATED-QUERY-R058.5` | `nl::tests::unparseable_env_values_are_refused_with_source_and_raw_value` sees the env name or config key and the raw text in the detail. |
+| Nothing written | `MEDULLA-FEDERATED-QUERY-R058.5` | `nl::tests::an_unconfigured_resolver_creates_nothing_in_an_empty_home` sees "not configured", an empty home folder and a planner built from the three variables alone. |
 
 ## MEDULLA-FEDERATED-QUERY-R040.5 planned acceptance — low-storage ANN
 

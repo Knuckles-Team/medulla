@@ -433,10 +433,33 @@ one query plan; `/federated` scatter-gathers a whole query across peer engines.
 
 `POST /nl` on the **SPARQL** listener turns a natural-language string into a plan and runs it
 through the deterministic pipeline (CONCEPT:MEDULLA-KG.query.core-query-input/080). It needs `nl-query` **and** an
-OpenAI-compatible endpoint (`MEDULLA_NL_ENDPOINT` / `…_NL_MODEL` / `…_NL_API_KEY_ENV`);
-unconfigured it returns a clear "not configured" error, never a panic. The planner request is
-also configurable: `read_timeout_secs` / `MEDULLA_NL_READ_TIMEOUT_SECS` (default 30, 1 to 600)
-and `extra_body` / `MEDULLA_NL_EXTRA_BODY` (a JSON object merged into the chat-completions
+OpenAI-compatible endpoint. Three variables configure it completely:
+
+| Variable | Value |
+|---|---|
+| `MEDULLA_NL_ENDPOINT` | The full chat-completions URL, for example `http://127.0.0.1:8000/v1/chat/completions` |
+| `MEDULLA_NL_MODEL` | The model name (default `gpt-4o-mini`) |
+| `MEDULLA_NL_API_KEY_ENV` | The name of the variable that holds the bearer key; leave it out for an endpoint without a key |
+
+Without an endpoint `/nl` refuses with `NL_PLANNER_UNCONFIGURED` and names these variables. The
+engine creates no configuration file (MEDULLA-FEDERATED-QUERY-R058.5).
+
+The same settings can stand in a `config.json` that the engine reads, in an `nl_query` object with
+the keys `endpoint`, `model` and `api_key_env`; the variables win over the file. Do not add this
+object to a `config.json` that Arbora reads as well: Arbora refuses nested values and does not start.
+Use the variables there. Three more keys exist in the file:
+
+- `headers`: an object of names and values sent with every request, for a gateway that requires a
+  fixed client header.
+- `tls_ca_path` (or `MEDULLA_NL_TLS_CA`): a PEM bundle for a private certificate authority.
+  Certificates are always verified.
+- `oauth2`: client credentials that mint a short-lived bearer instead of a fixed key, with
+  `token_url`, `client_id`, `client_secret_env`, `scope` and `auth_style`. `auth_style` `basic`
+  sends the client id and secret as HTTP Basic to the token endpoint, any other value sends them in
+  the body. The secret is read from the variable that `client_secret_env` names, never from the file.
+
+The planner request is also configurable: `read_timeout_secs` / `MEDULLA_NL_READ_TIMEOUT_SECS`
+(default 30, 1 to 600) and `extra_body` / `MEDULLA_NL_EXTRA_BODY` (a JSON object merged into the chat-completions
 body; default `{"chat_template_kwargs":{"enable_thinking":false}}`). Invalid values make `/nl` refuse
 (`ENGINE_UNAVAILABLE`, naming the bad key) (MEDULLA-FEDERATED-QUERY-R058.5).
 
