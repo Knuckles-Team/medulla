@@ -136,6 +136,23 @@ fn a_request_without_the_new_fields_survives_every_stored_form() {
     }
 }
 
+// spec: MEDULLA-CONTRACT-R081.3
+#[test]
+fn a_positional_request_is_read_right_or_does_not_verify() {
+    for row in rows() {
+        let Ok(method) = serde_json::from_value::<Method>(request(&row)) else {
+            continue;
+        };
+        let positional = rmp_serde::to_vec(&method).expect("encodes");
+        if let Ok(read) = rmp_serde::from_slice::<Method>(&positional) {
+            let same =
+                serde_json::to_value(&read).unwrap() == serde_json::to_value(&method).unwrap();
+            let verifies = read.canonical_body_bytes() == method.canonical_body_bytes();
+            assert_eq!(same, verifies, "{}", row["method"]);
+        }
+    }
+}
+
 /// The first request of `method` in the fixture that has `pointer`.
 fn sample(method: &str, pointer: &str) -> Value {
     rows()

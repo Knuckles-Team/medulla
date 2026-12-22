@@ -621,7 +621,14 @@ fn apply_broker_queue(core: &GraphCore, m: &Method) -> bool {
             consumer,
             now_ms,
         } => {
-            let _ = crate::broker::broker_ack(core, queue, node_id, consumer, now_ms.unwrap_or(0));
+            // A log of a release whose acks named no consumer: the ack was accepted then, so it
+            // is applied for the recorded claimant.
+            if consumer.is_empty() {
+                crate::broker::replay_unnamed_ack(core, queue, node_id);
+            } else {
+                let _ =
+                    crate::broker::broker_ack(core, queue, node_id, consumer, now_ms.unwrap_or(0));
+            }
         }
         #[cfg(feature = "broker")]
         Method::BrokerReject {

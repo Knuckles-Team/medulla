@@ -307,6 +307,18 @@ pub fn broker_ack(
     ack_message(core, node_id, consumer, now_ms, true)
 }
 
+/// Apply a logged ack that names no consumer for the message's recorded claimant. Only replay
+/// calls this: a served ack without a consumer is refused.
+pub fn replay_unnamed_ack(core: &GraphCore, queue: &str, node_id: &str) {
+    let claimant = core
+        .get_node_properties(node_id)
+        .and_then(|blob| decode_property(&blob).ok())
+        .and_then(|value| Some(f_str(value.as_object()?, "owner_consumer").to_string()));
+    if let Some(claimant) = claimant {
+        let _ = broker_ack(core, queue, node_id, &claimant, 0);
+    }
+}
+
 /// The one ack route behind [`broker_ack`] and [`broker_ack_tag`]. `retire_tag_lookup` drops the
 /// message's delivery-tag lookup node on the first ack (by id); the tag path keeps it until the
 /// purge so a repeated tag ack by the owner still resolves.
