@@ -14,15 +14,21 @@
 //! registered a policy is simply not opted in, so its native writes are
 //! unaffected either way.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, Weak};
 
 use medulla_rdf::guard::{GuardRejection, WriteGuard};
 use medulla_rdf::oxrdf::{Graph, NamedOrBlankNode, Term, Triple};
 use medulla_shacl::policy::{IcvPolicy, IcvPolicyRegistry, PolicyTargets};
+use medulla_shacl::radius::FocusRadius;
+use medulla_shacl::PolicyScope;
+
+use medulla_query_types::rdf_report::UnevaluableShape;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_schema_sources::GraphSchemaSource;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_graph_schema_sources::SchemaSourceOrigin;
 use medulla_graph_schema_sources::OPERATOR_SOURCE_ID;
 
@@ -33,7 +39,11 @@ use medulla_server_api_knob_config::violation_rows::{self, LABEL as ICV_VIOLATIO
 
 /// The mode of the graph's operator policy; `Enforce` when none is configured.
 pub fn icv_mode(core: &GraphCore) -> IcvMode {
-    core.schema_sources()
+    mode_of(&core.schema_sources())
+}
+
+fn mode_of(sources: &GraphSchemaSources) -> IcvMode {
+    sources
         .dynamic
         .get(OPERATOR_SOURCE_ID)
         .map(|source| source.icv_mode)
@@ -50,7 +60,7 @@ fn declared_shape(policy: &IcvPolicy, shape: &str) -> String {
             break;
         }
         let parent = policy
-            .shapes
+            .shapes()
             .iter()
             .find(|triple| {
                 triple.predicate.as_str() == SH_PROPERTY && triple.object.to_string() == current
@@ -293,7 +303,23 @@ impl CoreIcvGuard<'_> {
         additions: &[Triple],
         removals: &[Triple],
     ) -> Result<ViolationLog, GuardRejection> {
-        let Some(core) = self.resolve(graph) else {
+        let judged = self
+            .resolve(graph)
+            .map(|core| Judged::of(&core.schema_sources(), additions, removals));
+        self.judge_as(judged, graph, base, additions, removals)
+    }
+
+    /// [`Self::judge`] by the policy and scope `base` was read for; `None` when the graph is
+    /// not loaded.
+    fn judge_as(
+        &self,
+        judged: Option<Judged<'_>>,
+        graph: Option<&str>,
+        base: &Graph,
+        additions: &[Triple],
+        removals: &[Triple],
+    ) -> Result<ViolationLog, GuardRejection> {
+        let (Some(core), Some(judged)) = (self.resolve(graph), judged) else {
             return Err(GuardRejection {
                 graph: graph.map(str::to_string),
                 message: "MEDULLA-KG.ontology.rdf-update-guard: graph authority is not loaded"
@@ -303,28 +329,21 @@ impl CoreIcvGuard<'_> {
         };
         let own = [core];
         let held = self.log.unwrap_or(&own);
-        let mode = icv_mode(core);
+        let mode = judged.mode;
         if mode == IcvMode::None {
             return Ok(ViolationLog::default());
         }
-        let policy = compiled_policy(core).map_err(|_| GuardRejection {
+        let (policy, scope) = judged.policy.map_err(|_| GuardRejection {
             graph: graph.map(str::to_string),
             message:
                 "MEDULLA-KG.ontology.rdf-update-guard: authoritative integrity policy is invalid"
                     .to_string(),
             details: serde_json::json!({"reason": "integrity_policy_invalid"}),
         })?;
-        // A class a resource serves resolves against the composed schema, the one schema
-        // authority (MEDULLA-TYPED-PACKS-R106.4), so its typing joins the checked additions.
-        let typings = composed_class_typings(core, additions);
-        let checked: std::borrow::Cow<'_, [Triple]> = if typings.is_empty() {
-            std::borrow::Cow::Borrowed(additions)
-        } else {
-            std::borrow::Cow::Owned(additions.iter().cloned().chain(typings).collect())
-        };
+        let checked = judged.checked;
         // A policy that asks for inferences is checked over the entailed post-state unless the
         // materialization is stale (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
-        let wants_inferences = icv_inferences(core);
+        let wants_inferences = judged.inferences;
         let freshness = if wants_inferences {
             Some(
                 self.entailments
@@ -357,8 +376,8 @@ impl CoreIcvGuard<'_> {
             Vec::new()
         };
         if mode == IcvMode::Record {
-            let check = policy
-                .check_with_inferences(base, &checked, removals, &entailed)
+            let introduced = policy
+                .introduced(&scope, base, &checked, removals, &entailed)
                 .map_err(|error| GuardRejection {
                     graph: graph.map(str::to_string),
                     message: format!(
@@ -366,11 +385,11 @@ impl CoreIcvGuard<'_> {
                     ),
                     details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
                 })?;
-            return Ok(violation_log(held, &policy, &check.introduced));
+            return Ok(violation_log(held, &policy, &introduced));
         }
         let registry = IcvPolicyRegistry::new().with(graph, policy);
         let warned = registry
-            .check_graph_inferred(graph, base, &checked, removals, &entailed)
+            .check_graph_inferred(graph, Some(&scope), base, &checked, removals, &entailed)
             .map_err(|rejection| {
                 object_model_refusal(match registry.policy(graph) {
                     Some(policy) => resolve_source_shapes(policy, rejection),
@@ -452,7 +471,11 @@ impl ContentProbe {
 /// Whether the operator policy of the graph asks for the commit-time check to run over the
 /// graph's entailments (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
 pub fn icv_inferences(core: &GraphCore) -> bool {
-    core.schema_sources()
+    inferences_of(&core.schema_sources())
+}
+
+fn inferences_of(sources: &GraphSchemaSources) -> bool {
+    sources
         .dynamic
         .get(OPERATOR_SOURCE_ID)
         .is_some_and(|source| source.icv_inferences)
@@ -591,7 +614,7 @@ const OWL_CLASS: &str = "http://www.w3.org/2002/07/owl#Class";
 
 /// The `owl:Class` typing of every class `additions` serve (`cp:servesClass`) that the graph's
 /// composed schema declares, so the one schema authority resolves them.
-fn composed_class_typings(core: &GraphCore, additions: &[Triple]) -> Vec<Triple> {
+fn composed_class_typings(sources: &Arc<GraphSchemaSources>, additions: &[Triple]) -> Vec<Triple> {
     use medulla_rdf::oxrdf::{NamedOrBlankNode, Term};
 
     let referenced: HashSet<&str> = additions
@@ -605,7 +628,7 @@ fn composed_class_typings(core: &GraphCore, additions: &[Triple]) -> Vec<Triple>
     if referenced.is_empty() {
         return Vec::new();
     }
-    let Ok(composed) = crate::schema_compose::validate_and_compose(&core.schema_sources()) else {
+    let Ok(composed) = crate::schema_compose::compose_installed(sources) else {
         return Vec::new();
     };
     composed
@@ -837,7 +860,6 @@ fn guard_metric_terms(
 ) -> Result<(), GuardRejection> {
     const PREF_LABEL: &str = "http://www.w3.org/2004/02/skos/core#prefLabel";
     let cat = "https://knuckles-team.github.io/ontology/catalog#";
-    let formula_key = format!("{cat}metricFormula");
     let rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
     let term_class = format!("{cat}CatalogGlossaryTerm");
     let refuse = |detail: String| GuardRejection {
@@ -847,7 +869,7 @@ fn guard_metric_terms(
     };
     let formulas: Vec<&str> = triples
         .iter()
-        .filter(|t| t.predicate.as_str() == formula_key)
+        .filter(|t| t.predicate.as_str() == METRIC_FORMULA)
         .filter_map(|t| match &t.object {
             Term::Literal(value) => Some(value.value()),
             _ => None,
@@ -970,13 +992,7 @@ pub fn check_before_write_logged(
     removals: &[Triple],
     entailments: EntailmentFreshness,
 ) -> Result<ViolationLog, GuardRejection> {
-    // The write reads the neighbourhood its policy can reach from the nodes it names, and the
-    // whole graph when the policy reaches without bound (MEDULLA-TYPED-PACKS-R051.2). A
-    // policy that cannot be composed has no radius: the guard below refuses it as it always did.
-    let radius = match compiled_radius(core, graph_name) {
-        Ok(radius) => radius,
-        Err(_) => medulla_shacl::radius::FocusRadius::Unbounded,
-    };
+    let judged = Judged::of(&core.schema_sources(), additions, removals);
     let read_error = |error: String| {
         GuardRejection {
         graph: Some(graph_name.to_string()),
@@ -986,8 +1002,9 @@ pub fn check_before_write_logged(
         details: serde_json::Value::Null,
     }
     };
-    let (exported, focus) = match radius {
-        medulla_shacl::radius::FocusRadius::Bounded(hops) => {
+    let (exported, focus) = match judged.radius(additions) {
+        None => (Vec::new(), Some(Vec::new())),
+        Some(FocusRadius::Bounded(hops)) => {
             let focus = medulla_rdf::mapping::expand_write_focus(
                 core,
                 &write_focus(additions, removals),
@@ -998,7 +1015,7 @@ pub fn check_before_write_logged(
                 medulla_rdf::mapping::export_focus_triples(core, &focus).map_err(read_error)?;
             (exported, Some(focus.into_ids()))
         }
-        medulla_shacl::radius::FocusRadius::Unbounded => (
+        Some(FocusRadius::Unbounded) => (
             medulla_rdf::mapping::export_triples(core, graph_name).map_err(read_error)?,
             None,
         ),
@@ -1015,7 +1032,7 @@ pub fn check_before_write_logged(
         Some(focus) => guard.with_focus(focus),
         None => guard,
     };
-    guard.judge(Some(graph_name), &base, additions, removals)
+    guard.judge_as(Some(judged), Some(graph_name), &base, additions, removals)
 }
 
 /// The node ids (`<iri>` / `_:label`) a write names as subject, or as object of any predicate
@@ -1131,9 +1148,12 @@ fn check_native_write_gated(
             .to_string(),
         details: serde_json::json!({"reason": "integrity_policy_invalid"}),
     })?;
+    let scope = icv_policy
+        .compiled()
+        .scope(additions.iter().chain(&removals));
     if mode == IcvMode::Record {
-        let check = icv_policy
-            .check(&base, &additions, &removals)
+        let introduced = icv_policy
+            .introduced(&scope, &base, &additions, &removals, &[])
             .map_err(|error| GuardRejection {
                 graph: Some(graph_name.to_string()),
                 message: format!(
@@ -1141,12 +1161,19 @@ fn check_native_write_gated(
                 ),
                 details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
             })?;
-        violation_log(&[before], &icv_policy, &check.introduced).apply(before);
+        violation_log(&[before], &icv_policy, &introduced).apply(before);
         return Ok(());
     }
     let registry = IcvPolicyRegistry::new().with(Some(graph_name), icv_policy);
     let warned = registry
-        .check_graph_inferred(Some(graph_name), &base, &additions, &removals, &[])
+        .check_graph_inferred(
+            Some(graph_name),
+            Some(&scope),
+            &base,
+            &additions,
+            &removals,
+            &[],
+        )
         .map_err(|rejection| {
             object_model_refusal(match registry.policy(Some(graph_name)) {
                 Some(policy) => resolve_source_shapes(policy, rejection),
@@ -1163,48 +1190,140 @@ fn registered_native_shape_policy(core: &GraphCore) -> Option<()> {
     core.schema_sources().has_shapes().then_some(())
 }
 
-/// The focus radius of the graph's composed shapes, kept on the compiled entry. The one time
-/// it is computed for a composed digest it is logged with the graph, the digest prefix and, for
-/// an unbounded policy, the shape and reason (MEDULLA-TYPED-PACKS-R051.2).
-pub fn compiled_radius(
-    core: &GraphCore,
-    graph_name: &str,
-) -> Result<medulla_shacl::radius::FocusRadius, String> {
-    let sources = core.schema_sources();
-    let composed = crate::schema_compose::validate_and_compose(&sources)?;
-    let digest = sources.composed_digest().to_hex();
-    Ok(composed.focus_radius_noting(|report| {
-        if report.unbounded_by.is_empty() {
-            tracing::info!(
-                graph = graph_name,
-                digest = &digest[..12],
-                radius = ?report.radius,
-                "write guard focus radius"
-            );
-            return;
-        }
-        // Every shape that has no bound, so one run names the whole next fix.
-        let offenders = report
-            .unbounded_by
-            .iter()
-            .map(|(shape, reason)| format!("{shape} ({reason})"))
-            .collect::<Vec<_>>()
-            .join("; ");
-        tracing::info!(
-            graph = graph_name,
-            digest = &digest[..12],
-            radius = "Unbounded",
-            unbounded_shapes = report.unbounded_by.len(),
-            offenders = offenders.as_str(),
-            "write guard focus radius"
-        );
-    }))
+/// The policy a change is judged by and the shapes of it the change touches, taken from the
+/// installed sources once: the shapes are checked over the neighbourhood that was read for them,
+/// also when the sources are replaced meanwhile (MEDULLA-DURABLE-KERNEL-R064.2).
+struct Judged<'t> {
+    mode: IcvMode,
+    /// Whether the policy asks for the graph's entailments.
+    inferences: bool,
+    /// The parsed policy with the shapes to check; an error when it cannot be composed.
+    policy: Result<(IcvPolicy, PolicyScope), String>,
+    /// The additions with the typings of the classes they serve: such a class resolves against
+    /// the composed schema, the one schema authority (MEDULLA-TYPED-PACKS-R106.4).
+    checked: Cow<'t, [Triple]>,
 }
 
+impl<'t> Judged<'t> {
+    fn of(sources: &Arc<GraphSchemaSources>, additions: &'t [Triple], removals: &[Triple]) -> Self {
+        let typings = composed_class_typings(sources, additions);
+        let checked = if typings.is_empty() {
+            Cow::Borrowed(additions)
+        } else {
+            Cow::Owned(additions.iter().cloned().chain(typings).collect())
+        };
+        let inferences = inferences_of(sources);
+        let policy = policy_of(sources).map(|policy| {
+            // An entailed triple is not one the write names, so the policy is then checked whole.
+            let scope = if inferences {
+                policy.compiled().whole()
+            } else {
+                policy.compiled().scope(checked.iter().chain(removals))
+            };
+            (policy, scope)
+        });
+        Self {
+            mode: mode_of(sources),
+            inferences,
+            policy,
+            checked,
+        }
+    }
+
+    /// How much of the graph the change reads: the neighbourhood that the shapes reading a triple
+    /// of it can reach from the nodes it names, the whole graph when one of them reaches without
+    /// bound, and nothing (`None`) when there is no such shape (MEDULLA-DURABLE-KERNEL-R064.2,
+    /// MEDULLA-TYPED-PACKS-R051.2). A policy that cannot be composed has no scope: the guard
+    /// refuses it as it always did.
+    fn radius(&self, additions: &[Triple]) -> Option<FocusRadius> {
+        let Ok((policy, scope)) = &self.policy else {
+            return Some(FocusRadius::Unbounded);
+        };
+        if names_metric_formula(additions) {
+            // The terms a formula names are looked up in what is read.
+            return Some(policy.compiled().whole().radius());
+        }
+        (!scope.is_empty()).then(|| scope.radius())
+    }
+}
+
+/// The property that holds the formula of a metric.
+const METRIC_FORMULA: &str = "https://knuckles-team.github.io/ontology/catalog#metricFormula";
+
+/// Whether a triple of the write states the formula of a metric.
+fn names_metric_formula(additions: &[Triple]) -> bool {
+    additions
+        .iter()
+        .any(|triple| triple.predicate.as_str() == METRIC_FORMULA)
+}
+
+/// An answer of [`unevaluable_shapes`] with the state it was computed for.
+struct KnownUnevaluable {
+    core: Weak<GraphCore>,
+    version: u64,
+    sources: Arc<GraphSchemaSources>,
+    shapes: Vec<UnevaluableShape>,
+}
+
+/// How many graphs keep their last answer of [`unevaluable_shapes`].
+const UNEVALUABLE_CAPACITY: usize = 16;
+
+/// The shapes of the graph's policy that cannot be evaluated over the graph as it is, with the
+/// cause (MEDULLA-DURABLE-KERNEL-R064.3). The whole graph is read when the policy has a shape
+/// whose evaluation can fail, once per graph version and policy.
+pub fn unevaluable_shapes(
+    core: &Arc<GraphCore>,
+    graph_name: &str,
+) -> Result<Vec<UnevaluableShape>, String> {
+    static KNOWN: parking_lot::Mutex<Vec<KnownUnevaluable>> = parking_lot::Mutex::new(Vec::new());
+    let (version, sources) = (core.version(), core.schema_sources());
+    if !sources.has_shapes() {
+        return Ok(Vec::new());
+    }
+    let policy = policy_of(&sources)?;
+    if !policy.compiled().can_fail() {
+        return Ok(Vec::new());
+    }
+    let weak = Arc::downgrade(core);
+    if let Some(known) = KNOWN.lock().iter().find(|known| {
+        known.version == version
+            && Weak::ptr_eq(&known.core, &weak)
+            && Arc::ptr_eq(&known.sources, &sources)
+    }) {
+        return Ok(known.shapes.clone());
+    }
+    let mut graph = Graph::new();
+    for triple in medulla_rdf::mapping::export_triples(core, graph_name)? {
+        graph.insert(&triple);
+    }
+    let shapes: Vec<UnevaluableShape> = policy
+        .compiled()
+        .unevaluable(&graph)
+        .into_iter()
+        .map(|(shape, cause)| UnevaluableShape { shape, cause })
+        .collect();
+    let mut known = KNOWN.lock();
+    known.retain(|known| known.core.strong_count() > 0 && !Weak::ptr_eq(&known.core, &weak));
+    if known.len() >= UNEVALUABLE_CAPACITY {
+        known.remove(0);
+    }
+    known.push(KnownUnevaluable {
+        core: weak,
+        version,
+        sources,
+        shapes: shapes.clone(),
+    });
+    Ok(shapes)
+}
+
+/// The parsed policy of the sources `core` has installed.
 fn compiled_policy(core: &GraphCore) -> Result<IcvPolicy, String> {
-    let sources = core.schema_sources();
-    let composed = crate::schema_compose::validate_and_compose(&sources)?;
-    Ok(IcvPolicy::new(composed.shapes.clone()))
+    policy_of(&core.schema_sources())
+}
+
+fn policy_of(sources: &Arc<GraphSchemaSources>) -> Result<IcvPolicy, String> {
+    crate::schema_compose::compose_installed(sources)
+        .map(|composed| Arc::clone(composed.policy()).into())
 }
 
 #[cfg(test)]
@@ -1377,8 +1496,8 @@ ex:PersonShape a sh:NodeShape ;
         assert!(error.details.to_string().contains("witness"), "{error:?}");
     }
 
-    /// MEDULLA-TYPED-PACKS-R051.2: a policy with an unbounded path has no radius, so the
-    /// graph keeps the full check.
+    /// MEDULLA-TYPED-PACKS-R051.2: a shape with an unbounded path has no radius, so a write
+    /// that touches what it reads is checked over the whole graph.
     #[test]
     fn an_unbounded_path_policy_keeps_the_full_graph_check() {
         let core = Arc::new(GraphCore::new());
@@ -1393,9 +1512,201 @@ ex:PersonShape a sh:NodeShape ;
             ),
         )
         .unwrap();
+        let typed = triple(
+            "http://example.org/a",
+            "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+            "http://example.org/Person",
+        );
         assert_eq!(
-            compiled_radius(core.as_ref(), "graph").unwrap(),
-            medulla_shacl::radius::FocusRadius::Unbounded
+            compiled_policy(core.as_ref())
+                .unwrap()
+                .compiled()
+                .scope([typed].iter())
+                .radius(),
+            FocusRadius::Unbounded
+        );
+    }
+
+    /// MEDULLA-DURABLE-KERNEL-R064.3: a shape that cannot be evaluated over the stored data
+    /// refuses the writes that touch what it reads, and no other; it is reported with its cause
+    /// for as long as it fails, and the write that repairs the data is accepted.
+    #[test]
+    fn an_unevaluable_shape_refuses_what_it_reads_and_is_reported() {
+        use medulla_rdf::oxrdf::{Literal, NamedNode};
+        let core = Arc::new(GraphCore::new());
+        configure(
+            core.as_ref(),
+            "graph",
+            Some("graph"),
+            "enforce",
+            &format!(
+                "{PREFIXES}@prefix xsd: <http://www.w3.org/2001/XMLSchema#> . \
+                 ex:Sum a sh:NodeShape ; sh:targetSubjectsOf ex:size ; \
+                   sh:sparql [ sh:message \"too large\" ; sh:prefixes ex:ns ; \
+                     sh:select \"SELECT $this WHERE {{ $this ex:size ?n . FILTER(?n + 1 > 10) }}\" ] . \
+                 ex:ns sh:declare [ sh:prefix \"ex\" ; \
+                   sh:namespace \"http://example.org/\"^^xsd:anyURI ] ."
+            ),
+        )
+        .unwrap();
+        let size = |node: &str, value: &str, datatype: &str| {
+            Triple::new(
+                NamedNode::new_unchecked(format!("http://example.org/{node}")),
+                NamedNode::new_unchecked("http://example.org/size"),
+                Literal::new_typed_literal(
+                    value,
+                    NamedNode::new_unchecked(format!(
+                        "http://www.w3.org/2001/XMLSchema#{datatype}"
+                    )),
+                ),
+            )
+        };
+        assert_eq!(unevaluable_shapes(&core, "graph"), Ok(Vec::new()));
+        let broken = size("a", "1.5", "decimal");
+        load(&core, vec![broken.clone()]);
+        // The answer is kept for a version of the graph, so it is computed for the next one.
+        assert_eq!(unevaluable_shapes(&core, "graph"), Ok(Vec::new()));
+        core.mark_dirty();
+
+        let touching = check(&core, "graph", &[size("a", "2", "integer")]).unwrap_err();
+        assert_eq!(touching.details["reason"], "integrity_policy_unevaluable");
+        assert!(
+            touching.message.contains("http://example.org/Sum"),
+            "{touching:?}"
+        );
+        let unrelated = triple(
+            "http://example.org/a",
+            "http://example.org/other",
+            "http://example.org/b",
+        );
+        assert!(check(&core, "graph", &[unrelated]).is_ok());
+
+        let reported = unevaluable_shapes(&core, "graph").unwrap();
+        assert_eq!(reported.len(), 1, "{reported:?}");
+        assert_eq!(reported[0].shape, "<http://example.org/Sum>");
+        assert!(reported[0].cause.contains("non-integer"), "{reported:?}");
+
+        check_before_write(
+            &core,
+            "graph",
+            &[size("a", "2", "integer")],
+            &[broken],
+            EntailmentFreshness::Fresh,
+        )
+        .unwrap();
+
+        // And for the policy it was computed with.
+        let replaced = format!("{PREFIXES}{SHAPES}");
+        configure(core.as_ref(), "graph", Some("graph"), "enforce", &replaced).unwrap();
+        assert_eq!(unevaluable_shapes(&core, "graph"), Ok(Vec::new()));
+    }
+
+    /// MEDULLA-DURABLE-KERNEL-R064.2: a write that no shape of the shipped policy reads costs
+    /// the policy nothing: the sources are composed and the shapes parsed once, and nothing of
+    /// the graph is exported.
+    #[test]
+    fn a_write_no_shape_reads_exports_nothing_and_shares_the_parsed_policy() {
+        let core = Arc::new(GraphCore::new());
+        let unrelated = [triple(
+            "http://example.org/a",
+            "http://example.org/unrelated",
+            "http://example.org/b",
+        )];
+        let judged = Judged::of(&core.schema_sources(), &unrelated, &[]);
+        assert_eq!(judged.radius(&unrelated), None);
+        assert!(check(&core, "graph", &unrelated).is_ok());
+
+        let composed = |core: &GraphCore| {
+            crate::schema_compose::compose_installed(&core.schema_sources()).unwrap()
+        };
+        // Another graph with the same sources: the same parsed shapes.
+        let other = GraphCore::new();
+        other.install_schema_sources(Arc::new((*core.schema_sources()).clone()));
+        assert!(Arc::ptr_eq(&composed(core.as_ref()), &composed(&other)));
+        let always = composed(core.as_ref()).policy().always_checked();
+        assert!(always.is_empty(), "checked at every write: {always:?}");
+    }
+
+    /// MEDULLA-DURABLE-KERNEL-R064.2: over random writes to a stored graph the guard answers as
+    /// the check of every shape over the whole graph does, first violation included.
+    #[test]
+    fn the_guard_answers_as_the_full_check_over_random_writes() {
+        let iri = |name: &str| format!("http://example.org/{name}");
+        let shapes = format!(
+            "{PREFIXES}ex:One a sh:NodeShape ; sh:targetClass ex:Person ; \
+               sh:property [ sh:path ex:manager ; sh:maxCount 1 ; sh:class ex:Person ] . \
+             ex:Far a sh:NodeShape ; sh:targetClass ex:Team ; \
+               sh:property [ sh:path ( ex:lead ex:manager ) ; sh:maxCount 1 ] . \
+             ex:Chain a sh:NodeShape ; sh:targetClass ex:Root ; \
+               sh:property [ sh:path [ sh:oneOrMorePath ex:manager ] ; sh:maxCount 1 ] ."
+        );
+        let policy = medulla_shacl::graph_from_turtle(&shapes).unwrap();
+        let (mut refused, mut accepted) = (0, 0);
+        for seed in 1..=12_u64 {
+            let core = Arc::new(GraphCore::new());
+            configure(core.as_ref(), "graph", Some("graph"), "enforce", &shapes).unwrap();
+            let mut state = seed * 0x9E37_79B9_7F4A_7C15;
+            let mut below = |bound: u64| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state % bound
+            };
+            for step in 0..40 {
+                let additions: Vec<Triple> = (0..1 + below(2))
+                    .map(|_| {
+                        let subject = iri(&format!("n{}", below(6)));
+                        match below(5) {
+                            0 | 1 => triple(
+                                &subject,
+                                "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+                                &iri(["Person", "Team", "Root", "Other"][below(4) as usize]),
+                            ),
+                            kind => triple(
+                                &subject,
+                                &iri(["manager", "lead", "other"][kind as usize - 2]),
+                                &iri(&format!("n{}", below(6))),
+                            ),
+                        }
+                    })
+                    .collect();
+                let mut base = Graph::new();
+                for held in medulla_rdf::mapping::export_triples(core.as_ref(), "graph").unwrap() {
+                    base.insert(&held);
+                }
+                let full = medulla_shacl::check_write(&policy, &base, &additions, &[]).unwrap();
+                let answer = check(&core, "graph", &additions);
+                assert_eq!(
+                    answer.is_ok(),
+                    full.accepted,
+                    "seed {seed} step {step}: {additions:?} {answer:?}"
+                );
+                if let Err(rejection) = answer {
+                    refused += 1;
+                    let named = |value: &serde_json::Value| {
+                        let mut nodes: Vec<String> = value
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|one| one["result"]["focus_node"].to_string())
+                            .collect();
+                        nodes.sort_unstable();
+                        nodes
+                    };
+                    assert_eq!(
+                        named(&rejection.details["introduced"]),
+                        named(&serde_json::to_value(&full.introduced).unwrap()),
+                        "seed {seed} step {step}: {additions:?}"
+                    );
+                } else {
+                    accepted += 1;
+                    load(&core, additions);
+                }
+            }
+        }
+        assert!(
+            refused > 30 && accepted > 100,
+            "{refused} refused, {accepted} accepted"
         );
     }
 

@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Changed (3.3.6): a shape that cannot be evaluated refuses only the writes that touch it
+
+A SHACL shape whose evaluation fails on the stored data now refuses only the writes that
+touch what it reads, where it refused every write to the graph before; the failing shapes
+and their causes are listed by `IcvViolations` (`icv_unevaluable_shapes` in the Python
+client).
+
+---
+
 ## Known limitation (3.3.6): a multi-graph write that stops partway is refused on retry
 
 If the engine stops between the row and metadata phases of a multi-graph write, the

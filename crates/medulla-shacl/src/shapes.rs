@@ -6,9 +6,12 @@
 //! `*`+`?`) is read into the SPARQL property path it denotes ([`Path::Expression`]); one that is
 //! not well formed is [`Path::Malformed`] and refuses the validation run.
 
+use std::borrow::Cow;
+
 use medulla_rdf::oxrdf::{Graph, NamedNode, NamedNodeRef, NamedOrBlankNodeRef, Term, TermRef};
 use spargebra::algebra::PropertyPathExpression;
 
+use crate::compiled::ParsedShapes;
 use crate::report::Severity;
 use crate::vocab;
 
@@ -17,6 +20,17 @@ type WrapPath = fn(Box<PropertyPathExpression>) -> PropertyPathExpression;
 /// Builds a path from its two parts.
 type JoinPaths =
     fn(Box<PropertyPathExpression>, Box<PropertyPathExpression>) -> PropertyPathExpression;
+
+#[cfg(test)]
+thread_local! {
+    static PARSED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many shapes this thread has parsed.
+#[cfg(test)]
+pub(crate) fn parse_count() -> usize {
+    PARSED.with(std::cell::Cell::get)
+}
 
 /// Guard against a path node that contains itself.
 const MAX_PATH_DEPTH: usize = 32;
@@ -178,11 +192,39 @@ pub struct Shape {
 /// A read-only view over a shapes graph that parses [`Shape`]s on demand.
 pub struct ShapesGraph<'a> {
     graph: &'a Graph,
+    /// The shapes parsed ahead ([`crate::compiled`]); any other is parsed on demand.
+    parsed: Option<&'a ParsedShapes>,
 }
 
 impl<'a> ShapesGraph<'a> {
     pub fn new(graph: &'a Graph) -> Self {
-        ShapesGraph { graph }
+        ShapesGraph {
+            graph,
+            parsed: None,
+        }
+    }
+
+    /// Wrap a shapes graph with its shapes already parsed.
+    pub(crate) fn compiled(graph: &'a Graph, parsed: &'a ParsedShapes) -> Self {
+        ShapesGraph {
+            graph,
+            parsed: Some(parsed),
+        }
+    }
+
+    /// The shape `id`: the one parsed ahead, or parsed now.
+    pub(crate) fn shape(&self, id: &Term) -> Cow<'a, Shape> {
+        self.parsed
+            .and_then(|parsed| parsed.shapes.get(id))
+            .map_or_else(|| Cow::Owned(self.parse_shape(id)), Cow::Borrowed)
+    }
+
+    /// The SPARQL constraint `id`: the one parsed ahead, or parsed now.
+    pub(crate) fn sparql_constraint(&self, id: &Term) -> Option<Cow<'a, SparqlConstraint>> {
+        self.parsed
+            .and_then(|parsed| parsed.sparql.get(id))
+            .map(Cow::Borrowed)
+            .or_else(|| self.parse_sparql_constraint(id).map(Cow::Owned))
     }
 
     /// The underlying shapes graph — used by [`crate::validate`] to evaluate
@@ -356,6 +398,8 @@ impl<'a> ShapesGraph<'a> {
 
     /// Parse a shape node into the [`Shape`] model.
     pub fn parse_shape(&self, id: &Term) -> Shape {
+        #[cfg(test)]
+        PARSED.with(|count| count.set(count.get() + 1));
         let mut constraints = Vec::new();
         self.collect_value_type_constraints(id, &mut constraints);
         self.collect_range_and_string_constraints(id, &mut constraints);

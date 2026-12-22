@@ -1,0 +1,319 @@
+//! The shapes of a policy, parsed once (MEDULLA-DURABLE-KERNEL-R064).
+//!
+//! [`crate::validate`] parses every shape from its graph at each call. A write guard asks the
+//! same shapes at every write, so [`CompiledPolicy`] holds them parsed, each with the triples
+//! that decide it ([`crate::reads`]) and the distance it reads from a written node
+//! ([`crate::radius`]). Both forms run the same validator and give the same report.
+
+use std::collections::{HashMap, HashSet};
+
+use medulla_rdf::oxrdf::{Graph, NamedOrBlankNode, Term, Triple};
+
+use crate::icv::{introduced_violations, IcvViolation};
+use crate::radius::{shape_radius, FocusRadius};
+use crate::reads::{shape_reads, Reads};
+use crate::report::ValidationReport;
+use crate::shapes::{Constraint, Path, Shape, ShapesGraph, SparqlConstraint};
+use crate::validate::Validator;
+
+/// Every shape and SPARQL constraint a shapes graph's roots reach, by node.
+#[derive(Debug, Default)]
+pub(crate) struct ParsedShapes {
+    pub(crate) shapes: HashMap<Term, Shape>,
+    pub(crate) sparql: HashMap<Term, SparqlConstraint>,
+}
+
+impl ParsedShapes {
+    /// Whether the evaluation of the shape `id`, with every shape it refers to, can fail: it has
+    /// a SPARQL constraint, or a path that is a walk or is not well formed.
+    fn can_fail(&self, id: &Term, seen: &mut HashSet<Term>) -> bool {
+        if !seen.insert(id.clone()) {
+            return false;
+        }
+        let Some(shape) = self.shapes.get(id) else {
+            return true;
+        };
+        matches!(shape.path, Some(Path::Expression(_) | Path::Malformed(_)))
+            || shape.constraints.iter().any(|constraint| match constraint {
+                Constraint::Sparql(_) => true,
+                Constraint::Node(inner) | Constraint::Not(inner) | Constraint::Property(inner) => {
+                    self.can_fail(inner, seen)
+                }
+                Constraint::And(inner) | Constraint::Or(inner) | Constraint::Xone(inner) => {
+                    inner.iter().any(|inner| self.can_fail(inner, seen))
+                }
+                _ => false,
+            })
+    }
+
+    fn collect(&mut self, graph: &ShapesGraph<'_>, id: &Term) {
+        if self.shapes.contains_key(id) {
+            return;
+        }
+        let shape = graph.parse_shape(id);
+        self.shapes.insert(id.clone(), shape.clone());
+        for constraint in &shape.constraints {
+            match constraint {
+                Constraint::Node(inner) | Constraint::Not(inner) | Constraint::Property(inner) => {
+                    self.collect(graph, inner);
+                }
+                Constraint::And(inner) | Constraint::Or(inner) | Constraint::Xone(inner) => {
+                    for id in inner {
+                        self.collect(graph, id);
+                    }
+                }
+                Constraint::Sparql(id) => {
+                    if let Some(query) = graph.parse_sparql_constraint(id) {
+                        self.sparql.insert(id.clone(), query);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// An active root shape with what a write must touch, and how far it then reads.
+#[derive(Debug)]
+struct Root {
+    id: Term,
+    reads: Reads,
+    radius: FocusRadius,
+    /// Whether its evaluation can fail on some data ([`ParsedShapes::can_fail`]).
+    can_fail: bool,
+}
+
+/// The root shapes one change is checked against, and how much of the graph they read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PolicyScope {
+    roots: Vec<usize>,
+    radius: FocusRadius,
+}
+
+impl PolicyScope {
+    /// Whether no shape of the policy can be violated by the change.
+    pub fn is_empty(&self) -> bool {
+        self.roots.is_empty()
+    }
+
+    /// How many root shapes the change is checked against.
+    pub fn root_count(&self) -> usize {
+        self.roots.len()
+    }
+
+    /// The neighbourhood of the change the shapes read.
+    pub fn radius(&self) -> FocusRadius {
+        self.radius
+    }
+}
+
+/// A shapes graph whose active root shapes are parsed once and reused across writes.
+#[derive(Debug)]
+pub struct CompiledPolicy {
+    graph: Graph,
+    parsed: ParsedShapes,
+    roots: Vec<Root>,
+}
+
+impl CompiledPolicy {
+    /// Parse every shape of `graph` that a root shape reaches.
+    pub fn compile(graph: Graph) -> Self {
+        let plain = ShapesGraph::new(&graph);
+        let mut parsed = ParsedShapes::default();
+        let ids = plain.root_shapes();
+        for id in &ids {
+            parsed.collect(&plain, id);
+        }
+        let held = ShapesGraph::compiled(&graph, &parsed);
+        let roots = ids
+            .into_iter()
+            .filter(|id| !held.shape(id).deactivated)
+            .map(|id| Root {
+                reads: shape_reads(&held, &held.shape(&id)),
+                radius: subject(&id)
+                    .map_or(FocusRadius::Unbounded, |node| shape_radius(&graph, &node)),
+                can_fail: parsed.can_fail(&id, &mut HashSet::new()),
+                id,
+            })
+            .collect();
+        CompiledPolicy {
+            graph,
+            parsed,
+            roots,
+        }
+    }
+
+    /// The shapes graph this policy was compiled from.
+    pub fn graph(&self) -> &Graph {
+        &self.graph
+    }
+
+    /// Number of active root shapes held.
+    pub fn root_count(&self) -> usize {
+        self.roots.len()
+    }
+
+    pub(crate) fn shapes(&self) -> ShapesGraph<'_> {
+        ShapesGraph::compiled(&self.graph, &self.parsed)
+    }
+
+    pub(crate) fn root_shapes(&self) -> impl Iterator<Item = &Shape> {
+        self.roots
+            .iter()
+            .filter_map(|root| self.parsed.shapes.get(&root.id))
+    }
+
+    /// The root shapes every write is checked against, because what they read cannot be named.
+    pub fn always_checked(&self) -> Vec<String> {
+        self.roots
+            .iter()
+            .filter(|root| root.reads.is_anything())
+            .map(|root| root.id.to_string())
+            .collect()
+    }
+
+    /// Every root shape, whatever the change.
+    pub fn whole(&self) -> PolicyScope {
+        self.scope_of(|_| true)
+    }
+
+    /// The root shapes a change of `triples` can violate: the ones that can match a triple of it.
+    pub fn scope<'t>(&self, triples: impl Iterator<Item = &'t Triple> + Clone) -> PolicyScope {
+        self.scope_of(|root| {
+            root.reads.is_anything() || triples.clone().any(|triple| root.reads.matches(triple))
+        })
+    }
+
+    fn scope_of(&self, selects: impl Fn(&Root) -> bool) -> PolicyScope {
+        let mut widest = 0;
+        let mut bounded = true;
+        let mut roots = Vec::new();
+        for (index, root) in self.roots.iter().enumerate() {
+            if !selects(root) {
+                continue;
+            }
+            roots.push(index);
+            match root.radius {
+                FocusRadius::Bounded(hops) => widest = widest.max(hops),
+                FocusRadius::Unbounded => bounded = false,
+            }
+        }
+        PolicyScope {
+            roots,
+            radius: if bounded {
+                FocusRadius::Bounded(widest)
+            } else {
+                FocusRadius::Unbounded
+            },
+        }
+    }
+
+    /// The active root shapes that cannot be evaluated over `data_graph`, each with the cause.
+    /// Only a SPARQL constraint or a path of several steps can fail, so the others are not run.
+    pub fn unevaluable(&self, data_graph: &Graph) -> Vec<(String, String)> {
+        self.roots
+            .iter()
+            .enumerate()
+            .filter(|(_, root)| root.can_fail)
+            .filter_map(|(index, root)| {
+                let scope = PolicyScope {
+                    roots: vec![index],
+                    radius: root.radius,
+                };
+                let cause = self.validate_scope(&scope, data_graph).err()?;
+                Some((root.id.to_string(), cause))
+            })
+            .collect()
+    }
+
+    /// Whether [`Self::unevaluable`] has a shape to run.
+    pub fn can_fail(&self) -> bool {
+        self.roots.iter().any(|root| root.can_fail)
+    }
+
+    /// Validate `data_graph` against every root shape. `Err` as for [`crate::validate`].
+    pub fn validate(&self, data_graph: &Graph) -> Result<ValidationReport, String> {
+        self.validate_scope(&self.whole(), data_graph)
+    }
+
+    pub(crate) fn validate_scope(
+        &self,
+        scope: &PolicyScope,
+        data_graph: &Graph,
+    ) -> Result<ValidationReport, String> {
+        let validator = Validator::new(self.shapes(), data_graph);
+        let mut results = Vec::new();
+        for root in scope
+            .roots
+            .iter()
+            .filter_map(|index| self.roots.get(*index))
+        {
+            validator
+                .validate_root(&validator.shape(&root.id), &mut results)
+                .map_err(|error| format!("shape {}: {error}", root.id))?;
+        }
+        Ok(ValidationReport::from_results(results))
+    }
+
+    /// The violations of the shapes of `scope` that the change introduces into `base`, read over
+    /// the entailed post-state as [`crate::check_write_with_inferences`] reads it.
+    pub fn introduced(
+        &self,
+        scope: &PolicyScope,
+        base: &Graph,
+        additions: &[Triple],
+        removals: &[Triple],
+        inferred: &[Triple],
+    ) -> Result<Vec<IcvViolation>, String> {
+        introduced_violations(self, scope, base, additions, removals, inferred)
+    }
+}
+
+fn subject(id: &Term) -> Option<NamedOrBlankNode> {
+    match id {
+        Term::NamedNode(node) => Some(node.clone().into()),
+        Term::BlankNode(node) => Some(node.clone().into()),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shapes::parse_count;
+
+    /// MEDULLA-DURABLE-KERNEL-R064: a compiled policy never parses a shape again, whether the
+    /// write is accepted or refused with its witness.
+    #[test]
+    fn a_write_checked_by_a_compiled_policy_parses_no_shape() {
+        let shapes = crate::graph_from_turtle(
+            "@prefix sh: <http://www.w3.org/ns/shacl#> . @prefix ex: <http://example.org/> . \
+             ex:S a sh:NodeShape ; sh:targetClass ex:T ; sh:node ex:Named ; \
+               sh:property [ sh:path ex:p ; sh:maxCount 1 ] . \
+             ex:Named a sh:NodeShape ; sh:property [ sh:path ex:name ; sh:minCount 1 ] .",
+        )
+        .unwrap();
+        let policy = CompiledPolicy::compile(shapes);
+        let base = crate::graph_from_turtle(
+            "@prefix ex: <http://example.org/> . ex:a a ex:T ; ex:name \"a\" ; ex:p ex:b .",
+        )
+        .unwrap();
+        let write = |object: &str| {
+            let graph = crate::graph_from_turtle(&format!(
+                "@prefix ex: <http://example.org/> . ex:a ex:p {object} ."
+            ))
+            .unwrap();
+            graph.iter().map(|t| t.into_owned()).collect::<Vec<_>>()
+        };
+        let before = parse_count();
+        for (object, violations) in [("ex:b", 0), ("ex:c", 1)] {
+            let additions = write(object);
+            let scope = policy.scope(additions.iter());
+            let introduced = policy
+                .introduced(&scope, &base, &additions, &[], &[])
+                .unwrap();
+            assert_eq!(introduced.len(), violations);
+        }
+        assert_eq!(parse_count(), before);
+    }
+}
