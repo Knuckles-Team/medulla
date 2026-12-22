@@ -54,6 +54,14 @@ by itself: set an alert on the metric `medulla_storage_fault_latched`, which is 
 The state ends when the engine starts again after the repair. See
 [engine observability](docs/interfaces/engine-observability.md#a-store-that-takes-no-more-writes).
 
+## Behaviour changes (3.3.6): a transaction over several graphs
+
+- `Commit` answers `false` and writes nothing when a node that the transaction read has changed
+  since, as it does for a transaction over one graph. Before, the newer value was overwritten.
+- A transaction over several graphs that also carries a vector, a blob reference, a measurement, an
+  axiom, a construct or a plan result is refused with `INVALID_ARGUMENT`. Before, these parts were
+  dropped and the commit was reported as done. Use one transaction for each graph.
+
 ---
 
 ## Known limitation (3.3.6): a multi-graph write that stops partway is refused on retry

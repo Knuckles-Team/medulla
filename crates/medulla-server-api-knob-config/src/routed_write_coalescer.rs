@@ -365,6 +365,21 @@ pub fn lock_graph(graph: &str) -> impl std::future::Future<Output = GraphLockGua
     }
 }
 
+/// The lanes of every graph in `graphs`, held together. They are taken in the order of their
+/// stripes, and two graphs of one stripe take it once, so two holders never wait for each other.
+/// The caller holds no other lane.
+pub async fn lock_graphs<'a>(graphs: impl IntoIterator<Item = &'a str>) -> Vec<GraphLockGuard> {
+    let stripes: std::collections::BTreeMap<usize, &str> = graphs
+        .into_iter()
+        .map(|graph| (lock_stripe(graph), graph))
+        .collect();
+    let mut held = Vec::with_capacity(stripes.len());
+    for graph in stripes.into_values() {
+        held.push(lock_graph(graph).await);
+    }
+    held
+}
+
 /// The guard of [`lock_graph`]: it dereferences to the stripe's mutex guard and clears the
 /// lock site's holder when dropped.
 pub type GraphLockGuard = medulla_observe::registry::locks::Held<OwnedMutexGuard<()>>;

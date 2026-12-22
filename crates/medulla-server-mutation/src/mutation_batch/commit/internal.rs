@@ -1,7 +1,8 @@
 use std::sync::{Arc, OnceLock};
 
 use medulla_server_api_knob_config::{
-    routed_write_coalescer::lock_graph, routed_write_coalescer::striped_lock,
+    routed_write_coalescer::lock_graph, routed_write_coalescer::lock_graphs,
+    routed_write_coalescer::striped_lock,
 };
 
 use sha2::{Digest, Sha256};
@@ -179,14 +180,55 @@ pub async fn commit_internal_graph_methods_with_nonce(
 pub(super) async fn commit_internal_graph_methods_with_nonce_mode(
     request: InternalGraphCommitRequest<'_>,
 ) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, String> {
-    let persistence = request.persistence.ok_or_else(|| {
-        "internal graph write requires an authoritative MutationBatch backend".to_string()
-    })?;
     // Internal graph commits share the authoritative image with the ordinary gateway and
     // transaction commit paths. Hold the same per-graph lane from version discovery through
     // the durable commit and serving publication; otherwise two internal callers can both
     // validate one source version and one can overwrite the other's state transition.
     let _graph_guard = lock_graph(request.graph).await;
+    let (input, record) = open_internal_commit(request).await?;
+    finish_internal_commit(input, record).await
+}
+
+/// Commit the write-sets of several graphs, one after the other, under the lanes of all of them.
+///
+/// `admit` is asked once, before the first write. If it declines, nothing is written and the
+/// answer is `false`. A repeat of a commit that has already written a graph is past this decision:
+/// `admit` is not asked again, and the graphs that are missing are written. A graph without a write
+/// is only locked.
+pub async fn commit_internal_graphs(
+    requests: Vec<InternalGraphCommitRequest<'_>>,
+    admit: impl FnOnce() -> bool + Send,
+) -> Result<bool, String> {
+    let _lanes = lock_graphs(requests.iter().map(|request| request.graph)).await;
+    let mut commits = Vec::with_capacity(requests.len());
+    for request in requests {
+        if !request.methods.is_empty() {
+            commits.push(open_internal_commit(request).await?);
+        }
+    }
+    let decided = commits.iter().any(|(_, record)| record.is_some());
+    if !decided && !admit() {
+        return Ok(false);
+    }
+    for (input, record) in commits {
+        finish_internal_commit(input, record).await?;
+    }
+    Ok(true)
+}
+
+/// Read whether the commit of `request` is already durable. The caller holds the graph's lane.
+async fn open_internal_commit(
+    request: InternalGraphCommitRequest<'_>,
+) -> Result<
+    (
+        InternalGraphCommit<'_>,
+        Option<medulla_protocol_types::mutation_batch::MutationBatchRecord>,
+    ),
+    String,
+> {
+    let persistence = request.persistence.ok_or_else(|| {
+        "internal graph write requires an authoritative MutationBatch backend".to_string()
+    })?;
     let principal = request
         .principal
         .ok_or_else(|| "internal graph write requires a verified principal".to_string())?;
@@ -211,6 +253,13 @@ pub(super) async fn commit_internal_graph_methods_with_nonce_mode(
         row_owner: request.row_owner,
         graph_fname,
     };
+    Ok((input, record))
+}
+
+async fn finish_internal_commit(
+    input: InternalGraphCommit<'_>,
+    record: Option<medulla_protocol_types::mutation_batch::MutationBatchRecord>,
+) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, String> {
     match record {
         Some(record) => replay_internal_graph(input, record).await,
         None => commit_fresh_internal_graph(input).await,

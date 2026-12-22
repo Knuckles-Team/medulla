@@ -48,7 +48,9 @@ pub struct CoordinatedGraphWrite {
 ///   * **Single-group collapse, OR no active cluster (incl. a non-raft build)** →
 ///     commit each graph slice as a deterministic child MutationBatch under a durable
 ///     multi-graph coordinator saga. Re-entry resumes idempotent children and records
-///     one terminal parent receipt, so no staged graph is silently dropped.
+///     one terminal parent receipt, so no staged graph is silently dropped. What the
+///     transaction read is checked before the first graph is written, under the lanes of
+///     all graphs; a conflict answers `Bool(false)` and writes nothing.
 pub(super) async fn commit_multi_graph(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -60,8 +62,12 @@ pub(super) async fn commit_multi_graph(
     // Build the per-graph slices: the default graph (its write_set) + every extra
     // graph. Each graph must exist + the caller must hold Write on it.
     let mut slices: Vec<CommitSlice> = Vec::new();
-    {
+    let read_core = {
         let s = state.read().await;
+        let Some(read) = s.registry.get(&txn.graph) else {
+            return Response::err(req_id, format!("Graph '{}' not found", txn.graph));
+        };
+        let read_core = Arc::clone(&read.core);
         let mut per_graph: Vec<(String, Vec<Method>)> =
             vec![(txn.graph.clone(), txn.write_set.clone())];
         for (g, ops) in &txn.extra_writes {
@@ -96,9 +102,23 @@ pub(super) async fn commit_multi_graph(
                 stamped: false,
             });
         }
-    }
+        read_core
+    };
 
-    commit_recoverable_slices(state, req_id, caller, coordinator_id, slices, attempt_nonce).await
+    let admit = || {
+        let _barrier = read_core.txn();
+        txn.validate(&read_core)
+    };
+    commit_recoverable_slices(
+        state,
+        req_id,
+        caller,
+        coordinator_id,
+        slices,
+        admit,
+        attempt_nonce,
+    )
+    .await
 }
 
 pub async fn commit_coordinated_graph_methods_with_nonce(
@@ -176,15 +196,27 @@ pub async fn commit_coordinated_graph_methods_with_nonce(
         }
     }
     slices.sort_by(|left, right| left.graph_name.cmp(&right.graph_name));
-    commit_recoverable_slices(state, req_id, caller, coordinator_id, slices, attempt_nonce).await
+    commit_recoverable_slices(
+        state,
+        req_id,
+        caller,
+        coordinator_id,
+        slices,
+        || true,
+        attempt_nonce,
+    )
+    .await
 }
 
+/// `admit` decides on the local route, under the lanes of all graphs, whether the plan may be
+/// written; see [`medulla_server_mutation::mutation_batch::commit_internal_graphs`].
 pub(super) async fn commit_recoverable_slices(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
     caller: Option<&str>,
     coordinator_id: &str,
     slices: Vec<CommitSlice>,
+    admit: impl FnOnce() -> bool + Send,
     attempt_nonce: Option<Nonce>,
 ) -> Response {
     // MEDULLA-IDENTITY-R760.8: the one judgement of every multi-graph plan, whether a
@@ -251,6 +283,7 @@ pub(super) async fn commit_recoverable_slices(
         caller,
         coordinator_id,
         &slices,
+        admit,
         attempt_nonce,
     )
     .await
@@ -319,97 +352,84 @@ pub(super) async fn commit_cross_shard(
 /// (CONCEPT:MEDULLA-KG.txn.routes-cross-shard-txn — the single-group / single-node
 /// multi-graph path), subordinate to the prepared/committed transaction receipt opened
 /// by [`commit`]. Used when the span collapses to one Raft group or no cluster is
-/// active. Returns `Bool(true)`.
+/// active. Returns `Bool(true)`, or `Bool(false)` when `admit` declines.
 pub(super) async fn apply_slices_locally(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
     caller: Option<&str>,
     coordinator_id: &str,
     slices: &[CommitSlice],
+    admit: impl FnOnce() -> bool + Send,
     attempt_nonce: Option<Nonce>,
 ) -> Response {
+    use medulla_server_mutation::mutation_batch::{
+        commit_internal_graphs, CommitOrigin, CommitScope, InternalGraphCommitRequest,
+    };
     let principal = match txn_receipt_principal(caller) {
         Ok(principal) => principal,
         Err(error) => return Response::err(req_id, error),
     };
-    apply_authorized_slices(
-        state,
-        req_id,
-        (&principal, caller),
-        coordinator_id,
-        slices,
-        attempt_nonce,
-    )
-    .await
-}
-
-async fn apply_authorized_slices(
-    state: &Arc<RwLock<ServerState>>,
-    req_id: u64,
-    (principal, caller): (&str, Option<&str>),
-    coordinator_id: &str,
-    slices: &[CommitSlice],
-    attempt_nonce: Option<Nonce>,
-) -> Response {
-    let backend = {
+    let (backend, cores) = {
         let s = state.read().await;
-        s.persistence.clone()
+        let mut cores = Vec::with_capacity(slices.len());
+        for slice in slices {
+            let Some(entry) = s.registry.get(&slice.graph_name) else {
+                return Response::err(req_id, format!("Graph '{}' not found", slice.graph_name));
+            };
+            cores.push(Arc::clone(&entry.core));
+        }
+        (s.persistence.clone(), cores)
     };
     let Some(backend) = backend else {
         return Response::err(req_id, "multi-graph commit requires durable persistence");
     };
     let records = medulla_kernel::kernel::dispatch_support::record_writes().admitted();
-    for slice in slices {
-        let core = {
-            let s = state.read().await;
-            match s.registry.get(&slice.graph_name) {
-                Some(e) => e.core.clone(),
-                None => {
-                    return Response::err(
-                        req_id,
-                        format!("Graph '{}' not found", slice.graph_name),
-                    );
-                }
-            }
-        };
-        let child_id = medulla_server_api::batch_compile::opaque_coordinator_key(
-            "multi-graph-child",
-            &slice.graph_name,
-            coordinator_id,
-        );
-        if let Err(error) =
-            medulla_server_mutation::mutation_batch::commit_internal_graph_methods_with_nonce(
-                medulla_server_mutation::mutation_batch::InternalGraphCommitRequest::new(
-                    Some(&backend),
-                    &core,
-                    medulla_server_mutation::mutation_batch::CommitOrigin {
-                        request_id: req_id,
-                        principal: Some(principal),
-                    },
-                    medulla_server_mutation::mutation_batch::CommitScope {
-                        tenant: slice.tenant.as_str(),
-                        graph: &slice.graph_name,
-                    },
-                    &child_id,
-                    slice.methods.clone(),
-                    &ResultPayload::Bool(true),
-                )
-                .with_attempt_nonce(attempt_nonce)
-                .with_expected_source_version(slice.expected_version)
-                .with_row_owner(match caller {
-                    _ if slice.stamped => RowOwner::Stamped,
-                    Some(agent) => RowOwner::Agent(agent),
-                    None => RowOwner::Principal,
-                })
-                .with_governance_writer(records),
+    let child_ids: Vec<String> = slices
+        .iter()
+        .map(|slice| child_batch_id(coordinator_id, &slice.graph_name))
+        .collect();
+    let requests = slices
+        .iter()
+        .zip(&cores)
+        .zip(&child_ids)
+        .map(|((slice, core), child_id)| {
+            InternalGraphCommitRequest::new(
+                Some(&backend),
+                core,
+                CommitOrigin {
+                    request_id: req_id,
+                    principal: Some(&principal),
+                },
+                CommitScope {
+                    tenant: slice.tenant.as_str(),
+                    graph: &slice.graph_name,
+                },
+                child_id,
+                slice.methods.clone(),
+                &ResultPayload::Bool(true),
             )
-            .await
-        {
-            if error.starts_with("SPARQL_UPDATE_BASE_STALE") {
-                return Response::err(req_id, error);
-            }
-            return Response::err(req_id, format!("multi-graph child commit failed: {error}"));
-        }
+            .with_attempt_nonce(attempt_nonce)
+            .with_expected_source_version(slice.expected_version)
+            .with_row_owner(match caller {
+                _ if slice.stamped => RowOwner::Stamped,
+                Some(agent) => RowOwner::Agent(agent),
+                None => RowOwner::Principal,
+            })
+            .with_governance_writer(records)
+        })
+        .collect();
+    match commit_internal_graphs(requests, admit).await {
+        Ok(committed) => Response::ok(req_id, ResultPayload::Bool(committed)),
+        Err(error) if error.starts_with("SPARQL_UPDATE_BASE_STALE") => Response::err(req_id, error),
+        Err(error) => Response::err(req_id, format!("multi-graph child commit failed: {error}")),
     }
-    Response::ok(req_id, ResultPayload::Bool(true))
+}
+
+/// The batch id of the child that writes `graph` for the transaction `coordinator_id`.
+pub(super) fn child_batch_id(coordinator_id: &str, graph: &str) -> String {
+    medulla_server_api::batch_compile::opaque_coordinator_key(
+        "multi-graph-child",
+        graph,
+        coordinator_id,
+    )
 }

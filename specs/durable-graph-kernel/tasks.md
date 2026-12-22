@@ -1299,6 +1299,8 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Accept: `cargo test -p medulla-h-txn --features redb saga_recovery::tests`; `cargo test -p medulla-capabilities contract_registry`.
   - Docs: `docs/operations/runbook.md` (the quarantine procedure), `docs/reference/methods.md`.
   - Depends: MEDULLA-DURABLE-KERNEL-R068.2, MEDULLA-DURABLE-KERNEL-R068.3.
+- [x] T3205 MEDULLA-DURABLE-KERNEL-R068.5 A transaction over several graphs loses no update and no part of itself
+  - Files: `crates/medulla-h-txn/src/txn/commit_multi_graph.rs`, `crates/medulla-h-txn/src/txn/commit_core.rs`, `crates/medulla-server-mutation/src/mutation_batch/commit/internal.rs`
 - [ ] T3162 [US2] MEDULLA-DURABLE-KERNEL-R031.3.1 The audit outcome carries the effect that a connector stated.
   - Files: `crates/medulla-store/src/redb_store/operation_audit.rs`, `crates/medulla-store-apply/src/redb_store/operation_audit_tests.rs`.
   - Types: `stated_effect` in `OUTCOME_EVIDENCE_KEYS`; `const STATED_EFFECTS: [&str; 4] = ["read", "write", "destructive", "unstated"]`.
