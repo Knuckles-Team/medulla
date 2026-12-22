@@ -343,6 +343,7 @@ impl ActorRows {
     }
 
     /// The snapshot of `core` with every row the actor may not read removed.
+    #[cfg(feature = "shacl")]
     pub(super) fn view(
         &self,
         core: &medulla_graph_core::graph::GraphCore,
