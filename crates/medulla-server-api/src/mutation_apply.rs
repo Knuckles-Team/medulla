@@ -212,6 +212,8 @@ pub fn apply(
         Method::BatchUpdate { operations_msgpack } => {
             let _ = medulla_graph_algos::algorithms::batch_update(core, operations_msgpack);
         }
+        // A replacing load reads the old values here again: the image at this position of the
+        // log is the one every replica holds, so each removes the same values.
         // `AddTriples` (feature `rdf`): deterministic replay = re-parse the SAME
         // source text and re-apply the complete property-graph projection. The
         // multi-valued literal extras are embedded in the node blob, so this one
@@ -226,9 +228,13 @@ pub fn apply(
         } => {
             if let Ok(triples) = parse_replayed_dataset(turtle, ntriples, nquads, trig) {
                 if *replace_named {
-                    if let Ok(replaced) = medulla_rdf::update::replaced_triples(core, &triples) {
-                        medulla_rdf::update::remove_replaced(core, &replaced);
-                    }
+                    let replaced = medulla_rdf::update::replaced_triples(core, &triples).map_err(
+                        |detail| medulla_core::durable_apply::ReplayDivergence {
+                            method: "AddTriples",
+                            detail,
+                        },
+                    )?;
+                    medulla_rdf::update::remove_replaced(core, &replaced);
                 }
                 let mut iris = medulla_rdf::mapping::IriStore::default();
                 // Rebuild the canonical property-graph RDF projection.

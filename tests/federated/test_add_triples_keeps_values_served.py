@@ -144,3 +144,24 @@ def test_a_replacing_load_that_breaks_a_shape_changes_nothing(graph_client) -> N
         ntriples=_line("digest", '"v"') + _line("digest", '"w"'), replace_named=True
     )
     assert _values(graph_client, "digest") == ["v", "w"]
+
+
+# The access keys of a row are plain names. An RDF predicate is an absolute IRI, so a
+# load, adding or replacing, has no word for them.
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R752.5")
+@pytest.mark.parametrize(
+    "key", ["_owner", "_owner_id", "_visibility", "_grants", "_shared_scope"]
+)
+@pytest.mark.parametrize("replace_named", [False, True])
+def test_a_load_has_no_word_for_an_access_key(
+    graph_client, key: str, replace_named: bool
+) -> None:
+    graph_client.nodes.add(f"<{EX}a>", {"_visibility": "private"})
+    stored = graph_client.nodes.properties(f"<{EX}a>")
+
+    with pytest.raises(EngineResponseError):
+        graph_client.rdf.add_triples(
+            ntriples=f'<{EX}a> <{key}> "public" .\n', replace_named=replace_named
+        )
+
+    assert graph_client.nodes.properties(f"<{EX}a>") == stored

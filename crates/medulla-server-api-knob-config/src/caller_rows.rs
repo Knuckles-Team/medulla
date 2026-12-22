@@ -587,8 +587,8 @@ impl<'a> CallerRows<'a> {
         }
     }
 
-    /// The statement creates by id (a Cypher `CREATE` or `MERGE`): a privileged writer, whom
-    /// the row rule lets pass, still does not write over a row the statement could not see
+    /// The statement creates by id (a Cypher `CREATE` or `MERGE`): a writer whom the row rule
+    /// lets pass still does not write over a row the statement could not see
     /// (MEDULLA-UNIFIED-DATA-PLANE-R941).
     pub fn refuse_unseen_rows(&self) {
         self.refuses_unseen.store(true, Ordering::Release);
@@ -859,8 +859,14 @@ impl RowJudge<'_> {
             if row.is_empty() || is_marker(id, self.graph) {
                 return Ok(None);
             }
-            if self.privileged && self.refuses_unseen {
-                return Err(format!("NODE_ID_EXISTS: node `{id}` already exists"));
+            // An ordinary writer may hold a share that the row rule admits for a row the
+            // statement could not see, so no writer creates over one.
+            if self.refuses_unseen {
+                return Err(if self.privileged {
+                    format!("NODE_ID_EXISTS: node `{id}` already exists")
+                } else {
+                    absent(id)
+                });
             }
             // The row as the rule admits it: the statement's values over the stored ones.
             let mut merged = decode(&stored).unwrap_or_default();
