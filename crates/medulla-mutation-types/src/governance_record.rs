@@ -12,6 +12,8 @@
 
 use serde_json::{Map, Value};
 
+use crate::sealed_record::SEALED_RECORD_CLASSES;
+
 /// One governance record kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GovernanceKind {
@@ -145,21 +147,48 @@ pub fn governance_kind_of_row(row: &Map<String, Value>) -> Option<&'static Gover
     })
 }
 
-/// The end of every governance refusal, after the node id a writer chose.
-const REFUSAL_END: &str = "' is written only by the System identity; a person or an agent \
-                           changes one through the operation that owns it";
-
 /// The refusal a governance write gets, naming the kind.
 pub fn governance_refusal(kind: &GovernanceKind, node_id: &str) -> String {
     format!(
-        "POLICY_DENIED: {} record '{node_id}{REFUSAL_END}",
+        "POLICY_DENIED: {} record '{node_id}' is written only by the System identity; a person \
+         or an agent changes one through the operation that owns it",
         kind.label
     )
 }
 
-/// Whether `error` is a governance refusal, also behind the context of its caller.
-pub fn is_governance_refusal(error: &str) -> bool {
-    error.contains("POLICY_DENIED: ") && error.ends_with(REFUSAL_END)
+/// How a refusal of a row rule starts, for the rules that read only the entry and the node rows
+/// of its own transaction: no clock, no setting and no memory of the replica. In this order: a
+/// sealed record (two), an approved entity link, a native-only row (a control lease, a Gap), the
+/// fields the kernel owns on a WorkItem row (three) and a policy-evolution row. A refusal by the
+/// claim marker of a WorkItem is not here: a replica that joined by a snapshot may lack it.
+const ROW_RULE_REFUSALS: [&str; 8] = [
+    "INVALID_ARGUMENT: sealed record row '",
+    "CONFLICT: sealed record row '",
+    "LINK_NOT_APPROVABLE: ",
+    "native record authority required",
+    "native WorkItem authority required for a kernel-owned row field",
+    "native WorkItem authority required for active lease fields",
+    "native WorkItem authority required for protected field '",
+    "POLICY_NATIVE_AUTHORITY_REQUIRED",
+];
+
+/// Whether a replicated apply that failed with `error` refused the entry by a row rule. Every
+/// replica refuses it alike, so the entry is spent without an effect. Any other failure may be
+/// one replica's own (its disk, its key), and going on past it would let the replicas diverge.
+/// Only the start of the text counts, because the names in it are chosen by the writer.
+pub fn is_row_rule_refusal(error: &str) -> bool {
+    let of_a_record = GOVERNANCE_RECORD_KINDS.iter().any(|kind| {
+        error
+            .strip_prefix("POLICY_DENIED: ")
+            .and_then(|rest| rest.strip_prefix(kind.label))
+            .is_some_and(|rest| rest.starts_with(" record '"))
+    });
+    // A sealed class may put its own code before the rule.
+    let of_a_sealed_class = SEALED_RECORD_CLASSES
+        .iter()
+        .filter_map(|class| class.overwrite_code)
+        .any(|code| error.starts_with(&format!("CONFLICT: {code}: sealed record row '")));
+    of_a_record || of_a_sealed_class || ROW_RULE_REFUSALS.iter().any(|rule| error.starts_with(rule))
 }
 
 #[cfg(test)]
@@ -232,7 +261,23 @@ mod tests {
         .is_none());
         assert!(governance_kind_of_id("notes:approval-rule:1").is_none());
         let refusal = governance_refusal(&GOVERNANCE_RECORD_KINDS[0], "approval-receipt:x");
-        assert!(is_governance_refusal(&format!("commit: {refusal}")));
-        assert!(!is_governance_refusal("POLICY_DENIED: another rule"));
+        for refused in [
+            refusal.as_str(),
+            "CONFLICT: sealed record row 'x' is create-only",
+            "CONFLICT: RELEASE_SEALED: sealed record row 'x' is create-only",
+            "native record authority required for a Gap row",
+        ] {
+            assert!(is_row_rule_refusal(refused), "{refused}");
+        }
+        for failed in [
+            "durable commit failed: no space left",
+            "CONFLICT: expected graph version 3",
+            "ACCESS_DENIED: tenant quota",
+            "no space left for 'native record authority required'",
+            "native WorkItem authority required for generic removal",
+            "",
+        ] {
+            assert!(!is_row_rule_refusal(failed), "{failed}");
+        }
     }
 }

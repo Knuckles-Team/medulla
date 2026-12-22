@@ -73,7 +73,7 @@ impl MedullaStore {
                 // Every replica refuses the same rows of the same entry, so the entry is spent
                 // without an effect and the state machine goes on.
                 Err(error)
-                    if medulla_mutation_types::governance_record::is_governance_refusal(&error) =>
+                    if medulla_mutation_types::governance_record::is_row_rule_refusal(&error) =>
                 {
                     Ok(RaftResponse {
                         applied: true,

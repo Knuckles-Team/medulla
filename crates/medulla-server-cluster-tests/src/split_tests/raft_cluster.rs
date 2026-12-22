@@ -1894,9 +1894,46 @@ async fn a_proposal_without_a_statement_writes_no_record_and_the_group_goes_on()
         let refusal = answer.native_error.expect("the row is refused");
         assert!(refusal.contains("POLICY_DENIED"), "{refusal}");
     }
+    // The other rules of the row applier refuse a row alike, and no writer stops the group.
+    let tombstone = medulla_mutation_types::sealed_record::SEALED_TOMBSTONE_TYPE;
+    for label in ["ControlLease", "Gap", tombstone] {
+        let answer = group
+            .client_write(request(label, serde_json::json!({"type": label}), None))
+            .await
+            .expect("the group applies the entry");
+        assert!(answer.native_error.is_some(), "{label}");
+    }
+    // A refusal in the middle of a write of several rows leaves none of them, in memory or stored.
+    let rows = [
+        ("first", "Note"),
+        ("second", "ApprovalRule"),
+        ("third", "Note"),
+    ]
+    .map(|(id, label)| serde_json::json!({"op": "add_node", "id": id, "properties": {"type": label}}));
+    let mut several = request("several", serde_json::json!({}), Some(false));
+    several.command = medulla_raft_command::command::ReplicatedMutation::graph(
+        Method::BatchUpdate {
+            operations_msgpack: rmp_serde::to_vec_named(&rows).unwrap(),
+        },
+        "raft-test",
+    )
+    .unwrap();
+    let answer = group
+        .client_write(several)
+        .await
+        .expect("the entry is spent");
+    assert!(answer.native_error.is_some() && answer.into_effect().is_err());
+    let stored = state.read().await.persistence.clone().expect("a store");
+    let image = stored
+        .read_authoritative_graph_snapshot(&medulla_kernel::persist::sanitize(graph))
+        .await
+        .unwrap();
+    assert!(image.is_none_or(|(image, _)| image.nodes.is_empty()));
     for (node, row, statement) in [
         ("note", serde_json::json!({"type": "Note"}), None),
         ("record", record, Some(true)),
+        // A record in the graph does not keep others from writing their own rows.
+        ("later", serde_json::json!({"type": "Note"}), None),
     ] {
         let answer = group
             .client_write(request(node, row, statement))
@@ -1906,8 +1943,10 @@ async fn a_proposal_without_a_statement_writes_no_record_and_the_group_goes_on()
     }
     let served = state.read().await;
     let core = served.registry.get(graph).expect("graph").core.clone();
-    assert_eq!(core.node_count(), 2);
-    assert!(core.has_node("note") && core.has_node("record"));
+    assert_eq!(core.node_count(), 3);
+    assert!(["note", "record", "later"]
+        .iter()
+        .all(|node| core.has_node(node)));
 }
 
 /// KG-2.205: a live two-group cluster (one node, two groups on the SHARED listener)
