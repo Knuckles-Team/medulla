@@ -177,7 +177,7 @@ fn plan_detached_update(
         guard = guard.with_entailments(Some(graph), *fresh);
     }
     let counts = medulla_rdf::update::execute(&parsed, &store, &Projection::raw(), &guard)
-        .map_err(|error| error.to_string())?;
+        .map_err(medulla_server_api::icv_guard::update_refusal)?;
     let mut planned = Vec::new();
     for (name, graph) in staged {
         planned.extend(settle_graph(name, graph, writer)?);

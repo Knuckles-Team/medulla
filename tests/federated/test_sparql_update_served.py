@@ -166,6 +166,51 @@ def test_update_receipt_reads_back(clean_graph):
     assert other["request_sha256"] != report["request_sha256"]
 
 
+# spec: MEDULLA-UNIFIED-DATA-PLANE-R794.3
+@pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R794.3")
+def test_an_update_that_breaks_a_shape_names_the_rule_and_only_a_readable_node(
+    clean_graph,
+):
+    """The refusal has the code, the shape and the caller's node, and changes nothing.
+    The same update over a row the caller may not read finds nothing to refuse."""
+    import os
+    import uuid
+
+    from conftest import register_commons_agents, request_context
+
+    from medulla.client import EngineResponseError, SyncMedullaClient
+
+    # A core Tool with no classification breaks a shape every graph enforces.
+    tool = "<https://knuckles-team.github.io/ontology/core#Tool>"
+    seed = 'INSERT DATA { <http://ex/a> <http://ex/p> "kept-value" }'
+    retype = f"INSERT {{ ?s a {tool} }} WHERE {{ ?s <http://ex/p> ?o }}"
+    people = [f"sparql-{kind}-{uuid.uuid4().hex[:8]}" for kind in ("author", "other")]
+    register_commons_agents(*people)
+    author, other = (
+        SyncMedullaClient.connect(
+            socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+            verified_context=request_context(agent_id=person),
+        )
+        for person in people
+    )
+    try:
+        _update(author, seed)
+        assert author.nodes.compare_and_set(
+            "<http://ex/a>", {}, {"_shared_scope": "private"}
+        )
+        with pytest.raises(EngineResponseError) as refused:
+            _update(author, retype)
+        text = str(refused.value)
+        assert text.startswith("SHACL_VIOLATION"), text
+        assert "ontology/core#" in text and "ConstraintComponent" in text, text
+        assert "for node http://ex/a" in text and "kept-value" not in text, text
+        assert "Tool" not in str(author.nodes.properties("<http://ex/a>"))
+        assert _update(other, retype)["inserted"] == 0
+    finally:
+        author.close()
+        other.close()
+
+
 def _guarded_swap(new_value: str) -> str:
     """A release pointer swap guarded on the prior state (``"v1"``)."""
     return (

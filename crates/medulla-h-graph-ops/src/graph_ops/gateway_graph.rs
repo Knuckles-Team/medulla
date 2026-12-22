@@ -567,7 +567,7 @@ pub fn apply_apply_mutation(
                 &medulla_rdf::sparql::Projection::raw(),
                 &guard,
             )
-            .map_err(|error| format!("ApplyMutation: {error}"))?;
+            .map_err(medulla_server_api::icv_guard::update_refusal)?;
             core.replace_snapshot(update_core.snapshot())?;
             ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::ApplyMutation>(
                 medulla_protocol_types_result_contract::result_contract::transactions::SparqlUpdateReport {

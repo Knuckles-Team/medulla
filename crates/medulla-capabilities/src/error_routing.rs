@@ -3274,7 +3274,10 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
     // MEDULLA-UNIFIED-DATA-PLANE-R794.3: the SHACL integrity guard refuses a
     // guarded RDF write on every route that runs it; the guard's own text is
     // the SHACL_VIOLATION detail, never an unclassified internal error.
-    if matches!(id, "AddTriples" | "RemoveTriples" | "DropNamedGraph") {
+    if matches!(
+        id,
+        "AddTriples" | "RemoveTriples" | "DropNamedGraph" | "ApplyMutation"
+    ) {
         codes.insert("SHACL_VIOLATION");
     }
     // MEDULLA-FEDERATED-QUERY-R740.1: the body of RemoveTriples is parsed like AddTriples' turtle
@@ -4107,6 +4110,19 @@ mod tests {
             assert!(method_allows_error("GraphSchema", code), "{code}");
         }
         assert!(!method_allows_error("GraphSchemaList", "IMPORTER_MISMATCH"));
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R794.3
+    #[test]
+    fn every_guarded_rdf_write_answers_the_shape_refusal() {
+        for method in [
+            "AddTriples",
+            "RemoveTriples",
+            "DropNamedGraph",
+            "ApplyMutation",
+        ] {
+            assert!(method_allows_error(method, "SHACL_VIOLATION"), "{method}");
+        }
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R740.1
