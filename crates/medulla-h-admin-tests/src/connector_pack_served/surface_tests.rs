@@ -205,6 +205,69 @@ async fn surface_nodes_carry_pack_digest() {
     }
 }
 
+/// [`pack`] with one tool `a` and more statements in its ontology.
+fn pack_stating(connector: &str, statements: &str) -> Pack {
+    let mut ontology = surface_ontology(connector, &["a"]);
+    ontology.body.extend_from_slice(statements.as_bytes());
+    build_pack(connector, &[tool(connector, "a", "A tool."), ontology])
+}
+
+/// The warnings of the pack status a client of the previous release reads.
+async fn plain_warnings(served: &Served, connector: &str) -> Vec<(String, String)> {
+    use medulla_catalog_types::connector_pack::{ConnectorPackOp, ConnectorPackStatusRequest};
+    let request = ConnectorPackStatusRequest {
+        tenant_id: TENANT.to_string(),
+        connector: ResourceId::new(connector).unwrap(),
+        full: false,
+    };
+    let response = served
+        .pack("plain-status", ConnectorPackOp::Status { request })
+        .await;
+    let status: serde_json::Value = super::ok("plain status", response);
+    let warnings = status["warnings"].as_array().expect("warnings");
+    let text = |value: &serde_json::Value| value.as_str().unwrap().to_string();
+    warnings
+        .iter()
+        .map(|row| (text(&row["code"]), text(&row["detail"])))
+        .collect()
+}
+
+// spec: MEDULLA-TYPED-PACKS-R105.10.6
+/// A pack whose class extends only a class that a release renamed is imported, and its graph
+/// holds the current class.
+#[tokio::test]
+async fn a_class_under_a_retired_core_class_extends_the_current_one() {
+    let connector = "r105-retired";
+    let retired = medulla_types::ontology_iri!("infrastructure#Host");
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    bind(&served, connector, ADMIN).await;
+    let class = format!(
+        "@prefix infra: <{}> .\n<https://example.org/Node> a owl:Class ;\n\
+         rdfs:subClassOf infra:Host .\n",
+        medulla_types::ontology_iri!("infrastructure#")
+    );
+    imported(&served, &pack_stating(connector, &class), None).await;
+    project(&served).await;
+    let triples = pack_triples(&served, connector).await;
+    assert_eq!(
+        values(
+            &triples,
+            "https://example.org/Node",
+            "http://www.w3.org/2000/01/rdf-schema#subClassOf"
+        ),
+        [medulla_types::ontology_iri!("core#Machine")]
+    );
+    assert!(!triples
+        .iter()
+        .any(|triple| triple.to_string().contains(&format!("<{retired}>"))));
+    let warnings = plain_warnings(&served, connector).await;
+    assert!(
+        warnings.iter().any(|(_, detail)| detail.contains(retired)),
+        "the status names the old term: {warnings:?}"
+    );
+}
+
 // spec: MEDULLA-TYPED-PACKS-R002.8
 #[tokio::test]
 async fn a_stale_event_projects_the_current_head_and_commits_nothing() {

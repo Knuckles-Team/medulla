@@ -228,6 +228,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T333 [US4] MEDULLA-TYPED-PACKS-R105.10.1 Every core class reaches the BFO root
 - [ ] T334 [US4] MEDULLA-TYPED-PACKS-R105.10.2 Each core class has one home module
 - [ ] T335 [US4] MEDULLA-TYPED-PACKS-R105.10.3 No local name repeats across the core namespaces
+- [ ] T412 [US4] MEDULLA-TYPED-PACKS-R105.10.6 A pack that names a retired core term is read with the current one
 - [ ] T336 [US4] MEDULLA-TYPED-PACKS-R105.10.4 The engine's parent catalog is the packaged core set
 - [ ] T198 [US4] MEDULLA-TYPED-PACKS-R106.1 Model
 - [x] T199 [US4] MEDULLA-TYPED-PACKS-R106.2 Behavior
