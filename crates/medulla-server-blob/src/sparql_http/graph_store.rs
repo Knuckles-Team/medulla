@@ -110,12 +110,12 @@ async fn open_for(
     reader: &Reader,
     graph: &str,
 ) -> Result<Option<ReadableGraph>, String> {
-    if !reader.may_read(&state.read().await, graph) {
+    if !reader.may_read(&*state.read().await, graph) {
         return Ok(None);
     }
     let _open =
         medulla_server_api::api::reentry::open_graphs(state, vec![graph.to_string()]).await?;
-    reader.open(&state.read().await, graph)
+    reader.open(&*state.read().await, graph)
 }
 
 async fn graph_write(
