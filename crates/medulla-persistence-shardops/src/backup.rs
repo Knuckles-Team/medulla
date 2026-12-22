@@ -1008,6 +1008,25 @@ pub fn restore_bundle(
     target_shards: usize,
     target: Option<medulla_storage_recovery::recovery::archive::ReplayTarget>,
 ) -> Result<RestoreReport, String> {
+    let (report, ()) =
+        restore_bundle_then(bundle_dir, persist_dir, target_shards, target, None, |_| {
+            Ok(())
+        })?;
+    Ok(report)
+}
+
+/// [`restore_bundle`], and `then` on the restored stores before the restore counts as complete
+/// (MEDULLA-DURABLE-KERNEL-R862.13). `then` finds every store closed and leaves every store closed.
+/// If it fails, the restore is refused and leaves no store file; if the process is killed in it, the
+/// engine does not start on the directory and names `command`, which runs the restore again.
+pub fn restore_bundle_then<T>(
+    bundle_dir: &Path,
+    persist_dir: &Path,
+    target_shards: usize,
+    target: Option<medulla_storage_recovery::recovery::archive::ReplayTarget>,
+    command: Option<&str>,
+    then: impl FnOnce(&RestoreReport) -> Result<T, String>,
+) -> Result<(RestoreReport, T), String> {
     let manifest = read_manifest(bundle_dir)?;
     // The point-in-time boundary (MEDULLA-DURABLE-KERNEL-R007.1) is checked
     // BEFORE any destination effect: a refused target is typed —
@@ -1035,9 +1054,15 @@ pub fn restore_bundle(
         .chain([ADMIN_MUTATIONS_FILE.to_string()])
         .chain(manifest.bundled_stores.keys().cloned())
         .collect();
-    let run = RestoreRun::begin(persist_dir, files)?;
-    match restore_stores(bundle_dir, persist_dir, manifest, target_shards) {
-        Ok(report) => run.finish().map(|()| report),
+    let mut run = RestoreRun::begin(persist_dir, files, command)?;
+    let restored =
+        restore_stores(bundle_dir, persist_dir, manifest, target_shards).and_then(|report| {
+            run.release_directory();
+            let done = then(&report)?;
+            Ok((report, done))
+        });
+    match restored {
+        Ok(restored) => run.finish().map(|()| restored),
         Err(error) => {
             run.undo();
             Err(error)
