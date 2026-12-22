@@ -17,6 +17,8 @@ use super::lineage::{
     GRAPH_SHARD_BEFORE_ENRICHMENT, JOBS_BEFORE_JOB_MACHINE, KV_BEFORE_NAMESPACE_COLD,
     RBAC_BEFORE_DATA_PRODUCTS, RBAC_BEFORE_PROFILE_GRANTS, SEMANTIC_INDEX_BEFORE_PROMOTION,
 };
+use super::offline_upgrade::problems::Problems;
+use super::offline_upgrade::{capacity_lease_state, reservation_tombstone};
 use super::persisted_layout::LayoutPredecessor;
 use super::registry::predecessor_evidence;
 use super::sql_checkpoint_upgrade::{
@@ -437,7 +439,7 @@ pub(super) fn inspect_layout_upgrade(
         private_integrity.as_deref(),
         &options,
         |database, incarnation, physical, integrity| {
-            inspect_preview_read(database, incarnation, physical, integrity, target)
+            inspect_preview_read(database, incarnation, physical, integrity, target, &options)
         },
     )?;
     let source_bytes = pinned_file
@@ -698,9 +700,32 @@ fn inspect_preview_read(
     physical: &PhysicalStoreIdentity,
     integrity: Option<&dyn PrivatePayloadIntegrity>,
     target: UpgradeTarget,
+    options: &SqlSourceCheckpointInspectionOptions,
 ) -> Result<(OwnerManifest, StrictRecoveryEvidence), String> {
     let read = database.begin_read().map_err(|error| error.to_string())?;
-    inspect_predecessor(&read, incarnation, physical, integrity, target)
+    let inspected = inspect_predecessor(&read, incarnation, physical, integrity, target)?;
+    check_conversions(&read, target, options)?;
+    Ok(inspected)
+}
+
+/// Every refusal of the conversions that `commit::commit_upgrade` runs, and of the caller's own
+/// check of the content, before the upgrade is admitted (MEDULLA-DURABLE-KERNEL-R070.1).
+fn check_conversions(
+    read: &ReadTransaction,
+    target: UpgradeTarget,
+    options: &SqlSourceCheckpointInspectionOptions,
+) -> Result<(), String> {
+    let mut problems = Problems::default();
+    if target == UpgradeTarget::Jobs(JobsSource::LegacyJobs) {
+        problems.note(super::jobs_upgrade::check_job_rows(read));
+    }
+    if matches!(target, UpgradeTarget::GraphShard(_)) {
+        let cipher = options.row_cipher();
+        problems.note(reservation_tombstone::check(read, cipher.as_deref()));
+        problems.note(capacity_lease_state::check(read, cipher.as_deref()));
+    }
+    problems.note(options.check_content(read));
+    problems.into_result()
 }
 
 fn inspect_predecessor(

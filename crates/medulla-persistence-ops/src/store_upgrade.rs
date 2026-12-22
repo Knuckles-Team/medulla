@@ -1,14 +1,15 @@
 //! Operator command over the storage kernel's registered offline store
 //! upgrades, for one stopped engine's data directory.
 //!
-//! * [`inspect`] is read-only. It reads each store's owner manifest and says
-//!   whether the store is current, has a registered upgrade waiting, is in a
-//!   format this build neither opens nor upgrades, or could not be read.
+//! * [`inspect`] changes no store. It checks each store as an upgrade would and
+//!   says whether the store is current, has an upgrade waiting, has a problem
+//!   that refuses the upgrade, is in a format this build neither opens nor
+//!   upgrades, or could not be read.
 //! * [`apply`] holds the engine's own single-writer lock for the whole run, so
 //!   it refuses while an engine is running, and runs each applicable upgrade
-//!   through the storage kernel's inspected, single-commit transition. It stops
-//!   at the first failure; a failed upgrade leaves that file in its previous
-//!   layout. A second run finds nothing to do.
+//!   through the storage kernel's inspected, single-commit transition. It checks
+//!   every store first, and upgrades none while one has a problem. A second run
+//!   finds nothing to do.
 //! * [`migrate_on_open`] runs the same upgrades when the engine opens its data
 //!   directory, under the engine's own lock, with a crash-safe journal. It is
 //!   on unless `MEDULLA_STORE_AUTO_MIGRATE` turns it off.
@@ -18,6 +19,7 @@
 //! Which upgrades exist is decided by the storage kernel's registry
 //! (`medulla_storage::OFFLINE_STORE_UPGRADES`); nothing here names a specific one.
 
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use medulla_storage::{
@@ -28,6 +30,7 @@ use medulla_storage::{
 
 mod at_rest;
 mod auto_migrate;
+mod check;
 mod discover;
 #[cfg(feature = "graph-copy")]
 pub mod graph_copy;
@@ -46,6 +49,8 @@ pub use owner_record::{record_tenant_graph_owners, OwnerRecords};
 
 pub use rebind::{rebind, RebindOptions};
 
+use auto_migrate::check_stores;
+use check::{check_store, Finding};
 use discover::{discover, store_identity, StoreFile};
 pub use report::{
     Report, StoreReport, StoreStatus, EXIT_BLOCKED, EXIT_FAILED, EXIT_NOTHING_TO_DO,
@@ -90,9 +95,10 @@ pub struct ApplyOptions {
     pub max_store_bytes: Option<u64>,
 }
 
-/// List every store under `data_dir` with its format. Nothing is written.
-pub fn inspect(data_dir: &Path) -> Report {
-    match inspect_stores(data_dir) {
+/// Check every store under `data_dir` as an upgrade run would, and list all problems. No store is
+/// written. `options` names the staging directory and budget; nothing needs a confirmation.
+pub fn inspect(data_dir: &Path, options: &ApplyOptions) -> Report {
+    match inspect_stores(data_dir, options) {
         Ok(stores) => Report::finished("inspect", data_dir, stores, 0),
         Err(error) => Report::refused("inspect", data_dir, error),
     }
@@ -101,7 +107,7 @@ pub fn inspect(data_dir: &Path) -> Report {
 /// Run every applicable registered upgrade under `data_dir`, in place.
 pub fn apply(data_dir: &Path, options: &ApplyOptions) -> Report {
     match apply_stores(data_dir, options) {
-        Ok((stores, not_processed)) => Report::finished("apply", data_dir, stores, not_processed),
+        Ok(report) => report,
         Err(error) => Report::refused("apply", data_dir, error),
     }
 }
@@ -129,7 +135,7 @@ fn upgrade_refusal(store: &StoreFile) -> Option<String> {
     }
 }
 
-fn inspect_stores(data_dir: &Path) -> Result<Vec<StoreReport>, String> {
+fn inspect_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Vec<StoreReport>, String> {
     let data_dir = existing_directory(data_dir)?;
     if medulla_core_lifecycle::persist_lock::is_held(&data_dir)? {
         return Err(
@@ -137,18 +143,18 @@ fn inspect_stores(data_dir: &Path) -> Result<Vec<StoreReport>, String> {
                 .to_string(),
         );
     }
-    Ok(discover(&data_dir)?
+    let staging = Staging::new(&data_dir, options);
+    let reports = discover(&data_dir)?
         .iter()
         .map(|store| {
-            StoreReport::classified(&store.name, &classify_owner_store_format(&store.path))
+            check_store(store, classify_owner_store_format(&store.path), &staging).report(store)
         })
-        .collect())
+        .collect();
+    staging.remove_if_empty();
+    Ok(reports)
 }
 
-fn apply_stores(
-    data_dir: &Path,
-    options: &ApplyOptions,
-) -> Result<(Vec<StoreReport>, usize), String> {
+fn apply_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, String> {
     if !options.confirm {
         return Err(
             "apply upgrades store files in place; pass --confirm to run it (inspect first)"
@@ -161,12 +167,41 @@ fn apply_stores(
     let _lease = medulla_core_lifecycle::persist_lock::acquire(&data_dir.to_string_lossy())?;
     let staging = Staging::new(&data_dir, options);
     let stores = discover(&data_dir)?;
+    let mut checks = auto_migrate::AutoMigration::default();
+    let checked = check_stores(&stores, &staging, &mut checks, &mut |_| {
+        ControlFlow::Continue(())
+    });
+    let ControlFlow::Continue(checked) = checked else {
+        return Err("the check of the stores did not finish".to_string());
+    };
+    // MEDULLA-DURABLE-KERNEL-R070.1: while one store has a problem, no store is changed.
+    if !checks.refused.is_empty() {
+        let reports = checked
+            .iter()
+            .map(|(store, finding)| finding.report(store))
+            .collect();
+        drop(checked);
+        staging.remove_if_empty();
+        let mut report = Report::finished("apply", &data_dir, reports, 0);
+        report.error = Some(format!(
+            "{} store(s) have a problem, so no store was upgraded",
+            checks.refused.len()
+        ));
+        return Ok(report);
+    }
     let mut reports = Vec::with_capacity(stores.len());
-    for store in &stores {
-        let report = apply_store(store, &staging);
+    for (store, finding) in checked {
+        let report = match finding {
+            Finding::Admitted(upgrade, inspected) => apply_upgrade(store, upgrade, inspected),
+            // Its owner records are written below, so none waits in this line.
+            Finding::Current(layout, _) => {
+                StoreReport::classified(&store.name, &Ok(OwnerStoreFormat::Current(layout)))
+            }
+            unread => unread.report(store),
+        };
         // MEDULLA-IDENTITY-R765.6: the owner-record content step runs on
         // every graph shard this run left current. A store whose layout
-        // upgrade failed, or that could not be inspected, keeps its records.
+        // upgrade failed keeps its records.
         let report = owner_record_step(store, report);
         let failed = report.outcome == StoreStatus::Failed;
         reports.push(report);
@@ -175,7 +210,7 @@ fn apply_stores(
         }
     }
     let not_processed = stores.len() - reports.len();
-    Ok((reports, not_processed))
+    Ok(Report::finished("apply", &data_dir, reports, not_processed))
 }
 
 /// The canonical data directory. Canonical because the staging root below it
@@ -209,7 +244,11 @@ impl Staging {
         }
     }
 
-    fn options(&self, store: &Path) -> Result<OfflineUpgradeInspectionOptions, String> {
+    fn options(
+        &self,
+        store: &Path,
+        layout: OwnerLayout,
+    ) -> Result<OfflineUpgradeInspectionOptions, String> {
         let root = match &self.explicit_root {
             Some(root) => root.clone(),
             None => default_staging_root(&self.data_dir)?,
@@ -219,12 +258,26 @@ impl Staging {
             None => default_budget(store)?,
         };
         let options = OfflineUpgradeInspectionOptions::new(root, budget)?;
+        let options = match layout {
+            OwnerLayout::GraphShard => {
+                options.with_content_check(owner_record::check_graph_records)
+            }
+            _ => options,
+        };
         // The same at-rest key source the engine uses, so an encrypted shard converts offline
         // like a plain one (MEDULLA-PLACEMENT-R781.4).
         Ok(match at_rest::row_cipher()? {
             Some(cipher) => options.with_row_cipher(cipher),
             None => options,
         })
+    }
+
+    /// Remove the default staging directories a check left empty.
+    fn remove_if_empty(&self) {
+        let private = self.data_dir.join(DEFAULT_STAGING_DIRECTORY);
+        // A directory that still holds a journal stays: it is not empty.
+        let _ = std::fs::remove_dir(private.join(STAGING_SCRATCH_DIRECTORY));
+        let _ = std::fs::remove_dir(private);
     }
 }
 
@@ -263,30 +316,23 @@ fn default_budget(store: &Path) -> Result<u64, String> {
         .min(medulla_direct_state::direct_state::HARD_MAX_DIRECT_STATE_BYTES))
 }
 
-/// What running the candidate upgrades of one store came to.
-enum Attempt {
-    Upgraded(&'static OfflineStoreUpgrade, OwnerLayoutUpgradeReport),
-    /// No candidate's inspection admitted the file; nothing was written.
-    NotAdmitted(String),
-    /// An admitted upgrade's commit was refused; the file keeps its layout.
-    Failed(String),
-}
-
-fn apply_store(store: &StoreFile, staging: &Staging) -> StoreReport {
-    let format = classify_owner_store_format(&store.path);
-    let candidates = candidates(store, &format);
-    if candidates.is_empty() {
-        return StoreReport::classified(&store.name, &format);
-    }
-    match attempt(store, &candidates, staging) {
-        Attempt::Upgraded(upgrade, report) => StoreReport::upgraded(
+/// Run the one admitted upgrade of `store`. A refused commit leaves the file in its layout.
+fn apply_upgrade(
+    store: &StoreFile,
+    upgrade: &OfflineStoreUpgrade,
+    inspected: InspectedStoreUpgrade,
+) -> StoreReport {
+    let layout = upgrade.predecessor.layout;
+    match inspected.apply() {
+        Ok(report) => {
+            StoreReport::upgraded(&store.name, layout, upgrade.predecessor.label, &report)
+        }
+        Err(error) => StoreReport::new(
             &store.name,
-            upgrade.predecessor.layout,
-            upgrade.predecessor.label,
-            &report,
+            Some(layout),
+            StoreStatus::Failed,
+            format!("the upgrade was refused and the file keeps its previous layout: {error}"),
         ),
-        Attempt::Failed(error) => failed(store, &candidates, error),
-        Attempt::NotAdmitted(error) => not_admitted(store, &format, &candidates, error),
     }
 }
 
@@ -311,10 +357,7 @@ fn owner_record_step(store: &StoreFile, mut report: StoreReport) -> StoreReport 
                     report.detail, done.recorded
                 );
             }
-            if let Some(note) = done.without_owner_note() {
-                report.detail = format!("{}; {note}", report.detail);
-            }
-            report
+            done.annotate(report)
         }
         Err(error) => {
             report.outcome = StoreStatus::Failed;
@@ -326,39 +369,13 @@ fn owner_record_step(store: &StoreFile, mut report: StoreReport) -> StoreReport 
     }
 }
 
-/// The upgrades worth inspecting for one store: the one its manifest matches,
-/// or, when the manifest cannot be read read-only (an unclean shutdown leaves
-/// such a file), every registered upgrade of the kind the server opens it as.
-/// The inspection itself decides; it recovers a private copy, never the file.
-fn candidates(
-    store: &StoreFile,
-    format: &Result<OwnerStoreFormat, String>,
-) -> Vec<&'static OfflineStoreUpgrade> {
-    match (format, store.served_layout) {
-        (Ok(OwnerStoreFormat::UpgradeAvailable(upgrade)), _) => vec![*upgrade],
-        (Err(_), Some(layout)) => offline_upgrades_for(layout).collect(),
-        _ => Vec::new(),
-    }
-}
-
-fn attempt(
-    store: &StoreFile,
-    candidates: &[&'static OfflineStoreUpgrade],
-    staging: &Staging,
-) -> Attempt {
-    let mut refusal = String::new();
-    for upgrade in candidates {
-        match admit(store, upgrade, staging) {
-            Ok(inspected) => {
-                return match inspected.apply() {
-                    Ok(report) => Attempt::Upgraded(upgrade, report),
-                    Err(error) => Attempt::Failed(error),
-                }
-            }
-            Err(error) => refusal = error,
-        }
-    }
-    Attempt::NotAdmitted(refusal)
+/// The upgrades worth inspecting for a store whose manifest can not be read read-only: every
+/// registered upgrade of the kind the server opens it as.
+fn candidates(store: &StoreFile) -> impl Iterator<Item = &'static OfflineStoreUpgrade> {
+    store
+        .served_layout
+        .into_iter()
+        .flat_map(offline_upgrades_for)
 }
 
 /// Inspect `store` as a file of `upgrade`'s predecessor generation, expecting
@@ -381,44 +398,13 @@ fn admit(
         &store.path,
         PhysicalStoreIdentity::new(&identity)?,
         None,
-        staging.options(&store.path)?,
+        staging.options(&store.path, layout)?,
     )
-}
-
-fn failed(
-    store: &StoreFile,
-    candidates: &[&'static OfflineStoreUpgrade],
-    error: String,
-) -> StoreReport {
-    StoreReport::new(
-        &store.name,
-        candidates.first().map(|upgrade| upgrade.predecessor.layout),
-        StoreStatus::Failed,
-        format!("the upgrade was refused and the file keeps its previous layout: {error}"),
-    )
-}
-
-/// A store whose manifest named a registered predecessor but whose inspection
-/// refused it is a failure. One that could not even be read stays what it
-/// was: not inspectable, untouched, and left to the engine's ordinary open.
-fn not_admitted(
-    store: &StoreFile,
-    format: &Result<OwnerStoreFormat, String>,
-    candidates: &[&'static OfflineStoreUpgrade],
-    error: String,
-) -> StoreReport {
-    match format {
-        Err(unreadable) => StoreReport::new(
-            &store.name,
-            None,
-            StoreStatus::NotInspectable,
-            format!("{unreadable}; no registered upgrade admitted it ({error})"),
-        ),
-        Ok(_) => failed(store, candidates, error),
-    }
 }
 
 #[cfg(test)]
 mod auto_migrate_tests;
+#[cfg(test)]
+mod check_tests;
 #[cfg(test)]
 pub mod tests;
