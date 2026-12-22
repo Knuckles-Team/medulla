@@ -631,6 +631,10 @@ impl GraphReadAuthority {
         }
         // MEDULLA-IDENTITY-R944: the markings are asked last, for every row that is left.
         self.withhold_marked_rows(view);
+        #[cfg(feature = "security")]
+        {
+            view.reader = self.view_cache_key();
+        }
     }
 
     /// Whether the caller sees the row at all: what [`Self::filter_view`] decides before it asks
@@ -858,10 +862,16 @@ impl GraphReadAuthority {
         // `medulla_kernel::metrics::KernelMetrics::projection_cache_miss` for why this is the decisive
         // measurement for the RLS-cache-thrash hypothesis.
         let build_started = std::time::Instant::now();
-        let projected = self.build_projection(core);
+        let (projected, until_ms) = self.build_projection(core);
         medulla_kernel::metrics::process()
             .projection_cache_miss(build_started.elapsed().as_secs_f64());
-        core.put_cached_projection(actor, current_version, generation, projected.clone());
+        core.put_cached_projection(
+            actor,
+            current_version,
+            generation,
+            until_ms,
+            projected.clone(),
+        );
         projected
     }
 
@@ -993,7 +1003,7 @@ impl GraphReadAuthority {
     /// clear, and the resulting `GraphCore` is byte-for-byte identical in every
     /// OTHER respect (node_map/graph/node_properties/edge_properties/bloom).
     #[cfg(feature = "security")]
-    fn build_projection(&self, core: &Arc<GraphCore>) -> Arc<GraphCore> {
+    fn build_projection(&self, core: &Arc<GraphCore>) -> (Arc<GraphCore>, Option<u64>) {
         let mut view = core.analysis_snapshot();
         self.filter_view(&mut view);
         let projected = GraphCore::new();
@@ -1084,7 +1094,7 @@ impl GraphReadAuthority {
             }
         }
 
-        Arc::new(projected)
+        (Arc::new(projected), view.kept_until_ms)
     }
 }
 

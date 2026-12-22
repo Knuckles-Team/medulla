@@ -182,12 +182,15 @@ fn project_named(
              feature)"
                 .to_string()
         })?;
-        let blob = scope.catalog.get(name, &scope.dep_clock).ok_or_else(|| {
-            format!(
-                "named graph '{name}' does not exist (or a write invalidated it) — call \
+        let blob = scope
+            .catalog
+            .get(&view.owned_name(name), &scope.dep_clock)
+            .ok_or_else(|| {
+                format!(
+                    "named graph '{name}' does not exist (or a write invalidated it) — call \
                  `gds.graph.project('{name}', {{...}})` first"
-            )
-        })?;
+                )
+            })?;
         blob.downcast::<AdjacencyGraph<String>>()
             .map_err(|_| format!("named graph '{name}' is not a graph-algorithms projection"))
     }
@@ -1465,8 +1468,9 @@ impl CypherProcedure for GraphCatalogProject {
         })?;
         let g = project(view, weight_prop.as_deref());
         let (node_count, edge_count) = (g.node_count(), g.edge_count());
+        scope.catalog.forget_stale(&scope.dep_clock);
         scope.catalog.put(
-            name,
+            &view.owned_name(name),
             Arc::new(g) as Arc<dyn std::any::Any + Send + Sync>,
             scope.version,
             medulla_query_cache::dep_scope::DepSet::new(vec![
@@ -1516,7 +1520,7 @@ impl CypherProcedure for GraphCatalogDrop {
         let scope = view.projection_scope.as_ref().ok_or_else(|| {
             "named graph projections require the engine's result-cache feature".to_string()
         })?;
-        let existed = scope.catalog.drop_projection(name);
+        let existed = scope.catalog.drop_projection(&view.owned_name(name));
         Ok(vec![vec![
             (
                 "graphName".to_string(),
@@ -1552,7 +1556,7 @@ impl CypherProcedure for GraphCatalogExists {
         let scope = view.projection_scope.as_ref().ok_or_else(|| {
             "named graph projections require the engine's result-cache feature".to_string()
         })?;
-        let exists = scope.catalog.exists(name);
+        let exists = scope.catalog.exists(&view.owned_name(name));
         Ok(vec![vec![
             (
                 "graphName".to_string(),
@@ -1566,7 +1570,7 @@ impl CypherProcedure for GraphCatalogExists {
     }
 }
 
-/// `gds.graph.list()` — every currently cataloged named projection
+/// `gds.graph.list()` — every named projection the reader cataloged
 /// (CONCEPT:MEDULLA-KG.query.named-graph-projection-catalog, W4.5/N5), sorted by name. Yields one row
 /// per entry: `graphName`, `nodeCount`, `relationshipCount`, `relationshipWeightProperty` (`null`
 /// when the projection is unweighted).
@@ -1589,10 +1593,14 @@ impl CypherProcedure for GraphCatalogList {
         let scope = view.projection_scope.as_ref().ok_or_else(|| {
             "named graph projections require the engine's result-cache feature".to_string()
         })?;
+        let own = view.owned_name_prefix();
         Ok(scope
             .catalog
             .list()
             .into_iter()
+            .filter_map(|(name, nodes, edges, weight)| {
+                Some((name.strip_prefix(&own)?.to_string(), nodes, edges, weight))
+            })
             .map(|(name, nodes, edges, weight_prop)| {
                 vec![
                     (
@@ -2757,7 +2765,9 @@ mod tests {
             "CALL gds.graph.project('g', {}) YIELD graphName RETURN graphName",
         )
         .unwrap();
-        assert!(core.graph_projections().exists("g"));
+        assert!(core
+            .graph_projections()
+            .exists(&core.analysis_snapshot().owned_name("g")));
 
         // A COMMITTED write touching the node set — mirroring the write coalescer's own
         // pattern (`crates/medulla-core/tests/dependency_scoped_cache.rs`'s `commit_add` helper):
@@ -2787,7 +2797,9 @@ mod tests {
         );
 
         // The stale entry was EVICTED (not merely reported invalid).
-        assert!(!core.graph_projections().exists("g"));
+        assert!(!core
+            .graph_projections()
+            .exists(&core.analysis_snapshot().owned_name("g")));
 
         let (hits, misses) = core.graph_projections().stats();
         assert_eq!(hits, 0);
@@ -2809,6 +2821,48 @@ mod tests {
         let (hits2, misses2) = core.graph_projections().stats();
         assert_eq!(hits2, 1, "re-projecting recovers reuse");
         assert_eq!(misses2, 1, "unchanged from the invalidation above");
+    }
+
+    /// A named projection belongs to the reader it was made for: another reader, and the same one
+    /// with other rights, neither uses, sees nor drops it.
+    // spec: MEDULLA-IDENTITY-R943
+    #[cfg(feature = "result-cache")]
+    #[test]
+    fn a_named_projection_belongs_to_its_reader() {
+        let core = GraphCore::new();
+        for id in ["a", "b"] {
+            core.add_node(id.into(), pbytes(serde_json::json!({"node_type": "N"})));
+        }
+        let ask = |reader: &str, until: Option<u64>, query: &str| {
+            let (mut view, _) = core.analysis_snapshot_versioned();
+            view.reader = reader.to_string();
+            view.kept_until_ms = until;
+            exec_cypher(&view, query).map(|answer| rows(&answer))
+        };
+        let project = "CALL gds.graph.project('g', {}) YIELD graphName RETURN graphName";
+        let list = "CALL gds.graph.list() YIELD graphName RETURN graphName";
+        let rank = "CALL gds.pageRank({graphName: 'g'}) YIELD nodeId, score RETURN nodeId, score";
+        let drop = "CALL gds.graph.drop('g') YIELD graphName, exists RETURN exists";
+        ask("alice", None, project).unwrap();
+        for (reader, until) in [
+            ("bob", None),
+            ("alic", None),
+            ("", None),
+            ("alice", Some(9)),
+        ] {
+            assert!(ask(reader, until, rank).is_err(), "{reader} {until:?}");
+            assert!(ask(reader, until, list).unwrap().is_empty());
+            assert_eq!(
+                ask(reader, until, drop).unwrap()[0][0].as_bool(),
+                Some(false)
+            );
+        }
+        assert_eq!(ask("alice", None, list).unwrap()[0][0].as_str(), Some("g"));
+        assert_eq!(ask("alice", None, rank).unwrap().len(), 2);
+        assert_eq!(
+            ask("alice", None, drop).unwrap()[0][0].as_bool(),
+            Some(true)
+        );
     }
 
     /// The graph-catalog error surface (CONCEPT:MEDULLA-KG.query.named-graph-projection-catalog,

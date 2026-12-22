@@ -497,7 +497,7 @@ impl PolicyDecisionLease {
             medulla_graph_core::row_markings::withhold_marked_rows(view, &self.held_markings);
             return Ok(());
         }
-        let groups = super::access_policy::SourceGroupMemo::new();
+        let groups = super::access_policy::SourceGroupMemo::default();
         let hidden: HashSet<String> = view
             .node_map
             .keys()

@@ -356,6 +356,8 @@ pub struct CacheSlot {
     pub hash: u128,
     pub dep: Option<medulla_query_cache::dep_scope::DepSet>,
     pub version: u64,
+    /// How long that snapshot may be kept (`GraphView::kept_until_ms`).
+    pub until_ms: Option<u64>,
     /// The graph whose tenant owns the answer.
     pub tenant: String,
     /// When execution began: the answer's rebuild cost is the time since.
@@ -377,6 +379,7 @@ impl CacheSlot {
                         deps,
                         &core.dep_probe(),
                     ),
+                    until_ms: self.until_ms,
                 };
                 medulla_query_cache::result_cache::cache_dep_result(
                     core.result_cache(),
@@ -392,6 +395,7 @@ impl CacheSlot {
                 core.result_cache(),
                 self.hash,
                 self.version,
+                self.until_ms,
                 payload,
             ),
         }
@@ -613,6 +617,8 @@ pub async fn handle_unified_query(
     );
     #[cfg(not(feature = "result-cache"))]
     let _ = version;
+    #[cfg(feature = "result-cache")]
+    let until_ms = snap.kept_until_ms;
     // CONCEPT:MEDULLA-KG.query.served-vector-index-binding / served-text-index-binding — push the
     // vector kNN AND lexical legs down into the LIVE persistent indexes instead
     // of cloning/rebuilding them per request, via the shared off-lock runner.
@@ -692,6 +698,7 @@ pub async fn handle_unified_query(
             hash,
             dep,
             version,
+            until_ms,
             tenant: ctx.graph_name.to_string(),
             started,
         }),

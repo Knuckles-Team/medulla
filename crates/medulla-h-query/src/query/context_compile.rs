@@ -337,6 +337,9 @@ struct Compiled {
     /// Only the result cache reads it: a bundle with a read-time check is never cached.
     #[cfg(feature = "result-cache")]
     cacheable: bool,
+    /// The millisecond at which time alone closes a row the bundle was made from.
+    #[cfg(feature = "result-cache")]
+    until_ms: Option<u64>,
 }
 
 /// The caller-scoped inputs of one compile: who asks, under which policy
@@ -390,6 +393,12 @@ fn run_compile(
             })
         })
         .collect();
+    #[cfg(feature = "result-cache")]
+    let until_ms = core.rows_end_at_ms(
+        ids.iter()
+            .map(String::as_str)
+            .chain(request.agent_ref.as_deref()),
+    );
     #[cfg(feature = "result-cache")]
     let cacheable = hits.iter().all(|h| h.mode == AccessMode::Synced);
     let mut cache = AccessCache::new(MAX_CACHE_TTL_MS);
@@ -516,6 +525,8 @@ fn run_compile(
         bundle,
         #[cfg(feature = "result-cache")]
         cacheable,
+        #[cfg(feature = "result-cache")]
+        until_ms,
     })
 }
 
@@ -760,6 +771,7 @@ pub(crate) async fn handle_context_compile(
                         hash,
                         dep,
                         version: revision,
+                        until_ms: compiled.until_ms,
                         tenant,
                         started,
                     }),

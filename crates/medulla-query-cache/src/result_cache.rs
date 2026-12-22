@@ -101,14 +101,18 @@ struct Inner {
 
 /// [`ResultCache::put`] for an encoded method result: only a MessagePack `Raw` payload is
 /// cacheable, so any other payload is not stored.
+///
+/// `until_ms` is how long the view the answer was read from may be kept
+/// (`GraphView::kept_until_ms`): from that millisecond on the answer is not served.
 pub fn cache_result(
     cache: &ResultCache,
     query_hash: u128,
     version: u64,
+    until_ms: Option<u64>,
     payload: &medulla_protocol_types_result_contract::support_04::ResultPayload,
 ) {
     if let medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) = payload {
-        cache.put(query_hash, version, bytes.clone());
+        cache.put_scoped_until(query_hash, version, 0, until_ms, bytes.clone());
     }
 }
 
@@ -131,11 +135,12 @@ pub fn cache_dep_result(
         {
             return;
         }
-        cache.put_dep(
+        cache.put_dep_until(
             query_hash,
             actor_scope_hash,
             computed_at,
             deps,
+            admission.until_ms,
             bytes.clone(),
         );
     }
@@ -164,6 +169,21 @@ mod tests {
 
         // 2 hits, 2 misses.
         assert_eq!(c.stats(), (2, 2));
+    }
+
+    /// Verifies MEDULLA-IDENTITY-R943: time alone retires a kept answer, in both namespaces.
+    // spec: MEDULLA-IDENTITY-R943
+    #[test]
+    fn an_answer_is_not_served_once_its_time_is_up() {
+        let c = ResultCache::new();
+        let clock = crate::dep_scope::DepClock::new();
+        let deps = || DepSet::new(vec![crate::dep_scope::Dim::AllNodes]);
+        for (until_ms, served) in [(Some(1), false), (Some(u64::MAX), true), (None, true)] {
+            c.put_scoped_until(7, 0, 0, until_ms, b"x".to_vec());
+            assert_eq!(c.get(7, 0).is_some(), served, "{until_ms:?}");
+            c.put_dep_until(7, 0, 0, deps(), until_ms, b"x".to_vec());
+            assert_eq!(c.get_dep(7, 0, &clock).is_some(), served, "{until_ms:?}");
+        }
     }
 
     #[test]

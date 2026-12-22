@@ -646,6 +646,8 @@ impl GraphCore {
             // missing-entry fallback also makes this safe even if it were used.)
             #[cfg(feature = "security")]
             visibility_index: HashMap::new(),
+            reader: String::new(),
+            kept_until_ms: None,
         }
     }
 
@@ -683,6 +685,8 @@ impl GraphCore {
             // `GraphView::visibility_index`'s doc.
             #[cfg(feature = "security")]
             visibility_index: self.live_visibility_index(),
+            reader: String::new(),
+            kept_until_ms: None,
         }
     }
 
@@ -730,6 +734,8 @@ impl GraphCore {
             // `GraphView::visibility_index`'s doc.
             #[cfg(feature = "security")]
             visibility_index: self.live_visibility_index(),
+            reader: String::new(),
+            kept_until_ms: None,
         };
         (view, version)
     }

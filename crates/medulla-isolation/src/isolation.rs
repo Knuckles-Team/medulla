@@ -739,6 +739,54 @@ mod tests {
                 assert!(!removed.node_properties.contains_key("untagged"));
             }
 
+            /// A copy says for whom it was narrowed, and until when it may be kept: the moment at
+            /// which the first record it shows closes by the age of its source synchronization.
+            // spec: MEDULLA-IDENTITY-R943
+            #[test]
+            fn a_narrowed_view_names_its_reader_and_the_end_of_its_time() {
+                use medulla_graph_core::rls::source_acl_stale_after_s;
+                let now = crate::isolation::access_clock_ms();
+                let bound = source_acl_stale_after_s() * 1_000;
+                let view = |records: &[(&str, &str, u64)]| {
+                    let mut v = GraphView::default();
+                    for (reader, classification, synced) in records {
+                        let id = format!("source:{reader}:{classification}:{synced}");
+                        let index = v.graph.add_node(id.clone());
+                        v.node_map.insert(id.clone(), index);
+                        let blob = rmp_serde::to_vec_named(&serde_json::json!({
+                            "type": "Document",
+                            "source_access_public": false,
+                            "source_access_read_roles": [reader],
+                            "source_classification": classification,
+                            "acl_synced_at_ms": synced,
+                        }))
+                        .unwrap();
+                        v.node_properties.insert(id, std::sync::Arc::new(blob));
+                    }
+                    v
+                };
+                let layer = setup();
+                let ends = |records: &[(&str, &str, u64)]| {
+                    let mut narrowed = view(records);
+                    layer.filter_view("worker1", &mut narrowed);
+                    assert_eq!(narrowed.reader, layer.read_key("worker1"));
+                    narrowed.kept_until_ms
+                };
+                // Only a confidential or restricted record closes by time, the first one counts,
+                // and a record the reader does not see tells nothing.
+                assert_eq!(ends(&[("worker1", "internal", now)]), None);
+                let end = ends(&[
+                    ("worker1", "restricted", now),
+                    ("worker1", "confidential", now - 5_000),
+                    ("worker2", "confidential", now - 9_000),
+                ])
+                .expect("a confidential record closes");
+                assert!(
+                    (now - 5_000 + bound..=now - 4_999 + bound).contains(&end),
+                    "{end}"
+                );
+            }
+
             #[test]
             fn unowned_bare_visibility_tag_alone_is_no_longer_trusted() {
                 // BUG-064 (BUG-LEDGER.md#BUG-064): reproduces the exact shape

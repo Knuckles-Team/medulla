@@ -431,6 +431,11 @@ pub fn scope_view(
         .edge_properties
         .retain(|(s, t), _| !hidden.contains(s) && !hidden.contains(t));
     crate::row_sight::withhold_marked_rows(&mut narrowed, &caller.held_markings);
+    // One agent carries several principals, and each has a copy of its own.
+    narrowed.reader = format!(
+        "{}\0principal\0{}\0{}",
+        narrowed.reader, caller.principal.tenant, caller.principal.id
+    );
     Ok(ScopedView {
         view: Arc::new(narrowed),
         hidden_count: hidden_units,

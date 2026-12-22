@@ -310,6 +310,14 @@ fn source_fingerprint(name: &str) -> String {
     hex::encode(&Sha256::digest(name.as_bytes())[..4])
 }
 
+/// Whether the query makes, drops or reads a named projection. The names are state beside the graph
+/// version, so such an answer is not kept (MEDULLA-IDENTITY-R943).
+#[cfg(all(feature = "cypher", feature = "result-cache"))]
+fn reads_named_projections(query: &str) -> bool {
+    let query = query.to_ascii_lowercase();
+    query.contains("gds.graph.") || query.contains("graphname")
+}
+
 #[cfg(feature = "cypher")]
 async fn handle_cypher_read(ctx: &QueryHandlerCtx<'_>, query: String) -> Response {
     let req_id = ctx.req_id;
@@ -427,6 +435,8 @@ async fn handle_cypher_read(ctx: &QueryHandlerCtx<'_>, query: String) -> Respons
     // them, and the cache key folds in the caller's own RLS context.
     let read_scope = ReadScope::resolve(ctx.state, ctx.read_authority, ctx.graph_name).await;
     #[cfg(feature = "result-cache")]
+    let until_ms = snap.kept_until_ms;
+    #[cfg(feature = "result-cache")]
     let snapshot_revision = version;
     #[cfg(not(feature = "result-cache"))]
     let snapshot_revision = core.version();
@@ -446,6 +456,8 @@ async fn handle_cypher_read(ctx: &QueryHandlerCtx<'_>, query: String) -> Respons
     #[cfg(feature = "result-cache")]
     let core_for_index = core.clone();
     #[cfg(feature = "result-cache")]
+    let kept = !reads_named_projections(&query);
+    #[cfg(feature = "result-cache")]
     let resp = match compute_off_lock(req_id, move || {
         medulla_cypher::cypher::exec_cypher_params_indexed(
             &snap,
@@ -458,7 +470,8 @@ async fn handle_cypher_read(ctx: &QueryHandlerCtx<'_>, query: String) -> Respons
     {
         Ok(Ok(result)) => match ResultPayload::of_dynamic::<query_results::CypherQuery, _>(&result)
         {
-            Ok(payload) => cache_and_respond(&core, req_id, hash, version, payload),
+            Ok(payload) if !kept => Response::ok(req_id, payload),
+            Ok(payload) => cache_and_respond(&core, req_id, hash, (version, until_ms), payload),
             Err(error) => Response::err(req_id, error),
         },
         Ok(Err(msg)) => Response::err(
