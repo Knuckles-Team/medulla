@@ -1003,7 +1003,13 @@ def test_registered_catalog_queries_browse_search_and_detail_hide_unreadable_ass
         assert [c["text"] for c in detail["comments"]] == ["check the totals"]
 
         # A caller who may read none of it sees no row and no count, and an asset it cannot
-        # read answers like an unknown one.
+        # read answers like an unknown one. A stored row is open to every reader of its
+        # graph until its owner makes it private.
+        for asset in (tool, skill, prompt):
+            owner.nodes.add(
+                f"<{asset}>",
+                {**owner.nodes.properties(f"<{asset}>"), "_shared_scope": "private"},
+            )
         hidden = _read(stranger, graph, {"op": "browse"})
         assert hidden["rows"] == [] and all(
             e["count"] == 0 for e in hidden["kind_counts"]

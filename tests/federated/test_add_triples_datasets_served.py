@@ -148,8 +148,9 @@ def _article(version: int) -> str:
         f"  <{CONNECTOR_PACK}servesClass> <{EX}Invoice> ;\n"
         f'  <{CONNECTOR_PACK}digest> "{"ab" * 32}" ;\n'
         f'  <{CATALOG}flag> "owner_missing" ; <{SKOS}prefLabel> "invoices" .\n'
-        f"<{domain}> a <{CATALOG}BusinessDomain> .\n"
-        f"<{article}> a <{CATALOG}ArticleAsset> ;\n"
+        # Neither has an owner, so the writer states that.
+        f'<{domain}> a <{CATALOG}BusinessDomain> ; <{CATALOG}flag> "owner_missing" .\n'
+        f'<{article}> a <{CATALOG}ArticleAsset> ; <{CATALOG}flag> "owner_missing" ;\n'
         f'  <{CATALOG}author> "usr:writer" ;\n'
         f'  <{CATALOG}articleVersion> "{version}"^^<{XSD}nonNegativeInteger> ;\n'
         f'  <{CATALOG}articleStatus> "draft" ;\n'

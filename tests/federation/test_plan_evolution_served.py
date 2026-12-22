@@ -206,9 +206,11 @@ def test_explain_names_kept_plan_and_receipt(clean_graph, pg_source):
     # even over a source registered under the same name.
     other = SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        graph_name=f"plan-evolution-other-{uuid.uuid4().hex[:8]}",
         verified_context=tenant_request_context("tenant:plan-evolution-other"),
     )
     try:
+        other.tenants.create(other._client._graph_name)
         other.query.register_foreign_source(
             name,
             {
