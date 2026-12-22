@@ -63,7 +63,7 @@ impl StoreCatalog {
             statement_graph: None,
             tables,
             secondary_indexes: store.list_secondary_indexes(None)?,
-            sequences: Some(Arc::new(store.clone())),
+            sequences: Some(store.sequence_source()),
             source_store: Some(store.clone()),
             vector_advice: None,
             sessions: Vec::new(),

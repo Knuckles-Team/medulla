@@ -70,6 +70,7 @@ use serde_json::Value;
 mod ann_durable;
 mod ann_source;
 mod authority;
+mod column_blocks;
 mod deferred_fk;
 #[cfg(any(test, feature = "dev-scope-grant"))]
 pub mod dev_scope_grant;
@@ -89,6 +90,7 @@ use ann_durable::{drop_ann_index_in, drop_ann_indexes_for_column_in, put_ann_ind
 pub use ann_durable::{GenerationWrite, StoredGeneration};
 pub use ann_source::{AnnChangedRows, AnnRowReader, AnnSourceRows, ScanExtent};
 use authority::{sql_scope_identity, SqlAuthority, SqlMutation};
+pub use column_blocks::BuildBatch;
 pub use occ::{retry_on_conflict, OccLog, TXN_CONFLICT, TXN_RETRY_EXHAUSTED, TXN_SNAPSHOT_EXPIRED};
 pub use row_log::{CopiedRow, CopiedRows};
 pub use trigger::{
@@ -341,6 +343,8 @@ pub struct TableStore {
     occ: Arc<occ::OccLog>,
     /// The rows recent commits wrote, by source epoch (R008.2), shared by every clone.
     row_log: Arc<row_log::RowLog>,
+    /// The Arrow blocks full reads built (R008.2), shared by every clone.
+    column_blocks: Arc<column_blocks::ColumnBlocks>,
     /// Where the row changes of each durable commit go (R015.1); set once by
     /// the server, shared by every clone.
     row_sink: Arc<std::sync::OnceLock<Arc<dyn RowChangeSink>>>,
@@ -355,6 +359,9 @@ pub struct TableStore {
     /// (MEDULLA-FEDERATED-QUERY-R077.5); `None` on a tenant store and on every projection
     /// that serves no `NEAREST` statement.
     nearest: Option<Arc<super::nearest::NearestRanking>>,
+    /// Where the SQL sequence functions of one statement over a projection draw from
+    /// (MEDULLA-ENGINE-PARITY-R013.2); `None` means this store's own sequences.
+    sequence_source: Option<Arc<dyn medulla_tables::sequence::SequenceSource>>,
 }
 
 /// One row from an immutable redb read snapshot. The physical id is an ordering
@@ -459,14 +466,32 @@ impl TableStore {
             sequence_blocks: Arc::default(),
             occ: Arc::default(),
             row_log: Arc::default(),
+            column_blocks: Arc::default(),
             row_sink: Arc::default(),
             deferred_fk: Arc::default(),
             column_usage: Arc::default(),
             nearest: None,
+            sequence_source: None,
         };
         store.verify_schema_migrations()?;
         store.restore_ann_generations()?;
         Ok(store)
+    }
+
+    /// Copy this store's committed image into the fresh file `destination` for a backup
+    /// bundle, returning the number of ledger batches copied.
+    pub fn backup_into(&self, destination: &Path) -> Result<u64, String> {
+        self.authority.backup_into(destination)
+    }
+
+    /// [`Self::backup_into`] for a store file at `path` that nothing in this process has open.
+    pub fn backup_closed_file(path: &Path, destination: &Path) -> Result<u64, String> {
+        let kernel = medulla_storage::StorageKernel::open_owner::<medulla_storage::SqlOwner>(
+            path,
+            medulla_storage::PhysicalStoreIdentity::new(medulla_storage::SQL_PHYSICAL_STORE)?,
+            None,
+        )?;
+        medulla_storage::backup_recovery_store(&kernel, destination).map(|kept| kept.batches)
     }
 
     /// Open a fresh store at a unique temp path — for tests and ephemeral use.
@@ -521,7 +546,27 @@ impl TableStore {
         let mut view = self.clone();
         view.ann = Arc::new(self.ann.fork());
         view.nearest = None;
+        view.sequence_source = None;
         view
+    }
+
+    /// This handle, with the SQL sequence functions drawing from `source`: a projection is a
+    /// copy, so a value taken or set in it would never reach the store it copies.
+    #[must_use]
+    pub fn with_sequence_source(
+        mut self,
+        source: Arc<dyn medulla_tables::sequence::SequenceSource>,
+    ) -> Self {
+        self.sequence_source = Some(source);
+        self
+    }
+
+    /// What `nextval` and `setval` of a statement over this handle draw from.
+    pub fn sequence_source(&self) -> Arc<dyn medulla_tables::sequence::SequenceSource> {
+        match &self.sequence_source {
+            Some(source) => Arc::clone(source),
+            None => Arc::new(self.clone()),
+        }
     }
 
     /// What a cached read projection of this store is keyed on: the catalog fingerprint
@@ -571,6 +616,23 @@ impl TableStore {
             .maintain("create-table", &schema.name, |wtx| {
                 create_in(wtx, self.index_scope(), schema, if_not_exists, true)
             })
+    }
+
+    /// Create every table of `schemas`, or none, in one commit.
+    pub fn create_tables<'a>(
+        &self,
+        schemas: impl IntoIterator<Item = &'a TableSchema>,
+    ) -> Result<(), String> {
+        let mut schemas = schemas.into_iter().peekable();
+        let Some(first) = schemas.peek().map(|schema| schema.name.clone()) else {
+            return Ok(());
+        };
+        self.authority.maintain("create-tables", &first, |wtx| {
+            for schema in schemas {
+                create_in(wtx, self.index_scope(), schema, false, true)?;
+            }
+            Ok(())
+        })
     }
 
     /// Record an already-validated `schema` in the catalog without re-validating its
@@ -3146,6 +3208,22 @@ fn mark_matviews_stale_in(wtx: &SqlWrite<'_>, txn: &TableTxn) -> Result<Vec<Stri
     Ok(marked)
 }
 
+/// The index registrations of one table, read once for every row a statement writes to it:
+/// no row write can change them.
+struct TableIndexes {
+    secondary: Vec<SecondaryIndexSpec>,
+    has_ann: bool,
+}
+
+impl TableIndexes {
+    fn read_in(wtx: &SqlWrite<'_>, tenant_scope: &str, table: &str) -> Result<Self, String> {
+        Ok(Self {
+            secondary: list_secondary_indexes_write(wtx, tenant_scope, table)?,
+            has_ann: ann_durable::has_registration_in(wtx, table)?,
+        })
+    }
+}
+
 fn maintain_secondary_row_in(
     wtx: &SqlWrite<'_>,
     tenant_scope: &str,
@@ -3155,10 +3233,26 @@ fn maintain_secondary_row_in(
     old: Option<&[Cell]>,
     new: Option<&[Cell]>,
 ) -> Result<(), String> {
+    let indexes = TableIndexes::read_in(wtx, tenant_scope, table)?;
+    maintain_indexed_row_in(wtx, &indexes, table, schema, rowid, old, new)
+}
+
+/// The one row-write chokepoint: every index entry and change stamp of one row.
+fn maintain_indexed_row_in(
+    wtx: &SqlWrite<'_>,
+    indexes: &TableIndexes,
+    table: &str,
+    schema: &TableSchema,
+    rowid: u64,
+    old: Option<&[Cell]>,
+    new: Option<&[Cell]>,
+) -> Result<(), String> {
     row_log::note_row(table, rowid);
-    ann_durable::record_ann_change_in(wtx, table, rowid)?;
+    if indexes.has_ann {
+        ann_durable::record_ann_change_in(wtx, table, rowid)?;
+    }
     unique_keys::maintain_row_in(wtx, table, schema, rowid, old, new)?;
-    let specs = list_secondary_indexes_write(wtx, tenant_scope, table)?;
+    let specs = &indexes.secondary;
     if specs.is_empty() {
         return Ok(());
     }
@@ -3166,15 +3260,15 @@ fn maintain_secondary_row_in(
     for spec in specs {
         // A stale definition is deliberately ignored. Its reader returns None
         // and scans; it must never block ordinary DML after a schema migration.
-        if validate_secondary_spec(&spec, schema).is_err() {
+        if validate_secondary_spec(spec, schema).is_err() {
             continue;
         }
         if let Some(old) = old.filter(|cells| spec.covers_row(schema, cells)) {
-            let key = secondary_entry_key(&spec, schema, old, rowid)?;
+            let key = secondary_entry_key(spec, schema, old, rowid)?;
             entries.remove(key.as_str()).map_err(map_err)?;
         }
         if let Some(new) = new.filter(|cells| spec.covers_row(schema, cells)) {
-            let key = secondary_entry_key(&spec, schema, new, rowid)?;
+            let key = secondary_entry_key(spec, schema, new, rowid)?;
             if spec.unique && !spec.key_has_null(schema, new) {
                 let value_prefix = secondary_value_prefix(&key);
                 let high = format!("{value_prefix}\u{10ffff}");
@@ -3184,7 +3278,7 @@ fn maintain_secondary_row_in(
                 {
                     let (existing, _) = item.map_err(map_err)?;
                     if rowid_from_entry_key(existing.value()) != Some(rowid) {
-                        return Err(unique_index_violation(&spec));
+                        return Err(unique_index_violation(spec));
                     }
                 }
             }
@@ -5345,10 +5439,11 @@ fn finalize_insert_on_conflict(
     index_changes: &[IndexChange],
     affected: &[Vec<Cell>],
 ) -> Result<(), String> {
+    let indexes = TableIndexes::read_in(wtx, tenant_scope, table)?;
     for (rowid, old, new) in index_changes {
-        maintain_secondary_row_in(
+        maintain_indexed_row_in(
             wtx,
-            tenant_scope,
+            &indexes,
             table,
             schema,
             *rowid,
@@ -5496,10 +5591,11 @@ fn finish_update_pass_in(
     schema: &TableSchema,
     changed: &[(u64, Vec<Cell>, Vec<Cell>)],
 ) -> Result<(), String> {
+    let indexes = TableIndexes::read_in(wtx, tenant_scope, table)?;
     for (rowid, old_cells, new_cells) in changed {
-        maintain_secondary_row_in(
+        maintain_indexed_row_in(
             wtx,
-            tenant_scope,
+            &indexes,
             table,
             schema,
             *rowid,
@@ -5641,8 +5737,9 @@ fn delete_in_at(
         removed.push(cells.clone());
     }
     drop(rows_t);
+    let indexes = TableIndexes::read_in(wtx, tenant_scope, table)?;
     for (rowid, cells) in &victims {
-        maintain_secondary_row_in(wtx, tenant_scope, table, &schema, *rowid, Some(cells), None)?;
+        maintain_indexed_row_in(wtx, &indexes, table, &schema, *rowid, Some(cells), None)?;
     }
     // CONCEPT:MEDULLA-KG.query.table-schema-constraints/NE-001 — the parent-side referential action for every OTHER
     // table whose FK references a column of a row this DELETE removed.

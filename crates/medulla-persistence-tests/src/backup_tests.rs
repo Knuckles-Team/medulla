@@ -373,6 +373,88 @@ async fn backup_restore_carries_non_shard_durable_stores() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// The SQL tables and grants of every tenant live in files of their own beside the graph
+/// shards. A bundle carries them whether or not a request has opened them since the start,
+/// and the restored files serve the same rows.
+// spec: MEDULLA-UNIFIED-DATA-PLANE-R026.3.2
+#[cfg(feature = "query")]
+#[tokio::test(flavor = "multi_thread")]
+async fn backup_restore_carries_the_served_sql_catalogs() {
+    use medulla_server_auth::sql_tables::{bundled_catalogs, tenant_table_store, SQL_CATALOG_DIR};
+    use medulla_table_store::tables::TableStore;
+    use medulla_tables::schema::{Column, ColumnType, TableSchema};
+    #[cfg(feature = "security")]
+    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
+    let root = std::env::temp_dir().join(format!("medulla-backup-sql-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (src, bundle, restored) = (
+        root.join("live"),
+        root.join("bundle"),
+        root.join("restored"),
+    );
+    std::fs::create_dir_all(src.join(SQL_CATALOG_DIR)).unwrap();
+    let src_s = src.to_string_lossy().to_string();
+    seed(&src_s, 1, &["alpha"]).await;
+
+    let schema = TableSchema::new(
+        "person",
+        vec![Column::new("handle", ColumnType::Text, false, true)],
+    );
+    let fill = |store: &TableStore, handle: &str| {
+        store.create_table(&schema, false).expect("create table");
+        store
+            .insert_rows("person", &["handle".to_string()], &[vec![handle.into()]])
+            .expect("insert row");
+    };
+    let handles = |store: &TableStore| store.scan("person").expect("scan person");
+    // One catalog a request has open, and one no request has opened since the start.
+    let open_catalog = tenant_table_store("tenant-open", &src).expect("open catalog");
+    fill(&open_catalog, "open");
+    let unopened = format!("{SQL_CATALOG_DIR}/{}.tables.redb", "a".repeat(64));
+    let authority = medulla_kernel::store_authority::process_authority();
+    let open_file = |dir: &Path| {
+        TableStore::open_scoped(
+            dir.join(&unopened),
+            "tenant-unopened",
+            medulla_kernel::store_authority::process_verifier(),
+            authority.principal(),
+            &authority.proof(),
+        )
+        .expect("open catalog file")
+    };
+    let closed_rows = {
+        let store = open_file(&src);
+        fill(&store, "unopened");
+        handles(&store)
+    };
+
+    let backend = RedbBackend::open_with_shards(src_s.clone(), 256, 1).expect("reopen");
+    let catalogs = bundled_catalogs(&src).expect("list catalogs");
+    assert_eq!(catalogs.len(), 2);
+    let extra: Vec<&dyn medulla_server_api::api::persistence::BundledStoreSource> = catalogs
+        .iter()
+        .map(|catalog| catalog as &dyn medulla_server_api::api::persistence::BundledStoreSource)
+        .collect();
+    let report = backend
+        .backup(&bundle, "test-engine", 7, "sql", &extra)
+        .expect("backup");
+    backend.shutdown();
+    assert!(report.bundled_stores.contains_key(&unopened));
+    let manifest = read_manifest(&bundle).expect("manifest validates");
+    assert!(manifest.file_digests.contains_key(&unopened));
+
+    let restore = restore_bundle(&bundle, &restored, 1, None).expect("restore");
+    assert!(restore.restored_stores.contains(&unopened));
+    let reopened = tenant_table_store("tenant-open", &restored).expect("open restored");
+    assert_eq!(handles(&reopened), handles(&open_catalog));
+    assert_eq!(handles(&open_file(&restored)), closed_rows);
+    // The restored catalog takes writes under its new physical root.
+    reopened
+        .insert_rows("person", &["handle".to_string()], &[vec!["later".into()]])
+        .expect("write after restore");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// MEDULLA-BRANCH-MERGE-R001 — the branch registry owner file is bundled, so a
 /// restore comes up with every branch (the Agent Library owner-file pattern).
 // spec: MEDULLA-BRANCH-MERGE-R001

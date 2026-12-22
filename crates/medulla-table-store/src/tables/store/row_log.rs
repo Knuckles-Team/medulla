@@ -148,7 +148,7 @@ impl RowLog {
     }
 }
 
-fn padded(stored: &[u8], width: usize) -> Result<Vec<Cell>, String> {
+pub(super) fn padded(stored: &[u8], width: usize) -> Result<Vec<Cell>, String> {
     let mut cells: Vec<Cell> = decode_stored(stored, "row")?;
     if cells.len() < width {
         cells.resize(width, Cell::Null);
@@ -193,13 +193,20 @@ impl TableStore {
     /// and no trigger runs: the store that owns them ran them, and the copy may not hold the
     /// tables they name. The indexes the copy carries follow the rows.
     pub fn apply_copied_rows(&self, changed: &CopiedRows) -> Result<(), String> {
+        let epoch = || {
+            let rtx = self.authority.read()?;
+            Ok::<_, String>(self.authority.source_snapshot(&rtx)?.epoch)
+        };
+        let before = epoch()?;
         self.authority
             .maintain("apply-copied-rows", self.index_scope(), |wtx| {
                 for (table, rows) in changed {
                     copy_rows_in(wtx, self.index_scope(), table, rows)?;
                 }
                 Ok(())
-            })
+            })?;
+        self.column_blocks.rows_written(before, epoch()?, changed);
+        Ok(())
     }
 
     /// Whether this handle is the only one on its open store, so nothing else can be reading it.
@@ -235,20 +242,13 @@ fn copy_rows_in(
             }
         }
     }
+    let indexes = TableIndexes::read_in(wtx, tenant_scope, table)?;
     for (rowid, old) in &replaced {
-        maintain_secondary_row_in(wtx, tenant_scope, table, &schema, *rowid, Some(old), None)?;
+        maintain_indexed_row_in(wtx, &indexes, table, &schema, *rowid, Some(old), None)?;
     }
     for (rowid, cells) in rows {
         if let Some(cells) = cells {
-            maintain_secondary_row_in(
-                wtx,
-                tenant_scope,
-                table,
-                &schema,
-                *rowid,
-                None,
-                Some(cells),
-            )?;
+            maintain_indexed_row_in(wtx, &indexes, table, &schema, *rowid, None, Some(cells))?;
         }
     }
     // The allocator stays above every copied id, so a row added to the copy never replaces one.

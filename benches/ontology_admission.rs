@@ -127,7 +127,7 @@ fn main() {
     };
     let cache = build_grounding_cache(&[ONTOLOGY]).expect("bench ontology parses");
     let radius = admission_radius(inputs.policy.as_ref());
-    let focus = |iris: &[String]| focus_reader(&core, iris, radius);
+    let focus = |additions: &[medulla_rdf::oxrdf::Triple]| focus_reader(&core, additions, radius);
     let resolve = |_: &str, _: &str| None;
     let admit = OntologyAdmit {
         graph: "bench",

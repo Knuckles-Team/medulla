@@ -40,6 +40,8 @@ const TABLE: &[(&str, &str)] = &[
     // MEDULLA-ENGINE-PARITY-R014.1: a materialized view that exists, or does not.
     ("MATVIEW_EXISTS", "42P07"),
     ("MATVIEW_UNKNOWN", "42P01"),
+    // MEDULLA-DURABLE-KERNEL-R890: a graph still being paged in answers like a starting server.
+    ("PARTIAL_MATERIALIZATION", "57P03"),
 ];
 
 /// The SQLSTATE for an engine code, or `None` when the code is not in the table.

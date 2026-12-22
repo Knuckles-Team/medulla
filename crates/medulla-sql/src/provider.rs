@@ -234,8 +234,16 @@ fn materialize_decimal(
         match row.get(ci) {
             Some(Cell::Null) | None => builder.append_null(),
             Some(cell) => {
-                let value = cell.to_typed_json(ty);
-                let scaled = decimal_scaled_value(&value, scale)
+                // The canonical spelling a write stores is read in place; any other stored
+                // form goes through the typed rendering.
+                let canonical = match cell {
+                    Cell::Json(serde_json::Value::String(text)) => {
+                        decimal_scaled_value(text, scale)
+                    }
+                    _ => None,
+                };
+                let scaled = canonical
+                    .or_else(|| decimal_scaled_value(cell.to_typed_json(ty).as_str()?, scale))
                     .ok_or_else(|| "invalid persisted NUMERIC cell".to_string())?;
                 builder.append_value(scaled);
             }
@@ -254,6 +262,7 @@ fn materialize_string_values(
     for row in rows {
         match row.get(ci) {
             Some(Cell::Null) | None => builder.append_null(),
+            Some(Cell::Text(text)) if ty == ColumnType::Text => builder.append_value(text),
             Some(cell) => {
                 let value = cell.to_typed_json(ty);
                 if value.is_null() {
@@ -398,27 +407,22 @@ fn materialize_array(
 /// Convert a canonical decimal spelling into the integer payload Arrow's fixed
 /// scale Decimal128 expects. New writes always produce this shape; the parser is
 /// intentionally strict so a corrupt/legacy row cannot be silently rounded.
-fn decimal_scaled_value(value: &serde_json::Value, scale: u32) -> Option<i128> {
-    let text = value.as_str()?;
+fn decimal_scaled_value(text: &str, scale: u32) -> Option<i128> {
     let (negative, digits) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, text.strip_prefix('+').unwrap_or(text)),
     };
     let (integer, fraction) = digits.split_once('.').unwrap_or((digits, ""));
-    if integer.is_empty()
-        || !integer.chars().all(|c| c.is_ascii_digit())
-        || !fraction.chars().all(|c| c.is_ascii_digit())
-        || fraction.len() > scale as usize
-    {
+    let missing = scale.checked_sub(u32::try_from(fraction.len()).ok()?)?;
+    if integer.is_empty() {
         return None;
     }
-    let mut combined = String::with_capacity(integer.len() + scale as usize);
-    combined.push_str(integer);
-    combined.push_str(fraction);
-    for _ in fraction.len()..scale as usize {
-        combined.push('0');
+    let mut magnitude: i128 = 0;
+    for byte in integer.bytes().chain(fraction.bytes()) {
+        let digit = byte.checked_sub(b'0').filter(|digit| *digit < 10)?;
+        magnitude = magnitude.checked_mul(10)?.checked_add(i128::from(digit))?;
     }
-    let magnitude = combined.parse::<i128>().ok()?;
+    let magnitude = magnitude.checked_mul(10i128.checked_pow(missing)?)?;
     Some(if negative { -magnitude } else { magnitude })
 }
 
@@ -781,15 +785,20 @@ impl UserTableProvider {
         Ok(None)
     }
 
-    /// The full, unfiltered table — [`TableStore::scan`]'s existing O(n) walk,
-    /// memoized so a provider shared across repeat calls (`SqlContextCache`'s
-    /// reused `BuiltCtx`) doesn't re-pay it per query.
+    /// The full, unfiltered table — the store's Arrow blocks
+    /// ([`TableStore::column_blocks`]) in one batch, memoized so a provider shared across
+    /// repeat calls (`SqlContextCache`'s reused `BuiltCtx`) doesn't re-pay it per query.
     fn full_batch(&self) -> Result<RecordBatch, String> {
         if let Some(b) = self.full.read().unwrap().as_ref() {
             return Ok(b.clone());
         }
-        let rows = self.store.scan(&self.schema.name)?;
-        let (_, batch) = materialize(&self.schema, &rows)?;
+        let build = |rows: &[Vec<Cell>]| materialize(&self.schema, rows).map(|(_, batch)| batch);
+        let batch = match self.store.column_blocks(&self.schema, &build)? {
+            Some(blocks) => arrow::compute::concat_batches(&self.arrow_schema, &blocks)
+                .map_err(|e| format!("user table batch: {e}"))?,
+            // The table changed shape after this provider read its schema.
+            None => build(&self.store.scan(&self.schema.name)?)?,
+        };
         *self.full.write().unwrap() = Some(batch.clone());
         Ok(batch)
     }
@@ -922,6 +931,17 @@ mod user_table_provider_tests {
     use medulla_tables::schema::ArrayElemType;
     use medulla_tables::schema::Column;
     use serde_json::json;
+
+    #[test]
+    fn decimal_text_scales_exactly_or_is_refused() {
+        for (text, scaled) in [("12.34", 1234), ("-0.5", -50), ("+7", 700), ("007.10", 710)] {
+            assert_eq!(decimal_scaled_value(text, 2), Some(scaled), "{text}");
+        }
+        let too_long = "9".repeat(40);
+        for text in ["", ".5", "1.234", "1e3", "1,0", "--1", "NaN", &too_long] {
+            assert_eq!(decimal_scaled_value(text, 2), None, "{text}");
+        }
+    }
 
     #[test]
     fn ne002_schema_types_keep_native_arrow_identity() {

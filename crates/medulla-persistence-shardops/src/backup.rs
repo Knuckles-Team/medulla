@@ -456,23 +456,26 @@ fn portable_file_digests(
     shard_files: &[PathBuf],
     bundled_stores: &BTreeMap<String, u64>,
 ) -> Result<BTreeMap<String, String>, String> {
-    let mut files = shard_files.to_vec();
-    files.push(dir.join(ADMIN_MUTATIONS_FILE));
-    for name in bundled_stores.keys() {
-        files.push(dir.join(name));
+    let mut files = Vec::with_capacity(shard_files.len() + 1 + bundled_stores.len());
+    for path in shard_files {
+        let name = path
+            .file_name()
+            .and_then(|value| value.to_str())
+            .ok_or_else(|| "backup contains a non-portable file name".to_string())?;
+        files.push((name.to_string(), path.clone()));
+    }
+    for name in
+        std::iter::once(ADMIN_MUTATIONS_FILE).chain(bundled_stores.keys().map(String::as_str))
+    {
+        files.push((name.to_string(), dir.join(name)));
     }
     let mut digests = BTreeMap::new();
-    for path in files {
+    for (name, path) in files {
         let metadata = std::fs::symlink_metadata(&path)
             .map_err(|_| "backup contains an unavailable portable file".to_string())?;
         if metadata.file_type().is_symlink() || !metadata.is_file() {
             return Err("backup portable files must be regular files".to_string());
         }
-        let name = path
-            .file_name()
-            .and_then(|value| value.to_str())
-            .ok_or_else(|| "backup contains a non-portable file name".to_string())?
-            .to_string();
         if digests.insert(name, file_sha256(&path)?).is_some() {
             return Err("backup contains a duplicate portable file name".to_string());
         }
@@ -644,13 +647,8 @@ fn validate_bundled_store_declarations(manifest: &BackupManifest) -> Result<(), 
     // Every declared bundled store must be a KNOWN durable store, and must not also be
     // declared excluded — otherwise the manifest describes a scope it does not have.
     for name in manifest.bundled_stores.keys() {
-        match super::durable_stores::lookup(name) {
-            Some(store) if matches!(store.scope, super::durable_stores::BackupScope::Bundled) => {}
-            _ => {
-                return Err(
-                    "backup manifest declares a store this build does not bundle".to_string(),
-                );
-            }
+        if !super::durable_stores::is_bundled(name) {
+            return Err("backup manifest declares a store this build does not bundle".to_string());
         }
         if manifest.excluded_stores.contains_key(name) {
             return Err("backup manifest declares a store both bundled and excluded".to_string());
@@ -937,6 +935,9 @@ fn restore_bundled_stores(
         let target = persist_dir.join(name);
         if target.exists() {
             return Err("restore target already contains a bundled durable store".to_string());
+        }
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         }
         std::fs::copy(bundle_dir.join(name), &target).map_err(|error| error.to_string())?;
         // A copied file is a NEW inode, so a kernel-owned bundled store carries an

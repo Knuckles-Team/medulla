@@ -9,17 +9,12 @@ use medulla_persistence_shardops::durable_stores::{
     bundled_store_authority, BackupScope, DURABLE_STORES,
 };
 
-/// The physical identity the SQL table store opens every catalog file under.
-/// That crate exports no accessor for it, so it is restated here; the SQL
-/// catalog test reopens an upgraded catalog through the table store, which
-/// fails closed if the two ever differ.
 #[cfg(feature = "query")]
-pub(super) const SQL_PHYSICAL_STORE: &str = "eg-query:sql-user-tables";
+pub(super) use medulla_storage::SQL_PHYSICAL_STORE;
 
 /// The physical identity the analytics-job store opens under. The job store is a
 /// separate durability domain outside the graph bundle, so the bundled registry does
-/// not declare it; it is restated here as [`SQL_PHYSICAL_STORE`] is, and the
-/// registered job-store upgrades are the ones that need it.
+/// not declare it; it is restated here, and the registered job-store upgrades are the ones that need it.
 pub(super) const JOBS_PHYSICAL_STORE: &str = "eg-jobs:analytics-jobs";
 
 /// The physical identity and layout the server opens `file_name` under: the
@@ -32,7 +27,7 @@ fn served_authority(file_name: &str) -> Option<(&'static str, OwnerLayout)> {
 }
 
 /// The directory and physical-identity prefix of the tenant semantic index
-/// owner files. Restated, as [`SQL_PHYSICAL_STORE`] is: each file's identity
+/// owner files. Restated here: each file's identity
 /// is this prefix and its own file name, so it has no one static identity.
 pub(super) const SEMANTIC_INDEX_DIR: &str = "semantic-index";
 pub(super) const SEMANTIC_TENANT_PHYSICAL_PREFIX: &str = "eg-core:semantic-index:v3";

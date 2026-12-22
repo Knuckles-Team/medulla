@@ -57,10 +57,11 @@ where
                 .map_err(map_err)?;
         }
     }
+    let indexes = TableIndexes::read_in(wtx, tenant_scope, table)?;
     for (offset, cells) in inserted.iter().enumerate() {
-        maintain_secondary_row_in(
+        maintain_indexed_row_in(
             wtx,
-            tenant_scope,
+            &indexes,
             table,
             &schema,
             first_rowid + offset as u64,
