@@ -62,18 +62,25 @@ The state ends when the engine starts again after the repair. See
   axiom, a construct or a plan result is refused with `INVALID_ARGUMENT`. Before, these parts were
   dropped and the commit was reported as done. Use one transaction for each graph.
 - A write that one of the graphs cannot take is refused before any graph is written.
-- A SPARQL update over several graphs that is refused with `SPARQL_UPDATE_BASE_STALE` no longer
-  writes the earlier content back into graphs that it had not written.
 - If a commit stops after a graph was written, for example on a storage fault, the answer is
   `TRANSACTION_PARTIALLY_COMMITTED`. It names the graphs that were written and the one that refused.
-  Repeat `Commit` with the same transaction id and idempotency key to write the missing graphs. The
-  engine does not finish such a transaction by itself, also not after a crash.
+  Repeat `Commit` with the same transaction id and idempotency key, as the same caller, to write the
+  missing graphs. The plan of the transaction is stored: the repeat has no time limit, and it works
+  after the time limit of an open transaction and after a restart. The engine does not finish such a
+  transaction by itself, also not after a crash.
+- A SPARQL update over several graphs that is refused or compensated no longer writes the earlier
+  content back into a graph that it had not written, or that another writer has changed since. In the
+  second case the answer is `TRANSACTION_PARTIALLY_COMMITTED` and names the graph. Do not repeat the
+  update then before you have looked at the graph: it holds the changes of both writers.
 
 ---
 
-## Known limitation (3.3.6): a multi-graph write that stops partway is refused on retry
+## Known limitation (3.3.6): a batch over several graphs that stops partway is refused on retry
 
-If the engine stops between the row and metadata phases of a multi-graph write, the
+This is about one batch request that writes to several graphs (`MultiGraphBatchUpdate`). The
+`Commit` of a transaction over several graphs can be repeated, see above.
+
+If the engine stops between the row and metadata phases of such a batch, the
 graphs that committed keep their part of the write, and the same request retried is
 refused with `SAGA_PREPARED_REQUIRES_RESOLUTION` (naming the saga) instead of running a
 second time. A stop after the saga commits is unaffected: the retry returns the stored

@@ -651,7 +651,8 @@ mod keyed_recovery_window_tests {
     }
 
     /// A commit that stopped after a graph was written says which graph has it, which graph refused
-    /// and how to finish. The repeat finishes it once the graph can take the write.
+    /// and how to finish. The repeat finishes it once the graph can take the write, also after a
+    /// restart of the store.
     // spec: MEDULLA-DURABLE-KERNEL-R068.6
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_half_written_commit_names_its_graphs_and_can_be_finished() {
@@ -681,6 +682,8 @@ mod keyed_recovery_window_tests {
             assert!(detail.contains(&part), "{part} is missing in {detail}");
         }
 
+        // The repeat does not need the open transaction: the plan is durable.
+        let backend = restart_test_backend(&state, backend, &dir, &recovery_posture()).await;
         open_txn(&state, &ledger, "entry", vec![], vec![node("entry", 2)]).await;
         assert!(committed(&commit_txn(&state, "entry").await));
         assert!(committed(&commit_txn(&state, "half").await));

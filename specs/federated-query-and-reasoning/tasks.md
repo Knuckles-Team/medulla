@@ -536,6 +536,7 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T531 MEDULLA-FEDERATED-QUERY-R749 A guarded update commits only on the snapshot it was planned on (rollup).
 - [ ] T532 MEDULLA-FEDERATED-QUERY-R749.1 Behavior: the planned graph versions are checked at commit.
 - [ ] T533 MEDULLA-FEDERATED-QUERY-R749.2 Hot-path proof: two concurrent guarded updates, exactly one commits.
+- [x] T633 MEDULLA-FEDERATED-QUERY-R749.3 A SPARQL update that is refused restores only what it has written.
 - [ ] T534 MEDULLA-FEDERATED-QUERY-R750 Verify: any absolute IRI names a graph, one connection addresses several, and the native transport secures them.
 - [ ] T535 MEDULLA-FEDERATED-QUERY-R751 Hybrid discovery ranks RDF nodes by their label and description literals (rollup).
 - [ ] T536 MEDULLA-FEDERATED-QUERY-R751.1 Behavior: the lexical text falls back to the RDF literals.
