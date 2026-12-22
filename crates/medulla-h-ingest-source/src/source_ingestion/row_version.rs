@@ -10,6 +10,8 @@
 use medulla_ingestion_types::ingest_rules::{check_row_version, IngestRefusal, RowVersionDecision};
 use medulla_types_contract::contract::Digest256;
 
+use super::permissions::ACL_VERSION_PROPERTY;
+
 /// The payload member that carries a record's row version.
 pub const ROW_VERSION_MEMBER: &str = "_row_version";
 /// The record node property that holds the stored row version.
@@ -53,6 +55,8 @@ pub struct HeldRowVersion {
     pub evidence_digest: String,
     /// The access the record holds now, in the order of [`ACCESS_PROPERTIES`].
     pub access: [serde_json::Value; 4],
+    /// Whether an access batch has set the access since the row was stored.
+    pub access_synced: bool,
 }
 
 /// The properties that say who reads a record.
@@ -65,15 +69,17 @@ const ACCESS_PROPERTIES: [&str; 4] = [
 
 impl HeldRowVersion {
     /// Whether a source that sends the access `sent` changes who reads the record. It holds then,
-    /// also for a row whose version is the same.
+    /// also for a row whose version is the same. An access batch is newer than the row it changed:
+    /// the same version of the row sent again does not undo it.
     pub fn access_differs(&self, sent: &[(&'static str, serde_json::Value)]) -> bool {
-        ACCESS_PROPERTIES
-            .iter()
-            .zip(&self.access)
-            .any(|(key, held)| {
-                sent.iter()
-                    .any(|(name, value)| name == key && value != held)
-            })
+        !self.access_synced
+            && ACCESS_PROPERTIES
+                .iter()
+                .zip(&self.access)
+                .any(|(key, held)| {
+                    sent.iter()
+                        .any(|(name, value)| name == key && value != held)
+                })
     }
 
     /// The held row version of a record node's properties, or `None` when it holds none.
@@ -83,6 +89,7 @@ impl HeldRowVersion {
             version: held.get("version")?.as_u64()?,
             evidence_digest: held.get("evidence_digest")?.as_str()?.to_string(),
             access: ACCESS_PROPERTIES.map(|key| properties.get(key).cloned().unwrap_or_default()),
+            access_synced: properties.get(ACL_VERSION_PROPERTY).is_some(),
         })
     }
 }
@@ -316,6 +323,11 @@ mod tests {
         };
         assert!(!held.access_differs(&sent(&["a"])) && !held.access_differs(&[]));
         assert!(held.access_differs(&sent(&["b"])) && held.access_differs(&sent(&[])));
+        let synced = HeldRowVersion {
+            access_synced: true,
+            ..held
+        };
+        assert!(!synced.access_differs(&sent(&["b"])));
     }
 
     // spec: MEDULLA-INGEST-WORKER-R901.2
@@ -325,6 +337,7 @@ mod tests {
             version: 5,
             evidence_digest: "33".repeat(32),
             access: Default::default(),
+            access_synced: false,
         };
         let digest = "44".repeat(32);
         for version in [

@@ -1921,7 +1921,7 @@ pub fn admit_tombstones(
             &withdrawal.entity.record_id,
         )?;
         admitted.methods.extend(
-            stored_pieces(&ctx.core, &node_id)
+            stored_pieces(&ctx.core, &node_id, None)
                 .into_iter()
                 .map(|node_id| Method::RemoveNode { node_id }),
         );
@@ -1941,14 +1941,20 @@ pub fn admit_tombstones(
     Ok(())
 }
 
-/// The text pieces the graph holds of the document `node_id`, of any version of its text.
+/// The text pieces the graph holds of the document `node_id`, except those of the version `kept`
+/// of its text.
 #[cfg(all(feature = "redb", feature = "blob"))]
-pub fn stored_pieces(core: &medulla_graph_core::graph::GraphCore, node_id: &str) -> Vec<String> {
+pub fn stored_pieces(
+    core: &medulla_graph_core::graph::GraphCore,
+    node_id: &str,
+    kept: Option<&str>,
+) -> Vec<String> {
     let mut pieces = core.get_predecessors(node_id).unwrap_or_default();
     pieces.retain(|id| {
         core.get_node_properties(id).is_some_and(|row| {
-            medulla_graph_core::row_markings::piece_of(&row)
-                .is_some_and(|piece| piece.document_id() == Some(node_id))
+            medulla_graph_core::row_markings::piece_of(&row).is_some_and(|piece| {
+                piece.document_id() == Some(node_id) && (kept.is_none() || piece.version() != kept)
+            })
         })
     });
     pieces.sort_unstable();

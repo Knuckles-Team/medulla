@@ -1362,8 +1362,10 @@ fn admit_records(
         // atom node takes the record's policy (MEDULLA-INGEST-WORKER-R003.3).
         if let Some(document) = context.documents.get(item.lineage.object_id.as_str()) {
             let (atom_methods, atom_node_ids) = documents::atom_methods(document)?;
+            // Texts derived from the images of an unchanged document stay.
+            let kept = Some(document.document.document_id.as_str());
             admitted.methods.extend(
-                stored_pieces(&ctx.core, &document.record_node_id)
+                stored_pieces(&ctx.core, &document.record_node_id, kept)
                     .into_iter()
                     .filter(|node_id| !atom_node_ids.contains(node_id))
                     .map(|node_id| Method::RemoveNode { node_id }),
@@ -1472,7 +1474,8 @@ fn admit_record(
                 };
                 let evidence_digest = Digest256::sha256(&raw).to_hex();
                 let held = lookups.held_row_versions.get(&node_id);
-                // Other readers hold at once, also when the row itself did not change.
+                // Other readers hold at once, also when the row itself did not change, unless an
+                // access batch has set the readers since.
                 let changed = held.filter(|held| {
                     governance
                         .as_ref()

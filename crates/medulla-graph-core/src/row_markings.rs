@@ -62,6 +62,11 @@ impl Piece {
         self.document.as_deref()
     }
 
+    /// The version of the text the piece was cut from.
+    pub fn version(&self) -> Option<&str> {
+        self.version.as_deref()
+    }
+
     /// Whether the row `document` holds the version of the text the piece was cut from.
     pub fn is_current(&self, document: &[u8]) -> bool {
         let held = medulla_types::msgpack::decode_property_object(document).unwrap_or_default();
