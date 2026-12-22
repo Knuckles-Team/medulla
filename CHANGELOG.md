@@ -8,6 +8,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Upgrading to 3.3.6: what an older client can and cannot do
 
+### Check these first: three answers change their shape and nothing fails
+
+A 3.3.5 client does not refuse these answers. It hands the object to the program, which
+expects a list and reads the wrong thing without an error. Change the program that reads
+them when you upgrade the server.
+
+| Call | 3.3.5 answer | 3.3.6 answer |
+| --- | --- | --- |
+| `PageRank` | `[["a", 0.6], ["b", 0.4]]` | `{"scores": [{"node_id": "a", "score": 0.6}, {"node_id": "b", "score": 0.4}]}` |
+| `GetShortestPath` | `["a", "b"]`, or `null` for no path | `{"path": ["a", "b"]}`, or `{"path": null}` |
+| `CommunityDetection` | `[["a", "b"], ["c"]]` | `{"communities": [["a", "b"], ["c"]]}` |
+
+A request that names `node_ids` also gets a `scope` object in the answer. The 3.3.6 client
+returns `PageRankView`, `ShortestPathView` and `CommunityDetectionView`.
+
+### All other changes
+
 A 3.3.6 server accepts the requests of a 3.3.5 client, except the ones in this table. It refuses
 them with the name of the field and the advice to upgrade the client. Some answers have changed
 too: a program that reads one of the old names needs the 3.3.6 client.
@@ -33,7 +50,6 @@ too: a program that reads one of the old names needs the 3.3.6 client.
 | `Health` | answer | `status` | `readiness` | Read `readiness`. |
 | Resource reservations (`ResourceReservationStatus`) | answer | `tombstone` | gone | Do not read it. |
 | `Backup` | answer | `aborted` | gone | Do not read it. |
-| `PageRank`, `GetShortestPath`, `CommunityDetection` | answer | a list, or nothing | an object with `scores`, `path` or `communities`, and `scope` | Upgrade the client; the 3.3.5 client hands on the object instead of the list. |
 | `Identity` second factor | request | `enroll_totp`, `confirm_totp`, `verify_totp` | `enroll`, `confirm`, `verify` | Upgrade the client. |
 | `AuditAppend` | request | any `status` text | `reserved`, `ok`, `error` or `denied` | Send one of the four. |
 | `ForeignSourceSpec` Cypher | request | backends `Neo4j`, `FalkorDb` | only `Age` (`FOREIGN_CYPHER_BACKEND_UNKNOWN`) | Use an `Age` source. |
