@@ -135,11 +135,15 @@ pub fn remove_writer_stamps(record: &mut serde_json::Map<String, Value>) {
 /// Refuse a created node that names an owner other than its writer.
 #[cfg(feature = "security")]
 fn refuse_foreign_owner(map: &Properties, node_id: &str, principal: &str) -> Result<(), String> {
-    if map
-        .get(RLS_OWNER_ID_KEY)
-        .and_then(Value::as_str)
-        .is_some_and(|owner| owner != principal)
-    {
+    let foreign = |key: &str| {
+        map.get(key).is_some_and(|value| {
+            !value.is_null()
+                && !value.as_str().is_some_and(|owner| {
+                    medulla_kernel::authority_guard::names_agent(owner, principal)
+                })
+        })
+    };
+    if foreign(RLS_OWNER_ID_KEY) || foreign(RLS_OWNER_KEY) {
         return Err(format!(
             "ACCESS_DENIED: node '{node_id}' names an owner other than its writer's"
         ));
@@ -153,9 +157,7 @@ fn refuse_foreign_owner(map: &Properties, node_id: &str, principal: &str) -> Res
 /// keeps the row's access.
 #[cfg(feature = "security")]
 pub fn row_owned_by(blob: &[u8], principal: &str) -> bool {
-    medulla_types::msgpack::decode_property_object(blob)
-        .ok()
-        .is_some_and(|row| row.get(RLS_OWNER_ID_KEY).and_then(Value::as_str) == Some(principal))
+    medulla_kernel::authority_guard::row_owned_by(blob, principal)
 }
 
 /// Without the `security` feature no row carries an owner, so none is the writer's.

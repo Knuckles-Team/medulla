@@ -144,7 +144,7 @@ pub async fn register(state: &Arc<RwLock<ServerState>>) -> Result<bool, String> 
         },
         None => record,
     };
-    let operation = schedule_node_operation(&record, &tenant)?;
+    let operation = schedule_node_operation(&record, &tenant, PAPER_INTAKE_ACTOR)?;
     let operations_msgpack = rmp_serde::to_vec_named(&vec![operation])
         .map_err(|_| "schedule batch encoding failed".to_string())?;
     let written = medulla_server_api::api::reentry::dispatch_verified_request(
