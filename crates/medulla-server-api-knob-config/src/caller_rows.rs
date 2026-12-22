@@ -530,6 +530,7 @@ pub struct CallerRows<'a> {
     seen: Arc<GraphCore>,
     before: Option<GraphSnapshot>,
     cleared: AtomicBool,
+    refuses_unseen: AtomicBool,
     /// The records the integrity guard wrote for this statement outside its rows.
     log: Mutex<Vec<Vec<u8>>>,
 }
@@ -564,6 +565,7 @@ impl<'a> CallerRows<'a> {
             seen,
             before,
             cleared: AtomicBool::new(false),
+            refuses_unseen: AtomicBool::new(false),
             log: Mutex::new(Vec::new()),
         })
     }
@@ -583,6 +585,13 @@ impl<'a> CallerRows<'a> {
             Some(before) => GraphCore::from_snapshot(before.clone(), self.image.version())
                 .map(|core| std::borrow::Cow::Owned(Arc::new(core))),
         }
+    }
+
+    /// The statement creates by id (a Cypher `CREATE` or `MERGE`): a privileged writer, whom
+    /// the row rule lets pass, still does not write over a row the statement could not see
+    /// (MEDULLA-UNIFIED-DATA-PLANE-R941).
+    pub fn refuse_unseen_rows(&self) {
+        self.refuses_unseen.store(true, Ordering::Release);
     }
 
     /// Admit the removal of the whole content of the graph. A caller who is neither the owner of
@@ -667,6 +676,7 @@ impl<'a> CallerRows<'a> {
             image: &self.image,
             seen_before: before.nodes.iter().map(|(id, _)| id.as_str()).collect(),
             cleared,
+            refuses_unseen: self.refuses_unseen.load(Ordering::Acquire),
             empty: GraphCore::new(),
         };
         let mut log = std::mem::take(&mut *self.log.lock());
@@ -737,6 +747,7 @@ struct RowJudge<'a> {
     image: &'a GraphCore,
     seen_before: HashSet<&'a str>,
     cleared: bool,
+    refuses_unseen: bool,
     /// The graph after a clear: a new row is judged against it.
     empty: GraphCore,
 }
@@ -847,6 +858,9 @@ impl RowJudge<'_> {
             // engine's own row.
             if row.is_empty() || is_marker(id, self.graph) {
                 return Ok(None);
+            }
+            if self.privileged && self.refuses_unseen {
+                return Err(format!("NODE_ID_EXISTS: node `{id}` already exists"));
             }
             // The row as the rule admits it: the statement's values over the stored ones.
             let mut merged = decode(&stored).unwrap_or_default();

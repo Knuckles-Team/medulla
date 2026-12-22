@@ -14,9 +14,19 @@ import pytest
 from medulla.client import EngineResponseError, SyncMedullaClient
 
 try:
-    from conftest import register_commons_agents, request_context
+    from conftest import (
+        TEST_AGENT_ID,
+        TEST_SIGNER_KEY,
+        register_commons_agents,
+        request_context,
+    )
 except ModuleNotFoundError:  # package-root import
-    from tests.conftest import register_commons_agents, request_context
+    from tests.conftest import (
+        TEST_AGENT_ID,
+        TEST_SIGNER_KEY,
+        register_commons_agents,
+        request_context,
+    )
 
 pytestmark = pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R941")
 
@@ -93,5 +103,46 @@ def test_create_over_an_unreadable_node_is_refused_and_keeps_it(
 
     with pytest.raises(EngineResponseError):
         writer.query.cypher_write("CREATE (:Note {id: 'hidden', text: 'second'})")
+
+    assert admin.nodes.properties("hidden") == stored
+
+
+def _register_administrator(agent_id: str) -> None:
+    system = _connect("__commons__", request_context())
+    try:
+        role = "suite:create-admin"
+        system.rbac.add_role(role)
+        system.rbac.add_grant(role, "All", "Admin", "Allow")
+        for action in ("Read", "Write"):
+            system.rbac.add_grant(role, "All", action, "Allow")
+        system.consensus.register_identity(
+            agent_id,
+            "Agent",
+            [],
+            [role],
+            signer_id=TEST_AGENT_ID,
+            signer_key=TEST_SIGNER_KEY,
+        )
+    finally:
+        system.close()
+
+
+def test_an_administrator_does_not_create_over_an_unreadable_node(
+    clients: tuple[SyncMedullaClient, SyncMedullaClient, str],
+) -> None:
+    admin, _, graph = clients
+    owner = _connect(graph, request_context(agent_id=OWNER))
+    try:
+        owner.nodes.add("hidden", {"type": "Note", "_shared_scope": "private"})
+    finally:
+        owner.close()
+    stored = admin.nodes.properties("hidden")
+    _register_administrator("create-administrator")
+    administrator = _connect(graph, request_context(agent_id="create-administrator"))
+    try:
+        with pytest.raises(EngineResponseError, match="NODE_ID_EXISTS"):
+            administrator.query.cypher_write("CREATE (:Note {id: 'hidden', x: 'y'})")
+    finally:
+        administrator.close()
 
     assert admin.nodes.properties("hidden") == stored
