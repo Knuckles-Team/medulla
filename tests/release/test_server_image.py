@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import re
+import subprocess
 from pathlib import Path
 from types import ModuleType
 
@@ -67,3 +68,25 @@ def test_the_roundtrip_starts_the_image_as_it_declares_itself(tmp_path: Path) ->
     for name in ("GRAPH_SERVICE_AUTH_SECRET", "MEDULLA_SIGNER_KEYS_JSON"):
         assert name in first
         assert not any(settings[name] in part for part in first)
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R066.3.3")
+@pytest.mark.parametrize("code", [0, 75])
+def test_a_normal_stop_counts_only_with_exit_zero(
+    code: int, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The server ends with another code when a store did not close."""
+    roundtrip = _module()
+    server = subprocess.Popen(
+        ["sh", "-c", f"trap 'exit {code}' TERM; echo up; while :; do sleep 0.05; done"],
+        stdout=subprocess.PIPE,
+    )
+    assert server.stdout is not None
+    assert server.stdout.readline() == b"up\n"
+    if code == 0:
+        roundtrip.stop(server, "first-stop")
+        assert "stopped with exit 0" in capsys.readouterr().out
+    else:
+        with pytest.raises(SystemExit, match="first-stop: server stopped with exit 75"):
+            roundtrip.stop(server, "first-stop")
+    server.stdout.close()

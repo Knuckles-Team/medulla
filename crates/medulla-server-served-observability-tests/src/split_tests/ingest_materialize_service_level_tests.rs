@@ -33,7 +33,12 @@ async fn ingest_materialize_stays_within_the_batch_budget() {
             .map(|id| {
                 (
                     id.as_str(),
-                    json!({"id": id, "title": format!("record {id}")}),
+                    // A document record carries its text; one without text is quarantined.
+                    json!({
+                        "id": id,
+                        "title": format!("record {id}"),
+                        "body": format!("The text of record {id}."),
+                    }),
                 )
             })
             .collect();
