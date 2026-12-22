@@ -49,7 +49,7 @@ class ReleasePublication(unittest.TestCase):
         )
         self.assertEqual(
             jobs["build-x86"]["uses"],
-            "Knuckles-Team/medulla/.github/workflows/medulla-release-x86.yml@acb3e2e416199a951d2a6f73d828c37acbf86be1",
+            "Knuckles-Team/medulla/.github/workflows/medulla-release-x86.yml@378a606f589058a8a6f62573e08eda4c65777f14",
         )
         self.assertNotIn("docker-image", jobs)
         self.assertNotIn("publish-image", jobs)

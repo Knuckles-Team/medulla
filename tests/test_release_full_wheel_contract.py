@@ -160,16 +160,43 @@ def _verified_x86_workflow() -> dict:
     caller = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     expected = (
         "Knuckles-Team/medulla/.github/workflows/medulla-release-x86.yml@"
-        "acb3e2e416199a951d2a6f73d828c37acbf86be1"
+        "378a606f589058a8a6f62573e08eda4c65777f14"
     )
     assert caller["jobs"]["build-x86"]["uses"] == expected
     source = (WORKFLOW.parent / "medulla-release-x86.yml").read_bytes()
-    # Re-pinned with the reviewed toolchain bump cd0b730b1d (MEDULLA-CONTRACT-R078):
-    # the release-profile guard moved 1.96.0 -> 1.100.1 with rust-toolchain.toml.
+    # The self-hosted job reads its Rust channel from rust-toolchain.toml and installs
+    # it (MEDULLA-CONTRACT-R078.1), so a new channel changes no byte here.
     assert hashlib.sha256(source).hexdigest() == (
-        "9776a9b3bbbb730a314246285100e50e7d720cfb1ba725d09f8141761dc6d2c9"
+        "132f96f220e0720dbf45a5f6cd933b1f66e03951b15fa826a768f678dc8f2b12"
     )
     return yaml.safe_load(source)
+
+
+def test_the_release_path_repeats_no_toolchain_version() -> None:
+    """MEDULLA-CONTRACT-R078.1: only rust-toolchain.toml names the Rust channel."""
+    toolchain = tomllib.loads((REPO / "rust-toolchain.toml").read_text())
+    channel = toolchain["toolchain"]["channel"]
+    release_path = [
+        WORKFLOW,
+        WORKFLOW.parent / "medulla-release-x86.yml",
+        *(REPO / ".github" / "actions").glob("*/action.yml"),
+        *(REPO / "scripts").glob("*.sh"),
+        *(REPO / "scripts").glob("*release*.py"),
+    ]
+    named = [
+        path.name
+        for path in release_path
+        if re.search(rf"(?<![0-9.]){re.escape(channel)}(?![0-9.])", path.read_text())
+    ]
+    assert named == []
+    job = _verified_x86_workflow()["jobs"]["wheel"]
+    select = next(
+        step["run"]
+        for step in job["steps"]
+        if step.get("name") == "Select verified baked release dependencies"
+    )
+    assert "rust-toolchain.toml" in select
+    assert select.index("rustup toolchain install") < select.index("rustup run")
 
 
 def test_every_supported_release_target_uses_one_full_wheel_pipeline() -> None:
