@@ -42,7 +42,7 @@ pub use auto_migrate::{
     AUTO_MIGRATE_ENV, AUTO_MIGRATE_STAGING_ENV,
 };
 
-pub use owner_record::record_tenant_graph_owners;
+pub use owner_record::{record_tenant_graph_owners, OwnerRecords};
 
 pub use rebind::{rebind, RebindOptions};
 
@@ -304,12 +304,16 @@ fn owner_record_step(store: &StoreFile, mut report: StoreReport) -> StoreReport 
         return report;
     }
     match owner_record::record_tenant_graph_owners(&store.path) {
-        Ok(0) => report,
-        Ok(recorded) => {
-            report.detail = format!(
-                "{}; the tenant owner upgrade recorded {recorded} graph(s)",
-                report.detail
-            );
+        Ok(done) => {
+            if done.recorded > 0 {
+                report.detail = format!(
+                    "{}; the tenant owner upgrade recorded {} graph(s)",
+                    report.detail, done.recorded
+                );
+            }
+            if let Some(note) = done.without_owner_note() {
+                report.detail = format!("{}; {note}", report.detail);
+            }
             report
         }
         Err(error) => {
