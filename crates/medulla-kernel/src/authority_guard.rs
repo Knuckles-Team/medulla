@@ -25,9 +25,7 @@ use crate::sealed_guard::{created_row, decode_row, node_writes, row_after, Store
 /// The row keys whose change is a change of access.
 pub const ACCESS_KEYS: [&str; 3] = ["_owner_id", "_shared_scope", "_grants"];
 
-/// The property of a source record that names the identity which first brought it in. Only the
-/// ingest writes it, and it opens the row to no reader (MEDULLA-IDENTITY-R944).
-pub const BROUGHT_IN_BY_KEY: &str = "_brought_in_by";
+pub use medulla_graph_core::rls::BROUGHT_IN_BY_KEY;
 
 /// The first key of `row` that decides who sees or owns a row: its owner, sharing, tenant of
 /// the owner, markings and source access, and the notices the read rules themselves write. A

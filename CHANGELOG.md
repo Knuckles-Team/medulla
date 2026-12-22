@@ -483,9 +483,14 @@ identity or `System` sends them again, withdraws them or changes their access. W
 version stored names nobody yet:
 
 - A record without an access list is sent again by any ingesting identity and gets the name then.
-- A record with an access list, and every source group, is sent again by `System`. This concerns
+- A record with an access list, a transcript, an ontology proposal and every source group is sent
+  again by `System`; until then the groups open no record. This concerns
   connectors that do not run as `System` and that send access or group batches, as the permission
   sync of scion-sdk 0.12.0 to 0.17.1 does. After that `System` stays the identity that sends them.
+
+A source group opens the records of the identity that sent the group, and every record when that
+identity is `System`. A connector that sends its groups under another identity than its records
+sends both under one identity, or the groups as `System`.
 
 A derived text or page of a document is sent by the identity that brought the document in, or by
 `System`. Source groups are written by an ingest only (MEDULLA-IDENTITY-R944).

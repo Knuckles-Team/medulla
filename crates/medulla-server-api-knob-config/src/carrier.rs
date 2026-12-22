@@ -695,6 +695,7 @@ impl GraphReadAuthority {
                 &mut || {
                     Arc::new(medulla_graph_core::rls::SourceGroups::from_view(
                         &core.analysis_snapshot(),
+                        &|agent| self.isolation.is_system(agent),
                     ))
                 },
                 || crate::caller_rows::stored_assignments(core),
@@ -970,6 +971,7 @@ impl GraphReadAuthority {
             .source_gate_for_blob(&self.actor, properties_msgpack, &mut || {
                 Arc::new(medulla_graph_core::rls::SourceGroups::from_view(
                     &core.analysis_snapshot(),
+                    &|agent| self.isolation.is_system(agent),
                 ))
             })
     }
