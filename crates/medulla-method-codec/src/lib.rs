@@ -113,9 +113,17 @@ mod tests {
     }
 
     fn frame(params: serde_json::Value) -> Vec<u8> {
+        method_frame("CancelRequest", params)
+    }
+
+    fn job_frame(op: serde_json::Value) -> Vec<u8> {
+        method_frame("AnalyticsJob", serde_json::json!({ "op": op }))
+    }
+
+    fn method_frame(method: &str, params: serde_json::Value) -> Vec<u8> {
         rmp_serde::to_vec_named(&serde_json::json!({
             "params": params,
-            "method": "CancelRequest",
+            "method": method,
             "agent_id": null,
             "auth_token": "",
             "graph": "",
@@ -131,6 +139,37 @@ mod tests {
             run(&frame(serde_json::json!({"target_req_id": 7}))),
             (BODY, expected)
         );
+    }
+
+    /// The refusal of an unknown kind lists every kind the codec knows. A kind behind a feature that
+    /// `wire-complete` leaves out would be missing there, and its body refused.
+    // spec: MEDULLA-CONTRACT-R004
+    #[test]
+    fn the_codec_knows_every_kind_of_job() {
+        let submit = |kind: serde_json::Value| {
+            run(&job_frame(
+                serde_json::json!({"Submit": {"graph": "g", "kind": kind}}),
+            ))
+        };
+        let (status, reason) = submit(serde_json::json!({"NoSuchKind": {}}));
+        assert_eq!(status, REFUSED);
+        let reason = String::from_utf8(reason).expect("the reason is UTF-8");
+        for kind in [
+            "MineAssociate",
+            "SourceQueryLogIngest",
+            "DatasetProfile",
+            "QualityEvaluate",
+            "UsageCluster",
+            "AnalyticalQuery",
+            "Dispatch",
+            "ProgramOptimize",
+        ] {
+            assert!(reason.contains(&format!("`{kind}`")), "{kind}: {reason}");
+        }
+        let (status, body) = submit(serde_json::json!({
+            "ProgramOptimize": {"request_msgpack": [128]}
+        }));
+        assert_eq!(status, BODY, "{}", String::from_utf8_lossy(&body));
     }
 
     #[test]

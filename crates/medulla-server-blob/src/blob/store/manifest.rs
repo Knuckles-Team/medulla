@@ -31,7 +31,7 @@ pub(crate) fn validate_digest(digest: &str) -> Result<(), String> {
     if is_content_digest(digest) {
         Ok(())
     } else {
-        Err("blob digest is invalid".to_string())
+        Err("INVALID_ARGUMENT: blob digest is invalid".to_string())
     }
 }
 

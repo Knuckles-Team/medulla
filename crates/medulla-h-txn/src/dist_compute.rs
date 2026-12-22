@@ -317,7 +317,7 @@ async fn admit_plan_matview_under_rls(
     if scoped {
         return Err(Box::new(Response::err(
             req_id,
-            "unscoped plan materialized views are unavailable under active RLS",
+            "ACCESS_DENIED: unscoped plan materialized views are unavailable under active RLS",
         )));
     }
     Ok(method)
@@ -559,7 +559,10 @@ async fn index_matview(state: &Arc<RwLock<ServerState>>, def: PlanMatView) {
 #[cfg(feature = "matview")]
 async fn get_plan_matview(state: &Arc<RwLock<ServerState>>, req_id: u64, name: &str) -> Response {
     let Some(def) = matview::manager().get(name) else {
-        return Response::err(req_id, format!("no plan materialized view '{name}'"));
+        return Response::err(
+            req_id,
+            format!("MATVIEW_UNKNOWN: no plan materialized view '{name}'"),
+        );
     };
     // INCREMENTAL fast path (MEDULLA-INCREMENTAL-VIEWS-R001): the view's plan
     // compiled to a DBSP circuit that CDC deltas already maintained, so serve the live
@@ -618,7 +621,7 @@ async fn refresh_plan_matview(
     let operation_state = Arc::clone(state);
     match run_control_saga(state, req_id, caller, method, move |control| async move {
         let Some(def) = matview::manager().get(name) else {
-            return Err(format!("no plan materialized view '{name}'"));
+            return Err(format!("MATVIEW_UNKNOWN: no plan materialized view '{name}'"));
         };
         let (_, count) = materialize_and_cache(&operation_state, req_id, &def).await?;
         let result = finish_control_saga(

@@ -390,10 +390,7 @@ pub(super) async fn reconcile_or_resume_txn(
     )
     .map_err(|error| Response::err(req_id, error))?;
     let Some((receipt, replayed, recovered)) = resumed else {
-        return Err(Response::err(
-            req_id,
-            format!("unknown transaction '{}'", txn_id),
-        ));
+        return Err(Response::err(req_id, TRANSACTION_NOT_OF_CALLER));
     };
     if let Some(result) = replayed {
         return Ok(ResumedCommit::Replayed(Box::new(Response::ok(

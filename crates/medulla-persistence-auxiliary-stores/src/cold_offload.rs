@@ -575,6 +575,7 @@ pub async fn lazy_open(
     if !outcome.resident {
         return false;
     }
+    let load_ended = LoadEnded(s.graph_opened.clone());
     if let Some(cursor) = outcome.cursor {
         drop(s);
         // The page-in is a registered background job: `Introspect` lists it with its
@@ -585,10 +586,22 @@ pub async fn lazy_open(
                 owner: "registry".to_string(),
                 kind: medulla_observe::registry::tasks::TaskKind::Materialization,
             },
-            page_in_remaining(state.clone(), ticket, cursor, page_size),
+            page_in_remaining(state.clone(), ticket, cursor, page_size, load_ended),
         );
     }
     true
+}
+
+/// Wakes the calls that wait for a graph when its load ends, also when the task that loads it
+/// fails or is dropped (MEDULLA-DURABLE-KERNEL-R086.12).
+#[cfg(feature = "redb")]
+struct LoadEnded(Arc<tokio::sync::Notify>);
+
+#[cfg(feature = "redb")]
+impl Drop for LoadEnded {
+    fn drop(&mut self) {
+        self.0.notify_waiters();
+    }
 }
 
 /// The task-registry cursor of a paging position: the last node key and the last edge key.
@@ -616,6 +629,7 @@ async fn page_in_remaining(
     ticket: medulla_core::registry::LazyOpenTicket,
     mut cursor: medulla_core::registry::MaterializeCursor,
     page_size: usize,
+    _load_ended: LoadEnded,
 ) -> Result<(), String> {
     let mut units_done = 0_u64;
     // A cursor that repeats `observe.progress_idle_limit` times in a row ends the loop with

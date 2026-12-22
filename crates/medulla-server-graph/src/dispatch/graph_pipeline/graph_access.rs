@@ -48,17 +48,15 @@ pub fn stamp_resource_and_capacity_timestamps(method: &mut Method) {
 /// catalog-known but not yet materialized (a lazy-startup boot scan, or a graph
 /// the bounded hot-context cache evicted back to catalog-only); `lazy_open` is a
 /// no-op for a genuinely unknown name, so the caller's "not found" error is
-/// unchanged for that case.
+/// unchanged for that case. Answers whether the graph is in memory afterwards.
 #[cfg(feature = "redb")]
-pub async fn lazy_open_graph(state: &Arc<RwLock<ServerState>>, graph_name: &str) {
+pub async fn lazy_open_graph(state: &Arc<RwLock<ServerState>>, graph_name: &str) -> bool {
     let cap = medulla_persistence_auxiliary_stores::cold_offload::max_resident_graphs();
     let page_size = medulla_persistence_auxiliary_stores::cold_offload::lazy_open_page_size_of(
         &*state.read().await,
     );
-    medulla_persistence_auxiliary_stores::cold_offload::lazy_open(
-        state, graph_name, cap, page_size,
-    )
-    .await;
+    medulla_persistence_auxiliary_stores::cold_offload::lazy_open(state, graph_name, cap, page_size)
+        .await
 }
 
 /// Universal served-data authority (CONCEPT:MEDULLA-P0-4): derive the row actor from
@@ -215,8 +213,8 @@ pub fn check_graph_op_access(
         req_id,
         caller,
         graph_name,
-        method,
         access,
+        ..
     } = op;
     check_known_caller(
         &s.isolation,
@@ -226,8 +224,16 @@ pub fn check_graph_op_access(
         access,
         state_machine_authorized,
     )?;
-    if let Some(refusal) = unreadable_graph_refusal(s, &op, state_machine_authorized) {
-        return Err(Box::new(Response::err(req_id, refusal)));
+    // Access first: a caller without it is denied the same way whether the graph is in memory,
+    // still opening or unreadable.
+    if let Some(denied) = graph_refusal(s, &op, state_machine_authorized) {
+        return Err(Box::new(Response::err(req_id, denied)));
+    }
+    if s.registry.unreadable(graph_name).is_some() {
+        return Err(Box::new(Response::err(
+            req_id,
+            medulla_core::registry::unreadable_graph(graph_name),
+        )));
     }
     let Some(entry) = s.registry.get_in_any_phase(graph_name) else {
         return Err(Box::new(Response::err(
@@ -236,25 +242,6 @@ pub fn check_graph_op_access(
         )));
     };
     check_materialization_valid(&s.registry, req_id, graph_name)?;
-    let row_rule_decides = medulla_server_auth::access::admits_tenant_control_work_item(
-        &s.isolation,
-        caller,
-        graph_name,
-        method,
-    );
-    if !state_machine_authorized && !row_rule_decides {
-        if let Err(denied) = check_graph_access(
-            &s.isolation,
-            caller,
-            graph_name,
-            entry.graph_type,
-            entry.owner.as_deref(),
-            entry.importing.as_deref(),
-            access,
-        ) {
-            return Err(Box::new(Response::err(req_id, denied)));
-        }
-    }
     Ok(GraphEntryFacts {
         graph_type: entry.graph_type,
         owner: entry.owner.clone(),
@@ -264,28 +251,68 @@ pub fn check_graph_op_access(
     })
 }
 
-/// The answer for a graph whose stored rows could not be loaded: the access refusal for a caller
-/// without access, else `GRAPH_UNREADABLE`. `None` for every other graph.
-fn unreadable_graph_refusal(
+/// Why the graph gate refuses the caller, judged by the graph in memory or else by its catalog
+/// row. `None` when the caller passes, and for a graph nobody created.
+fn graph_refusal(
     s: &ServerState,
     op: &GraphOpAccess<'_>,
     state_machine_authorized: bool,
 ) -> Option<String> {
-    let record = s.registry.unreadable(op.graph_name)?;
-    if !state_machine_authorized {
-        if let Err(denied) = check_graph_access(
+    let row_rule_decides = medulla_server_auth::access::admits_tenant_control_work_item(
+        &s.isolation,
+        op.caller,
+        op.graph_name,
+        op.method,
+    );
+    if state_machine_authorized || row_rule_decides {
+        return None;
+    }
+    let judge = |graph_type, owner: Option<&str>, importing: Option<&str>| {
+        check_graph_access(
             &s.isolation,
             op.caller,
             op.graph_name,
-            record.graph_type,
-            record.owner.as_deref(),
-            record.importing.as_deref(),
+            graph_type,
+            owner,
+            importing,
             op.access,
-        ) {
-            return Some(denied);
-        }
+        )
+        .err()
+    };
+    if let Some(entry) = s.registry.get_in_any_phase(op.graph_name) {
+        return judge(
+            entry.graph_type,
+            entry.owner.as_deref(),
+            entry.importing.as_deref(),
+        );
     }
-    Some(medulla_core::registry::unreadable_graph(op.graph_name))
+    let record = s.registry.catalog_record(op.graph_name)?;
+    judge(
+        record.graph_type,
+        record.owner.as_deref(),
+        record.importing.as_deref(),
+    )
+}
+
+/// Whether the graph exists and the caller passes its gate. Only such a call loads the graph or
+/// waits for it: a refused caller costs no load and learns nothing from the time of its answer.
+#[cfg(feature = "redb")]
+pub fn caller_passes(
+    s: &ServerState,
+    op: &GraphOpAccess<'_>,
+    state_machine_authorized: bool,
+) -> bool {
+    s.registry.exists(op.graph_name)
+        && check_known_caller(
+            &s.isolation,
+            op.req_id,
+            op.caller,
+            op.graph_name,
+            op.access,
+            state_machine_authorized,
+        )
+        .is_ok()
+        && graph_refusal(s, op, state_machine_authorized).is_none()
 }
 
 /// MultiRaft is the sole clustered authority: a replicated apply proposes
@@ -391,6 +418,7 @@ pub fn check_materialization_valid(
                 medulla_core::registry::MaterializationPhase::Complete => "complete",
                 medulla_core::registry::MaterializationPhase::Failed => "failed",
             };
+            let retryable = manifest.phase != medulla_core::registry::MaterializationPhase::Failed;
             let detail = serde_json::json!({
                 "phase": phase,
                 "source_snapshot_version": manifest.source_snapshot_version,
@@ -398,7 +426,8 @@ pub fn check_materialization_valid(
                     "node_offset": cursor.node_offset,
                     "edge_offset": cursor.edge_offset,
                 })),
-                "retryable": manifest.phase != medulla_core::registry::MaterializationPhase::Failed,
+                "retryable": retryable,
+                "retry_after_ms": retryable.then_some(medulla_server_api::opening_wait::RETRY_AFTER_MS),
             });
             // The declared code leads the text so the wire keeps it
             // (MEDULLA-OBSERVE-R001.1); the detail stays machine-readable JSON.

@@ -402,7 +402,7 @@ async fn handle_blob_fetch_begin(
         }
         Ok(Ok(Some(_))) | Ok(Ok(None)) => {
             medulla_kernel::metrics::process().access_denied();
-            Ok(Response::err(req_id, "unknown blob digest"))
+            Ok(Response::err(req_id, "BLOB_NOT_FOUND: unknown blob digest"))
         }
         Ok(Err(error)) => Ok(Response::err(req_id, error)),
         Err(response) => Ok(response),
@@ -775,7 +775,7 @@ fn ensure_upload_owner(
         .store
         .load_upload(cursor)?
         .filter(|manifest| manifest.owner_scope == owner_scope)
-        .ok_or_else(|| "unknown upload cursor".to_string())?;
+        .ok_or_else(|| "CURSOR_INVALID: unknown upload cursor".to_string())?;
     cursors.restore_upload_manifest(cursor, manifest)?;
     cursors.authorize_upload(cursor, owner_scope)
 }
@@ -785,7 +785,7 @@ fn ensure_blob_owner(cursors: &BlobCursors, digest: &str, owner_scope: &str) -> 
         Some(manifest) if manifest.owner_scope == owner_scope => Ok(()),
         _ => {
             medulla_kernel::metrics::process().access_denied();
-            Err("unknown blob digest".to_string())
+            Err("BLOB_NOT_FOUND: unknown blob digest".to_string())
         }
     }
 }
