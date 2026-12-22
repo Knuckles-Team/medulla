@@ -527,8 +527,7 @@ impl JobStore {
         detail: &str,
         now_ms: i64,
     ) -> std::result::Result<AnalyticsJob, TaskAckError> {
-        let expected_version = self.live_version()?;
-        let write = self.mutations.open_write(&self.owner).map_err(redb_err)?;
+        let (write, expected_version) = self.open_transition()?;
         let mut job = match read_job_in_wtx(&write, task_id) {
             Ok(job) => job,
             Err(JobError::NotFound(_)) => return Err(TaskAckError::NotClaimed),
@@ -676,8 +675,7 @@ impl JobStore {
         now_ms: i64,
         lease_ms: u64,
     ) -> std::result::Result<AnalyticsJob, TaskAckError> {
-        let expected_version = self.live_version()?;
-        let write = self.mutations.open_write(&self.owner).map_err(redb_err)?;
+        let (write, expected_version) = self.open_transition()?;
         let mut job = match read_job_in_wtx(&write, task_id) {
             Ok(job) => job,
             Err(JobError::NotFound(_)) => return Err(TaskAckError::NotClaimed),
