@@ -34,21 +34,32 @@ This concerns the listener of `MEDULLA_SPARQL_ADDR`: `/sparql` queries and `GET`
 
 - **An identity token now has the rights of its person.** Until 3.3.5 every accepted token read every
   graph and every row. Now the graph rights, row rules and markings of that person apply.
-- **What to do:** register each person who reads this way, grant the graphs, and put `kg:read` and the
-  tenant into the token. Without them the answer is 403. A graph without a right answers as a missing one.
+- **What to do:** register each person who reads this way, grant the graphs, and put the tenant and
+  the scope `kg:read` into the token (claim `scope` or `scp`; a role is not enough). Without them the answer
+  is 403. A graph without a right answers as a missing one.
 - **The shared token** of `MEDULLA_SPARQL_BEARER_TOKEN` names nobody. Until 3.3.5 its holder read every
   record. Now the holder of this token reads in every graph the records that are shared with the whole
   organization. Private and marked records, records stamped with another tenant and records with neither an
   owner nor a sharing scope are left out. Use identity tokens for people. The server logs a warning at start.
+- **If a reader of the shared token misses records:** give the reader an identity token of a person or
+  service that may read them. Or share a record with the organization, as its owner or as the
+  `System` identity: `client.nodes.compare_and_set(node_id, {}, {"_shared_scope": "org"})`. Everybody who may
+  read the graph then reads it. Cypher, SQL and SPARQL leave this key as it is.
+- **Records that connectors brought in:** a source record without an access list has no owner and no share,
+  so only the `System` identity sees it. Over HTTP it was visible until 3.3.5. Now it is missing for an
+  identity token of a person and for the shared token. In a store that connectors filled, that can be most of
+  the graph.
+- **Limit:** a read over this listener writes no read-audit record.
 
 ---
 
 ## Upgrade note (3.3.6): time series in the Iceberg catalog
 
 - **Who is affected:** a server with both `MEDULLA_LAKE_MATERIALIZE_INTERVAL_SECS` and `--iceberg-addr` set.
-- **What changes:** the tables the engine makes from time series are read by administrators only (a token
-  with `kg:admin`). Until 3.3.5 every accepted token could read them, although a series belongs to one person.
-- **What you see:** a reader without `kg:admin` no longer finds these tables. Its own tables are unchanged.
+- **What changes:** the catalog no longer shows the tables the engine makes from time series. Until 3.3.5
+  every accepted token could read them, although a series belongs to one person.
+- **What you see:** a reader does not find these tables. In this version nobody reads them over this listener.
+- **What to do:** read a series with the time series calls (`TsRange` and the others), as its owner.
 
 ---
 

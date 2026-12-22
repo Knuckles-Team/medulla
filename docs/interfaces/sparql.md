@@ -75,13 +75,15 @@ credential every read is refused. The listener serves the local host only.
 
 - With `MEDULLA_SPARQL_JWT_ISSUER`, `MEDULLA_SPARQL_JWT_AUDIENCE` and `MEDULLA_SPARQL_JWKS_URL` set, an
   identity token reads with the graph rights, row rules and markings of its person. The token carries the
-  tenant and `kg:read`. A graph without a right answers as a missing one.
-- With `MEDULLA_SPARQL_BEARER_TOKEN` set and no issuer, there is one shared token. The holder of this token reads in every graph
-  the records that are shared with the whole organization, without a grant for the graph. It does not
-  see: private records, records shared with named people or teams only, records of a source that is not
-  public, records stamped with another tenant, and records with neither an owner nor a sharing scope. A
-  marked record shows its id and the names of the missing markings. Use identity tokens for people. The
+  tenant and, in its `scope` claim, `kg:read` and `marking:<name>` for each marking. Roles of the token give no
+  scope. A graph without a right answers as a missing one.
+- With `MEDULLA_SPARQL_BEARER_TOKEN` set and no issuer, there is one shared token. The holder of
+  this token reads in every graph the records that are shared with the whole organization, without a grant
+  for the graph. It does not see: private records, records shared with named people or teams only, records of
+  a source that is not public, records stamped with another tenant, and records with neither an owner nor a
+  sharing scope, such as records a connector brought in without an access list. A marked record shows its id and the names of the missing markings. Use identity tokens for people. The
   token stands for nobody, and no other part of the request can name a person.
+- A read over this listener writes no read-audit record.
 
 SPARQL UPDATE and Graph Store PUT/POST/Remove require an exact current request envelope:
 `Authorization: Bearer eg2.<envelope>` and `X-Epistemic-Request-Id`. The adapter dispatches

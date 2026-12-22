@@ -10,7 +10,8 @@ from __future__ import annotations
 import http.client
 import json
 import secrets
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -46,11 +47,13 @@ class Running:
     port: int
     log_path: Path
     issuer: _Issuer
+    client: Callable[..., SyncMedullaClient]
     #: One secret per row, by kind.
     told_by: dict[str, str] = field(default_factory=dict)
 
     def token(self, person: str, scope: str = "kg:read", **claims: Any) -> str:
-        return self.issuer.token(AUDIENCE, sub=person, roles=[], scope=scope, **claims)
+        claims = {"roles": []} | claims
+        return self.issuer.token(AUDIENCE, sub=person, scope=scope, **claims)
 
     def get(self, path: str, token: str | None, method: str = "GET") -> tuple[int, str]:
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
@@ -98,7 +101,7 @@ def _started(directory: Path, issuer: _Issuer, env: dict[str, str]):
 
     try:
         wait_for_server(process, socket_path, name="http-reads", log_path=log_path)
-        running = Running(port, log_path, issuer)
+        running = Running(port, log_path, issuer, client)
         boot = SyncMedullaClient.connect(
             socket_path=socket_path,
             auth_secret=SECRET,
@@ -149,14 +152,16 @@ def _write_rows(running: Running, client) -> None:
         "private": (COMMONS, {"_shared_scope": "private"}),
         "marked": (COMMONS, {"_shared_scope": "org", "_markings": [MARKING]}),
         "closed": (CLOSED, {"_shared_scope": "org"}),
+        "foreign": (COMMONS, {"_shared_scope": "org", "tenant": "tenant:other"}),
     }
     for kind, (graph, keys) in rows.items():
         secret = running.told_by[kind] = f"secret{secrets.token_hex(8)}"
-        alice = client(ALICE, graph)
+        # The engine takes a row of another tenant from its System identity only.
+        writer = client(TEST_AGENT_ID if "tenant" in keys else ALICE, graph)
         try:
-            alice.nodes.add(f"<{EX}{kind}>", {f"{EX}secret": secret, **keys})
+            writer.nodes.add(f"<{EX}{kind}>", {f"{EX}secret": secret, **keys})
         finally:
-            alice.close()
+            writer.close()
 
 
 @pytest.fixture(scope="module")
@@ -200,12 +205,51 @@ def test_a_person_reads_the_rows_that_person_may_see(running, route) -> None:
 
 
 @pytest.mark.parametrize("route", ROUTES)
+def test_a_role_of_the_token_is_no_marking(running, route) -> None:
+    client = {"another-client": {"roles": [f"marking:{MARKING}", "kg:admin", "*"]}}
+    token = running.token(BOB, resource_access=client)
+    status, answer = ROUTES[route](running, token)
+    assert status == 200, answer
+    assert running.told(answer) == {"shared"}
+
+
+def test_a_graph_that_left_memory_answers_with_every_row(running) -> None:
+    alice = running.token(ALICE)
+    named = f"SELECT * WHERE {{ GRAPH <{CLOSED}> {{ ?s ?p ?o }} }}"
+    reads = (
+        lambda: running.query(named, alice),
+        lambda: running.graph(CLOSED, alice),
+    )
+    for read in reads:
+        before = read()
+        assert running.told(before[1]) == {"closed"}
+        assert _leaves_memory(running, CLOSED)
+        status, answer = read()
+        assert status == 200, answer
+        assert sorted(answer) == sorted(before[1])
+
+
+def _leaves_memory(running: Running, graph: str) -> bool:
+    """Take the graph out of memory; whoever still uses it lets go within the time."""
+    system = running.client(graph=graph)
+    try:
+        for _ in range(100):
+            if system.lifecycle.evict_lru(0) > 0:
+                return True
+            time.sleep(0.1)
+        return False
+    finally:
+        system.close()
+
+
+@pytest.mark.parametrize("route", ROUTES)
 def test_a_read_without_a_right_to_read_is_refused(running, route) -> None:
     for name, token in {
         "nobody": None,
         "another tenant": running.token(BOB, tenant_id=f"not-{TEST_TENANT}"),
         "no tenant": running.token(BOB, tenant_id=None),
         "no scope to read": running.token(BOB, "profile"),
+        "the right only as a role": running.token(BOB, "profile", roles=["kg:read"]),
         "the shared token beside an issuer": SHARED_TOKEN,
     }.items():
         status, answer = ROUTES[route](running, token)
@@ -253,6 +297,16 @@ def test_the_shared_token_reads_what_everybody_may_and_the_log_says_so(
         assert every[0] == 200, every[1]
         assert server.told(every[1]) == {"shared", "closed"}
         assert server.told(server.graph(CLOSED, SHARED_TOKEN)[1]) == {"closed"}
+        # The way the upgrade note names to share a record with the organization.
+        system = server.client()
+        try:
+            private = f"<{EX}private>"
+            assert system.nodes.compare_and_set(private, {}, {"_shared_scope": "org"})
+        finally:
+            system.close()
+        for read in ROUTES.values():
+            answer = read(server, SHARED_TOKEN)[1]
+            assert server.told(answer) == {"shared", "private"}
         log = server.log_path.read_text(errors="replace")
         assert "shared with the whole organization" in log
         assert SHARED_TOKEN not in log
