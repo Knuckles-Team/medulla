@@ -239,6 +239,7 @@ async fn refusals_return_code_and_no_rows() {
     let unconfigured = nl_with_steps(&state, 30, "MATCH (:Doc) |> LIMIT 1", None).await;
     let text = refusal(&unconfigured);
     assert!(text.contains("NL_PLANNER_UNCONFIGURED"), "{text}");
+    assert!(text.contains("MEDULLA_NL_ENDPOINT"), "{text}");
     assert!(unconfigured.result.is_none(), "{text}");
 
     medulla_h_query_read::nl::set_nl_planner(Arc::new(EchoPlanner));

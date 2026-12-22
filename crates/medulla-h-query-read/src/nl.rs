@@ -11,7 +11,8 @@
 //!  * **Standalone (config)** — a bare engine reads an OpenAI-compatible LLM
 //!    endpoint/model/api-key-env from Arbora's `config.json` and builds a
 //!    [`medulla_plan::UreqNlPlanner`]. If no endpoint is configured the planner stays `None`
-//!    and `Method::NlQuery` returns a clear "not configured" error (never a panic).
+//!    and `Method::NlQuery` returns a clear "not configured" error that names the settings
+//!    (never a panic). The engine only reads that file; it never creates one.
 //!
 //! The whole module is gated behind `nl-query`.
 
@@ -62,7 +63,7 @@ pub fn resolve_sql_planner() -> Result<Option<Arc<dyn SqlNlPlanner>>, NlConfigEr
         return Ok(Some(p.clone()));
     }
     CONFIG_DEFAULT
-        .get_or_init(build_default_from_config)
+        .get_or_init(|| build_default_from_config(&process_env))
         .clone()
         .map(|planner| planner.map(|p| p as Arc<dyn SqlNlPlanner>))
 }
@@ -74,7 +75,7 @@ pub fn resolve_sparql_planner() -> Result<Option<Arc<dyn SparqlNlPlanner>>, NlCo
         return Ok(Some(p.clone()));
     }
     CONFIG_DEFAULT
-        .get_or_init(build_default_from_config)
+        .get_or_init(|| build_default_from_config(&process_env))
         .clone()
         .map(|planner| planner.map(|p| p as Arc<dyn SparqlNlPlanner>))
 }
@@ -87,7 +88,7 @@ pub fn resolve_planner() -> Result<Option<Arc<dyn NlPlanner>>, NlConfigError> {
         return Ok(Some(p.clone()));
     }
     CONFIG_DEFAULT
-        .get_or_init(build_default_from_config)
+        .get_or_init(|| build_default_from_config(&process_env))
         .clone()
         .map(|planner| planner.map(|p| p as Arc<dyn NlPlanner>))
 }
@@ -129,6 +130,21 @@ struct NlSettings {
     request_error: Option<NlConfigError>,
 }
 
+/// How the resolver reads one environment variable; a test passes its own values.
+type EnvLookup<'a> = &'a dyn Fn(&str) -> Option<String>;
+
+/// The process environment as an [`EnvLookup`].
+fn process_env(name: &str) -> Option<String> {
+    std::env::var(name).ok()
+}
+
+/// What an operator sets to enable the NL surface. Every "no planner" refusal carries it
+/// (MEDULLA-FEDERATED-QUERY-R058.5).
+pub const PLANNER_UNCONFIGURED_DETAIL: &str = "no NL planner configured: set \
+     MEDULLA_NL_ENDPOINT to the chat-completions URL of an OpenAI-compatible endpoint, \
+     MEDULLA_NL_MODEL to its model and, if it needs a key, MEDULLA_NL_API_KEY_ENV to the \
+     name of the variable that holds the key";
+
 /// Env overrides (take precedence over the config file when set).
 const ENDPOINT_ENV: &str = "MEDULLA_NL_ENDPOINT";
 const MODEL_ENV: &str = "MEDULLA_NL_MODEL";
@@ -139,8 +155,8 @@ const EXTRA_BODY_ENV: &str = "MEDULLA_NL_EXTRA_BODY";
 
 /// Build the standalone config default planner (CONCEPT:MEDULLA-KG.query.fence-stripper). Reads config +
 /// env-overrides; returns `None` (no NL surface) when no endpoint is configured.
-fn build_default_from_config() -> ConfigDefault {
-    let settings = load_or_scaffold_settings();
+fn build_default_from_config(env: EnvLookup<'_>) -> ConfigDefault {
+    let settings = load_settings(env);
     if settings.endpoint.trim().is_empty() {
         // Nothing configured — the NL surface stays inert and NlQuery reports it clearly.
         return Ok(None);
@@ -157,7 +173,7 @@ fn build_default_from_config() -> ConfigDefault {
 /// `expansion_read_timeout_secs` (default 30, range 1 to 600). `Ok(None)` when no
 /// endpoint is configured.
 pub fn build_expansion_client() -> Result<Option<UreqNlPlanner>, NlConfigError> {
-    let settings = load_or_scaffold_settings();
+    let settings = load_settings(&process_env);
     if settings.endpoint.trim().is_empty() {
         return Ok(None);
     }
@@ -236,29 +252,21 @@ fn apply_request_settings(
     Ok(planner)
 }
 
-/// Resolve NL settings from env overrides + Arbora's `config.json`; when no
-/// config file exists at any candidate path, scaffold a minimal one (so an operator has
-/// a file to fill in) and return empty settings.
-fn load_or_scaffold_settings() -> NlSettings {
+/// Resolve NL settings from env overrides + Arbora's `config.json`. The file is only
+/// read: with none at any candidate path the settings stay empty and nothing is created
+/// (MEDULLA-FEDERATED-QUERY-R058.5).
+fn load_settings(env: EnvLookup<'_>) -> NlSettings {
     // Env overrides first (highest precedence, and enough to run with NO file at all).
-    let env_endpoint = std::env::var(ENDPOINT_ENV).ok().filter(|s| !s.is_empty());
-    let env_model = std::env::var(MODEL_ENV).ok().filter(|s| !s.is_empty());
-    let env_key_env = std::env::var(API_KEY_ENV_ENV)
-        .ok()
-        .filter(|s| !s.is_empty());
+    let set = |name: &str| env(name).filter(|s| !s.is_empty());
+    let env_endpoint = set(ENDPOINT_ENV);
+    let env_model = set(MODEL_ENV);
+    let env_key_env = set(API_KEY_ENV_ENV);
 
-    let file = find_config_file();
-    let from_file = file.as_ref().and_then(|p| parse_config(p));
-
-    // If NO file was found anywhere, scaffold a minimal one at the primary config path so
-    // the operator can fill it in (best-effort; failure is non-fatal).
-    if file.is_none() {
-        scaffold_minimal_config();
-    }
+    let from_file = find_config_file(env).and_then(|p| parse_config(&p));
 
     let env_tls_ca = [TLS_CA_ENV, "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"]
         .into_iter()
-        .find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()));
+        .find_map(set);
 
     let mut settings = from_file.unwrap_or_else(NlSettings::empty);
 
@@ -272,11 +280,7 @@ fn load_or_scaffold_settings() -> NlSettings {
     if env_key_env.is_some() {
         settings.api_key_env = env_key_env;
     }
-    apply_env_request_values(
-        &mut settings,
-        std::env::var(READ_TIMEOUT_ENV).ok(),
-        std::env::var(EXTRA_BODY_ENV).ok(),
-    );
+    apply_env_request_values(&mut settings, env(READ_TIMEOUT_ENV), env(EXTRA_BODY_ENV));
     if let Some(ca) = env_tls_ca {
         settings.tls_ca_path = Some(ca);
     }
@@ -342,19 +346,19 @@ impl NlSettings {
 ///   1. `$ARBORA_CONFIG_DIR/config.json`
 ///   2. `$XDG_CONFIG_HOME/arbora/config.json`
 ///   3. `~/.config/arbora/config.json`
-fn config_candidates() -> Vec<std::path::PathBuf> {
+fn config_candidates(env: EnvLookup<'_>) -> Vec<std::path::PathBuf> {
     let mut out = Vec::new();
-    if let Ok(dir) = std::env::var("ARBORA_CONFIG_DIR") {
+    if let Some(dir) = env("ARBORA_CONFIG_DIR") {
         if !dir.is_empty() {
             out.push(std::path::Path::new(&dir).join("config.json"));
         }
     }
-    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
+    if let Some(xdg) = env("XDG_CONFIG_HOME") {
         if !xdg.is_empty() {
             out.push(std::path::Path::new(&xdg).join("arbora/config.json"));
         }
     }
-    if let Ok(home) = std::env::var("HOME") {
+    if let Some(home) = env("HOME") {
         if !home.is_empty() {
             out.push(std::path::Path::new(&home).join(".config/arbora/config.json"));
         }
@@ -363,8 +367,8 @@ fn config_candidates() -> Vec<std::path::PathBuf> {
 }
 
 /// Return the first existing candidate config path, if any.
-fn find_config_file() -> Option<std::path::PathBuf> {
-    config_candidates().into_iter().find(|p| p.is_file())
+fn find_config_file(env: EnvLookup<'_>) -> Option<std::path::PathBuf> {
+    config_candidates(env).into_iter().find(|p| p.is_file())
 }
 
 /// Parse the LLM settings out of an Arbora `config.json`. Tolerant of layout:
@@ -438,46 +442,6 @@ fn parse_config(path: &std::path::Path) -> Option<NlSettings> {
     })
 }
 
-/// Best-effort scaffold of a minimal `config.json` at `~/.config/arbora/` so an
-/// operator has a file to fill in. Never overwrites an existing file; failure is silent
-/// (the NL surface simply stays unconfigured).
-fn scaffold_minimal_config() {
-    let Some(home) = std::env::var("HOME").ok().filter(|s| !s.is_empty()) else {
-        return;
-    };
-    let dir = std::path::Path::new(&home).join(".config/arbora");
-    let path = dir.join("config.json");
-    if path.exists() {
-        return;
-    }
-    if std::fs::create_dir_all(&dir).is_err() {
-        return;
-    }
-    let scaffold = serde_json::json!({
-        "nl_query": {
-            "endpoint": "",
-            "model": "gpt-4o-mini",
-            "api_key_env": "OPENAI_API_KEY",
-            "_comment": "medulla CONCEPT:MEDULLA-KG.query.fence-stripper — set `endpoint` to an \
-    OpenAI-compatible /chat/completions URL to enable the NL query surface (Method::NlQuery \
-    + /nl). `api_key_env` names the env var holding the bearer key (empty for a local \
-    keyless endpoint).",
-            "_headers_comment": "Optional `headers`: a string→string map sent on every request \
-    (e.g. {\"X-Client-Id\": \"my-service\"} for a gateway that requires a static client-id header).",
-            "_tls_comment": "Use `tls_ca_path` (or MEDULLA_NL_TLS_CA) for \
-    private trust. Certificate verification is always enabled.",
-            "_oauth2_comment": "Optional `oauth2` client-credentials block minting a short-lived \
-    bearer instead of a static key: {\"token_url\": \"...\", \"client_id\": \"...\", \
-    \"client_secret_env\": \"NL_OAUTH_CLIENT_SECRET\", \"scope\": \"api://x/.default\", \
-    \"auth_style\": \"basic\"}. `auth_style` basic ⇒ HTTP Basic at the token endpoint; the \
-    secret is read from the named env var, never stored in this file."
-        }
-    });
-    if let Ok(body) = serde_json::to_string_pretty(&scaffold) {
-        let _ = std::fs::write(&path, body);
-    }
-}
-
 /// Env override of `max_history_turns` (MEDULLA-FEDERATED-QUERY-R058.8).
 const MAX_HISTORY_TURNS_ENV: &str = "MEDULLA_NL_MAX_HISTORY_TURNS";
 /// The resolved `max_history_turns`, read once (env over the config section).
@@ -491,7 +455,7 @@ pub fn resolve_max_history_turns() -> Result<usize, NlConfigError> {
     MAX_HISTORY_TURNS
         .get_or_init(|| {
             let env = std::env::var(MAX_HISTORY_TURNS_ENV).ok();
-            let file = find_config_file()
+            let file = find_config_file(&process_env)
                 .and_then(|p| std::fs::read_to_string(p).ok())
                 .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
             max_history_turns_from(env, file.as_ref())
@@ -568,10 +532,40 @@ mod tests {
 
     #[test]
     fn config_candidates_never_name_the_legacy_agent_utilities_path() {
-        for candidate in config_candidates() {
+        for candidate in config_candidates(&process_env) {
             let text = candidate.to_string_lossy();
             assert!(!text.contains("agent-utilities"), "legacy path: {text}");
         }
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R058.5
+    #[test]
+    fn an_unconfigured_resolver_creates_nothing_in_an_empty_home() {
+        let home = std::env::temp_dir().join(format!("medulla-nl-home-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let home_text = home.to_string_lossy().into_owned();
+        let env = |name: &str| (name == "HOME").then(|| home_text.clone());
+        assert!(matches!(build_default_from_config(&env), Ok(None)));
+        let left: Vec<_> = std::fs::read_dir(&home).unwrap().collect();
+        assert!(left.is_empty(), "the resolver wrote {left:?}");
+
+        // The settings the refusal names are enough on their own.
+        let env = |name: &str| match name {
+            "HOME" => Some(home_text.clone()),
+            ENDPOINT_ENV => Some("http://127.0.0.1:9/v1/chat/completions".to_string()),
+            MODEL_ENV => Some("m".to_string()),
+            API_KEY_ENV_ENV => Some("NL_KEY".to_string()),
+            _ => None,
+        };
+        let settings = load_settings(&env);
+        assert_eq!(settings.model, "m");
+        assert_eq!(settings.api_key_env.as_deref(), Some("NL_KEY"));
+        assert!(matches!(build_default_from_config(&env), Ok(Some(_))));
+        for name in [ENDPOINT_ENV, MODEL_ENV, API_KEY_ENV_ENV] {
+            assert!(PLANNER_UNCONFIGURED_DETAIL.contains(name), "{name}");
+        }
+        assert_eq!(std::fs::read_dir(&home).unwrap().count(), 0);
+        std::fs::remove_dir_all(home).unwrap();
     }
 
     #[test]
