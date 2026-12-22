@@ -366,9 +366,9 @@ pub async fn admit_catalog_write(
 
 /// The identity of a registration's served configuration: its URL and its
 /// resource map, as compact JSON with keys sorted at every depth
-/// (`medulla_types_contract::contract::canonical_json`). The workspace builds
-/// `serde_json` with `preserve_order`, so a plain serialization would follow
-/// insertion order and no independent attester could reproduce the digest.
+/// (`medulla_types_contract::contract::canonical_json`). The sort is
+/// explicit, so an independent attester can reproduce the digest whatever map the
+/// build of `serde_json` uses.
 #[cfg(feature = "redb")]
 pub fn registration_config_digest(
     registration: &medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerView,

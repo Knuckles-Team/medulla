@@ -662,9 +662,8 @@ fn clock_normalized_method(
 /// longer depend on the order a client wrote their keys, while struct fields keep
 /// their declared order. [`OperationByteForm::DirectMsgpack`] is the form every
 /// release through v3.3.5 minted with: the method's msgpack bytes as they are.
-/// Under the pre-`preserve_order` workspace those bytes already carried sorted
-/// `Value` keys (BTreeMap backing), so a stored record's digest reproduces under
-/// this form alone -- which is why verification accepts it for stored records and
+/// Those bytes carry sorted `Value` keys, because `serde_json` holds an object in a
+/// sorted map, so a stored record's digest reproduces under this form alone -- which is why verification accepts it for stored records and
 /// new writes never use it. [`OperationByteForm::CanonicalWithNodeTxFrom`] is the
 /// canonical form over node writes that still hold their `tx_from`; it too is only
 /// accepted for stored records.
@@ -689,9 +688,9 @@ fn digest_operations(
         };
         let method = match form {
             OperationByteForm::Canonical | OperationByteForm::CanonicalWithNodeTxFrom => {
-                // A method embeds `serde_json::Value` fields that keep insertion order under
-                // `preserve_order`; the canonical form sorts them so a retry whose client wrote
-                // nested keys in another order is a replay, not a conflict.
+                // A method embeds `serde_json::Value` fields. The canonical form sorts them
+                // itself, whatever the build, so a retry whose client wrote nested keys in
+                // another order is a replay, not a conflict.
                 super::canonical_msgpack::canonical_msgpack(normalized.as_ref())?
             }
             OperationByteForm::DirectMsgpack => {
@@ -1068,9 +1067,8 @@ mod operations_digest_tests {
         }]
     }
 
-    /// The workspace builds `serde_json` with `preserve_order`, so two clients that write the
-    /// same nested object with its keys in another order give two different `Value`s byte for
-    /// byte. They are one batch: a retry is a replay, not a conflict.
+    /// Two clients that write the same nested object with its keys in another order send one
+    /// batch: a retry is a replay, not a conflict.
     #[test]
     fn batches_equal_except_for_key_order_have_one_operations_digest() {
         let a = call(r#"{"p":{"x":1,"y":[{"b":2,"a":1}],"z":"é"},"q":3}"#);
@@ -1091,15 +1089,15 @@ mod operations_digest_tests {
         );
     }
 
-    /// The record form is the pre-canonical behaviour: the method's msgpack bytes
-    /// hashed as they are, so under `preserve_order` two clients that wrote the
-    /// keys in another order give two digests. That is exactly why stored records
-    /// keep it and new writes must not use it.
+    /// The record form hashes the method's msgpack bytes as they are. A JSON object is
+    /// held with its keys sorted, so two clients that wrote the keys in another order
+    /// give one digest under this form too. A build in which `serde_json` keeps the
+    /// written order fails here.
     #[test]
-    fn the_direct_msgpack_form_follows_the_written_key_order() {
+    fn the_direct_msgpack_form_holds_json_objects_sorted() {
         let a = call(r#"{"p":{"x":1,"y":2}}"#);
         let b = call(r#"{"p":{"y":2,"x":1}}"#);
-        assert_ne!(
+        assert_eq!(
             digest_operations(&a, OperationByteForm::DirectMsgpack).unwrap(),
             digest_operations(&b, OperationByteForm::DirectMsgpack).unwrap()
         );
