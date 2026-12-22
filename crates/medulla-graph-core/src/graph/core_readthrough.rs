@@ -180,6 +180,20 @@ mod tests {
         assert_eq!(core.get_node_properties("down"), None);
     }
 
+    // spec: MEDULLA-DURABLE-KERNEL-R064.4
+    #[test]
+    fn an_evicted_row_is_still_read_after_a_write_replaced_the_image() {
+        let core = GraphCore::new();
+        core.set_read_through(Arc::new(OutcomeStore));
+        core.add_node("present".to_owned(), vec![4, 2]);
+        core.add_node("hot".to_owned(), vec![1]);
+        core.evict_resident_nodes(&["present".to_owned()]);
+        // What the projection of a change envelope does: a copy of the graph, changed, comes back.
+        core.install_committed_snapshot(core.snapshot(), 1).unwrap();
+        assert_eq!(core.get_node_properties("present"), Some(vec![4, 2]));
+        assert_eq!(core.get_node_properties("missing"), None);
+    }
+
     #[test]
     fn evicted_reads_release_the_seam_and_never_repopulate_residency() {
         let core = Arc::new(GraphCore::new());

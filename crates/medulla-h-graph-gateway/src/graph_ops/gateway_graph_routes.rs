@@ -898,7 +898,8 @@ async fn try_handle_lifecycle(
     let response = match method {
         Method::ClearGraph => {
             commit_gateway(ctx, plan, method, move |core| {
-                core.clear();
+                // The durable rows are gone before this runs, so the empty graph is complete.
+                core.note_reload(core.clear_noting());
                 Ok(ResultPayload::String("ok".to_string()))
             })
             .await

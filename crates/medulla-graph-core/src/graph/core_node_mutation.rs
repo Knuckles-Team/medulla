@@ -73,7 +73,13 @@ impl GraphCore {
     /// authority. Semantic entries are removed under one lock so the projection
     /// releases their resident bytes without lock-per-node overhead.
     pub fn evict_resident_nodes(&self, node_ids: &[String]) -> usize {
-        let removed = self.txn().evict_resident_nodes(node_ids);
+        let removed = {
+            let mut rows = self.txn();
+            if !node_ids.is_empty() {
+                self.note_eviction();
+            }
+            rows.evict_resident_nodes(node_ids)
+        };
         if removed > 0 {
             let mut semantic = self.semantic_store.write();
             for node_id in node_ids {
