@@ -62,6 +62,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T054 [US3] MEDULLA-CONTRACT-R047 Main publishes a rolling engine wheel for consumer CI
 - [ ] T055 [US1] MEDULLA-CONTRACT-R048 Generated work-claim and evidence DTOs refuse coerced, empty and duplicate inputs
 - [ ] T056 [US1] MEDULLA-CONTRACT-R049 The Python client retries an idempotent read once on a dropped connection
+- [ ] T301 MEDULLA-CONTRACT-R049.1 The Python client waits for a graph the engine is still opening
 - [ ] T057 [US1] MEDULLA-CONTRACT-R050 RETIRED: a typed OTLP log client has no caller
 - [ ] T058 [US1] MEDULLA-CONTRACT-R051.1 RETIRED: the harness fields are served and validated on `AddNode`
 - [ ] T059 [US5] MEDULLA-CONTRACT-R052.1 Module ownership model
