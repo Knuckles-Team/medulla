@@ -290,13 +290,22 @@ impl<'a> DurableCrypto<'a> {
     /// [`Self::seal`] for the payload of one node row: a payload this store could not open again
     /// is refused, because one such row makes the whole graph unreadable.
     ///
-    /// The sealed payload of a served media row is opened as [`Self::unseal_node`] describes.
+    /// The sealed payload of a served media row is opened as [`Self::unseal_node`] describes. Such
+    /// a row holds nothing else: another payload under its id is refused (MEDULLA-IDENTITY-R760.10).
     #[inline]
     pub fn seal_node<'b>(
         &self,
         node_id: &str,
         plaintext: &'b [u8],
     ) -> Result<Cow<'b, [u8]>, String> {
+        #[cfg(feature = "security")]
+        if node_id.starts_with(medulla_kernel::crypto::SERVED_MODALITY_ROW_PREFIX)
+            && !medulla_kernel::crypto::is_sealed(plaintext)
+        {
+            return Err(format!(
+                "INVALID_ARGUMENT: node id '{node_id}' is reserved for media records"
+            ));
+        }
         match self.refuse_unopenable(plaintext) {
             #[cfg(feature = "security")]
             Err(UnsealFailure::SealedWithoutKey)
@@ -424,6 +433,21 @@ mod payload_tests {
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R798.2
     #[test]
+    fn a_payload_above_the_size_of_a_stored_row_is_refused() {
+        // Zeroed pages that nothing touches: the length alone decides.
+        let payload = vec![0u8; super::MAX_DURABLE_MSGPACK_BYTES + 1];
+        let cipher = ValueCipher::from_key_material(b"payload-test-key");
+        for crypto in [DurableCrypto::none(), DurableCrypto::new(Some(&cipher))] {
+            assert_eq!(
+                crypto.seal_node("a", &payload).unwrap_err(),
+                "INVALID_ARGUMENT: the properties of node 'a' are above the size limit of a stored row"
+            );
+            assert!(crypto.seal_edge("a", "b", &payload).is_err());
+        }
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R798.2
+    #[test]
     fn a_store_seals_only_a_payload_it_opens_again() {
         let sealed = sealed_framing();
         let map = rmp_serde::to_vec_named(&serde_json::json!({"name": "a"})).unwrap();
@@ -449,6 +473,10 @@ mod payload_tests {
 
         let cipher = ValueCipher::from_key_material(b"payload-test-key");
         let keyed = DurableCrypto::new(Some(&cipher));
+        for store in [&plain, &keyed] {
+            let refused = store.seal_node(&media, &map).unwrap_err();
+            assert!(refused.contains("reserved for media records"), "{refused}");
+        }
         let stored = keyed.seal_node("a", &sealed).unwrap();
         assert_eq!(keyed.unseal_node("g", "a", &stored).unwrap(), sealed);
         let stored = keyed.seal_edge("a", "b", &sealed).unwrap();
