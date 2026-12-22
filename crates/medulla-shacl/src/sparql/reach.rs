@@ -9,12 +9,14 @@
 //! `SERVICE` clause, or an `EXISTS` nested in an expression this analysis does not walk has no
 //! bound, and the constraint then keeps the full-graph check. Past an `rdf:type` edge the bounded
 //! read follows outgoing edges only ([`crate::radius::step`]), so a pattern that connects to
-//! `$this` through the other instances of a class does not connect.
+//! `$this` through the other instances of a class does not connect. A predicate variable matches
+//! every predicate, `rdf:type` included, unless a `FILTER (?p IN (...))`, a `FILTER (?p = ...)` or
+//! a `VALUES` block over its pattern names the predicates it can be.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use spargebra::algebra::{Expression, GraphPattern, PropertyPathExpression};
-use spargebra::term::{NamedNodePattern, TermPattern};
+use spargebra::term::{GroundTerm, NamedNode, NamedNodePattern, TermPattern, Variable};
 
 use super::parse_prefixed;
 use crate::radius::step;
@@ -27,6 +29,8 @@ struct Edge {
     hops: usize,
     /// The predicate or path between the ends.
     path: PropertyPathExpression,
+    /// The variable in the predicate position, until a filter names its predicates.
+    label: Option<Variable>,
 }
 
 impl Edge {
@@ -129,6 +133,110 @@ fn predicate_path(predicate: &NamedNodePattern) -> PropertyPathExpression {
     }
 }
 
+/// The label variable of a triple pattern's predicate.
+fn predicate_label(predicate: &NamedNodePattern) -> Option<Variable> {
+    match predicate {
+        NamedNodePattern::NamedNode(_) => None,
+        NamedNodePattern::Variable(variable) => Some(variable.clone()),
+    }
+}
+
+/// The path that follows any one of `names`; `None` for an empty list.
+fn named_predicates(names: &BTreeSet<&str>) -> Option<PropertyPathExpression> {
+    names
+        .iter()
+        .map(|name| PropertyPathExpression::NamedNode(NamedNode::new_unchecked(*name)))
+        .reduce(|left, right| PropertyPathExpression::Alternative(Box::new(left), Box::new(right)))
+}
+
+/// The predicates `expression` admits for each variable it limits to a list of IRIs. Only a
+/// conjunct limits a variable: a branch of `||` or a negation proves nothing.
+fn admitted<'a>(expression: &'a Expression, found: &mut Vec<(&'a Variable, BTreeSet<&'a str>)>) {
+    match expression {
+        Expression::And(left, right) => {
+            admitted(left, found);
+            admitted(right, found);
+        }
+        Expression::In(subject, members) => {
+            let Expression::Variable(variable) = subject.as_ref() else {
+                return;
+            };
+            let names: Option<BTreeSet<&str>> = members.iter().map(iri_of).collect();
+            found.extend(names.map(|names| (variable, names)));
+        }
+        Expression::Equal(left, right) | Expression::SameTerm(left, right) => {
+            for (subject, value) in [(left, right), (right, left)] {
+                if let (Expression::Variable(variable), Some(name)) =
+                    (subject.as_ref(), iri_of(value))
+                {
+                    found.push((variable, BTreeSet::from([name])));
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn iri_of(expression: &Expression) -> Option<&str> {
+    match expression {
+        Expression::NamedNode(node) => Some(node.as_str()),
+        _ => None,
+    }
+}
+
+/// Give each edge a filter limits the predicates it can match. `edges` are the edges of the
+/// pattern the filter applies to, and of no other.
+fn narrow(expression: &Expression, edges: &mut [Edge]) {
+    let mut found = Vec::new();
+    admitted(expression, &mut found);
+    limit(found, edges);
+}
+
+/// The predicates the `VALUES` blocks joined in `pattern` admit for each variable. A block with
+/// an `UNDEF` or a literal for a variable does not limit it.
+fn joined_values<'a>(
+    pattern: &'a GraphPattern,
+    found: &mut Vec<(&'a Variable, BTreeSet<&'a str>)>,
+) {
+    match pattern {
+        GraphPattern::Join { left, right } => {
+            joined_values(left, found);
+            joined_values(right, found);
+        }
+        GraphPattern::Values {
+            variables,
+            bindings,
+        } => {
+            for (column, variable) in variables.iter().enumerate() {
+                let names: Option<BTreeSet<&str>> = bindings
+                    .iter()
+                    .map(|row| match row.get(column) {
+                        Some(Some(GroundTerm::NamedNode(node))) => Some(node.as_str()),
+                        _ => None,
+                    })
+                    .collect();
+                found.extend(names.map(|names| (variable, names)));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Narrow the edges labelled with a variable of `found` to the predicates found for it.
+fn limit(found: Vec<(&Variable, BTreeSet<&str>)>, edges: &mut [Edge]) {
+    for (variable, names) in found {
+        let Some(path) = named_predicates(&names) else {
+            continue;
+        };
+        for edge in edges.iter_mut() {
+            if edge.label.as_ref() == Some(variable) {
+                edge.path = path.clone();
+                edge.label = None;
+            }
+        }
+    }
+}
+
 fn path_hops(path: &PropertyPathExpression) -> Bound<usize> {
     match path {
         PropertyPathExpression::NamedNode(_) | PropertyPathExpression::NegatedPropertySet(_) => {
@@ -158,6 +266,7 @@ fn collect(pattern: &GraphPattern, edges: &mut Vec<Edge>) -> Bound<()> {
                     to: node_of(&triple.object)?,
                     hops: 1,
                     path: predicate_path(&triple.predicate),
+                    label: predicate_label(&triple.predicate),
                 });
             }
             Ok(())
@@ -172,12 +281,20 @@ fn collect(pattern: &GraphPattern, edges: &mut Vec<Edge>) -> Bound<()> {
                 to: node_of(object)?,
                 hops: path_hops(path)?,
                 path: path.clone(),
+                label: None,
             });
             Ok(())
         }
-        GraphPattern::Join { left, right }
-        | GraphPattern::Union { left, right }
-        | GraphPattern::Minus { left, right } => {
+        GraphPattern::Join { left, right } => {
+            let joined = edges.len();
+            collect(left, edges)?;
+            collect(right, edges)?;
+            let mut found = Vec::new();
+            joined_values(pattern, &mut found);
+            limit(found, &mut edges[joined..]);
+            Ok(())
+        }
+        GraphPattern::Union { left, right } | GraphPattern::Minus { left, right } => {
             collect(left, edges)?;
             collect(right, edges)
         }
@@ -187,14 +304,20 @@ fn collect(pattern: &GraphPattern, edges: &mut Vec<Edge>) -> Bound<()> {
             expression,
         } => {
             collect(left, edges)?;
+            // The condition of an OPTIONAL limits what its right side matches, never the left.
+            let optional = edges.len();
             collect(right, edges)?;
-            expression
-                .as_ref()
-                .map_or(Ok(()), |e| expression_edges(e, edges))
+            let Some(expression) = expression else {
+                return Ok(());
+            };
+            narrow(expression, &mut edges[optional..]);
+            expression_edges(expression, edges)
         }
         GraphPattern::Filter { expr, inner } => {
-            expression_edges(expr, edges)?;
-            collect(inner, edges)
+            let filtered = edges.len();
+            collect(inner, edges)?;
+            narrow(expr, &mut edges[filtered..]);
+            expression_edges(expr, edges)
         }
         GraphPattern::Extend {
             inner, expression, ..
@@ -329,6 +452,62 @@ mod tests {
         assert!(reach("$this a|^a ?x").is_err());
         // Another walk that reaches the same instance bounds the pattern.
         assert_eq!(reach("$this a ?k . $this ex:p ?x . ?x a ?k"), Ok(2));
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R051.2
+    #[test]
+    fn a_filter_that_names_the_predicates_bounds_an_incoming_edge() {
+        assert_eq!(reach("?x ?p $this . FILTER (?p IN (ex:p, ex:q))"), Ok(1));
+        assert_eq!(
+            reach("?x ?p $this . FILTER (?p = ex:p && ?x != ex:a)"),
+            Ok(1)
+        );
+        assert_eq!(
+            reach("OPTIONAL { ?x ?p $this . FILTER (?p IN (ex:p)) } FILTER (!BOUND(?x))"),
+            Ok(1)
+        );
+        assert_eq!(reach("VALUES ?p { ex:p ex:q } ?x ?p $this"), Ok(1));
+        assert_eq!(
+            reach("?x ?p $this . $this ex:r ?o . VALUES ?p { ex:p }"),
+            Ok(1)
+        );
+        // Each of these still admits an `rdf:type` edge.
+        let class = "<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>";
+        for values in [
+            format!("VALUES ?p {{ ex:p {class} }} ?x ?p $this"),
+            "VALUES ?p { ex:p UNDEF } ?x ?p $this".to_string(),
+            "VALUES ?q { ex:p } ?x ?p $this".to_string(),
+            "{ VALUES ?p { ex:p } } UNION { ?x ?p $this }".to_string(),
+            format!("?x ?p $this . FILTER (?p = {class})"),
+        ] {
+            assert_eq!(
+                reach(&values),
+                Err("a pattern that does not connect to $this"),
+                "{values}"
+            );
+        }
+        for filter in [
+            "?p IN (ex:p, rdf:type)",
+            "?p IN (ex:p, ?q)",
+            "?p IN ()",
+            "?p NOT IN (ex:p)",
+            "?p = ex:p || ?x = ex:a",
+            "?q IN (ex:p)",
+        ] {
+            let body = format!("?x ?p $this . FILTER ({filter})");
+            let query = format!(
+                "PREFIX ex: <http://example.org/> \
+                 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> \
+                 SELECT $this WHERE {{ {body} }}"
+            );
+            assert_eq!(
+                select_reach(&query, &[], false),
+                Err("a pattern that does not connect to $this"),
+                "{filter}"
+            );
+        }
+        // The condition of an OPTIONAL does not limit the pattern before it.
+        assert!(reach("?x ?p $this . OPTIONAL { $this ex:q ?o . FILTER (?p = ex:p) }").is_err());
     }
 
     #[test]
