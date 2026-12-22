@@ -11,8 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 RELEASE = ROOT / ".github" / "workflows" / "release.yml"
 BUILDERS = {
     "build",
+    "build-linux",
     "build-x86",
     "build-sdist",
+    "verify-release-set",
     "release-fixed-point",
     "server-manifest",
 }

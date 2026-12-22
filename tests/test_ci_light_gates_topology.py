@@ -230,7 +230,7 @@ def test_pr_scope_skips_ci_only_for_an_owner_local_gate_attestation() -> None:
 def test_main_push_runs_only_ci_and_light_gates() -> None:
     doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     triggers = doc[True] if True in doc else doc["on"]
-    assert triggers["push"] == {"branches": ["main"], "tags": ["v*"]}
+    assert triggers["push"] == {"branches": ["main"], "tags": ["v*", "!v*-rc.*"]}
     jobs = doc["jobs"]
     assert "github.ref == 'refs/heads/main'" in jobs["ci-select"]["if"]
     assert jobs["light-gates"]["if"] == "github.event_name != 'pull_request'"

@@ -24,7 +24,8 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    # A candidate tag starts release.yml only (MEDULLA-CONTRACT-R070.16).
+    tags: ['v*', '!v*-rc.*']
   pull_request:
   schedule:
     # Nightly full validation. The full matrix runs only here, on `v*` tag

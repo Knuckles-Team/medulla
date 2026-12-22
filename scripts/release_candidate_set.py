@@ -4,14 +4,18 @@
     release_candidate_set.py <dist> <images.json> <start proofs directory>
     release_candidate_set.py --follow <dist> <start proofs directory>
     release_candidate_set.py --notes
+    release_candidate_set.py --version
+    release_candidate_set.py --check <candidate set>
 
 `pipelines-hook release-publish` reads both files. Every wheel and every platform of the
 server image needs a start proof for exactly its digest. A native job of the run writes
 it with `release_server_roundtrip.py --proof`. The set is refused without it.
 
-`.github/release-follows.json` names files that are published later for the same version
-(MEDULLA-CONTRACT-R070.15). The set names them too, `--follow` freezes exactly those
-files as a second set, and `--notes` prints them for the release notes.
+`.github/release-follows.json` names files that are published later for the same
+version (MEDULLA-CONTRACT-R070.15). The set names them too, `--follow` freezes exactly
+those files as a second set, and `--notes` prints them for the release notes.
+`--version` prints the package version, and `--check` compares a finished set with this
+tag, commit and version and with all its digests (MEDULLA-CONTRACT-R070.16).
 """
 
 from __future__ import annotations
@@ -29,6 +33,30 @@ import tomllib
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def package_version(root: Path = ROOT) -> str:
+    manifest = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
+    return manifest["package"]["version"]
+
+
+def check(dist: Path) -> None:
+    """Refuse a set of another commit, version or tag, or with other bytes."""
+    lines = (dist / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+    listed = {name: digest for digest, _, name in (x.partition("  ") for x in lines)}
+    found = {p.name: sha256(p) for p in dist.iterdir() if p.name != "SHA256SUMS"}
+    candidate = json.loads((dist / "candidate.json").read_text(encoding="utf-8"))
+    tag = os.environ["GITHUB_REF_NAME"]
+    named = {
+        "digests": listed == found,
+        "commit": candidate["commit"] == os.environ["GITHUB_SHA"],
+        "version": f"v{candidate['version']}" == f"v{package_version()}" == tag,
+        "release": candidate["github_release"]
+        == {"repository": os.environ["GITHUB_REPOSITORY"], "tag": tag},
+    }
+    if wrong := [name for name, agrees in named.items() if not agrees]:
+        raise SystemExit(f"CANDIDATE_SET_DIFFERS: {', '.join(wrong)}")
+    print(f"candidate set {sha256(dist / 'SHA256SUMS')} belongs to {tag}")
+
+
 def follows(root: Path = ROOT) -> list[dict]:
     """The files of this version that are published later; none without the file."""
     path = root / ".github" / "release-follows.json"
@@ -42,8 +70,7 @@ def follows(root: Path = ROOT) -> list[dict]:
             "RELEASE_FOLLOWS_INVALID: needs a version, a date, a reason and files"
         )
     dt.date.fromisoformat(entry["decided"])
-    manifest = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
-    version = manifest["package"]["version"]
+    version = package_version(root)
     if entry["version"] != version or not all(
         re.match(rf"medulla-{re.escape(version)}(-|\.tar\.gz$)", name)
         for name in entry["files"]
@@ -80,6 +107,12 @@ def start_proofs(dist: Path, platforms: dict, directory: Path) -> list[dict]:
 
 
 def main(argv: list[str]) -> int:
+    if argv == ["--version"]:
+        print(f"RELEASE_VERSION={package_version()}")
+        return 0
+    if argv[0] == "--check":
+        check(Path(argv[1]))
+        return 0
     later = follows()
     if argv == ["--notes"]:
         if later:
@@ -92,10 +125,10 @@ def main(argv: list[str]) -> int:
             print(later[0]["reason"])
             print()
         return 0
-    tag = os.environ["GITHUB_REF_NAME"]
+    version = package_version()
     candidate: dict = {
         "commit": os.environ["GITHUB_SHA"],
-        "version": tag.removeprefix("v"),
+        "version": version,
         "latest": False,
     }
     dist = Path(argv[1] if argv[0] == "--follow" else argv[0])
@@ -117,7 +150,7 @@ def main(argv: list[str]) -> int:
             "images": images,
             "github_release": {
                 "repository": os.environ["GITHUB_REPOSITORY"],
-                "tag": tag,
+                "tag": f"v{version}",
             },
             "starts": start_proofs(dist, images["platforms"], Path(argv[2])),
         }

@@ -85,8 +85,10 @@ def test_each_platform_builds_on_its_own_behind_the_guard() -> None:
         ]
     assert set(jobs["candidate-set"]["needs"]) == {
         "build",
+        "build-linux",
         "build-x86",
         "build-sdist",
+        "verify-release-set",
         "release-fixed-point",
         "server-manifest",
     }

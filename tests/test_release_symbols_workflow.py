@@ -45,9 +45,9 @@ def test_every_server_target_uploads_a_symbol_artifact_named_by_build_id() -> No
         for leg in server["strategy"]["matrix"]["include"]
         if not leg.get("optional", False)
     ]
-    assert required == ["linux-aarch64", "windows-x86_64"]
+    assert required == ["windows-x86_64"]
     gate = jobs["symbols-gate"]
-    assert gate["needs"] == ["server-binary", "build-x86"]
+    assert gate["needs"] == ["server-binary", "server-binary-linux", "build-x86"]
     checks = _runs(gate)
     assert "scripts/check_symbol_upload_set.py" in checks
     for name in required:

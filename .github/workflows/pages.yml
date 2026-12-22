@@ -6,7 +6,8 @@ name: Pages
 # including otherwise independent reusable-workflow calls, behind engine CI.
 on:
   push:
-    tags: ['v*']
+    # A candidate tag starts release.yml only (MEDULLA-CONTRACT-R070.16).
+    tags: ['v*', '!v*-rc.*']
   workflow_dispatch:
 
 # Serialize only Pages deployments; finish the active deploy and retain the
