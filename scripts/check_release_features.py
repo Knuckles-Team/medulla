@@ -30,6 +30,8 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 GUARD = re.compile(r'\bfeature\s*=\s*"([^"]+)"')
+#: A line that holds only a comment; a feature named there guards nothing.
+COMMENT = re.compile(r"^\s*//.*$", re.MULTILINE)
 SERVER_SCRIPT = Path("scripts/build_release_server.sh")
 
 #: Only tests may turn these on.
@@ -49,8 +51,8 @@ PARTLY_ON: dict[str, tuple[frozenset[str], str]] = {
             (
                 "medulla-h-admin medulla-h-txn medulla-persistence "
                 "medulla-raft-command medulla-raft-xshard medulla-server-api "
-                "medulla-server-api-knob-config medulla-server-graph "
-                "medulla-server-ops medulla-store medulla-store-apply"
+                "medulla-server-graph medulla-server-ops medulla-store "
+                "medulla-store-apply"
             ).split()
         ),
         _CLUSTER,
@@ -59,8 +61,8 @@ PARTLY_ON: dict[str, tuple[frozenset[str], str]] = {
         frozenset(
             (
                 "medulla-compute-assemble medulla-epistemic medulla-graph-algos "
-                "medulla-lake medulla-modality medulla-reasoner medulla-shacl "
-                "medulla-shex medulla-stream medulla-tensor medulla-text"
+                "medulla-lake medulla-reasoner medulla-shacl medulla-shex "
+                "medulla-stream medulla-tensor medulla-text"
             ).split()
         ),
         _CONTRACT,
@@ -242,7 +244,8 @@ def _guards(source: Path) -> frozenset[str]:
         parts = path.relative_to(source).with_suffix("").parts
         if any(p == "tests" or p.endswith("_tests") for p in parts):
             continue
-        found.update(GUARD.findall(path.read_text(encoding="utf-8")))
+        code = COMMENT.sub("", path.read_text(encoding="utf-8"))
+        found.update(GUARD.findall(code))
     return frozenset(found)
 
 
