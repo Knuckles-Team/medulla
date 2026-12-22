@@ -549,7 +549,7 @@ fn build_rows(
     let stored = (!replace).then(|| base.snapshot());
     Ok(StagedGraphSegments::new(
         stored.as_ref(),
-        &new_core.snapshot(),
+        new_core.snapshot(),
         max_total_bytes,
     ))
 }
@@ -563,16 +563,33 @@ fn check_content(
     replace: bool,
 ) -> Result<(), String> {
     use medulla_rdf::guard::WriteGuard;
+    let held = if replace {
+        Vec::new()
+    } else {
+        medulla_rdf::mapping::export_triples(base, graph)?
+    };
+    // The chunks are read one at a time first: content without a focus node has no violation.
+    if let Ok(Some(probe)) = medulla_server_api::icv_guard::ContentProbe::of(base) {
+        let mut selected = held.iter().any(|triple| probe.selects(triple));
+        for path in batches {
+            if selected {
+                break;
+            }
+            selected = read_batch(path)?.iter().any(|triple| probe.selects(triple));
+        }
+        if !selected {
+            return Ok(());
+        }
+    }
     let mut additions = Vec::new();
     for path in batches {
         additions.extend(read_batch(path)?);
     }
     let mut stored = medulla_rdf::oxrdf::Graph::new();
-    if !replace {
-        for triple in &medulla_rdf::mapping::export_triples(base, graph)? {
-            stored.insert(triple);
-        }
+    for triple in &held {
+        stored.insert(triple);
     }
+    drop(held);
     medulla_server_api::icv_guard::CoreIcvGuard::single(base)
         .check_graph(Some(graph), &stored, &additions, &[])
         .map_err(|rejection| format!("update rejected by constraint guard: {rejection}"))

@@ -19,7 +19,7 @@ use std::sync::{Arc, OnceLock};
 
 use medulla_rdf::guard::{GuardRejection, WriteGuard};
 use medulla_rdf::oxrdf::{Graph, NamedOrBlankNode, Term, Triple};
-use medulla_shacl::policy::{IcvPolicy, IcvPolicyRegistry};
+use medulla_shacl::policy::{IcvPolicy, IcvPolicyRegistry, PolicyTargets};
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_schema_sources::GraphSchemaSource;
@@ -420,6 +420,33 @@ pub async fn resolve_entailments(
     } else {
         EntailmentFreshness::Fresh
     })
+}
+
+/// Whether a triple of the content a write leaves can give the integrity policy of `core` a focus
+/// node. The answer `false` for every triple means the check accepts that content, so a staged
+/// write need not hold all of it to be checked (MEDULLA-FEDERATED-QUERY-R747.2).
+pub struct ContentProbe(Option<PolicyTargets>);
+
+impl ContentProbe {
+    /// The probe of `core`; `None` when its policy must see the content as a whole.
+    pub fn of(core: &GraphCore) -> Result<Option<Self>, String> {
+        if icv_mode(core) == IcvMode::None {
+            return Ok(Some(Self(None)));
+        }
+        if icv_inferences(core) {
+            return Ok(None);
+        }
+        let targets = compiled_policy(core)?.targets();
+        Ok((!targets.names_a_node()).then_some(Self(Some(targets))))
+    }
+
+    /// Whether `triple` gives the policy a focus node, itself or through the typing the composed
+    /// schema adds to a served class.
+    pub fn selects(&self, triple: &Triple) -> bool {
+        self.0.as_ref().is_some_and(|targets| {
+            triple.predicate.as_str() == SERVES_CLASS || targets.selects(triple)
+        })
+    }
 }
 
 /// Whether the operator policy of the graph asks for the commit-time check to run over the

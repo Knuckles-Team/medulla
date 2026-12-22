@@ -50,12 +50,12 @@ struct Rows {
 
 impl StagedGraphSegments {
     /// The rows of `after` that differ from `base` (`None` for a replace: every row).
-    pub fn new(base: Option<&GraphSnapshot>, after: &GraphSnapshot, max_total_bytes: u64) -> Self {
+    pub fn new(base: Option<&GraphSnapshot>, after: GraphSnapshot, max_total_bytes: u64) -> Self {
         let before_nodes: HashMap<String, Properties> = base
             .map(|snapshot| snapshot.nodes.iter().cloned().collect())
             .unwrap_or_default();
         let before_edges = base.map(edge_groups).unwrap_or_default();
-        let after_edges = edge_groups(after);
+        let after_edges = edge_groups(&after);
         let changed_nodes = after
             .nodes
             .iter()
@@ -74,7 +74,7 @@ impl StagedGraphSegments {
             .collect();
         Self {
             rows: Arc::new(Rows {
-                after_nodes: after.nodes.clone(),
+                after_nodes: after.nodes,
                 changed_nodes,
                 before_nodes,
                 after_edges,
@@ -228,7 +228,7 @@ mod tests {
         let new = snapshot(&[("a", 1), ("b", 3), ("c", 4)], &[("a", "b"), ("b", "c")]);
 
         // A replace writes all three nodes and both edges, nodes before edges.
-        let replace = StagedGraphSegments::new(None, &new, u64::MAX);
+        let replace = StagedGraphSegments::new(None, new.clone(), u64::MAX);
         assert_eq!(replace.rows(), 3 + 2);
         let segments = operations(&replace);
         assert_eq!(segments.len(), 2);
@@ -236,7 +236,7 @@ mod tests {
         assert!(segments[1].iter().all(|op| op == "AddEdge"));
 
         // A merge writes the changed node `b`, the new node `c` and the new edge only.
-        let merge = StagedGraphSegments::new(Some(&stored), &new, u64::MAX);
+        let merge = StagedGraphSegments::new(Some(&stored), new.clone(), u64::MAX);
         assert_eq!(merge.rows(), 2 + 1);
 
         // Two reads of one set are byte-identical, as the digest pass and the commit need.

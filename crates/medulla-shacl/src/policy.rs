@@ -14,12 +14,13 @@
 //! [`IcvPolicyRegistry`] maps graph names → policies and implements [`medulla_rdf::guard::WriteGuard`],
 //! so `medulla_rdf::update::execute` enforces ICV over every write.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::icv::{check_write, check_write_with_inferences, WriteCheck};
+use crate::shapes::{ShapesGraph, Target};
 use crate::validate::graph_from_turtle;
 use medulla_rdf::guard::{GuardRejection, WriteGuard};
-use medulla_rdf::oxrdf::{Graph, Triple};
+use medulla_rdf::oxrdf::{Graph, NamedNode, Term, Triple};
 
 /// A per-graph ICV policy (CONCEPT:MEDULLA-KG.ontology.rdf-update-guard): the mandatory
 /// registered integrity shapes.
@@ -41,6 +42,30 @@ impl IcvPolicy {
         Ok(IcvPolicy {
             shapes: graph_from_turtle(shapes_ttl)?,
         })
+    }
+
+    /// What the active shapes of this policy apply to.
+    pub fn targets(&self) -> PolicyTargets {
+        let shapes = ShapesGraph::new(&self.shapes);
+        let mut targets = PolicyTargets::default();
+        for shape in shapes.root_shapes().iter().map(|id| shapes.parse_shape(id)) {
+            if shape.deactivated {
+                continue;
+            }
+            for target in shape.targets {
+                match target {
+                    Target::Class(class) => targets.classes.insert(class),
+                    Target::SubjectsOf(predicate) | Target::ObjectsOf(predicate) => {
+                        targets.predicates.insert(predicate)
+                    }
+                    Target::Node(_) => {
+                        targets.names_a_node = true;
+                        true
+                    }
+                };
+            }
+        }
+        targets
     }
 
     /// The pure ICV write check for this policy's shapes (delegates to [`check_write`]).
@@ -65,6 +90,30 @@ impl IcvPolicy {
         inferred: &[Triple],
     ) -> Result<WriteCheck, String> {
         check_write_with_inferences(&self.shapes, base, additions, removals, inferred)
+    }
+}
+
+/// What the shapes of a policy apply to. A graph none of whose triples is selected has no focus
+/// node, so no shape can find a violation in it: a large write is decided triple by triple,
+/// without a graph of its content.
+#[derive(Debug, Clone, Default)]
+pub struct PolicyTargets {
+    classes: HashSet<NamedNode>,
+    predicates: HashSet<NamedNode>,
+    names_a_node: bool,
+}
+
+impl PolicyTargets {
+    /// Whether a shape names its focus node itself (`sh:targetNode`), whatever the graph holds.
+    pub fn names_a_node(&self) -> bool {
+        self.names_a_node
+    }
+
+    /// Whether `triple` makes its subject or its object a focus node.
+    pub fn selects(&self, triple: &Triple) -> bool {
+        self.predicates.contains(&triple.predicate)
+            || (triple.predicate.as_str() == crate::vocab::RDF_TYPE
+                && matches!(&triple.object, Term::NamedNode(class) if self.classes.contains(class)))
     }
 }
 
@@ -226,6 +275,32 @@ ex:PersonShape a sh:NodeShape ;
         let details = err.details.as_array().expect("details is an array");
         assert!(!details.is_empty());
         assert!(err.details.to_string().contains("witness"));
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R747.2
+    #[test]
+    fn a_policy_selects_exactly_the_triples_that_make_a_focus_node() {
+        let shapes = |ttl: &str| {
+            IcvPolicy::new(graph_from_turtle(&format!("{PREFIXES}{ttl}")).unwrap()).targets()
+        };
+        let targets = shapes(
+            "ex:A a sh:NodeShape ; sh:targetClass ex:Person . \
+             ex:B a sh:NodeShape ; sh:targetSubjectsOf ex:owns . \
+             ex:C a sh:NodeShape ; sh:targetObjectsOf ex:has . \
+             ex:D a sh:NodeShape ; sh:deactivated true ; sh:targetClass ex:Old .",
+        );
+        assert!(!targets.names_a_node());
+        for (ttl, selected) in [
+            ("ex:a a ex:Person .", true),
+            ("ex:a ex:owns ex:b .", true),
+            ("ex:a ex:has ex:b .", true),
+            ("ex:a a ex:Old .", false),
+            ("ex:a a ex:Other .", false),
+            ("ex:a ex:knows ex:Person .", false),
+        ] {
+            assert_eq!(targets.selects(&triples(ttl)[0]), selected, "{ttl}");
+        }
+        assert!(shapes("ex:E a sh:NodeShape ; sh:targetNode ex:a .").names_a_node());
     }
 
     #[test]
