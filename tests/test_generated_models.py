@@ -7,6 +7,8 @@
 from __future__ import annotations
 
 import copy
+import subprocess
+import sys
 from typing import Any, Literal, get_args
 
 import pytest
@@ -237,3 +239,19 @@ def test_harness_config_kind_is_a_contract_question_kind() -> None:
     dumped = question.model_dump(mode="json")
     assert dumped["kind"] == "harness_config"
     assert models.StatisticalQuestion.model_validate(dumped) == question
+
+
+def test_the_package_loads_without_the_generated_models() -> None:
+    """One eager import of the model module slows every start by seconds."""
+    script = (
+        "import sys, medulla, medulla.client; "
+        "assert 'medulla.generated.models' not in sys.modules"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
