@@ -160,31 +160,41 @@ fn refusal_code(error: &str) -> &str {
     error.split_once(':').map_or(error, |(code, _)| code)
 }
 
-/// MEDULLA-TYPED-PACKS-R104.2: a shape on a node of the ontology judges a part only when
-/// the part holds that node, as a subject or as an object.
+/// MEDULLA-TYPED-PACKS-R104.2: a shape that names a node of the ontology judges a part only
+/// when the part describes that node; every other shape judges the part as before.
 // spec: MEDULLA-TYPED-PACKS-R104.2
 #[test]
-fn a_shape_on_a_node_outside_the_part_does_not_refuse_it() {
+fn a_shape_on_a_node_the_part_does_not_describe_does_not_refuse_it() {
     let shapes = medulla_shacl::graph_from_turtle(
         "@prefix sh: <http://www.w3.org/ns/shacl#> .\n\
          <urn:shape:edge> a sh:NodeShape ; sh:targetNode <urn:machine:edge> ;\n\
-             sh:property [ sh:path <urn:machine:from> ; sh:minCount 1 ] .",
+             sh:property [ sh:path <urn:machine:from> ; sh:minCount 1 ] .\n\
+         <urn:shape:owner> a sh:NodeShape ; sh:targetObjectsOf <urn:seed:owner> ;\n\
+             sh:nodeKind sh:IRI .",
     )
     .expect("node shapes parse");
     let sources = GraphSchemaSources::default();
-    prepare_seed_import(&seed("old", digest(2)), None, &shapes, &sources)
-        .expect("the part does not hold the ontology's node");
-
-    for body in [
-        "<urn:machine:edge> <urn:seed:label> \"closing\" .",
-        "<urn:seed:item> <urn:seed:references> <urn:machine:edge> .",
-    ] {
-        let mut held = seed("old", digest(3));
-        held.parts
+    let import = |body: &str| {
+        let mut seed = seed("old", digest(3));
+        seed.parts
             .insert(SeedPartKey::References, part(SeedPartKey::References, body));
-        let error = prepare_seed_import(&held, None, &shapes, &sources).unwrap_err();
+        prepare_seed_import(&seed, None, &shapes, &sources)
+    };
+
+    import("<urn:seed:item> <urn:seed:label> \"item\" .").expect("the edge is not in the part");
+    import("<urn:seed:item> <urn:seed:references> <urn:machine:edge> .")
+        .expect("the part only refers to the edge");
+
+    for (body, focus) in [
+        (
+            "<urn:machine:edge> <urn:seed:label> \"closing\" .",
+            "urn:machine:edge",
+        ),
+        ("<urn:seed:item> <urn:seed:owner> \"nobody\" .", "nobody"),
+    ] {
+        let error = import(body).unwrap_err();
         assert_eq!(refusal_code(&error), "SEED_SHACL_VIOLATION");
-        assert!(error.contains("urn:machine:edge"), "{error}");
+        assert!(error.contains(focus), "{error}");
     }
 }
 
