@@ -173,7 +173,12 @@ Upgrade a large store as its own step, without a startup limit, so that nothing 
 
 1. Take an online backup while the earlier release runs. If it refuses, do not stop that
    release; its store would not open again.
-2. Stop the earlier release and wait until it has ended by itself.
+2. Stop the earlier release and wait until it has ended by itself. It closes the stores after
+   the stop signal, so give the stop enough time, for example a long termination grace period.
+   After a clean stop the log ends with `Shutdown complete`, and beside every store file lies a
+   file with the ending `.clean`. After a stop that was cut off, the marker of a store is
+   missing; the next start then reads the whole store once, which takes minutes for a large
+   one. Start and stop the earlier release again before you go on.
 3. Copy the data directory byte for byte to another disk. This copy is the way back.
 4. Run `store-upgrade rebind` and then `store-upgrade inspect` of the new release on a further
    copy. Go on only with `result: ready`.

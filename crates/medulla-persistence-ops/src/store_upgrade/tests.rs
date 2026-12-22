@@ -222,6 +222,7 @@ fn inspect_reports_an_available_upgrade_without_changing_the_store() {
         [(AGENT_LIBRARY_FILE, StoreStatus::UpgradeAvailable)]
     );
     assert_eq!(report.stores[0].layout, Some("agent_library"));
+    assert_eq!(report.stores[0].closed_cleanly, Some(true));
     assert!(report.stores[0]
         .detail
         .contains(OFFLINE_UPGRADE_APPLY_COMMAND));
@@ -531,6 +532,8 @@ fn a_predecessor_left_by_an_unclean_shutdown_is_still_upgraded() {
 
     // The manifest of such a file cannot be read read-only; the check recovers a private copy.
     let inspected = inspect(dir.path());
+    assert_eq!(inspected.stores[0].closed_cleanly, Some(false));
+    assert!(inspected.render().contains("; not closed cleanly"));
     assert_eq!(
         statuses(&inspected),
         [(AGENT_LIBRARY_FILE, StoreStatus::UpgradeAvailable)]

@@ -96,6 +96,9 @@ pub struct StoreReport {
     #[serde(rename = "status")]
     pub outcome: StoreStatus,
     pub detail: String,
+    /// Whether the engine that used the file closed it; `inspect` fills it in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub closed_cleanly: Option<bool>,
 }
 
 impl StoreReport {
@@ -110,6 +113,7 @@ impl StoreReport {
             layout: layout.map(OwnerLayout::canonical_name),
             outcome: status,
             detail,
+            closed_cleanly: None,
         }
     }
 
@@ -254,11 +258,16 @@ impl Report {
         let mut out = format!("store-upgrade {} {}\n", self.verb, self.data_dir);
         for store in &self.stores {
             out.push_str(&format!(
-                "  {} [{}] {}: {}\n",
+                "  {} [{}] {}: {}{}\n",
                 store.file,
                 store.layout.unwrap_or("unidentified"),
                 store.outcome,
-                store.detail
+                store.detail,
+                match store.closed_cleanly {
+                    Some(true) => "; closed cleanly",
+                    Some(false) => "; not closed cleanly",
+                    None => "",
+                }
             ));
         }
         if let Some(error) = &self.error {
