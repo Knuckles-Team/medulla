@@ -29,7 +29,7 @@ Single decision authority per concept: placement, worker policy and the analytic
 ## Project Structure
 
 ```text
-crates/medulla-decision-types/src/decision/statistical/placement.rs      existing  Placement types, place, route_heavy_job (R001.2 to R001.6, R004.1, R004.2)
+crates/medulla-decision-types/src/decision/statistical/placement.rs      existing  Placement types, place (R001.2 to R001.6, R004.1)
 crates/medulla-decision-types/src/decision/statistical/placement_plan.rs new       plan types (R700.1)
 crates/medulla-decision-policy/src/solve/placement.rs                    new       plan_services (R700.2)
 crates/medulla-h-decide-base/src/decide/stat_placement.rs                     new       placement_outcome, load_target_facts (R001.5 to R001.10)
@@ -167,7 +167,7 @@ R002.3 now provides pure `worker_registry::granted_slots` with `WorkerSizingInpu
 
 Data flow: job submit wire method -> ready queue -> worker claim (`worker_loop` or served `JobOp::WorkerClaim`) -> `host_capabilities::declared_for` reads the claiming host's `placement:Host` node in the commons graph -> `claim_next` with the declared heavy capability strings appended -> capability anchor filter in `select_ready_for_worker` -> claim on the capable host.
 
-Types: `HeavyCapability`, `HostCapability`, `RoutingFact`. Production callers: `worker_loop` (host = the engine node identity) and `handle_worker_claim` (host = `WorkerRegistration.host_iri` of the caller's live registered worker). `claim_and_run_quantum_job` has no production caller and quantum jobs require no capability. Failure behavior: a job no claiming worker is capable of stays queued.
+Types: `HeavyCapability`, `RoutingDecision` (the host and routing types come with the rows that use them). Production callers: `worker_loop` (host = the engine node identity) and `handle_worker_claim` (host = `WorkerRegistration.host_iri` of the caller's live registered worker). `claim_and_run_quantum_job` has no production caller and quantum jobs require no capability. Failure behavior: a job no claiming worker is capable of stays queued.
 
 Reused: the capability anchor selection in `select_ready_for_worker`, `opaque_worker_capability`, the node identity of `medulla-server-auth`. New: the `placement:Host` node shape (shared with R700.3) and `declared_for`.
 
