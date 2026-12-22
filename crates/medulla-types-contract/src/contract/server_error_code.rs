@@ -151,6 +151,8 @@ closed_error_codes! {
         MediaTooLarge => "MEDIA_TOO_LARGE",
         /// MEDULLA-MEDIA-VOCAB-R657.2: a media digest the caller's tenant does not hold.
         MediaNotFound => "MEDIA_NOT_FOUND",
+        /// MEDULLA-UNIFIED-DATA-PLANE-R798: a media record needs a store that is encrypted from its first start.
+        ModalityDataKeyRequired => "MODALITY_DATA_KEY_REQUIRED",
         /// MEDULLA-SCM-R005.2: the blamed path is deleted or has no blame row at the revision.
         BlamePathAbsent => "BLAME_PATH_ABSENT",
         Busy => "BUSY",
