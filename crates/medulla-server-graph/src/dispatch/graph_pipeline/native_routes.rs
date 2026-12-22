@@ -876,18 +876,36 @@ fn reasoner_subclass_closure(
     }
 }
 
-async fn route_source_ingestion_request(
+/// Whether a source batch lets other commits land while it is prepared.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SourceBatchLane {
+    /// The graph write lane is free while the batch is prepared.
+    Shared,
+    /// The batch holds the graph write lane from the version read to its commit.
+    Held,
+}
+
+/// Prepare one source batch at the graph's current version and apply its envelope. The outer
+/// error is a refusal to prepare; an apply refusal is the returned response.
+async fn apply_source_batch(
     ctx: GraphOpRouting<'_>,
-    request: medulla_source_types_machine::source_ingestion::SourceIngestionRequest,
+    request: &medulla_source_types_machine::source_ingestion::SourceIngestionRequest,
     placement_epoch: u64,
     fencing_token: Option<u64>,
-) -> Response {
+    lane: SourceBatchLane,
+) -> Result<
+    (
+        medulla_h_ingest_transcript::source_ingestion::PreparedSourceIngestion,
+        Response,
+    ),
+    Box<Response>,
+> {
     // Stamp the batch from the authoritative scope version, not the RAM
     // projection alone: a durable scope write the projection missed would
     // otherwise make the kernel refuse this batch as STALE_VERSION
     // (MEDULLA-DURABLE-KERNEL-R031.2).
     // The read accounts a durable commit the projection missed, which writes the
-    // projection: it runs under the graph lock, released before the apply takes it.
+    // projection: it runs under the graph lock, which a `Shared` batch releases here.
     let held = crate::dispatch::change_envelope::lock_graph_for_lowering(ctx.graph_name).await;
     let graph_version = match super::repository_index::stamped_graph_version(
         ctx.persistence.as_ref(),
@@ -897,17 +915,10 @@ async fn route_source_ingestion_request(
     .await
     {
         Ok(version) => version,
-        Err(error) => return Response::err(ctx.req_id, error),
+        Err(error) => return Err(Box::new(Response::err(ctx.req_id, error))),
     };
-    drop(held);
-    // A transcripts batch also becomes engine memory once its thread is committed
-    // (MEDULLA-DECISION-ENGINE-R617.3). The projection is read before the request moves; an
-    // error in it surfaces only after the thread commit, so a malformed batch keeps the refusal
-    // `prepare` gives it.
-    #[cfg(feature = "query")]
-    let conversation =
-        medulla_h_ingest_transcript::source_ingestion::conversation_of(ctx.tenant_scope, &request);
-    let mut prepared = match medulla_h_ingest::source_ingestion::prepare(
+    let held = (lane == SourceBatchLane::Held).then_some(held);
+    let prepared = match medulla_h_ingest::source_ingestion::prepare(
         medulla_h_ingest_transcript::source_ingestion::PrepareContext {
             state: ctx.state,
             request_id: ctx.req_id,
@@ -921,15 +932,21 @@ async fn route_source_ingestion_request(
             core: Arc::clone(ctx.core),
             subclass_closure: reasoner_subclass_closure(&ctx),
         },
-        request,
+        request.clone(),
     )
     .await
     {
         Ok(prepared) => prepared,
-        Err(error) => return Response::err(ctx.req_id, error),
+        Err(error) => return Err(Box::new(Response::err(ctx.req_id, error))),
     };
     let envelope = prepared.envelope.clone();
-    let response = crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await;
+    let response = match held {
+        Some(held) => {
+            crate::dispatch::change_envelope::apply_lowered_change_envelope(ctx, held, envelope)
+                .await
+        }
+        None => crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await,
+    };
     // A writer that lost the stream to a concurrent batch is owed
     // STALE_CONTENT_VERSION, not the kernel's bare WRITE_CONFLICT.
     let response = match (response.refusal_text(), ctx.persistence.as_ref()) {
@@ -954,6 +971,39 @@ async fn route_source_ingestion_request(
             ),
         ),
         _ => response,
+    };
+    Ok((prepared, response))
+}
+
+async fn route_source_ingestion_request(
+    ctx: GraphOpRouting<'_>,
+    request: medulla_source_types_machine::source_ingestion::SourceIngestionRequest,
+    placement_epoch: u64,
+    fencing_token: Option<u64>,
+) -> Response {
+    // A transcripts batch also becomes engine memory once its thread is committed
+    // (MEDULLA-DECISION-ENGINE-R617.3). The projection is read before the commit; an
+    // error in it surfaces only after the thread commit, so a malformed batch keeps the refusal
+    // `prepare` gives it.
+    #[cfg(feature = "query")]
+    let conversation =
+        medulla_h_ingest_transcript::source_ingestion::conversation_of(ctx.tenant_scope, &request);
+    // The caller names no graph version: a commit that lands between the preparation and the
+    // apply is not its conflict to correct, so an overtaken batch is prepared
+    // again with the write lane held. The batch id is the request's digest, so a repeat never
+    // commits twice.
+    let apply = |lane| apply_source_batch(ctx, &request, placement_epoch, fencing_token, lane);
+    let mut applied = apply(SourceBatchLane::Shared).await;
+    if applied.as_ref().is_ok_and(|(_, response)| {
+        response
+            .refusal_text()
+            .is_some_and(|text| text.contains("WRITE_CONFLICT:"))
+    }) {
+        applied = apply(SourceBatchLane::Held).await;
+    }
+    let (mut prepared, response) = match applied {
+        Ok(applied) => applied,
+        Err(refused) => return *refused,
     };
     // The receipt of an `Ontology` batch counts the entailments of the nodes it wrote
     // (MEDULLA-INGEST-WORKER-R921.8): the count after the commit, or `0` and pending while the
