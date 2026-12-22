@@ -58,7 +58,7 @@ def _vector(seed: int) -> list[float]:
 
 
 async def _write_documents(client: Any, graph: str, phase: int, token: str) -> None:
-    """``WINDOW`` documents carrying ``token``, each with its embedding.
+    """``WINDOW`` documents whose only word is ``token``, each with its embedding.
 
     A node and its embedding commit in one batch: a commit per embedding re-reads the
     graph each time, which made the window cost minutes."""
@@ -73,7 +73,7 @@ async def _write_documents(client: Any, graph: str, phase: int, token: str) -> N
                     {
                         "node_id": node_id,
                         "properties_msgpack": msgpack.packb(
-                            {"type": "Document", "text": f"{token} {phase}"}
+                            {"type": "Document", "text": token}
                         ),
                     },
                 )
