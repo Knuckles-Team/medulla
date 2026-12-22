@@ -14,9 +14,9 @@ The engine becomes the system of record for computer-use sessions: every observa
 - **Testing**: the bound tests named per row under `tests/`, run with the repository's pytest harness; the phase-budget tests are measurement gates. On a host where the engine cannot build, the `-m no_engine` subset against a clean-main baseline comparison is the established precedent.
 - **Target Platform**: Linux x86_64, the baseline host of the measurement record.
 - **Project Type**: Cargo workspace with a Python test harness.
-- **Performance Goals**: the phase caps of `MEDULLA-COMPUTER-USE-R001.1` to `MEDULLA-COMPUTER-USE-R001.4` (observe p50 270 ms / p95 300 ms; act p50 100 ms / p95 105 ms; verify p50 10 ms / p95 10 ms; decide p50 6200 ms / p95 12100 ms).
+- **Performance Goals**: the phase caps of `MEDULLA-COMPUTER-USE-R001.1` to `MEDULLA-COMPUTER-USE-R001.4` (observe p50 270 ms / p95 300 ms; act p50 105 ms / p95 105 ms; verify p50 10 ms / p95 10 ms; decide p50 6200 ms / p95 12100 ms).
 - **Constraints**: specs-only change; the repository is frozen for the release cut and this family lands after it; no new crate (constitution R-IV); the host blocks cargo, so the full Rust build is proven by the gate stages, not by a local build.
-- **Scale/Scope**: one served append method variant, one new handler module, three record classes, four refusal codes; per-session entries bounded by the 64 KiB envelope bound and the fresh-sequence rule.
+- **Scale/Scope**: one served append method variant, one new handler module, four record classes, five refusal codes; per-session entries bounded by the 64 KiB envelope bound and the fresh-sequence rule.
 
 ## Constitution Check
 
@@ -29,14 +29,14 @@ The engine becomes the system of record for computer-use sessions: every observa
 
 New files:
 
-- `crates/medulla-work-types/src/computer_use_evidence.rs` — the entry types of the three kinds.
+- `crates/medulla-work-types/src/computer_use_evidence.rs` — the entry types of the four kinds.
 - `crates/medulla-core/ontology/computer-use-v1.ttl` and `crates/medulla-core/ontology/computer-use-v1.shapes.ttl` — the record classes `:Observation`, `:Action`, `:Approval` and their shapes.
 - `crates/medulla-h-graph-gateway/src/graph_ops/session_evidence.rs` — the handler: admission, recording and read-back, gateway-routed like the finance record handler.
 
 Edited files:
 
 - `crates/medulla-protocol-types/src/protocol/method/method_finish.rs` — the served `Method::AppendSessionEvidence` variant joins the `Method` enum (`crates/medulla-protocol-types/src/protocol/method/method_finish.rs:11`).
-- `crates/medulla-mutation-types/src/sealed_record.rs` — the three record classes join `SEALED_RECORD_CLASSES` (`crates/medulla-mutation-types/src/sealed_record.rs:68`).
+- `crates/medulla-mutation-types/src/sealed_record.rs` — the four record classes join `SEALED_RECORD_CLASSES` (`crates/medulla-mutation-types/src/sealed_record.rs:68`).
 - `specs/README.md` — the family index line.
 
 ## Phase 0: Research
@@ -46,9 +46,9 @@ The unknowns and their resolutions are in [research.md](research.md).
 ## Phase 1: Design
 
 - **Owner.** medulla owns the evidence: the engine records and serves the entries; the target surface, the run loop and the approval gating stay with their owning repositories and are linked by behaviour (see Cross-repo seams).
-- **Cohesion.** one handler module (`session_evidence.rs`) owns admission, recording and read-back of the three entry kinds; the entry types stay in the work-types module beside the other entry types; no logic spreads into the router.
+- **Cohesion.** one handler module (`session_evidence.rs`) owns admission, recording and read-back of the four entry kinds; the entry types stay in the work-types module beside the other entry types; no logic spreads into the router.
 - **Dependency direction.** router → gateway → graph-ops handler → work-types and the kernel sealed guard; the handler sits in the gateway layer it already belongs to, so no edge is added against the layer rule.
-- **Interface depth.** one new served method variant and one new handler module (`crates/medulla-h-graph-gateway/src/graph_ops/session_evidence.rs`, new), routed from the existing gateway (`crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs:57`) and following the admission pattern of `crates/medulla-h-graph-gateway/src/graph_ops/finance_records.rs:115`; the three call sites are named by file.
+- **Interface depth.** one new served method variant and one new handler module (`crates/medulla-h-graph-gateway/src/graph_ops/session_evidence.rs`, new), routed from the existing gateway (`crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs:34`) and following the admission pattern of `crates/medulla-h-graph-gateway/src/graph_ops/finance_records.rs:115`; the three call sites are named by file.
 - **Special cases.** an identical repeat of an entry is a dedup and stays one entry; a differing repeat of a recorded sequence refuses; an empty query answer is not an error; the decide phase is silent in the evidence path and any excess over its ceiling is attributable to surface queueing or transport.
 - **State.** the entries are append-only graph records (the sealed create-only guard of `MEDULLA-DURABLE-KERNEL-R057`); the sequence number is the only per-session counter and it advances inside the existing transaction.
 - **Environment.** no new environment, no new secret material, no host names; the tests run under the repository's existing pytest harness and the measurement tests under the validation wave.
@@ -73,7 +73,7 @@ Heavy commands run only through the validation wrapper; no hook is ever bypassed
 
 ## Production caller chain
 
-Served `Method::AppendSessionEvidence` → `dispatch_request_method_inner` (`crates/medulla-server-router/src/dispatch/router.rs:371`) → `try_handle_gateway` (`crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs:57`) → `session_evidence.rs` (new), the admission checks ahead of the write. The effect boundary is the sealed create-only guard (`refuse_generic_sealed_write`, `crates/medulla-kernel/src/sealed_guard.rs:68`) over the sealed class registry; the read-back is the existing query path (`Method::Uql`, `crates/medulla-h-query/src/query/dispatch.rs:402`).
+Served `Method::AppendSessionEvidence` → `dispatch_request_method_inner` (`crates/medulla-server-router/src/dispatch/router.rs:383`) → `try_handle_gateway` (`crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs:34`) → `session_evidence.rs` (new), the admission checks ahead of the write. The effect boundary is the sealed create-only guard (`refuse_generic_sealed_write`, `crates/medulla-kernel/src/sealed_guard.rs:68`) over the sealed class registry; the read-back is the existing query path (`Method::Uql`, `crates/medulla-h-query/src/query/dispatch.rs:416`).
 
 ## Cross-repo seams
 
@@ -81,4 +81,5 @@ The approval decision shape is owned by the sibling door repository; the seam is
 
 - Approval evidence seam: provider `ARBORA-IDENTITY-R019.7` (the approval state machine that emits the decisions), consumer `MEDULLA-COMPUTER-USE-R001.7` (the entry that records the decision as emitted); the contract is [contracts/approval-seam.md](contracts/approval-seam.md).
 
-The other cross-repo relationships — the target surface (observations, state ids, the stale-observation refusal), the run loop and the approval gating — are owned by the sibling repositories and linked by behaviour only; this plan names no row ID they do not define (the lane's REVIEW-NOTES and QUESTIONS record the follow-up).
+
+The target surface (`CONN-SYSTEMS-MANAGER-COMPUTER-USE-R002`) and the run loop (`MERISTEM-RUN-R022.3`) reach this store only through that door.

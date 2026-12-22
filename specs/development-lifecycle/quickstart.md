@@ -19,3 +19,9 @@ The workspace journey of `MEDULLA-SDLC-R040` reports a workspace, a draft and a 
 ```bash
 uv run pytest tests/sdlc/test_workspace_records_served.py::test_workspace_facts_trace_to_draft_changeset_and_verdict
 ```
+
+The release planning journey scopes, orders and publishes a release of generated repositories:
+
+```bash
+uv run pytest tests/sdlc/test_release_plan_served.py
+```

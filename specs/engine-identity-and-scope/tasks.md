@@ -304,6 +304,70 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Accept: `cargo test -p medulla-server-auth read_rls_coverage_tests`; `cargo test -p medulla-h-jobs jobs_read_rls_architecture`.
   - Docs: `specs/engine-identity-and-scope/data-model.md`.
   - Depends: MEDULLA-IDENTITY-R760, MEDULLA-REPO-INGEST-R804.2, MEDULLA-TYPED-PACKS-R801.8.
+- [ ] T170 MEDULLA-IDENTITY-R773 The scope catalog holds the approver scopes of the governed action kinds, each with one built-in group (planned for 3.3.7).
+  - Files: `crates/medulla-capabilities/src/scopes.rs`, `crates/medulla-capabilities/src/scopes/tests.rs`, `crates/medulla-identity-core-types/src/identity.rs`, `crates/medulla-identity-core-types-store/src/store/modes.rs`, `crates/medulla-identity-core-types-store/src/tests.rs`, `crates/medulla-server-api/tests/engine_scope_catalog.rs`.
+  - Types: nine `ScopeEntry` values of class `ScopeClass::Approver` and owner `"engine"` in `SCOPES`; nine pairs in `APPROVER_GROUPS`; one role for each group, whose id is the group id without the final `s`; the seed-only check of the store compares with the same derived set; `fn seed_builtin_groups(&mut self) -> bool` (new, true when it added a group or role), called by `initialize` and by the open of an existing store.
+  - Wire: n/a: no served method changes. Wire change: yes (the published scope list `contract/scopes.json` gains nine entries; clients read the list, so none breaks).
+  - Refusal triggers: GOVERNED_APPROVER_NOT_AUTHORIZED: the caller holds no approver scope of the kind (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs` by MEDULLA-ORCH-VOCAB-R821.5).
+  - Machine: n/a: the catalog is static data with no lifecycle.
+  - Storage: the identity store gains the groups and roles it lacks at open, in one commit. Migration: additive; no stored group, role or member is changed or removed.
+  - Flags: no cargo feature and no knob; the entries are in every build profile.
+  - Semantics: concurrency: the seeding runs in the open of the store, before any request; idempotency: a second open finds the groups and writes nothing; durability: the seeding is on disk before the store serves.
+  - Limits: exactly 9 scopes are added; the catalog stays strictly sorted; each group has exactly 1 role, which holds the scopes of that group only.
+  - Observability: one audit event of the identity store for each seeded group.
+  - Security: class `Approver` is for people only and comes only through a group; the `admin` role holds none of them, and adding a member to a group is an audited identity write; groups are per tenant as every identity record is.
+  - Out of scope: the approve edge and its guards (MEDULLA-ORCH-VOCAB-R821.5), the scopes `governance:approve-action` and `governance:execute-action` (MEDULLA-ORCH-VOCAB-R821.4) and the kind declarations themselves (arbora and the connector SDK).
+  - Accept: `cargo test -p medulla-server-api --features test-support --test engine_scope_catalog approver_scope`; `cargo test -p medulla-capabilities scopes::tests`; `cargo test -p medulla-identity-core-types-store`.
+  - Docs: `specs/engine-identity-and-scope/data-model.md`.
+  - Depends: MEDULLA-IDENTITY-R736, MEDULLA-ORCH-VOCAB-R821.5.
+- [ ] T171 MEDULLA-IDENTITY-R774 The first owner may take every approver group in one confirmed write (planned for 3.3.7).
+  - Files: new: `crates/medulla-identity-core-types/src/identity/owner_choice.rs`, `crates/medulla-identity-core-types/src/identity/ops.rs`, `crates/medulla-identity-core-types/src/identity.rs`, `crates/medulla-identity-core-types-store/src/store/modes.rs`, `crates/medulla-core/ontology/state-machines-v1.ttl`, `crates/medulla-capabilities/src/error_routing.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, new: `tests/identity/test_owner_approver_choice_served.py`.
+  - Types: `pub enum OwnerApproverState { Unasked, Accepted, Declined }` (default `Unasked`); `pub enum OwnerApproverEvent { Accept, Decline }`; `OWNER_APPROVER_MACHINE: MachineDef<OwnerApproverState, OwnerApproverEvent, &'static str>`; `pub struct OwnerReauth { pub second_factor: bool, pub age_s: u32, pub evidence_digest: String }`; `pub struct OwnerApproverChoiceRequest { pub choice: OwnerApproverEvent, pub list_digest: String, pub reauth: OwnerReauth }`; `IdentityConfig` gains `owner_approvers: OwnerApproverState`.
+  - Wire: `ConfigOp::OwnerApproverOffer` and `ConfigOp::OwnerApproverChoice { request }`; answers as in `contracts/governed-approver-scopes.md`; `list_digest` is the lowercase hex SHA-256 of the canonical JSON of the group list sorted by `group_id`. Wire change: yes, additive.
+  - Refusal triggers: IDENTITY_OWNER_CHOICE_ANSWERED: the state is not `unasked`; IDENTITY_OWNER_NOT_SOLE: another active human exists, or the caller is a service or delegated; IDENTITY_OWNER_REAUTH_REQUIRED: `second_factor` is false or `age_s` is above 300; IDENTITY_OWNER_LIST_CHANGED: `list_digest` differs from the present list (new variants of `IdentityRefusal`, declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); ACCESS_DENIED: the caller lacks `identity:admin` (existing). The checks run in the order scope, caller, state, second factor, digest.
+  - Machine: `OwnerApproverMachine`: 3 states, 2 events, 2 edges, 4 refused pairs; `accepted` and `declined` are terminal.
+  - Storage: one field of `IdentityConfig` with a serde default. Migration: a store written before reads `unasked`.
+  - Flags: no cargo feature and no knob.
+  - Semantics: concurrency: one identity write at a time, the second answer sees the final state; idempotency: a repeat refuses; durability: state and memberships are on disk when the call returns.
+  - Limits: second factor at most 300 seconds old; one write for all groups (16 at present).
+  - Observability: one audit event `owner_approvers_answered` with the choice, the list digest and the evidence digest.
+  - Security: acts on the caller only; `identity:admin` is for people; arbora builds the second-factor evidence from its own session record as for MEDULLA-ORCH-VOCAB-R821.13; a refused call says which check failed and names no other person.
+  - Out of scope: the question in the user interface and its operations (ARBORA-IDENTITY-R034) and the member write for more people.
+  - Accept: `cargo test -p medulla-identity-core-types owner_choice`; `python3 -m pytest tests/identity/test_owner_approver_choice_served.py`.
+  - Docs: `specs/engine-identity-and-scope/data-model.md`.
+  - Depends: MEDULLA-IDENTITY-R773.
+- [ ] T172 MEDULLA-IDENTITY-R775 The members of an approver group change only through an approved access change (planned for 3.3.7).
+  - Files: `crates/medulla-identity-core-types-store/src/store/access_ops.rs`, `crates/medulla-identity-core-types-store/src/store/modes.rs`, `crates/medulla-identity-core-types/src/identity/ops.rs`, new: `crates/medulla-work-types/src/governed_action.rs`, new: `crates/medulla-work-store/src/redb_store/governed_action/kind.rs`, `crates/medulla-server-graph/src/dispatch/graph_pipeline/work_governance.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, new: `tests/identity/test_approver_membership_served.py`.
+  - Types: `pub struct ApproverMembersParams { pub group_id: String, pub principal_id: String, pub change: MemberChange }`; the group record gains `reduced_at_ms: Option<u64>`; `GroupMembershipChange` gains `action_id: Option<String>`, set by the executor only and refused from a caller.
+  - Wire: no new method: the change is proposed with `GovernedActionPropose` of the kind `identity.approver_members`. Wire change: yes (the direct member write refuses for approver groups).
+  - Refusal triggers: IDENTITY_APPROVER_CHANGE_UNAPPROVED: a member write to a group of `APPROVER_GROUPS` without the action that the executor began (new variant of `IdentityRefusal`, declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); IDENTITY_CLASS_VIOLATION: the principal is not a person (existing).
+  - Machine: n/a: the action has the machine of MEDULLA-ORCH-VOCAB-R821.2; the membership has no state of its own.
+  - Storage: `reduced_at_ms` with a serde default. Migration: a group written before has no date.
+  - Flags: no cargo feature and no knob; the 24 hours are the constant `SOLE_APPROVER_WAIT_MS`.
+  - Semantics: concurrency: one identity write at a time; idempotency: a change that is already true writes nothing; durability: membership, date and audit event are one commit.
+  - Limits: one person and one group for each action.
+  - Observability: audit event `approver_group_changed` with group, person, change, proposer and approver.
+  - Security: the scope `identity:admin` alone changes no approver group; the first member of an empty `access-approvers` is the one exception and never the caller.
+  - Out of scope: how the door offers the change (ARBORA-IDENTITY-R035) and the wait itself (MEDULLA-ORCH-VOCAB-R821.13).
+  - Accept: `cargo nextest run -p medulla-identity-core-types-store every_loss_of_a_holder`; `python3 -m pytest tests/identity/test_approver_membership_served.py`.
+  - Docs: `specs/engine-identity-and-scope/data-model.md`.
+  - Depends: MEDULLA-IDENTITY-R773, MEDULLA-ORCH-VOCAB-R821.3, MEDULLA-ORCH-VOCAB-R821.4.
+- [ ] T173 MEDULLA-IDENTITY-R776 A sole owner without an approver group recovers on the server only (planned for 3.3.7).
+  - Files: `src/operator_command.rs`, new: `crates/medulla-identity-core-types-store/src/store/recover_approver.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, new: `tests/identity/test_recover_approver_offline.py`.
+  - Types: `pub fn recover_approver(store: &mut IdentityStore, person: &str, credential: &BreakGlassProof, now_ms: u64) -> Result<Recovered, IdentityRefusal>`; `pub struct Recovered { pub person: String, pub wait_until_ms: u64, pub audit_id: String }`; `pub struct BreakGlassProof { pub username: String, pub password: String, pub second_factor: String }` (no `Debug`, wiped on drop).
+  - Wire: n/a: no protocol method; the notice is read with `ConfigOp::RecoveryNotice` and closed with `ConfigOp::RecoveryNoticeDelivered { audit_id }`. Wire change: yes, two additive arms.
+  - Refusal triggers: IDENTITY_RECOVERY_NOT_NEEDED: `access-approvers` has an active member (new variant of `IdentityRefusal`, declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); IDENTITY_BAD_CREDENTIAL: account, password or second factor is wrong (existing); IDENTITY_OWNER_NOT_SOLE: another person beside the break-glass account is active, or `--person` names somebody else (MEDULLA-IDENTITY-R774). The command prints the code and ends with exit code 2.
+  - Machine: the notice has the states `open` and `delivered`; the second is terminal.
+  - Storage: one notice record in the identity store. Migration: none.
+  - Flags: no cargo feature and no knob; in every engine build profile.
+  - Semantics: concurrency: the store lock admits one opener; idempotency: a repeat refuses; durability: one commit before the command prints success.
+  - Limits: one person and one group; 5 wrong attempts end the command.
+  - Observability: audit event `approver_recovered` with the person, the break-glass account and the time when the wait ends.
+  - Security: password and second factor come from the terminal only and never reach a log, an argument or the audit event.
+  - Out of scope: delivery of the notice (ARBORA-IDENTITY-R036).
+  - Accept: `python3 -m pytest tests/identity/test_recover_approver_offline.py`.
+  - Docs: `specs/engine-identity-and-scope/quickstart.md`.
+  - Depends: MEDULLA-IDENTITY-R775.
 - [ ] T144 MEDULLA-IDENTITY-R769 The engine scope catalog holds the three model-serving scopes `model:infer`, `model:manage` and `model:read`.
   - Files: `crates/medulla-capabilities/src/scopes.rs`, `crates/medulla-server-api/tests/engine_scope_catalog.rs`, `crates/medulla-identity-core-types-store/src/store/modes.rs`.
   - Types: three `ScopeEntry` values in `pub const SCOPES: &[ScopeEntry]`: `{ scope: "model:infer", class: ScopeClass::User, owner: "engine" }`, `{ scope: "model:manage", class: ScopeClass::Admin, owner: "engine" }` and `{ scope: "model:read", class: ScopeClass::User, owner: "engine" }`, each at its strictly sorted position (all three sort after `loops:read` and before `node:read`).
@@ -336,3 +400,22 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Accept: `cargo test -p medulla-server-api --features test-support --test engine_scope_catalog`; `cargo test -p medulla-capabilities scopes::tests`.
   - Docs: `specs/engine-identity-and-scope/data-model.md`.
   - Depends: MEDULLA-IDENTITY-R736, MEDULLA-IDENTITY-R765.
+- [ ] T174 [US6] MEDULLA-IDENTITY-R742.1.1 The refusal of a delegation names the scopes that the role lacks.
+  - Files: `crates/medulla-identity-core-types/src/identity.rs`, `crates/medulla-identity-core-types-store/src/store/delegation.rs`, `crates/medulla-identity-core-types-store/src/tests/delegation_agent_run.rs`, `medulla/generated/models.py`.
+  - Types: `IdentityRefusal::DelegationExceedsGrants { missing_operations: Vec<String> }`.
+  - Wire: the refusal gains the optional field `missing_operations`. Wire change: yes, an added field.
+  - Refusal triggers: IDENTITY_DELEGATION_EXCEEDS_GRANTS: an operation of the record is not among the scopes the principal holds.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: a refusal stores nothing. Migration: none.
+  - Semantics: the difference of the requested and the held scopes, filtered by the scope catalog, sorted.
+  - Limits: 64 names.
+  - Observability: the audit event of the refusal holds the code and the count, not the names.
+  - Security: the list goes to the delegator only; it names scopes and no other person, role or tenant.
+  - Out of scope: any change of a grant, and the message that arbora shows (`ARBORA-A2A-R001.2.2`).
+  - Accept: `cargo test -p medulla-identity-core-types-store --locked delegation_agent_run`.
+- [ ] T177 [US1] MEDULLA-IDENTITY-R765.7 Store tenant roles and graph owners in one form.
+  - Files: `crates/medulla-identity-core-types-store/src/store/tenant.rs`, `crates/medulla-isolation/src/isolation/access_policy.rs`, `crates/medulla-storage/src/owner/offline_upgrade.rs`, new: `tests/identity/test_tenant_role_one_form_served.py`.
+  - Outcome: The test must use a tenant id with a space and one with a character outside ASCII, on a new graph and on an upgraded graph, and a member of a second tenant.
+  - Refusal triggers: ACCESS_DENIED.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/identity/test_tenant_role_one_form_served.py::test_a_member_of_a_tenant_with_any_id_works_with_its_graphs -q`.

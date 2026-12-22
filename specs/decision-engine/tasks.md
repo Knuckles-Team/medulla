@@ -773,7 +773,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T714 [US7] MEDULLA-DECISION-ENGINE-R653.5 Evidence
 - [ ] T715 [US7] MEDULLA-DECISION-ENGINE-R653.6 Hot-path proof
 - [ ] T716 [US7] MEDULLA-DECISION-ENGINE-R653.7 Behavior: gap settlement and offer rate
-- [x] T717 [US7] MEDULLA-DECISION-ENGINE-R653.8 Behavior: failure-sequence miner and capability ratchet
+- [x] T717 [US7] MEDULLA-DECISION-ENGINE-R653.8 Behavior: failure-sequence miner
 - [ ] T718 [US8] MEDULLA-DECISION-ENGINE-R654.1 Model: rollout set and spec-proposal chart
 - [ ] T719 [US8] MEDULLA-DECISION-ENGINE-R654.2 Behaviour: paired rollout evidence and legal spec transitions
 - [ ] T720 [US8] MEDULLA-DECISION-ENGINE-R654.3 Wiring: record rollouts and promote through the champion pointer
@@ -1433,21 +1433,21 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Out of scope: running the tests (the caller records the result), the lifecycle edge `BindTests` (`MEDULLA-DECISION-ENGINE-R704.9`) and the run policy (`MEDULLA-DECISION-ENGINE-R704.8`).
   - Docs: n/a: the binding contract is this row and its test.
   - Accept: `cargo test -p medulla-h-decide-served-stat-tests --locked --features decide playbook_triage_tests::a_playbook_is_tested_only_with_recorded_bindings`.
-- [ ] T1068 [US1] MEDULLA-DECISION-ENGINE-R704.8 Split the playbook triage answer into run (tested and approved playbook) and propose, with a per-run receipt for destructive steps. Bound to crates/medulla-h-decide-served-stat-tests/src/decide/stat_tests/playbook_triage_tests.rs::a_tested_approved_playbook_runs_and_a_destructive_step_needs_a_receipt.
+- [ ] T1068 [US1] MEDULLA-DECISION-ENGINE-R704.8 Split the playbook triage answer into run (tested and approved playbook) and propose, with an approved action for destructive steps. Bound to crates/medulla-h-decide-served-stat-tests/src/decide/stat_tests/playbook_triage_tests.rs::a_tested_approved_playbook_runs_and_a_destructive_step_needs_an_approved_action.
   - Files: `crates/medulla-h-decide-runlog/src/decide/family/playbook_triage.rs`; `crates/medulla-decision-policy-types/src/decision/playbook.rs`; `crates/medulla-decision-stats-records/src/decision/playbook.rs`; `crates/medulla-types-contract/src/contract/server_error_code.rs`; `crates/medulla-h-decide-served-stat-tests/src/decide/stat_tests/playbook_triage_tests.rs`.
-  - Types: in `crates/medulla-decision-policy-types/src/decision/playbook.rs`: `pub enum StepEffect { Recoverable, Irreversible }`; `pub struct RunLimit { pub rate_per_minute: u32, pub max_concurrent_targets: u32 }`; `pub struct StepApproval { pub operation: String, pub target_scope: String, pub limit: RunLimit }`; `pub enum StepDisposition { Run, Propose }`; `pub fn dispose_step(effect: StepEffect, playbook_state: PlaybookLifecycle, approval: Option<&StepApproval>, step_operation: &str, target_scope: &str, target_data_bearing: bool, receipt: bool) -> Result<StepDisposition, PlaybookRefusal>`; new constants `APPROVAL_REQUIRED` and `PLAYBOOK_SCOPE_EXCEEDED` in `REFUSALS`; the request param name is `operation_effects`.
+  - Types: in `crates/medulla-decision-policy-types/src/decision/playbook.rs`: `pub enum StepEffect { Recoverable, Irreversible }`; `pub struct RunLimit { pub rate_per_minute: u32, pub max_concurrent_targets: u32 }`; `pub struct StepApproval { pub operation: String, pub target_scope: String, pub limit: RunLimit }`; `pub enum StepDisposition { Run, Propose }`; `pub fn dispose_step(effect: StepEffect, playbook_state: PlaybookLifecycle, approval: Option<&StepApproval>, step_operation: &str, target_scope: &str, target_data_bearing: bool, approved_action: bool) -> Result<StepDisposition, PlaybookRefusal>`; new constants `APPROVAL_REQUIRED` and `PLAYBOOK_SCOPE_EXCEEDED` in `REFUSALS`; the request param name is `operation_effects`.
   - Wire: method `Decide`, question kind `playbook_triage`: the request gains the optional param `operation_effects` and the answer carries per step `disposition` (`run` or `propose`) in its premise. Wire change: yes (additive).
-  - Refusal triggers: PLAYBOOK_EVALUATE_ONLY: the playbook is not `AutoRunnable` or is untested and the request asks to execute (declared in `crates/medulla-decision-policy-types/src/decision/playbook.rs`; existing constant); APPROVAL_REQUIRED: an irreversible step, or a recoverable step outside an `AutoRunnable` playbook's approval, has no per-run receipt (declared in `crates/medulla-decision-policy-types/src/decision/playbook.rs`; new constant); PLAYBOOK_SCOPE_EXCEEDED: a run would pass the approved rate or the concurrent-target limit (declared in `crates/medulla-decision-policy-types/src/decision/playbook.rs`; new constant).
+  - Refusal triggers: PLAYBOOK_EVALUATE_ONLY: the playbook is not `AutoRunnable` or is untested and the request asks to execute (declared in `crates/medulla-decision-policy-types/src/decision/playbook.rs`; existing constant); APPROVAL_REQUIRED: an irreversible step, or a recoverable step outside an `AutoRunnable` playbook's approval, has no approved action for this run (declared in `crates/medulla-decision-policy-types/src/decision/playbook.rs`; new constant); PLAYBOOK_SCOPE_EXCEEDED: a run would pass the approved rate or the concurrent-target limit (declared in `crates/medulla-decision-policy-types/src/decision/playbook.rs`; new constant).
   - Machine: n/a: the disposition is a pure function; the playbook lifecycle is `MEDULLA-DECISION-ENGINE-R704.9` and the heal action lifecycle is `MEDULLA-ORCH-VOCAB-R821.2`.
-  - Storage: n/a: the approval is the active declaration of `MEDULLA-DECISION-ENGINE-R704.18` and the receipt is the one the host serves; nothing is stored here. Migration: none.
+  - Storage: n/a: the approval is the active declaration of `MEDULLA-DECISION-ENGINE-R704.18` or the governed action of the step; nothing is stored here. Migration: none.
   - Flags: cargo feature `decide`; no knob.
   - Semantics: concurrency: the rate and concurrency limits are counted over the caller's own events of the request; idempotency: the same inputs give the same disposition; durability: nothing is written, the run stops at the first failed step or failed verify clause and the stop is recorded by the governed action audit event.
   - Limits: `rate_per_minute` 1 to 600 and `max_concurrent_targets` 1 to 16 per approval; the steps of a playbook are at most `MAX_PLAYBOOK_STEPS`.
   - Observability: counter `medulla_playbook_steps_total` with labels `disposition` and `effect` (new in `crates/medulla-kernel/src/metrics/series.rs`) and existing `medulla_decision_refusals_total{method,code}`.
   - Security: the `Decide` scope `agent:decision-read` and, for the governed action methods, the scopes of `MEDULLA-ORCH-VOCAB-R821.4`; the playbook, the target and the governed action are read under the verified tenant, so a playbook, an inventory record or an action of another tenant is absent and never matches; no agent or service identity approves a heal (`MEDULLA-ORCH-VOCAB-R821.5`).
-  - Out of scope: the lifecycle (`MEDULLA-DECISION-ENGINE-R704.9`), the target flag source (`MEDULLA-DECISION-ENGINE-R704.17`), the receipt service (`ARBORA-OPS-R070.8`) and the operation effect declaration (`ARBORA-OPS-R070.9`).
+  - Out of scope: the lifecycle (`MEDULLA-DECISION-ENGINE-R704.9`), the target flag source (`MEDULLA-DECISION-ENGINE-R704.17`) and the operation effect declaration (`ARBORA-OPS-R070.9`).
   - Docs: n/a: the policy is this row and its test entry.
-  - Accept: `cargo test -p medulla-h-decide-served-stat-tests --locked --features decide playbook_triage_tests::a_tested_approved_playbook_runs_and_a_destructive_step_needs_a_receipt`, `cargo test -p medulla-h-decide-served-stat-tests --locked --features decide playbook_triage_tests::a_recoverable_step_runs_only_within_the_approved_operation_scope_and_limit_and_stops_at_the_first_failed_check` and `cargo test -p medulla-h-decide-served-stat-tests --locked --features decide playbook_triage_tests::an_irreversible_step_and_a_money_step_always_need_a_receipt`.
+  - Accept: `cargo test -p medulla-h-decide-served-stat-tests --locked --features decide playbook_triage_tests::a_tested_approved_playbook_runs_and_a_destructive_step_needs_an_approved_action`, `cargo test -p medulla-h-decide-served-stat-tests --locked --features decide playbook_triage_tests::a_recoverable_step_runs_only_within_the_approved_operation_scope_and_limit_and_stops_at_the_first_failed_check` and `cargo test -p medulla-h-decide-served-stat-tests --locked --features decide playbook_triage_tests::an_irreversible_step_and_a_money_step_always_need_an_approved_action`.
 - [ ] T1069 [US1] MEDULLA-DECISION-ENGINE-R704.9 Add the recurrence counter and the playbook lifecycle (Proposed, Approved, AutoRunnable). Bound to crates/medulla-h-decide-served-stat-tests/src/decide/stat_tests/playbook_triage_tests.rs::a_recurring_incident_proposes_a_playbook.
   - Files: new: `crates/medulla-types/src/playbook_machine.rs`; `crates/medulla-types/src/lib.rs`; `crates/medulla-decision-policy-types/src/decision/playbook.rs`; `crates/medulla-decision-stats-records/src/decision/playbook.rs`; `crates/medulla-h-decide-runlog/src/decide/family/playbook_triage.rs`; `crates/medulla-agent-types/src/agent_component.rs`; `crates/medulla-server-api-knob-config/src/knob_config.rs`; `crates/medulla-h-decide-served-stat-tests/src/decide/stat_tests/playbook_triage_tests.rs`.
   - Types: in `crates/medulla-types/src/playbook_machine.rs`: `pub enum PlaybookLifecycle { Proposed, Approved, AutoRunnable, Rejected, Retired }` (stored `proposed`, `approved`, `auto_runnable`, `rejected`, `retired`); `pub enum PlaybookEvent { Approve, Reject, BindTests, Revise, Retire }`; `pub enum PlaybookGuard { AllStepsBound }`; `pub const PLAYBOOK_MACHINE: MachineDef<PlaybookLifecycle, PlaybookEvent, PlaybookGuard>` named `PlaybookMachine` with edges `P01` Proposed Approve Approved, `P02` Proposed Reject Rejected, `P03` Proposed Retire Retired, `P04` Approved BindTests AutoRunnable (guard `AllStepsBound`: every step has a passing binding and the playbook has a verify clause), `P05` Approved Revise Proposed, `P06` Approved Retire Retired, `P07` AutoRunnable Revise Proposed, `P08` AutoRunnable Retire Retired; `impl PlaybookLifecycle { pub fn apply(self, event: PlaybookEvent, all_steps_bound: bool) -> Result<Self, TransitionRefused> }`; in `crates/medulla-decision-stats-records/src/decision/playbook.rs`: `pub fn recurrence(prior: &[PlaybookEvent], shape: &str, window_ms: u64, now_ms: u64) -> u32`; `pub struct PlaybookProposal { pub incident_shape: String, pub evidence_event_ids: BoundedVec<String, 64>, pub steps: BoundedVec<ProposedStep, MAX_PLAYBOOK_STEPS> }`; the attribute is `PLAYBOOK_LIFECYCLE_ATTRIBUTE` (`lifecycle`) in `crates/medulla-agent-types/src/agent_component.rs`.
@@ -1497,7 +1497,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Files: new: `tests/decide/test_playbook_journey_served.py`; `tests/decide/conftest.py`; `tests/decide/fixtures`.
   - Types: n/a: the test adds no production type; it uses the Python client `medulla.decision_client` and the served playbook fixtures.
   - Wire: n/a: the journey calls the existing methods `Decide`, `AgentLibrary` and `GovernedAction*` and adds none. Wire change: no.
-  - Refusal triggers: PLAYBOOK_EVALUATE_ONLY: a step of an untested or unapproved playbook is asked to execute (declared in `crates/medulla-decision-policy-types/src/decision/playbook.rs`; existing constant); APPROVAL_REQUIRED: the delete step has no per-run receipt (declared in `crates/medulla-decision-policy-types/src/decision/playbook.rs`; new constant of `MEDULLA-DECISION-ENGINE-R704.8`); PLAYBOOK_SCOPE_EXCEEDED: a run passes the approved limit (declared in `crates/medulla-decision-policy-types/src/decision/playbook.rs`; new constant of `MEDULLA-DECISION-ENGINE-R704.8`).
+  - Refusal triggers: PLAYBOOK_EVALUATE_ONLY: a step of an untested or unapproved playbook is asked to execute (declared in `crates/medulla-decision-policy-types/src/decision/playbook.rs`; existing constant); APPROVAL_REQUIRED: the delete step has no approved action (declared in `crates/medulla-decision-policy-types/src/decision/playbook.rs`; new constant of `MEDULLA-DECISION-ENGINE-R704.8`); PLAYBOOK_SCOPE_EXCEEDED: a run passes the approved limit (declared in `crates/medulla-decision-policy-types/src/decision/playbook.rs`; new constant of `MEDULLA-DECISION-ENGINE-R704.8`).
   - Machine: the journey passes the `PlaybookMachine` edges `P01` and `P04` of `MEDULLA-DECISION-ENGINE-R704.9` and the `Remediating` edges of `MEDULLA-DECISION-ENGINE-R911.3`; the test holds no machine of its own.
   - Storage: n/a: the test writes only through served methods into a throwaway tenant. Migration: none.
   - Flags: runs against a server built with features `decide` and `statechart`; the sandbox tenant of the served fixtures.
@@ -1632,9 +1632,9 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Accept: `cargo test -p medulla-h-decide-served-stat-tests --locked --features decide playbook_triage_tests::declared_low_risk_requires_same_digest_at_preview_and_begin` and `cargo test -p medulla-agent-types --locked playbook_attributes`.
 - [ ] T1074 MEDULLA-DECISION-ENGINE-R704.14 Governed path for every non-low-risk heal.
   - Files: `crates/medulla-h-decide-runlog/src/decide/family/playbook_triage.rs`; `crates/medulla-decision-policy-types/src/decision/playbook.rs`; `crates/medulla-server-api-knob-config/src/knob_config.rs`; new: `crates/medulla-work-types/src/governed_action.rs` (created by `MEDULLA-ORCH-VOCAB-R821.2`, read here); `crates/medulla-types-contract/src/contract/server_error_code.rs`; `crates/medulla-h-decide-served-stat-tests/src/decide/stat_tests/playbook_triage_tests.rs`.
-  - Types: `pub fn heal_approver_rule(class: EffectClass, target: &HealTarget, verified_successes: u32, destructive_quorum: u32) -> ApproverRule` in `crates/medulla-decision-policy-types/src/decision/playbook.rs` returning `ApproverRule::Declaration` when the class is auto-eligible, the target is not data-bearing and the successes are at least 3, `ApproverRule::Quorum(destructive_quorum)` when the effect is destructive and `ApproverRule::DistinctApprover` otherwise; the kind data of `playbook.heal` is `{approver_rule: distinct_approver or quorum(n), self_approval: none}` as `MEDULLA-ORCH-VOCAB-R821.3` defines it.
-  - Wire: n/a: the rule is data in the kind declaration `playbook.heal` and the approval travels through `GovernedActionTransition` of `MEDULLA-ORCH-VOCAB-R821.4`. Wire change: no.
-  - Refusal triggers: CASE_APPROVAL_REQUIRED: `begin` or case edge `approve` is attempted while the action is in `Previewed` (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`; new variant of `MEDULLA-DECISION-ENGINE-R911.3`); GOVERNED_SELF_APPROVAL: the approver is the proposer, in the proposer's lineage, an agent or service identity, or counted twice (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`; existing variant `GovernedSelfApproval`); TRANSITION_REFUSED: the governed machine refuses the event (declared in `crates/medulla-types-contract/src/transition_refused.rs`; existing).
+  - Types: `pub fn heal_approver_rule(class: EffectClass, target: &HealTarget, verified_successes: u32, destructive_quorum: u32) -> HealApproval` in `crates/medulla-decision-policy-types/src/decision/playbook.rs` with `pub enum HealApproval { Declaration, People(u8) }`, returning `Declaration` when the class is auto-eligible, the target is not data-bearing and the successes are at least 3, `People(destructive_quorum)` when the effect is destructive and `People(1)` otherwise; `HealProposal` gains `min_approvals: Option<u8>`, set for `People(n)`; `HealActionFacts` gains `needed_approvals: u8`; the kind data of `playbook.heal` is `{approver_rule: distinct_approver, approver_scopes: [playbook:approve-heal], self_approval: none}` as `MEDULLA-ORCH-VOCAB-R821.3` defines it.
+  - Wire: n/a: the count travels as `min_approvals` of `GovernedActionPropose` (`MEDULLA-ORCH-VOCAB-R821.18`) and the approval travels through `GovernedActionTransition` of `MEDULLA-ORCH-VOCAB-R821.4`. Wire change: no.
+  - Refusal triggers: CASE_APPROVAL_REQUIRED: `begin` or case edge `approve` is attempted while the action is in `Previewed`, or its `needed_approvals` is below the count of the heal (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`; new variant of `MEDULLA-DECISION-ENGINE-R911.3`); GOVERNED_SELF_APPROVAL: the approver is the proposer, in the proposer's lineage, an agent or service identity, or counted twice (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`; existing variant `GovernedSelfApproval`); TRANSITION_REFUSED: the governed machine refuses the event (declared in `crates/medulla-types-contract/src/transition_refused.rs`; existing).
   - Machine: the heal action stays in `Previewed` until the approvals reach the quorum (edge `approve` with guard `quorum_met`, `MEDULLA-ORCH-VOCAB-R821.2`), then moves to `Approved` and `begin` runs once; `self_approval` is `none` for `playbook.heal` and `playbook.revert`; a destructive effect never auto-approves and a restart of a data-bearing target is destructive.
   - Storage: n/a: the kind declaration is stored data of `MEDULLA-ORCH-VOCAB-R821.3` and no row of this spec stores it. Migration: none.
   - Flags: knob `playbook.destructive_quorum` default 2 range [1, 5] unit approvers, `Tunable`, registered in `crates/medulla-server-api-knob-config/src/knob_config.rs`; cargo feature `decide`.
@@ -1859,7 +1859,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Accept: `cargo test -p medulla-decision-statistical-types --locked completion_verdict::tests::completion_records_round_trip_and_bound_their_lists`.
 - [ ] T1062 MEDULLA-DECISION-ENGINE-R121.101.2 Behavior: criteria start failed, evidence flips them, inputs expire them.
   - Files: new: `crates/medulla-decision-statistical-types/src/decision/completion_verdict.rs` (created by `MEDULLA-DECISION-ENGINE-R121.101.1`).
-  - Types: `pub fn decide_completion(facts: &CompletionFacts, knobs: &CompletionKnobs) -> CompletionVerdict`; `#[derive(Debug, Clone, Copy, PartialEq, Eq)] pub struct CompletionKnobs { pub repeat_limit: u32 }` with `pub fn completion_knobs(policy: &DecisionPolicy) -> CompletionKnobs`; `pub const COMPLETION_FINDING_DIGEST_DOMAIN: &str = "eg/completion-finding/v1"`; `pub const RULE_GAP_SEVERITY_PPM: u32 = 500_000`; reasons are the fixed strings `no_evidence`, `input_changed` and `verified`.
+  - Types: `pub fn decide_completion(facts: &CompletionFacts, knobs: &CompletionKnobs) -> CompletionVerdict`; `#[derive(Debug, Clone, Copy, PartialEq, Eq)] pub struct CompletionKnobs { pub repeat_limit: u32 }` with `pub fn completion_knobs(policy: &DecisionPolicy) -> CompletionKnobs`; `pub const COMPLETION_FINDING_DIGEST_DOMAIN: &str = "eg/completion-finding/v1"`; `pub const COMPLETION_CANDIDATE_DIGEST_DOMAIN: &str = "eg/completion-candidate/v1"`; `pub const RULE_GAP_SEVERITY_PPM: u32 = 500_000`; reasons are the fixed strings `no_evidence`, `input_changed` and `verified`.
   - Wire: n/a: a pure kernel, the family of `MEDULLA-DECISION-ENGINE-R121.101.3` serves it. Wire change: no.
   - Refusal triggers: none, because `Refuses: none.`; the refusals belong to `MEDULLA-DECISION-ENGINE-R121.101.4`.
   - Machine: n/a: the verdict is computed once per request; each criterion starts `Failed` on every call and no state persists.
@@ -1874,13 +1874,13 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Accept: `cargo test -p medulla-decision-statistical-types --locked completion_verdict::tests::green_needs_every_required_criterion_verified_and_expires_per_criterion`.
 - [ ] T1063 MEDULLA-DECISION-ENGINE-R121.101.3 Wiring: the completion family and its served registration.
   - Files: new: `crates/medulla-h-decide-runlog/src/decide/family/completion_verdict.rs`, `crates/medulla-h-decide-runlog/src/decide/family/mod.rs`, `crates/medulla-h-decide/src/decide/family/registry.rs`, `crates/medulla-h-decide-base/src/decide/stat_log_reader.rs`, new: `crates/medulla-h-decide-family-tests/src/decide/stat_tests/completion_tests.rs`, `crates/medulla-h-decide-family-tests/src/decide/stat_tests.rs`.
-  - Types: `pub struct CompletionVerdictFamily;` implementing `DecisionFamily` (`validate_candidates` calls `single_option(options, COMPLETION_OPTION)`; `conclude(&self, ctx: &ExecutionContext, request: &DecideRequest, policy: &DecisionPolicy, _graph_view: Option<&GraphView>) -> Option<Result<Executed, String>>`; `premises`; `resolution_kind`; `evidence_class`); `pub const COMPLETION_OPTION: &str = "completion"`; `fn history_for_run(ctx: &ExecutionContext, run_id: &str, finding_digest: &str) -> Result<u32, String>` returns the highest `<n>` found under `completion:finding=<finding_digest>/<n>`.
+  - Types: `pub struct CompletionVerdictFamily;` implementing `DecisionFamily` (`validate_candidates` calls `single_option(options, COMPLETION_OPTION)`; `conclude(&self, ctx: &ExecutionContext, request: &DecideRequest, policy: &DecisionPolicy, _graph_view: Option<&GraphView>) -> Option<Result<Executed, String>>`; `premises`; `resolution_kind`; `evidence_class`); `pub const COMPLETION_OPTION: &str = "completion"`; `fn history_for_run(ctx: &ExecutionContext, run_id: &str, finding_digest: &str) -> Result<u32, String>` gains the parameters `step_id: &str` and `candidate_digest: &str`, skips each record whose `completion:attempt` names both, and returns the highest `<n>` found under `completion:finding=<finding_digest>/<n>`.
   - Wire: method `Decide`, `question.kind` `completion_verdict`, one text param `completion` holding `CompletionFacts` JSON, optional text param `require_green`; the answer is the sealed record whose advisory option is `completion` and whose payload is `CompletionVerdict`. Wire change: no (the kind value is declared by `MEDULLA-DECISION-ENGINE-R121.101.1`).
   - Refusal triggers: ACCESS_DENIED: `request.tenant_id` differs from the verified tenant (declared in `crates/medulla-decision-statistical-types/src/decision/codes.rs`); PARAMETER_INVALID: the `completion` param is missing, not JSON, or carries an unknown field (declared in `crates/medulla-decision-statistical-types/src/decision/codes.rs`).
   - Machine: n/a: the family answers one request and the repeat count is derived from stored records, not from a state.
   - Storage: n/a: `Decide` writes nothing; it reads the tenant's `record:` artifacts through `visible_entries`. Migration: none.
   - Flags: cargo feature `decide` of the test crate; knob `completion.repeat_limit`; present in every server profile.
-  - Semantics: concurrency is a read of the decision log at one point in time with no lock held across the answer; idempotency holds because the same request over the same log gives the same `repeat`; durability none, the answer is stored only when the host commits it. The history read is bounded by `MAX_LOG_ROWS` 100000.
+  - Semantics: concurrency is a read of the decision log at one point in time with no lock held across the answer; idempotency holds because an attempt never counts itself, so the same request gives the same `repeat` before and after its own commit; durability none, the answer is stored only when the host commits it. The history read is bounded by `MAX_LOG_ROWS` 100000.
   - Limits: the log scan reads at most 100000 rows (`MAX_LOG_ROWS` in `stat_log_reader.rs`) and refuses beyond; 1 option per answer.
   - Observability: `medulla_decisions_total` (labels `outcome`, `evidence`, `reason`) and `medulla_decision_refusals_total` (labels `method`, `code`), both declared in `crates/medulla-kernel/src/metrics/series.rs`; no new metric.
   - Security: `Decide` needs scope `query:decide` (declared for `Decide` in `crates/medulla-capabilities/src/domains/query.rs`) and the tenant of the verified request; `request.tenant_id` must equal the verified tenant or the call refuses `ACCESS_DENIED`, and the policy pin, the premises and any read record belong to that one tenant, so a foreign tenant reads nothing. The history read applies the log visibility rule of `LogReader::sees`, so a principal-visible record of another principal is not counted.
@@ -1904,7 +1904,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Accept: `cargo test -p medulla-h-decide-family-tests --locked --features decide completion_tests::completion_refusals_change_nothing_and_a_settled_rule_reopens_one_attempt`.
 - [ ] T1065 MEDULLA-DECISION-ENGINE-R121.101.5 Evidence: every verdict is a committed decision with provenance.
   - Files: new: `crates/medulla-h-decide-runlog/src/decide/family/completion_verdict.rs`, `crates/medulla-h-decide/src/decide/log.rs`, new: `crates/medulla-h-decide-family-tests/src/decide/stat_tests/completion_tests.rs` (both new files are created by `MEDULLA-DECISION-ENGINE-R121.101.3`).
-  - Types: the family `premises` hook returns `Vec<PremiseRef>` built from `FamilyPremise { subject: Cow<'static, str>, fact: String, class: PremiseClass::Claim, source: FamilyPremiseSource::Publisher { component_id, definition_digest } }`; fact strings `completion:criterion=<id>/<state>`, `completion:evidence=<id>/<command_digest>/<output_digest>`, `completion:verifier=<verifier_run_id>`, `completion:finding=<finding_digest>/<repeat>` and `completion:expired=<id>/<input_digest>`; `pub fn completion_premises(facts: &CompletionFacts, verdict: &CompletionVerdict) -> Vec<FamilyPremise>` in the family file.
+  - Types: the family `premises` hook returns `Vec<PremiseRef>` built from `FamilyPremise { subject: Cow<'static, str>, fact: String, class: PremiseClass::Claim, source: FamilyPremiseSource::Publisher { component_id, definition_digest } }`; fact strings `completion:criterion=<id>/<state>`, `completion:evidence=<id>/<command_digest>/<output_digest>`, `completion:verifier=<verifier_run_id>`, `completion:attempt=<step_id>/<candidate_digest>`, `completion:finding=<finding_digest>/<repeat>` and `completion:expired=<id>/<input_digest>`; `pub fn completion_premises(facts: &CompletionFacts, verdict: &CompletionVerdict) -> Vec<FamilyPremise>` in the family file.
   - Wire: method `DecisionLog` op `commit` over the sealed record of `Decide`; no field is added. Wire change: no.
   - Refusal triggers: IDEMPOTENCY_CONFLICT: a second commit of the same record id with different content (declared in `crates/medulla-decision-statistical-types/src/decision/codes.rs`).
   - Machine: n/a: the record is sealed once; the commit is the existing `DecisionLog` write with no new lifecycle.
@@ -2151,3 +2151,317 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Out of scope: the read by component and definition digest (`MEDULLA-DECISION-ENGINE-R142.103`), the attestation writer (`MEDULLA-DECISION-ENGINE-R142.101`) and listing attestations.
   - Docs: `specs/decision-engine/test-spec.md` entry and the `medulla/decision_client.py` docstring of `certification_by_digest_op`.
   - Accept: `cargo test -p medulla-h-decide-execution-answer-tests --locked a_stored_attestation_reads_back_by_digest_and_nobody_else_sees_it`, `pytest tests/test_decide_question_mirrors.py -k certification` and `python3 -I scripts/check_generated_parity.py .`.
+- [ ] T1126 [US1] MEDULLA-DECISION-ENGINE-R707.7 A comparison is one sealed, sourced record that later runs can be compared with (rollup) (rollup). Deliver through its children.
+- [ ] T1127 [US1] MEDULLA-DECISION-ENGINE-R707.7.1 Comparison model.
+  - Files: new: `crates/medulla-decision-statistical-types/src/decision/comparison.rs`, `crates/medulla-decision-statistical-types/src/decision.rs`.
+  - Types: `Comparison`, `ComparisonSubject`, `ComparisonLevel`, `ComparisonFinding`, `FindingSource`, `FindingLabel` and `ComparisonOp { Open, Add, Seal, Review, Abandon }` as the row states.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: INVALID_ARGUMENT: a bound or the one-local rule fails (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: plain values; equal bodies are equal.
+  - Limits: external subjects 1 to 32; findings 10,000 a comparison and 500 an `Add`; `claim` 1 to 1024 bytes; `reference` 1 to 1024 bytes; `capability` 1 to 256 bytes.
+  - Observability: log line `comparison.decode` with the comparison id, the level and the outcome code, never claim text.
+  - Security: scope `agent:feature-ledger-write`; the tenant comes from the verified request; a comparison of another tenant reads as absent; finding text is never logged.
+  - Out of scope: collecting the findings, which the host's harness does (`MERISTEM-HARNESS-CYCLE-R023.2`).
+  - Accept: `cargo test -p medulla-h-decide-family-served-tests --locked comparison_tests`.
+- [ ] T1128 [US1] MEDULLA-DECISION-ENGINE-R707.7.2 A comparison moves through one explicit state machine.
+  - Files: `crates/medulla-decision-statistical-types/src/decision/comparison.rs` (created by `.1`), new: `crates/medulla-h-decide/src/decide/comparison.rs`, `crates/medulla-protocol-types/src/protocol/method/method_10.rs`, `crates/medulla-server-router/src/dispatch/router/decision_plane.rs`, `crates/medulla-server-auth/src/access/write_classification.rs`, `crates/medulla-core/ontology/state-machines-v1.ttl`, new: `crates/medulla-h-decide-family-served-tests/src/decide/stat_tests/comparison_tests.rs`.
+  - Types: `ComparisonState`, `ComparisonEvent`, `COMPARISON_MACHINE: MachineDef<ComparisonState, ComparisonEvent, &'static str>`.
+  - Wire: new `Method::ComparisonRecord { op: Box<ComparisonOp> }` after `FeatureLedger`; the Python client gains `comparison_record`. Wire change: yes, additive.
+  - Refusal triggers: TRANSITION_REFUSED: the pair is not an edge; COMPARISON_NOT_FOUND: no visible record has the id; COMPARISON_REVISION_CONFLICT: `expected_revision` is stale (all declared in the `comparison` refusal table).
+  - Machine: `COMPARISON_MACHINE`; see data-model.md, State machine: comparison.
+  - Storage: `Comparison` and `ComparisonFinding` nodes of the request graph. Migration: none.
+  - Semantics: one compare-and-set on `revision` for each write; `Open` is idempotent on `comparison_id`; a committed batch survives a restart.
+  - Limits: one batch for each write; at most 10,000 findings read at seal.
+  - Observability: log line `comparison.transition` with the comparison id, the level and the outcome code, never claim text.
+  - Security: scope `agent:feature-ledger-write`; the tenant comes from the verified request; a comparison of another tenant reads as absent; finding text is never logged.
+  - Out of scope: the review screen and who may review, which the host's approval surface owns.
+  - Accept: `cargo test -p medulla-h-decide-family-served-tests --locked comparison_tests`.
+- [ ] T1129 [US1] MEDULLA-DECISION-ENGINE-R707.7.3 A finding names its source and date, and a vendor claim is labelled.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/comparison.rs`, `crates/medulla-h-decide/src/decide/comparison.rs`, new: `crates/medulla-h-decide-family-served-tests/src/decide/stat_tests/comparison_tests.rs`.
+  - Types: `fn admit_findings(findings: Vec<ComparisonFinding>, subjects: &[ComparisonSubject], now_ms: u64) -> Result<Vec<ComparisonFinding>, RefusalCode>`.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: COMPARISON_SOURCE_REQUIRED: a finding has no reference or a code path has no commit; INVALID_ARGUMENT: the date is after the engine clock.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: pure over its inputs; idempotent on `finding_id`.
+  - Limits: 500 findings a call.
+  - Observability: log line `comparison.admit` with the comparison id, the level and the outcome code, never claim text.
+  - Security: scope `agent:feature-ledger-write`; the tenant comes from the verified request; a comparison of another tenant reads as absent; finding text is never logged.
+  - Out of scope: deciding whether a cited page is right, which is the reviewer's work.
+  - Accept: `cargo test -p medulla-h-decide-family-served-tests --locked comparison_tests`.
+- [ ] T1130 [US1] MEDULLA-DECISION-ENGINE-R707.7.4 A level that cannot be read is stated as unavailable, never guessed.
+  - Files: `crates/medulla-decision-stats-records/src/decision/comparison.rs` (created by `.3`), `crates/medulla-h-decide/src/decide/comparison.rs`, new: `crates/medulla-h-decide-family-served-tests/src/decide/stat_tests/comparison_tests.rs`.
+  - Types: `enum LevelState { Pending, Read, Unavailable(UnavailableReason) }` and `fn level_states(comparison: &Comparison, findings: &[ComparisonFinding]) -> Vec<LevelRow>`.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: INVALID_ARGUMENT: `Open` names a level outside the six, or an unavailable level gives a reason outside the five (declared in `crates/medulla-types-contract/src/contract/engine_error_code.rs`); COMPARISON_LEVEL_PENDING: a pair has neither a finding nor an unavailable reason at seal.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: pure and deterministic.
+  - Limits: 198 pairs.
+  - Observability: log line `comparison.levels` with the comparison id, the level and the outcome code, never claim text.
+  - Security: scope `agent:feature-ledger-write`; the tenant comes from the verified request; a comparison of another tenant reads as absent; finding text is never logged.
+  - Out of scope: finding a source for a closed product.
+  - Accept: `cargo test -p medulla-h-decide-family-served-tests --locked comparison_tests`.
+- [ ] T1131 [US1] MEDULLA-DECISION-ENGINE-R707.7.5 The sealed matrix gives each capability one class and one standing.
+  - Files: `crates/medulla-decision-stats-records/src/decision/comparison.rs`, `crates/medulla-decision-run-types/src/decision/knob_families.rs`, new: `crates/medulla-h-decide-family-served-tests/src/decide/stat_tests/comparison_tests.rs`.
+  - Types: `enum CoverageClass`, `enum Standing`, `struct MatrixRow { capability, classes, standing, finding_ids }` and `fn seal_matrix(...) -> Vec<MatrixRow>`.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: INVALID_ARGUMENT: more than 2,000 capabilities.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: pure and deterministic.
+  - Limits: 2,000 capabilities; 10,000 findings; p99 500 ms (nearest-rank, as defined by MEDULLA-FEDERATED-QUERY-R703.100) and 128 MiB, bench group `decide/comparison` in `benches/decide_budgets.rs`; knob `comparison.equal_band_ppm` default 50000 `[0, 500000]`.
+  - Observability: log line `comparison.matrix` with the comparison id, the level and the outcome code, never claim text.
+  - Security: scope `agent:feature-ledger-write`; the tenant comes from the verified request; a comparison of another tenant reads as absent; finding text is never logged.
+  - Out of scope: choosing what to build next, which a person does at review.
+  - Accept: `cargo test -p medulla-h-decide-family-served-tests --locked comparison_tests`.
+- [ ] T1132 [US1] MEDULLA-DECISION-ENGINE-R707.7.6 The specification level maps our requirement rows to their features.
+  - Files: `crates/medulla-decision-stats-records/src/decision/comparison.rs`, `crates/medulla-h-decide/src/decide/comparison.rs`, new: `crates/medulla-h-decide-family-served-tests/src/decide/stat_tests/comparison_tests.rs`.
+  - Types: `fn spec_features(rows: &[RequirementFact]) -> Vec<FeatureMatrixRow>`.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: INVALID_ARGUMENT: a caller sends a derived class.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: one read snapshot; deterministic.
+  - Limits: 20,000 rows; inside the seal budget of `.5`.
+  - Observability: log line `comparison.spec_level` with the comparison id, the level and the outcome code, never claim text.
+  - Security: scope `agent:feature-ledger-write`; the tenant comes from the verified request; a comparison of another tenant reads as absent; finding text is never logged.
+  - Out of scope: writing or changing a spec row (`MEDULLA-SDLC-R017.4`).
+  - Accept: `cargo test -p medulla-h-decide-family-served-tests --locked comparison_tests`.
+- [ ] T1133 [US1] MEDULLA-DECISION-ENGINE-R707.7.7 The code level compares two ingested codebases by graph facts.
+  - Files: `crates/medulla-decision-stats-records/src/decision/comparison.rs`, `crates/medulla-h-decide/src/decide/comparison.rs`, new: `crates/medulla-h-decide-family-served-tests/src/decide/stat_tests/comparison_tests.rs`.
+  - Types: `struct CodebaseFacts { commit, capabilities, routes, dependencies, fingerprints }` and `fn code_level_findings(local: &CodebaseFacts, external: &CodebaseFacts) -> Vec<ComparisonFinding>`.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: n/a: the row declares no refusal code.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: one read snapshot; set comparison over sorted keys, linear in facts.
+  - Limits: 200,000 symbols a side; p99 5 s and 512 MiB, bench group `decide/comparison_code`.
+  - Observability: log line `comparison.code_level` with the comparison id, the level and the outcome code, never claim text.
+  - Security: scope `agent:feature-ledger-write`; the tenant comes from the verified request; a comparison of another tenant reads as absent; finding text is never logged.
+  - Out of scope: cloning and ingesting the project (`MEDULLA-REPO-INGEST-R600`).
+  - Accept: `cargo test -p medulla-h-decide-family-served-tests --locked comparison_tests`.
+- [ ] T1134 [US1] MEDULLA-DECISION-ENGINE-R707.7.8 A performance value counts only when it is our own measured run.
+  - Files: `crates/medulla-decision-stats-records/src/decision/comparison.rs`, `crates/medulla-h-decide/src/decide/comparison.rs`, new: `crates/medulla-h-decide-family-served-tests/src/decide/stat_tests/comparison_tests.rs`.
+  - Types: `struct RunConditions { data_set, queries, hardware_class, configuration_digest }` and `fn equal_conditions(a: &RunConditions, b: &RunConditions) -> bool`.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: COMPARISON_RECEIPT_UNKNOWN: no visible receipt has the digest.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: pure over immutable receipts.
+  - Limits: one point read for each finding.
+  - Observability: log line `comparison.performance` with the comparison id, the level and the outcome code, never claim text.
+  - Security: scope `agent:feature-ledger-write`; the tenant comes from the verified request; a comparison of another tenant reads as absent; finding text is never logged.
+  - Out of scope: running the benchmark, which the owning benchmark row does.
+  - Accept: `cargo test -p medulla-h-decide-family-served-tests --locked comparison_tests`.
+- [ ] T1135 [US1] MEDULLA-DECISION-ENGINE-R707.7.9 A gap may be absorbed as code only when the licence allows it.
+  - Files: `crates/medulla-decision-stats-records/src/decision/comparison.rs`, new: `crates/medulla-decision-stats-records/data/licence_absorption.json`, new: `crates/medulla-h-decide-family-served-tests/src/decide/stat_tests/comparison_tests.rs`.
+  - Types: `enum AbsorptionVerdict { CodeWithNotice, IdeaOnly, Blocked }` and `fn absorption_verdict(external: &str, local: &str, table: &LicenceTable) -> AbsorptionVerdict`.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: INVALID_ARGUMENT: an override relaxes a verdict or an expression is too long.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: pure; an expression with `OR` takes the most permissive listed member and one with `AND` the strictest.
+  - Limits: 256 bytes for an expression; 400 table rows.
+  - Observability: log line `comparison.absorption` with the comparison id, the level and the outcome code, never claim text.
+  - Security: scope `agent:feature-ledger-write`; the tenant comes from the verified request; a comparison of another tenant reads as absent; finding text is never logged.
+  - Out of scope: copying code, writing the notice and legal review.
+  - Accept: `cargo test -p medulla-h-decide-family-served-tests --locked comparison_tests`.
+- [ ] T1136 [US1] MEDULLA-DECISION-ENGINE-R707.7.10 A new run states what changed since the comparison it replaces.
+  - Files: `crates/medulla-decision-stats-records/src/decision/comparison.rs`, new: `crates/medulla-h-decide-family-served-tests/src/decide/stat_tests/comparison_tests.rs`.
+  - Types: `struct ComparisonChange { capability, kind, previous_findings, current_findings }` and `fn changes_since(previous: &[MatrixRow], current: &[MatrixRow]) -> Vec<ComparisonChange>`.
+  - Wire: op `open` gains `carried[]?` of `{subject_id, level}`. Wire change: yes, a field of the new method.
+  - Refusal triggers: COMPARISON_PREDECESSOR_MISMATCH: the local subjects differ.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: pure merge over sorted rows.
+  - Limits: 2,000 entries; inside the seal budget of `.5`.
+  - Observability: log line `comparison.change` with the comparison id, the level and the outcome code, never claim text.
+  - Security: scope `agent:feature-ledger-write`; the tenant comes from the verified request; a comparison of another tenant reads as absent; finding text is never logged.
+  - Out of scope: starting the new run, which the host's schedule does (`ARBORA-OPS-R022.2.14`).
+  - Accept: `cargo test -p medulla-h-decide-family-served-tests --locked comparison_tests`.
+- [ ] T1137 [US1] MEDULLA-DECISION-ENGINE-R707.7.11 A reviewed gap becomes a proposed spec row, and only a reviewed one.
+  - Files: `crates/medulla-decision-stats-records/src/decision/comparison.rs`, `crates/medulla-h-decide/src/decide/comparison.rs`, new: `tests/decide/test_comparison_served.py`, new: `crates/medulla-h-decide-family-served-tests/src/decide/stat_tests/comparison_tests.rs`.
+  - Types: `enum GapDecision { Propose { repository, statement }, Decline { reason }, Defer }` and `fn review_gaps(...) -> Result<ReviewPlan, RefusalCode>`.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: COMPARISON_NAME_IN_PROPOSAL: the statement holds an external subject name; COMPARISON_ABSORPTION_BLOCKED: a blocked gap is proposed; ACCESS_DENIED: the reviewer is not a person.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: one batch; content-addressed proposal ids make a repeat harmless.
+  - Limits: 200 decisions; reason 1 to 1024 bytes.
+  - Observability: log line `comparison.review` with the comparison id, the level and the outcome code, never claim text.
+  - Security: scope `agent:feature-ledger-write`; the tenant comes from the verified request; a comparison of another tenant reads as absent; finding text is never logged.
+  - Out of scope: writing the spec text and landing it (`MEDULLA-SDLC-R017.4`).
+  - Accept: `cargo test -p medulla-h-decide-family-served-tests --locked comparison_tests`.
+- [ ] T1138 [US1] MEDULLA-DECISION-ENGINE-R707.7.12 Hot-path proof: one against many, reviewed and run again.
+  - Files: new: `tests/decide/test_comparison_served.py`, `benches/decide_budgets.rs`, `medulla/decision_client.py`.
+  - Types: `DecisionClient.comparison_record(op) -> dict`.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: n/a: the row declares no refusal code.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: each step commits before the next starts.
+  - Limits: journey under 60 s in the test profile.
+  - Observability: log line `comparison.journey` with the comparison id, the level and the outcome code, never claim text.
+  - Security: scope `agent:feature-ledger-write`; the tenant comes from the verified request; a comparison of another tenant reads as absent; finding text is never logged.
+  - Out of scope: the skill that drives the run (`US-COMPARATIVE-ANALYSIS-R004`).
+  - Accept: `pytest tests/decide/test_comparison_served.py`.
+- [ ] T1139 [US2] MEDULLA-DECISION-ENGINE-R817.4 Every evolution signal has one name, one source and one owner.
+  - Files: new: `crates/medulla-h-decide-base/src/decide/stat_evolution.rs`, new: `crates/medulla-decision-outcome-types/src/decision/evolution.rs`, new: `tests/decide/test_evolution_served.py`.
+  - Types: `enum EvolutionSignal`, `struct SignalReading { signal, value: Option<i64>, unit, record_ids, total }` and `struct SubjectRef { kind, id, revision }`.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: INVALID_ARGUMENT: unknown signal or a window over 90 days.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: one read snapshot; deterministic.
+  - Limits: window at most 90 days; 200 ids a signal; p99 2 s and 64 MiB over 100,000 run traces, bench group `evolution/signals` in new `crates/medulla-h-decide-base/benches/interpretation_pass.rs`.
+  - Observability: log line `evolution.signals` with ids, counts and the outcome code, never text of a run.
+  - Security: the job runs under the tenant's own verified principal; a record the principal may not read is left out and counted; no prompt, message or argument text is copied.
+  - Out of scope: writing any of the source records.
+  - Accept: `pytest tests/decide/test_evolution_served.py`.
+- [ ] T1140 [US2] MEDULLA-DECISION-ENGINE-R817.5 A question names the likely cause of a worse result, or abstains.
+  - Files: new: `crates/medulla-h-decide-learning/src/decide/family/regression_cause.rs`, new: `crates/medulla-decision-stats/src/decision/evolution.rs`, `crates/medulla-decision-statistical-types/src/decision/statistical/question_kind.rs`, `crates/medulla-h-decide/src/decide/family/registry.rs`, new: `tests/decide/test_evolution_served.py`.
+  - Types: `struct RegressionQuestion { subject, signal, baseline, current }`, `struct RankedCause { change, score_ppm, worse_runs, better_runs, trace_ids }` and `fn rank_causes(...) -> CauseAnswer`.
+  - Wire: `question.kind` gains `regression_cause`. Wire change: yes, additive.
+  - Refusal triggers: REGRESSION_NOT_FOUND: the signal is not worse; REGRESSION_EVIDENCE_THIN: too few runs or no change; PARAMETER_INVALID: the windows overlap or a bound fails.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: pure over a snapshot; ties break by change id.
+  - Limits: knobs `regression.min_runs` default 30 `[10, 10000]` and `regression.confidence_ppm` default 950000 `[800000, 999000]`; p99 3 s and 256 MiB over 100,000 runs, bench group `decide/regression_cause` in `benches/decide_budgets.rs`.
+  - Observability: log line `evolution.regression` with ids, counts and the outcome code, never text of a run.
+  - Security: the job runs under the tenant's own verified principal; a record the principal may not read is left out and counted; no prompt, message or argument text is copied.
+  - Out of scope: deciding the remedy; a proposal does that.
+  - Accept: `pytest tests/decide/test_evolution_served.py`.
+- [ ] T1141 [US2] MEDULLA-DECISION-ENGINE-R817.6 No change is applied without a measured held-out gain and passing gates.
+  - Files: `crates/medulla-decision-stats/src/decision/evolution.rs` (created by `.5`), `crates/medulla-h-decide-base/src/decide/stat_review.rs`, `crates/medulla-h-decide-base/src/decide/stat_evolution.rs`, new: `tests/decide/test_evolution_served.py`.
+  - Types: `struct MeasuredGain { baseline_receipt, candidate_receipt, held_out_digest, lower_bound_ppm, gate_verdicts }` and `fn check_measured_gain(...) -> Result<(), RefusalCode>`.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: EVOLUTION_EVIDENCE_MISSING: one of the four facts is absent or on another held-out set; EVOLUTION_NO_GAIN: the lower bound is not above zero.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: one atomic write with the review; a restart leaves the row at its last committed stage.
+  - Limits: knobs `evolution.effect_window_days` default 7 `[1, 60]` and `evolution.effect_min_runs` default 30 `[10, 10000]`.
+  - Observability: log line `evolution.gain` with ids, counts and the outcome code, never text of a run.
+  - Security: the job runs under the tenant's own verified principal; a record the principal may not read is left out and counted; no prompt, message or argument text is copied.
+  - Out of scope: running the evaluation and the gates.
+  - Accept: `pytest tests/decide/test_evolution_served.py`.
+- [ ] T1142 [US2] MEDULLA-DECISION-ENGINE-R817.7 A veto is recorded as feedback and stops the same proposal.
+  - Files: `crates/medulla-h-decide-base/src/decide/stat_evolution.rs`, `crates/medulla-h-decide-base/src/decide/stat_review.rs`, `crates/medulla-decision-run-types/src/decision/statistical/log.rs`, new: `tests/decide/test_evolution_served.py`.
+  - Types: `enum VetoClass` and `fn suppressed_by_veto(candidate: &ProposalDraft, vetoes: &[VetoRecord], now_ms: u64) -> bool`.
+  - Wire: `RevisionReview` gains the optional field `reason_class`. Wire change: yes, additive.
+  - Refusal triggers: INVALID_ARGUMENT: a veto names no reason class.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: one atomic write with the review.
+  - Limits: knob `evolution.veto_not_now_days` default 30 `[1, 365]`; reason text 1 to 1024 bytes, stored as a digest.
+  - Observability: log line `evolution.veto` with ids, counts and the outcome code, never text of a run.
+  - Security: the job runs under the tenant's own verified principal; a record the principal may not read is left out and counted; no prompt, message or argument text is copied.
+  - Out of scope: showing the reason to other tenants.
+  - Accept: `pytest tests/decide/test_evolution_served.py`.
+- [ ] T1143 [US2] MEDULLA-DECISION-ENGINE-R817.8 A skill finding proposes to refine, split, merge or retire.
+  - Files: `crates/medulla-decision-stats/src/decision/evolution.rs`, `crates/medulla-h-decide-base/src/decide/stat_evolution.rs`, new: `tests/decide/test_evolution_served.py`.
+  - Types: `enum SkillAction { Refine, Split { classes }, Merge { with }, Retire { reason } }` and `fn skill_actions(...) -> Vec<SkillProposalDraft>`.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: n/a: the row declares no refusal code.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: deterministic; drafts are keyed by skill, action and evidence digest.
+  - Limits: knobs `skill.split_gap_ppm` default 200000 `[50000, 900000]` and `skill.retire_idle_days` default 90 `[14, 730]`; 50 drafts a pass.
+  - Observability: log line `evolution.skill` with ids, counts and the outcome code, never text of a run.
+  - Security: the job runs under the tenant's own verified principal; a record the principal may not read is left out and counted; no prompt, message or argument text is copied.
+  - Out of scope: editing the skill text (`US-SKILL-BUILDER-R004`).
+  - Accept: `pytest tests/decide/test_evolution_served.py`.
+- [ ] T1144 [US2] MEDULLA-DECISION-ENGINE-R817.9 A repeated missing capability becomes a connector brief or an agent coverage fix.
+  - Files: `crates/medulla-decision-stats/src/decision/evolution.rs`, `crates/medulla-h-decide-base/src/decide/stat_evolution.rs`, `crates/medulla-decision-outcome-types/src/decision/evolution.rs`, new: `tests/decide/test_evolution_served.py`.
+  - Types: `enum CapabilityAction { AgentCoverage { tool, agents }, ConnectorExtend { connector, brief }, ConnectorBuild { brief } }` and `struct CapabilityBrief { system, operations, record_classes, use_cases, gap_ids }`.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: EVOLUTION_BRIEF_INVALID: the brief fails its schema or holds a credential-like value.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: deterministic; keyed by capability and task class.
+  - Limits: knob `gap.min_occurrences` default 3 `[2, 1000]`; 20 operations; brief at most 32 KiB.
+  - Observability: log line `evolution.capability` with ids, counts and the outcome code, never text of a run.
+  - Security: the job runs under the tenant's own verified principal; a record the principal may not read is left out and counted; no prompt, message or argument text is copied.
+  - Out of scope: building the connector (`SCION-CONNECTOR-BUILDER-R049`) and editing agents.
+  - Accept: `pytest tests/decide/test_evolution_served.py`.
+- [ ] T1145 [US2] MEDULLA-DECISION-ENGINE-R817.10 Failed queries, slow queries and unmapped records propose ontology growth.
+  - Files: `crates/medulla-decision-stats/src/decision/evolution.rs`, `crates/medulla-h-decide-base/src/decide/stat_evolution.rs`, new: `tests/decide/test_evolution_served.py`.
+  - Types: `enum OntologyFinding { MissingTerm { term }, MissingJoin { left, right }, UnmappedRecord { class } }` and `fn ontology_findings(...) -> Vec<OntologyDraft>`.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: ONTOLOGY_PARENT_REQUIRED: the draft names no class or property of the core ontology as parent.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: deterministic; keyed by finding.
+  - Limits: knobs `ontology.min_occurrences` default 3 `[2, 1000]` and `ontology.slow_query_ms` default 2000 `[100, 60000]`.
+  - Observability: log line `evolution.ontology` with ids, counts and the outcome code, never text of a run.
+  - Security: the job runs under the tenant's own verified principal; a record the principal may not read is left out and counted; no prompt, message or argument text is copied.
+  - Out of scope: writing pack files and releasing them.
+  - Accept: `pytest tests/decide/test_evolution_served.py`.
+- [ ] T1146 [US2] MEDULLA-DECISION-ENGINE-R817.11 A recurring failure in our own code proposes a spec row and one bound fix.
+  - Files: `crates/medulla-decision-stats/src/decision/evolution.rs`, `crates/medulla-h-decide-base/src/decide/stat_evolution.rs`, new: `tests/decide/test_evolution_served.py`.
+  - Types: `struct CodeFinding { signature, trace_ids, symbol, file, commit, row, test_statement }` and `fn code_findings(...) -> Vec<CodeFinding>`.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: BINDING_OUTCOME_PATTERN_MISMATCH: the bound test did not fail on the parent changeset.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: deterministic; content-addressed.
+  - Limits: 10 proposals a pass; 20 traces.
+  - Observability: log line `evolution.code` with ids, counts and the outcome code, never text of a run.
+  - Security: the job runs under the tenant's own verified principal; a record the principal may not read is left out and counted; no prompt, message or argument text is copied.
+  - Out of scope: writing the fix, running the gates and merging.
+  - Accept: `pytest tests/decide/test_evolution_served.py`.
+- [ ] T1147 [US2] MEDULLA-DECISION-ENGINE-R817.12 One report states what changed in a week, what it did and what was refused.
+  - Files: `crates/medulla-decision-stats/src/decision/evolution.rs`, `crates/medulla-h-decide-base/src/decide/stat_evolution.rs`, new: `tests/decide/test_evolution_served.py`.
+  - Types: `struct EvolutionReport { period, applied, vetoed, open, reverted, signals }`.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: EVOLUTION_PERIOD_OPEN: the end of the period is after the engine clock.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: one write for each period; idempotent.
+  - Limits: period 7 days by default, 1 to 31; 500 entries a section.
+  - Observability: log line `evolution.report` with ids, counts and the outcome code, never text of a run.
+  - Security: the job runs under the tenant's own verified principal; a record the principal may not read is left out and counted; no prompt, message or argument text is copied.
+  - Out of scope: sending the report and writing its prose.
+  - Accept: `pytest tests/decide/test_evolution_served.py`.
+- [ ] T1148 [US2] MEDULLA-DECISION-ENGINE-R817.13 Hot-path proof: from a worse signal to a measured change.
+  - Files: new: `tests/decide/test_evolution_served.py`.
+  - Types: n/a: test only.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: n/a: the row declares no refusal code.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: each step commits before the next.
+  - Limits: journey under 120 s in the test profile.
+  - Observability: log line `evolution.journey` with ids, counts and the outcome code, never text of a run.
+  - Security: the job runs under the tenant's own verified principal; a record the principal may not read is left out and counted; no prompt, message or argument text is copied.
+  - Out of scope: the host's schedule and approval screens.
+  - Accept: `pytest tests/decide/test_evolution_served.py`.
+- [ ] T1149 [US2] MEDULLA-DECISION-ENGINE-R653.10 A loop keeps a change only for a measured gain on a held-out set with no gate worse.
+  - Files: `crates/medulla-decision-policy-types/src/loops.rs`, `crates/medulla-statechart/src/loops.rs`, `crates/medulla-h-decide-commit/src/decide/loops.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, `crates/medulla-protocol-types-result-contract/src/result_contract/coordination.rs`, `crates/medulla-capabilities/src/error_routing.rs`, `crates/medulla-h-decide-family-tests/src/decide/stat_tests/loops_tests.rs`.
+  - Types: `enum GainVerdict { Keep, Revert }`, `enum SampleArm { Baseline, Candidate }`, `struct GainEvidence { metric, held_out_set, baseline_mean_micro, baseline_samples, candidate_mean_micro, candidate_samples, lower_bound_micro, gates, verdict }` and `fn gain_verdict(samples: &[ImprovementSample], op: &GainRequest, knobs: &LoopKnobs) -> Result<GainEvidence, LoopError>`; `ImprovementSample` gains `arm` and `held_out_set`.
+  - Wire: op `ratchet` is replaced by `gain { loop_id, epoch, metric, held_out_set, baseline_gates[], candidate_gates[] }`; the view field `ratchets` is replaced by `gains`. Wire change: yes, breaking, with no old form kept.
+  - Refusal triggers: GAIN_SAMPLES_MISSING: an arm has fewer samples than `loops.gain_min_samples` on the named set (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); LOOP_LEASE_STALE and LOOP_NOT_FOUND as in R653.4.
+  - Machine: n/a: the row adds no state to the loop chart.
+  - Storage: the field `gains` of the loop view. Migration: a stored `ratchets` field is read and dropped at the next write; stored samples without an arm count for neither arm.
+  - Semantics: a pure function; a repeated op replaces the comparison of the same metric and held-out set; the epoch fence keeps one writer.
+  - Limits: knob `loops.gain_min_samples` default 30 `[10, 100000]`; at most 64 gates.
+  - Observability: log line `loops.gain` with the loop id, the metric, both counts and the verdict.
+  - Security: scope `agent:loop-write`; the tenant comes from the verified request.
+  - Semantics of the names: the bound test of MEDULLA-DECISION-ENGINE-R653.8 is renamed to `miner_counts_and_bounds_patterns` in the same change.
+  - Out of scope: running the evaluation, applying the change and the review of a proposal (`MEDULLA-DECISION-ENGINE-R817.6`).
+  - Accept: `cargo test -p medulla-statechart --locked loops::tests` and `cargo test -p medulla-h-decide-family-tests --locked --features statechart loops_tests`.
+- [ ] T1150 [US5] MEDULLA-DECISION-ENGINE-R153.7 A span read takes the table digest and refuses a stale one.
+  - Files: `crates/medulla-protocol-types/src/protocol/method/method_11.rs`, `crates/medulla-h-graph/src/graph_ops/read_span.rs`, `crates/medulla-h-graph/src/graph_ops/read_span_tests.rs`, `crates/medulla-decision-statistical-types/src/source_toc.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, `medulla/generated/graph.py`, `medulla/generated/models.py`.
+  - Types: `ReadSpan` and `SpanRequest` gain `toc_digest: Option<String>`; `SpanRefusal` gains `StaleDigest`.
+  - Wire: optional field `toc_digest` on `ReadSpan`. Wire change: yes, an added optional field.
+  - Refusal triggers: TOC_DIGEST_STALE: the given digest differs from the digest on the document node (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: the comparison runs after the visibility and revision checks and before the first blob read.
+  - Limits: 64 lowercase hex digits.
+  - Observability: the refusal code in the answer; the digest is not logged.
+  - Security: the read runs over the caller's graph view; an invisible document answers DOCUMENT_NOT_FOUND and not the stale code.
+  - Out of scope: the listing that returns the digest (`ARBORA-OPS-R868`).
+  - Accept: `cargo test -p medulla-h-graph --locked read_span`.

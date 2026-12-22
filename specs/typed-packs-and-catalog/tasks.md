@@ -637,3 +637,15 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Out of scope: the projection itself and its speed (MEDULLA-TYPED-PACKS-R002.14), the outbox consumer retries (R096.1), and the read barrier code of `crates/medulla-mutation-types/src/commit_descriptor.rs`, which uses the same code text for a different barrier and is untouched.
   - Docs: `docs/capabilities.md` (the `ConnectorPack` row lists `PROJECTION_NOT_READY`), `specs/public-engine-contract-and-release/contracts/knob-table.md` (one line for the knob).
   - Accept: `cargo test -p medulla-h-admin --features redb,blob,shacl connector_pack_projection` and `cargo test -p medulla-capabilities error_routing` and `python3 -m pytest tests/typed_packs/test_connector_pack_reproject_served.py -q`.
+- [ ] T386 [US1] MEDULLA-TYPED-PACKS-R061.1 Bound the delivered schema and store the composed form in parts.
+  - Files: `crates/medulla-h-admin-schema/src/graph_schema.rs`, `crates/medulla-h-admin/src/admin/connector_pack/reproject.rs`, `crates/medulla-graph-schema-sources/src/lib.rs`, new: `crates/medulla-h-admin-tests/src/connector_pack_served/schema_parts.rs`.
+  - Outcome: The tests must cover a pack inside the delivered bound whose composed form is over 2 MiB, one definition in two members that is counted once, a delivered schema over the bound, and a stop between two parts.
+  - Refusal triggers: SCHEMA_SOURCES_TOO_LARGE.
+  - Release: 3.3.7.
+  - Accept: `pytest crates/medulla-h-admin-tests/src/connector_pack_served/schema_parts.rs::a_schema_inside_the_delivered_bound_is_projected_whole -q`.
+- [ ] T387 [US1] MEDULLA-TYPED-PACKS-R023.4 Leave slices without a selected node out of the budget and the evaluation.
+  - Files: `crates/medulla-h-admin-schema/src/admin/connector_pack/import/validation.rs`, `crates/medulla-shacl/src/policy.rs`, `crates/medulla-h-admin-schema/tests/shacl_slices.rs`.
+  - Outcome: The tests must hold one case for each kind of target, a subclass of a target class, a target kind that is not known, and a violating node in a pack over the bound of the whole union.
+  - Refusal triggers: VALIDATION_BUDGET_EXCEEDED, SHACL_VIOLATION, SHAPES_INVALID.
+  - Release: 3.3.7.
+  - Accept: `pytest crates/medulla-h-admin-schema/tests/shacl_slices.rs::a_slice_without_a_selected_node_costs_no_budget -q`.

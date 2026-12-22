@@ -184,6 +184,8 @@
 - performance: MEDULLA-DURABLE-KERNEL-R102.5, MEDULLA-DURABLE-KERNEL-R042.7
 - deploy: MEDULLA-DURABLE-KERNEL-R038.100, MEDULLA-DURABLE-KERNEL-R070.4
 - competitive-gap rows: MEDULLA-DURABLE-KERNEL-R078.2, MEDULLA-DURABLE-KERNEL-R028.1.4, MEDULLA-DURABLE-KERNEL-R820.7, MEDULLA-DURABLE-KERNEL-R891, MEDULLA-DURABLE-KERNEL-R890, MEDULLA-DURABLE-KERNEL-R892
+- competitive-gap rows: MEDULLA-DURABLE-KERNEL-R078.2, MEDULLA-DURABLE-KERNEL-R028.1.4, MEDULLA-DURABLE-KERNEL-R820.7, MEDULLA-DURABLE-KERNEL-R891, MEDULLA-DURABLE-KERNEL-R890, MEDULLA-DURABLE-KERNEL-R892, MEDULLA-DURABLE-KERNEL-R893, MEDULLA-DURABLE-KERNEL-R894
+- ordered append rows: MEDULLA-DURABLE-KERNEL-R899, MEDULLA-DURABLE-KERNEL-R900, MEDULLA-DURABLE-KERNEL-R898
 - non-goals: n/a: the retired rows record what moved out, for example mirror sinks and finance primitives
 
 ## Contradictions
@@ -202,7 +204,7 @@
 - C-8: R028.3, R028.5.x and R861.3 name refusal text the code returns uncoded. Resolution: decided D-3; `Refuses:` lists only declared codes, per A-1.
 - C-10: Article R-III requires a latency budget, a memory budget and a benchmark per row. Most rows here state none. Resolution: decided D-6.
 - C-11: R028.1 names `CHECKPOINT_STALE_REVISION` as registered, but `crates/medulla-types-contract/src/contract/server_error_code.rs` registers only three checkpoint codes. Resolution: decided D-3; `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs:263` refuses a stale revision as `CONFLICT`, and R028.1.3.2 states that.
-- C-9: R028.1 and R028.1.2.3 name consumers MERISTEM-BOUNDARY-R043.8 and MERISTEM-BOUNDARY-R043.9.2.1, which the cross-repository index lacks. Resolution: decided D-4; the names stay as consumer notes and gate nothing.
+- C-9: R028.1 and R028.1.2.3 named consumers by identifiers that the cross-repository index lacks. Resolution: resolved MERISTEM-RUN-R001.8 and MERISTEM-RUN-R001.9.2.1, the host checkpoint port and selection rows, now named in both rows.
 - C-12: the assignment named one effect receipt per step through R820, but the receipt is one per `(work_item_id, attempt)` and ends the item. Resolution: decided D-3; R820.7 adds a step-keyed journal.
 - C-13: the assignment called the cross-modal commit one redb transaction, but the semantic owner and the blob store are separate files. Resolution: decided D-3; R891 stores vector deltas and the reference in the graph shard.
 
@@ -215,12 +217,15 @@
 - D-5: A scope refusal at the request boundary belongs to the dispatch chokepoint of MEDULLA-DURABLE-KERNEL-R026. A row lists it in `Refuses:` only when the row's own path names a method-specific code.
 - D-6: The readiness lane adds no budgets to existing rows. The owning lane adds the Article R-III budgets when it next amends a row.
 - D-7: the competitive-gap rows state starting numeric targets; the first measurement on the target host replaces each one through its receipt.
+- D-8: An ordered client log extends the stream log. The section "Ordered append on the stream log" shows why no other record fits and why no new store is needed.
 
 ## Alternatives
 
 - Rewrite each disagreeing row to match the code. Rejected: that changes a specified behaviour without its owner.
 - Drop the stray `Depends:` lines. Rejected: they carried the author's dependency graph.
 - Invent codes for uncoded refusal text. Rejected: a `Refuses:` code must exist in the engine tables.
+- A dedicated edit-log store. Rejected: the stream log already gives a durable order, offset reads, audit and replay, and R850 retired a second topic log as a duplicate.
+- An `expected_offset` field on `StreamPublish`. Rejected: that method answers one number and takes one payload, so a conflict verdict and a batch would change a released shape.
 
 ## Review
 
@@ -640,6 +645,25 @@ residency, backend outcome, durable cold reads and the restart read.
 - One durable unit for graph, vector and blob. Engines that keep vectors in a separate index acknowledge a graph write before the vector is searchable. A delta row committed with the node makes the vector searchable at acknowledgement; the 50 ms target is one group-commit window plus one search.
 - Sharding. Engines that shard one graph hold topology on one node. Property sharding keeps topology together and spreads the larger property bytes; with node blobs of 512 bytes and edge blobs of 128 bytes the topology is about 12 percent of resident bytes, so one leader holding the topology and one third of properties lands near 0.12 + 0.88 / 3 = 0.41, under the 45 percent target.
 - Receipts. A published number without its measurement is the risk; the table gate removes it.
+
+## Ordered append on the stream log (R896 to R898)
+
+A client asked for an ordered log with compare-and-append, whole batches, repeat-safe sends, cursor reads and a trim of folded entries, and for snapshots by key. The existing records answer most of it.
+
+| Need | Stream log (R869) | Mutation batch and change feed (R043, R043.100.3) | KV (R102.3, R102.4) |
+|---|---|---|---|
+| Order for one client key | yes, an offset for each stream | no: the order is the commit order of the whole graph | no: keys sort by name |
+| Compare on append | **missing** | an expected version for a node, not for a log | for one key only |
+| Whole batch | **missing**: one payload for each call | yes | no |
+| Repeat-safe send | yes, by operation key | yes | yes |
+| Cursor read | yes, but the cost follows the graph (`crates/medulla-core/src/broker.rs`, `stream_read`) | yes, but the retention is 24 hours | by key prefix |
+| Trim of chosen entries | **missing**: by count or age | no | by key |
+| Snapshot by key with a version | no | no | yes, up to 64 MiB for a value |
+
+So the stream log gets the three missing parts, KV serves the snapshots without a change, and no store is added. The change feed stays what it is: a record of committed graph changes for projections. Its 24 hours of retention and its graph-wide order do not fit a client history that lives for years.
+
+The limits come from the caller: 256 entries for a batch and pages of 1,000 entries. A message costs one resident graph node, so a client keeps its log short with snapshots and the named trim. At about 1 KiB for a node, 250,000 retained messages use about 250 MiB.
+
 ## Review
 
 - Author: the medulla-split spec pass (the crate-split path and readiness edits)

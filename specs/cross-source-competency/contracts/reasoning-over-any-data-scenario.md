@@ -19,4 +19,4 @@ The fixture loader `tests/fixtures/reasoning/load.py` (planned) and the types na
 
 ## Test vectors
 
-`tests/fixtures/reasoning/` (planned, `MEDULLA-CQ-XSRC-R051.1`): `allergen_food.sql`, `allergen_food.r2rml.ttl`, `recipe_records.json`, `allergens.ttl`, `question.json`. Arbora keeps a byte-identical copy under `tests/scenarios/fixtures/reasoning/` and its scenario test compares the SHA-256 of each file to the value recorded in `question.json`.
+`tests/fixtures/reasoning/` (planned, `MEDULLA-CQ-XSRC-R051.1`): `allergen_food.sql`, `allergen_food.r2rml.ttl`, `recipe_records.json`, `allergens.ttl`, `question.json` and `digests.json`, which maps each of the other five file names to its SHA-256. Arbora keeps a byte-identical copy under `tests/scenarios/fixtures/reasoning/` and its scenario test pins the SHA-256 of `digests.json` and compares each file with the value recorded there.

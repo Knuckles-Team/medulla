@@ -62,7 +62,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T054 [US3] MEDULLA-CONTRACT-R047 Main publishes a rolling engine wheel for consumer CI
 - [ ] T055 [US1] MEDULLA-CONTRACT-R048 Generated work-claim and evidence DTOs refuse coerced, empty and duplicate inputs
 - [ ] T056 [US1] MEDULLA-CONTRACT-R049 The Python client retries an idempotent read once on a dropped connection
-- [ ] T057 [US1] MEDULLA-CONTRACT-R050 Typed client ingests OTLP logs
+- [ ] T057 [US1] MEDULLA-CONTRACT-R050 RETIRED: a typed OTLP log client has no caller
 - [ ] T058 [US1] MEDULLA-CONTRACT-R051.1 RETIRED: the harness fields are served and validated on `AddNode`
 - [ ] T059 [US5] MEDULLA-CONTRACT-R052.1 Module ownership model
 - [ ] T060 [US5] MEDULLA-CONTRACT-R052.2 Build, package, and deployment behavior
@@ -1288,3 +1288,15 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Out of scope: changing any refusal code or text, localising the detail, and refusals that already hold one cause.
   - Docs: `specs/public-engine-contract-and-release/spec.md`.
   - Accept: `cargo test -p medulla-jobs each_invalid_schedule_cause_names_its_check_and_path` and `cargo test -p medulla-types a_check_detail_holds_no_input_value_and_no_other_tenant`.
+- [ ] T289 MEDULLA-CONTRACT-R099 Prove the bounds of the OTLP log listener over raw HTTP.
+  - Observability: the listener's existing ingest metrics count each refused batch.
+  - Security: the refusal text holds the size and the bound, never a log record.
+  - Out of scope: the Elasticsearch bulk and JSON lines shapes of the same listener.
+  - Docs: `specs/public-engine-contract-and-release/spec.md`.
+  - Accept: `pytest tests/test_otlp_log_listener_served.py`.
+- [ ] T290 MEDULLA-CONTRACT-R100 Remove the typed OTLP log client that has no caller.
+  - Observability: n/a, the row removes code that nothing calls.
+  - Security: the package loses one network call and gains none.
+  - Out of scope: the log listener, its bounds and its refusal codes.
+  - Docs: `specs/public-engine-contract-and-release/spec.md`.
+  - Accept: `pytest tests/test_client_surface.py`.

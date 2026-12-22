@@ -166,9 +166,16 @@ Independent test: the bound test of `MEDULLA-DECISION-ENGINE-R910.9` runs this s
 - **FR-019**: Contradiction candidates are found per subject and predicate, with an optional caller verdict. Rows: `MEDULLA-DECISION-ENGINE-R700.9`.
 - **FR-020**: A resolved contradiction closes the losing fact interval in one batch and deletes nothing. Rows: `MEDULLA-DECISION-ENGINE-R700.8`.
 - **FR-021**: Episodes of any kind point to the facts they produced with the evidence span. Rows: `MEDULLA-DECISION-ENGINE-R155.8`.
-- **FR-019**: Series forecasts are recorded, scored per model and kind of series, and chosen on evidence, with calibrated quantiles or no forecast. Rows: `MEDULLA-DECISION-ENGINE-R910`, `MEDULLA-DECISION-ENGINE-R910.5`, `MEDULLA-DECISION-ENGINE-R910.6`.
-- **FR-020**: The question `network.rank` orders surviving network candidates and never widens the legal set. Rows: `MEDULLA-DECISION-ENGINE-R906`.
-- **FR-021**: A shape may require a current proof. An independent checker re-checks the exported proof in a bounded worker process. Rows: `MEDULLA-DECISION-ENGINE-R652.15`, `MEDULLA-DECISION-ENGINE-R652.16`, `MEDULLA-DECISION-ENGINE-R652.17`, `MEDULLA-DECISION-ENGINE-R652.18`, `MEDULLA-DECISION-ENGINE-R652.19`.
+- **FR-026**: Series forecasts are recorded, scored per model and kind of series, and chosen on evidence, with calibrated quantiles or no forecast. Rows: `MEDULLA-DECISION-ENGINE-R910`, `MEDULLA-DECISION-ENGINE-R910.5`, `MEDULLA-DECISION-ENGINE-R910.6`.
+- **FR-027**: The question `network.rank` orders surviving network candidates and never widens the legal set. Rows: `MEDULLA-DECISION-ENGINE-R906`.
+- **FR-028**: A shape may require a current proof. An independent checker re-checks the exported proof in a bounded worker process. Rows: `MEDULLA-DECISION-ENGINE-R652.15`, `MEDULLA-DECISION-ENGINE-R652.16`, `MEDULLA-DECISION-ENGINE-R652.17`, `MEDULLA-DECISION-ENGINE-R652.18`, `MEDULLA-DECISION-ENGINE-R652.19`.
+- **FR-022**: A comparison of one subject with many is a sealed record whose findings each name a source and a date. Rows: `MEDULLA-DECISION-ENGINE-R707.7`, `MEDULLA-DECISION-ENGINE-R707.7.3`, `MEDULLA-DECISION-ENGINE-R707.7.5`.
+- **FR-023**: A gap reaches a spec only after a person reviewed it. Rows: `MEDULLA-DECISION-ENGINE-R707.7.11`, `MEDULLA-DECISION-ENGINE-R707.7.9`.
+- **FR-024**: Measured signals become proposals, and no proposal is published without a measured held-out gain. Rows: `MEDULLA-DECISION-ENGINE-R817.4`, `MEDULLA-DECISION-ENGINE-R817.6`, `MEDULLA-DECISION-ENGINE-R817.7`.
+- **FR-025**: A worse result gets a ranked cause or an abstention, and each week gets one report. Rows: `MEDULLA-DECISION-ENGINE-R817.5`, `MEDULLA-DECISION-ENGINE-R817.12`.
+- **FR-029**: Series forecasts are recorded, scored per model and kind of series, and chosen on evidence, with calibrated quantiles or no forecast. Rows: `MEDULLA-DECISION-ENGINE-R910`, `MEDULLA-DECISION-ENGINE-R910.5`, `MEDULLA-DECISION-ENGINE-R910.6`.
+- **FR-030**: The question `network.rank` orders surviving network candidates and never widens the legal set. Rows: `MEDULLA-DECISION-ENGINE-R906`.
+- **FR-031**: A shape may require a current proof. An independent checker re-checks the exported proof in a bounded worker process. Rows: `MEDULLA-DECISION-ENGINE-R652.15`, `MEDULLA-DECISION-ENGINE-R652.16`, `MEDULLA-DECISION-ENGINE-R652.17`, `MEDULLA-DECISION-ENGINE-R652.18`, `MEDULLA-DECISION-ENGINE-R652.19`.
 
 ## Success Criteria
 
@@ -182,8 +189,8 @@ Independent test: the bound test of `MEDULLA-DECISION-ENGINE-R910.9` runs this s
 - **SC-008**: Each refusal code is unique and registered once. Rows: `MEDULLA-DECISION-ENGINE-R010.100`.
 - **SC-009**: On 500 labelled contradicting pairs the correct loser is closed for at least 0.95 of pairs, and deterministic candidate recall and precision are at least 0.90 for single-valued predicates. Rows: `MEDULLA-DECISION-ENGINE-R700.8`, `MEDULLA-DECISION-ENGINE-R700.9`.
 - **SC-010**: A fact names its episode in one hop, with provenance lookup at most 10 ms at p95 across 1,000,000 facts. Rows: `MEDULLA-DECISION-ENGINE-R155.8`.
-- **SC-009**: A pretrained forecasting model never ranks ahead of a baseline on a kind of series where its backtest does not beat both. Rows: `MEDULLA-DECISION-ENGINE-R910.5`, `MEDULLA-DECISION-ENGINE-R910.9`.
-- **SC-010**: A node with a missing, stale, nonstandard or low-level proof yields one violation of that kind. Rows: `MEDULLA-DECISION-ENGINE-R652.16`.
+- **SC-013**: A pretrained forecasting model never ranks ahead of a baseline on a kind of series where its backtest does not beat both. Rows: `MEDULLA-DECISION-ENGINE-R910.5`, `MEDULLA-DECISION-ENGINE-R910.9`.
+- **SC-014**: A node with a missing, stale, nonstandard or low-level proof yields one violation of that kind. Rows: `MEDULLA-DECISION-ENGINE-R652.16`.
 - **SC-011**: A hostile export never takes down the engine process. Rows: `MEDULLA-DECISION-ENGINE-R652.18`.
 - **SC-012**: An export outside the format window or the accepted toolchains never runs. Rows: `MEDULLA-DECISION-ENGINE-R652.20`.
 
@@ -213,17 +220,17 @@ Independent test: the bound test of `MEDULLA-DECISION-ENGINE-R910.9` runs this s
 
 ## Task-plan facts (MEDULLA-DECISION-ENGINE-R126, MEDULLA-DECISION-ENGINE-R127)
 
-An Meristem task planner answers "How can I execute task X?" as one plan. Medulla supplies the facts behind that plan; the planner only composes them. `AgentAssemble` (MEDULLA-DECISION-ENGINE-R036) remains the authority for agent composition. The coverage query (MEDULLA-DECISION-ENGINE-R126) names Agent Library templates and A2A agents that already serve each capability. The guardrail query (MEDULLA-DECISION-ENGINE-R127) names the rules each task class must follow. Both answers carry premises, so the planner cites ontology facts for every plan element. Neither answer authorizes execution. The consumer contract is MERISTEM-CONTROL-R027 in [Meristem](https://github.com/Knuckles-Team/agent-utilities/tree/main/specs/agent-control-plane).
+An Meristem task planner answers "How can I execute task X?" as one plan. Medulla supplies the facts behind that plan; the planner only composes them. `AgentAssemble` (MEDULLA-DECISION-ENGINE-R036) remains the authority for agent composition. The coverage query (MEDULLA-DECISION-ENGINE-R126) names Agent Library templates and A2A agents that already serve each capability. The guardrail query (MEDULLA-DECISION-ENGINE-R127) names the rules each task class must follow. Both answers carry premises, so the planner cites ontology facts for every plan element. Neither answer authorizes execution. The consumer contract is ARBORA-HOST-R022, which binds the capability search, guardrail and workflow lookups of the planner.
 
 ## Certified context packages (R137.7–R137.12)
 
-The engine owns certified multi-resolution context-package selection under the tightest applicable window, reserved-output, caller-token, monetary and latency constraints. It preserves exact tokenizer weights, net-value optimization, fewer-token ties and cited source/range/revision identity. MERISTEM-CONTEXT-R004 consumes the typed selection without reranking. Full-prompt fit and the existing recursive decomposition and parallel-map obligations remain separate and unchanged. These additive definitions do not claim a served package handler or runtime verification.
+The engine owns certified multi-resolution context-package selection under the tightest applicable window, reserved-output, caller-token, monetary and latency constraints. It preserves exact tokenizer weights, net-value optimization, fewer-token ties and cited source/range/revision identity. MERISTEM-HARNESS-CYCLE-R017.2 consumes the typed selection without reranking. Full-prompt fit and the existing recursive decomposition and parallel-map obligations remain separate and unchanged. These additive definitions do not claim a served package handler or runtime verification.
 
 ## Comparative analysis plan (MEDULLA-DECISION-ENGINE-R139)
 
 Medulla produces a read-only, revision-pinned `ComparativeAnalysisPlan` through public `Method::Decide`. It reuses caller-supplied query-vector and completed `UnifiedQuery` results for zero-model vector discovery. It selects normalized-importance `>= 0.50` candidates for one or two Meristem synthesis calls. It selects only `>= 0.80` candidates for budgeted deep extraction. The versioned thresholds, candidate order/universe, query and space revisions, and each stage and total call ceiling are bound into the plan. The existing 64-candidate decision limit applies.
 
-Medulla returns a typed refusal before exposing a plan for stale or malformed inputs or impossible budgets. Medulla never generates text or invokes a model. Meristem consumes the plan and calls its configured service only afterward at `agent_utilities/knowledge_graph/retrieval/context_compiler_serving.py::compiled_chat_completion`. Meristem owns a separate invocation receipt bound to the plan digest. `MERISTEM-HARNESS-R024.3` trace digests are not a comparative-analysis consumer contract. This Medulla-only slice does not add a Meristem requirement or runtime receipt; the served Meristem consumer remains a dependency hold. R080.1 and R136.3 are adjacent mechanisms only. These definitions remain SPECIFIED until both Medulla and Meristem served receipts exist.
+Medulla returns a typed refusal before exposing a plan for stale or malformed inputs or impossible budgets. Medulla never generates text or invokes a model. Meristem consumes the plan and calls its configured service only afterward at `agent_utilities/knowledge_graph/retrieval/context_compiler_serving.py::compiled_chat_completion`. Meristem owns a separate invocation receipt bound to the plan digest. `MERISTEM-HARNESS-CYCLE-R072` replay digests are not a comparative-analysis consumer contract. The consumer is `MERISTEM-HARNESS-CYCLE-R023.1`, which runs the plan within its stage budgets. This Medulla-only slice does not add a runtime receipt; the served Meristem consumer remains a dependency hold. R080.1 and R136.3 are adjacent mechanisms only. These definitions remain SPECIFIED until both Medulla and Meristem served receipts exist.
 
 ## Series forecasts (MEDULLA-DECISION-ENGINE-R910)
 

@@ -309,7 +309,7 @@ The same writer stamp reaches the run-trace vocabulary records the graph-ops adm
 - Harness session index: `MEDULLA-ORCH-VOCAB-R009.101.1` provides, `SCION-SOURCE-INGEST-R013` consumes. Contract: [scion-harness-session-ingest.md](contracts/scion-harness-session-ingest.md).
 - Policy activation: `MEDULLA-ORCH-VOCAB-R806` provides, `ARBORA-OPS-R050.2` consumes. Contract: [arbora-policy-activation.md](contracts/arbora-policy-activation.md).
 - Organization runtime and teams: `MEDULLA-ORCH-VOCAB-R750.751` provides, `MERISTEM-HARNESS-CYCLE-R074` consumes. Contract: [meristem-org-runtime.md](contracts/meristem-org-runtime.md).
-- Governed actions: `MEDULLA-ORCH-VOCAB-R821.4` provides the record and the three methods, `ARBORA-OPS-R945.1` and `SCION-CONNECTOR-CONTROL-R948.1` consume them. Contract: [governed-actions.md](contracts/governed-actions.md).
+- Governed actions: `MEDULLA-ORCH-VOCAB-R821.4` provides the record and the three methods, `MEDULLA-ORCH-VOCAB-R821.17` the answer that nobody can approve `MEDULLA-ORCH-VOCAB-R821.18` the stricter proposal and `MEDULLA-ORCH-VOCAB-R821.19` the kind `review`; `ARBORA-OPS-R941.1`, `ARBORA-OPS-R945.1`, `ARBORA-OPS-R945.2`, a row of arbora that lands next and `SCION-CONNECTOR-CONTROL-R958.1` consume them. Contract: [governed-actions.md](contracts/governed-actions.md).
 
 ### Explicit state machines
 

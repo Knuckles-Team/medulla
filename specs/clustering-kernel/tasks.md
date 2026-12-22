@@ -111,3 +111,22 @@ The spec itself lands first as PR 1.
   - Out of scope: the prover toolchain pin (MEDULLA-FORMAL-VERIFICATION-R001.1), the touched-proof gate (R001.2), the content-hash registry (R001.3), and equality of the trained centroids across runs (MEDULLA-CLUSTER-R003).
   - Docs: n/a: the model and the test carry their own header comments.
   - Accept: `pytest tests/formal/test_clustering_rebuild.py -k test_rebuild_equals_incremental`.
+- [ ] T060 [US1] MEDULLA-CLUSTER-R013 Prove the three children on a cluster of three servers.
+- [ ] T061 [US1] MEDULLA-CLUSTER-R013.1 Judge each slice at prepare and store the verdict.
+  - Files: `crates/medulla-raft-xshard/src/cross_shard_txn/mod.rs`, new: `crates/medulla-server-cluster-tests/src/split_tests/write_verdicts.rs`.
+  - Outcome: No slice must be refused after the commit decision.
+  - Refusal triggers: POLICY_DENIED.
+  - Release: 3.3.7, before a replicated configuration is accepted.
+  - Accept: `pytest crates/medulla-server-cluster-tests/src/split_tests/write_verdicts.rs::a_refused_slice_refuses_the_transaction_at_prepare -q`.
+- [ ] T062 [US1] MEDULLA-CLUSTER-R013.2 Judge a first write before its graph is created.
+  - Files: `crates/medulla-raft/src/raft/store/native.rs`, new: `crates/medulla-server-cluster-tests/src/split_tests/write_verdicts.rs`.
+  - Outcome: A refused write must not add a graph on any replica.
+  - Refusal triggers: POLICY_DENIED.
+  - Release: 3.3.7, before a replicated configuration is accepted.
+  - Accept: `pytest crates/medulla-server-cluster-tests/src/split_tests/write_verdicts.rs::a_refused_first_write_leaves_no_graph_on_any_replica -q`.
+- [ ] T063 [US1] MEDULLA-CLUSTER-R013.3 Hand the verdict on the writer to each task.
+  - Files: `crates/medulla-server-graph/src/dispatch/change_envelope/multi_graph.rs`, new: `crates/medulla-server-cluster-tests/src/split_tests/write_verdicts.rs`.
+  - Outcome: Each task must use the verdict of its request.
+  - Refusal triggers: POLICY_DENIED.
+  - Release: 3.3.7, before a replicated configuration is accepted.
+  - Accept: `pytest crates/medulla-server-cluster-tests/src/split_tests/write_verdicts.rs::a_multi_graph_change_keeps_the_verdict_on_its_writer -q`.

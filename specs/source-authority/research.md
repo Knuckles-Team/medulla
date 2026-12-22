@@ -51,6 +51,9 @@
 - Cross-repo rows: ARBORA-FLEET-R052.3 consumes MEDULLA-SRC-AUTH-R007.4, ARBORA-OPS-R050.2.1 consumes MEDULLA-SRC-AUTH-R801.
 - Cross-repo rows: SCION-CONNECTOR-CONTROL-R916.3 and PIPE-GATES-R014.7 feed MEDULLA-SRC-AUTH-R013.
 - Same-repo rows: MEDULLA-FEDERATED-QUERY-R013 (owner-scoped catalog), MEDULLA-IDENTITY-R004 (scope registry), MEDULLA-DECISION-ENGINE-R615.3 (write-back queue).
+- Precedence: `crates/medulla-virtual-graph/src/source_selection.rs:996` (`select_declared`) orders candidates by rank and records `Premise::FallbackFrom` at `:1135`; no function names a write target.
+- Pack rank: `crates/medulla-virtual-graph/src/source_selection/live.rs:213` (`absorb`) gives every imported location rank 1 (`MEDULLA-SRC-AUTH-R013`), so two systems that hold one concept tie.
+- Reply type: `crates/medulla-identity-core-types-relations/src/source_coverage.rs:108` (`SourceCoverageReply`) holds verdicts and an audit only.
 
 ## Assumptions
 
@@ -60,6 +63,8 @@
 - A-4: A connector never makes an authority row effective. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:718` (a truthy `vg:approved` triple is refused at the attach seam, MEDULLA-SRC-AUTH-R003.2). Decision: pack and ingestion origins stay proposals.
 - A-5: The served hot-path tests need a governed-ledger harness. Status: decided D-1. Decision: MEDULLA-SRC-AUTH-R003.6 builds it as test code only.
 - A-6: Sync keeps no second store. Status: resolved-by-fact `crates/medulla-virtual-graph/src/source_sync.rs:293`. Decision: the sync batch carries state and changes as one graph write.
+- A-7: An operator approves a precedence once per deployment. Status: decided D-10. Decision: the profile proposes and the governed change of `MEDULLA-SRC-AUTH-R003.3` approves.
+- A-8: A caller can tell an outage from a missing system. Status: resolved-by-fact MEDULLA-FEDERATED-QUERY-R013. Decision: configured means an approved attachment in the owner-scoped catalog, and reachability is never part of it.
 
 ## Gap sweep
 
@@ -100,6 +105,10 @@
 - Choose between equal-rank sources by name order. Rejected: a name swap must change nothing, so the verdict abstains `Ambiguous`.
 - Keep sync state in a side table. Rejected: the graph is the only fact store, and a failed batch must leave no state.
 - Decide trust inside the run harness. Rejected: the engine stores the mark as a fact; the harness carries it and decides nothing.
+- Precedence in agent prompts. Rejected: two agents could then write two lists.
+- Precedence in connector code. Rejected: a connector never knows which other connectors exist.
+- A new method for the write target. Rejected: the coverage read already orders the same candidates.
+- Fallback of a write on a timeout. Rejected: the first system may have accepted the write, so the record would split.
 
 ## Decisions
 
@@ -112,6 +121,10 @@
 - D-7: The nightly bench reports both times against the budget. It never gates a pull request, as the row states.
 - D-8: MEDULLA-SRC-AUTH-R004.6 is a rollup parent by ID, so it lists MEDULLA-SRC-AUTH-R004.6.1. The child no longer lists its parent, which avoids a cycle.
 - D-9: Trigger and Outcome clauses state what the code does today. The row body keeps the target, and D-6 tracks each gap.
+- D-10: The core ships one precedence profile by system role. A deployment approves the rows it derives and may approve other ranks.
+- D-11: An outage of the head authority refuses the write at the call. A fallback on an outage would leave two lists that no rule can merge.
+- D-12: The `vg:recordRole` value of `MEDULLA-SRC-AUTH-R012` stays with the native graph. The profile uses rank, because an external system of record is an authority and not a second store.
+- D-13: Gap sweep of this extension: crud: `MEDULLA-SRC-AUTH-R014.3`; consumers: `MEDULLA-SRC-AUTH-R014.4`; config: `MEDULLA-SRC-AUTH-R014.2`; docs: n/a: the ontology comments document the terms; observability: `MEDULLA-SRC-AUTH-R014.5`; security-privacy: `MEDULLA-SRC-AUTH-R014.3`; performance: `MEDULLA-SRC-AUTH-R014.4`; deploy: n/a: the module ships in the engine image; non-goals: n/a: the engine writes to no external system.
 
 ## Review
 

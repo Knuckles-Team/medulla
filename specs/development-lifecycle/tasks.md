@@ -262,7 +262,7 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
   - Files: `crates/medulla-source-types/src/release_jobs.rs` (new: `crates/medulla-source-types/src/release_jobs.rs`, add `artifact_set`, `ArtifactSet`, `TargetState`), `crates/medulla-source-types/src/lifecycle.rs` (add the three `Release` fields and the two refusal variants), `crates/medulla-protocol-types/src/protocol/method/method_10.rs` (add the variant, boxed), `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc.rs` (arm), `crates/medulla-capabilities/src/domains/ingestion.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-capabilities/src/error_routing.rs`, `tests/sdlc/test_release_builders_served.py` (new: `tests/sdlc/test_release_builders_served.py`).
   - Types: `pub enum TargetState { Complete, Missing, Failed, OptionalAbsent }` serde kebab-case (`complete`, `missing`, `failed`, `optional-absent`); `pub struct TargetEntry { pub target: String, pub state: TargetState, pub members: Vec<ArtifactMember>, pub repeat: String }`; `pub struct ArtifactSet { pub required: Vec<TargetEntry>, pub optional: Vec<TargetEntry>, pub complete: bool }` (`complete` is derived, never stored); `pub fn artifact_set(release: &Release, jobs: &[ReleaseJobRecord]) -> ArtifactSet`; variant `Method::ReleaseArtifactSet { repo: String, version: String }`.
   - Wire: method `ReleaseArtifactSet`, request `{repo, version}`, response `{required, optional, complete}` with entries `{target, state, members, repeat}`. Wire change: yes (one boxed variant, plus three optional `Release` fields that are absent from the wire when empty).
-  - Refusal triggers: RELEASE_ARTIFACT_SET_INCOMPLETE: a publish record arrives while at least one required target is `missing` or `failed` (declared in `crates/medulla-source-types/src/lifecycle.rs`; each new code is a `LifecycleRefusal` variant with its `code()` arm and its `REFUSALS` entry in `crates/medulla-source-types/src/lifecycle.rs`, a `ServerErrorCode` arm in `crates/medulla-types-contract/src/contract/server_error_code.rs` and a route under the method in `crates/medulla-capabilities/src/error_routing.rs`). RELEASE_ARTIFACT_DIGEST_DIFFERS: two passed builds of one target have a member name with different sha256 values (declared in `crates/medulla-source-types/src/lifecycle.rs`).
+  - Refusal triggers: RELEASE_ARTIFACT_SET_INCOMPLETE: a publish record arrives while at least one required target is `missing` or `failed` (declared in `crates/medulla-source-types/src/lifecycle.rs`; each new code is a `LifecycleRefusal` variant with its `code()` arm and its `REFUSALS` entry in `crates/medulla-source-types/src/lifecycle.rs`, a `ServerErrorCode` arm in `crates/medulla-types-contract/src/contract/server_error_code.rs` and a route under the method in `crates/medulla-capabilities/src/error_routing.rs`). RELEASE_ARTIFACT_DIGEST_DIFFERS: two passed builds of one target have a member name with different sha256 values (declared in `crates/medulla-source-types/src/lifecycle.rs`). COMPETENCY_SUBJECT_UNKNOWN: the read names a release that the caller cannot see (declared in `crates/medulla-source-types/src/lifecycle.rs`).
   - Machine: n/a: the set is derived on each read and holds no lifecycle.
   - Storage: n/a: nothing new is stored; the set is a fold over the job nodes linked by `jobOf`. Migration: none; a Release recorded before this row has empty target lists, so its set is complete with no required target.
   - Flags: none; part of the `full` profile.
@@ -322,3 +322,107 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
   - Docs: `specs/development-lifecycle/contracts/workspace-facts.md` (add the 500 fact bound and the `rev` rule).
   - Accept: `cargo nextest run -p medulla-h-ingest -E 'test(workspace_facts)'`, `pytest tests/sdlc/test_workspace_records_served.py -q` and `cargo bench -p medulla-engine --bench workspace_records -- --test`.
   - Depends: MEDULLA-SDLC-R040.1.
+- [ ] T160 [US3] MEDULLA-SDLC-R017.9 A proposal may cite a comparison finding or a failure pattern as evidence.
+  - Files: `crates/medulla-source-types/src/lifecycle.rs`, `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc.rs`.
+  - Types: `EvidenceKind::ComparisonFinding` and `EvidenceKind::FailurePattern`.
+  - Wire: two enum values. Wire change: yes, additive.
+  - Refusal triggers: PROPOSAL_EVIDENCE_REQUIRED: a cited record is not visible; INVALID_ARGUMENT: a cited node has the wrong type.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: as R017.3.
+  - Limits: 64 entries; budget of R017.7.
+  - Observability: log line `proposal.evidence` with the subject, the row count and the outcome code.
+  - Security: scope `kg:read` for a question and `kg:write` for a write; the tenant comes from the verified request; a record the caller may not read is left out and counted.
+  - Out of scope: deciding the proposal.
+  - Accept: `pytest tests/sdlc/test_release_plan_served.py`.
+- [ ] T161 [US3] MEDULLA-SDLC-R018.9 A goal carries the owner priority that orders its rows.
+  - Files: `crates/medulla-source-types/src/lifecycle.rs`, new: `crates/medulla-sdlc/src/lifecycle/release_plan.rs`, new: `tests/sdlc/test_release_plan_served.py`.
+  - Types: `Goal.priority: Option<u8>` and `fn effective_priority(row: &str, view: &SpecGraphView) -> (u8, Option<String>)`.
+  - Wire: `Goal` gains an optional field. Wire change: yes, additive.
+  - Refusal triggers: INVALID_ARGUMENT: outside 1 to 5; ACCESS_DENIED: the caller is not a person.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: deterministic.
+  - Limits: 1 to 5.
+  - Observability: log line `goal.priority` with the subject, the row count and the outcome code.
+  - Security: scope `kg:read` for a question and `kg:write` for a write; the tenant comes from the verified request; a record the caller may not read is left out and counted.
+  - Out of scope: choosing the priority.
+  - Accept: `pytest tests/sdlc/test_release_plan_served.py`.
+- [ ] T162 [US3] MEDULLA-SDLC-R018.10 A question proposes the scope of the next two releases of a repository.
+  - Files: `crates/medulla-source-types/src/spec_question.rs`, `crates/medulla-sdlc/src/spec_artifact_questions.rs`, new: `crates/medulla-sdlc/src/lifecycle/release_plan.rs`, new: `tests/sdlc/test_release_plan_served.py`.
+  - Types: `SpecQuestion::ReleaseScope`; answer rows `{slot, position, row, priority, size, waits_for, reason, over_size_reason}`; `fn release_scope(repo: &str, view: &SpecGraphView, capacity: u32) -> Vec<ScopeRow>`.
+  - Wire: `SpecQuestion` gains `release_scope`. Wire change: yes, additive.
+  - Refusal triggers: COMPETENCY_SUBJECT_UNKNOWN: no visible repository node; PARAMETER_INVALID: more than 20,000 rows.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: pure and deterministic; ties break by natural row id.
+  - Limits: knob `release.scope_files` default 40 `[1, 1000]` files a slot; p99 2 s and 128 MiB over 20,000 rows, bench group `lifecycle/release_plan` in `crates/medulla-h-ingest/benches/spec_ingest.rs`.
+  - Observability: log line `release.scope` with the subject, the row count and the outcome code.
+  - Security: scope `kg:read` for a question and `kg:write` for a write; the tenant comes from the verified request; a record the caller may not read is left out and counted.
+  - Out of scope: writing the manifest (`PIPE-RELEASE-R036.1`) and approving it.
+  - Accept: `pytest tests/sdlc/test_release_plan_served.py`.
+- [ ] T163 [US3] MEDULLA-SDLC-R018.11 A question orders releases across repositories and names the critical path.
+  - Files: `crates/medulla-source-types/src/spec_question.rs`, `crates/medulla-sdlc/src/spec_artifact_questions.rs`, new: `crates/medulla-sdlc/src/lifecycle/release_plan.rs`, new: `tests/sdlc/test_release_plan_served.py`.
+  - Types: `SpecQuestion::ReleaseOrder`; answer rows `{position, repo, slot, open, size, waits_for, critical, blockers}`.
+  - Wire: `SpecQuestion` gains `release_order`. Wire change: yes, additive.
+  - Refusal triggers: RELEASE_ORDER_CYCLE: the slots form a cycle; COMPETENCY_SUBJECT_UNKNOWN: the bundle is not visible.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: pure and deterministic; linear in rows and edges.
+  - Limits: 500 repositories; 50,000 rows; p99 3 s and 256 MiB, bench group `lifecycle/release_plan` in `crates/medulla-h-ingest/benches/spec_ingest.rs`.
+  - Observability: log line `release.order` with the subject, the row count and the outcome code.
+  - Security: scope `kg:read` for a question and `kg:write` for a write; the tenant comes from the verified request; a record the caller may not read is left out and counted.
+  - Out of scope: starting any release.
+  - Accept: `pytest tests/sdlc/test_release_plan_served.py`.
+- [ ] T164 [US3] MEDULLA-SDLC-R018.12 A release moves through one explicit stage machine.
+  - Files: new: `crates/medulla-source-types/src/release_stage_machine.rs`, new: `crates/medulla-source-types/src/release_jobs.rs`, `crates/medulla-core/ontology/state-machines-v1.ttl`, new: `tests/sdlc/test_release_plan_served.py`.
+  - Types: `enum ReleaseStage`, `enum ReleaseStageEvent`, `RELEASE_STAGE_MACHINE`, job kind `Smoke { artifact_digests, environment_class, checks }`.
+  - Wire: job kind `smoke` and the field `stage`. Wire change: yes, additive.
+  - Refusal triggers: TRANSITION_REFUSED: the pair is not an edge; RELEASE_DIGEST_MISMATCH: the record names bytes that are not the artifact set; GOVERNED_EXPIRED: a publish more than seven days after the approval.
+  - Machine: `RELEASE_STAGE_MACHINE`; see data-model.md, State machine: release-stage.
+  - Storage: the field `stage` of the release node. Migration: an absent field reads `published`.
+  - Semantics: one compare-and-set for each write; the stage survives a restart.
+  - Limits: at most 64 digests a smoke record; a sign-off holds 7 days; p99 20 ms.
+  - Observability: log line `release.stage` with the subject, the row count and the outcome code.
+  - Security: scope `kg:read` for a question and `kg:write` for a write; the tenant comes from the verified request; a record the caller may not read is left out and counted.
+  - Out of scope: running the smoke test and asking the person.
+  - Accept: `pytest tests/sdlc/test_release_plan_served.py`.
+- [ ] T165 [US3] MEDULLA-SDLC-R018.13 A question states whether a release is ready and what is missing.
+  - Files: `crates/medulla-source-types/src/spec_question.rs`, `crates/medulla-sdlc/src/spec_artifact_questions.rs`, new: `crates/medulla-sdlc/src/lifecycle/release_plan.rs`, new: `tests/sdlc/test_release_plan_served.py`.
+  - Types: `SpecQuestion::ReleaseReadiness`; answer rows `{check, state, missing, records}`.
+  - Wire: `SpecQuestion` gains `release_readiness`. Wire change: yes, additive.
+  - Refusal triggers: COMPETENCY_SUBJECT_UNKNOWN: the release is not visible.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: pure and deterministic.
+  - Limits: 5,000 rows; p99 1 s and 64 MiB, bench group `lifecycle/release_plan` in `crates/medulla-h-ingest/benches/spec_ingest.rs`.
+  - Observability: log line `release.readiness` with the subject, the row count and the outcome code.
+  - Security: scope `kg:read` for a question and `kg:write` for a write; the tenant comes from the verified request; a record the caller may not read is left out and counted.
+  - Out of scope: running a missing check.
+  - Accept: `pytest tests/sdlc/test_release_plan_served.py`.
+- [ ] T166 [US3] MEDULLA-SDLC-R018.14 A question returns the facts of the release notes.
+  - Files: `crates/medulla-source-types/src/spec_question.rs`, `crates/medulla-sdlc/src/spec_artifact_questions.rs`, new: `crates/medulla-sdlc/src/lifecycle/release_plan.rs`, new: `tests/sdlc/test_release_plan_served.py`.
+  - Types: `SpecQuestion::ReleaseNotesFacts`; answer rows `{group, row, title, rollup, tests, changesets, wire_change}`.
+  - Wire: `SpecQuestion` gains `release_notes_facts`. Wire change: yes, additive.
+  - Refusal triggers: COMPETENCY_SUBJECT_UNKNOWN: the release is not visible.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: pure and deterministic; natural row order.
+  - Limits: 5,000 rows; p99 1 s and 64 MiB, bench group `lifecycle/release_plan` in `crates/medulla-h-ingest/benches/spec_ingest.rs`.
+  - Observability: log line `release.notes` with the subject, the row count and the outcome code.
+  - Security: scope `kg:read` for a question and `kg:write` for a write; the tenant comes from the verified request; a record the caller may not read is left out and counted.
+  - Out of scope: the wording of the notes (`PIPE-RELEASE-R036.3`).
+  - Accept: `pytest tests/sdlc/test_release_plan_served.py`.
+- [ ] T167 [US3] MEDULLA-SDLC-R018.15 Hot-path proof: from open rows to a published release.
+  - Files: new: `tests/sdlc/test_release_plan_served.py`.
+  - Types: n/a: test only.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: n/a: the row declares no refusal code.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: each step commits before the next.
+  - Limits: journey under 60 s in the test profile.
+  - Observability: log line `release.journey` with the subject, the row count and the outcome code.
+  - Security: scope `kg:read` for a question and `kg:write` for a write; the tenant comes from the verified request; a record the caller may not read is left out and counted.
+  - Out of scope: publishing to a package index.
+  - Accept: `pytest tests/sdlc/test_release_plan_served.py`.

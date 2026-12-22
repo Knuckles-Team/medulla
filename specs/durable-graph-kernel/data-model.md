@@ -17,6 +17,7 @@ The types below are the durable entities that rows of this spec define or extend
 - **RunCheckpointRevisionInfo, RunCheckpointList, ForkRunCheckpointRequest, RunCheckpointForked** (`crates/medulla-work-types/src/run_checkpoint.rs`): the revision list entry and the fork request and answer (`MEDULLA-DURABLE-KERNEL-R028.1.4`, `MEDULLA-DURABLE-KERNEL-R028.1.5`).
 - **StepEffectRecord** (`crates/medulla-work-types/src/work_item_read.rs`): one journaled step effect keyed `(work_item_id, step_key)` (`MEDULLA-DURABLE-KERNEL-R820.7`).
 - **SemanticDelta** (`crates/medulla-store-apply/src/redb_store/crossmodal.rs`): one committed vector row keyed `(graph, node_id, binding)` (`MEDULLA-DURABLE-KERNEL-R891`).
+- **StreamAppendOutcome** (`crates/medulla-protocol-types-result-contract/src/result_contract/messaging.rs`): the verdict of a conditional batch append: `appended`, `first_offset`, `next_offset` (`MEDULLA-DURABLE-KERNEL-R899`).
 - **ShardMapRecord** (`crates/medulla-raft/src/raft/multi.rs`): the property shard map of a logical graph (`MEDULLA-DURABLE-KERNEL-R892`).
 
 ## Relationships

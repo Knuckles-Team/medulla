@@ -64,3 +64,45 @@ The lot quantity reuses `:lotQuantity` of `finance-v1.ttl`. The pack declares it
 
 - `ObligationInstanceMachine` in `crates/medulla-core-lifecycle/src/obligation_machine.rs`, mirrored in `state-machines-v1.ttl`. Its `apply` is the only writer of an instance status (MEDULLA-BUSINESS-OPS-R001.5).
 - `ApprovalRequestMachine` in `crates/medulla-core-vocabulary/src/approval_machine.rs`, mirrored in `state-machines-v1.ttl`. Its `apply` is the only writer of a request status (MEDULLA-BUSINESS-OPS-R001.7).
+
+## Household, asset, nutrition and outreach classes
+
+| Class | Parent | Row |
+|---|---|---|
+| `:FoodProduct`, `:PartProduct` | `:Product` | `MEDULLA-BUSINESS-OPS-R007.1` |
+| `:StorageLocation` | `:Place` | `MEDULLA-BUSINESS-OPS-R007.1` |
+| `:StockItem` | `:InventoryLot` | `MEDULLA-BUSINESS-OPS-R007.1` |
+| `:ShoppingList` | `:DomainEntity` | `MEDULLA-BUSINESS-OPS-R007.1` |
+| `:Outlet`, `:Store`, `:FarmOutlet`, `:FarmersMarket` | `:Place` | `MEDULLA-BUSINESS-OPS-R007.2` |
+| `:Offer`, `:ProductClaim` | `:DomainEntity` | `MEDULLA-BUSINESS-OPS-R007.2` |
+| `:PriceObservation` | `:Observation` | `MEDULLA-BUSINESS-OPS-R007.2` |
+| `:AssetCheckout`, `:MaintenanceRecord` | `:DomainEntity` | `MEDULLA-BUSINESS-OPS-R007.3` |
+| `:BillOfMaterials`, `:BillOfMaterialsLine` | `:DomainEntity` | `MEDULLA-BUSINESS-OPS-R007.4` |
+| `:NutritionTarget` | `:NutritionalRequirement` | `MEDULLA-BUSINESS-OPS-R009.1` |
+| `:IntakeEntry`, `:BodyMeasurement` | `:Observation` | `MEDULLA-BUSINESS-OPS-R009.1` |
+| `:Prospect` | `:Organization` | `MEDULLA-BUSINESS-OPS-R010.1` |
+| `:ContactPoint`, `:ConsentRecord`, `:SuppressionEntry`, `:Campaign`, `:OutreachMessage` | `:DomainEntity` | `MEDULLA-BUSINESS-OPS-R010.1` |
+
+## State machine: outreach-message
+
+Initial: drafted
+Terminal: bounced, withdrawn, opted_out
+Refusal: OUTREACH_TRANSITION_INVALID
+Illegal pairs: every pair that the table does not list is refused.
+
+| From | Event | To |
+|---|---|---|
+| drafted | approve | approved |
+| drafted | withdraw | withdrawn |
+| approved | edit | drafted |
+| approved | withdraw | withdrawn |
+| approved | become_ineligible | withdrawn |
+| approved | dispatch | dispatching |
+| dispatching | confirm_sent | sent |
+| dispatching | outcome_unknown | unconfirmed |
+| unconfirmed | confirm_sent | sent |
+| unconfirmed | confirm_not_sent | withdrawn |
+| sent | bounce | bounced |
+| sent | reply | replied |
+| sent | opt_out | opted_out |
+| replied | opt_out | opted_out |

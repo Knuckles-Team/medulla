@@ -1193,6 +1193,9 @@ Cross-modal commit. The previous claim of atomicity held only for graph writes t
 
 Scale. R890 records existing residency behaviour and its targets. R892 places the topology in one group and property data in K groups, with follower replicas hibernated; resident replicas on every node were rejected because they give no memory reduction.
 
+### Ordered append on the stream log (R896 to R898)
+
+
 Receipts. R042.9 binds every published number to a receipt file through a table gate, so a claim cannot outlive its measurement.
 
 ## Phase 2: Task approach
@@ -1218,6 +1221,7 @@ none
 - Revisions and fork: `Method::GetRunCheckpoint`, `Method::ListRunCheckpoints` and `Method::ForkRunCheckpoint` to `try_handle` (`crates/medulla-h-jobs/src/work_item.rs`) to `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs` (`MEDULLA-DURABLE-KERNEL-R028.1.4`, `MEDULLA-DURABLE-KERNEL-R028.1.5`).
 - Step effects: `Method::MarkRunStepStarted` to `apply_work_item_rows` to `crates/medulla-work-store/src/redb_store/work_item/step_effect.rs` (`MEDULLA-DURABLE-KERNEL-R820.7`).
 - Cross-modal batch: `compile_methods` to `Cmd::CrossModalBatchCommit` to `commit_mutation_batch_crossmodal` (`MEDULLA-DURABLE-KERNEL-R891`).
+- Ordered append: `Method::StreamAppend` and `Method::StreamTrim` to `try_handle_stream` (`crates/medulla-h-graph-gateway/src/graph_ops/gateway_broker.rs`) to `crates/medulla-core/src/broker.rs`; `Method::StreamRead` to `crates/medulla-h-graph/src/graph_ops/broker.rs` (MEDULLA-DURABLE-KERNEL-R899, MEDULLA-DURABLE-KERNEL-R900, MEDULLA-DURABLE-KERNEL-R898).
 - Time unit: `stamp_transaction_time` and the UQL `timestamp` parser (`MEDULLA-DURABLE-KERNEL-R078.2`).
 - Mutation outbox: the local owner writes delivery rows through `claim` (`crates/medulla-transaction/src/outbox/claim.rs:57`) and `ack` (`crates/medulla-transaction/src/outbox/cursor.rs:42`) on its own owner store handle; the replicated log never carries them (`MEDULLA-DURABLE-KERNEL-R005`).
 - Change envelope and feed: `ApplyChangeEnvelope` to `apply_one_change_envelope_inner` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs:611`) next to `CdcHub::emit` (`crates/medulla-server-cdc/src/cdc.rs:269`); the feed reads are downstream (`MEDULLA-DURABLE-KERNEL-R043.100`).

@@ -248,6 +248,17 @@ Sync state lives as `vg:SyncState` graph facts in the same batch as the inbound 
 
 Proof level (R012.9): the served sync needs a host-driven foreign read, which only the in-crate `Harness` of `crates/medulla-h-admin-tests/src/connector_pack_served/source_sync.rs` completes. So the hot-path journey is an L3 test there, and no Python fixture duplicates it.
 
+### Write target and precedence profile (R014)
+
+The ontology holds roles and one ordered profile. A pack states the role its system plays. The import derives the rank, and an operator approves. The coverage read answers the read source and the write target from one candidate order. `write_target` is a pure function beside `select_declared`, with two call sites: the served handler in `source_coverage.rs` and the unit tests in `source_selection/tests.rs`.
+
+| State of the head source | Read | Write |
+|---|---|---|
+| Configured and reachable | head | head |
+| Configured and unreachable | typed refusal at the call | typed refusal at the call |
+| Not configured, fallback allowed | next rank with `FallbackFrom` | next rank with `fallback_from` |
+| Not configured, no fallback | `Abstained` | `WRITE_TARGET_UNCONFIGURED` |
+
 ## Phase 2: Task approach
 
 `tasks.md` has one task per leaf row. Order: vocabulary and shapes (R001, R002), the approval path (R003), selection and its order (R004 to R006, R008), the audit (R007), roles and trust marks (R010, R011), then the served method and its journeys (R004.6.1, R009.4). Rows on different files run in parallel.
@@ -270,6 +281,8 @@ none
 - `Method::GraphSchema` with `AttachApproved` → `crates/medulla-h-admin-schema/src/graph_schema/approved.rs::handle_gateway` → `admit` → `verify_schema_approval` (`crates/medulla-catalog-types/src/graph_schema/approval.rs:93`).
 - `Method::AddNode` → `crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs::try_handle_gateway` → trust mark stamp (new).
 - Obsolete path to delete: the silent overwrite of a second mapping on one class, already replaced by a list in `CoverageFixture`.
+
+The write target of `MEDULLA-SRC-AUTH-R014` uses the served coverage chain. Its production consumer is the host door that admits a connector write.
 
 ## Cross-repo seams
 

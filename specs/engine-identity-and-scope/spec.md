@@ -132,7 +132,7 @@ A tenant administrator wants accounting, encryption keys and retention to follow
 - **FR-015**: accounting, budgets, metrics and retention key on the owning tenant of the graph, not on its name. Rows: `MEDULLA-IDENTITY-R770`.
 - **FR-016**: each tenant has its own data key and destroying it makes that tenant's data unreadable, with online re-wrap on engine-key rotation. Rows: `MEDULLA-IDENTITY-R771`.
 - **FR-017**: retention windows, legal holds and attribute predicates attach to the graph and follow it into the hibernated and cold tiers. Rows: `MEDULLA-IDENTITY-R772`.
-- **FR-015**: Tenant graph ownership is recorded in the graph registry and access is decided by the caller's role in the owning tenant at the one access chokepoint, with per-graph grants only for the tenant-tree shared links and the explicit elevations, and an explicit RBAC Deny never overridden. Rows: `MEDULLA-IDENTITY-R765.1`, `MEDULLA-IDENTITY-R765.2`, `MEDULLA-IDENTITY-R765.3`, `MEDULLA-IDENTITY-R765.4`, `MEDULLA-IDENTITY-R765.5`, `MEDULLA-IDENTITY-R765.6`.
+- **FR-018**: Tenant graph ownership is recorded in the graph registry and access is decided by the caller's role in the owning tenant at the one access chokepoint, with per-graph grants only for the tenant-tree shared links and the explicit elevations, and an explicit RBAC Deny never overridden. Rows: `MEDULLA-IDENTITY-R765.1`, `MEDULLA-IDENTITY-R765.2`, `MEDULLA-IDENTITY-R765.3`, `MEDULLA-IDENTITY-R765.4`, `MEDULLA-IDENTITY-R765.5`, `MEDULLA-IDENTITY-R765.6`.
 
 ## Success Criteria
 

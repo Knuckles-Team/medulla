@@ -152,7 +152,7 @@ An operator registers a virtual graph over a SQL source and binds it to a graph.
 - **FR-019**: Cascade document deletes, govern actions, store scoped history and gate embedding promotion per modality. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R651`, `MEDULLA-UNIFIED-DATA-PLANE-R700`, `MEDULLA-UNIFIED-DATA-PLANE-R750`, `MEDULLA-UNIFIED-DATA-PLANE-R040`.
 - **FR-021**: A re-extraction closes the intervals of the facts it no longer states and deletes nothing. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R651.7.8`.
 - **FR-022**: Entity resolution reaches stated precision and recall on a labelled fixture and accepts an optional caller verdict for uncertain pairs. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R030.13`.
-- **FR-021**: Persist a registered virtual graph with its bound graph and a credential locator, and include its triples in every read of that graph. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R940`.
+- **FR-023**: Persist a registered virtual graph with its bound graph and a credential locator, and include its triples in every read of that graph. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R940`.
 
 ## Success Criteria
 
@@ -170,7 +170,7 @@ An operator registers a virtual graph over a SQL source and binds it to a graph.
 - **SC-012**: Gramps P0 to P5 produce typed, reviewed phase exits before any production decision. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R026.1`, `MEDULLA-UNIFIED-DATA-PLANE-R026.2.2`, `MEDULLA-UNIFIED-DATA-PLANE-R026.3.2`.
 - **SC-013**: A second extraction that drops one fact writes zero removals and closes the fact, its atom and its links. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R651.7.8`.
 - **SC-014**: On 2,000 labelled mention pairs, precision is at least 0.97 and recall at least 0.92 with a verifier, and at least 0.95 and 0.85 without one. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R030.13`.
-- **SC-013**: A bound virtual graph answers SPARQL, UQL and natural-language reads after a restart with no source row in the store. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R940.5`.
+- **SC-015**: A bound virtual graph answers SPARQL, UQL and natural-language reads after a restart with no source row in the store. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R940.5`.
 
 ## Assumptions
 
@@ -190,7 +190,7 @@ The source database remains the write authority for attached application data. M
 
 ### Virtual graphs over every source kind
 
-The operator rule is "materialize metadata and hot subsets, virtualize the rest". Every registered source publishes a `MetadataContract`: schemas, entities, relationships and endpoints. The contract is the connection contract and the metadata-discovery contract in one record. A question reads source rows live through approved `VirtualMapping` records, as a virtual graph. SQL and Iceberg sources use R2RML named virtual graphs (MEDULLA-UNIFIED-DATA-PLANE-R005). API, MCP, A2A and GraphQL sources use operation-bound mappings (MEDULLA-FEDERATED-QUERY-R073). Source selection for a cross-source question belongs to MEDULLA-FEDERATED-QUERY-R072. The Meristem consumer is MERISTEM-CONTROL-R029 and MERISTEM-CONTROL-R030 in [Meristem](https://github.com/Knuckles-Team/agent-utilities/tree/main/specs/agent-control-plane).
+The operator rule is "materialize metadata and hot subsets, virtualize the rest". Every registered source publishes a `MetadataContract`: schemas, entities, relationships and endpoints. The contract is the connection contract and the metadata-discovery contract in one record. A question reads source rows live through approved `VirtualMapping` records, as a virtual graph. SQL and Iceberg sources use R2RML named virtual graphs (MEDULLA-UNIFIED-DATA-PLANE-R005). API, MCP, A2A and GraphQL sources use operation-bound mappings (MEDULLA-FEDERATED-QUERY-R073). Source selection for a cross-source question belongs to MEDULLA-FEDERATED-QUERY-R072. The consumers are ARBORA-FLEET-R042, which registers connector data resources as virtual-graph sources, ARBORA-FLEET-R043, which serves queries over them, and ARBORA-OPS-R880, which serves the cross-source report.
 
 ### Native-hosting qualification
 

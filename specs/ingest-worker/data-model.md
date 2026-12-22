@@ -59,8 +59,9 @@ This file lists the entities that the ingest worker rows add. Each is a typed Ru
 
 ### OntologyProposal, ExtractedFact and CandidateClaim
 
-- Fields: classes, properties, `Draft` or `Admitted` state; subject, predicate, object, evidence span and confidence.
+- Fields: classes, properties, `Draft`, `Admitted` or `Vetoed` state; subject, predicate, object, evidence span and confidence.
 - Owners: `crates/medulla-ingestion-types/src/ontology_proposal.rs` and `crates/medulla-ingestion-types/src/extracted_fact.rs`.
+- The machine of the state is [ontology-proposal](#state-machine-ontology-proposal).
 
 ### RecordGovernance, AccessSnapshot, SourceGroup, SourceEnumeration, ReconcilePlan and SourceContainer
 
@@ -102,6 +103,23 @@ Refusal: TRANSITION_REFUSED
 Illegal pairs: Running+ResumeRequested, Paused+LastPageAcked, Paused+PageDeadLettered, Paused+PauseRequested, Complete+any event, Failed+any event, Cancelled+any event
 
 A page that is in flight when the drain pauses acks as `PageAcked` from `Paused`; it stores its cursor and enqueues nothing.
+
+## State machine: ontology-proposal
+
+Owner: `OntologyProposal::review` in `crates/medulla-ingestion-types/src/ontology_proposal.rs`, with the checks of `judge_proposal` in `crates/medulla-ingestion-types/src/ingest_rules.rs` (MEDULLA-INGEST-WORKER-R002.18). Stored field: the `state` of the node `ontology_proposal:<proposal_id>`.
+
+| From | Event | To |
+|---|---|---|
+| Draft | ChecksPassed | Admitted |
+| Draft | Approve | Admitted |
+| Draft | Veto | Vetoed |
+
+Initial: Draft
+Terminal: Admitted, Vetoed
+Refusal: TRANSITION_REFUSED
+Illegal pairs: Admitted+any event, Vetoed+any event
+
+`ChecksPassed` never applies to a proposal with the provenance origin `evolution`; its checks are stored and it stays `Draft`. `Approve` needs these stored checks and an answered competency check, otherwise the review refuses `PROPOSAL_NOT_ADMITTED`.
 
 ## State machine: document-text
 

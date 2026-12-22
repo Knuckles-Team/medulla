@@ -197,6 +197,7 @@ The boundary: the SDK worker calls the language model; the engine validates, rea
 - R921.7: `Method::ExplainFact` → new `crates/medulla-h-ingest-repository/src/fact_explanation.rs` → the `RunRules` proof path (`explain: true`) for an entailed fact, the `FactProvenance` node for an asserted one, and the link evidence of MEDULLA-UNIFIED-DATA-PLANE-R030.7 for `owl:sameAs`.
 - R922: readers list `VisualUnit`s; the receipt carries them to the worker; `admit_derived_fragments` appends derived chunks and atoms and drives `DocumentTextMachine`.
 - R002.11 to R002.17: `OntologySample`, `ProposalRevise` and `CompetencyCheck` arms beside `OntologySlice`; staging facts land in graph `sample:<sample>:<proposal>` under ICV record mode and never in the tenant graph.
+- R002.18: `DecisionLog` `review` takes the target `OntologyProposal`; `review_proposal` beside `revision_review` calls the pure `OntologyProposal::review`.
 - R605.7 to R605.10: `StartSourceDrain` with `documents` pages document refs through the existing page-task chain; `SourceDrainControl` applies `DrainMachine`.
 
 Reuse inventory. One splitter replaces `chunk_text` for documents; one SHACL engine and one reasoner judge facts; one `owl:sameAs` writer; one drain chain. No new crate and no second store.

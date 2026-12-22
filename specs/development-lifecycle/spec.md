@@ -111,6 +111,8 @@ The user is an owner who opens a project in the editor. The outcome is that the 
 - **FR-014**: The engine records each autonomous delivery and routes its feedback. It decides review rounds, merge arming and supersession. Rows: `MEDULLA-SDLC-R019`.
 - **FR-015**: Each lifecycle named in these rows is an explicit state machine with one transition function, one stored state field, a typed refusal of illegal transitions and an ontology description (organization constitution Article XXXI). Rows: `MEDULLA-SDLC-R030`, `MEDULLA-SDLC-R030.1`, `MEDULLA-SDLC-R030.2`.
 - **FR-016**: The engine stores one record for each workspace, drives its states and trust through two explicit machines and traces it to drafts, changesets and verdicts. Rows: `MEDULLA-SDLC-R040`.
+- **FR-017**: The engine proposes the scope and the order of releases and names every unscoped row. Rows: `MEDULLA-SDLC-R018.10`, `MEDULLA-SDLC-R018.11`.
+- **FR-018**: A release moves through one stage machine, and its readiness and notes facts are computed from records. Rows: `MEDULLA-SDLC-R018.12`, `MEDULLA-SDLC-R018.13`, `MEDULLA-SDLC-R018.14`.
 - **SC-001**: A rebuild of every derived edge from the changeset log reproduces the edge set byte for byte. Rows: `MEDULLA-SDLC-R001.5`.
 - **SC-002**: The derived requirement states equal the output of the shared status generator on the same revision. Rows: `MEDULLA-SDLC-R005.5`.
 - **SC-003**: A one-file spec change re-ingests in under 1 s, and a full spec set in under 30 s. Rows: `MEDULLA-SDLC-R014.2`.
@@ -167,5 +169,7 @@ views (the UIs) and incident correlation (MEDULLA-UNIFIED-DATA-PLANE-R760).
 | FR-013 | `MEDULLA-SDLC-R018` | plan.md "Spec artifact graph" | T-013 |  |
 | FR-014 | `MEDULLA-SDLC-R019` | plan.md "Autonomous delivery" | T-014 |  |
 | FR-016 | `MEDULLA-SDLC-R040` | plan.md "Workspace records" | T-016 |  |
+| FR-017 | `MEDULLA-SDLC-R018.10` | plan.md "Release planning" | T-017 |  |
+| FR-018 | `MEDULLA-SDLC-R018.12` | plan.md "Release planning" | T-018 |  |
 
 A question that blocks a row carries the marker `[NEEDS CLARIFICATION: <question>]` in `spec.md`. No marker is open.

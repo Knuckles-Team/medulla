@@ -1,6 +1,6 @@
 # MEDULLA-CQ-NETWORK — Competency questions for network design
 
-Owner: Medulla. Cross-repo IDs: OVERSTORY-DECIDE-R012.
+Owner: Medulla. Cross-repo IDs: OVERSTORY-DECIDE-R013.
 
 ## Delivery mapping
 

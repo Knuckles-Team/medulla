@@ -28,6 +28,13 @@
 - Read scope: `crates/medulla-server-api-knob-config/src/read_scope.rs` (`scope_view`). Row MEDULLA-BUSINESS-OPS-R003.3.
 - Approval gate: `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc.rs:140`, `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc/deploy.rs:177` and `crates/medulla-source-types/src/approval_gate.rs:273`. Row MEDULLA-BUSINESS-OPS-R004.
 - Cross-repo rows: ARBORA-OPS-R855 consumes MEDULLA-BUSINESS-OPS-R003 through `contracts/arbora-digest-queries.md`. ARBORA-OPS-R977 reads the incident terms of MEDULLA-BUSINESS-OPS-R001.10. MEDULLA-CQ-XSRC-R004, MEDULLA-CQ-XSRC-R005 and MEDULLA-FEDERATED-QUERY-R058 own the retired rows' proofs.
+- Rule kinds: `crates/medulla-numeric-business/src/business/rule_spec.rs:42` lists five kinds; none compares stock, offers, targets or consent.
+- Rule inputs: `crates/medulla-exec-incremental/src/exec/evaluate_rule.rs:394` (`gather`) maps input rows to one `RuleInputs` arm per kind.
+- Terms in place: `crates/medulla-core/ontology/business_ops-v1.ttl` holds products, lots and stock levels; `nutrition-v1.ttl` holds foods, recipes and list items; `supply_chain-v1.ttl:34` holds `:realizedByAsset`.
+- Resting energy formula (`MEDULLA-BUSINESS-OPS-R009.2`): Mifflin and others 1990, doi 10.1093/ajcn/51.2.241, 498 healthy adults of 19 to 78 years (read 2026-12-21).
+- Protein range (`MEDULLA-BUSINESS-OPS-R009.2`) 1.4 to 2.0 g per kg per day for most exercising people: position stand 2017, doi 10.1186/s12970-017-0177-8 (read 2026-12-21).
+- Commercial email rules (`MEDULLA-BUSINESS-OPS-R010.2`): 15 USC 7704 and the compliance guide of the Federal Trade Commission: true headers and subject, advertisement mark, postal address, opt-out that works 30 days, honoured in 10 business days, no exemption for business recipients (read 2026-12-21).
+- Call and text rules (`MEDULLA-BUSINESS-OPS-R010.3`): 47 CFR 64.1200 and Federal Register document 2026-21821, effective 2026-11-25: local hours 08:00 to 21:00, registry version of at most 31 days, written policy, written consent for automated marketing, revocation words, 10 business days, one confirmation text in 5 minutes (read 2026-12-21).
 
 ## Assumptions
 
@@ -35,6 +42,8 @@
 - A-2: A stored query runs under the caller's read scope. Status: resolved-by-fact `crates/medulla-server-api-knob-config/src/read_scope.rs:165`. Decision: the digest adds no scope logic of its own.
 - A-3: The pack carries no jurisdiction data. Status: decided D-1. Decision: holiday calendars and tax regimes are facts the operator ingests.
 - A-4: A rule's configuration lives only in `:ruleParameters`. Status: decided D-2. Decision: the rule digest covers exactly what the engine evaluates.
+- A-5: The default fat share of 30 percent and its range of 20 to 35 percent come from no source that this spec read. Status: decided D-9. Decision: they are operator parameters of the rule record and the independent reviewer checks the range before the record ships.
+- A-6: Rules for recipients outside the United States were not read. Status: decided D-10. Decision: the rule returns `region_rules_missing`, so nothing goes to such a recipient.
 
 ## Gap sweep
 
@@ -76,6 +85,14 @@
 - D-4: This readiness pass adds no budget numbers, because no benchmark measures them yet. The next change to a row's code adds its budgets and names its benchmark.
 - D-6: The stored-query capability owns both gaps, not this spec. MEDULLA-FEDERATED-QUERY-R708.3 wires the put and the call, and MEDULLA-FEDERATED-QUERY-R708.2 owns the call behaviour. This spec records the gaps and binds no row to a fix. The owner of that row receives the report. The failure-mode matrix names them as gaps, not as covered.
 - D-5: The rollup MEDULLA-BUSINESS-OPS-R003 lists its children as its dependencies. Its former prerequisites stay on MEDULLA-BUSINESS-OPS-R003.1.
+- D-7: Each judgement is a rule kind of the existing `EVALUATE RULE` stage, so no served method is added.
+- D-8: `:StockItem` extends `:InventoryLot`, because the lot already holds quantity, unit, status and supplier.
+- D-9: Nutrition constants are parameters of a rule record with citations. The person's entered target in the training system stays the authority, and the rule only proposes.
+- D-10: Outreach rules ship for one region. A new region is a new reviewed rule record and no code change.
+- D-11: The engine never sends. The host checks eligibility again at dispatch.
+- D-12: Gap sweep of this extension: crud: `MEDULLA-BUSINESS-OPS-R007.1`; consumers: `MEDULLA-BUSINESS-OPS-R008.1`; config: `MEDULLA-BUSINESS-OPS-R009.2`; docs: n/a: the rule records carry their citations; observability: `MEDULLA-BUSINESS-OPS-R010.6`; security-privacy: `MEDULLA-BUSINESS-OPS-R009.5`; performance: `MEDULLA-BUSINESS-OPS-R009.3`; deploy: n/a: the pack ships in the engine image; non-goals: n/a: the engine places no order, sends no message and gives no medical advice.
+- D-13: A provider price needs a date on which its terms were read. Without it the price serves one answer (`MEDULLA-BUSINESS-OPS-R008.9`) and is never stored (`MEDULLA-BUSINESS-OPS-R008.8`).
+- D-14: Design of `MEDULLA-BUSINESS-OPS-R008.9`. The stage reads stored rows by node id only (`crates/medulla-exec-incremental/src/exec/evaluate_rule.rs:400`), so request values need their own clause. A stored row with a short life was rejected, because it would reach the log and the history.
 
 ## Alternatives
 
@@ -84,6 +101,10 @@
 - Rule kinds inside the numeric kernel op. Rejected: those kernels take arrays, while a rule reads graph nodes and their revisions.
 - A claim-marker word list. Rejected: a missed claim is a compliance risk, so every sentence counts as a claim.
 - A diff engine for the change digest. Rejected: the transaction-time read already returns the prior value.
+- A nutrition or deal service outside the engine. Rejected: the engine owns the arithmetic and the facts already live there.
+- A language model for the unit conversion. Rejected: a wrong conversion looks like a covered line.
+- A name match as a product join. Rejected: it merges two different foods without a trace.
+- Automatic removal of old suppressions. Rejected: the law sets no end for an email opt-out, and a wrong send cannot be undone.
 
 ## Review
 

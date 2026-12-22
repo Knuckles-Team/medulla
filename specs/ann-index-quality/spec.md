@@ -71,7 +71,7 @@ An operator building an `ivfflat` generation over a large snapshot wants the bui
 - **FR-005**: HNSW distance runs on explicit SIMD kernels with identical order, and 8-bit and binary quantization cut vector RAM with bounded recall loss. Rows: `MEDULLA-ANN-INDEX-QUALITY-R010`.
 - **FR-006**: a memory-mapped on-disk vector index serves collections larger than memory from an immutable generation with a bounded cache. Rows: `MEDULLA-ANN-INDEX-QUALITY-R011`.
 - **FR-007**: a hibernated graph holds no index memory and its indexes reopen lazily on the first query under a bounded handle cache. Rows: `MEDULLA-ANN-INDEX-QUALITY-R012`.
-- **FR-003**: the `ivfflat` generation build runs as per-partition tasks under a bounded build budget, builds identically under the fixed seed, and never replaces a serving generation with a failed build. Rows: `MEDULLA-ANN-INDEX-QUALITY-R005`.
+- **FR-008**: the `ivfflat` generation build runs as per-partition tasks under a bounded build budget, builds identically under the fixed seed, and never replaces a serving generation with a failed build. Rows: `MEDULLA-ANN-INDEX-QUALITY-R005`.
 
 ## Success Criteria
 
@@ -82,7 +82,7 @@ An operator building an `ivfflat` generation over a large snapshot wants the bui
 - **SC-005**: the kernel reaches >= 3 x scalar throughput, `Int8` cuts vector RAM 4 x with recall@10 loss <= 0.01, and `Binary` reaches recall@10 >= 0.95 at 32 x less vector RAM. Rows: `MEDULLA-ANN-INDEX-QUALITY-R010`.
 - **SC-006**: the 10^8 x 96-d receipt shows recall@10 >= 0.90, p95 <= 25 ms and resident set size <= 12 GiB, and a crash during build leaves the previous generation serving. Rows: `MEDULLA-ANN-INDEX-QUALITY-R011`.
 - **SC-007**: 10,000 hibernated graphs hold <= 2 MiB of index memory, the first search has p95 <= 40 ms and open descriptors stay <= 256. Rows: `MEDULLA-ANN-INDEX-QUALITY-R012`.
-- **SC-003**: the task-path build produces the same generation as the single-pass build under the fixed seed, and a failed build leaves the previous generation serving. Rows: `MEDULLA-ANN-INDEX-QUALITY-R005`.
+- **SC-008**: the task-path build produces the same generation as the single-pass build under the fixed seed, and a failed build leaves the previous generation serving. Rows: `MEDULLA-ANN-INDEX-QUALITY-R005`.
 
 ## Assumptions
 
