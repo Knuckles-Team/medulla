@@ -56,10 +56,12 @@ This concerns the listener of `MEDULLA_SPARQL_ADDR`: `/sparql` queries and `GET`
 ## Upgrade note (3.3.6): time series in the Iceberg catalog
 
 - **Who is affected:** a server with both `MEDULLA_LAKE_MATERIALIZE_INTERVAL_SECS` and `--iceberg-addr` set.
-- **What changes:** the catalog no longer shows the tables the engine makes from time series. Until 3.3.5
+- **What changes:** the tables the engine makes from time series are read by administrators only. Until 3.3.5
   every accepted token could read them, although a series belongs to one person.
-- **What you see:** a reader does not find these tables. In this version nobody reads them over this listener.
-- **What to do:** read a series with the time series calls (`TsRange` and the others), as its owner.
+- **What you see:** a reader without the scope `kg:admin` does not find these tables.
+- **What to do:** give the service that reads them a token of this tenant with the scope `kg:admin`. It then
+  reads the series of every person. Until 3.3.5 the listener refused a token with that scope. A person reads
+  the own series with the time series calls (`TsRange` and the others).
 
 ---
 

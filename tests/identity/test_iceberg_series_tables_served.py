@@ -1,4 +1,4 @@
-"""The table the engine makes from a person's time series is no table for anybody else.
+"""Only an administrator reads the table the engine makes from a time series.
 
 The sweep that makes the tables runs once a second. The reader waits for its log
 line, so the catalog is not empty merely because the sweep has not run yet.
@@ -39,7 +39,7 @@ def _get(port: int, path: str, token: str | None) -> tuple[int, str]:
         connection.close()
 
 
-def test_the_series_of_a_person_is_no_table_for_others(tmp_path) -> None:
+def test_only_an_administrator_reads_the_table_of_a_series(tmp_path) -> None:
     issuer = _Issuer()
     (port,) = _free_ports(1)
     env = {
@@ -63,8 +63,13 @@ def test_the_series_of_a_person_is_no_table_for_others(tmp_path) -> None:
         status, tables = _get(port, "/v1/namespaces/engine/tables", reader)
         assert "pulse" not in tables and status in (200, 404), tables
         admin = issuer.token(AUDIENCE, sub="usr:admin", roles=[], scope="kg:admin")
-        for token in (None, admin):
+        status, tables = _get(port, "/v1/namespaces/engine/tables", admin)
+        assert (status, "pulse" in tables) == (200, True), tables
+        foreign = issuer.token(AUDIENCE, scope="kg:admin", tenant_id="tenant:other")
+        only_role = issuer.token(AUDIENCE, roles=["kg:admin"], scope="kg:read")
+        for token in (None, foreign):
             assert _get(port, "/v1/namespaces", token)[0] == 403
+        assert "engine" not in _get(port, "/v1/namespaces", only_role)[1]
     finally:
         stop_server(process, name="series-tables", log_path=log_path)
         issuer.server.shutdown()
