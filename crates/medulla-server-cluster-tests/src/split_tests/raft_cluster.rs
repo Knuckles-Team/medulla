@@ -1895,8 +1895,7 @@ async fn a_proposal_without_a_statement_writes_no_record_and_the_group_goes_on()
         assert!(refusal.contains("POLICY_DENIED"), "{refusal}");
     }
     // The other rules of the row applier refuse a row alike, and no writer stops the group.
-    let tombstone = medulla_mutation_types::sealed_record::SEALED_TOMBSTONE_TYPE;
-    for label in ["ControlLease", "Gap", tombstone] {
+    for label in ["ControlLease", "Gap", "SealedRecordTombstone"] {
         let answer = group
             .client_write(request(label, serde_json::json!({"type": label}), None))
             .await
