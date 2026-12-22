@@ -447,13 +447,14 @@ async fn query_graphs(
     {
         let current = state.read().await;
         let asked = if clauses.every_graph {
-            let all = current.registry.list();
-            all.into_iter().map(|(name, _)| name).collect()
+            reader.readable_graphs(&current)
         } else {
-            [clauses.from, clauses.from_named, clauses.graph_constants].concat()
+            let mut named = [clauses.from, clauses.from_named, clauses.graph_constants].concat();
+            named.retain(|name| name != default_graph && reader.may_read(&current, name));
+            named
         };
         for name in asked {
-            if !names.contains(&name) && reader.may_read(&current, &name) {
+            if !names.contains(&name) {
                 names.push(name);
             }
         }

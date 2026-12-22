@@ -3,13 +3,15 @@
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
+use medulla_identity_core_types::acl::{AccessCheck, RequestContextClaims};
 use medulla_isolation::isolation::{AccessLevel, IsolationLayer};
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::oidc::VerifiedTokenClaims;
 use medulla_server_api_knob_config::server_context::ServerContext;
-use medulla_server_auth::access::check_graph_access;
+use medulla_server_auth::access::{check_graph_access, importing, principal_may_access};
 use medulla_server_auth::auth::BearerCredential;
 
 /// The verified sender of a read over HTTP.
@@ -40,7 +42,7 @@ impl Reader {
             BearerCredential::Jwt(validator) => {
                 let token = authorization.strip_prefix("Bearer ")?.trim();
                 let claims = validator.validate_claims(token)?;
-                let context = VerifiedRequestContext::authenticated_token_subject(server, &claims)
+                let context = person_of(server, claims)
                     .inspect_err(|reason| tracing::warn!(%reason, "identity token refused"))
                     .ok()?;
                 context.allows_method("sparql:read", false).then_some(Self {
@@ -67,19 +69,40 @@ impl Reader {
             })
     }
 
-    /// Whether the reader may read the graph `name`. A graph it may not read answers as one that
-    /// does not exist. Asks the catalog, so no graph is opened for the answer.
+    /// Whether the reader may read the graph `name`, which the request names. A graph it may not
+    /// read answers as one that does not exist. Asks the catalog, so no graph is opened for the
+    /// answer.
     pub(super) fn may_read(&self, state: &ServerState, name: &str) -> bool {
-        self.shared_token
-            || state.registry.catalog_record(name).is_some_and(|graph| {
-                self.may_open(
-                    &state.isolation,
-                    name,
-                    graph.graph_type,
-                    graph.owner.as_deref(),
-                    graph.importing.as_deref(),
-                )
+        state.registry.catalog_record(name).is_some_and(|graph| {
+            self.may_open(
+                &state.isolation,
+                name,
+                graph.graph_type,
+                graph.owner.as_deref(),
+                graph.importing.as_deref(),
+            )
+        })
+    }
+
+    /// The names of all graphs the reader may read. The request does not name the others, so
+    /// they are no denied access and none is recorded.
+    pub(super) fn readable_graphs(&self, state: &ServerState) -> Vec<String> {
+        let readable = |name: &str| {
+            state.registry.catalog_record(name).is_some_and(|graph| {
+                !importing::hides(graph.importing.as_deref())
+                    && (self.shared_token
+                        || principal_may_access(
+                            &state.isolation,
+                            self.context.agent_id(),
+                            name,
+                            graph.graph_type,
+                            graph.owner.as_deref(),
+                            AccessCheck::Read,
+                        ))
             })
+        };
+        let all = state.registry.list().into_iter().map(|(name, _)| name);
+        all.filter(|name| readable(name)).collect()
     }
 
     /// The loaded graph `name` as the reader may see it now; `None` when it does not exist or may
@@ -116,19 +139,21 @@ impl Reader {
         name: &str,
         graph_type: GraphType,
         owner: Option<&str>,
-        importing: Option<&str>,
+        import: Option<&str>,
     ) -> bool {
-        self.shared_token
-            || check_graph_access(
-                isolation,
-                Some(self.context.agent_id()),
-                name,
-                graph_type,
-                owner,
-                importing,
-                AccessLevel::Read,
-            )
-            .is_ok()
+        if self.shared_token {
+            return !importing::hides(import);
+        }
+        check_graph_access(
+            isolation,
+            Some(self.context.agent_id()),
+            name,
+            graph_type,
+            owner,
+            import,
+            AccessLevel::Read,
+        )
+        .is_ok()
     }
 }
 
@@ -137,4 +162,40 @@ impl ReadableGraph {
     pub(super) fn rows(&self) -> Arc<GraphCore> {
         self.authority.project_core(&self.core)
     }
+}
+
+/// The person a verified identity token names, with what the token itself grants. Only its scopes
+/// are scopes: its roles also hold those of other clients of the issuer, which grant nothing here.
+/// A token of another tenant, or of none, is refused.
+fn person_of(
+    server: &ServerContext,
+    token: VerifiedTokenClaims,
+) -> Result<VerifiedRequestContext, String> {
+    let policy = server.request_policy()?;
+    let subject = token.subject.trim().to_string();
+    if subject.is_empty() {
+        return Err("the identity token names no subject".to_string());
+    }
+    let internal = medulla_types::tenant_identity::is_internal_form(&policy.expected_tenant);
+    if internal || token.tenant.as_deref() != Some(policy.expected_tenant.as_str()) {
+        return Err("the identity token is not of this tenant".to_string());
+    }
+    let mut roles: Vec<String> = token.roles.into_iter().collect();
+    roles.sort_unstable();
+    let mut scopes: Vec<String> = token.scopes.into_iter().collect();
+    scopes.sort_unstable();
+    let session = format!("identity-token:{subject}");
+    let claims = RequestContextClaims {
+        principal: subject.clone(),
+        agent_id: subject,
+        tenant: policy.expected_tenant.clone(),
+        audience: policy.expected_audience.clone(),
+        policy_version: policy.expected_policy_version.clone(),
+        roles,
+        scopes,
+        ..RequestContextClaims::default()
+    };
+    Ok(VerifiedRequestContext::from_verified_claims(
+        claims, session,
+    ))
 }
