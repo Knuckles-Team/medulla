@@ -503,8 +503,14 @@ COMPILER_CACHE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
     "gates-facade": {
         ("Test (facade full)"): (
             (
+                "cargo nextest run -p medulla-engine --features full "
+                "--no-fail-fast --timings"
+            ),
+        ),
+        ("Doc tests (facade full)"): (
+            (
                 "python3 scripts/cargo_test_rescue.py cargo test -p medulla-engine "
-                "--features full --no-fail-fast --timings"
+                "--features full --no-fail-fast --doc"
             ),
         ),
     },
@@ -762,8 +768,8 @@ def test_compiler_cache_keeps_global_settings_and_server_artifact_boundary() -> 
         (
             "gates-facade",
             "Test (facade full)",
-            "python3 scripts/cargo_test_rescue.py cargo test -p medulla-engine "
-            "--features full --no-fail-fast --timings",
+            "cargo nextest run -p medulla-engine --features full "
+            "--no-fail-fast --timings",
         ),
     ],
 )

@@ -591,8 +591,14 @@ jobs:
       # A restored target cache must not supply a prior run's timing evidence.
       - name: Clear previous facade build timings
         run: rm -rf target-isolated/cargo-timings
+      # One process per test: the facade tests install process-wide knobs, planners, job
+      # executors and tracing subscribers, and in one process the first install wins.
+      - name: Install cargo-nextest (facade full)
+        uses: taiki-e/install-action@86f7a0ffb25f40114606501a311ebcfaf882ea32 # v2
+        with:
+          tool: nextest
       - name: Test (facade full)
-        run: python3 scripts/cargo_test_rescue.py cargo test -p medulla-engine --features full --no-fail-fast --timings
+        run: cargo nextest run -p medulla-engine --features full --no-fail-fast --timings
       - name: Upload facade build timings
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -601,6 +607,8 @@ jobs:
           path: target-isolated/cargo-timings/
           if-no-files-found: warn
           retention-days: 1
+      - name: Doc tests (facade full)
+        run: python3 scripts/cargo_test_rescue.py cargo test -p medulla-engine --features full --no-fail-fast --doc
       # The blob RSS-bound tests read WHOLE-PROCESS RSS, so they are #[ignore]d out
       # of the parallel run above (a concurrent sibling's 256MB blob inflates the
       # shared RSS past the cap). Run them here in isolation — serial + ignored — so
