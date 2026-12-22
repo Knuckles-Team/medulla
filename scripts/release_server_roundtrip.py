@@ -31,6 +31,8 @@ from medulla.server_binary import resolve_server_binary
 
 AGENT = "service:release-smoke"
 NEW_GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+# A normal stop ends when every store file is closed; the stores of this test are small.
+STOP_SECONDS = 60
 KEY = secrets.token_hex(16)
 SECRET = secrets.token_hex(32)
 AUDIENCE, TENANT, POLICY = "medulla-smoke", "tenant:smoke", "policy:smoke"
@@ -142,6 +144,7 @@ def start(
 
 
 def stop(proc: subprocess.Popen[bytes], step: str) -> None:
+    # The server ends with 0 only when every store it opened is closed.
     # A graceful stop seals the replay window for the next start; a hard kill would
     # make the restarted server refuse any request signed in the last accepted second.
     if sys.platform == "win32":
@@ -149,11 +152,16 @@ def stop(proc: subprocess.Popen[bytes], step: str) -> None:
     else:
         proc.terminate()
     try:
-        proc.wait(15)
+        code = proc.wait(STOP_SECONDS)
     except subprocess.TimeoutExpired:
         proc.kill()
         proc.wait(10)
-    print(f"ok {step}: server stopped")
+        raise SystemExit(
+            f"FAIL {step}: server did not stop in {STOP_SECONDS} s"
+        ) from None
+    if code != 0:
+        raise SystemExit(f"FAIL {step}: server stopped with exit {code}")
+    print(f"ok {step}: server stopped with exit 0")
 
 
 def connect(port: int, context: dict[str, object]) -> SyncMedullaClient:
