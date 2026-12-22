@@ -206,7 +206,7 @@ fn run_write_effect(
             let row = effect_object(args, "row", context)?;
             let columns: Vec<String> = row.keys().cloned().collect();
             let values: Vec<Value> = row.values().cloned().collect();
-            insert_in_at(wtx, scope, nested, table, &columns, &[values], true).map(|_| ())
+            insert_in_at(wtx, scope, nested, table, &columns, &[values]).map(|_| ())
         }
         "update_rows" => {
             let set = effect_object(args, "set", context)?;
@@ -395,7 +395,7 @@ pub(super) fn insert_triggered_in(
             .iter()
             .map(|column| rewritten[column].clone())
             .collect();
-        let cells = insert_plain_in(wtx, tenant_scope, table, &order, &[values], true)?;
+        let cells = insert_plain_in(wtx, tenant_scope, table, &order, &[values])?;
         for stored in &cells {
             run_triggers(
                 wtx,

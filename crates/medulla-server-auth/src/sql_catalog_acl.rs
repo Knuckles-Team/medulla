@@ -52,7 +52,7 @@ use std::path::Path;
 use hmac::{Hmac, Mac};
 use medulla_result_types::{row_predicate::CmpOp, row_predicate::RowPredicate};
 use medulla_table_catalog::{TableTxn, TxnOp};
-use medulla_table_store::tables::TableStore;
+use medulla_table_store::tables::{CopiedRow, CopiedRows, TableStore};
 use medulla_tables::{schema::Cell, schema::Column, schema::ColumnType, schema::TableSchema};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -1703,18 +1703,38 @@ impl AuthorizedTable {
     /// pushdown efficiency, matching the rest of this not-yet-wired module (see
     /// the module doc).
     pub fn select(&self, extra: Option<&RowPredicate>) -> Result<Vec<Vec<Cell>>, String> {
+        let rows = self.select_rows(extra)?;
+        Ok(rows.into_iter().map(|(_, row)| row).collect())
+    }
+
+    /// [`Self::select`] with each row's physical row id.
+    fn select_rows(&self, extra: Option<&RowPredicate>) -> Result<CopyRows, String> {
         self.with_current_authority(|| {
             let schema = self
                 .store
                 .get_schema(&self.table)?
                 .ok_or_else(|| ACCESS_DENIED.to_string())?;
             let predicate = self.combined_predicate(extra);
-            let rows = self.store.scan(&self.table)?;
+            let rows = self.store.scan_rows(&self.table)?;
             Ok(rows
                 .into_iter()
-                .filter(|row| predicate.eval(&row_to_map(&schema, row)))
+                .filter(|(_, row)| predicate.eval(&row_to_map(&schema, row)))
                 .collect())
         })
+    }
+
+    /// `rows` of this table as the verified actor sees them: a row it may not see counts as a
+    /// row that does not exist, exactly as [`Self::select`] leaves it out.
+    fn visible_changes(&self, rows: Vec<CopiedRow>) -> Result<Vec<CopiedRow>, String> {
+        let schema = self.schema()?;
+        let predicate = self.combined_predicate(None);
+        Ok(rows
+            .into_iter()
+            .map(|(rowid, cells)| {
+                let visible = cells.filter(|row| predicate.eval(&row_to_map(&schema, row)));
+                (rowid, visible)
+            })
+            .collect())
     }
 
     /// Produce one bounded semantic source page from a canonical SQL text
@@ -2161,10 +2181,13 @@ pub fn authorized_read_store(
     project_read_store(authority, persist_dir, None, None, None)
 }
 
+/// The rows of one projected table, each under the row id it has in the projection.
+type CopyRows = Vec<(u64, Vec<Cell>)>;
+
 /// A table's schema, its visible rows and the ranking that narrowed them, when one did.
 type TableRows = (
     TableSchema,
-    Vec<Vec<Cell>>,
+    CopyRows,
     Option<medulla_table_store::tables::nearest::NearestRanking>,
 );
 
@@ -2183,7 +2206,7 @@ fn table_rows(
     let (rows, ranking) = match nearest.filter(|probe| probe.table.eq_ignore_ascii_case(name)) {
         Some(probe) => {
             let (rows, ranked) = authorized.select_nearest(probe)?;
-            (rows, Some(ranked))
+            (ann_projection::numbered(rows), Some(ranked))
         }
         None => (
             ann_projection::visible_rows(&authorized, name, narrowing)?,
@@ -2199,7 +2222,7 @@ fn fill_table(
     tenant: &TableStore,
     name: &str,
     schema: &TableSchema,
-    rows: &[Vec<Cell>],
+    rows: CopyRows,
 ) -> Result<(), String> {
     // The projection copies stored rows; it must not run the table's triggers over them
     // (an after-insert effect would write a table not copied yet). The triggers are
@@ -2213,18 +2236,15 @@ fn fill_table(
     // caller may not see is not the child's problem in a read-only copy.
     store.create_table_copy(&bare, true)?;
     if !rows.is_empty() {
-        let col_order: Vec<String> = schema
-            .columns()
-            .iter()
-            .map(|column| column.name.clone())
+        // The rows keep the row ids they were read under, so a later commit's changes find
+        // them again (`advance_projection`). No constraint runs over the copy: the tenant's
+        // store ran them, and a child row whose parent is not part of the projection must not
+        // refuse the read.
+        let rows = rows
+            .into_iter()
+            .map(|(rowid, row)| (rowid, Some(row)))
             .collect();
-        let values: Vec<Vec<Value>> = rows
-            .iter()
-            .map(|row| row.iter().map(Cell::to_json).collect())
-            .collect();
-        // The rows carry the same foreign-key skip as the copy above: a child row
-        // whose parent is not part of the projection must not refuse the read.
-        store.insert_rows_copy(name, &col_order, &values)?;
+        store.apply_copied_rows(&CopiedRows::from([(name.to_string(), rows)]))?;
     }
     // The projection holds only the rows the caller may see, so each ordinary index of
     // the table is built over those rows under the projection's own scope; a read then
@@ -2280,7 +2300,7 @@ fn build_projection_file(
         if ranked.is_some() {
             ranking = ranked;
         }
-        fill_table(file.store(), tenant, &name, &schema, &rows)?;
+        fill_table(file.store(), tenant, &name, &schema, rows)?;
     }
     // A view has no per-row owner: its stored SELECT is planned inside this projection, which
     // holds only the tables the caller may read, so a view over a table the caller cannot read
@@ -2306,6 +2326,57 @@ fn build_projection_file(
     Ok((file, ranking))
 }
 
+/// The base projection `held`, taken at source epoch `since`, brought to the tenant's present
+/// state by writing only the rows committed after `since`, row-level security applied to each.
+/// `None` when a commit in between changed more than rows, so the tables must be copied again.
+/// The caller vouches that the grants and the identity generation behind `held` still hold.
+///
+/// The file is changed in place only when no other reader holds it; a reader still running a
+/// statement over it keeps its state, and the changes go into a byte copy.
+fn advance_projection(
+    held: std::sync::Arc<ProjectionFile>,
+    since: u64,
+    authority: &CarrierAuthority,
+    persist_dir: &Path,
+    tenant: &TableStore,
+) -> Result<Option<ProjectionFile>, String> {
+    let Some(changed) = tenant.rows_changed_since(since)? else {
+        return Ok(None);
+    };
+    // A table outside the projection is one the caller may not select.
+    let projected: BTreeSet<String> = held.store().list_tables()?.into_iter().collect();
+    let mut visible = CopiedRows::new();
+    for (table, rows) in changed {
+        if projected.contains(&table) {
+            let authorized =
+                open_authorized_table(authority, persist_dir, &table, SqlPrivilege::Select)?;
+            let rows = authorized.visible_changes(rows)?;
+            visible.insert(table, rows);
+        }
+    }
+    let file = match std::sync::Arc::try_unwrap(held) {
+        Ok(file) if file.store().is_sole_handle() => file,
+        Ok(file) => copy_projection_file(&file, tenant)?,
+        Err(shared) => copy_projection_file(&shared, tenant)?,
+    };
+    if !visible.is_empty() {
+        file.store().apply_copied_rows(&visible)?;
+    }
+    Ok(Some(file))
+}
+
+/// A projection file of its own holding a byte copy of `base`.
+fn copy_projection_file(
+    base: &ProjectionFile,
+    tenant: &TableStore,
+) -> Result<ProjectionFile, String> {
+    let (store, path) = medulla_kernel::store_authority::copy_ephemeral_sql_store(base.path())?;
+    Ok(ProjectionFile {
+        store: Some(store.with_column_usage(std::sync::Arc::clone(tenant.column_usage()))),
+        path,
+    })
+}
+
 /// The base projection layered with this request's own parts: the one table a maintained-ANN
 /// or `NEAREST` read narrows, and the caller's read-only relations. The overlay is a byte
 /// copy of the shared base (cheap beside rebuilding it from the tenant's rows); only the
@@ -2325,11 +2396,7 @@ fn overlay_projection(
     ),
     String,
 > {
-    let (store, path) = medulla_kernel::store_authority::copy_ephemeral_sql_store(base.path())?;
-    let overlay = ProjectionFile {
-        store: Some(store.with_column_usage(std::sync::Arc::clone(tenant.column_usage()))),
-        path,
-    };
+    let overlay = copy_projection_file(base, tenant)?;
     let mut ranking = None;
     let mut targets: Vec<String> = Vec::new();
     if let Some(pushdown) = narrowing {
@@ -2356,7 +2423,7 @@ fn overlay_projection(
             ranking = ranked;
         }
         overlay.store().drop_table(&present, false)?;
-        fill_table(overlay.store(), tenant, &present, &schema, &rows)?;
+        fill_table(overlay.store(), tenant, &present, &schema, rows)?;
     }
     if let Some(read_only) = read_only {
         relations::add_relations(overlay.store(), read_only.materialize()?)?;
@@ -2367,9 +2434,10 @@ fn overlay_projection(
 /// [`authorized_read_store`], with the one table a maintained-ANN read narrows
 /// (RF-019) holding only the rows [`ann_projection::visible_rows`] returns.
 ///
-/// MEDULLA-ENGINE-PARITY-R008.2: the base projection is built once per key (tenant, the
+/// MEDULLA-ENGINE-PARITY-R008.2: the base projection is made once per key (tenant, the
 /// caller's visibility, committed state, identity generation) and shared by every read at
-/// that key; the request's own parts are layered on top per call.
+/// that key; the request's own parts are layered on top per call. After a commit that changed
+/// only rows the caller's previous projection is advanced instead of built again.
 fn project_read_store(
     authority: &CarrierAuthority,
     persist_dir: &Path,
@@ -2378,9 +2446,13 @@ fn project_read_store(
     nearest: Option<&medulla_table_store::tables::nearest::NearestProbe>,
 ) -> Result<AuthorizedReadStore, String> {
     let tenant = sql_tables::tenant_table_store(authority.tenant_scope(), persist_dir)?;
-    let base = projection_cache::shared_base(authority, persist_dir, &tenant, || {
-        build_projection_file(authority, persist_dir, &tenant, None, None).map(|(file, _)| file)
-    })?;
+    let base = projection_cache::shared_base(
+        authority,
+        persist_dir,
+        &tenant,
+        |held, since| advance_projection(held, since, authority, persist_dir, &tenant),
+        || build_projection_file(authority, persist_dir, &tenant, None, None).map(|(file, _)| file),
+    )?;
     let (file, ranking) = if narrowing.is_none() && nearest.is_none() && read_only.is_none() {
         (base, None)
     } else {
@@ -2500,7 +2572,7 @@ mod tests {
         with_source_authority_write(dir, authority, operation)
     }
 
-    fn cross_resource_sql_batch(
+    pub(super) fn cross_resource_sql_batch(
         authority: &CarrierAuthority,
         store: &TableStore,
         resource: &str,
