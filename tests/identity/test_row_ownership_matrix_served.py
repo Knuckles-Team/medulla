@@ -95,6 +95,8 @@ class Scene:
                 "key": target.key,
                 "text": "original",
                 TEXT: "original",
+                # A sweep by importance passes over a row that has none.
+                "importance": 0.5,
                 **access,
             },
         )
@@ -181,8 +183,12 @@ def test_a_create_leaves_a_stored_row_as_it_is(
 ) -> None:
     target = scene.store(kind)
     before = scene.stored(target)
-    _answer(lambda: CREATES_ONLY[write](scene.writer, target))
+    answer = _answer(lambda: CREATES_ONLY[write](scene.writer, target), target.node)
     assert scene.stored(target) == before
+    if write == "cypher-create":
+        readable = ROWS[kind][2]
+        assert answer.startswith("refused"), answer
+        assert ("NODE_ID_EXISTS" in answer) == readable, answer
 
 
 @pytest.mark.parametrize("kind", sorted(ROWS))

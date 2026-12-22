@@ -182,9 +182,6 @@ CREATES: dict[str, Callable[[SyncMedullaClient, Target], object]] = {
         f"INSERT INTO nodes (id, type, node_type, {t.field}, text) VALUES "
         f"('{t.node}', '{t.label}', '{t.label}', '{t.key}', 'changed')"
     ),
-    "cypher-create": lambda c, t: c.query.cypher_write(
-        f"CREATE (:{t.label} {{id: '{t.node}', {t.field}: '{t.key}', text: 'changed'}})"
-    ),
     "rdf-add": lambda c, t: c.rdf.add_triples(ntriples=_triples(t)),
     "rdf-staged": lambda c, t: c.rdf.add_triples_chunked(
         [_triples(t).encode()],
@@ -219,6 +216,9 @@ CREATES_ONLY: dict[str, Callable[[SyncMedullaClient, Target], object]] = {
         "CreateNodeIfAbsent",
         node_id=t.node,
         properties_msgpack=msgpack.packb(t.row()),
+    ),
+    "cypher-create": lambda c, t: c.query.cypher_write(
+        f"CREATE (:{t.label} {{id: '{t.node}', {t.field}: '{t.key}', text: 'changed'}})"
     ),
 }
 
