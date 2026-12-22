@@ -430,3 +430,24 @@ def test_typed_metadata_served_journey():
             owner.close()
             member.close()
             outsider.close()
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R023.3")
+def test_a_feed_keeps_the_interactions_of_another_principal():
+    """The edge between the two people repeats the record, so a feed tells neither."""
+    with engine() as served:
+        _register_peer(served)
+        owner, member = served.connect(OWNER), served.connect(OTHER_MEMBER)
+        try:
+            owner.nodes.add("open", {"type": "Note", "_shared_scope": "org"})
+            *_, head, _epoch = owner.streaming.cdc_read_with_watermark("__commons__", 0)
+            owner.nodes.add("net-1", _network())
+            owner.nodes.add("open-2", {"type": "Note", "_shared_scope": "org"})
+            told = str(member.streaming.cdc_read("__commons__", head))
+            assert "open-2" in told, "the feed told nothing at all"
+            assert "collaborates" not in told and "net-1" not in told
+            seen = str(owner.streaming.cdc_read("__commons__", head))
+            assert "collaborates" in seen and "weight_milli" in seen
+        finally:
+            owner.close()
+            member.close()
