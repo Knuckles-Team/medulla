@@ -471,3 +471,9 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: IDENTITY_COLLISION, MFA_CODE_INVALID, MFA_LOCKED.
   - Release: 3.3.7.
   - Accept: `cargo test -p medulla-identity-core-types-store a_recovery_code_session_replaces_the_authenticator_in_one_step`.
+- [ ] T185 [US1] MEDULLA-IDENTITY-R778 End grants with their graph.
+  - Files: `crates/medulla-server-router-arms/src/dispatch/router/lifecycle.rs`, new: `crates/medulla-isolation/src/isolation/graph_end.rs`, new: `crates/medulla-identity-core-types-store/src/store/graph_end.rs`, `crates/medulla-identity-types/src/rbac_elevation/ledger.rs`, new: `tests/test_graph_delete_grants.py`.
+  - Outcome: The test must grant, delete, restart, create again and try as the earlier grantee.
+  - Refusal triggers: INTERNAL.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/test_graph_delete_grants.py -q`.

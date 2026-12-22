@@ -1432,3 +1432,15 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: WRITE_CONFLICT.
   - Release: 3.3.6.
   - Accept: `pytest tests/test_concurrent_tenant_writes.py -q`.
+- [ ] T3182 [US1] MEDULLA-DURABLE-KERNEL-R007.2 Refuse a start without a usable tenant catalog and add the rebuild command.
+  - Files: `crates/medulla-persistence/src/redb_backend/backend_open.rs`, new: `crates/medulla-persistence-shardops/src/catalog_rebuild.rs`, new: `crates/medulla-persistence-ops/src/store_upgrade/catalog_rebuild.rs`, `src/operator_command.rs`.
+  - Outcome: The tests must cover a damaged, a missing and an empty catalog, a graph on two shards and a running engine.
+  - Refusal triggers: TENANT_CATALOG_UNUSABLE, TENANT_CATALOG_IN_USE, TENANT_CATALOG_NOT_ACCESSIBLE, TENANT_CATALOG_AMBIGUOUS.
+  - Release: 3.3.6.
+  - Accept: `cargo nextest run -p medulla-persistence-ops catalog_rebuild_tests`.
+- [ ] T3183 [US1] MEDULLA-DURABLE-KERNEL-R007.3 Empty every table of a deleted graph from the one registry list.
+  - Files: new: `crates/medulla-store-apply/src/redb_store/graph_scope_rows.rs`, `crates/medulla-store-apply/src/redb_store/store_batch.rs`, `crates/medulla-store-apply/src/redb_store/store_control.rs`, `crates/medulla-store-apply/src/redb_store/crossmodal.rs`, `crates/medulla-store-apply/src/redb_store/store_retirement.rs`.
+  - Outcome: The tests must cover each way of deleting, the rows of an earlier version and a neighbour graph.
+  - Refusal triggers: none.
+  - Release: 3.3.6.
+  - Accept: `cargo nextest run -p medulla-store-apply-development-lane-tests graph_delete_tests`.

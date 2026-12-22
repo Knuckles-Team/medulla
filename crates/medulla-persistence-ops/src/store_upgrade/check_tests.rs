@@ -122,7 +122,8 @@ fn assert_refused_unchanged(dir: &Path, options: &ApplyOptions, expected: &[&str
     assert!(migration.stores.is_empty(), "{case}");
     assert!(migration.unchanged_note().starts_with("No store was"));
     let rendered = inspected.render();
-    assert_ne!(applied.exit_code, EXIT_NOTHING_TO_DO, "{case}");
+    let refused = applied.render();
+    assert_ne!(applied.exit_code, EXIT_NOTHING_TO_DO, "{case}: {refused}");
     assert_eq!(inspected.exit_code, EXIT_FAILED, "{case}: {rendered}");
     assert!(rendered.contains("result: refused"), "{case}: {rendered}");
     for text in expected
@@ -130,6 +131,7 @@ fn assert_refused_unchanged(dir: &Path, options: &ApplyOptions, expected: &[&str
         .filter(|text| **text != "STORE_UPGRADE_REFUSED")
     {
         assert!(rendered.contains(text), "{case}: {text} not in {rendered}");
+        assert!(refused.contains(text), "{case}: {text} not in {refused}");
     }
     assert_eq!(files(dir), before, "{case}: a file changed");
     assert!(

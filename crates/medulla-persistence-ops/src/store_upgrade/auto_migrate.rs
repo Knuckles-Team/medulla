@@ -188,17 +188,21 @@ impl AutoMigration {
         }
     }
 
-    /// Every refusal that stops startup, as one error. This run upgraded no store then.
+    /// The refusal of this start, as one error; none when every refused store may keep its lazy
+    /// open. It names the problem of every store, also of one that would not stop the start alone.
+    /// This run upgraded no store then.
     pub fn startup_refusal(&self) -> Option<AutoMigrationError> {
-        let mut blocking: Vec<_> = self
+        if !self.refused.iter().any(|refused| refused.blocks_startup) {
+            return None;
+        }
+        let mut problems: Vec<_> = self
             .refused
             .iter()
-            .filter(|refused| refused.blocks_startup)
             .map(|refused| refused.error.clone())
             .collect();
-        match blocking.len() {
-            0 | 1 => blocking.pop(),
-            _ => Some(AutoMigrationError::Several(blocking)),
+        match problems.len() {
+            1 => problems.pop(),
+            _ => Some(AutoMigrationError::Several(problems)),
         }
     }
 }

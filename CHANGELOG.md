@@ -213,6 +213,12 @@ rewritten once at the first start; one that matches no known user or agent refus
 `CONNECTOR_PACK_IMPORTER_UNRESOLVED` until it is bound again. Change the setting together with
 the version: 3.3.5 reads only the earlier form (MEDULLA-TYPED-PACKS-R074.2).
 
+## Known limitation (3.3.6): a catalog placement moves no data
+
+`CatalogAssign`, `CatalogReassign` and `CatalogRemove` set the route of a graph only. For a graph
+that holds data, use `Reshard`, which moves it. If a route was set wrongly, assign the former
+shard again and restart the engine: with the wrong route, the graph is not found after a restart.
+
 ---
 
 ## Known issue: the 3.3.3 Windows wheel installs but its server cannot start
@@ -652,6 +658,13 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   `IMPORTER_MISMATCH`, which names the bound importer and the caller. Before the upgrade, compare
   the importing identity of the old and the new deployment. If they differ, a pack
   administrator binds the new one with `ConnectorPack.Bind`.
+- **A damaged tenant catalog stops the start.** Earlier versions started without `catalog.redb` and
+  did not find a graph that had been moved to another shard. The start is now refused with
+  `TENANT_CATALOG_UNUSABLE`, and `medulla-server store-upgrade catalog-rebuild <data-dir>` writes
+  the file again.
+- **A deleted graph leaves only its audit record.** Earlier versions kept some rows, such as write
+  counts and run checkpoints, and a new graph of the same name found them. Creating a graph also
+  removes what an earlier version left under its name.
 - **Time series of version 3.3.3 and earlier are readable again.** Versions 3.3.4 and 3.3.5
   could not read a chunk of a time series that an earlier version stored: a range read was
   refused, and a UQL `TSSCAN` answered without its points. The points were never removed. If you

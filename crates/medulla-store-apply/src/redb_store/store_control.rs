@@ -467,7 +467,7 @@ pub(crate) fn apply_drained_chunk(
             #[cfg(feature = "security")]
             audit_tail,
         )?;
-        backfill_graph_meta_row(write, graph)?;
+        settle_graph_meta_row(write, graph, &methods)?;
     }
     if !raft_log_ops.is_empty() {
         let mut log = write.control().open_table(RAFT_LOG)?;
@@ -491,27 +491,33 @@ pub(crate) fn apply_graph_methods(
     crypto: DurableCrypto<'_>,
     #[cfg(feature = "security")] audit_tail: &mut AuditTailCache,
 ) -> Result<(), String> {
-    let member = write.graph(graph)?;
-    let mut tables = GraphRowTables::open(member)?;
-    for method in methods {
-        if matches!(method, Method::ClearGraph | Method::DeleteGraph { .. }) {
-            tables.command_sequences.remove(graph)?;
-            clear_resource_rows_in_wtx(write, graph, crypto)?;
-            development_lane::clear_native_graph_rows_in_wtx(write, graph, crypto)?;
-            capacity_lease::clear_graph_rows(write, graph)?;
-            enrichment_budget::clear_graph_rows(write, graph)?;
-            work_item_capability::clear_graph_rows_with_native(
-                write,
-                graph,
-                &mut tables.native_work_items,
-            )?;
+    // A delete empties every table, so the rows before it and after it are written with their own
+    // table handles: `redb` refuses a second open of a table that is still open.
+    for part in methods.split_inclusive(is_delete) {
+        let mut tables = GraphRowTables::open(write.graph(graph)?)?;
+        for method in part {
+            if matches!(method, Method::ClearGraph | Method::DeleteGraph { .. }) {
+                tables.command_sequences.remove(graph)?;
+                clear_resource_rows_in_wtx(write, graph, crypto)?;
+                development_lane::clear_native_graph_rows_in_wtx(write, graph, crypto)?;
+                capacity_lease::clear_graph_rows(write, graph)?;
+                enrichment_budget::clear_graph_rows(write, graph)?;
+                work_item_capability::clear_graph_rows_with_native(
+                    write,
+                    graph,
+                    &mut tables.native_work_items,
+                )?;
+            }
+            let records = write.record_writes(graph);
+            apply_method_rows(graph, method, &mut tables, crypto, records)?;
+            #[cfg(feature = "security")]
+            append_audit_entry(&mut tables.audit, audit_tail, graph, method)?;
         }
-        let records = write.record_writes(graph);
-        apply_method_rows(graph, method, &mut tables, crypto, records)?;
-        #[cfg(feature = "security")]
-        append_audit_entry(&mut tables.audit, audit_tail, graph, method)?;
+        drop(tables);
+        if part.last().is_some_and(is_delete) {
+            graph_scope_rows::empty_deleted_graph(write, graph)?;
+        }
     }
-    drop(tables);
     development_lane::validate_current_lane_links_in_wtx(write, graph, crypto)
 }
 
@@ -544,6 +550,23 @@ pub(crate) fn apply_graph_methods(
 /// name across a restart.
 pub(crate) fn catalog_display_name(graph_fname: &str) -> String {
     unsanitize(graph_fname).unwrap_or_else(|| graph_fname.to_string())
+}
+
+/// The catalog row after `methods` ran: none for a graph whose last word is a delete, and one for
+/// every other graph.
+pub(crate) fn settle_graph_meta_row(
+    write: &ShardWrite<'_>,
+    graph: &str,
+    methods: &[Method],
+) -> Result<(), String> {
+    if methods.iter().any(is_delete) {
+        let mut meta = write.control().open_table(GRAPH_META)?;
+        meta.remove(graph).map_err(|error| error.to_string())?;
+    }
+    if methods.last().is_some_and(is_delete) {
+        return Ok(());
+    }
+    backfill_graph_meta_row(write, graph)
 }
 
 pub(crate) fn backfill_graph_meta_row(write: &ShardWrite<'_>, graph: &str) -> Result<(), String> {

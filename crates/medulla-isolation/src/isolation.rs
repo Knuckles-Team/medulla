@@ -210,6 +210,8 @@ pub use identity_store_admin::{
 };
 mod governed_admin;
 #[cfg(feature = "security")]
+mod graph_end;
+#[cfg(feature = "security")]
 pub use governed_admin::GovernedError;
 mod layer_store;
 /// MEDULLA-IDENTITY-R700.2: graph ownership plan, apply and rollback.
