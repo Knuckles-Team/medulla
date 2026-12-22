@@ -463,7 +463,8 @@ fn an_idle_poll_writes_nothing_and_new_work_is_still_claimed() {
             .mutations
             .outbox_subscribe(&owner, "projection", TOPIC)
             .unwrap();
-        claim_once(&fixture, &owner, "projection", &mut budget(4, now_ms))
+        // One claim takes a quarter of its budget, so both rows need eight.
+        claim_once(&fixture, &owner, "projection", &mut budget(8, now_ms))
     };
 
     // Both rows are held by live leases: nothing to lease, nothing to write.
