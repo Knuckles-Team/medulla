@@ -97,6 +97,7 @@ impl Default for OccLog {
 }
 
 impl OccLog {
+    /// A log that keeps the write sets of `history` commits, clamped into the bounds.
     pub fn with_history(history: usize) -> Self {
         Self {
             history: history.clamp(OCC_HISTORY_MIN, OCC_HISTORY_MAX),
@@ -213,7 +214,9 @@ fn row_key(cols: &[usize], cells: &[Cell]) -> Vec<u8> {
 /// The keys a transaction read and wrote while applying its ops.
 #[derive(Debug, Default)]
 pub struct FootprintAccum {
+    /// The keys the ops read.
     pub reads: Vec<KeyRange>,
+    /// The keys the ops wrote.
     pub writes: Vec<KeyRange>,
     /// The row changes of the transaction, in the order its ops ran (R015.1).
     pub changes: Vec<RowChange>,
