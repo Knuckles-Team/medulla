@@ -446,6 +446,33 @@ fn a_sweep_racing_refcounts_never_deletes_a_live_chunk() {
     assert_eq!(reassemble(store.as_ref(), &blob.manifest), payload);
 }
 
+/// A write finds its chunk stored and skips it, then a sweep takes that chunk with the
+/// expired blob that named it. The write's manifest commit is refused instead of naming
+/// bytes that are gone, and the retried write stores them again.
+#[test]
+fn a_write_whose_reused_chunk_was_swept_is_refused_and_its_retry_succeeds() {
+    let store = RedbChunkStore::open_temp().unwrap();
+    let payload = b"one chunk";
+    let expired = chunked(&store, payload, payload.len());
+    let manifest = BlobManifest {
+        owner_scope: "a-second-owner".to_string(),
+        ..expired.manifest
+    };
+    let digest = hex_digest(&rmp_serde::to_vec_named(&manifest).unwrap());
+
+    let (_, was_new) = store.put_chunk(payload).unwrap();
+    assert!(!was_new, "the write reuses the stored chunk");
+    let stats = sweep_after_grace(&store, "sweep-between");
+    assert_eq!((stats.blobs_reclaimed, stats.chunks_reclaimed), (1, 1));
+    let refused = store.put_manifest(&digest, &manifest).unwrap_err();
+    assert!(refused.contains("chunk that is not stored"), "{refused}");
+    assert!(store.get_manifest(&digest).unwrap().is_none());
+
+    assert!(store.put_chunk(payload).unwrap().1, "stored again");
+    store.put_manifest(&digest, &manifest).unwrap();
+    assert_eq!(reassemble(&store, &manifest), payload);
+}
+
 /// A production `RedbChunkStore` reference mutation fails closed on underflow:
 /// the refusal aborts the surrounding maintenance transaction, leaving the
 /// reference count and the authoritative scope version unchanged.
