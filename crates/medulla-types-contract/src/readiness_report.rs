@@ -24,12 +24,13 @@ pub const MAX_REFUSED_SOURCES: usize = 1024;
 static REFUSED_SOURCES: std::sync::Mutex<std::collections::BTreeSet<String>> =
     std::sync::Mutex::new(std::collections::BTreeSet::new());
 
+// Nothing panics while the lock is held, so a poisoned lock is a defect to show.
+const REFUSED_SOURCES_POISONED: &str = "the set of refused sources is poisoned";
+
 /// Remember that the source at `address` is refused until its connection is set up, or forget
 /// it once a connection was opened. `address` holds no credential.
 pub fn note_source_refused(address: &str, refused: bool) {
-    let mut sources = REFUSED_SOURCES
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut sources = REFUSED_SOURCES.lock().expect(REFUSED_SOURCES_POISONED);
     if !refused {
         sources.remove(address);
     } else if sources.len() < MAX_REFUSED_SOURCES {
@@ -39,9 +40,7 @@ pub fn note_source_refused(address: &str, refused: bool) {
 
 /// How many sources are refused now.
 pub fn refused_source_count() -> u32 {
-    let sources = REFUSED_SOURCES
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let sources = REFUSED_SOURCES.lock().expect(REFUSED_SOURCES_POISONED);
     u32::try_from(sources.len()).unwrap_or(u32::MAX)
 }
 
