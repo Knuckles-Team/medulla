@@ -26,7 +26,9 @@ itself. These sites implement the replacement that the lint directs callers to.
 
 **Sites.**
 - `crates/medulla-kernel/src/test_rendezvous.rs`: `meet`, `join_bounded` (three allows).
-- `crates/medulla-kernel/src/bounded_join.rs`: `join_within` (two allows).
+- `crates/medulla-kernel/src/bounded_join.rs`: `join_using` (two allows), for `join_within` and
+  `join_reporting`. The second has no deadline: a stop waits until a store is closed, says so in the
+  log, and the operator can end the process.
 - `src/performance_probe/wire.rs`: `join_probe_worker` (two allows). This
   copy is local because the server binary cannot reach the library's
   `pub(crate)` `bounded_join`.

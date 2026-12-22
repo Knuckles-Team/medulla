@@ -1,10 +1,9 @@
-use super::commands::SHARD_WRITER_JOIN_TIMEOUT;
+use super::commands::SHARD_CLOSE_PROGRESS;
 use super::*;
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Arc, Weak};
 use std::thread::JoinHandle;
 
-use medulla_persistence_shardops::writer_reply::await_writer_reply;
 
 // ── Sharded K-way durable writer (CONCEPT:MEDULLA-KG.backend.sharded-k-way-durable) ────────────────────────────
 //
@@ -403,24 +402,40 @@ impl ShardWriter {
         })
     }
 
-    /// Stop this shard's writer thread (flush + join). Idempotent.
+    /// Tell this shard's writer thread to stop, without waiting for it. The thread then commits
+    /// what it still holds, closes its file and scans the closed rows for the clean marker. A
+    /// backend tells every shard before it waits for one, so a long scan delays no closing commit.
+    pub(super) fn begin_shutdown(&self) {
+        if self.handle.lock().is_some() {
+            // An error means that the thread has ended already.
+            let _ = self.tx.send(Cmd::Shutdown);
+        }
+    }
+
+    /// Stop this shard's writer thread and wait until its file is closed, however long the scan
+    /// takes (MEDULLA-DURABLE-KERNEL-R006.9). The operator can still end the process, and every
+    /// answered write is durable before. Idempotent.
     pub(super) fn shutdown(&self) {
+        self.begin_shutdown();
         let handle = self.handle.lock().take();
         if let Some(handle) = handle {
-            let (reply, rx) = std::sync::mpsc::sync_channel(1);
-            if self.tx.send(Cmd::Shutdown { reply }).is_ok() {
-                let _ = await_writer_reply(&rx, "shutdown");
-            }
-            // The ack above means the writer's loop has returned, so this join
-            // is prompt in the healthy case. It is still bounded: a writer that
-            // acked and then wedged in its own teardown would otherwise hang
-            // shutdown forever.
-            if let Err(error) = medulla_kernel::bounded_join::join_within(
+            let waited = medulla_kernel::bounded_join::join_reporting(
                 handle,
                 "the redb shard writer thread",
-                SHARD_WRITER_JOIN_TIMEOUT,
-            ) {
-                eprintln!("redb shard writer did not shut down cleanly: {error}");
+                SHARD_CLOSE_PROGRESS,
+                |elapsed| {
+                    tracing::info!(
+                        store = %self.db_path,
+                        waited_s = elapsed.as_secs(),
+                        "still closing a store: its rows are read once before it is marked clean"
+                    );
+                },
+            );
+            if let Err(error) = waited {
+                tracing::error!(
+                    store = %self.db_path,
+                    "a store did not close cleanly: {error}"
+                );
             }
         }
     }

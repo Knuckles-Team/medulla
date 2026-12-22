@@ -323,3 +323,95 @@ def test_sigterm_with_the_background_sweeps_running_stops_them_before_the_flush(
             f"a background loop reached the closed writer ({closed}):\n"
             + after_signal[:2000]
         )
+
+
+def _written_engine(tmp_path, graph: str):
+    """A served engine with a node, a job and a SQL table: several written stores."""
+    binary = _build_full()
+    if binary is None:
+        pytest.skip("cargo build --features full failed in this environment")
+    assert binary is not None
+    socket_path = str(tmp_path / "stop.sock")
+    persist_dir = tmp_path / "persist"
+    persist_dir.mkdir()
+    proc = _launch(binary, socket_path, str(persist_dir), {})
+    _bootstrap(socket_path)
+    client = SyncMedullaClient.connect(
+        socket_path=socket_path,
+        graph_name=graph,
+        auth_secret=AUTH_SECRET,
+        verified_context=request_context(),
+    )
+    client.tenants.create(graph)
+    client.nodes.add("survivor", {"type": "Node"})
+    client.query.sql("CREATE TABLE kept (id INT PRIMARY KEY, v TEXT)")
+    client.jobs.submit(
+        graph,
+        {
+            "MineAssociate": {
+                "transactions": [["a", "b"], ["a", "c"], ["a", "b", "c"]],
+                "min_support": 0.2,
+                "min_confidence": 0.1,
+                "algorithm": "apriori",
+            }
+        },
+    )
+    client.close()
+    return binary, socket_path, persist_dir, proc
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R006.9")
+def test_sigterm_closes_every_store(tmp_path):
+    """Verifies MEDULLA-DURABLE-KERNEL-R006.9: exit 0 means every store is closed."""
+    _, _, persist_dir, proc = _written_engine(tmp_path, "stop:every-store")
+    try:
+        proc.send_signal(signal.SIGTERM)
+        output, error = proc.communicate(timeout=60)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+    log = (output + error).decode(errors="replace")
+    assert proc.returncode == 0, log[-3000:]
+    assert "Shutdown complete" in log
+    stores = sorted(persist_dir.rglob("*.redb"))
+    names = {store.name for store in stores}
+    assert "jobs.redb" in names and any(n.endswith(".tables.redb") for n in names)
+    unmarked = [s.name for s in stores if not s.with_name(s.name + ".clean").exists()]
+    assert unmarked == [], log[-3000:]
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R006.9")
+def test_a_second_signal_ends_the_stop_and_loses_no_answered_write(tmp_path):
+    """Verifies MEDULLA-DURABLE-KERNEL-R006.9: a stop that is cut off is no success,
+    and the next start serves what was answered before it."""
+    graph = "stop:cut-off"
+    binary, socket_path, persist_dir, proc = _written_engine(tmp_path, graph)
+    try:
+        while proc.poll() is None:
+            proc.send_signal(signal.SIGTERM)
+            time.sleep(0.02)
+        output, error = proc.communicate(timeout=60)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+    log = (output + error).decode(errors="replace")
+    # A fast stop may be complete before the second signal is seen.
+    cut_off = "SHUTDOWN_CUT_OFF" in log
+    assert proc.returncode == (75 if cut_off else 0), log[-3000:]
+    assert ("Shutdown complete" in log) is not cut_off
+
+    proc2 = _launch(binary, socket_path, str(persist_dir), {})
+    try:
+        client = SyncMedullaClient.connect(
+            socket_path=socket_path,
+            graph_name=graph,
+            auth_secret=AUTH_SECRET,
+            verified_context=request_context(),
+        )
+        assert client.nodes.properties("survivor") is not None
+        client.close()
+    finally:
+        proc2.terminate()
+        proc2.wait(timeout=60)

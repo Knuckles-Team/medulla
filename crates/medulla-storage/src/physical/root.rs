@@ -217,6 +217,15 @@ impl PhysicalStore {
         drop(marker);
     }
 
+    pub(crate) fn physical_path(&self) -> &Path {
+        &self.physical_path
+    }
+
+    /// Whether [`Self::close`] has not released the file.
+    pub(crate) fn is_open(&self) -> bool {
+        self.database.read().expect(STORE_LOCK_POISONED).is_some()
+    }
+
     pub(crate) fn validated_manifest_bytes(&self) -> &std::sync::OnceLock<Vec<u8>> {
         &self.validated_manifest_bytes
     }

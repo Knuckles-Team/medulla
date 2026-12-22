@@ -707,6 +707,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T354 [US3] MEDULLA-DURABLE-KERNEL-R006.6 The idle-shutdown clock runs from the last client disconnect, never from before the first served connection
 - [ ] T355 [US3] MEDULLA-DURABLE-KERNEL-R006.7 Every background loop ends before the durable writer is flushed
 - [ ] T356 [US3] MEDULLA-DURABLE-KERNEL-R006.8 A connection with a request in flight is not idle
+- [ ] T3162 [US3] MEDULLA-DURABLE-KERNEL-R006.9 A stop ends with success only when every store is closed
 - [ ] T357 MEDULLA-DURABLE-KERNEL-R068.1 A Prepared multi-graph saga retry is refused with a coded error
 - [ ] T358 MEDULLA-DURABLE-KERNEL-R068.2 Startup recovery drives every Prepared multi-graph saga to a terminal state (3.3.7)
 - [ ] T3127 MEDULLA-DURABLE-KERNEL-R882 The certification fault seam names a batch by its kind and either its request number or its ordinal.

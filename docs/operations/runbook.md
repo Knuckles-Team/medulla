@@ -182,10 +182,12 @@ Upgrade a large store as its own step, without a startup limit, so that nothing 
    of who may run it, not that somebody lost a right. The log gives the number of such jobs.
 3. Stop the earlier release and wait until it has ended by itself. It closes the stores after
    the stop signal, so give the stop enough time, for example a long termination grace period.
-   After a clean stop the log ends with `Shutdown complete`, and beside every store file lies a
-   file with the ending `.clean`. After a stop that was cut off, the marker of a store is
-   missing; the next start then reads the whole store once, which takes minutes for a large
-   one. Start and stop the earlier release again before you go on.
+   `Shutdown complete` and exit code 0 of a release before 3.3.6 do not prove a clean stop. After
+   a clean stop the log has no line `did not shut down cleanly`, and beside each store file lies a
+   file with the ending `.clean` that is newer than the stop signal. `jobs.redb` and the files in
+   `sql-catalog/` have none: those releases never close them. A graph store without its marker has
+   lost no answered write, but the next start reads the whole store once, which takes minutes
+   for a large one.
    `store-upgrade inspect` on the stopped original says for each store what the next start does:
    `closed cleanly, a start without an upgrade is short`, `complete, but the next start reads the
    whole store`, or `not closed cleanly`. A copy never has a valid marker.
@@ -204,6 +206,16 @@ Upgrade a large store as its own step, without a startup limit, so that nothing 
    answers `PARTIAL_MATERIALIZATION` with `retryable: true`; repeat it.
    Compare the services that listen with those of the earlier release. A service that can not
    open its store does not stop the server; the log then has an error `... is NOT running`.
+
+From this release on, a stop ends with exit code 0 and `Shutdown complete` only when every store
+is closed. All stores make their closing commit at once, normally within seconds. Then each store
+that was written is read once, which can take minutes for a large one; a log line every 10 seconds
+names it. Give the engine a termination grace period that is longer than that. If the platform ends
+the engine during this reading, no data is at risk and nothing is repaired: only the marker is
+missing, and the next start reads that store. Exit code 75 means that a store is not closed or that
+a second stop signal ended the wait; the log names the store (`STORE_NOT_CLOSED`) or says
+`SHUTDOWN_CUT_OFF`. No answered write is lost then either, and the next start repairs and reads the
+store.
 
 If you let the first start do the upgrade instead, give the startup limit of the deployment
 enough time for it. The data directory must not be under `/tmp`. Set

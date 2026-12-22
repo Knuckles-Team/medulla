@@ -611,10 +611,7 @@ macro_rules! writer_command_arms {
             let _ = done.send(result);
             false
         }
-        Cmd::Shutdown { reply } => {
-            let _ = reply.send(());
-            true
-        }
+        Cmd::Shutdown => true,
         Cmd::RaftLogAppend {
             group_id,
             entries,

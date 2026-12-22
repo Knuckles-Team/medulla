@@ -127,6 +127,7 @@ pub use owner::sql_checkpoint_upgrade::{
 pub use owner::table_api::*;
 pub use physical::binding::ledger_scope_key;
 pub use physical::manifest::OwnerManifestDigest;
+pub use physical::open_stores::{open_stores, unclosed_stores, OpenStore};
 pub use physical::root::OpenReport;
 pub use recovery::adopt::{
     adopt_recovery, adopt_staged_mutation_store, classify_recovery_store,

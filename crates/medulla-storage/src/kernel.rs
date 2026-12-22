@@ -285,6 +285,9 @@ impl StorageKernel {
     pub(crate) fn from_store(store: PhysicalStore) -> Self {
         let read_only = store.options().is_read_only();
         let store = Arc::new(store);
+        if !read_only {
+            crate::physical::open_stores::register(&store);
+        }
         Self {
             mutation_authority: (!read_only).then(|| MutationOwnerAuthority {
                 store: Arc::clone(&store),

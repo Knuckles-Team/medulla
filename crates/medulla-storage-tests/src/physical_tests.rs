@@ -1012,6 +1012,15 @@ fn clean_marker_crash_child() {
     if mode == "write" {
         store.begin_write().unwrap().commit().unwrap();
     }
+    if mode == "close" {
+        store.begin_write().unwrap().commit().unwrap();
+        medulla_storage::physical::clean_marker::hook_closing_scan(
+            Path::new(path),
+            std::process::abort,
+        );
+        drop(store);
+        unreachable!("the closing scan ends the process");
+    }
     std::process::abort();
 }
 
@@ -1041,6 +1050,19 @@ fn a_process_killed_after_a_write_leaves_no_valid_marker() {
             .open_report()
             .recovery_scan_skipped
     );
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R006.9
+#[test]
+fn a_process_killed_in_the_closing_scan_leaves_a_closed_file_without_a_marker() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("killed-scan.redb");
+    create_and_close(&path);
+    run_crash_child("close", &path);
+    assert_eq!(medulla_storage::store_closed_cleanly(&path), Ok(true));
+    assert!(!marker_for(&path).exists());
+    let store = reopen_store(&path).expect("the next open needs no repair");
+    assert!(!store.open_report().recovery_scan_skipped);
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R006.3
@@ -1173,4 +1195,40 @@ fn close_releases_a_shared_store_file_cleanly() {
     redb::ReadOnlyDatabase::open(&path).expect("a closed store reopens with no repair");
     assert!(reopen_store(&path).is_ok());
     drop(shared);
+}
+
+/// A kernel that a process-wide slot keeps alive is named as not closed, and a stop can close it.
+// spec: MEDULLA-DURABLE-KERNEL-R006.9
+#[test]
+fn a_stop_finds_and_closes_every_store_that_is_still_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let kernel = |name: &str| {
+        medulla_storage::StorageKernel::create_owner::<medulla_storage::ClusterHierarchyOwner>(
+            &dir.path().join(name),
+            PhysicalStoreIdentity::new("physical:test:open-stores").unwrap(),
+            None,
+        )
+        .unwrap()
+    };
+    let (kept, dropped) = (kernel("kept.redb"), kernel("dropped.redb"));
+    drop(dropped);
+    let named = |stores: Vec<(std::path::PathBuf, String)>| {
+        stores
+            .into_iter()
+            .map(|(path, _)| path.file_name().unwrap().to_string_lossy().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        named(medulla_storage::unclosed_stores(dir.path())),
+        ["kept.redb"]
+    );
+
+    let open = medulla_storage::open_stores(dir.path());
+    assert_eq!(open.len(), 1);
+    open.into_iter().for_each(medulla_storage::OpenStore::close);
+
+    assert!(medulla_storage::unclosed_stores(dir.path()).is_empty());
+    assert!(medulla_storage::open_stores(dir.path()).is_empty());
+    assert!(marker_for(&dir.path().join("kept.redb")).exists());
+    drop(kept);
 }
