@@ -13169,8 +13169,8 @@ _OPENING_LONGEST_PAUSE = 2.0
 def _graph_is_opening(resp: dict[str, Any]) -> bool:
     """Whether the engine refused the call only because a graph is still being opened.
 
-    It refuses before any effect, so the call may be sent again. An engine that gave up
-    opening the graph says so in the detail; that and ``GRAPH_UNREADABLE`` are final.
+    The call is repeated with the same idempotency key. An engine that gave up opening
+    the graph says so in the detail; that and ``GRAPH_UNREADABLE`` are final.
     """
     if resp.get("error") != "PARTIAL_MATERIALIZATION":
         return False

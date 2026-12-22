@@ -33,8 +33,8 @@ and the store has every row. The next request opens it again.
 - A caller without access to a graph is refused with `ACCESS_DENIED` before the graph is loaded.
 - A request that names a second graph opens it first. While that graph is still being opened, the
   request is refused with `PARTIAL_MATERIALIZATION`. The Python client of 3.3.6 repeats such a call by
-  itself, until its own time limit or for 30 seconds; an earlier client raises the error, and the
-  caller repeats the call.
+  itself with the same idempotency key, until its own time limit or for 30 seconds; an earlier client
+  raises the error, and the caller repeats the call with the same idempotency key.
 - A SPARQL query over HTTP opens the graphs it names, not every graph of the store. A query over every
   graph has a limit; see the upgrade note below.
 - A merge into a branch whose landing policy the caller cannot read is refused.
@@ -1041,7 +1041,7 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   name, are refused with `GRAPH_UNREADABLE`. Its rows stay in the store and the server log names
   the cause. A delete removes the rows, so only an administrator of the engine may delete it.
 - **The first delete of a large graph can answer `PARTIAL_MATERIALIZATION`:** the graph is loaded first.
-  Repeat the call.
+  Repeat the call with the same idempotency key.
 - **On 3.3.5, when a graph that existed is suddenly "not found":** do not delete it and do not set
   it up anew. Back up the data directory first, and start 3.3.6 with a copy of the directory.
 - **A refused `Backup` or `Restore` says why.** The answer has the code `BACKUP_REFUSED` and one sentence
