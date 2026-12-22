@@ -194,6 +194,7 @@ too: a program that reads one of the old names needs the 3.3.6 client.
 | `DocumentDelete` | answer | `index_pending` | `orphan_report` | Do not read it. |
 | `DecisionLog` harness adoption | answer | `supersedes_ref` | gone | Do not read it. |
 | `SyncMemorySnapshot` | answer | `state` | `standing` | Read the new name. |
+| `SyncMemorySnapshot`, first save under a name that is taken by a document the caller may not read | answer | `conflict_retained` | refused with `MEMSYNC_NAME_IN_USE` | Save under another name. |
 | `MutationOutbox`, `SemanticIndex` | answer | `status` | `standing` of a consumer, `disposition` of an outcome | Read the new name. |
 | `SourceIngest` with `full` | answer | `connector_pack_digest` | `connector_pack_content_digest` | Read the new name. |
 | `AnalyticsJob` | answer | `cancel_requested`, `lease`, `not_before_ms`, checkpoint `stage` | gone; `label` | Upgrade the client. |
@@ -471,6 +472,15 @@ after a 3.3.6 server opened the same store. The answers are the same in both.
 New rows differ in the third line: 3.3.6 gives a row its writer as owner on these paths, so its
 writer and the readers of the graph see it. To give an older row an owner, the system identity
 sets `_owner_id` on it with `CompareAndSetNodeFields`.
+
+**A save keeps the owner, the sharing and the markings of a memory document.** Before, the next save
+of its owner reset the sharing. The owner, a member of a team that the document is shared with, and
+the System identity save it. Everybody else who may read it, also a person whom it names, gets
+`ACCESS_DENIED` for a save. The general right to write nodes of a graph is not narrowed by this.
+
+**Settle open memory conflicts before the upgrade.** 3.3.5 did not store who wrote a conflicting
+save. 3.3.6 keeps these saves and counts them against the capacity, but does not offer them any
+more.
 
 ---
 
