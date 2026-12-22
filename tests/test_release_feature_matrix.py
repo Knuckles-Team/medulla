@@ -515,6 +515,23 @@ def _source(crate, *path):
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R067.15")
+def test_the_published_answer_schema_covers_the_decision_jobs():
+    # These crates put decision-run types into the published answer schema; the
+    # types derive it only behind their own crate's feature, which a build of a
+    # few crates alone turns on through these edges and nowhere else.
+    for crate in (
+        "medulla-protocol-types",
+        "medulla-protocol-types-result-contract",
+        "medulla-decision-outcome-types",
+    ):
+        manifest = _manifest(crate)
+        assert "medulla-decision-run-types" in manifest["dependencies"]
+        assert (
+            "medulla-decision-run-types/contract-schema"
+            in manifest["features"]["contract-schema"]
+        ), f"{crate} must hand contract-schema on to the decision-run types"
+
+
 def test_crate_isolation_feature_wiring():
     # The decision fixtures module reads the dependency's fixtures module,
     # which exists only with test-support; the dev-dep edge must carry it.
