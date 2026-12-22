@@ -1374,3 +1374,9 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Refusal triggers: n/a: the row states no refusal.
   - Release: 3.3.7.
   - Accept: `pytest tests/federated/test_result_cache_sources_served.py::test_a_repeated_series_scan_sees_an_append -q`.
+- [x] T635 [US1] MEDULLA-FEDERATED-QUERY-R043.2 Dial the judged address.
+  - Files: `crates/medulla-federation-engine/src/federation_ssrf.rs`, `crates/medulla-federation-engine/src/sql_target.rs`, `Cargo.lock`.
+  - Outcome: The test must use a name service that is asked once, a variable that names another address, a connection, a pool, several addresses and an answer with one refused address.
+  - Refusal triggers: n/a: the refusal of MEDULLA-FEDERATED-QUERY-R043 holds.
+  - Release: 3.3.6.
+  - Accept: `cargo test -p medulla-federation-engine --features federation-sql sql_target`.
