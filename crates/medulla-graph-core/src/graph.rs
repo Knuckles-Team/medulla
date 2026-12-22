@@ -382,6 +382,9 @@ pub struct GraphCore {
     /// immutable core catalog and graph-local dynamic set are one snapshot value,
     /// so rollback, recovery and Raft installation cannot mix schema versions.
     schema_sources: RwLock<Arc<GraphSchemaSources>>,
+    /// Rows a claim over this image does not pick: its caller may not read them. Only a staged
+    /// image of one write holds any; it is no part of a snapshot.
+    unclaimable: RwLock<std::collections::HashSet<String>>,
     /// Has this serving projection changed since its last observer pass? Starts
     /// `true` so a freshly created or loaded graph is observed once; authoritative
     /// durability is handled separately at each mutation commit.

@@ -21,7 +21,8 @@ use medulla_kernel::authority_guard::{
 };
 use medulla_kernel::graph_delta::GraphRowDelta;
 use medulla_kernel::sealed_guard::{written_nodes, StoredNodeRows};
-use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types::protocol::{Method, RowsOf};
+use medulla_query_types::wire::BatchOperation;
 use medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
 use parking_lot::Mutex;
 use serde_json::{Map, Value};
@@ -29,6 +30,9 @@ use serde_json::{Map, Value};
 use crate::carrier::GraphReadAuthority;
 
 const ASSIGNMENT_PAGE: usize = 100_000;
+
+/// The id prefix of the row that counts the memory a tenant uses.
+const USAGE_COUNTER_PREFIX: &str = "memory-quota:";
 
 /// The id prefix of the marker node every RDF load writes; the graph name follows it.
 const GRAPH_MARKER_PREFIX: &str = "__named_graph__:";
@@ -73,12 +77,7 @@ impl RowWriter<'_> {
 
     fn refuse_unprivileged(&self, core: &GraphCore, method: &Method) -> Result<(), String> {
         let caller = self.agent;
-        let assignments = || {
-            core.get_nodes_by_label_page(ASSIGNMENT_LABEL, None, ASSIGNMENT_PAGE)
-                .into_iter()
-                .map(|(_, blob)| blob)
-                .collect::<Vec<_>>()
-        };
+        let assignments = || assignment_rows(core);
         let steward_may_change = |node_id: &str, keys: &[&str]| {
             writes_only_approval_fields(keys.iter().copied())
                 && stewarded_assets(caller, assignments().iter().map(Vec::as_slice))
@@ -118,6 +117,25 @@ impl RowWriter<'_> {
                 return Err(absent(&node_id));
             }
         }
+        if let Method::Batch { operations } = method {
+            for operation in operations {
+                self.refuse_unprivileged(core, &Method::from(operation))?;
+            }
+        }
+        match method.rows()? {
+            RowsOf::Known(rows) => {
+                if let Some(id) = rows.embeddings.iter().find(|id| self.hides(core, id)) {
+                    return Err(absent(id));
+                }
+            }
+            RowsOf::NotKnownBeforehand | RowsOf::EngineRecords => {}
+            RowsOf::Unclassified => {
+                return Err(format!(
+                    "ACCESS_DENIED: the rows '{}' writes are not stated",
+                    method.tag_name()
+                ));
+            }
+        }
         // A create names no owner or tenant but its writer's (MEDULLA-IDENTITY-R760.6).
         refuse_forged_stamps(
             method,
@@ -138,20 +156,131 @@ impl RowWriter<'_> {
         )
     }
 
-    /// `method` with every end of an edge that the writer cannot read replaced by an id the graph
-    /// does not hold, so the write answers and does exactly what it does for a missing end.
+    /// `method` with every row it names that the writer cannot read, an end of an edge included,
+    /// replaced by an id the graph does not hold, so the write answers and does exactly what it
+    /// does for a missing row.
     pub fn with_readable_ends(&self, core: &GraphCore, method: Method) -> Result<Method, String> {
         if self.privileged() {
             return Ok(method);
         }
         let unseen = self.edge_ends(core, &method)?;
-        replace_ends(method, |id| {
+        let method = replace_ends(method, |id| {
             if unseen.contains(&id) {
                 missing_id(core, &id)
             } else {
                 id
             }
-        })
+        })?;
+        Ok(replace_rows(method, |id| {
+            if self.hides(core, &id) {
+                missing_id(core, &id)
+            } else {
+                id
+            }
+        }))
+    }
+
+    /// The pending rows of `label` a claim of this writer passes over. `first` ends the search at
+    /// the row a single claim takes; a batch may take more than one.
+    pub fn unclaimable(&self, core: &GraphCore, label: &str, first: bool) -> Vec<String> {
+        if self.privileged() {
+            return Vec::new();
+        }
+        let mut hidden = Vec::new();
+        for id in core.pending_rows(label) {
+            if self.hides(core, &id) {
+                hidden.push(id);
+            } else if first {
+                break;
+            }
+        }
+        hidden
+    }
+
+    /// Refuse the row difference `operations` of a write when it changes or removes a row of
+    /// `stored` the writer cannot read. `engine_records` admits the rows without an owner: they
+    /// are the records the method keeps. This is the second judgement of a staged write; it holds
+    /// for every method, whatever its rows are stated to be.
+    pub fn refuse_changed_rows(
+        &self,
+        stored: &GraphCore,
+        operations: &[Method],
+        engine_records: bool,
+    ) -> Result<(), String> {
+        if self.privileged() {
+            return Ok(());
+        }
+        for operation in operations {
+            let (id, written) = match operation {
+                Method::AddNode {
+                    node_id,
+                    properties_msgpack,
+                } => (node_id, Some(properties_msgpack.as_slice())),
+                Method::RemoveNode { node_id } | Method::AddEmbedding { node_id, .. } => {
+                    (node_id, None)
+                }
+                _ => continue,
+            };
+            // The engine alone writes its violation log and its usage counters.
+            if is_record(id) || id.starts_with(USAGE_COUNTER_PREFIX) {
+                continue;
+            }
+            let Some(before) = stored.get_node_properties(id) else {
+                continue;
+            };
+            if engine_records && !names_an_owner(&before) {
+                continue;
+            }
+            if !self.changes(stored, id, &before, written) {
+                return Err(absent(id));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the writer may turn the stored row `before` into `written`, or remove it.
+    fn changes(&self, core: &GraphCore, id: &str, before: &[u8], written: Option<&[u8]>) -> bool {
+        let names = written.map(|written| changed_fields(before, written));
+        let names: Option<Vec<&str>> = names
+            .as_ref()
+            .map(|names| names.iter().map(String::as_str).collect());
+        let shape = match &names {
+            Some(names) => WriteShape::Fields(names),
+            None => WriteShape::Whole,
+        };
+        self.isolation
+            .writer_sees_row(self.agent, id, before, shape, || assignment_rows(core))
+            && self.tenant_admits(core, before)
+    }
+
+    /// Admit the removal of the whole content of `graph`. A writer who is neither its owner nor an
+    /// administrator may do that only while every row is its own.
+    pub fn admit_clear(
+        &self,
+        core: &GraphCore,
+        graph: &str,
+        graph_owner: Option<&str>,
+    ) -> Result<(), String> {
+        if graph_owner == Some(self.agent) || self.privileged() {
+            return Ok(());
+        }
+        let holds_rows_of_others = core.node_ids().iter().any(|id| {
+            !is_marker(id, graph)
+                && core.get_node_properties(id).is_none_or(|row| {
+                    !crate::mutation_batch::node_stamp::row_owned_by(&row, self.agent)
+                })
+        });
+        if holds_rows_of_others {
+            return Err(format!(
+                "ACCESS_DENIED: graph '{graph}' holds rows of others; only its owner or an administrator may clear it"
+            ));
+        }
+        Ok(())
+    }
+
+    /// Whether the graph holds a row `id` the writer cannot read.
+    fn hides(&self, core: &GraphCore, id: &str) -> bool {
+        core.has_node(id) && !self.reads(core, id)
     }
 
     /// The same for an operation of a change envelope, whose commit refuses a missing end of a
@@ -245,19 +374,11 @@ impl RowWriter<'_> {
     /// Whether the writer may read the stored row `id`.
     fn reads(&self, core: &GraphCore, id: &str) -> bool {
         let stored = core.get_node_properties(id).unwrap_or_default();
-        let assignments = || {
-            core.get_nodes_by_label_page(ASSIGNMENT_LABEL, None, ASSIGNMENT_PAGE)
-                .into_iter()
-                .map(|(_, blob)| blob)
-                .collect::<Vec<_>>()
-        };
-        self.isolation.writer_sees_row(
-            self.agent,
-            id,
-            &stored,
-            WriteShape::Fields(&[]),
-            assignments,
-        ) && self.tenant_admits(core, &stored)
+        self.isolation
+            .writer_sees_row(self.agent, id, &stored, WriteShape::Fields(&[]), || {
+                assignment_rows(core)
+            })
+            && self.tenant_admits(core, &stored)
     }
 
     /// A row stamped with another tenant is hidden unless the caller's tenant tree reaches it.
@@ -386,6 +507,82 @@ fn replace_ends(method: Method, mut end: impl FnMut(String) -> String) -> Result
         }
         other => other,
     })
+}
+
+/// `method` with `row` applied to the rows it reads or changes by id and leaves alone when the
+/// graph does not hold them.
+fn replace_rows(mut method: Method, mut row: impl FnMut(String) -> String) -> Method {
+    match &mut method {
+        Method::Reinforce { node_id, .. }
+        | Method::DecayNode { node_id, .. }
+        | Method::SetPose { node_id, .. }
+        | Method::AppendStep {
+            traj_id: node_id, ..
+        } => *node_id = row(std::mem::take(node_id)),
+        Method::Reparent {
+            node_id,
+            new_parent,
+        } => {
+            *node_id = row(std::mem::take(node_id));
+            *new_parent = new_parent.take().map(row);
+        }
+        Method::AddSceneObject { parent, .. } => *parent = parent.take().map(row),
+        Method::DecayMemories { ids, .. }
+        | Method::EvictBelow { ids, .. }
+        | Method::Maintain { ids, .. }
+        | Method::TouchNodes { node_ids: ids } => {
+            *ids = std::mem::take(ids).into_iter().map(row).collect();
+        }
+        Method::Batch { operations } => {
+            for operation in operations {
+                match operation {
+                    BatchOperation::GetNodeProperties { node_id }
+                    | BatchOperation::CompareAndSetNodeFields { node_id, .. }
+                    | BatchOperation::Reinforce { node_id, .. } => {
+                        *node_id = row(std::mem::take(node_id));
+                    }
+                    // A create leaves a stored row as it is, and a claim picks its own.
+                    BatchOperation::CreateNodeIfAbsent { .. }
+                    | BatchOperation::ClaimNext { .. } => {}
+                }
+            }
+        }
+        _ => {}
+    }
+    method
+}
+
+/// The stewardship assignments the graph holds.
+fn assignment_rows(core: &GraphCore) -> Vec<Vec<u8>> {
+    core.get_nodes_by_label_page(ASSIGNMENT_LABEL, None, ASSIGNMENT_PAGE)
+        .into_iter()
+        .map(|(_, blob)| blob)
+        .collect()
+}
+
+/// Whether the stored row says whose it is.
+fn names_an_owner(stored: &[u8]) -> bool {
+    decode(stored).is_none_or(|row| row.get("_owner_id").or(row.get("_owner")).is_some())
+}
+
+/// The names of the fields that differ between two images of one row.
+fn changed_fields(before: &[u8], after: &[u8]) -> Vec<String> {
+    let (before, after) = (
+        decode(before).unwrap_or_default(),
+        decode(after).unwrap_or_default(),
+    );
+    let mut names: Vec<String> = after
+        .iter()
+        .filter(|(name, value)| before.get(*name) != Some(value))
+        .map(|(name, _)| name.clone())
+        .collect();
+    names.extend(
+        before
+            .keys()
+            .filter(|name| !after.contains_key(*name))
+            .cloned(),
+    );
+    names
 }
 
 /// An id made from `id` that names no node of `core`. It is no longer than `id` where `id` has
@@ -595,16 +792,12 @@ impl<'a> CallerRows<'a> {
             graph_owner,
         } = self.caller
         {
-            let agent = authority.verified_actor()?;
-            let may_clear = graph_owner == Some(agent)
-                || authority
-                    .row_writer()
-                    .is_some_and(|writer| writer.privileged());
-            if !may_clear && self.holds_rows_of_others(agent, graph) {
-                return Err(format!(
-                    "ACCESS_DENIED: graph '{graph}' holds rows of others; only its owner or an administrator may clear it"
-                ));
-            }
+            authority
+                .row_writer()
+                .ok_or_else(|| {
+                    "ACCESS_DENIED: a write statement requires a verified caller".to_string()
+                })?
+                .admit_clear(&self.image, graph, graph_owner)?;
         }
         self.cleared.store(true, Ordering::Release);
         Ok(())
@@ -631,16 +824,6 @@ impl<'a> CallerRows<'a> {
                 .filter(|(id, _)| !held.contains(id.as_str()))
                 .map(|(_, record)| record),
         );
-    }
-
-    fn holds_rows_of_others(&self, agent: &str, graph: &str) -> bool {
-        self.image.node_ids().iter().any(|id| {
-            !is_marker(id, graph)
-                && self
-                    .image
-                    .get_node_properties(id)
-                    .is_none_or(|row| !crate::mutation_batch::node_stamp::row_owned_by(&row, agent))
-        })
     }
 
     /// Judge the rows the statement changed and apply them to the image. Nothing is applied when
@@ -1168,5 +1351,109 @@ mod tests {
             row(&settled, "private"),
             json!({"_owner_id": "alice", "_shared_scope": "private", "text": "new"})
         );
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.5
+    #[test]
+    fn a_batch_answers_for_a_hidden_row_as_for_a_missing_one() {
+        let core = image();
+        let batch = |id: &str| Method::Batch {
+            operations: vec![
+                BatchOperation::GetNodeProperties { node_id: id.into() },
+                BatchOperation::Reinforce {
+                    node_id: id.into(),
+                    now_ms: 1,
+                    weight: 1.0,
+                },
+            ],
+        };
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        for (id, seen) in [("private", false), ("shared", true)] {
+            let Ok(Method::Batch { operations }) = bob.with_readable_ends(&core, batch(id)) else {
+                panic!("a batch stays a batch");
+            };
+            for operation in &operations {
+                let (BatchOperation::GetNodeProperties { node_id }
+                | BatchOperation::Reinforce { node_id, .. }) = operation
+                else {
+                    panic!("{operation:?}");
+                };
+                assert_eq!(node_id == id, seen, "{operation:?}");
+                assert_eq!(core.has_node(node_id), seen, "{operation:?}");
+            }
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.5
+    #[test]
+    fn a_claim_passes_over_the_rows_of_others() {
+        let core = GraphCore::new();
+        for (id, owner, seq) in [("first", "alice", 1), ("second", "bob", 2)] {
+            core.add_node(
+                id.into(),
+                blob(json!({
+                    "type": "Job", "status": "pending", "seq": seq,
+                    "_owner_id": owner, "_shared_scope": "private",
+                })),
+            );
+        }
+        let bob = authority("bob");
+        let hidden = bob.row_writer().unwrap().unclaimable(&core, "Job", true);
+        assert_eq!(hidden, ["first"]);
+        core.withhold_from_claims(hidden);
+        let claimed = json!({"status": "claimed"});
+        let claim = || core.claim_next_fields("Job", claimed.as_object().unwrap());
+        assert_eq!(claim().unwrap().0, "second");
+        assert!(claim().is_none());
+        assert_eq!(row(&core, "first")["status"], "pending");
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.5
+    #[test]
+    fn a_staged_difference_changes_no_row_its_writer_cannot_read() {
+        let core = image();
+        core.add_node("engine".into(), blob(json!({"type": "Queue", "next": 1})));
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        let put = |id: &str| Method::AddNode {
+            node_id: id.into(),
+            properties_msgpack: blob(json!({"text": "taken"})),
+        };
+        let embed = Method::AddEmbedding {
+            node_id: "private".into(),
+            embedding: vec![0.5],
+        };
+        let remove = Method::RemoveNode {
+            node_id: "private".into(),
+        };
+        let refused = Err(absent("private"));
+        for change in [put("private"), remove, embed.clone()] {
+            for engine_records in [false, true] {
+                let judged = bob.refuse_changed_rows(&core, &[change.clone()], engine_records);
+                assert_eq!(judged, refused, "{change:?}");
+            }
+        }
+        assert_eq!(bob.refuse(&core, &embed), refused);
+        assert_eq!(
+            bob.refuse_changed_rows(&core, &[put("shared"), put("new")], false),
+            Ok(())
+        );
+        // A record of the engine names no owner: only the method that keeps it may change it.
+        assert!(bob
+            .refuse_changed_rows(&core, &[put("engine")], false)
+            .is_err());
+        assert_eq!(
+            bob.refuse_changed_rows(&core, &[put("engine")], true),
+            Ok(())
+        );
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.5
+    #[test]
+    fn a_method_whose_rows_nobody_stated_is_refused() {
+        let bob = authority("bob");
+        let refused = bob.row_writer().unwrap().refuse(&image(), &Method::Ping);
+        assert!(refused.unwrap_err().starts_with("ACCESS_DENIED"));
     }
 }
