@@ -207,7 +207,6 @@ pub fn source_for<'a>(
             id_column,
             prefer_flight_sql: *prefer_flight_sql,
             snapshot_id: *snapshot_id,
-            allow,
         }),
         ForeignSourceSpec::ClickHouse {
             host,

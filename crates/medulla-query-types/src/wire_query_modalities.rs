@@ -541,14 +541,17 @@ pub enum ForeignSourceSpec {
         auth_ref: String,
     },
     /// One table of a read-only warehouse or lake source (MEDULLA-UNIFIED-DATA-PLANE-R020.2.2):
-    /// `config` names the kind (`iceberg`, `duck_db`, or a connector-served `snowflake` /
-    /// `big_query`, which the engine refuses `CAPABILITY_UNSUPPORTED`) and its connection fields.
+    /// `config` names the kind and its connection fields. The engine serves `duck_db`. It
+    /// refuses `iceberg` at registration and at every read with `CAPABILITY_UNSUPPORTED`: a
+    /// registered Iceberg source comes with the next version, and the SQL function `iceberg()`
+    /// reads the operator's catalog. `snowflake` and `big_query` are served by connectors; the
+    /// engine refuses a read of them with the same code.
     /// A `duck_db` `database_path` must lie under `foreign.duckdb.allowed_roots`
     /// (`DUCKDB_FILE_DENIED`). `columns` is the mapped-column set a column read may expose and
     /// `id_column` names the column carrying the row id (empty: the row ordinal).
     Warehouse {
         config: crate::warehouse_federation::WarehouseSourceConfig,
-        /// The table to read (`namespace.table` for Iceberg).
+        /// The table to read.
         table: String,
         #[serde(default)]
         columns: Vec<String>,

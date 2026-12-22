@@ -1164,7 +1164,7 @@ fn verify_outbound_before_register(
         let kind = config.validate().map_err(|missing| {
             format!("INVALID_ARGUMENT: warehouse source config invalid: {missing}")
         })?;
-        medulla_federation_engine::warehouse_foreign::check_outbound(config, allow)?;
+        medulla_federation_engine::warehouse_foreign::check_served(config)?;
         if kind == medulla_query_types::warehouse_federation::WarehouseSourceKind::DuckDb {
             let path = config
                 .fields

@@ -1,9 +1,10 @@
 //! Warehouse and lake sources read through the served path (MEDULLA-UNIFIED-DATA-PLANE-R020.2.2).
 //!
 //! Each source is registered with `Method::RegisterForeignSource` (a `Warehouse` spec) and read
-//! with `Method::QueryForeignColumns`, both through the real `dispatch` surface. The Iceberg
-//! table is the partitioned fixture the `iceberg('namespace.table')` test serves from an
-//! in-process REST catalog and object store; the DuckDB file is written by the `duckdb` crate and
+//! with `Method::QueryForeignColumns`, both through the real `dispatch` surface. A registered
+//! Iceberg source is refused; the engine's Iceberg reader is compared directly with the native
+//! scan of the partitioned fixture that the `iceberg('namespace.table')` test serves from an
+//! in-process REST catalog and object store. The DuckDB file is written by the `duckdb` crate and
 //! read natively by it for the comparison. A `snowflake` source refuses `CAPABILITY_UNSUPPORTED`
 //! and a DuckDB file outside `foreign.duckdb.allowed_roots` refuses `DUCKDB_FILE_DENIED`.
 #![cfg(all(
@@ -22,6 +23,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+use medulla_federation_engine::federation::source_for;
+use medulla_federation_engine::federation_ssrf::OutboundAllow;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::warehouse_federation::{WarehouseSourceConfig, WarehouseSourceKind};
@@ -30,6 +33,9 @@ use medulla_query_types::wire::{
 };
 use medulla_server_api_knob_config::knob_config::{
     install_allowed_roots, FOREIGN_DUCKDB_ALLOWED_ROOTS,
+};
+use medulla_sql::sql::{
+    read_iceberg_table, IcebergCompare, IcebergFilter, IcebergReadError, IcebergReadRequest,
 };
 
 use iceberg_lake::{region_rows, write_fixture, Lake, REGIONS};
@@ -188,55 +194,67 @@ fn number(value: &serde_json::Value) -> i64 {
         .unwrap_or_else(|| panic!("not an integer: {value}"))
 }
 
+/// Read `columns` of the lake table with the engine's Iceberg reader, which answers rows by id.
+async fn lake_rows(
+    lake: &Lake,
+    table: &'static str,
+    columns: &[&str],
+    filters: Vec<IcebergFilter>,
+) -> Result<Vec<BTreeMap<String, serde_json::Value>>, IcebergReadError> {
+    let fields = config(WarehouseSourceKind::Iceberg, &[("catalog_uri", &lake.base)]).fields;
+    let columns: Vec<String> = columns.iter().map(|c| c.to_string()).collect();
+    tokio::task::spawn_blocking(move || {
+        read_iceberg_table(&IcebergReadRequest {
+            fields: &fields,
+            table,
+            snapshot_id: None,
+            columns,
+            filters,
+        })
+    })
+    .await
+    .expect("the read ends")
+    .map(|read| {
+        let mut rows = read.rows;
+        rows.sort_by_key(|row| row.get("id").map_or(0, number));
+        rows
+    })
+}
+
+fn filter(column: &str, compare: IcebergCompare, value: serde_json::Value) -> IcebergFilter {
+    IcebergFilter {
+        column: column.to_string(),
+        compare,
+        value,
+    }
+}
+
 // spec: MEDULLA-UNIFIED-DATA-PLANE-R020.2.2
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn iceberg_and_duckdb_reads_match_native() {
-    common::configure_authority();
-    let root = allowed_root().clone();
+async fn the_iceberg_reader_matches_the_native_scan() {
     let table = write_fixture().await;
     let lake = Lake::serve(table.clone());
-    let state = test_support::durable_state(SECRET, common::current_isolation());
-    // The one origin this test's reads may dial, on the state it serves.
-    state.write().await.federation_allow = vec![lake.base.clone()];
-
-    // ── Iceberg: a partition-pruned, projected read equals the native scan ───────────────
-    let spec = warehouse(
-        config(WarehouseSourceKind::Iceberg, &[("catalog_uri", &lake.base)]),
-        "sales.facts",
-        &["region", "id", "amount"],
-    );
-    let registered = register(&state, 1, "lake_facts", spec).await;
-    assert!(
-        registered.error.is_none(),
-        "register: {:?}",
-        registered.error
-    );
-
     let native = native_iceberg_rows(&table).await;
     assert_eq!(native.len(), 9, "three partitions of three rows");
 
-    let east = read(
-        &state,
-        2,
-        "lake_facts",
-        &["id", "amount"],
-        vec![predicate(
-            "region",
-            ForeignColumnComparison::Eq,
-            serde_json::json!("east"),
-        )],
-    )
-    .await;
-    let served: Vec<(i64, i64)> = rows(&east)
-        .into_iter()
-        .map(|(_, columns)| (number(&columns["id"]), number(&columns["amount"])))
+    // A partition-pruned, projected read equals the native scan.
+    let east = vec![filter(
+        "region",
+        IcebergCompare::Eq,
+        serde_json::json!("east"),
+    )];
+    let served: Vec<(i64, i64)> = lake_rows(&lake, "sales.facts", &["id", "amount"], east)
+        .await
+        .expect("the east rows")
+        .iter()
+        .map(|row| (number(&row["id"]), number(&row["amount"])))
         .collect();
     let expected: Vec<(i64, i64)> = native
         .iter()
         .filter(|(_, _, region)| region == "east")
         .map(|(id, amount, _)| (*id, *amount))
         .collect();
-    assert_eq!(served, expected, "the served read equals the native scan");
+    assert_eq!(served, expected, "the read equals the native scan");
     assert_eq!(served, region_rows(0).into_iter().collect::<Vec<_>>());
     let asked = lake.data_files_asked();
     assert!(!asked.is_empty(), "the east data file was read");
@@ -246,22 +264,17 @@ async fn iceberg_and_duckdb_reads_match_native() {
         REGIONS.len() - 1
     );
 
-    // An ordered numeric filter on an unpartitioned column: the residual keeps rows exact.
-    let ranged = read(
-        &state,
-        3,
-        "lake_facts",
-        &["id"],
-        vec![predicate(
-            "amount",
-            ForeignColumnComparison::Ge,
-            serde_json::json!(2200),
-        )],
-    )
-    .await;
-    let served_ids: Vec<i64> = rows(&ranged)
+    // An ordered numeric filter on an unpartitioned column keeps rows exact.
+    let ranged = vec![filter(
+        "amount",
+        IcebergCompare::Ge,
+        serde_json::json!(2200),
+    )];
+    let ids: Vec<i64> = lake_rows(&lake, "sales.facts", &["id"], ranged)
+        .await
+        .expect("the rows from 2200")
         .iter()
-        .map(|(id, _)| id.parse().unwrap())
+        .map(|row| number(&row["id"]))
         .collect();
     let native_ids: Vec<i64> = native
         .iter()
@@ -269,45 +282,60 @@ async fn iceberg_and_duckdb_reads_match_native() {
         .map(|(id, _, _)| *id)
         .collect();
     assert_eq!(
-        served_ids,
-        native_ids,
-        "ordered numeric filter: served rows {:?}, native rows {native:?}",
-        rows(&ranged)
+        ids, native_ids,
+        "ordered numeric filter, native rows {native:?}"
     );
 
-    // A column the table lacks is schema drift, not an empty column.
+    // A column the table lacks is drift, and a missing table is unavailable, never empty.
+    let drift = lake_rows(&lake, "sales.facts", &["missing_column"], Vec::new()).await;
+    assert!(matches!(drift, Err(IcebergReadError::SchemaDrift(_))));
+    let gone = lake_rows(&lake, "sales.no_such_table", &["id"], Vec::new()).await;
+    assert!(matches!(gone, Err(IcebergReadError::Unavailable(_))));
+}
+
+/// A registered Iceberg source is refused at the registration and at the read, and its catalog
+/// is never dialled.
+// spec: MEDULLA-UNIFIED-DATA-PLANE-R020.2.2
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_registered_iceberg_source_is_refused_with_its_reason() {
+    common::configure_authority();
+    allowed_root();
+    let catalog = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback listener");
+    catalog.set_nonblocking(true).expect("nonblocking");
+    let base = format!("http://{}", catalog.local_addr().unwrap());
+    let state = test_support::durable_state(SECRET, common::current_isolation());
+    // Even an allowed address changes nothing.
+    state.write().await.federation_allow = vec![base.clone()];
     let spec = warehouse(
-        config(WarehouseSourceKind::Iceberg, &[("catalog_uri", &lake.base)]),
+        config(WarehouseSourceKind::Iceberg, &[("catalog_uri", &base)]),
         "sales.facts",
-        &["region", "id", "missing_column"],
-    );
-    let drift_registered = register(&state, 4, "lake_drift", spec).await;
-    assert!(
-        drift_registered.error.is_none(),
-        "register drift: {:?} {:?}",
-        drift_registered.error,
-        drift_registered.error_detail
-    );
-    let drift = read(&state, 5, "lake_drift", &["missing_column"], vec![]).await;
-    assert!(
-        refusal(&drift).starts_with("SCHEMA_DRIFT"),
-        "{:?}",
-        drift.error
-    );
-
-    // A catalog that is not there is SOURCE_UNAVAILABLE, never an empty result.
-    let spec = warehouse(
-        config(WarehouseSourceKind::Iceberg, &[("catalog_uri", &lake.base)]),
-        "sales.no_such_table",
         &["id"],
     );
-    assert!(register(&state, 6, "lake_gone", spec).await.error.is_none());
-    let gone = read(&state, 7, "lake_gone", &["id"], vec![]).await;
-    assert!(
-        refusal(&gone).starts_with("SOURCE_UNAVAILABLE"),
-        "{:?}",
-        gone.error
-    );
+
+    let refused = register(&state, 1, "lake_facts", spec.clone()).await;
+    let text = refusal(&refused);
+    assert!(text.starts_with("CAPABILITY_UNSUPPORTED"), "{text}");
+    assert!(text.contains("comes with the next version"), "{text}");
+    let unknown = read(&state, 2, "lake_facts", &["id"], vec![]).await;
+    assert!(unknown.error.is_some(), "nothing was registered");
+
+    // A source an earlier build stored is refused at its read.
+    let allow = OutboundAllow::from_entries([base]);
+    let stored = source_for(&spec, &allow).expect("the stored source");
+    let read = tokio::task::block_in_place(|| stored.fetch())
+        .err()
+        .expect("the read is refused");
+    assert!(read.starts_with("CAPABILITY_UNSUPPORTED"), "{read}");
+    let dialled = catalog.accept().map(|_| ()).map_err(|error| error.kind());
+    assert_eq!(dialled, Err(std::io::ErrorKind::WouldBlock));
+}
+
+// spec: MEDULLA-UNIFIED-DATA-PLANE-R020.2.2
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn duckdb_reads_match_native() {
+    common::configure_authority();
+    let root = allowed_root().clone();
+    let state = test_support::durable_state(SECRET, common::current_isolation());
 
     // ── DuckDB: a file under the allowed root equals the native engine ──────────────────
     let db = root.join("facts.duckdb");

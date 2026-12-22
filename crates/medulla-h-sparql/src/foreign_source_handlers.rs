@@ -1108,6 +1108,9 @@ fn column_query_error(error: &str) -> String {
     }
     // MEDULLA-UNIFIED-DATA-PLANE-R020.2.2: the warehouse reader's typed refusals are ours and
     // closed; the source's own text never reaches the wire.
+    if error == medulla_federation_engine::warehouse_foreign::ICEBERG_SOURCE_UNSUPPORTED {
+        return error.into();
+    }
     for (code, message) in WAREHOUSE_REFUSALS {
         if error.starts_with(code) {
             return format!("{code}: {message}");
