@@ -386,7 +386,14 @@ fn projection_documents_from_store(
                 return Err("CORRUPT_CONNECTOR_PACK: projection contains a non-schema body".into())
             }
         };
-        push_schema_document(target, total_length, &body.uri, text)?;
+        // The seed has its own bound (MEDULLA-TYPED-PACKS-R104.2); the bound of a
+        // schema document counts vocabulary only.
+        let bound = if body.kind == PackEntryKind::SeedPart {
+            medulla_h_admin_schema::admin::connector_pack::seed::MAX_SEED_BYTES
+        } else {
+            medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
+        };
+        push_schema_document(target, total_length, &body.uri, text, bound)?;
     }
     Ok((
         PackProjectionDocuments {
@@ -420,11 +427,12 @@ fn push_schema_document(
     total_length: &mut usize,
     uri: &str,
     document: &str,
+    bound: usize,
 ) -> Result<(), String> {
     let length = total_length
         .checked_add(document.len())
         .ok_or_else(|| "SCHEMA_SOURCES_TOO_LARGE: pack schema length overflow".to_string())?;
-    if length > medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES {
+    if length > bound {
         return Err("SCHEMA_SOURCES_TOO_LARGE: pack schema exceeds source bound".into());
     }
     target.push(medulla_h_admin_schema::graph_schema::PackSchemaDocument {
@@ -535,11 +543,13 @@ mod tests {
     fn documents_keep_file_local_blank_node_scopes_and_aggregate_bound() {
         let mut documents = Vec::new();
         let mut length = 0;
+        let schema_bound = medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES;
         push_schema_document(
             &mut documents,
             &mut length,
             "ontology://demo/a.ttl",
             "_:b0 <urn:p> <urn:a> .",
+            schema_bound,
         )
         .unwrap();
         push_schema_document(
@@ -547,6 +557,7 @@ mod tests {
             &mut length,
             "ontology://demo/b.ttl",
             "_:b0 <urn:p> <urn:b> .",
+            schema_bound,
         )
         .unwrap();
         assert_eq!(documents.len(), 2);
@@ -560,9 +571,21 @@ mod tests {
             &mut oversized_docs,
             &mut oversized_length,
             "ontology://demo/large.ttl",
-            &oversized
+            &oversized,
+            schema_bound
         )
         .is_err());
+        // The same length is a valid seed: it is measured against the seed bound.
+        let mut seed_length = 0;
+        push_schema_document(
+            &mut Vec::new(),
+            &mut seed_length,
+            "seed://catalog",
+            &oversized,
+            medulla_h_admin_schema::admin::connector_pack::seed::MAX_SEED_BYTES,
+        )
+        .unwrap();
+        assert_eq!(seed_length, oversized.len());
     }
 
     #[test]
