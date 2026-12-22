@@ -163,7 +163,7 @@ async def test_policy_and_access_exist_with_the_node() -> None:
 
 
 MARKED = {
-    "classification": "internal",
+    "classification": "public",
     "access_public": True,
     "access_markings": ["pii"],
 }
