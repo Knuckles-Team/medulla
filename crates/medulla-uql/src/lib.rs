@@ -89,7 +89,7 @@ pub fn parse_statement_at(
         .statement()
 }
 
-/// Parse a `CALL STORED name[@version](arg = literal, …)` statement (the stored-query call).
+/// Parse a `CALL STORED name[.name][@version](arg = literal, …)` statement (the stored-query call).
 /// `None` when the text is not a `CALL STORED` statement at all, so any other text goes on to
 /// [`parse_statement`]; `Some(Err(..))` when it starts as one and is malformed.
 pub fn parse_call_stored(src: &str) -> Option<Result<CallStored, UqlError>> {
