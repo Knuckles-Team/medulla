@@ -907,18 +907,18 @@ async fn file_defect_write(
     target: &SdlcTarget<'_>,
     request: FileDefectRequest,
 ) -> Result<DefectWrite, String> {
-    let existing = load_defects(state, target, &request.repo).await?;
-    Ok(medulla_h_ingest_repository::defect_intake::file_defect(
-        existing, request,
-    ))
+    let (core, existing) = load_defects(state, target, &request.repo).await?;
+    let write = medulla_h_ingest_repository::defect_intake::file_defect(existing, request);
+    Ok(write.under_free_number(|id| core.has_node(id)))
 }
 
-/// The stored defects of `repo` the caller can see, owned by the verified tenant.
+/// The graph and the stored defects of `repo` the caller can see, owned by the verified tenant. A
+/// row that is no readable defect is left out: a new defect takes no node id that is stored.
 async fn load_defects(
     state: &Arc<RwLock<ServerState>>,
     target: &SdlcTarget<'_>,
     repo: &str,
-) -> Result<Vec<Defect>, String> {
+) -> Result<(Arc<medulla_graph_core::graph::GraphCore>, Vec<Defect>), String> {
     ensure_graph_resident(state, target.graph).await;
     let (core, authority) = {
         let current = timed_read(state).await;
@@ -934,17 +934,15 @@ async fn load_defects(
         .get_nodes_by_label(DEFECT_TYPE, MAX_DEFECTS_READ)
         .into_iter()
         .filter(|(node_id, blob)| authority.can_see_node(blob, core.is_schema_node(node_id)))
-        .filter_map(|(id, blob)| {
-            medulla_graph_core::unreadable::own_row(&id, &blob, ("tenant_id", tenant), |blob| {
-                let node = medulla_types::msgpack::decode_property_value(blob).ok()?;
-                defect_from_node(&node, tenant)
-            })
+        .filter_map(|(_, blob)| {
+            let node = medulla_types::msgpack::decode_property_value(&blob).ok()?;
+            defect_from_node(&node, tenant)
         })
         .filter(|defect| defect.repo == repo)
         .collect();
     // The defect book numbers a new defect by position, so the stored order is the id order.
     defects.sort_by(|left, right| left.id.cmp(&right.id));
-    Ok(defects)
+    Ok((core, defects))
 }
 
 /// The one `Defect` node of a filing, stamped with the verified tenant and owner.
@@ -1085,8 +1083,6 @@ async fn put_observation(
     typed_response::<PutObservationResult>(target.req_id, result)
 }
 
-/// The stored node `id` of the request graph, decoded, when the caller can see it and it
-/// belongs to the verified tenant.
 /// The record that the node `id` holds as text under `property`. One that does not decode is
 /// noted, so no write takes it for absent (MEDULLA-DURABLE-KERNEL-R086.13).
 fn stored_record<T: serde::de::DeserializeOwned>(
@@ -1099,6 +1095,8 @@ fn stored_record<T: serde::de::DeserializeOwned>(
     decoded(id, serde_json::from_str(text))
 }
 
+/// The stored node `id` of the request graph, decoded, when the caller can see it and it
+/// belongs to the verified tenant.
 async fn visible_node(
     state: &Arc<RwLock<ServerState>>,
     target: &SdlcTarget<'_>,

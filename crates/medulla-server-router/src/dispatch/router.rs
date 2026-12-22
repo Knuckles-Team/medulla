@@ -487,7 +487,7 @@ async fn dispatch_request_method_inner(
         .await
     };
     let (response, unreadable) = medulla_server_api::request_scope::watched(async {
-        if counts_as_write {
+        let response = if counts_as_write {
             medulla_server_api::request_scope::with_writer(
                 verified_context.principal().to_string(),
                 dispatch,
@@ -495,6 +495,12 @@ async fn dispatch_request_method_inner(
             .await
         } else {
             dispatch.await
+        };
+        // MEDULLA-DURABLE-KERNEL-R086.13: a commit refused for an unreadable row answers with
+        // that refusal, also when a handler wrapped it.
+        match medulla_server_api::request_scope::refused_for_rows() {
+            Some(refusal) if response.error.is_some() => Response::err(req.id, refusal),
+            _ => response,
         }
     })
     .await;

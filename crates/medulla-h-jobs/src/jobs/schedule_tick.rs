@@ -66,6 +66,20 @@ fn decode_node(core: &GraphCore, id: &str) -> Option<Value> {
     medulla_types::msgpack::decode_property_value(&raw).ok()
 }
 
+/// Whether the row `id` is there, or why it can not be read: a fault of the store, or content
+/// that does not decode (MEDULLA-DURABLE-KERNEL-R086.13).
+fn row_is_stored(core: &GraphCore, id: &str) -> Result<bool, String> {
+    let Some(raw) = core
+        .get_node_properties_checked(id)
+        .map_err(|error| error.reason)?
+    else {
+        return Ok(false);
+    };
+    medulla_types::msgpack::decode_property_value(&raw)
+        .map(|_| true)
+        .map_err(|_| "the row does not decode".to_string())
+}
+
 /// The lease record of one graph, compared and set on its revision.
 struct GraphLeaseCell<'a> {
     core: &'a GraphCore,
@@ -294,8 +308,20 @@ async fn tick_pass(
                 window_start_ms: window,
             };
             let tick_id = tick_node_id(&record.tenant, &record.name, window);
+            // A window whose tick or run record can not be read does not fire: it may have fired.
+            // The next pass reads the windows since the last recorded one again.
+            let run_id = ScheduleRun::node_id(&record.tenant, &record.name);
+            let stored = row_is_stored(&core, &run_id).and_then(|_| row_is_stored(&core, &tick_id));
+            let ticked = match stored {
+                Ok(ticked) => ticked,
+                Err(error) => {
+                    tracing::warn!("schedule tick {tick_id} waits for its record: {error}");
+                    cache.followed.remove(&graph);
+                    continue;
+                }
+            };
             let mut ledger = TickLedger::default();
-            if core.get_node_properties(&tick_id).is_some() {
+            if ticked {
                 ledger.record(&tick).map_err(|e| e.to_string())?;
                 ledger.acknowledge(&tick);
             }
@@ -379,7 +405,6 @@ async fn tick_pass(
             fields.insert("used_run_s".into(), run.used_run_s.into());
             fields.insert("used_tokens".into(), run.used_tokens.into());
             let run_fields = run.to_fields(&record.tenant, &record.name);
-            let run_id = ScheduleRun::node_id(&record.tenant, &record.name);
             commit(
                 state,
                 &graph,

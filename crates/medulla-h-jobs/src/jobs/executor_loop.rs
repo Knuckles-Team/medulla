@@ -144,10 +144,12 @@ pub(super) async fn worker_loop(
             Ok(Some(claim)) => {
                 let job_id = claim.job.job_id.clone();
                 let lease = claim.lease.clone();
-                if let Err(error) =
-                    medulla_graph_core::unreadable::scope(execute_claim(&state, &store, claim))
-                        .await
-                {
+                // The claim runs outside a request: its notes of unreadable stored data are its own.
+                let (outcome, _) = medulla_server_api::request_scope::watched(execute_claim(
+                    &state, &store, claim,
+                ))
+                .await;
+                if let Err(error) = outcome {
                     settle_failed_claim(&store, &job_id, &lease, &error);
                 }
             }
