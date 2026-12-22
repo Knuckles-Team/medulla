@@ -469,6 +469,9 @@ pub struct JobStore {
     /// Claim pacing bucket sizes and the per-tenant pacers they size. The pacers
     /// are keyed by the opaque tenant index key and live only in memory.
     pacing: Mutex<(ClaimPacing, BTreeMap<String, TenantPacers>)>,
+    /// How many transitions have asked for the write, so a test can order two of them.
+    #[cfg(test)]
+    writes_asked: AtomicU64,
 }
 
 impl JobStore {
@@ -523,6 +526,8 @@ impl JobStore {
             owner,
             next_id: AtomicU64::new(0),
             pacing: Mutex::new((ClaimPacing::default(), BTreeMap::new())),
+            #[cfg(test)]
+            writes_asked: AtomicU64::new(0),
         };
         let next_id = initialize_scheduler_indexes(&store)?;
         store.next_id.store(next_id, Ordering::Relaxed);
@@ -574,6 +579,8 @@ impl JobStore {
     /// starts here: a version read before the write is open is stale as soon as any other job
     /// changes, and the transition is then refused.
     fn open_transition(&self) -> Result<(AdmittedMutation<'_, JobsOwner>, u64)> {
+        #[cfg(test)]
+        self.writes_asked.fetch_add(1, Ordering::SeqCst);
         let write = self.mutations.open_write(&self.owner).map_err(redb_err)?;
         let version = self.live_version()?;
         Ok((write, version))
@@ -3848,62 +3855,101 @@ mod tests {
         run_in_parallel(&["acme", "globex"]);
     }
 
-    // spec: MEDULLA-DURABLE-KERNEL-R082.8
-    /// A submit that lost the race repeats at once and so takes the write while the worker
-    /// starts its next step. The step waits for the write and is not refused.
+    /// Run `step` of a worker while a submit holds the write: the step asks for the write, then
+    /// the submit commits, then the step goes on. A step that has read the version before it
+    /// asked is refused every time.
+    fn during_a_submit<T: Send>(store: &JobStore, step: impl FnOnce() -> Result<T> + Send) -> T {
+        let (write, version) = store.open_transition().unwrap();
+        let asked = store.writes_asked.load(Ordering::SeqCst);
+        std::thread::scope(|scope| {
+            let step = scope.spawn(step);
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            while store.writes_asked.load(Ordering::SeqCst) == asked
+                && !step.is_finished()
+                && std::time::Instant::now() < deadline
+            {
+                std::thread::yield_now();
+            }
+            let arrived = store.writes_asked.load(Ordering::SeqCst) > asked;
+            // Each submit is another job, so each one changes the store.
+            let other = queued_job(store, version);
+            let (identity, principal) = (store.owner.identity(), store.owner.principal());
+            let batch = internal_job_batch(&other, identity, principal, version).unwrap();
+            store
+                .put_raw_batch(write, &other, &batch, other.updated_at_ms as u64)
+                .unwrap();
+            let outcome = step.join().expect("the step does not panic");
+            assert!(
+                arrived,
+                "the step asks for the write as every transition does"
+            );
+            outcome.expect("the submit does not refuse the step")
+        })
+    }
+
+    /// A job as a submit stores it.
+    fn queued_job(store: &JobStore, version: u64) -> AnalyticsJob {
+        let spec = spec("g1", 1_000 + version);
+        let now = now_ms();
+        AnalyticsJob {
+            job_id: store.next_job_id(),
+            input_snapshot: spec.input_snapshot,
+            policy: spec.policy,
+            algo: spec.algo,
+            input_payload: spec.input_payload,
+            retry: crate::model::RetryPolicy {
+                max_attempts: 1,
+                backoff_ms: 0,
+                attempts_made: 0,
+            },
+            state: JobState::Submitted { checkpoint: None },
+            lease_epoch: 0,
+            last_worker_ref: String::new(),
+            routing: Vec::new(),
+            output: None,
+            created_at_ms: now,
+            updated_at_ms: now,
+        }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R082.8, MEDULLA-DURABLE-KERNEL-R082.12
+    /// A submit takes the write just before each step of a worker. The step waits for the write
+    /// and is not refused, so the one attempt of the job ends as succeeded.
     #[test]
     fn a_repeated_submit_does_not_cost_a_worker_its_attempt() {
         let dir = tempfile::tempdir().unwrap();
         let store = open_dev_store_in_dir(dir.path()).unwrap();
-        let seed = store.submit(spec("g1", 1)).unwrap();
+        let mut once = spec("g1", 3);
+        once.max_attempts = 1;
+        once.policy.tenant = "worked".to_string();
+        let job_id = store.submit(once).unwrap().job_id;
+        let (id, worker) = (job_id.as_str(), "worker:a");
         let quota = TenantJobQuota::default();
-        let working = std::sync::atomic::AtomicBool::new(true);
-        // Each submit names another job, so each one changes the store.
-        let next = AtomicU64::new(100);
-        let refused = std::thread::scope(|scope| {
-            for _ in 0..2 {
-                scope.spawn(|| {
-                    while working.load(Ordering::Relaxed) {
-                        let other = spec("g1", next.fetch_add(1, Ordering::Relaxed));
-                        let submitted = store.submit_retrying(&other, || {
-                            let version = store.live_version()?;
-                            let batch = request_batch(&seed, "submit-repeat", version);
-                            Ok((batch, now_ms() as u64))
-                        });
-                        // The bounded repeat may still lose; the client submits again.
-                        if let Err(error) = submitted {
-                            assert!(error.to_string().contains("WRITE_CONFLICT"), "{error}");
-                        }
-                    }
-                });
-            }
-            let run = |index: usize| -> Result<()> {
-                let worker = format!("worker:{index}");
-                let mut once = spec("g1", 3);
-                once.max_attempts = 1;
-                once.policy.tenant = "worked".to_string();
-                let job_id = store.submit(once)?.job_id;
-                let claim = store
-                    .claim_job(&job_id, &worker, &[], now_ms(), 60_000, quota)?
-                    .ok_or_else(|| codec_err("the job is not claimed"))?;
-                let epoch = claim.lease.epoch;
-                for _ in 0..4 {
-                    let step = Checkpoint::default();
-                    store.checkpoint_fenced(&job_id, &worker, epoch, step, now_ms())?;
-                }
-                let result = empty_result(&claim.job);
-                store.stage_result_fenced(&job_id, &worker, epoch, result, now_ms())?;
-                store.complete_publication_fenced(&job_id, &worker, epoch, now_ms())?;
-                Ok(())
-            };
-            let refused: Vec<String> = (0..10)
-                .filter_map(|index| run(index).err())
-                .map(|error| error.to_string())
-                .collect();
-            working.store(false, Ordering::Relaxed);
-            refused
+        let claim = during_a_submit(&store, || {
+            store.claim_job(id, worker, &[], now_ms(), 60_000, quota)
+        })
+        .expect("the job is claimed");
+        let epoch = claim.lease.epoch;
+        during_a_submit(&store, || {
+            store.checkpoint_fenced(id, worker, epoch, Checkpoint::default(), now_ms())
         });
-        assert!(refused.is_empty(), "{refused:?}");
+        during_a_submit(&store, || {
+            store.renew_lease(id, worker, epoch, now_ms(), 60_000)
+        });
+        let result = empty_result(&claim.job);
+        during_a_submit(&store, || {
+            store.stage_result_fenced(id, worker, epoch, result, now_ms())
+        });
+        during_a_submit(&store, || {
+            store.complete_publication_fenced(id, worker, epoch, now_ms())
+        });
+        let job = store.get(id).unwrap();
+        assert!(
+            matches!(job.state, JobState::Succeeded { .. }),
+            "{:?}",
+            job.state
+        );
+        assert_eq!(job.retry.attempts_made, 1);
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R082.8

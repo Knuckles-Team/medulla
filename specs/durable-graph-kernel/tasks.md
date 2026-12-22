@@ -1410,6 +1410,11 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: INVALID_SCHEDULE, SCHEDULE_NOT_OWNER.
   - Release: 3.3.7.
   - Accept: `cargo test -p medulla-h-jobs an_update_renews_and_a_delete_revokes_the_delegation`.
+- [ ] T3202 [US1] MEDULLA-DURABLE-KERNEL-R082.12 Fix the order in the test.
+  - Files: `crates/medulla-jobs/src/store.rs`.
+  - Outcome: The test must fail ten times in ten runs without the rule and pass ten times in ten runs with it.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `cargo test -p medulla-jobs a_repeated_submit_does_not_cost_a_worker_its_attempt`.
 - [ ] T3203 [US1] MEDULLA-DURABLE-KERNEL-R082.13 Return the error of the plan.
   - Files: `crates/medulla-h-mining/src/mining/input.rs`, `crates/medulla-capabilities/src/error_routing.rs`, `tests/test_mining_sources.py`.
   - Outcome: The test must run a served `MineCluster` with a named source.
