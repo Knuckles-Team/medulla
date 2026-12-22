@@ -10,7 +10,7 @@ use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePa
 use medulla_storage_recovery::physical::write_authority::WriteValidationCounters;
 use medulla_storage_recovery::tables::{open_declared_ledger_tables, STORE_ROOT};
 use redb::{Database, ReadTransaction, ReadableDatabase, TableHandle, WriteTransaction};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
