@@ -160,6 +160,34 @@ fn refusal_code(error: &str) -> &str {
     error.split_once(':').map_or(error, |(code, _)| code)
 }
 
+/// MEDULLA-TYPED-PACKS-R104.2: a shape on a node of the ontology judges a part only when
+/// the part holds that node, as a subject or as an object.
+// spec: MEDULLA-TYPED-PACKS-R104.2
+#[test]
+fn a_shape_on_a_node_outside_the_part_does_not_refuse_it() {
+    let shapes = medulla_shacl::graph_from_turtle(
+        "@prefix sh: <http://www.w3.org/ns/shacl#> .\n\
+         <urn:shape:edge> a sh:NodeShape ; sh:targetNode <urn:machine:edge> ;\n\
+             sh:property [ sh:path <urn:machine:from> ; sh:minCount 1 ] .",
+    )
+    .expect("node shapes parse");
+    let sources = GraphSchemaSources::default();
+    prepare_seed_import(&seed("old", digest(2)), None, &shapes, &sources)
+        .expect("the part does not hold the ontology's node");
+
+    for body in [
+        "<urn:machine:edge> <urn:seed:label> \"closing\" .",
+        "<urn:seed:item> <urn:seed:references> <urn:machine:edge> .",
+    ] {
+        let mut held = seed("old", digest(3));
+        held.parts
+            .insert(SeedPartKey::References, part(SeedPartKey::References, body));
+        let error = prepare_seed_import(&held, None, &shapes, &sources).unwrap_err();
+        assert_eq!(refusal_code(&error), "SEED_SHACL_VIOLATION");
+        assert!(error.contains("urn:machine:edge"), "{error}");
+    }
+}
+
 /// MEDULLA-TYPED-PACKS-R104.4: each refusal returns its registered code as the
 /// first token and yields no plan, so the prior seed state is untouched.
 // spec: MEDULLA-TYPED-PACKS-R104.4
