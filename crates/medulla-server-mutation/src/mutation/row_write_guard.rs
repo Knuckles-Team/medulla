@@ -10,7 +10,8 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_mutation_types::governance_record::RecordWrites;
-use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types::protocol::{Method, RowsOf};
+use medulla_query_types::wire::BatchOperation;
 use medulla_server_api_knob_config::caller_rows::{
     AccessKeys, CallerRows, RowWriter, StatementCaller,
 };
@@ -28,12 +29,15 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
     let Some(caller) = ctx.caller else {
         return Ok(());
     };
-    RowWriter {
+    let writer = RowWriter {
         isolation: ctx.isolation,
         agent: caller,
         tenant: ctx.tenant_scope,
+    };
+    if !system && matches!(method, Method::ClearGraph) {
+        writer.admit_clear(ctx.core, ctx.graph_name, ctx.owner)?;
     }
-    .refuse(ctx.core.as_ref(), method)
+    writer.refuse(ctx.core.as_ref(), method)
 }
 
 /// `method` as its caller may write it: an end of an edge the caller cannot read is replaced by
@@ -65,11 +69,75 @@ pub fn with_readable_ends(
     }
 }
 
-/// Whether `method` is a write statement: text in a query language that reads before it writes.
-fn is_write_statement(method: &Method) -> bool {
-    matches!(method, Method::ApplyMutation { .. })
-        || super::is_query_gateway_method(method)
-        || super::is_rdf_gateway_method(method)
+/// Whether `method` runs on a copy without the rows its caller may not read. That copy costs the
+/// whole graph, so it is only for a method that itself reads the whole graph or a query over it:
+/// a statement, an import, a sweep, a derivation, a summary over other rows. A method that names
+/// its rows has them judged one by one, and a claim passes over the rows of others.
+fn runs_on_a_copy(method: &Method) -> Result<bool, String> {
+    let named_or_claimed = matches!(
+        method,
+        Method::ClaimNext { .. }
+            | Method::Batch { .. }
+            | Method::EvictBelow { .. }
+            | Method::Maintain { .. }
+            | Method::AddSceneObject { .. }
+            | Method::Reparent { .. }
+            | Method::StartTrajectory { .. }
+            | Method::AppendStep { .. }
+    );
+    Ok(!named_or_claimed && method.rows()? == RowsOf::NotKnownBeforehand)
+}
+
+/// The labels `method` claims a row of, and whether it claims one row only.
+fn claimed_labels(method: &Method) -> (Vec<&str>, bool) {
+    match method {
+        Method::ClaimNext { label, .. } => (vec![label], true),
+        Method::Batch { operations } => (
+            operations
+                .iter()
+                .filter_map(|operation| match operation {
+                    BatchOperation::ClaimNext { label, .. } => Some(label.as_str()),
+                    _ => None,
+                })
+                .collect(),
+            false,
+        ),
+        _ => (Vec::new(), true),
+    }
+}
+
+/// The verified writer of `ctx`, or `None` for the engine itself and a replicated apply the
+/// leader has judged.
+fn judged_writer<'a>(ctx: &MutationCtx<'a>) -> Option<RowWriter<'a>> {
+    if super::consensus_apply_is_authorized()
+        || writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous)
+    {
+        return None;
+    }
+    ctx.caller.map(|agent| RowWriter {
+        isolation: ctx.isolation,
+        agent,
+        tenant: ctx.tenant_scope,
+    })
+}
+
+/// Refuse a staged row delta that changes or removes a row its caller may not read
+/// (MEDULLA-IDENTITY-R760.5). The rows are read from the live graph, which stands at the version
+/// the image was staged from; the image itself may hold only a part.
+pub(super) fn refuse_staged_row_writes(
+    ctx: &MutationCtx<'_>,
+    method: &Method,
+    operations: &[Method],
+) -> Result<(), String> {
+    let Some(writer) = judged_writer(ctx) else {
+        return Ok(());
+    };
+    // The copy settled its own difference, and it knows whether the whole graph was cleared.
+    if runs_on_a_copy(method)? {
+        return Ok(());
+    }
+    let engine_records = method.rows()? == RowsOf::EngineRecords;
+    writer.refuse_changed_rows(ctx.core, operations, engine_records)
 }
 
 /// Whether the statement removes the whole content of its graph.
@@ -83,15 +151,22 @@ fn clears_the_graph(method: &Method) -> bool {
     }
 }
 
-/// The rows `method` runs on when it is a write statement: the ones its verified caller may
-/// read (MEDULLA-IDENTITY-R760.9). Any other method, the engine itself and a replicated apply
-/// the leader has judged run on the complete staged image.
+/// The rows `method` runs on: for a method that runs on a copy the ones its verified caller may
+/// read (MEDULLA-IDENTITY-R760.9), for any other the complete staged image, from which a claim
+/// does not pick a row of others. The engine itself and a replicated apply the leader has judged
+/// run on the complete image.
 pub(super) fn statement_rows<'a>(
     ctx: &MutationCtx<'a>,
     method: &Method,
     staged: Arc<GraphCore>,
 ) -> Result<CallerRows<'a>, String> {
-    let system = !is_write_statement(method)
+    if let Some(writer) = judged_writer(ctx) {
+        let (labels, first) = claimed_labels(method);
+        for label in labels {
+            staged.withhold_from_claims(writer.unclaimable(&staged, label, first));
+        }
+    }
+    let system = !runs_on_a_copy(method)?
         || super::consensus_apply_is_authorized()
         || writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous);
     let caller = if system {

@@ -19,6 +19,7 @@ impl GraphCore {
             ledger: Mutex::new(Vec::new()),
             semantic_store: RwLock::new(medulla_semantic_index::semantic::SemanticStore::new()),
             schema_sources: RwLock::new(Arc::new(GraphSchemaSources::default())),
+            unclaimable: RwLock::default(),
             dirty: std::sync::atomic::AtomicBool::new(true),
             version: std::sync::atomic::AtomicU64::new(0),
             changes: ChangeNotifier::default(),
