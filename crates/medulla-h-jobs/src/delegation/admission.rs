@@ -199,7 +199,10 @@ pub(crate) async fn replay_before_library(
                 "kg-delegate replay receipt has no native SubmitWorkItem operation".to_string(),
             )
         })?;
-    if !replay_request_matches(request, &stored) {
+    let submitter =
+        medulla_server_api_knob_config::work_item_submitter::submitter_of(ctx.verified_context);
+    let same_submitter = stored.submitter.as_deref() == Some(&submitter);
+    if !same_submitter || !replay_request_matches(request, &stored) {
         return Ok(Some(Response::err(
             ctx.req_id,
             "IDEMPOTENCY_CONFLICT: kg-delegate stable key is bound to a different request",
@@ -238,8 +241,16 @@ pub(crate) async fn submit_native(
     placement_epoch: u64,
     placement_fence: Option<u64>,
     clustered: bool,
-    method: Method,
+    mut method: Method,
 ) -> Result<ResultPayload, AdmissionError> {
+    // MEDULLA-IDENTITY-R763.2: the lowered submit names the verified delegator, before the
+    // proposal, so every replica applies the same value.
+    if !medulla_kernel::kernel::dispatch_support::is_replicated_apply() {
+        medulla_server_api_knob_config::work_item_submitter::stamp_submitter(
+            &mut method,
+            ctx.verified_context,
+        );
+    }
     #[cfg(feature = "raft")]
     if clustered && !medulla_kernel::kernel::dispatch_support::is_replicated_apply() {
         let response = medulla_server_api::api::reentry::propose_native_mutation(

@@ -2264,6 +2264,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "REPLAY_NONCE_CONSUMED",
             // MEDULLA-ORCH-VOCAB-R812.2: the lease edge decodes the stored status.
             "WORK_ITEM_STATUS_UNKNOWN",
+            // MEDULLA-IDENTITY-R763.3: `expected_submitter` did not submit the item.
+            "WORK_ITEM_SUBMITTER_MISMATCH",
         ],
     ),
     // MEDULLA-DURABLE-KERNEL-R028.1.2.2: a checkpoint names only existing memory revisions.

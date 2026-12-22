@@ -345,6 +345,7 @@ fn native_request(
         workflow: None,
         conversation: None,
         run_id: None,
+        submitter: None,
         schema_version: NativeControlSchemaVersion::V1,
         context: binding.context.clone(),
         work_item_id: None,

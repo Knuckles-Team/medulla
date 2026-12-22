@@ -57,6 +57,8 @@ fn list(limit: u32, cursor: Option<String>) -> WorkItemListRequest {
         limit,
         kind: None,
         metadata_match: None,
+        submitter: None,
+        include_submitter: false,
     }
 }
 
@@ -386,6 +388,7 @@ fn drive_one_item(shard: &Shard) -> String {
             worker_ref: "worker-1".into(),
             now_ms: 2_000,
             lease_ms: 60_000,
+            expected_submitter: None,
             max_tenant_in_flight: 64,
         },
     };

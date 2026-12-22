@@ -64,6 +64,7 @@ mod tests {
         Method::GetWorkItem {
             tenant: "acme".into(),
             work_item_id: "item".into(),
+            include_submitter: false,
         }
     }
 
@@ -74,6 +75,8 @@ mod tests {
             limit: 10,
             kind: None,
             metadata_match: Default::default(),
+            submitter: None,
+            include_submitter: false,
         }
     }
 

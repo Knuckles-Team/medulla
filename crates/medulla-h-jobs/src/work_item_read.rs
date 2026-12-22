@@ -50,6 +50,7 @@ pub enum WorkItemRead {
     Get {
         tenant: String,
         work_item_id: String,
+        include_submitter: bool,
     },
     /// MEDULLA-DURABLE-KERNEL-R028.2.1: one page of a WorkItem's transition ledger.
     Transitions {
@@ -247,10 +248,12 @@ async fn serve_native(
         WorkItemRead::Get {
             tenant,
             work_item_id,
+            include_submitter,
         } => ResultPayload::of::<GetWorkItem>(
             backend
                 .read_work_item(graph, &tenant, &work_item_id)
-                .await?,
+                .await?
+                .map(|view| view.disclosed(include_submitter)),
         ),
         WorkItemRead::Transitions {
             tenant,

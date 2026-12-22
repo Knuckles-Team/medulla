@@ -303,6 +303,11 @@ mod worker {
                 .core
                 .clone();
             let backend = Some(persistence);
+            let mut method = Method::SubmitWorkItems { request };
+            medulla_server_api_knob_config::work_item_submitter::stamp_submitter(
+                &mut method,
+                &verified,
+            );
             medulla_server_mutation::mutation_batch::commit_work_item(
                 WorkItemCommitRequest::new(
                     backend.as_ref(),
@@ -314,7 +319,7 @@ mod worker {
                     Some(verified.idempotency_key()),
                     graph,
                     0,
-                    Method::SubmitWorkItems { request },
+                    method,
                 )
                 .with_attempt_nonce(verified.attempt_nonce()),
             )

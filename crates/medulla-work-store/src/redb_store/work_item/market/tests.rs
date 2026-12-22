@@ -77,6 +77,7 @@ fn claim(shard: &Shard, tag: &str, work_item_id: &str, worker: &str) -> ClaimWor
             worker_ref: worker.into(),
             now_ms: 2_000,
             lease_ms: 60_000,
+            expected_submitter: None,
             max_tenant_in_flight: 64,
         },
     };

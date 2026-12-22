@@ -591,6 +591,7 @@ async fn item_delegation(
         Method::GetWorkItem {
             tenant: tenant.to_string(),
             work_item_id: work_item_id.to_string(),
+            include_submitter: false,
         },
     )
     .await;

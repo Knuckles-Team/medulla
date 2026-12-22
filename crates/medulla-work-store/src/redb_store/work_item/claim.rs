@@ -270,6 +270,7 @@ pub fn claim_not_claimed_payload(
         delegator_id: None,
         selected_agent_id: None,
         delegation_id: None,
+        submitter: None,
     })
 }
 
@@ -411,6 +412,10 @@ fn apply_claimed_work_item(
     let catalog_digest = identity_text(Some(&props), "catalog_digest");
     let model_digest = identity_text(Some(&props), "model_digest");
     let policy_digest = identity_text(Some(&props), "policy_digest");
+    let submitter = request
+        .expected_submitter
+        .as_ref()
+        .and_then(|_| medulla_work_types_orchestration::work_item_read::submitter_of_row(&props));
     write_work_item_props(nodes, transitions, graph, &node_id, &mut props, crypto)?;
     work_item_capability::record_native_claim_in_wtx(
         native_work_items,
@@ -445,7 +450,50 @@ fn apply_claimed_work_item(
         delegator_id,
         selected_agent_id,
         delegation_id,
+        submitter,
     })
+}
+
+/// Refuse a claim whose `expected_submitter` did not submit the named item
+/// (MEDULLA-IDENTITY-R763.3). It runs before the scan, so a refused claim writes nothing. An
+/// absent item, an item of another tenant and an item with no recorded submitter answer alike.
+fn require_expected_submitter(
+    graph: &str,
+    request: &medulla_result_types::epistemic_operations::ClaimWorkItemRequest,
+    nodes: &ScopedOwnerTableMut<'_, (&'static str, &'static str), &'static [u8]>,
+    crypto: DurableCrypto<'_>,
+) -> Result<(), String> {
+    let Some(expected) = request.expected_submitter.as_deref() else {
+        return Ok(());
+    };
+    let Some(work_item_id) = request.work_item_id.as_deref() else {
+        return Err("INVALID_ARGUMENT: expected_submitter needs work_item_id".to_string());
+    };
+    let row: Option<serde_json::Map<String, serde_json::Value>> = nodes
+        .get((graph, work_item_id))?
+        .map(|value| {
+            crypto
+                .unseal(value.value())
+                .and_then(|bytes| decode_durable(&bytes))
+        })
+        .transpose()?;
+    let matches = row
+        .filter(|row| {
+            property_string(row, "node_type") == "WorkItem"
+                && property_string(row, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+                    == request.tenant_ref
+        })
+        .and_then(|row| medulla_work_types_orchestration::work_item_read::submitter_of_row(&row))
+        .is_some_and(|submitter| {
+            submitter.principal == expected && submitter.tenant == request.tenant_ref
+        });
+    if matches {
+        return Ok(());
+    }
+    Err(format!(
+        "{}: no WorkItem with this id was submitted by the expected submitter",
+        medulla_types_contract::contract::ServerErrorCode::WorkItemSubmitterMismatch
+    ))
 }
 
 pub fn apply_claim_work_item_row<'txn, 'crypto>(
@@ -468,6 +516,7 @@ pub fn apply_claim_work_item_row<'txn, 'crypto>(
     {
         return Err("ClaimWorkItem request violates the current protocol contract".into());
     }
+    require_expected_submitter(graph, request, nodes, crypto)?;
     let now_s = now_ms as f64 / 1000.0;
     let lease_until_s = now_s + (lease_ms as f64 / 1000.0);
     let tenant_in_flight_limit = max_tenant_in_flight as u32;
@@ -509,6 +558,10 @@ pub fn apply_claim_work_item_row<'txn, 'crypto>(
         crypto,
     })?))
 }
+
+#[cfg(test)]
+#[path = "submitter_tests.rs"]
+mod submitter_tests;
 
 #[cfg(test)]
 mod tests {
@@ -609,6 +662,7 @@ mod tests {
             worker_ref: "new-worker".into(),
             now_ms: 2000,
             lease_ms: 1000,
+            expected_submitter: None,
             max_tenant_in_flight: 10,
         }
     }

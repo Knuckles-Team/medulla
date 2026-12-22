@@ -195,6 +195,7 @@ fn claim(shard: &Shard, id: &str) -> ClaimWorkItemResult {
             worker_ref: "worker-1".into(),
             now_ms: 2_000,
             lease_ms: 60_000,
+            expected_submitter: None,
             max_tenant_in_flight: 64,
         },
     };
@@ -353,6 +354,7 @@ fn claim_nothing(shard: &Shard) -> ClaimWorkItemResult {
             worker_ref: "worker-2".into(),
             now_ms: 2_000,
             lease_ms: 60_000,
+            expected_submitter: None,
             max_tenant_in_flight: 64,
         },
     };

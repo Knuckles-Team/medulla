@@ -3276,6 +3276,7 @@ class ClaimSource(BaseModel):
 class ClaimWorkItemRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    expected_submitter: str | None = None
     fairness_group: str | None
     lease_ms: Annotated[int, Field(strict=True, ge=1)]
     max_tenant_in_flight: Annotated[int, Field(strict=True, ge=1, le=4096)]
@@ -3314,6 +3315,7 @@ class ClaimWorkItemResult(BaseModel):
     reason: ClaimWorkItemResultReason
     schema_version: ClaimWorkItemResultSchemaVersion
     selected_agent_id: str | None = None
+    submitter: WorkItemSubmitter | None = None
     tenant_in_flight: Annotated[int, Field(ge=0)] | None = None
     work_item_id: str | None = None
 
@@ -22728,6 +22730,7 @@ class MethodGetWorkItemOutcomeParams(BaseModel):
 class MethodGetWorkItemParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    include_submitter: bool = False
     tenant: str
     work_item_id: str
 
@@ -22999,9 +23002,11 @@ class MethodListWorkItemsParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     cursor: str | None = None
+    include_submitter: bool = False
     kind: str | None = None
     limit: Annotated[int, Field(ge=0)]
     metadata_match: dict[str, Any] | None = None
+    submitter: str | None = None
     tenant: str
 
 
@@ -32364,6 +32369,7 @@ class SubmitWorkItemRequest(BaseModel):
     provenance_refs: list[str]
     run_id: str | None = None
     schema_version: NativeControlSchemaVersion
+    submitter: WorkItemSubmitter | None = None
     work_item_id: str | None = None
     workflow: WorkflowIdentity | None = None
 
@@ -35428,6 +35434,13 @@ class WorkItemPage(BaseModel):
     next_cursor: str | None = None
 
 
+class WorkItemSubmitter(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    principal: str
+    tenant: str
+
+
 class WorkItemTransitionEntry(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -35474,6 +35487,7 @@ class WorkItemView(BaseModel):
     kind: str
     metadata: dict[str, Any]
     status: WorkItemStatus
+    submitter: WorkItemSubmitter | None = None
     updated_at_ms: Annotated[int, Field(ge=0)]
     version: Annotated[int, Field(ge=0)]
     work_item_id: str
@@ -54639,6 +54653,7 @@ __all__ = [
     "WorkItemLeaseRenewal",
     "WorkItemOutcomeView",
     "WorkItemPage",
+    "WorkItemSubmitter",
     "WorkItemTransitionEntry",
     "WorkItemTransitionPage",
     "WorkItemStatus",

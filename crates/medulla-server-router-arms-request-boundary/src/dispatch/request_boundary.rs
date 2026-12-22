@@ -85,6 +85,9 @@ pub fn append_native_work_item_ops(ops: &mut Vec<&'static str>, available: bool)
             "GetWorkItem",
             "ListWorkItemTransitions",
             "ListWorkItems",
+            // MEDULLA-IDENTITY-R763.3: a client asks for the submitter fields only when this
+            // entry is present.
+            "ClaimWorkItem.expected_submitter",
             "GetWorkItemOutcome",
             // MEDULLA-DURABLE-KERNEL-R820.3: the uncertain-effect protocol.
             "MarkWorkItemEffectStarted",
@@ -294,6 +297,13 @@ pub async fn dispatch_preamble_checks(
     // and principal, never the request fields; a replica applies the stamp.
     if !state_machine_authorized {
         authorization::stamp_bus_identity(&mut req.method, verified_context);
+        // MEDULLA-IDENTITY-R763.2: a submitted WorkItem names its verified submitter.
+        medulla_server_api_knob_config::work_item_submitter::refuse_client_submitter(&req.method)
+            .map_err(|refusal| Box::new(Response::err(req.id, refusal)))?;
+        medulla_server_api_knob_config::work_item_submitter::stamp_submitter(
+            &mut req.method,
+            verified_context,
+        );
     }
     let method_policy = medulla_capabilities::policy(&req.method);
     let action = method_policy.authz_action;

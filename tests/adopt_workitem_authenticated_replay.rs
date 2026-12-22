@@ -87,6 +87,7 @@ fn submit_method() -> Method {
             run_id: None,
             child_input: None,
             workflow: None,
+            submitter: None,
             schema_version: NativeControlSchemaVersion::V1,
             context: request_context("client-submit-request", "client-submit-trace"),
             work_item_id: Some(WORK_ITEM.to_string()),
@@ -120,6 +121,7 @@ fn claim_method(worker: &str) -> Method {
             worker_ref: worker.to_string(),
             now_ms: 1_000,
             lease_ms: 5_000,
+            expected_submitter: None,
             max_tenant_in_flight: 64,
         },
     }
@@ -271,6 +273,11 @@ async fn assert_durable_row(
             .get("command_sequence")
             .and_then(|value| value.as_u64()),
         Some(1)
+    );
+    // MEDULLA-IDENTITY-R763.2: the submitter survives the restart and every transition.
+    assert_eq!(
+        props.get("work_item_submitter"),
+        Some(&serde_json::json!({"principal": common::TEST_AGENT, "tenant": TENANT}))
     );
     match expected_worker {
         Some(worker) => assert_eq!(
@@ -520,6 +527,12 @@ async fn run_admission_binds_verified_owner_and_replays_without_row_changes() {
             hex::encode(Sha256::digest(common::TEST_AGENT.as_bytes()))
         )
     );
+    // MEDULLA-IDENTITY-R763.2: the principal submits, not the agent that carries the request.
+    assert_eq!(
+        props["work_item_submitter"],
+        serde_json::json!({"principal": common::TEST_AGENT, "tenant": TENANT})
+    );
+    assert!(props["run_admission_request"].get("submitter").is_none());
     let replay = test_support::dispatch(
         &state,
         signed_run_request(402, run_submit_method(), "run-admit-key"),
