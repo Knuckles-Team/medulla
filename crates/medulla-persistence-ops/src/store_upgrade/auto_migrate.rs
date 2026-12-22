@@ -27,11 +27,11 @@ use std::path::{Path, PathBuf};
 use medulla_core_lifecycle::persist_lock::PersistDirLock;
 use medulla_storage::{
     classify_owner_store_format, classify_recovered_owner_store_format, graph_shard_holds_nodes,
-    OwnerLayout, OwnerStoreFormat, UnreadStore,
+    InspectedStoreUpgrade, OfflineStoreUpgrade, OwnerLayout, OwnerStoreFormat, UnreadStore,
 };
 use serde::{Deserialize, Serialize};
 
-use super::check::{check_store, Finding};
+use super::check::{check_free_space, check_receipts, check_store, classify_stores, Finding};
 use super::discover::{discover, StoreFile};
 use super::{apply_upgrade, existing_directory, ApplyOptions, Staging, StoreReport, StoreStatus};
 use super::{DEFAULT_STAGING_DIRECTORY, STAGING_SCRATCH_DIRECTORY};
@@ -60,7 +60,7 @@ pub enum AutoMigrationError {
     Refused { file: String, detail: String },
     /// A store file that opens as no store, before or after its recovery.
     Damaged { path: PathBuf, detail: String },
-    /// The check before the first write refused more than one store.
+    /// The check before the first write found more than one problem.
     Several(Vec<AutoMigrationError>),
     /// The switch has a value that is neither on nor off.
     InvalidSwitch(String),
@@ -103,11 +103,7 @@ impl std::fmt::Display for AutoMigrationError {
                 write!(formatter, "{code}: {file} can not be upgraded: {detail}")
             }
             Self::Several(refusals) => {
-                write!(
-                    formatter,
-                    "{code}: {} stores have a problem",
-                    refusals.len()
-                )?;
+                write!(formatter, "{code}: {} problems", refusals.len())?;
                 refusals
                     .iter()
                     .try_for_each(|refusal| write!(formatter, "\n  {refusal}"))
@@ -149,14 +145,39 @@ pub struct Refused {
 }
 
 impl AutoMigration {
+    /// Record one refused store.
+    pub(super) fn refuse(&mut self, store: &StoreFile, error: AutoMigrationError) {
+        tracing::error!(code = error.code(), "store migration: {error}");
+        medulla_kernel::metrics::process().store_migration_step("store", error.code());
+        let blocks_startup = store.served_layout == Some(OwnerLayout::GraphShard)
+            || matches!(error, AutoMigrationError::Damaged { .. });
+        self.refused.push(Refused {
+            error,
+            blocks_startup,
+        });
+    }
+
+    /// Record a refusal of the whole run, for a reason that is of no single store.
+    pub(super) fn refuse_run(&mut self, error: AutoMigrationError) {
+        tracing::error!(code = error.code(), "store migration: {error}");
+        medulla_kernel::metrics::process().store_migration_step("run", error.code());
+        self.refused.push(Refused {
+            error,
+            blocks_startup: true,
+        });
+    }
+
     /// What the refused start left behind, for the operator.
     pub fn unchanged_note(&self) -> &'static str {
         if self.resumed {
             "This start upgraded no store. An earlier start upgraded some of them; solve the \
-             problems and start again to finish"
+             problems and start again to finish. A store file that is moved aside lets the \
+             others be upgraded; its data is missing until the file is restored"
         } else {
             "No store was upgraded: the release that wrote this data directory still opens it. \
-             `medulla-server store-upgrade inspect <data-dir>` runs the same check"
+             `medulla-server store-upgrade inspect <data-dir>` runs the same check. A store file \
+             that is moved aside lets the others be upgraded; its data is missing until the file \
+             is restored"
         }
     }
 
@@ -304,7 +325,7 @@ pub(super) fn migrate_with(
         "store migration: journal written; migrating stores"
     );
     for (index, (store, upgrade, inspected)) in pending.into_iter().enumerate() {
-        let report = migrate_store(store, upgrade, inspected)?;
+        let report = migrate_store(store, upgrade, inspected, &staging)?;
         migration.stores.push(report);
         if after(Step::Upgraded).is_break() {
             return Ok(migration);
@@ -342,52 +363,58 @@ pub(super) fn check_stores<'a>(
     migration: &mut AutoMigration,
     after: &mut impl FnMut(Step) -> ControlFlow<()>,
 ) -> ControlFlow<(), Vec<(&'a StoreFile, Finding)>> {
-    let mut checked = Vec::with_capacity(stores.len());
-    let mut empty = Vec::new();
+    let mut lost = Vec::new();
     for store in stores {
-        let found = match classify_recovered_owner_store_format(&store.path) {
-            Ok(found) => found,
-            Err(unread) => {
-                let detail = match unread {
-                    UnreadStore::Damaged(detail) => {
-                        let path = store.path.clone();
-                        let error = AutoMigrationError::Damaged {
-                            path,
-                            detail: detail.clone(),
-                        };
-                        refuse(migration, store, error);
-                        detail
-                    }
-                    UnreadStore::Empty => {
-                        empty.push(store);
-                        "the file is empty".to_string()
-                    }
-                    // Its ordinary open refuses it by name.
-                    UnreadStore::Undeclared(detail) => detail,
-                };
-                checked.push((store, Finding::Unread(detail)));
-                continue;
+        let recovered = match classify_recovered_owner_store_format(&store.path) {
+            Ok(found) => found.recovered,
+            Err(UnreadStore::Damaged(detail)) => {
+                lost.push((&store.path, detail));
+                false
             }
+            Err(UnreadStore::Empty | UnreadStore::Undeclared(_)) => false,
         };
-        if found.recovered {
+        if recovered {
             tracing::info!(store = %store.name, "store migration: recovered a store that was not closed cleanly");
             medulla_kernel::metrics::process().store_migration_step("store", "recovered");
             after(Step::Recovered)?;
         }
-        let finding = check_store(store, Ok(found.format), staging);
-        if let Finding::Refused(_, error) = &finding {
-            refuse(migration, store, error.clone());
-        }
-        checked.push((store, finding));
     }
-    refuse_emptied(stores, &empty, migration);
+    let mut found = classify_stores(stores, migration);
+    for (store, format) in &mut found {
+        // Its recovery failed.
+        if let Some((_, detail)) = lost.iter().find(|(path, _)| **path == store.path) {
+            *format = Format::Damaged(detail.clone());
+        }
+    }
+    check_free_space(&found, staging, migration);
+    let mut checked: Vec<_> = found
+        .into_iter()
+        .map(|(store, format)| (store, check_store(store, format, staging)))
+        .collect();
+    let waits = checked.iter().any(|(_, finding)| finding.waits());
+    for (store, finding) in &mut checked {
+        // The receipts of a store with an admitted upgrade are read already, and the ordinary open
+        // of a current store reads them. Beside a waiting upgrade that would be too late.
+        if waits && matches!(finding, Finding::Current(..)) {
+            if let Err(refusal) = check_receipts(store, finding, staging) {
+                *finding = refusal;
+            }
+        }
+        if let Finding::Refused(_, error) = finding {
+            migration.refuse(store, error.clone());
+        }
+    }
     ControlFlow::Continue(checked)
 }
 
 /// A file without bytes is what an interrupted creation leaves, and its ordinary
 /// open completes it. In a directory whose graphs hold nodes, an empty store of
 /// record is damage: a new store in its place would hide the loss.
-fn refuse_emptied(stores: &[StoreFile], empty: &[&StoreFile], migration: &mut AutoMigration) {
+pub(super) fn refuse_emptied(
+    stores: &[StoreFile],
+    empty: &[&StoreFile],
+    migration: &mut AutoMigration,
+) {
     let of_record = |store: &&&StoreFile| {
         matches!(
             store.served_layout,
@@ -412,32 +439,18 @@ fn refuse_emptied(stores: &[StoreFile], empty: &[&StoreFile], migration: &mut Au
     for store in emptied {
         let path = store.path.clone();
         let detail = "the file is empty and the graphs of this directory hold nodes".to_string();
-        refuse(
-            migration,
-            store,
-            AutoMigrationError::Damaged { path, detail },
-        );
+        migration.refuse(store, AutoMigrationError::Damaged { path, detail });
     }
-}
-
-fn refuse(migration: &mut AutoMigration, store: &StoreFile, error: AutoMigrationError) {
-    tracing::error!(code = error.code(), "store migration: {error}");
-    medulla_kernel::metrics::process().store_migration_step("store", error.code());
-    let blocks_startup = store.served_layout == Some(OwnerLayout::GraphShard)
-        || matches!(error, AutoMigrationError::Damaged { .. });
-    migration.refused.push(Refused {
-        error,
-        blocks_startup,
-    });
 }
 
 fn migrate_store(
     store: &StoreFile,
     upgrade: &OfflineStoreUpgrade,
     inspected: InspectedStoreUpgrade,
+    staging: &Staging,
 ) -> Result<StoreReport, AutoMigrationError> {
     tracing::info!(store = %store.name, "store migration: upgrading store");
-    let report = apply_upgrade(store, upgrade, inspected);
+    let report = apply_upgrade(store, upgrade, inspected, staging);
     if report.outcome == StoreStatus::Upgraded {
         tracing::info!(store = %store.name, "store migration: {}", report.detail);
         medulla_kernel::metrics::process().store_migration_step("store", "upgraded");

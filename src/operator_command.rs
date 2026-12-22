@@ -62,10 +62,9 @@ pub(super) enum IdentityModeVerb {
 pub(super) enum StoreUpgradeVerb {
     /// Check every store as the upgrade does before its first write, and list
     /// all problems. Changes no store. The engine must be stopped; a copied data
-    /// directory needs `rebind` first. Exit status: 0 nothing to do, 10 an
-    /// upgrade is available and no store has a problem, 20 a store is in a
-    /// format this build neither opens nor upgrades, 30 a store could not be
-    /// read, 1 refused, or a store has a problem that refuses its upgrade.
+    /// directory needs `rebind` first. The last line but one is
+    /// the result. Exit status: 0 ready, 3 ready but the release that wrote the
+    /// directory can not open it again, 1 refused.
     Inspect {
         /// The engine's persistence directory.
         #[arg(env = "GRAPH_SERVICE_PERSIST_DIR", value_name = "DATA_DIR")]
@@ -173,9 +172,10 @@ impl OperatorCommand {
             } => store_upgrade::inspect(
                 &data_dir,
                 &ApplyOptions {
-                    confirm: false,
                     staging_dir,
                     max_store_bytes,
+                    progress: Some(|line| eprintln!("{line}")),
+                    ..ApplyOptions::default()
                 },
             ),
             StoreUpgradeVerb::Apply {
@@ -189,6 +189,8 @@ impl OperatorCommand {
                     confirm,
                     staging_dir,
                     max_store_bytes,
+                    progress: Some(|line| eprintln!("{line}")),
+                    ..ApplyOptions::default()
                 },
             ),
             #[cfg(feature = "graph-copy")]

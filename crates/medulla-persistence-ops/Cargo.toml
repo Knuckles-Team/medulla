@@ -43,6 +43,7 @@ medulla-graph-durable-tier = { path = "../medulla-graph-durable-tier" }
 medulla-table-store = { path = "../medulla-table-store" }
 
 futures-util = { version = "0.3", default-features = false, optional = true }
+fs4 = { version = "1.1", optional = true }
 object_store = { version = "0.14.2", optional = true, features = ["aws-base", "ring", "fs"] }
 medulla-core = { path = "../medulla-core" }
 medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
@@ -61,7 +62,7 @@ security = ["redb", "medulla-kernel/security", "medulla-store/security"]
 server = ["medulla-persistence/server", "medulla-kernel/server", "medulla-server-api/server", "medulla-store/server"]
 # Offline copy of one graph to an object root (MEDULLA-OBJECT-STORAGE-BACKEND-R003.2).
 graph-copy = ["redb", "dep:object_store", "dep:futures-util", "medulla-storage/object-archive"]
-redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-recovery", "medulla-persistence/redb", "medulla-persistence-records/redb", "medulla-kernel/redb", "medulla-server-api/redb", "medulla-store/redb"]
+redb = ["dep:fs4", "dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-recovery", "medulla-persistence/redb", "medulla-persistence-records/redb", "medulla-kernel/redb", "medulla-server-api/redb", "medulla-store/redb"]
 [dev-dependencies]
 async-trait = "0.1"
 medulla-persistence = { path = "../medulla-persistence", features = ["test-support"] }

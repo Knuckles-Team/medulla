@@ -216,12 +216,7 @@ fn inspect_reports_an_available_upgrade_without_changing_the_store() {
 
     let report = inspect(dir.path());
 
-    assert_eq!(
-        report.exit_code,
-        EXIT_UPGRADE_AVAILABLE,
-        "{}",
-        report.render()
-    );
+    assert_eq!(report.exit_code, EXIT_NOTHING_TO_DO, "{}", report.render());
     assert_eq!(
         statuses(&report),
         [(AGENT_LIBRARY_FILE, StoreStatus::UpgradeAvailable)]
@@ -235,7 +230,7 @@ fn inspect_reports_an_available_upgrade_without_changing_the_store() {
         .contains("  agent_library.redb [agent_library] upgrade_available: "));
     assert_eq!(summary(&report)["stores"][0]["status"], "upgrade_available");
     assert_eq!(summary(&report)["outcome"], "upgrade_available");
-    assert_eq!(summary(&report)["exit_code"], EXIT_UPGRADE_AVAILABLE);
+    assert_eq!(summary(&report)["exit_code"], EXIT_NOTHING_TO_DO);
     assert_eq!(file_digest(&library), before);
 }
 
@@ -376,7 +371,7 @@ fn both_verbs_refuse_while_an_engine_holds_the_data_directory() {
     assert_eq!(file_digest(&library), before);
 
     drop(engine);
-    assert_eq!(inspect(dir.path()).exit_code, EXIT_UPGRADE_AVAILABLE);
+    assert_eq!(inspect(dir.path()).exit_code, EXIT_NOTHING_TO_DO);
 }
 
 #[test]
@@ -542,7 +537,7 @@ fn a_predecessor_left_by_an_unclean_shutdown_is_still_upgraded() {
     );
     assert_eq!(
         inspected.exit_code,
-        EXIT_UPGRADE_AVAILABLE,
+        EXIT_NOTHING_TO_DO,
         "{}",
         inspected.render()
     );

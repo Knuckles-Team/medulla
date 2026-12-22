@@ -37,6 +37,7 @@ pub mod graph_copy;
 /// MEDULLA-IDENTITY-R765.6: the one content upgrade step that records the
 /// owning tenant of every existing tenant graph from its canonical name.
 mod owner_record;
+mod progress;
 mod rebind;
 mod report;
 
@@ -50,11 +51,11 @@ pub use owner_record::{record_tenant_graph_owners, OwnerRecords};
 pub use rebind::{rebind, RebindOptions};
 
 use auto_migrate::check_stores;
-use check::{check_store, Finding};
+use check::{check_free_space, check_receipts, check_store, classify_stores, Finding};
 use discover::{discover, store_identity, StoreFile};
 pub use report::{
-    Report, StoreReport, StoreStatus, EXIT_BLOCKED, EXIT_FAILED, EXIT_NOTHING_TO_DO,
-    EXIT_UNDETERMINED, EXIT_UPGRADE_AVAILABLE,
+    Report, StoreReport, StoreStatus, Verdict, EXIT_BLOCKED, EXIT_FAILED, EXIT_NOTHING_TO_DO,
+    EXIT_NO_WAY_BACK, EXIT_UNDETERMINED,
 };
 
 /// One line per owner-store layout, in registry order:
@@ -93,13 +94,17 @@ pub struct ApplyOptions {
     /// Disk budget of one store's scratch copy; defaults to the store's size
     /// plus a quarter and a fixed headroom.
     pub max_store_bytes: Option<u64>,
+    /// Where progress lines go; the engine's log without one.
+    pub progress: Option<fn(&str)>,
+    /// The free bytes at a path; the file system answers without one.
+    pub available_bytes: Option<fn(&Path) -> Result<u64, String>>,
 }
 
 /// Check every store under `data_dir` as an upgrade run would, and list all problems. No store is
 /// written. `options` names the staging directory and budget; nothing needs a confirmation.
 pub fn inspect(data_dir: &Path, options: &ApplyOptions) -> Report {
     match inspect_stores(data_dir, options) {
-        Ok(stores) => Report::finished("inspect", data_dir, stores, 0),
+        Ok(report) => report,
         Err(error) => Report::refused("inspect", data_dir, error),
     }
 }
@@ -135,7 +140,7 @@ fn upgrade_refusal(store: &StoreFile) -> Option<String> {
     }
 }
 
-fn inspect_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Vec<StoreReport>, String> {
+fn inspect_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, String> {
     let data_dir = existing_directory(data_dir)?;
     if medulla_core_lifecycle::persist_lock::is_held(&data_dir)? {
         return Err(
@@ -144,14 +149,34 @@ fn inspect_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Vec<StoreRe
         );
     }
     let staging = Staging::new(&data_dir, options);
-    let reports = discover(&data_dir)?
-        .iter()
-        .map(|store| {
-            check_store(store, classify_owner_store_format(&store.path), &staging).report(store)
-        })
-        .collect();
+    let stores = discover(&data_dir)?;
+    let mut problems = auto_migrate::AutoMigration::default();
+    let found = classify_stores(&stores, &mut problems);
+    check_free_space(&found, &staging, &mut problems);
+    let mut no_way_back = Vec::new();
+    let mut reports = Vec::with_capacity(stores.len());
+    for (store, format) in found {
+        let mut finding = check_store(store, format, &staging);
+        match check_receipts(store, &finding, &staging) {
+            Ok(reasons) => no_way_back.extend(reasons),
+            Err(refusal) => finding = refusal,
+        }
+        if let Some(error) = finding.problem(store) {
+            problems.refuse(store, error);
+        }
+        reports.push(finding.report(store));
+    }
     staging.remove_if_empty();
-    Ok(reports)
+    let problems = problems
+        .refused
+        .iter()
+        .map(|refused| refused.error.to_string());
+    Ok(Report::checked(
+        &data_dir,
+        reports,
+        problems.collect(),
+        no_way_back,
+    ))
 }
 
 fn apply_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, String> {
@@ -175,7 +200,8 @@ fn apply_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Strin
         return Err("the check of the stores did not finish".to_string());
     };
     // MEDULLA-DURABLE-KERNEL-R070.1: while one store has a problem, no store is changed.
-    if !checks.refused.is_empty() {
+    let waits = checked.iter().any(|(_, finding)| finding.waits());
+    if !checks.refused.is_empty() && waits {
         let reports = checked
             .iter()
             .map(|(store, finding)| finding.report(store))
@@ -192,7 +218,9 @@ fn apply_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Strin
     let mut reports = Vec::with_capacity(stores.len());
     for (store, finding) in checked {
         let report = match finding {
-            Finding::Admitted(upgrade, inspected) => apply_upgrade(store, upgrade, inspected),
+            Finding::Admitted(upgrade, inspected) => {
+                apply_upgrade(store, upgrade, inspected, &staging)
+            }
             // Its owner records are written below, so none waits in this line.
             Finding::Current(layout, _) => {
                 StoreReport::classified(&store.name, &Ok(OwnerStoreFormat::Current(layout)))
@@ -233,6 +261,8 @@ struct Staging {
     data_dir: PathBuf,
     explicit_root: Option<PathBuf>,
     max_store_bytes: Option<u64>,
+    progress: fn(&str),
+    available_bytes: fn(&Path) -> Result<u64, String>,
 }
 
 impl Staging {
@@ -241,6 +271,17 @@ impl Staging {
             data_dir: data_dir.to_path_buf(),
             explicit_root: options.staging_dir.clone(),
             max_store_bytes: options.max_store_bytes,
+            progress: options.progress.unwrap_or(|line| tracing::info!("{line}")),
+            available_bytes: options
+                .available_bytes
+                .unwrap_or(|path| fs4::available_space(path).map_err(|error| error.to_string())),
+        }
+    }
+
+    fn budget(&self, store: &Path) -> Result<u64, String> {
+        match self.max_store_bytes {
+            Some(budget) => Ok(budget),
+            None => default_budget(store),
         }
     }
 
@@ -253,10 +294,7 @@ impl Staging {
             Some(root) => root.clone(),
             None => default_staging_root(&self.data_dir)?,
         };
-        let budget = match self.max_store_bytes {
-            Some(budget) => budget,
-            None => default_budget(store)?,
-        };
+        let budget = self.budget(store)?;
         let options = OfflineUpgradeInspectionOptions::new(root, budget)?;
         let options = match layout {
             OwnerLayout::GraphShard => {
@@ -321,9 +359,10 @@ fn apply_upgrade(
     store: &StoreFile,
     upgrade: &OfflineStoreUpgrade,
     inspected: InspectedStoreUpgrade,
+    staging: &Staging,
 ) -> StoreReport {
     let layout = upgrade.predecessor.layout;
-    match inspected.apply() {
+    match progress::told("upgrading", store, staging.progress, || inspected.apply()) {
         Ok(report) => {
             StoreReport::upgraded(&store.name, layout, upgrade.predecessor.label, &report)
         }
