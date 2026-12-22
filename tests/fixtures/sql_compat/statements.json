@@ -252,6 +252,19 @@
   "cleanup": []
  },
  {
+  "form": "lock_table",
+  "state": "supported",
+  "setup": [
+   "CREATE TABLE cmp_prices (sku TEXT PRIMARY KEY, px BIGINT NOT NULL)",
+   "BEGIN"
+  ],
+  "sql": "LOCK TABLE cmp_prices IN ACCESS SHARE MODE",
+  "cleanup": [
+   "ROLLBACK",
+   "DROP TABLE cmp_prices"
+  ]
+ },
+ {
   "form": "copy_in",
   "state": "supported",
   "setup": [

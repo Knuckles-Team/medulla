@@ -39,10 +39,7 @@ pub fn validate_recovery_store(kernel: &StorageKernel) -> Result<RecoveryStoreCo
 
 pub fn validate_live_recovery_store(store: &PhysicalStore) -> Result<RecoveryStoreCounts, String> {
     store.validate_physical_root()?;
-    let rtx = store
-        .database()?
-        .begin_read()
-        .map_err(|error| error.to_string())?;
+    let rtx = store.begin_read()?;
     // The declared owner census is part of "is this store recoverable": a file
     // whose domain tables are missing is not, however consistent its ledger is.
     crate::owner::validate_declared_owner_tables(&rtx, store.manifest().layout)?;

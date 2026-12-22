@@ -1310,8 +1310,11 @@ fn unquote_identifier(s: &str) -> String {
     s.trim_matches('"').to_string()
 }
 
+/// The base IRI of an R2RML document that declares none.
+const R2RML_DOCUMENT_BASE: &str = "urn:medulla:r2rml-mapping";
+
 /// CONCEPT:MEDULLA-KG.ontology.iri-template-object-map — parse a STANDARD R2RML mapping document (in Turtle) into a
-/// [`VirtualGraph`]. This reuses the existing Turtle parser ([`crate::mapping::parse_turtle`])
+/// [`VirtualGraph`]. This reuses the existing Turtle parser ([`medulla_rdf::mapping::parse_turtle_with_base`])
 /// to read the RDF, then interprets the `rr:` vocabulary over the parsed triples, mapping
 /// onto the MEDULLA-101 [`TriplesMap`]/[`ObjectMap`] model.
 ///
@@ -1327,10 +1330,13 @@ fn unquote_identifier(s: &str) -> String {
 ///   `rr:language` (lang literal) and `rr:termType` (`rr:IRI` on a column ⇒ IRI object).
 ///   Multiple predicates × multiple object maps expand to the R2RML cross-product.
 ///
+/// A map may be named by a relative IRI (`<#PeopleMap>`), as mapping documents usually do; it
+/// resolves against [`R2RML_DOCUMENT_BASE`] unless the document declares its own `@base`.
+///
 /// Returns a `Result` (Turtle can fail to parse, and a malformed map is a real error).
 /// The MEDULLA-101 programmatic + [`parse_mapping`] builders are unaffected.
 pub fn parse_r2rml_turtle(doc: &str) -> Result<VirtualGraph, String> {
-    let triples = medulla_rdf::mapping::parse_turtle(doc)?;
+    let triples = medulla_rdf::mapping::parse_turtle_with_base(doc, R2RML_DOCUMENT_BASE)?;
     let index = R2rmlDoc::from_triples(&triples);
 
     // Discover triples-map anchors: any node carrying the R2RML TriplesMap shape.
@@ -2505,6 +2511,17 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, vec!["Alice", "Bob", "Carol"]);
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R026.3.2
+    /// A map named by a relative IRI, with no `@base` in the document, is the same map.
+    #[test]
+    fn r2rml_relative_map_name_resolves_against_the_document_base() {
+        let named = PEOPLE_R2RML.replacen("<http://example.org/map/People>", "<#PeopleMap>", 1);
+        assert_ne!(named, PEOPLE_R2RML, "the document names its map by an IRI");
+        let relative = parse_r2rml_turtle(&named).unwrap();
+        let absolute = parse_r2rml_turtle(PEOPLE_R2RML).unwrap();
+        assert_eq!(relative.triples_maps, absolute.triples_maps);
     }
 
     /// CONCEPT:MEDULLA-KG.ontology.iri-template-object-map — the subject IRI template from `rr:subjectMap`/`rr:template` is

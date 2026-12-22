@@ -389,6 +389,12 @@ async fn graph_context(session: &BoltSession) -> Result<(String, BoltGraphContex
             "authentication required",
         )
     })?;
+    // A graph the catalog knows may not be open yet after a restart.
+    medulla_server_graph_request_boundary::dispatch::shared::ensure_graph_resident(
+        &session.state,
+        &graph,
+    )
+    .await;
     let state = session.state.read().await;
     let entry = state.registry.get(&graph).ok_or_else(|| {
         BoltFailure::client(

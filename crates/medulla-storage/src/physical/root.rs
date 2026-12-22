@@ -11,6 +11,7 @@ use medulla_storage_recovery::physical::write_authority::WriteValidationCounters
 use medulla_storage_recovery::tables::{open_declared_ledger_tables, STORE_ROOT};
 use redb::{Database, ReadTransaction, ReadableDatabase, TableHandle, WriteTransaction};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 /// A panic while holding a store handle lock may have left the handle half-updated;
@@ -153,6 +154,11 @@ pub struct PhysicalStore {
     /// holds these exact bytes decodes to the same validated manifest, so it
     /// skips the decode and lineage validation (MEDULLA-DURABLE-KERNEL-R086.9).
     validated_manifest_bytes: std::sync::OnceLock<Vec<u8>>,
+    /// Whether a scoped read of this open proved the declared table census and
+    /// the persisted root ([`Self::table_authority_is_proven`]).
+    table_authority_proven: AtomicBool,
+    /// Set once [`Self::database`] handed out the raw database.
+    raw_handle_issued: AtomicBool,
     /// Clean-shutdown marker (R006.3). MUST stay the last field: its `Drop`
     /// has to run after `database` has been dropped. A live `ValidatedWrite`
     /// holds a second handle, which can only delay that `Drop`, never run it
@@ -219,7 +225,32 @@ impl PhysicalStore {
         self.open_report
     }
 
+    /// The raw database. A transaction begun on it bypasses every authority
+    /// check, so this store proves its table authority on each later read.
     pub fn database(&self) -> Result<OpenDatabase<'_>, String> {
+        self.raw_handle_issued.store(true, Ordering::SeqCst);
+        self.open_database()
+    }
+
+    /// Whether an earlier scoped read's proof of the declared table census and
+    /// the persisted root still holds, so a read does not repeat it.
+    ///
+    /// redb locks the file to this one open handle, so only this handle's own
+    /// write transactions can change either. [`Self::begin_write`] proves both
+    /// inside every such transaction, and a write capability can open neither
+    /// an identity table nor an undeclared table. The one other writer is a
+    /// raw transaction on [`Self::database`]; once that was handed out, no
+    /// proof is kept.
+    pub fn table_authority_is_proven(&self) -> bool {
+        self.table_authority_proven.load(Ordering::SeqCst)
+            && !self.raw_handle_issued.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn table_authority_proved(&self) {
+        self.table_authority_proven.store(true, Ordering::SeqCst);
+    }
+
+    fn open_database(&self) -> Result<OpenDatabase<'_>, String> {
         let guard = self.database.read().expect(STORE_LOCK_POISONED);
         if guard.is_none() {
             return Err(STORE_CLOSED.to_string());
@@ -281,7 +312,7 @@ impl PhysicalStore {
     fn begin_durable_write(&self) -> Result<WriteTransaction, String> {
         let _phase = tracing::debug_span!("commit_phase", phase = "redb_begin_write").entered();
         let mut transaction = self
-            .database()?
+            .open_database()?
             .begin_write()
             .map_err(|error| error.to_string())?;
         transaction
@@ -291,7 +322,7 @@ impl PhysicalStore {
     }
 
     pub fn begin_read(&self) -> Result<ReadTransaction, String> {
-        self.database()?
+        self.open_database()?
             .begin_read()
             .map_err(|error| error.to_string())
     }
@@ -329,6 +360,8 @@ impl PhysicalStore {
             validations: WriteValidationCounters::default(),
             open_report: OpenReport::default(),
             validated_manifest_bytes: std::sync::OnceLock::new(),
+            table_authority_proven: AtomicBool::new(false),
+            raw_handle_issued: AtomicBool::new(false),
             marker: std::sync::Mutex::new(None),
         }
     }

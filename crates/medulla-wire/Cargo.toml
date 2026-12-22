@@ -39,6 +39,7 @@ medulla-types = { path = "../medulla-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 medulla-wire-core = { path = "../medulla-wire-core" }
+medulla-server-graph-request-boundary = { path = "../medulla-server-graph-request-boundary" }
 medulla-work-types = { path = "../medulla-work-types" }
 parking_lot = "0.12"
 pgwire = { version = "0.43", optional = true, default-features = false, features = ["server-api", "_ring"] }
@@ -99,7 +100,7 @@ pgwire = ["dep:rustix", "dep:windows-sys", "dep:pgwire", "dep:tokio-util", "dep:
 policy_export = ["security"]
 query = ["dep:medulla-tsdb", "medulla-tsdb?/arrow-seg", "medulla-sql/sql", "medulla-tables/sql", "medulla-table-store/sql", "medulla-cypher/sql", "dep:medulla-plan", "medulla-plan/query", "redb", "medulla-exec/query", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-cdc/query", "medulla-server-mutation/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "medulla-uql/query", "medulla-wire-core/query"]
 raft = ["dep:futures", "server", "redb", "medulla-exec/raft", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-server-api/raft", "medulla-server-auth/raft", "medulla-server-mutation/raft"]
-redb = ["medulla-kernel/redb", "medulla-persistence/redb", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-server-mutation/redb", "medulla-server-ops/redb", "medulla-wire-core/redb"]
+redb = ["medulla-kernel/redb", "medulla-persistence/redb", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-server-mutation/redb", "medulla-server-ops/redb", "medulla-wire-core/redb", "medulla-server-graph-request-boundary/redb"]
 redis-wire = ["kv", "server", "medulla-server-api/redis-wire"]
 ros2-bridge = ["dep:futures", "server", "streaming"]
 ros2-dds = ["dep:futures", "server", "streaming"]
