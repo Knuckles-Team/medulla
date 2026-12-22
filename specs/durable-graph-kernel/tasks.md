@@ -283,6 +283,8 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [x] T3187 [US3] MEDULLA-DURABLE-KERNEL-R862.6 An online move never replaces another copy of the graph
 - [x] T3184 [US3] MEDULLA-DURABLE-KERNEL-R862.13 A restore whose replay was cut off never serves
   - Files: `crates/medulla-persistence-shardops/src/restore_run.rs`, `crates/medulla-persistence-shardops/src/backup.rs`, `src/offline_tools/restore.rs`, `tests/test_restore_leftovers.py`
+- [x] T3301 [US3] MEDULLA-DURABLE-KERNEL-R862.14 A graph whose stored rows could not be loaded is named, and never created anew
+  - Files: `crates/medulla-persistence-auxiliary-stores/src/read_through.rs`, `crates/medulla-core/src/registry.rs`, `crates/medulla-server-graph/src/dispatch/graph_pipeline/graph_access.rs`, `crates/medulla-server-router-arms/src/dispatch/router/lifecycle.rs`
 - [x] T231 MEDULLA-DURABLE-KERNEL-R863 SyncMemorySnapshot calls the memory-change admission gate
 - [ ] T232 [US2] MEDULLA-DURABLE-KERNEL-R028.4.3 Reserve ordered conversation turns with native run admission
 - [ ] T233 [US2] MEDULLA-DURABLE-KERNEL-R028.4.4 Prove full-result replay, exact `IDEMPOTENCY_CONFLICT` and previous-patch replay of run admission through the ledger replay

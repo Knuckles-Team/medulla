@@ -48,6 +48,16 @@ where
     medulla_types_contract::runtime_limit::positive_from_env(variable, default)
 }
 
+/// The refusal for a graph whose stored rows could not be loaded (MEDULLA-DURABLE-KERNEL-R862.14).
+/// It names the graph; the cause is in the server log.
+pub fn unreadable_graph(graph_name: &str) -> String {
+    format!(
+        "{}: the stored rows of graph '{graph_name}' could not be loaded and are kept as they are; \
+         the server log names the cause",
+        medulla_types_contract::contract::ServerErrorCode::GraphUnreadable
+    )
+}
+
 /// The federation destination allow-list `MEDULLA_FEDERATION_ALLOW` names (comma-separated
 /// exact entries), read once when a state is composed. An absent or oversized value names
 /// nothing.

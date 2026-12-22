@@ -577,4 +577,78 @@ mod internal_global_graph_residency_tests {
         assert!(refused.starts_with(CATALOG_GRAPH_OPEN_REFUSED));
         assert!(refused.contains("pack:absent"));
     }
+
+    /// The load of every graph fails, as with a stored row that can not be opened.
+    struct FailingLoad;
+
+    impl medulla_core::registry::GraphMaterializer for FailingLoad {
+        fn materialize(&self, _graph_name: &str) -> Option<medulla_core::registry::GraphMaterial> {
+            None
+        }
+
+        fn load_failed(&self, _graph_name: &str) -> bool {
+            true
+        }
+    }
+
+    /// A graph whose stored rows can not be loaded is neither "not found" nor free to create.
+    // spec: MEDULLA-DURABLE-KERNEL-R862.14
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_graph_that_could_not_be_loaded_is_named_and_not_created_anew() {
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = medulla_persistence::test_redb_state(
+            SECRET,
+            &dir.path().to_string_lossy(),
+            ServerState::test_isolation(AGENT),
+            64,
+        )
+        .await;
+        medulla_server::seams_install::install_seams_on(&state).await;
+        let graph = "pack:kept";
+        let call = |id, name: &'static str, method| {
+            dispatch_on_heap(
+                &state,
+                build_current_test_request(SECRET, "tenant-shared", id, name, AGENT, method),
+            )
+        };
+        let create = || Method::CreateGraph {
+            graph_name: graph.into(),
+            graph_type: GraphType::Agent,
+        };
+        let add = |node: &str| Method::AddNode {
+            node_id: node.into(),
+            properties_msgpack: rmp_serde::to_vec(&serde_json::json!({"k": "v"})).expect("encode"),
+        };
+        let created = call(1, graph, create()).await;
+        assert!(created.error.is_none(), "create: {:?}", created.error);
+        let added = call(2, graph, add("n1")).await;
+        assert!(added.error.is_none(), "add: {:?}", added.error);
+
+        let readable = std::sync::Arc::new(
+            medulla_persistence_auxiliary_stores::read_through::BackendGraphMaterializer::new(
+                state.read().await.persistence.clone().expect("persistence"),
+            ),
+        );
+        {
+            let mut s = state.write().await;
+            assert!(s.registry.evict_resident(graph));
+            s.registry
+                .set_materializer(std::sync::Arc::new(FailingLoad));
+        }
+        for (id, method) in [(3, add("n2")), (4, create())] {
+            let error = call(id, graph, method).await.error.expect("refused");
+            assert!(error.starts_with("GRAPH_UNREADABLE"), "{error}");
+        }
+        let absent = call(5, "pack:absent", add("n1")).await;
+        let error = absent.error.expect("no such graph");
+        assert!(!error.starts_with("GRAPH_UNREADABLE"), "{error}");
+
+        state.write().await.registry.set_materializer(readable);
+        let again = call(6, graph, add("n2")).await;
+        assert!(again.error.is_none(), "add: {:?}", again.error);
+        let s = state.read().await;
+        let core = &s.registry.get(graph).expect("resident").core;
+        assert_eq!(core.node_count(), 2, "the old row is still there");
+    }
 }
