@@ -22,6 +22,9 @@ pub mod federation_ssrf;
 #[allow(missing_docs)]
 pub mod federation_trino;
 
+#[cfg(feature = "federation-sql")]
+pub mod sql_target;
+
 #[cfg(feature = "federation")]
 pub mod sqlite_foreign;
 

@@ -566,7 +566,7 @@ fn profile_native(
 struct SqlSourceTable {
     dataset: String,
     table: String,
-    dsn: String,
+    address: medulla_federation_engine::sql_target::SqlAddress,
     dialect: ProfileDialect,
     sample_rows: u64,
     timeout: Duration,
@@ -591,7 +591,7 @@ impl ProfileSource for SqlSourceTable {
         let row =
             self.runtime
                 .block_on(medulla_federation::source_profile::read_profile_aggregate(
-                    &self.dsn,
+                    &self.address,
                     statement,
                     self.timeout,
                 ))?;
@@ -612,7 +612,7 @@ impl ProfileSource for SqlSourceTable {
         let values =
             self.runtime
                 .block_on(medulla_federation::source_profile::read_column_sample(
-                    &self.dsn,
+                    &self.address,
                     &statement,
                     self.timeout,
                 ))?;
@@ -673,13 +673,13 @@ async fn resolve_sql_source(
     use medulla_server_ops::api::query_txn::ForeignStateExt;
     let (source, table) = dataset.split_once('.')?;
     let catalog = state.read().await.foreign_sources();
-    let dsn = catalog.sql_source_dsn(owner_scope, source)?;
+    let address = catalog.sql_source_address(owner_scope, source)?;
     let knobs = medulla_server_api_knob_config::knob_config::knobs();
     Some(SqlSourceTable {
         dataset: dataset.to_string(),
         table: table.to_string(),
-        dialect: dialect_of_dsn(&dsn),
-        dsn,
+        dialect: dialect_of_dsn(address.dsn()),
+        address,
         sample_rows: knobs.profile_sample_rows,
         timeout: Duration::from_millis(knobs.profile_source_timeout_ms),
         runtime: tokio::runtime::Handle::current(),

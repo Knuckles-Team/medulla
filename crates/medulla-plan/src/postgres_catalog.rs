@@ -142,9 +142,9 @@ pub async fn read_catalog(
     pool_size: u32,
     allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Result<AttachedCatalogGraph, CatalogRefusal> {
-    medulla_federation_engine::federation_ssrf::check_sql_dsn(dsn, allow)
+    let target = medulla_federation_engine::sql_target::SqlTarget::check(dsn, allow)
         .map_err(|e| refuse(SOURCE_UNAVAILABLE, e))?;
-    let rows = read_pg_catalog(dsn, schemas, pool_size.clamp(1, 64))
+    let rows = read_pg_catalog(&target, schemas, pool_size.clamp(1, 64))
         .await
         .map_err(|e| refuse(SOURCE_UNAVAILABLE, e))?;
     build_catalog(
