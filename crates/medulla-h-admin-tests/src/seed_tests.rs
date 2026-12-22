@@ -255,6 +255,7 @@ fn seed_refusals_write_nothing() {
     // What the engine sets, and what only another connector may say of its surface.
     let cp = "https://knuckles-team.github.io/ontology/connector-pack#";
     let other = "https://knuckles-team.github.io/ontology/connector-pack/connector/other";
+    let earlier = "http://knuckles.team/kg/connector-pack";
     let state = |statement: String| {
         let mut stated = seed("old", digest(3));
         stated.parts.insert(
@@ -270,10 +271,16 @@ fn seed_refusals_write_nothing() {
             assert!(error.contains(property), "{error}");
         }
     }
+    let error = state(format!("<tool://demo/a> <{earlier}#componentId> \"x\" .")).unwrap_err();
+    assert_eq!(refusal_code(&error), "SEED_BULK_DATA", "{error}");
     for statement in [
         format!("<tool://other/a> <{cp}providesCapability> <urn:cap:x> ."),
         format!("<{other}> <{cp}providesFeature> <urn:feature:x> ."),
         format!("<urn:feature:x> <{cp}realizedBy> <tool://other/a> ."),
+        // An earlier namespace is judged as the current one, in each position.
+        format!("<urn:feature:x> <{earlier}#realizedBy> <tool://other/a> ."),
+        format!("<{earlier}/connector/other> <{cp}providesFeature> <urn:feature:x> ."),
+        format!("<urn:feature:x> <{cp}realizedBy> <{earlier}/connector/other> ."),
     ] {
         let error = state(statement).unwrap_err();
         assert_eq!(refusal_code(&error), "SEED_INVALID", "{error}");
