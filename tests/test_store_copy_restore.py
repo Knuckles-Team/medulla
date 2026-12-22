@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import subprocess
 from pathlib import Path
 
@@ -216,14 +217,35 @@ def test_copied_bundle_restores_and_serves(tmp_path):
     restored.run(binary, lambda: _serves_both_graphs(restored.socket))
 
 
-@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R862.3")
+def _all_services() -> dict[str, str]:
+    """Listeners for the services that keep stores of their own in subdirectories."""
+
+    with socket.socket() as one, socket.socket() as other:
+        one.bind(("127.0.0.1", 0))
+        other.bind(("127.0.0.1", 0))
+        return {
+            "MEDULLA_OBS_ADDR": f"127.0.0.1:{one.getsockname()[1]}",
+            "MEDULLA_S3_ADDR": f"127.0.0.1:{other.getsockname()[1]}",
+            "MEDULLA_S3_ACCESS_KEY": "copy-restore-access",
+            "MEDULLA_S3_SECRET_KEY": "copy-restore-secret",
+        }
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R862.2", "MEDULLA-DURABLE-KERNEL-R862.3")
 def test_rebound_copy_serves(tmp_path):
+    """The commands name every store file of a copy, and every service opens its own.
+
+    A service with a new store file fails this test until the store list knows it."""
+
     binary = _binary()
-    store = _written_store(tmp_path / "source", binary)
+    services = _all_services()
+    store = _written_store(tmp_path / "source", binary, **services)
+    files = {str(f.relative_to(store.persist)) for f in store.persist.rglob("*.redb")}
+    assert {"graph-0.redb", "obs/series.redb", "s3-index/kv.redb"} <= files
 
     copy_dir = tmp_path / "copied-data"
     _run("cp", "-a", str(store.persist), str(copy_dir))
-    _run(
+    rebound = _run(
         binary,
         "store-upgrade",
         "rebind",
@@ -232,9 +254,13 @@ def test_rebound_copy_serves(tmp_path):
         str(store.persist),
         "--confirm",
     )
+    checked = _run(binary, "store-upgrade", "inspect", str(copy_dir))
+    for answer in (rebound.stdout, checked.stdout):
+        assert {name for name in files if name not in answer} == set()
 
     copy = _store_on(tmp_path / "copy", copy_dir, store.state)
-    copy.run(binary, lambda: _serves_both_graphs(copy.socket))
+    log = copy.run(binary, lambda: _serves_both_graphs(copy.socket), **services)
+    assert "is NOT running" not in log, log
     # The source still serves: the rebind rewrote only the copy.
     store.run(binary, lambda: _serves_both_graphs(store.socket))
     assert os.path.isdir(copy_dir)

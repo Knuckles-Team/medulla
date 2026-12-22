@@ -190,6 +190,44 @@ pub const DURABLE_STORES: &[DurableStore] = &[
     ),
 ];
 
+/// A store file that a service opens in a subdirectory of the persist dir. No backup bundles one.
+#[derive(Debug, Clone, Copy)]
+pub struct NestedStore {
+    /// The path below the persist dir.
+    pub path: &'static str,
+    /// What a restore lacks without it.
+    pub reason: &'static str,
+    /// The layout and physical identity, for a store kind that has offline upgrades.
+    pub served: Option<(medulla_storage::OwnerLayout, &'static str)>,
+}
+
+/// Every store that a service opens in a subdirectory. With [`DURABLE_STORES`], the graph shards,
+/// the SQL catalog and the semantic index files this is every store file a data directory can
+/// hold; the store upgrade commands refuse any other one by its name.
+pub const NESTED_STORES: &[NestedStore] = &[
+    NestedStore {
+        path: "obs/series.redb",
+        reason: "the metrics of the observability service are a separate durability domain",
+        served: None,
+    },
+    NestedStore {
+        path: "obs/blob/blob.redb",
+        reason: "the log segments of the observability service are unbounded in size",
+        served: None,
+    },
+    NestedStore {
+        path: "s3-index/kv.redb",
+        reason: "the buckets and object names of the S3 service; copy it together with the blob \
+                 store",
+        served: Some((medulla_storage::OwnerLayout::Kv, "epistemic-graph:s3-index")),
+    },
+    NestedStore {
+        path: "s3-blob/blob.redb",
+        reason: "the objects of the S3 service are unbounded in size",
+        served: None,
+    },
+];
+
 /// The kernel owner authority of one bundled store: the exact
 /// `PhysicalStoreIdentity` name its owner opens the file under, and the
 /// `OwnerLayout` that owner declares.
@@ -358,8 +396,12 @@ pub fn excluded_store_reasons() -> BTreeMap<String, String> {
 /// The deliberately uncaptured stores that `persist_dir` holds, as `file name → reason`: what a
 /// backup of this engine leaves out, for the answer of the backup itself.
 pub fn excluded_stores_present(persist_dir: &std::path::Path) -> BTreeMap<String, String> {
+    let nested = NESTED_STORES
+        .iter()
+        .map(|store| (store.path.to_string(), store.reason.to_string()));
     excluded_store_reasons()
         .into_iter()
+        .chain(nested)
         .filter(|(file_name, _)| persist_dir.join(file_name).is_file())
         .collect()
 }
