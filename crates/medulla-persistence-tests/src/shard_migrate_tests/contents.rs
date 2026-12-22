@@ -327,7 +327,7 @@ fn rows_left_by_an_earlier_online_move_are_named() {
     let write = database.begin_write().unwrap();
     write
         .open_table(TableDefinition::<(&str, &str), &[u8]>::new(
-            "run_checkpoints",
+            "work_item_run_checkpoints",
         ))
         .unwrap()
         .insert(("alpha", "left"), &b"old"[..])
@@ -338,7 +338,7 @@ fn rows_left_by_an_earlier_online_move_are_named() {
     let report = copy_to_shards(&source, &target, 2).unwrap();
     assert_eq!(
         report.unbound_rows,
-        ["1 rows of 'alpha' in run_checkpoints"]
+        ["1 rows of 'alpha' in work_item_run_checkpoints"]
     );
     assert!(report.uncatalogued_scopes.is_empty());
     assert_eq!(scopes_of(&target), before);
@@ -497,7 +497,7 @@ fn an_online_move_does_not_replace_another_copy() {
     seed_every_table(&file("whole"), &["alpha"], None);
     // One row, in a table that no other check looks at, and no catalog row.
     const CHECKPOINTS: TableDefinition<'static, (&str, &str), &[u8]> =
-        TableDefinition::new("run_checkpoints");
+        TableDefinition::new("work_item_run_checkpoints");
     {
         let shard = Shard::open(&file("one")).unwrap();
         let members = shard.graph_members(&["alpha"]).unwrap();
@@ -527,7 +527,7 @@ fn an_online_move_does_not_replace_another_copy() {
                     refusal.starts_with("GRAPH_COPY_ON_DESTINATION: "),
                     "{refusal}"
                 );
-                assert!(refusal.contains("run_checkpoints"), "{refusal}");
+                assert!(refusal.contains("work_item_run_checkpoints"), "{refusal}");
             }
         }
         assert_eq!(scopes_of(&root.join(name)), before, "{name}");
