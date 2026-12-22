@@ -25,6 +25,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   identity that brought the record in, or `System`, does that. Any other marking goes when
   somebody who may delete the row deletes it and writes it again.
 - The external change sink and the ROS2 bridge send a change of a marked row without its content.
+  An edge at a marked row is sent with its properties: keep confidential values out of edges.
+- **An edge at a marked row** is added, changed and removed only by a request that holds the
+  marking, `System` and administrators included. A service that links to such rows (provenance,
+  runs) needs the scope `marking:<name>` for each marking by name.
+- **When a connector gets another service identity**, the new one can neither open nor unmark the
+  records the first one brought in. Import them again as `System`.
 - Decisions, learned artefacts and exported bundles contain no marked rows (MEDULLA-IDENTITY-R944).
 
 ---

@@ -148,6 +148,31 @@ fn a_batch_cannot_carry_a_governance_record() {
     refused(&remove, "ApprovalRule");
 }
 
+/// A batch may register the marking it uses, and may not take it away with it.
+// spec: MEDULLA-IDENTITY-R944
+#[test]
+fn the_last_write_of_a_batch_says_whether_a_marking_is_registered() {
+    let register = serde_json::json!(
+        {"op": "add_node", "id": "marking:x", "properties": {"type": "Marking"}}
+    );
+    let remove = serde_json::json!({"op": "remove_node", "id": "marking:x"});
+    let mark = serde_json::json!(
+        {"op": "add_node", "id": "row", "properties": {"type": "Note", "_markings": ["x"]}}
+    );
+    let judge = |operations: &[&serde_json::Value], stored_marking: bool| {
+        let batch = Method::BatchUpdate {
+            operations_msgpack: msgpack(serde_json::json!(operations)),
+        };
+        refuse_unregistered_markings(&batch, &stored(), &|_| stored_marking)
+    };
+    assert!(judge(&[&mark], false).unwrap_err().contains("marking:x"));
+    judge(&[&mark], true).unwrap();
+    judge(&[&register, &mark], false).unwrap();
+    judge(&[&remove, &register, &mark], false).unwrap();
+    judge(&[&remove, &mark], true).unwrap_err();
+    judge(&[&register, &remove, &mark], true).unwrap_err();
+}
+
 // spec: MEDULLA-IDENTITY-R760.8
 #[test]
 fn ordinary_rows_and_free_text_are_allowed() {
