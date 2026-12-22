@@ -67,10 +67,12 @@ ready, 503 with the blockers otherwise. `GET /healthz` stays liveness.
 ### A store that takes no more writes
 
 After an I/O error, for example on a full disk, the engine refuses every write to that store file
-with `STORAGE_FAULT_LATCHED` until it starts again. The report is then not ready: a blocker with
+with `STORAGE_FAULT_LATCHED` until it starts again. The write that met the error is the exception:
+its answer says that the outcome is not known, because the next start can find it on the disk. So
+read after the start, before you send that write again. The report is then not ready: a blocker with
 this reason code holds the file name in `graph`. One log line at ERROR holds the full path and the
 cause, and the metric `medulla_storage_fault_latched` is 1 for the file. Reads of the other stores
-go on. The exception is the file `request-replay.redb` in the security folder: a signed read is
+go on, but not without the file `request-replay.redb` in the security folder: a signed read is
 served only after its nonce is safe on the disk, so signed reads, `Health` included, are refused
 with the same code while this file takes no writes. `/readyz` and `/healthz` answer in every case.
 
@@ -80,6 +82,10 @@ engine by itself, so set an alert on the metric. This Prometheus expression name
 ```text
 max by (instance, store) (medulla_storage_fault_latched) == 1
 ```
+
+A clean-shutdown marker (`<store>.clean`) that can not be removed, for example for want of a file
+permission, refuses the write with another error and does not latch the store: the next write tries
+again.
 
 Repair the storage, then start the engine again: room on the disk alone does not end the state.
 
