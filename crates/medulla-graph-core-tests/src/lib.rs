@@ -14,6 +14,7 @@ mod edge_identity_tests;
 mod graph_concurrency_tests;
 mod graph_tests;
 mod index_tests;
+mod rows_image_tests;
 mod sealed_record_tests;
 #[cfg(feature = "security")]
 mod source_access_tests;
