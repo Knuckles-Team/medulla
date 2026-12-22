@@ -3073,6 +3073,11 @@ fn server_prefixes(d: &MethodDescriptor) -> &'static [&'static str] {
 }
 
 fn add_server_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
+    // A durable commit can lose the engine-owned version to a concurrent writer
+    // (`medulla_transaction::commit`), whatever the method writes.
+    if d.policy.mutates && d.policy.is_durable() {
+        codes.insert(ServerErrorCode::WriteConflict.as_str());
+    }
     let prefixes = server_prefixes(d);
     for code in ServerErrorCode::ALL {
         let token = code.as_str();

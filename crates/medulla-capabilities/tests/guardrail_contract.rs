@@ -122,3 +122,23 @@ fn malformed_guardrail_publish_preserves_its_declared_error_code() {
         code
     ));
 }
+
+// spec: MEDULLA-CONTRACT-R108
+#[test]
+fn every_durable_write_declares_the_write_conflict() {
+    let undeclared: Vec<_> = medulla_capabilities::method_descriptors()
+        .filter(|method| method.policy.mutates && method.policy.is_durable())
+        .filter(|method| {
+            !medulla_capabilities::error_routing::method_allows_error(
+                method.id.as_str(),
+                "WRITE_CONFLICT",
+            )
+        })
+        .map(|method| method.id.as_str())
+        .collect();
+    assert!(undeclared.is_empty(), "no WRITE_CONFLICT: {undeclared:?}");
+    assert!(medulla_capabilities::error_routing::method_allows_error(
+        "KvCas",
+        "WRITE_CONFLICT"
+    ));
+}
