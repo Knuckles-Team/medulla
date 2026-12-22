@@ -321,6 +321,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-ORCH-VOCAB-R006.5: a graph template whose topology facts break a publish
     // shape rule is refused with the rule's detail.
     ("AgentGraph", &["TOPOLOGY_SHAPE_INVALID"]),
+    // MEDULLA-DURABLE-KERNEL-R862.11: the check of a backup or restore that failed.
+    ("Backup", &["BACKUP_REFUSED"]),
+    ("Restore", &["BACKUP_REFUSED"]),
     // MEDULLA-DURABLE-KERNEL-R068.6: a commit over several graphs that stopped after a graph.
     ("Commit", &["TRANSACTION_PARTIALLY_COMMITTED"]),
     // MEDULLA-CONTRACT-R054: the served contract read's pagination refusals.

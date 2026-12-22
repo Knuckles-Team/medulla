@@ -1,8 +1,9 @@
-"""A restore that was killed in the replay of the archive never serves.
+"""What a restore leaves behind when it is killed or refused.
 
-MEDULLA-DURABLE-KERNEL-R862.13. The archive parks one read of the replay, and the
-restore is killed there: the stores of the bundle are complete, the archived records are
-not all in them.
+MEDULLA-DURABLE-KERNEL-R862.13: a restore that was killed in the replay of the archive
+never serves. The archive parks one read of the replay, and the restore is killed there:
+the stores of the bundle are complete, the archived records are not all in them.
+MEDULLA-DURABLE-KERNEL-R862.11: a served restore of a changed bundle names the check.
 """
 
 from __future__ import annotations
@@ -20,7 +21,17 @@ from test_pitr_served import (
     _read_nodes,
     journey,
 )
-from test_upgrade_store_listing import _env
+from test_store_copy_restore import (
+    BACKUP_ROOT_ENV,
+    BUNDLE,
+    GRAPHS,
+    _binary,
+    _private_dir,
+    _written_store,
+)
+from test_upgrade_store_listing import _connect, _context, _env
+
+from medulla.client import EngineResponseError, MedullaClient
 
 __all__ = ["journey"]
 
@@ -90,3 +101,40 @@ def test_a_cut_replay_never_serves(journey: _Journey, tmp_path: Path) -> None:
     store.run(journey.binary, read)
     assert set(IN_BUNDLE + BEFORE_TARGET) <= seen, seen
     assert not set(AFTER_TARGET) & seen, seen
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R862.11")
+def test_a_served_refusal_names_the_failed_check_and_no_path(tmp_path: Path) -> None:
+    binary = _binary()
+    backups = _private_dir(tmp_path / "backups")
+    store = _written_store(tmp_path / "source", binary)
+    settings = {BACKUP_ROOT_ENV: str(backups)}
+
+    async def refused(client: MedullaClient) -> str:
+        with pytest.raises(EngineResponseError) as refusal:
+            await client.admin.restore(BUNDLE, target_shards=1)
+        return str(refusal.value)
+
+    async def refuse_a_changed_bundle() -> None:
+        client = await _connect(store.socket, _context())
+        try:
+            await client.admin.backup(BUNDLE)
+            await client.admin.restore(BUNDLE, target_shards=1)
+            shard = backups / BUNDLE / "graph-0.redb"
+            whole = shard.read_bytes()
+            middle = len(whole) // 2
+            changed = bytes([whole[middle] ^ 0xFF])
+            shard.write_bytes(whole[:middle] + changed + whole[middle + 1 :])
+            answers = [await refused(client), await refused(client)]
+        finally:
+            await client.close()
+        for answer in answers:
+            assert "BACKUP_REFUSED" in answer, answer
+            assert "MANIFEST.json" in answer, answer
+            assert str(tmp_path) not in answer, answer
+            assert not any(graph in answer for graph in GRAPHS), answer
+        # The refused restore left no folder of its own beside the store.
+        restored = list(store.persist.parent.glob(f"{store.persist.name}.restored-*"))
+        assert len(restored) == 1, restored
+
+    store.run(binary, refuse_a_changed_bundle, **settings)
