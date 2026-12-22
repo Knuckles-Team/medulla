@@ -111,6 +111,28 @@ async fn the_same_pack_twice_at_once_commits_once() {
     assert_eq!(imports.as_array().unwrap().len(), 2);
 }
 
+// spec: MEDULLA-TYPED-PACKS-R041
+#[tokio::test]
+async fn a_first_import_sent_again_gives_its_receipt() {
+    let served = Served::new();
+    bind(&served, CONNECTOR, ADMIN).await;
+    let pack = build_pack(CONNECTOR, &[tool(CONNECTOR, "a", "Tool a.")]);
+    let first = imported(&served, &pack, None).await;
+    let before = stored(&served).await;
+    let again = landed("the repeat", import(&served, &pack, None).await);
+    assert_eq!(again.record_id, first.record_id);
+    assert_eq!(again.binding_revision, 1);
+    assert_eq!(stored(&served).await, before);
+
+    // Another pack that expects no head, and the first one after a newer version, are refused.
+    let newer = build_pack(CONNECTOR, &[tool(CONNECTOR, "a", "Newer.")]);
+    let other = import(&served, &newer, None).await;
+    assert!(refused("another first import", other).contains("PACK_HEAD_CONFLICT"));
+    imported(&served, &newer, Some(head_of(&first))).await;
+    let late = import(&served, &pack, None).await;
+    assert!(refused("a late repeat", late).contains("PACK_HEAD_CONFLICT"));
+}
+
 // spec: MEDULLA-TYPED-PACKS-R041.5
 #[tokio::test]
 async fn two_versions_at_once_have_one_winner() {
