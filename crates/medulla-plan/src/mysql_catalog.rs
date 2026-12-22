@@ -358,10 +358,10 @@ pub async fn read_catalog(
     pool_size: u32,
     allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Result<MysqlCatalogRead, CatalogRefusal> {
-    medulla_federation_engine::federation_ssrf::check_sql_dsn(dsn, allow)
+    let target = medulla_federation_engine::sql_target::SqlTarget::check(dsn, allow)
         .map_err(|e| refuse(SOURCE_UNAVAILABLE, e))?;
     let pool_size = pool_size.clamp(POOL_SIZE_BOUNDS.0, POOL_SIZE_BOUNDS.1);
-    let schema = read_information_schema(dsn, schemas, pool_size)
+    let schema = read_information_schema(&target, schemas, pool_size)
         .await
         .map_err(|e| refuse(SOURCE_UNAVAILABLE, e))?;
     build_catalog(

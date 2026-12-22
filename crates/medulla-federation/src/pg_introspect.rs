@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use sqlx::postgres::PgPoolOptions;
+use medulla_federation_engine::sql_target::SqlTarget;
 use sqlx::{PgPool, Row};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -182,20 +182,14 @@ fn keys_query(filter: &str) -> String {
 
 /// Read the catalog of `schemas` through a pool of at most `pool_size` connections.
 pub async fn read_pg_catalog(
-    dsn: &str,
+    target: &SqlTarget,
     schemas: &[String],
     pool_size: u32,
 ) -> Result<PgCatalogRows, String> {
-    let pool = tokio::time::timeout(
-        CONNECT_TIMEOUT,
-        PgPoolOptions::new()
-            .max_connections(pool_size.max(1))
-            .acquire_timeout(CONNECT_TIMEOUT)
-            .connect(dsn),
-    )
-    .await
-    .map_err(|_| "federation: postgres connection timed out".to_string())?
-    .map_err(|_| "federation: postgres connection failed".to_string())?;
+    let pool = target
+        .postgres_pool(pool_size, CONNECT_TIMEOUT)
+        .await
+        .map_err(|failure| failure.refusal("postgres"))?;
     let result = read_with(&pool, schemas).await;
     pool.close().await;
     result
@@ -344,9 +338,12 @@ mod tests {
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R013.1
     #[tokio::test]
     async fn an_unreachable_server_is_an_error_without_the_dsn() {
-        let error = read_pg_catalog("postgres://user:secret@127.0.0.1:1/db", &[], 1) // sanitizer:ignore - test placeholder DSN
-            .await
-            .unwrap_err();
+        let allow = medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries([
+            "127.0.0.1:1",
+        ]);
+        let target = SqlTarget::check("postgres://user:secret@127.0.0.1:1/db", &allow) // sanitizer:ignore - test placeholder DSN
+            .expect("an allowed address");
+        let error = read_pg_catalog(&target, &[], 1).await.unwrap_err();
         assert!(error.starts_with("federation: postgres connection"));
         assert!(!error.contains("secret"));
     }

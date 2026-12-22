@@ -7,6 +7,7 @@
 //! `QUERY_LOG_UNSUPPORTED`. [`tally_entries`] turns entries into counted reads, joins and
 //! filters with the shared parser. Errors carry no DSN.
 
+use medulla_federation_engine::sql_target::SqlAddress;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::ops::ControlFlow;
@@ -97,24 +98,20 @@ fn now_ms() -> u64 {
 
 /// The Postgres adapter: reads `pg_stat_statements`, a cumulative log.
 pub struct PostgresQueryLog {
-    dsn: String,
+    address: SqlAddress,
 }
 
 impl SourceQueryLog for PostgresQueryLog {
     fn read_since(&self, _watermark_ms: u64, limit: usize) -> LogFuture<'_> {
         Box::pin(async move {
-            use sqlx::postgres::PgPoolOptions;
             use sqlx::Row;
-            let pool = tokio::time::timeout(
-                CONNECT_TIMEOUT,
-                PgPoolOptions::new()
-                    .max_connections(1)
-                    .acquire_timeout(CONNECT_TIMEOUT)
-                    .connect(&self.dsn),
-            )
-            .await
-            .map_err(|_| QueryLogError::Unavailable)?
-            .map_err(|_| QueryLogError::Unavailable)?;
+            let pool = self
+                .address
+                .check()
+                .map_err(|_| QueryLogError::Unavailable)?
+                .postgres_pool(1, CONNECT_TIMEOUT)
+                .await
+                .map_err(|_| QueryLogError::Unavailable)?;
             let read = sqlx::query(
                 "SELECT r.rolname::text, s.query::text, s.calls::bigint, \
                  (s.userid::text || ':' || s.dbid::text || ':' || s.queryid::text) \
@@ -149,24 +146,20 @@ impl SourceQueryLog for PostgresQueryLog {
 
 /// The MySQL and MariaDB adapter: reads `events_statements_history_long`, one row per run.
 pub struct MysqlQueryLog {
-    dsn: String,
+    address: SqlAddress,
 }
 
 impl SourceQueryLog for MysqlQueryLog {
     fn read_since(&self, watermark_ms: u64, limit: usize) -> LogFuture<'_> {
         Box::pin(async move {
-            use sqlx::mysql::MySqlPoolOptions;
             use sqlx::Row;
-            let pool = tokio::time::timeout(
-                CONNECT_TIMEOUT,
-                MySqlPoolOptions::new()
-                    .max_connections(1)
-                    .acquire_timeout(CONNECT_TIMEOUT)
-                    .connect(&self.dsn),
-            )
-            .await
-            .map_err(|_| QueryLogError::Unavailable)?
-            .map_err(|_| QueryLogError::Unavailable)?;
+            let pool = self
+                .address
+                .check()
+                .map_err(|_| QueryLogError::Unavailable)?
+                .mysql_pool(1, CONNECT_TIMEOUT)
+                .await
+                .map_err(|_| QueryLogError::Unavailable)?;
             // TIMER_START counts picoseconds since server start; the server's uptime anchors it
             // to the wall clock.
             let read = sqlx::query(
@@ -205,17 +198,14 @@ impl SourceQueryLog for MysqlQueryLog {
     }
 }
 
-/// The adapter for a source DSN: Postgres and MySQL-family DSNs have one, anything else is
+/// The adapter for a source address: Postgres and MySQL-family DSNs have one, anything else is
 /// unsupported.
-pub fn query_log_for_dsn(dsn: &str) -> Box<dyn SourceQueryLog> {
+pub fn query_log_for(address: SqlAddress) -> Box<dyn SourceQueryLog> {
+    let dsn = address.dsn();
     if dsn.starts_with("postgres://") || dsn.starts_with("postgresql://") {
-        Box::new(PostgresQueryLog {
-            dsn: dsn.to_string(),
-        })
+        Box::new(PostgresQueryLog { address })
     } else if dsn.starts_with("mysql://") || dsn.starts_with("mariadb://") {
-        Box::new(MysqlQueryLog {
-            dsn: dsn.to_string(),
-        })
+        Box::new(MysqlQueryLog { address })
     } else {
         Box::new(UnsupportedQueryLog)
     }
@@ -492,9 +482,25 @@ mod tests {
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R764.7
     #[tokio::test]
     async fn other_adapters_are_unsupported() {
-        let log = query_log_for_dsn("sqlite:///tmp/x.db");
+        let log = query_log_for(SqlAddress::new("sqlite:///tmp/x.db", Default::default()));
         let refused = log.read_since(0, 10).await.unwrap_err();
         assert_eq!(refused.code(), "QUERY_LOG_UNSUPPORTED");
         assert_eq!(QueryLogError::Unavailable.code(), "QUERY_LOG_UNAVAILABLE");
+    }
+
+    /// The rules run before every read: an address that is not allowed gets no connection.
+    // spec: MEDULLA-FEDERATED-QUERY-R043
+    #[tokio::test]
+    async fn a_log_read_never_dials_an_address_that_is_not_allowed() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        for scheme in ["postgres", "mysql"] {
+            let dsn = format!("{scheme}://u@127.0.0.1:{port}/db");
+            let log = query_log_for(SqlAddress::new(dsn, Default::default()));
+            let refused = log.read_since(0, 10).await.unwrap_err();
+            assert_eq!(refused.code(), "QUERY_LOG_UNAVAILABLE");
+            assert!(listener.accept().is_err(), "{scheme} was dialled");
+        }
     }
 }

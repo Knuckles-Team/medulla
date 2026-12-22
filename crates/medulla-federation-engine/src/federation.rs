@@ -34,6 +34,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::federation_ssrf::validate_http_json_target;
+#[cfg(feature = "federation-sql")]
+use crate::sql_target::SqlTarget;
 use medulla_exec_incremental::rowset::RowSet;
 use medulla_query_types::wire::{ForeignSourceSpec, HttpFieldMap};
 
@@ -1457,7 +1459,7 @@ impl PgSnapshot {
         if dsn.is_empty() || dsn.len() > MAX_FEDERATED_SQL_DSN_BYTES || dsn.contains('\0') {
             return Err("federation: invalid SQL connection configuration".to_string());
         }
-        crate::federation_ssrf::check_sql_dsn(dsn, allow)?;
+        let target = SqlTarget::check(dsn, allow)?;
         // Bounded: one ready message; at most one queued job, so a further caller
         // waits for the worker to take the previous one (backpressure, not memory).
         let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<String, String>>(1);
@@ -1487,7 +1489,7 @@ impl PgSnapshot {
                 }
             };
             runtime.block_on(async move {
-                let (mut conn, token) = match Self::begin(&dsn, &bound).await {
+                let (mut conn, token) = match Self::begin(&target, &bound).await {
                     Ok(opened) => opened,
                     Err(e) => {
                         let _ = ready_tx.send(Err(e));
@@ -1525,17 +1527,14 @@ impl PgSnapshot {
     }
 
     async fn begin(
-        dsn: &str,
+        target: &SqlTarget,
         bound: &crate::federation_opt::SnapshotBound,
     ) -> Result<(sqlx::postgres::PgConnection, String), String> {
         use sqlx::Connection;
-        let mut conn = tokio::time::timeout(
-            FEDERATED_SQL_CONNECT_TIMEOUT,
-            sqlx::postgres::PgConnection::connect(dsn),
-        )
-        .await
-        .map_err(|_| "federation: postgres connection timed out".to_string())?
-        .map_err(|_| "federation: postgres connection failed".to_string())?;
+        let mut conn = target
+            .postgres(FEDERATED_SQL_CONNECT_TIMEOUT)
+            .await
+            .map_err(|failure| failure.refusal("postgres"))?;
         let unavailable = |_| "federation: postgres snapshot unavailable".to_string();
         let standby: bool = sqlx::query_scalar("SELECT pg_is_in_recovery()")
             .fetch_one(&mut conn)
@@ -1661,13 +1660,13 @@ impl SqlSource<'_> {
         match scheme {
             "postgres" | "postgresql" => {
                 validate_federated_sql(self.query, SqlDialect::Postgres)?;
-                crate::federation_ssrf::check_sql_dsn(self.dsn, self.allow)?;
-                self.fetch_postgres().await
+                self.fetch_postgres(&SqlTarget::check(self.dsn, self.allow)?)
+                    .await
             }
             "mysql" | "mariadb" => {
                 validate_federated_sql(self.query, SqlDialect::MySql)?;
-                crate::federation_ssrf::check_sql_dsn(self.dsn, self.allow)?;
-                self.fetch_mysql().await
+                self.fetch_mysql(&SqlTarget::check(self.dsn, self.allow)?)
+                    .await
             }
             _ => Err(
                 "federation: unsupported SQL connection scheme (expected postgres or mysql)"
@@ -1676,17 +1675,14 @@ impl SqlSource<'_> {
         }
     }
 
-    async fn fetch_postgres(&self) -> Result<RowSet, String> {
+    async fn fetch_postgres(&self, target: &SqlTarget) -> Result<RowSet, String> {
         use futures_util::TryStreamExt;
         use sqlx::Connection;
         self.validate_projection_fields()?;
-        let mut conn = tokio::time::timeout(
-            FEDERATED_SQL_CONNECT_TIMEOUT,
-            sqlx::postgres::PgConnection::connect(self.dsn),
-        )
-        .await
-        .map_err(|_| "federation: postgres connection timed out".to_string())?
-        .map_err(|_| "federation: postgres connection failed".to_string())?;
+        let mut conn = target
+            .postgres(FEDERATED_SQL_CONNECT_TIMEOUT)
+            .await
+            .map_err(|failure| failure.refusal("postgres"))?;
         let mut tx = conn
             .begin()
             .await
@@ -1718,17 +1714,14 @@ impl SqlSource<'_> {
         Ok(sql_rowset(out))
     }
 
-    async fn fetch_mysql(&self) -> Result<RowSet, String> {
+    async fn fetch_mysql(&self, target: &SqlTarget) -> Result<RowSet, String> {
         use futures_util::TryStreamExt;
         use sqlx::Connection;
         self.validate_projection_fields()?;
-        let mut conn = tokio::time::timeout(
-            FEDERATED_SQL_CONNECT_TIMEOUT,
-            sqlx::mysql::MySqlConnection::connect(self.dsn),
-        )
-        .await
-        .map_err(|_| "federation: mysql connection timed out".to_string())?
-        .map_err(|_| "federation: mysql connection failed".to_string())?;
+        let mut conn = target
+            .mysql(FEDERATED_SQL_CONNECT_TIMEOUT)
+            .await
+            .map_err(|failure| failure.refusal("mysql"))?;
         // MySQL applies this setting to the next transaction; the connection is
         // request-scoped and discarded immediately afterward.
         sqlx::query("SET TRANSACTION READ ONLY")
@@ -1870,13 +1863,11 @@ async fn fetch_sql_columns_async(
     match dsn.split(':').next().unwrap_or("") {
         "postgres" | "postgresql" => {
             validate_federated_sql(sql, SqlDialect::Postgres)?;
-            crate::federation_ssrf::check_sql_dsn(dsn, allow)?;
-            fetch_pg_columns(dsn, sql).await
+            fetch_pg_columns(&SqlTarget::check(dsn, allow)?, sql).await
         }
         "mysql" | "mariadb" => {
             validate_federated_sql(sql, SqlDialect::MySql)?;
-            crate::federation_ssrf::check_sql_dsn(dsn, allow)?;
-            fetch_my_columns(dsn, sql).await
+            fetch_my_columns(&SqlTarget::check(dsn, allow)?, sql).await
         }
         _ => Err(
             "federation: unsupported SQL connection scheme (expected postgres or mysql)"
@@ -1887,18 +1878,15 @@ async fn fetch_sql_columns_async(
 
 #[cfg(feature = "federation-sql")]
 async fn fetch_pg_columns(
-    dsn: &str,
+    target: &SqlTarget,
     sql: &str,
 ) -> Result<Vec<std::collections::HashMap<String, String>>, String> {
     use futures_util::TryStreamExt;
     use sqlx::{Column, Connection, Row};
-    let mut conn = tokio::time::timeout(
-        FEDERATED_SQL_CONNECT_TIMEOUT,
-        sqlx::postgres::PgConnection::connect(dsn),
-    )
-    .await
-    .map_err(|_| "federation: postgres connection timed out".to_string())?
-    .map_err(|_| "federation: postgres connection failed".to_string())?;
+    let mut conn = target
+        .postgres(FEDERATED_SQL_CONNECT_TIMEOUT)
+        .await
+        .map_err(|failure| failure.refusal("postgres"))?;
     let mut tx = conn
         .begin()
         .await
@@ -1983,18 +1971,15 @@ async fn pg_columns_on(
 
 #[cfg(feature = "federation-sql")]
 async fn fetch_my_columns(
-    dsn: &str,
+    target: &SqlTarget,
     sql: &str,
 ) -> Result<Vec<std::collections::HashMap<String, String>>, String> {
     use futures_util::TryStreamExt;
     use sqlx::{Column, Connection, Row};
-    let mut conn = tokio::time::timeout(
-        FEDERATED_SQL_CONNECT_TIMEOUT,
-        sqlx::mysql::MySqlConnection::connect(dsn),
-    )
-    .await
-    .map_err(|_| "federation: mysql connection timed out".to_string())?
-    .map_err(|_| "federation: mysql connection failed".to_string())?;
+    let mut conn = target
+        .mysql(FEDERATED_SQL_CONNECT_TIMEOUT)
+        .await
+        .map_err(|failure| failure.refusal("mysql"))?;
     sqlx::query("SET TRANSACTION READ ONLY")
         .execute(&mut conn)
         .await

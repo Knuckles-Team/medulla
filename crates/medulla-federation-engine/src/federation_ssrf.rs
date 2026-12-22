@@ -383,42 +383,13 @@ fn is_ssrf_custom_range_v6_transition(segments: [u16; 8]) -> bool {
         || (segments[0] == 0x2001 && (segments[1] & 0xfff0) == 0x0020) // ORCHID
 }
 
-/// The default port of a SQL DSN scheme.
-#[cfg(feature = "federation-sql")]
-fn sql_default_port(dsn: &str) -> Option<u16> {
-    match dsn.split(':').next().unwrap_or("") {
-        "postgres" | "postgresql" => Some(5432),
-        "mysql" | "mariadb" => Some(3306),
-        _ => None,
-    }
-}
-
-/// FO-05 — admit a Postgres/MySQL DSN only when every host it names passes the same gate as
-/// an HTTP destination: a public address, or an exact allow-list entry for an internal one.
-/// A DSN with no host (a local socket default) or a `host=`/`hostaddr=` override is refused.
-///
-/// `pub` (not `pub(crate)`): also the registration-time gate for
-/// `MEDULLA-UNIFIED-DATA-PLANE-R002.1` — `medulla_server::foreign_catalog::ForeignSourceCatalog::register`
-/// calls this before a `ForeignSourceSpec::Sql` entry is persisted, so a disallowed
-/// destination is refused at `RegisterForeignSource` time, not only when the query later runs.
+/// Admit a Postgres/MySQL address only when the host and port the driver would dial pass the
+/// same gate as an HTTP destination: a public address, or an exact allow-list entry for an
+/// internal one. The registration of a source asks this; every read checks again through
+/// [`crate::sql_target::SqlTarget`], the one way to a SQL connection.
 #[cfg(feature = "federation-sql")]
 pub fn check_sql_dsn(dsn: &str, allow: &OutboundAllow) -> Result<(), String> {
-    const REFUSED: &str = "federation: SQL destination is not allowed";
-    let port = sql_default_port(dsn).ok_or_else(|| REFUSED.to_string())?;
-    let rest = dsn
-        .split_once("://")
-        .map(|(_, r)| r)
-        .ok_or_else(|| REFUSED.to_string())?;
-    let (authority, tail) = rest.split_at(rest.find(['/', '?']).unwrap_or(rest.len()));
-    let hosts = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
-    let overrides = tail.contains("host=") || tail.contains("hostaddr=");
-    if hosts.is_empty() || overrides {
-        return Err(REFUSED.to_string());
-    }
-    hosts
-        .split(',')
-        .try_for_each(|host| check_sql_host(host, port, allow))
-        .map_err(|_| REFUSED.to_string())
+    crate::sql_target::SqlTarget::check(dsn, allow).map(|_| ())
 }
 
 /// Admit a metastore `host:port` endpoint through the same resolve, sensitive-range and exact
@@ -444,7 +415,11 @@ pub fn check_metastore_endpoint(
 
 /// One `host[:port]` of a SQL DSN through the shared resolve + sensitive-range + allow-list gate.
 #[cfg(feature = "federation-sql")]
-fn check_sql_host(host_port: &str, default_port: u16, allow: &OutboundAllow) -> Result<(), String> {
+pub(crate) fn check_sql_host(
+    host_port: &str,
+    default_port: u16,
+    allow: &OutboundAllow,
+) -> Result<(), String> {
     let (host, port) = parse_http_authority(host_port, default_port)?;
     let host = normalize_http_host(host)?;
     let allowlisted = http_json_target_allowlisted(&host, port, true, allow)

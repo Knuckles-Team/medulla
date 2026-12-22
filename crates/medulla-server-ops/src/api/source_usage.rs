@@ -76,7 +76,7 @@ pub async fn run_query_log_ingest(
     run: &QueryLogRun,
 ) -> Result<QueryLogSummary, String> {
     use crate::api::query_txn::ForeignStateExt;
-    use medulla_federation::source_query_log::{dialect_for_dsn, query_log_for_dsn, tally_entries};
+    use medulla_federation::source_query_log::{dialect_for_dsn, query_log_for, tally_entries};
     use medulla_tsdb::point::Point;
     use medulla_tsdb::store::SeriesKey;
     use {
@@ -96,12 +96,13 @@ pub async fn run_query_log_ingest(
             guard.persist_dir.clone(),
         )
     };
-    let dsn = catalog
-        .sql_source_dsn(&run.owner_scope, &run.source)
+    let address = catalog
+        .sql_source_address(&run.owner_scope, &run.source)
         .ok_or_else(|| {
             "QUERY_LOG_UNSUPPORTED: the source is not a registered SQL source".to_string()
         })?;
-    let log = query_log_for_dsn(&dsn);
+    let dialect = dialect_for_dsn(address.dsn());
+    let log = query_log_for(address);
     let persist = persist.ok_or_else(|| {
         "QUERY_LOG_UNAVAILABLE: no durable state directory holds the watermark".to_string()
     })?;
@@ -125,7 +126,7 @@ pub async fn run_query_log_ingest(
         summary.statements += times;
         counted.push((entry, times));
     }
-    let tally = tally_entries(counted, dialect_for_dsn(&dsn));
+    let tally = tally_entries(counted, dialect);
     summary.unparsed = tally.unparsed;
     summary.watermark_ms = cursor.watermark_ms;
     if tally.unparsed > 0 {

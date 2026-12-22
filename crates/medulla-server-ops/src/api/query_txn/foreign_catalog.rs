@@ -1012,11 +1012,19 @@ impl ForeignSourceCatalog {
         }
     }
 
-    /// The DSN of `owner_scope`'s SQL source `name`, for the source query log reader
-    /// (MEDULLA-UNIFIED-DATA-PLANE-R764.7). Other source kinds have none.
-    pub fn sql_source_dsn(&self, owner_scope: &str, name: &str) -> Option<String> {
+    /// The address of `owner_scope`'s SQL source `name` with the destinations it may dial, for
+    /// the source query log reader (MEDULLA-UNIFIED-DATA-PLANE-R764.7) and the profile job.
+    /// Other source kinds have none.
+    #[cfg(feature = "federation-sql")]
+    pub fn sql_source_address(
+        &self,
+        owner_scope: &str,
+        name: &str,
+    ) -> Option<medulla_federation_engine::sql_target::SqlAddress> {
         match self.spec_for_probe(owner_scope, name)? {
-            ForeignSourceSpec::Sql { dsn, .. } => Some(dsn),
+            ForeignSourceSpec::Sql { dsn, .. } => Some(
+                medulla_federation_engine::sql_target::SqlAddress::new(dsn, self.allow.clone()),
+            ),
             _ => None,
         }
     }
