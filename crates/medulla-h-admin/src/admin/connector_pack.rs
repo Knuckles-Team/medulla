@@ -14,6 +14,8 @@ use std::{hash::Hash, sync::OnceLock};
 
 use tokio::sync::RwLock;
 
+#[cfg(feature = "redb")]
+use medulla_catalog_types::connector_pack::previous_release::StatusForm335;
 use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(feature = "redb")]
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
@@ -138,6 +140,7 @@ async fn serve_status(
         };
         // The store read is synchronous redb work: off the async runtime (BUG-009).
         let (tenant_id, connector) = (request.tenant_id.clone(), request.connector.clone());
+        let full = request.full;
         let status = medulla_server_api::api::dispatch_support::blocking_task(
             "connector pack status",
             move || store.connector_pack_status(&tenant_id, &connector),
@@ -147,6 +150,11 @@ async fn serve_status(
             Ok(mut status) => {
                 if !verified.allows_action("agent:pack-control") {
                     status.importer = None;
+                }
+                if !full {
+                    // MEDULLA-CONTRACT-R081.5: the client did not ask for the fields of this
+                    // release.
+                    return Response::ok(req_id, ResultPayload::raw(&StatusForm335::from(&status)));
                 }
                 Response::ok(
                     req_id,

@@ -27,6 +27,7 @@ pub mod ids;
 pub mod index;
 pub mod ops;
 pub mod page;
+pub mod previous_release;
 pub mod rapid_r075;
 pub mod record;
 pub mod result;

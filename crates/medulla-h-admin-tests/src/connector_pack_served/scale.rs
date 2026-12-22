@@ -19,8 +19,8 @@ use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 
-const CONNECTOR: &str = "demo-connector";
-const GRAPH: &str = "packingest";
+pub(super) const CONNECTOR: &str = "demo-connector";
+pub(super) const GRAPH: &str = "packingest";
 
 /// The `connector://resources` JSON a 0.4.0 connector serves, as the pack holds it.
 fn declaration() -> Content {
@@ -98,6 +98,7 @@ pub(super) async fn ingest(
             request_id,
             Method::SourceIngest {
                 request: Box::new(request.clone()),
+                full: true,
             },
         )
         .await
