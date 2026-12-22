@@ -186,8 +186,12 @@ def test_search_covers_manifest_with_unavailable_third_source(clean_graph) -> No
     assert after["watermark"] == "cursor-2"
     # Filters narrow the entries; the text matches the session id and the harness.
     narrowed = _search(client, text="SESSION-B")
+    # The id carries the verified tenant's opaque scope, never the batch's own claim.
+    digest = hashlib.sha256(
+        b"carrier-tenant\0verified\0" + batch["tenant_id"].encode()
+    ).hexdigest()
     assert [row["id"] for row in narrowed["rows"][1:]] == [
-        "harnesssession:" + batch["tenant_id"] + ":claude-code:session-b"
+        f"harnesssession:carrier-tenant:{digest}:claude-code:session-b"
     ]
 
 

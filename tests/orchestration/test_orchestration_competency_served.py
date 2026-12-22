@@ -56,6 +56,7 @@ from tests.federation.test_plan_evolution_served import (  # noqa: F401  (engine
 
 PACKS = Path(__file__).parent / "fixtures" / "q11" / "packs"
 MAX_TOOLS = 32
+ALWAYS_ON = ("knowledge.flag", "skills.friction")
 
 
 def _fixture_packs(suffix: str) -> list[tuple[str, list[ConnectorPackEntryContent]]]:
@@ -139,6 +140,10 @@ def test_q11_load_set() -> None:
                 await asyncio.sleep(0.5)
 
             tools = answer["tools"]
+            # The two always-on capabilities follow the ranked list, outside the bound
+            # (MEDULLA-DECISION-ENGINE-R715.1).
+            assert tuple(tools[-len(ALWAYS_ON) :]) == ALWAYS_ON, tools
+            tools = tools[: -len(ALWAYS_ON)]
             assert 0 < len(tools) <= MAX_TOOLS, tools
             facts = [premise["fact"] for premise in record["premises"]]
             for tool in tools:

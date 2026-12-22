@@ -107,6 +107,8 @@ def _declaration(connector: str, question: str) -> ConnectorPackEntryContent:
             "fields": {
                 "id": CORE + "identifier",
                 "title": "http://www.w3.org/2000/01/rdf-schema#label",
+                # A document record carries its text (MEDULLA-INGEST-WORKER-R003.8).
+                "text": "body",
             },
             "key_fields": ["id"],
             "ontology_class": CORE + "Document",
@@ -221,7 +223,11 @@ def _records(connector: str, question: str) -> list[dict[str, Any]]:
                 connector,
                 "doc",
                 "doc-1",
-                {"id": "doc-1", "title": "Quarterly report"},
+                {
+                    "id": "doc-1",
+                    "title": "Quarterly report",
+                    "text": "Revenue rose in the third quarter.",
+                },
                 "2026-09-20T00:00:00Z",
             )
         ]
@@ -244,11 +250,12 @@ async def _ingest(client, connector: str, records: list[dict[str, Any]]) -> None
         },
         "expected_previous_checkpoint": None,
     }
-    await client._send(
+    receipt = await client._send(
         "SourceIngest",
         {"request": copy.deepcopy(batch)},
         idempotency_key=f"pack-competency:{connector}:{uuid.uuid4().hex}",
     )
+    assert receipt["outcome"] == "accepted", receipt
 
 
 def _comparable(cell: str, connector: str) -> str:
