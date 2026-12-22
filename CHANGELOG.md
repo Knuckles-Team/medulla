@@ -462,6 +462,10 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   file that this version does not know refuses `inspect`, `apply` and `rebind` with
   `STORE_FILE_UNKNOWN` and its name. If the observability or the S3 service can not open its
   stores, the server logs an error that names the service and the command to run.
+- **Media records need an encryption key.** Set `MEDULLA_ENCRYPTION_KEY` before the first start of a
+  server that stores media records. Without it, a graph that holds one can not be opened after a
+  restart; the data stays on disk. A store that already holds data refuses a new key. The records
+  also depend on `GRAPH_SERVICE_AUTH_SECRET`: after a change of it they are no longer shown.
 - **Work items survive the upgrade; use them with the client of this version.** A waiting item can
   be claimed and a leased one keeps its lease. The answer of `work_items.get` has the new field
   `effect_receipt`, and the answer of `work_items.claim` names the identity that the item was

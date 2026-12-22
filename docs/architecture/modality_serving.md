@@ -60,6 +60,13 @@ The `modality-serving` facade feature exposes one graph-scoped
 It is included in `full`; there is no sidecar, local script, filesystem convention,
 or source-specific server configuration.
 
+**Set `MEDULLA_ENCRYPTION_KEY` before the first start of a server that stores media records.**
+Without it, a graph that holds a media record can not be opened after a restart: every call
+answers that the graph is not found. The data stays on disk. The key can not be switched on
+later, because a store with plaintext rows refuses it. Keep `GRAPH_SERVICE_AUTH_SECRET` as well:
+media records are sealed with a key that comes from it, and after a change of the secret the graph
+opens but shows none of the earlier media records.
+
 | Operation | Authority | Effect |
 |---|---|---|
 | `authority` | checked request context | Returns HMAC-derived tenant, access-policy, and purpose references for bundle construction |
