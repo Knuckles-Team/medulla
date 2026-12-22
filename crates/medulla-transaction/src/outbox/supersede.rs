@@ -15,6 +15,7 @@ use crate::outbox::cursor::{
 };
 use crate::outbox::ensure_not_graft_fenced;
 use crate::outbox::index;
+use crate::outbox::proven::ProvenRows;
 use crate::outbox::rows::{
     decode_row, encode_row, validate_consumer, validate_delivery_key, validate_delivery_state,
     validate_stamp, OutboxClaimCursor, OutboxDelivery, OutboxPosition,
@@ -202,7 +203,15 @@ fn supersede_in<D: OwnerDomain>(
         }
     }
     require_advance(claim_cursor.acked_through.as_ref(), &position)?;
-    require_no_earlier_gap(write, &scope, consumer, identity, &claim_cursor, &position)?;
+    require_no_earlier_gap(
+        write,
+        &scope,
+        consumer,
+        identity,
+        &claim_cursor,
+        &position,
+        &ProvenRows::default(),
+    )?;
     let receipt = build_cursor(consumer, expected, now_ms)?;
     let held = previous.as_ref().is_some_and(|row| row.lease_until_ms != 0);
     let terminal = OutboxDelivery {

@@ -2,6 +2,7 @@
 
 use super::{adjust_inflight, read_claim_cursor, scan_validated_page, validate_claim_cursor};
 use crate::admitted::AdmittedMutation;
+use crate::outbox::proven::ProvenRows;
 use crate::outbox::rows::{
     decode_row, encode_row, validate_consumer, validate_delivery_event, validate_delivery_key,
     validate_delivery_state, validate_stamp, OutboxDelivery, OutboxPosition, MAX_CLAIM_SCAN_ROWS,
@@ -61,12 +62,13 @@ pub(super) fn prune_resolved<D: OwnerDomain>(
     identity: &MutationScopeIdentity,
     acked_through: Option<&OutboxPosition>,
     resolved_through: Option<&OutboxPosition>,
+    proven: &ProvenRows,
 ) -> Result<(), String> {
     let Some(boundary) = resolved_through else {
         return Ok(());
     };
     let topic = subscribed_topic(write, scope, consumer)?;
-    let mut cursor = read_prune_cursor(write, scope, &topic, consumer, identity)?;
+    let mut cursor = read_prune_cursor(write, scope, &topic, consumer, identity, proven)?;
     if cursor.complete
         && cursor
             .boundary
@@ -79,12 +81,13 @@ pub(super) fn prune_resolved<D: OwnerDomain>(
         cursor.complete = false;
         cursor.boundary = None;
     }
-    let page = scan_validated_page(
+    // Rows behind the boundary are not pruned, so they are neither read nor checked here.
+    let page = index::scan_through_in_write(
         write,
         scope,
         &topic,
-        identity,
         cursor.position.as_ref(),
+        Some(boundary),
         MAX_PRUNE_ROWS_PER_CLAIM,
     )?;
     let mut stale = Vec::new();
@@ -97,6 +100,8 @@ pub(super) fn prune_resolved<D: OwnerDomain>(
             break;
         }
         let position = entry.position;
+        index::proven_record_in_write(write, scope, &topic, identity, &position, proven)
+            .map_err(|error| format!("CORRUPT_OUTBOX_INDEX: {error}"))?;
         last_examined = Some(position.clone());
         let delivery = deliveries
             .get((
@@ -376,6 +381,7 @@ fn read_prune_cursor<D: OwnerDomain>(
     topic: &str,
     consumer: &str,
     identity: &MutationScopeIdentity,
+    proven: &ProvenRows,
 ) -> Result<PruneCursor, String> {
     let key = prune_cursor_key(consumer);
     let stored = {
@@ -417,7 +423,7 @@ fn read_prune_cursor<D: OwnerDomain>(
         .into_iter()
         .flatten()
     {
-        index::validate_position_in_write(write, scope, topic, identity, position)
+        index::proven_record_in_write(write, scope, topic, identity, position, proven)
             .map_err(|error| format!("CORRUPT_OUTBOX_PRUNE: {error}"))?;
     }
     Ok(cursor)
@@ -459,4 +465,29 @@ fn write_prune_cursor<D: OwnerDomain>(
         (scope, key.as_str()),
         encode_row(cursor, "outbox prune cursor")?.as_slice(),
     )
+}
+
+/// The rows [`prune_resolved`] will read for a claim that starts from `boundary`: the bounds of
+/// its cursor and the rows between them. Only a hint for preparing them; it proves nothing.
+pub(super) fn prune_window_in_read<D: OwnerDomain>(
+    read: &ScopedRead<'_, D>,
+    scope: &str,
+    topic: &str,
+    consumer: &str,
+    boundary: &OutboxPosition,
+) -> Result<Vec<OutboxPosition>, String> {
+    let key = prune_cursor_key(consumer);
+    let cursor = read
+        .scoped_table(OUTBOX_CLAIM_CURSORS)?
+        .get((scope, key.as_str()))?
+        .map(|value| decode_row::<PruneCursor>(value.value()))
+        .transpose()?;
+    let (from, previous) = cursor.map_or((None, None), |row| (row.position, row.boundary));
+    let page = index::scan_in_read(read, scope, topic, from.as_ref(), MAX_PRUNE_ROWS_PER_CLAIM)?;
+    let window = page.entries.into_iter().map(|entry| entry.position);
+    Ok([from, previous]
+        .into_iter()
+        .flatten()
+        .chain(window.take_while(|position| position < boundary))
+        .collect())
 }

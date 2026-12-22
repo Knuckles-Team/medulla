@@ -21,6 +21,7 @@
 //! first out-of-index-order ack.
 
 use crate::admitted::AdmittedMutation;
+use crate::outbox::proven::ProvenRows;
 use crate::outbox::rows::{
     decode_row, encode_row, validate_consumer, validate_delivery_event, validate_delivery_key,
     validate_delivery_state, validate_stamp, OutboxClaimCursor, OutboxDelivery, OutboxPosition,
@@ -45,22 +46,89 @@ pub(crate) fn ack<D: OwnerDomain>(
     lease: &MutationOutboxLease,
     now_ms: u64,
 ) -> Result<MutationProjectionCursor, String> {
-    validate_consumer(&lease.consumer)?;
+    let mut cursor = None;
+    settle(authority, owner, &[(lease, now_ms)], |moved| {
+        cursor = Some(moved)
+    })?;
+    cursor.ok_or_else(|| "outbox acknowledgement moved no cursor".to_string())
+}
+
+/// Acknowledge several held leases of one scope, in their order, in one transaction: all of
+/// them or none. A caller whose batch is refused acknowledges its leases one by one, so one bad
+/// lease costs the others nothing.
+pub(crate) fn ack_all<D: OwnerDomain>(
+    authority: &MutationOwnerAuthority,
+    owner: &OwnedStoreHandle<D>,
+    leases: &[(&MutationOutboxLease, u64)],
+) -> Result<(), String> {
+    if leases.is_empty() {
+        return Ok(());
+    }
+    settle(authority, owner, leases, drop)
+}
+
+fn settle<D: OwnerDomain>(
+    authority: &MutationOwnerAuthority,
+    owner: &OwnedStoreHandle<D>,
+    leases: &[(&MutationOutboxLease, u64)],
+    mut settled: impl FnMut(MutationProjectionCursor),
+) -> Result<(), String> {
+    for (lease, _) in leases {
+        validate_consumer(&lease.consumer)?;
+    }
+    // Decoding the records again is the dearest step, so it runs before the write opens. What
+    // the snapshot does not give is decoded under the write.
+    let proven = authority
+        .read_scope(owner)
+        .and_then(|read| prepare_records(&read, leases))
+        .unwrap_or_default();
     let write = AdmittedMutation::open(authority, owner)?;
-    match ack_in(&write, owner.identity(), lease, now_ms) {
-        Ok(Acked::Replayed(cursor)) => {
-            write.abort()?;
-            Ok(cursor)
-        }
-        Ok(Acked::Advanced(cursor)) => {
-            write.commit()?;
-            Ok(cursor)
-        }
-        Err(error) => {
-            write.abort()?;
-            Err(error)
+    let mut advanced = false;
+    for (lease, now_ms) in leases {
+        match ack_in(&write, owner.identity(), lease, *now_ms, &proven) {
+            Ok(Acked::Replayed(cursor)) => settled(cursor),
+            Ok(Acked::Advanced(cursor)) => {
+                advanced = true;
+                settled(cursor);
+            }
+            Err(error) => {
+                write.abort()?;
+                return Err(error);
+            }
         }
     }
+    if advanced {
+        write.commit()
+    } else {
+        write.abort()
+    }
+}
+
+/// The records an acknowledgement of `leases` compares: their own, and the two ends of each
+/// consumer's prefix.
+fn prepare_records<D: OwnerDomain>(
+    read: &ScopedRead<'_, D>,
+    leases: &[(&MutationOutboxLease, u64)],
+) -> Result<ProvenRows, String> {
+    let scope = ledger_scope_key(read.scope());
+    let mut wanted = Vec::new();
+    let mut consumer = None;
+    for (lease, _) in leases {
+        if consumer != Some(lease.consumer.as_str()) {
+            consumer = Some(lease.consumer.as_str());
+            let cursor =
+                claim::read_claim_cursor_in_read(read, &scope, &lease.consumer, read.scope())?;
+            wanted.extend(cursor.resolved_through);
+            wanted.extend(cursor.acked_through);
+        }
+        wanted.push(OutboxPosition {
+            sequence: lease.record.commit_sequence.unwrap_or_default(),
+            created_at_ms: lease.record.created_at_ms,
+            batch_id: lease.record.batch_id.clone(),
+            ordinal: lease.record.ordinal,
+        });
+    }
+    ProvenRows::read(read, &scope, &wanted)
 }
 
 /// What an acknowledgement resolved to: a fresh advance that must commit, or a
@@ -75,8 +143,9 @@ fn ack_in<D: OwnerDomain>(
     identity: &MutationScopeIdentity,
     lease: &MutationOutboxLease,
     now_ms: u64,
+    proven: &ProvenRows,
 ) -> Result<Acked, String> {
-    match prepare_ack(write, identity, lease, now_ms)? {
+    match prepare_ack(write, identity, lease, now_ms, proven)? {
         PreparedAck::Replayed(cursor) => Ok(Acked::Replayed(cursor)),
         PreparedAck::Advance(advance) => {
             let PreparedAdvance {
@@ -108,7 +177,7 @@ pub(crate) fn validate_in<D: OwnerDomain>(
     lease: &MutationOutboxLease,
     now_ms: u64,
 ) -> Result<(), String> {
-    prepare_ack(write, identity, lease, now_ms).map(drop)
+    prepare_ack(write, identity, lease, now_ms, &ProvenRows::default()).map(drop)
 }
 
 /// Apply an acknowledgement inside the caller's already-open admitted
@@ -120,7 +189,7 @@ pub(crate) fn ack_in_transaction<D: OwnerDomain>(
     lease: &MutationOutboxLease,
     now_ms: u64,
 ) -> Result<MutationProjectionCursor, String> {
-    match ack_in(write, identity, lease, now_ms)? {
+    match ack_in(write, identity, lease, now_ms, &ProvenRows::default())? {
         Acked::Advanced(cursor) | Acked::Replayed(cursor) => Ok(cursor),
     }
 }
@@ -154,20 +223,21 @@ fn prepare_ack<D: OwnerDomain>(
     identity: &MutationScopeIdentity,
     lease: &MutationOutboxLease,
     now_ms: u64,
+    proven: &ProvenRows,
 ) -> Result<PreparedAck, String> {
-    let (scope, delivery) = prepare_delivery_op(write, identity, lease, "ack")?;
+    let (scope, delivery) = prepare_delivery_op(write, identity, lease, "ack", proven)?;
     let position = delivery.position.clone();
-    let durable = read_outbox_row_in_write(write, &scope, &position)?;
-    if durable != lease.record {
+    let durable = proven.record_in_write(write, &scope, &position)?;
+    if durable.as_deref() != Some(&lease.record) {
         return Err("outbox lease record does not match durable event".to_string());
     }
-    let current = read_cursor_in_write(write, &scope, &lease.consumer, identity)?;
+    let current = read_proven_cursor(write, &scope, &lease.consumer, identity, proven)?;
     if let Some(replayed) = resolve_delivered(&delivery, lease, &current, now_ms)? {
         return Ok(PreparedAck::Replayed(replayed));
     }
     let mut claim_cursor = claim::read_claim_cursor(write, &scope, &lease.consumer, identity)?;
     let topic = subscribed_topic(write, &scope, &lease.consumer)?;
-    claim::validate_claim_cursor(write, &scope, &topic, identity, &claim_cursor)?;
+    claim::validate_proven_claim_cursor(write, &scope, &topic, identity, &claim_cursor, proven)?;
     validate_delivery_state(&delivery, claim_cursor.acked_through.as_ref())?;
     require_advance(claim_cursor.acked_through.as_ref(), &position)?;
     require_no_earlier_gap(
@@ -177,6 +247,7 @@ fn prepare_ack<D: OwnerDomain>(
         identity,
         &claim_cursor,
         &position,
+        proven,
     )?;
     let cursor = build_cursor(&lease.consumer, &lease.record, now_ms)?;
     validate_stamp(&cursor.identity, identity)?;
@@ -205,6 +276,7 @@ fn prepare_delivery_op<D: OwnerDomain>(
     identity: &MutationScopeIdentity,
     lease: &MutationOutboxLease,
     op: &str,
+    proven: &ProvenRows,
 ) -> Result<(String, OutboxDelivery), String> {
     validate_consumer(&lease.consumer)?;
     ensure_not_graft_fenced(write, identity)?;
@@ -216,7 +288,7 @@ fn prepare_delivery_op<D: OwnerDomain>(
     lease.record.validate()?;
     let scope = ledger_scope_key(identity);
     refuse_if_rewind_pending(write, &scope, &lease.consumer, identity)?;
-    let delivery = read_delivery(write, &scope, lease, identity)?;
+    let delivery = read_delivery(write, &scope, lease, identity, proven)?;
     Ok((scope, delivery))
 }
 
@@ -283,19 +355,21 @@ pub(crate) fn require_no_earlier_gap<D: OwnerDomain>(
     identity: &MutationScopeIdentity,
     claim_cursor: &OutboxClaimCursor,
     position: &OutboxPosition,
+    proven: &ProvenRows,
 ) -> Result<(), String> {
     let topic = subscribed_topic(write, scope, consumer)?;
-    let page = index::scan_in_write(
+    let page = index::scan_through_in_write(
         write,
         scope,
         &topic,
         claim_cursor.resolved_through.as_ref(),
+        Some(position),
         MAX_CLAIM_SCAN_ROWS,
     )?;
     let table = write.scoped_table(OUTBOX_DELIVERIES)?;
     let mut reached_position = false;
     for entry in page.entries {
-        index::validate_position_in_write(write, scope, &topic, identity, &entry.position)
+        index::proven_record_in_write(write, scope, &topic, identity, &entry.position, proven)
             .map_err(|error| format!("CORRUPT_OUTBOX_INDEX: {error}"))?;
         if entry.position >= *position {
             reached_position = entry.position == *position;
@@ -385,7 +459,8 @@ fn prepare_reject<D: OwnerDomain>(
     lease: &MutationOutboxLease,
     now_ms: u64,
 ) -> Result<PreparedReject, String> {
-    let (scope, delivery) = prepare_delivery_op(write, identity, lease, "reject")?;
+    let (scope, delivery) =
+        prepare_delivery_op(write, identity, lease, "reject", &ProvenRows::default())?;
     let durable = read_outbox_row_in_write(write, &scope, &delivery.position)?;
     if durable != lease.record {
         return Err("outbox lease record does not match durable event".to_string());
@@ -542,6 +617,7 @@ fn read_delivery<D: OwnerDomain>(
     scope: &str,
     lease: &MutationOutboxLease,
     identity: &MutationScopeIdentity,
+    proven: &ProvenRows,
 ) -> Result<OutboxDelivery, String> {
     let table = write.scoped_table(OUTBOX_DELIVERIES)?;
     let delivery = table
@@ -562,7 +638,7 @@ fn read_delivery<D: OwnerDomain>(
         lease.record.ordinal,
     )?;
     let topic = subscribed_topic(write, scope, &lease.consumer)?;
-    index::validate_position_in_write(write, scope, &topic, identity, &delivery.position)
+    index::proven_record_in_write(write, scope, &topic, identity, &delivery.position, proven)
         .map_err(|error| format!("CORRUPT_OUTBOX_DELIVERY: {error}"))?;
     Ok(delivery)
 }
@@ -572,6 +648,17 @@ pub(crate) fn read_cursor_in_write<D: OwnerDomain>(
     scope: &str,
     consumer: &str,
     identity: &MutationScopeIdentity,
+) -> Result<Option<MutationProjectionCursor>, String> {
+    read_proven_cursor(write, scope, consumer, identity, &ProvenRows::default())
+}
+
+/// [`read_cursor_in_write`] with the records it compares prepared in a snapshot.
+pub(crate) fn read_proven_cursor<D: OwnerDomain>(
+    write: &AdmittedMutation<'_, D>,
+    scope: &str,
+    consumer: &str,
+    identity: &MutationScopeIdentity,
+    proven: &ProvenRows,
 ) -> Result<Option<MutationProjectionCursor>, String> {
     let table = write.scoped_table(OUTBOX_CURSORS)?;
     let cursor = table
@@ -583,7 +670,7 @@ pub(crate) fn read_cursor_in_write<D: OwnerDomain>(
         if cursor.schema_version != MUTATION_BATCH_VERSION {
             return Err("CORRUPT_OUTBOX_CURSOR: unsupported row schema".to_string());
         }
-        validate_projection_cursor_in_write(write, scope, consumer, cursor)?;
+        validate_projection_cursor_in_write(write, scope, consumer, cursor, proven)?;
     } else if claim::read_claim_cursor(write, scope, consumer, identity)?
         .acked_through
         .is_some()
@@ -630,6 +717,7 @@ fn validate_projection_cursor_in_write<D: OwnerDomain>(
     scope: &str,
     consumer: &str,
     cursor: &MutationProjectionCursor,
+    proven: &ProvenRows,
 ) -> Result<(), String> {
     if cursor.schema_version != MUTATION_BATCH_VERSION {
         return Err("CORRUPT_OUTBOX_CURSOR: unsupported row schema".to_string());
@@ -638,11 +726,8 @@ fn validate_projection_cursor_in_write<D: OwnerDomain>(
         return Err("CORRUPT_OUTBOX_CURSOR: projection does not match its key".to_string());
     }
     let topic = subscribed_topic(write, scope, consumer)?;
-    let record = write
-        .scoped_table(OUTBOX)?
-        .get((scope, cursor.batch_id.as_str(), cursor.outbox_ordinal))?
-        .map(|value| decode_outbox_record(value.value()))
-        .transpose()?
+    let record = proven
+        .record_at(write, scope, &cursor.batch_id, cursor.outbox_ordinal)?
         .ok_or_else(|| "CORRUPT_OUTBOX_CURSOR: cursor names a missing event".to_string())?;
     record
         .validate()
@@ -660,7 +745,14 @@ fn validate_projection_cursor_in_write<D: OwnerDomain>(
             "CORRUPT_OUTBOX_CURSOR: cursor event is absent from the topic index".to_string()
         })?;
     let claim_cursor = claim::read_claim_cursor(write, scope, consumer, &cursor.identity)?;
-    claim::validate_claim_cursor(write, scope, &topic, &cursor.identity, &claim_cursor)?;
+    claim::validate_proven_claim_cursor(
+        write,
+        scope,
+        &topic,
+        &cursor.identity,
+        &claim_cursor,
+        proven,
+    )?;
     if claim_cursor.acked_through.as_ref() != Some(&position) {
         return Err(
             "CORRUPT_OUTBOX_CURSOR: projection cursor disagrees with claim watermark".to_string(),
