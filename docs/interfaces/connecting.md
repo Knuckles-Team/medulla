@@ -456,10 +456,19 @@ function `iceberg()` reads the operator's catalog.
 
 The address of a SQL source takes these parameters and refuses every other one by its name:
 
-- PostgreSQL: `sslmode`, `ssl-mode`, `statement-cache-capacity`, `dbname`, `application_name`,
-  `options`.
+- PostgreSQL: `sslmode`, `ssl-mode`, `statement-cache-capacity`, `dbname`, `application_name`.
 - MySQL and MariaDB: `sslmode`, `ssl-mode`, `statement-cache-capacity`, `charset`, `collation`,
   `timezone`, `time-zone`.
+
+A SQL address takes nothing from the environment of the engine: no `PG*` variable and no password
+file. A PostgreSQL address without a user means the user `postgres`. While `PGSSLROOTCERT`,
+`PGSSLCERT`, `PGSSLKEY` or `PGOPTIONS` is set for the engine, it refuses PostgreSQL sources and
+names the variable.
+
+**By default the certificate of a SQL server is not checked.** The engine uses TLS when the server
+offers it and goes on in plain text when it does not. Set `sslmode=verify-full` for PostgreSQL, or
+`ssl-mode=VERIFY_IDENTITY` for MySQL and MariaDB. The engine then refuses a server without a valid
+certificate for its name. The certificate must come from an authority the engine's host trusts.
 
 ### Natural-language query (`/nl`, `nl-query`)
 

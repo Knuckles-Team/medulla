@@ -80,14 +80,39 @@ impl AllowedFile {
     }
 }
 
-/// The resolved form of `path` when it lies under one of `roots`.
+/// The resolved form of `path` when it lies under one of `roots`. Only a path that would lie
+/// under a root is ever answered as missing, so a refusal does not tell which files exist
+/// elsewhere.
 pub fn resolve(path: &Path, roots: &[PathBuf]) -> Result<PathBuf, FileRefusal> {
-    let resolved = std::fs::canonicalize(path).map_err(|_| FileRefusal::Missing)?;
+    match std::fs::canonicalize(path) {
+        Ok(resolved) if is_under(&resolved, roots) => Ok(resolved),
+        Ok(_) => Err(FileRefusal::Outside),
+        Err(_) => Err(missing_under(path, roots)),
+    }
+}
+
+fn is_under(resolved: &Path, roots: &[PathBuf]) -> bool {
     roots
         .iter()
         .any(|root| std::fs::canonicalize(root).is_ok_and(|root| resolved.starts_with(root)))
-        .then_some(resolved)
-        .ok_or(FileRefusal::Outside)
+}
+
+/// The refusal of a path that does not resolve: missing when the nearest folder above it that
+/// exists lies under a root. A link without a target can point anywhere, so it is outside.
+fn missing_under(path: &Path, roots: &[PathBuf]) -> FileRefusal {
+    for above in path.ancestors() {
+        if let Ok(resolved) = std::fs::canonicalize(above) {
+            return if is_under(&resolved, roots) {
+                FileRefusal::Missing
+            } else {
+                FileRefusal::Outside
+            };
+        }
+        if std::fs::symlink_metadata(above).is_ok_and(|named| named.is_symlink()) {
+            return FileRefusal::Outside;
+        }
+    }
+    FileRefusal::Outside
 }
 
 /// How often [`open`] starts again when the name changed under it. A live SQLite writer deletes
@@ -155,6 +180,10 @@ mod tests {
             ("out/b", FileRefusal::Outside),
             ("in/../out/b", FileRefusal::Outside),
             ("in/none", FileRefusal::Missing),
+            ("in/none/below", FileRefusal::Missing),
+            ("out/none", FileRefusal::Outside),
+            ("in/../out/none", FileRefusal::Outside),
+            ("none/none", FileRefusal::Outside),
             ("in/%61", FileRefusal::Missing),
             ("in", FileRefusal::Missing),
         ] {
@@ -182,7 +211,14 @@ mod tests {
         let roots = [dir.join("in")];
         symlink(dir.join("out/b"), dir.join("in/link")).unwrap();
         symlink(dir.join("out"), dir.join("in/folder")).unwrap();
-        for path in ["in/link", "in/folder/b"] {
+        symlink(dir.join("out/none"), dir.join("in/dangling")).unwrap();
+        for path in [
+            "in/link",
+            "in/folder/b",
+            "in/folder/none",
+            "in/dangling",
+            "in/dangling/below",
+        ] {
             assert_eq!(
                 open(&dir.join(path), &roots).unwrap_err(),
                 FileRefusal::Outside
