@@ -509,10 +509,14 @@ the next one.
 Of a document with markings no facts, chunks or sections are kept: `EnrichDocument` refuses it, and a
 `facts` batch leaves out what was read from it and counts it as `marked_document`. When a document
 gets a marking later, the same ingest removes its chunks, its sections and the facts read from its
-chunks. Known limits: a `facts` batch whose `source_ref` names no row of the graph is taken as sent;
-entities, entity pairs and ontology triples admitted before the marking stay, and only `System`
-reads them, without holding the marking; what a person derived under the own name stays that
-person's. Remove these by hand.
+chunks. A marking that comes by the promotion of a claim stops new derivation and removes nothing.
+
+Known limits: a `facts` batch whose `source_ref` names no row of the graph is taken as sent, and
+what a person derived under the own name stays that person's. Entities, entity pairs and ontology
+triples admitted before the marking stay; only `System` reads them, without holding the marking.
+Neither deleting the document nor reading it again removes them. To be rid of them, read the sources
+into a new graph, with the marking set from the start, and delete the old graph. A single triple is
+removed with `RemoveTriples`; the `FactProvenance` rows name in `provenance_keys` where each came from.
 (MEDULLA-IDENTITY-R944, MEDULLA-INGEST-WORKER-R901.2)
 
 Whoever sends a source group first under a connector holds it. The group of another identity under
