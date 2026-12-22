@@ -405,12 +405,20 @@ pub fn check_metastore_endpoint(
     let host = normalize_http_host(host).map_err(|_| REFUSED.to_string())?;
     let allowlisted = http_json_target_allowlisted(&host, port, true, allow)
         || http_json_target_allowlisted(&host, port, false, allow);
-    let addresses = resolve_http_json_addresses(&host, port).map_err(|_| REFUSED.to_string())?;
+    resolve_http_json_addresses(&host, port)
+        .ok()
+        .and_then(|addresses| admit_answer(addresses, allowlisted))
+        .ok_or_else(|| REFUSED.to_string())
+}
+
+/// The whole answer of one name lookup, or nothing: one sensitive address refuses all of it,
+/// unless the operator listed the destination.
+fn admit_answer(
+    addresses: Vec<std::net::SocketAddr>,
+    allowlisted: bool,
+) -> Option<Vec<std::net::SocketAddr>> {
     let sensitive = addresses.iter().any(|a| is_ssrf_sensitive_ip(a.ip()));
-    if sensitive && !allowlisted {
-        return Err(REFUSED.to_string());
-    }
-    Ok(addresses)
+    (allowlisted || !sensitive).then_some(addresses)
 }
 
 /// One `host[:port]` of a SQL DSN through the shared resolve + sensitive-range + allow-list gate.
@@ -424,12 +432,9 @@ pub(crate) fn check_sql_host(
     let host = normalize_http_host(host)?;
     let allowlisted = http_json_target_allowlisted(&host, port, true, allow)
         || http_json_target_allowlisted(&host, port, false, allow);
-    let addresses = resolve_http_json_addresses(&host, port)?;
-    let sensitive = addresses.iter().any(|a| is_ssrf_sensitive_ip(a.ip()));
-    if sensitive && !allowlisted {
-        return Err("federation: SQL destination is not allowed".to_string());
-    }
-    Ok(())
+    admit_answer(resolve_http_json_addresses(&host, port)?, allowlisted)
+        .map(|_| ())
+        .ok_or_else(|| "federation: SQL destination is not allowed".to_string())
 }
 
 #[cfg(test)]
@@ -501,6 +506,22 @@ mod http_json_security_tests {
                 "{endpoint}"
             );
         }
+    }
+
+    /// One lookup that answers an allowed and a not allowed address is refused as a whole. A
+    /// second lookup cannot differ for a metastore: its client holds these addresses and does
+    /// not know the name.
+    // spec: MEDULLA-FEDERATED-QUERY-R043
+    #[test]
+    fn a_mixed_answer_is_refused_as_a_whole() {
+        let public = "93.184.216.34:9083".parse().unwrap();
+        let internal = "10.255.255.1:9083".parse().unwrap();
+        assert_eq!(super::admit_answer(vec![public, internal], false), None);
+        assert_eq!(super::admit_answer(vec![public], false), Some(vec![public]));
+        assert_eq!(
+            super::admit_answer(vec![public, internal], true),
+            Some(vec![public, internal])
+        );
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R043

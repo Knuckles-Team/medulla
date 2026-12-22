@@ -643,6 +643,10 @@ Each row below names the test that proves it as `path::name`. State `exists` mea
 | MEDULLA-FEDERATED-QUERY-R043 | `crates/medulla-federation-engine/src/sql_target.rs::a_misleading_sql_address_reaches_no_destination` | exists |
 | MEDULLA-FEDERATED-QUERY-R043 | `crates/medulla-federation-engine/src/sql_target.rs::only_named_parameters_are_accepted` | exists |
 | MEDULLA-FEDERATED-QUERY-R043 | `crates/medulla-federation-engine/src/sql_target.rs::no_other_code_opens_a_sql_connection` | exists |
+| MEDULLA-FEDERATED-QUERY-R043 | `crates/medulla-federation-engine/src/sql_target.rs::a_login_carries_nothing_from_the_engine_environment` | exists |
+| MEDULLA-FEDERATED-QUERY-R043 | `crates/medulla-federation-engine/src/sql_target.rs::an_ipv6_address_is_read_as_the_driver_dials_it` | exists |
+| MEDULLA-FEDERATED-QUERY-R043 | `crates/medulla-federation-engine/src/sql_target.rs::a_variable_the_driver_would_add_refuses_the_address` | exists |
+| MEDULLA-FEDERATED-QUERY-R043 | `crates/medulla-federation-engine/src/federation_ssrf.rs::a_mixed_answer_is_refused_as_a_whole` | exists |
 | MEDULLA-FEDERATED-QUERY-R043 | `crates/medulla-federation/src/source_profile.rs::a_profile_read_never_dials_an_address_that_is_not_allowed` | exists |
 | MEDULLA-FEDERATED-QUERY-R043 | `crates/medulla-federation/src/source_query_log.rs::a_log_read_never_dials_an_address_that_is_not_allowed` | exists |
 | MEDULLA-FEDERATED-QUERY-R044 | `crates/medulla-plan-uql/src/uql/tests/serve.rs::explain_has_redacted_remote_and_local_sections_without_running_source` | exists |
