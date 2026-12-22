@@ -2908,9 +2908,7 @@ async fn k_gt_1_routes_to_deterministic_shard_and_survives_restart() {
     const K: usize = 4;
     // `record_durable`/`read_node`/`shard_index` all take a graph FNAME -- the
     // sanitized storage spelling, as their parameter names and `shard_index`'s
-    // own doc say, and as every production caller passes
-    // (`medulla_server::mutation::commit_finalize_durable` does
-    // `medulla_persistence::persist::sanitize(ctx.graph_name)` first). This test is the only
+    // own doc say, and as every production caller passes. This test is the only
     // one in the file that picked a name needing sanitization (`:` is outside
     // the storage alphabet) and then skipped the step, so its durable commit
     // was refused by `validate_ordinary_physical_graph_key` with "physical

@@ -215,12 +215,10 @@ pub(super) async fn commit_staged_with_receipt(
         Response::ok(ctx.req_id, payload),
         prep,
         CommitFinalizeOptions {
-            durability_already_committed: true,
             preserve_node_indexes: row_delta.preserves_node_derived_indexes(),
             committed_version: source_version.checked_add(1),
         },
     )
-    .await
 }
 
 /// Build the [`crate::mutation_batch::MutationStateDescriptor`] for a staged
