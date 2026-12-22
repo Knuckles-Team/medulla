@@ -561,13 +561,13 @@ Rows `MEDULLA-CONTRACT-R056.14` to `.16` serve P5, scale and breadth. They lower
 
 Crate split: the generated-contract machinery goes first. Then each subsystem moves behind the handler registry (`MEDULLA-CONTRACT-R056.1` to `.10`). Build profiles, test layout and feature layout are part of the split, not follow-ups. A timings report before and after proves the gain.
 
+### Withdrawn verification evidence
+
+- `MEDULLA-CONTRACT-R080.3`: The lease that keeps a reused chunk during a sweep is planned for 3.3.7; acceptance stays open.
+- `MEDULLA-CONTRACT-R089`: The inventory check of ignored tests and its scheduled lanes are planned for 3.3.7; acceptance stays open.
+
 ## Cross-repo seams
 
 - Release-candidate check: `PIPE-RELEASE-R029.7` provides, `MEDULLA-CONTRACT-R070.5` consumes. Contract: [contracts/release-candidate-check.md](contracts/release-candidate-check.md).
 - scion-sdk's engine client adapter imports the published `medulla` package's client and request and result models (`SCION-CENTRALIZED-CAPABILITIES-R018`): [contracts/scion-sdk-engine-client.md](contracts/scion-sdk-engine-client.md).
 - arbora reads the run-time method catalog `medulla.engine.method_catalog()` for its served operations and scope registry (`ARBORA-OPS-R006`, `ARBORA-IDENTITY-R002.1`): [contracts/arbora-method-catalog.md](contracts/arbora-method-catalog.md).
-
-### Withdrawn verification evidence
-
-- `MEDULLA-CONTRACT-R080.3`: The lease that keeps a reused chunk during a sweep is planned for 3.3.7; acceptance stays open.
-- `MEDULLA-CONTRACT-R089`: The inventory check of ignored tests and its scheduled lanes are planned for 3.3.7; acceptance stays open.
