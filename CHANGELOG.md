@@ -410,6 +410,14 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   forwards `SpawnDelegation.oidc_token` onto the envelope in `on`-mode delegation.
 
 ### Changed
+- **Access tokens must name this server as their audience (`aud`) and their issuer (`iss`).** Up
+  to 3.3.5 a token without `aud` or `iss` was accepted if its signature and expiry were valid. It
+  is refused now, on the native protocol and on the SPARQL, graph store, KV cache, Iceberg,
+  observability and policy surfaces, as is a token whose `nbf` lies in the future. Before the
+  upgrade, check that your identity provider puts the configured audience into the access tokens
+  of every client; in Keycloak this is an audience mapper. A refused token leaves the log line
+  `identity token refused` with the reason. The server also does not start when the key URL or
+  issuer of a surface is set and its issuer or audience is empty.
 - **A node that an agent creates with Cypher, GraphQL, SPARQL, triples, SQL `INSERT INTO nodes`, a
   change envelope or a transaction belongs to that agent, like one created with `nodes.add`.** In
   3.3.5 such a node had no owner, so without a visibility of its own no agent could read it, not

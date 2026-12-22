@@ -329,6 +329,10 @@ boot failure, not a degraded or partially-open service.
 - The access token's issuer (`iss`) reachable at `MEDULLA_OIDC_JWT_ISSUER` and its
   audience (`aud`) matching `MEDULLA_OIDC_JWT_AUDIENCE` — in Keycloak terms, either
   the client id itself or a configured audience mapper/scope that stamps that value into `aud`.
+  A token without `aud`, `iss` or `exp` is refused, on the native protocol and on every HTTP
+  surface. The log line `identity token refused` names the reason and the expected audience.
+- For each surface: if its own key URL or issuer is set, its issuer and its audience must not be
+  empty. Otherwise the server does not start, and the message names the setting.
 - The realm's JWKS reachable (network-wise, from every `medulla` node) at
   `.../realms/<realm>/protocol/openid-connect/certs` — `MEDULLA_OIDC_JWKS_URL`.
 - Token claims carrying subject (`sub`), a tenant claim (`tenant_id`/`tenant`/`org_id`/`tid`/
