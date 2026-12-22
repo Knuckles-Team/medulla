@@ -434,6 +434,48 @@ mod tests {
         );
     }
 
+    /// Constants from another MessagePack implementation: stored digests depend on these bytes.
+    #[test]
+    fn the_canonical_bytes_do_not_change() {
+        use crate::protocol::Method;
+        use medulla_types_contract::contract::Digest256;
+
+        let value = json!({"z": [1, {"y": null, "b": 2.5}], "n": -129, "m": 65_536, "a": "é"});
+        let hex: String = canonical_msgpack(&value)
+            .unwrap()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_eq!(
+            hex,
+            "84a161a2c3a9a16dce00010000a16ed1ff7fa17a920182a162cb4004000000000000a179c0"
+        );
+        let node = Method::AddNode {
+            node_id: "n1".to_string(),
+            properties_msgpack: (0..=255).collect(),
+        };
+        let batch = Method::BatchUpdate {
+            operations_msgpack: (0..=255).cycle().take(70_000).collect(),
+        };
+        for (method, digest) in [
+            (
+                Method::GetNodes,
+                "f434522b7edcaf731e855e8f1487bb28187f83bffab6d8bdd4441694ff56bdd4",
+            ),
+            (
+                node,
+                "f052dd75af89157ab13a87ccd1c775ad8116634c29fb9cada70a3e76e6c86fb8",
+            ),
+            (
+                batch,
+                "6a1394b37b5e89e6a4e3c008dc20fdc5cfe6b103f05b450c138e955e88257f7f",
+            ),
+        ] {
+            let bytes = canonical_msgpack(&method).unwrap();
+            assert_eq!(Digest256::sha256(&bytes).to_hex(), digest, "{method:?}");
+        }
+    }
+
     #[test]
     fn a_byte_string_is_an_array_of_its_numbers() {
         for len in [0, 15, 16, 65_535, 65_536] {
