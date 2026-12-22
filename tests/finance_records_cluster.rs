@@ -59,6 +59,24 @@ async fn make_state(dir: &str) -> Shared {
     state
 }
 
+/// Make `state` serve the request policy `test_support::request` signs under, with its own
+/// replay ledger under `dir`. A harness state otherwise admits only what the harness signs.
+async fn serve_the_test_policy(state: &Shared, dir: &str) {
+    let policy = common::authority_config();
+    let lookup = |name: &str| -> Option<String> {
+        if name == "MEDULLA_SECURITY_STATE_DIR" {
+            return Some(dir.to_string());
+        }
+        policy
+            .iter()
+            .find(|(bound, _)| *bound == name)
+            .map(|(_, value)| value.clone())
+    };
+    let context =
+        medulla_server_api_knob_config::server_context::ServerContext::build(Some(dir), &lookup);
+    state.write().await.context = Arc::new(context);
+}
+
 fn cluster_cfg(node_id: NodeId, ports: &[u16]) -> RaftClusterConfig {
     medulla_raft_xshard::harness::trace_capture::init();
     medulla_raft_xshard::harness::cluster_slots::claim();
@@ -144,6 +162,7 @@ pub(crate) async fn start_three_nodes(
         let dir = root.join(format!("node{id}"));
         std::fs::create_dir_all(&dir).unwrap();
         let state = make_state(&dir.to_string_lossy()).await;
+        serve_the_test_policy(&state, &dir.to_string_lossy()).await;
         let started = node::start(cluster_cfg(id, &ports), state.clone())
             .await
             .expect("start raft node");
@@ -217,6 +236,30 @@ fn refused_with(response: &Response, code: &str) {
         "expected a refusal: {response:?}"
     );
     assert_eq!(response.error.as_deref(), Some(code), "{response:?}");
+}
+
+// spec: MEDULLA-CONTRACT-R014.1
+/// A cluster state refuses a correctly signed request that names another deployment's audience,
+/// and admits it once it serves that audience.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_cluster_state_refuses_a_request_for_another_audience() {
+    common::configure_authority();
+    let root = std::env::temp_dir().join(format!("medulla-audience-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let dir = root.to_string_lossy().into_owned();
+    let state = make_state(&dir).await;
+    let read = |id: u64| test_support::request(SECRET, id, "__commons__", Method::NodeCount);
+
+    let refused = test_support::dispatch(&state, read(1)).await;
+    let error = refused.error.as_deref().unwrap_or_default();
+    assert!(error.starts_with("AUTH_AUDIENCE_MISMATCH"), "{refused:?}");
+    assert!(refused.result.is_none(), "{refused:?}");
+
+    serve_the_test_policy(&state, &dir).await;
+    let admitted = test_support::dispatch(&state, read(2)).await;
+    assert!(admitted.error.is_none(), "{admitted:?}");
+    drop(state);
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
