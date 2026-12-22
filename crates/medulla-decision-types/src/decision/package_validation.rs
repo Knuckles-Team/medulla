@@ -88,8 +88,6 @@ pub struct PackageIdentity {
     pub graph_revision: u64,
 }
 
-impl PackageIdentity {}
-
 /// One run of a package and whether it passed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
