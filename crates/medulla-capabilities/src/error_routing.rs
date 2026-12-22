@@ -392,8 +392,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "GRAPH_NOT_FOUND",
             // MEDULLA-FEDERATED-QUERY-R749.1: an update of a graph its caller may not write.
             "SPARQL_UPDATE_FORBIDDEN",
-            // MEDULLA-FEDERATED-QUERY-R707.4: a `LOAD` the shared outbound guard refuses;
-            // the guard's own text rides as the refusal's detail.
+            // MEDULLA-FEDERATED-QUERY-R707.7: a `LOAD`, whatever address it names.
             "SPARQL_LOAD_SOURCE_NOT_ALLOWED",
             // A write whose attempt nonce an earlier envelope consumed (replay protection).
             "REPLAY_NONCE_CONSUMED",

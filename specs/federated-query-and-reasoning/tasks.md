@@ -1392,3 +1392,9 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Refusal triggers: OUTBOUND_TARGET_DENIED for a port that is not in the list and for an address without a port.
   - Release: 3.3.6.
   - Accept: `pytest tests/test_remote_engine_ports.py -q`.
+- [x] T650 [US1] MEDULLA-FEDERATED-QUERY-R707.7 Refuse before the lookup.
+  - Files: `crates/medulla-server-blob/src/sparql_http.rs`, `crates/medulla-rdf/src/update/parse.rs`, `crates/medulla-rdf/src/update/engine.rs`, `crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs`, new: `tests/test_sparql_load.py`.
+  - Outcome: The test must send a `LOAD` and a `LOAD SILENT` for an unknown name, a private address and a public one, and get one answer for all.
+  - Refusal triggers: SPARQL_LOAD_SOURCE_NOT_ALLOWED for an update that holds a `LOAD` without `SILENT`.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/test_sparql_load.py -q`.

@@ -127,6 +127,24 @@ fn update_forms_parse() {
 }
 
 // spec: MEDULLA-FEDERATED-QUERY-R707.2
+/// A `LOAD` gets one refusal for every address, `LOAD SILENT` passes, and neither names a graph
+/// that has to exist.
+// spec: MEDULLA-FEDERATED-QUERY-R707.7
+#[test]
+fn a_load_is_refused_without_its_address() {
+    let refusal = |address: &str, silent: &str| {
+        let text = format!("LOAD {silent}<{address}> INTO GRAPH <urn:g>");
+        let update = medulla_rdf::update::parse_update(&text).expect("the update parses");
+        assert!(medulla_rdf::update::referenced_named_graphs(&update).is_empty());
+        medulla_rdf::update::refuse_load(&update)
+    };
+    let first = refusal("http://no-such-name.example.invalid/a", "").expect_err("refused");
+    for address in ["http://127.0.0.1/a", "https://192.0.2.1/a", "urn:a"] {
+        assert_eq!(refusal(address, ""), Err(first.clone()), "{address}");
+        assert_eq!(refusal(address, "SILENT "), Ok(()), "{address}");
+    }
+}
+
 /// A multi-operation update is ONE atomic unit at the engine boundary: when the
 /// third operation fails, the first two — already applied on the shadow replay —
 /// must not leak into the real store. The whole-store image comparison proves no

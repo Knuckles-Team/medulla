@@ -6,7 +6,7 @@ use spargebra::{GraphUpdateOperation, Update};
 use crate::guard::{GuardRejection, WriteGuard};
 use crate::sparql::Projection;
 
-use super::parse::parse_update;
+use super::parse::{parse_update, LOAD_REFUSAL};
 use super::store::{GraphStore, MapStore};
 use super::terms::{apply_resolved_quad, apply_to_target, GroundQuadData};
 use super::triples::insert_triples;
@@ -75,9 +75,9 @@ fn apply_one_operation(
         }
         GraphUpdateOperation::Load {
             silent,
-            source,
+            source: _,
             destination: _,
-        } => apply_load(*silent, source),
+        } => apply_load(*silent),
     }
 }
 
@@ -97,15 +97,11 @@ fn apply_create(
 
 /// The `Load` arm of [`apply_one_operation`]'s match: remote-URL LOAD is not supported
 /// from the engine write path (use AddTriples / source_sync); `SILENT` swallows it.
-fn apply_load(silent: bool, source: &oxrdf::NamedNode) -> Result<(), String> {
+fn apply_load(silent: bool) -> Result<(), String> {
     if silent {
         return Ok(());
     }
-    Err(format!(
-        "LOAD <{}>: remote-URL load is not supported from the engine write \
-         path (use AddTriples / source_sync); add SILENT to ignore",
-        source.as_str()
-    ))
+    Err(LOAD_REFUSAL.to_string())
 }
 
 // ── MEDULLA-300 constraint-enforced commit (WriteGuard hook) ─────────────────────────
