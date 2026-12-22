@@ -97,6 +97,14 @@ pub(crate) fn source_gate(
     )
 }
 
+/// The identity store's id of a role an identity carries in either naming: the store role id
+/// itself, or its RBAC projection under the identity crate's RBAC role prefix. A person of the
+/// directory carries the projection, so every comparison of a role with a store id reads this.
+pub(crate) fn store_role_id(role: &str) -> &str {
+    role.strip_prefix(medulla_identity_core_types::identity::RBAC_ROLE_PREFIX)
+        .unwrap_or(role)
+}
+
 impl IsolationLayer {
     pub fn check_access(
         &self,
@@ -154,10 +162,9 @@ impl IsolationLayer {
     /// above reads, so an identity the chokepoint does not know holds no role here either.
     pub fn holds_tenant_role(&self, agent_id: &str) -> bool {
         let holds = |identity: &AgentIdentity| {
-            identity
-                .roles
-                .iter()
-                .any(|role| medulla_identity_core_types_store::store::is_tenant_role(role))
+            identity.roles.iter().any(|role| {
+                medulla_identity_core_types_store::store::is_tenant_role(store_role_id(role))
+            })
         };
         #[cfg(feature = "security")]
         {
@@ -242,9 +249,7 @@ impl IsolationLayer {
         };
         let role_id = medulla_identity_core_types_store::store::tenant_role_id(owner);
         identity.roles.iter().any(|role| {
-            let role = role
-                .strip_prefix(medulla_identity_core_types::identity::RBAC_ROLE_PREFIX)
-                .unwrap_or(role);
+            let role = store_role_id(role);
             role == role_id
                 || medulla_identity_core_types_store::store::tenant_of_role(role).is_some_and(
                     |tenant| medulla_types::tenant_identity::same_tenant(tenant, owner),

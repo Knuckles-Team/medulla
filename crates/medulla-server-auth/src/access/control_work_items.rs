@@ -90,7 +90,32 @@ mod tests {
     // spec: MEDULLA-IDENTITY-R763
     #[test]
     fn only_a_tenant_role_on_the_control_graph_is_admitted_for_the_tenant_scoped_calls() {
-        let tenant = layer_with("tenant-user", &["tenant:acme"]);
+        for role in [
+            "tenant:acme",
+            "idm:tenant:acme",
+            "tenant-sha256:00ff",
+            "idm:tenant-sha256:00ff",
+        ] {
+            only_the_tenant_scoped_calls_are_admitted_for(role);
+        }
+        for role in ["graph-reader-acme", "idm:reader", "idm:tenant:", "idm:", ""] {
+            let other = layer_with("graph-user", &[role]);
+            assert!(
+                !admits_tenant_control_work_item(&other, Some("graph-user"), CONTROL_GRAPH, &get()),
+                "{role}"
+            );
+        }
+        let nobody = layer_with("graph-user", &[]);
+        assert!(!admits_tenant_control_work_item(
+            &nobody,
+            Some("graph-user"),
+            CONTROL_GRAPH,
+            &get()
+        ));
+    }
+
+    fn only_the_tenant_scoped_calls_are_admitted_for(role: &str) {
+        let tenant = layer_with("tenant-user", &[role]);
         for method in [get(), list(), cancel()] {
             assert!(admits_tenant_control_work_item(
                 &tenant,
@@ -126,13 +151,6 @@ mod tests {
             Some("tenant-user"),
             CONTROL_GRAPH,
             &outcome
-        ));
-        let other = layer_with("graph-user", &["graph-reader-acme"]);
-        assert!(!admits_tenant_control_work_item(
-            &other,
-            Some("graph-user"),
-            CONTROL_GRAPH,
-            &get()
         ));
     }
 }
