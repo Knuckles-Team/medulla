@@ -7,9 +7,11 @@
 //! names its tenant and is refused unless that is the verified tenant, and reads only that
 //! tenant's rows; a submit or cancel naming another tenant is refused before anything is
 //! written. The reads of a run's admission, usage and plan answer only for the verified owner
-//! of the run in its verified tenant (MEDULLA-IDENTITY-R763.7). This rule admits exactly those
-//! eight calls, on exactly that graph, for a caller holding a tenant role, and leaves the row
-//! rules to decide. It never widens any other method, graph or principal, and a principal that
+//! of the run in its verified tenant (MEDULLA-IDENTITY-R763.7). The owner of a run also stores its
+//! plan and checkpoint and reads the checkpoint back, each under the live claim and lease the call
+//! names, which the store checks (MEDULLA-IDENTITY-R763.8). This rule admits exactly those calls,
+//! on exactly that graph, for a caller holding a tenant role, and leaves the row rules to
+//! decide. It never widens any other method, graph or principal, and a principal that
 //! passes the graph grant is unaffected by it.
 
 use medulla_identity_core_types::acl::RbacAction;
@@ -21,8 +23,9 @@ use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 pub const CONTROL_GRAPH: &str = "__control__";
 
 /// Whether the graph gate admits `method` on `graph_name` for `caller` because the per-row
-/// tenant rule decides it: one of the five tenant-scoped WorkItem calls or of the three reads
-/// of an own run, on the control graph, by a verified caller holding a tenant role.
+/// tenant rule decides it: one of the five tenant-scoped WorkItem calls, of the three reads of
+/// an own run or of the calls of its live claim, on the control graph, by a verified caller
+/// holding a tenant role.
 pub fn admits_tenant_control_work_item(
     isolation: &IsolationLayer,
     caller: Option<&str>,
@@ -30,7 +33,9 @@ pub fn admits_tenant_control_work_item(
     method: &Method,
 ) -> bool {
     graph_name == CONTROL_GRAPH
-        && (is_tenant_scoped_work_item_call(method) || is_own_run_read(method))
+        && (is_tenant_scoped_work_item_call(method)
+            || is_own_run_read(method)
+            || is_own_live_run_call(method))
         && caller
             .filter(|agent| !agent.trim().is_empty())
             .is_some_and(|agent| isolation.holds_tenant_role(agent))
@@ -79,6 +84,16 @@ fn is_own_run_read(method: &Method) -> bool {
             | Method::GetSessionUsage { .. }
             | Method::GetCurrentPlan { .. }
     )
+}
+
+/// The calls the store answers only for the verified owner of a run who names its live claim and
+/// lease (MEDULLA-IDENTITY-R763.8). A checkpoint read that names no claim is none of them.
+fn is_own_live_run_call(method: &Method) -> bool {
+    match method {
+        Method::PublishCurrentPlan { .. } | Method::PublishRunCheckpoint { .. } => true,
+        Method::GetRunCheckpoint { request } => request.current_claim.is_some(),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -147,8 +162,46 @@ mod tests {
         ]
     }
 
+    fn checkpoint_read(current_claim: serde_json::Value) -> Method {
+        let request = serde_json::json!({
+            "tenant": "acme", "work_item_id": "item", "run_id": "run", "context_id": "context",
+            "current_claim": current_claim,
+        });
+        Method::GetRunCheckpoint {
+            request: serde_json::from_value(request).expect("a checkpoint read"),
+        }
+    }
+
+    fn own_live_run_calls() -> [Method; 3] {
+        let claim = serde_json::json!({"worker_id": "w", "lease_epoch": 1, "fencing_token": 1});
+        let plan = serde_json::json!({
+            "tenant": "acme", "worker_id": "w", "lease_epoch": 1, "fencing_token": 1,
+            "idempotency_key": "plan-key",
+            "snapshot": {
+                "run_id": "run", "revision": 0, "observed_at_ms": 1, "expires_at_ms": 2,
+                "items": [],
+            },
+        });
+        let checkpoint = serde_json::json!({
+            "tenant": "acme", "work_item_id": "item", "run_id": "run", "context_id": "context",
+            "worker_id": "w", "lease_epoch": 1, "fencing_token": 1, "expected_revision": null,
+            "idempotency_key": "checkpoint-key",
+            "snapshot": {"content": "x", "payload_digest": "d", "short_term": [], "long_term": []},
+        });
+        [
+            Method::PublishCurrentPlan {
+                request: serde_json::from_value(plan).expect("a plan"),
+            },
+            Method::PublishRunCheckpoint {
+                request: serde_json::from_value(checkpoint).expect("a checkpoint"),
+            },
+            checkpoint_read(claim),
+        ]
+    }
+
     // spec: MEDULLA-IDENTITY-R763
     // spec: MEDULLA-IDENTITY-R763.7
+    // spec: MEDULLA-IDENTITY-R763.8
     #[test]
     fn only_a_tenant_role_on_the_control_graph_is_admitted_for_the_tenant_scoped_calls() {
         for role in [
@@ -177,7 +230,11 @@ mod tests {
 
     fn only_the_tenant_scoped_calls_are_admitted_for(role: &str) {
         let tenant = layer_with("tenant-user", &[role]);
-        for method in [get(), list(), cancel()].into_iter().chain(own_run_reads()) {
+        for method in [get(), list(), cancel()]
+            .into_iter()
+            .chain(own_run_reads())
+            .chain(own_live_run_calls())
+        {
             assert!(admits_tenant_control_work_item(
                 &tenant,
                 Some("tenant-user"),
@@ -207,11 +264,13 @@ mod tests {
             tenant: "acme".into(),
             work_item_id: "item".into(),
         };
-        assert!(!admits_tenant_control_work_item(
-            &tenant,
-            Some("tenant-user"),
-            CONTROL_GRAPH,
-            &outcome
-        ));
+        for other in [outcome, checkpoint_read(serde_json::Value::Null)] {
+            assert!(!admits_tenant_control_work_item(
+                &tenant,
+                Some("tenant-user"),
+                CONTROL_GRAPH,
+                &other
+            ));
+        }
     }
 }
