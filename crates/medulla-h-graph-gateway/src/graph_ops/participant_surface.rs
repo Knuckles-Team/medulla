@@ -304,7 +304,8 @@ fn upsert_participant(
     registrar: Option<&str>,
 ) -> Result<Method, String> {
     let blob = node_blob(PARTICIPANT_NODE_TYPE, scope, participant)?;
-    let mut row = medulla_types::msgpack::decode_property_object(&blob).map_err(invalid)?;
+    let mut row = medulla_types::msgpack::decode_property_object(&blob)
+        .map_err(|_| invalid("the participant row is no property map"))?;
     if let Some(registrar) = registrar {
         row.insert(REGISTERED_BY.into(), registrar.into());
     }
