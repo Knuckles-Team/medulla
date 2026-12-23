@@ -10,7 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 Who owns a row can no longer give it away or remove `_owner_id` or `_owner` from it with an ordinary
 write; 3.3.5 allowed both. The write is refused with `ACCESS_DENIED`. An administrator changes the
-owner, or the owner assigns the owner role with `Stewardship` (`Assign`).
+owner of any row. The owner of a dataset, table, column, data product or dashboard can still name a new
+owner with `Stewardship` (`Assign`, owner role); on every other row, such as a run, a schedule or a
+message, that assignment is now refused too.
 
 ---
 

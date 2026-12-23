@@ -505,6 +505,76 @@ async fn an_owner_role_assignment_stamps_the_assets_stored_owner_id() {
     );
 }
 
+// spec: MEDULLA-IDENTITY-R760.4
+// The owner of a row the system acts from in the owner's name assigns no other owner to it, and
+// the refused assignment stores nothing. The owner of a data asset does, and nobody else.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_owner_role_assignment_names_a_new_owner_on_a_data_asset_only() {
+    let state = durable_state().await;
+    for (node, kind) in [
+        ("a-run", "RunEvent"),
+        ("a-schedule", "Schedule"),
+        ("a-note", "Note"),
+        ("a-dataset", "Dataset"),
+        ("a-dashboard", "DashboardAsset"),
+    ] {
+        let row = serde_json::json!({"type": kind, "name": node, "_owner_id": OTHER});
+        add_node(&state, node, row).await;
+    }
+    let assign = |who: &str, asset: &str, principal: &str| {
+        send_method(
+            &state,
+            context(who, MEMBER),
+            Method::Stewardship {
+                op: Box::new(StewardshipOp::Assign {
+                    assignment: StewardshipAssignment {
+                        scope: StewardshipScope::Asset(asset.to_string()),
+                        role: StewardRole::Owner,
+                        principal: principal.to_string(),
+                    },
+                }),
+            },
+        )
+    };
+    let nodes = || async {
+        let count = send_method(&state, context("engine-root", &["*"]), Method::NodeCount).await;
+        assert!(count.error.is_none(), "{:?}", count.error);
+        format!("{:?}", count.result)
+    };
+    let before = nodes().await;
+    for (who, asset) in [
+        (OTHER, "a-run"),
+        (OTHER, "a-schedule"),
+        (OTHER, "a-note"),
+        (CONSUMER, "a-dataset"),
+        (CONSUMER, "a-run"),
+    ] {
+        let refused = assign(who, asset, STEWARD).await;
+        assert!(
+            refused
+                .refusal_text()
+                .is_some_and(|text| text.contains("ACCESS_DENIED")),
+            "{who} {asset}: {:?}",
+            refused.error
+        );
+        assert_eq!(owner_id_of(&state, asset).await, serde_json::json!(OTHER));
+    }
+    assert_eq!(nodes().await, before, "a refused assignment is not stored");
+    for (who, asset) in [
+        (OTHER, "a-dataset"),
+        (OTHER, "a-dashboard"),
+        ("engine-root", "a-schedule"),
+    ] {
+        let assigned = assign(who, asset, STEWARD).await;
+        assert!(
+            assigned.error.is_none(),
+            "{who} {asset}: {:?}",
+            assigned.error
+        );
+        assert_eq!(owner_id_of(&state, asset).await, serde_json::json!(STEWARD));
+    }
+}
+
 // spec: MEDULLA-TYPED-PACKS-R805.3
 #[tokio::test(flavor = "multi_thread")]
 async fn product_methods_refuse_another_tenant() {

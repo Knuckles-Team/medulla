@@ -117,6 +117,20 @@ fn sha256_digest(field: &'static str, value: &str) -> Result<(), StewardshipFiel
     }
 }
 
+/// The node labels of the governed data assets: datasets, tables, columns, data products and
+/// dashboards, each as the lineage store, the catalog ontology or the dashboard store names it.
+/// Only the owner of such a row names another owner by an assignment. The list is closed: a row
+/// under any other label, or with none, keeps its owner.
+pub const DATA_ASSET_LABELS: [&str; 7] = [
+    crate::lineage::DATASET_LABEL,
+    "DataResource",
+    "Table",
+    crate::lineage::COLUMN_LABEL,
+    "Field",
+    "DataProduct",
+    "DashboardAsset",
+];
+
 /// The node label (`type` property) of a stewardship assignment.
 pub const ASSIGNMENT_LABEL: &str = "cat:StewardshipAssignment";
 
