@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Changed (3.3.6): the owner of a row stays its owner
+
+Who owns a row can no longer give it away or remove `_owner_id` or `_owner` from it with an ordinary
+write; 3.3.5 allowed both. The write is refused with `ACCESS_DENIED`. An administrator changes the
+owner, or the owner assigns the owner role with `Stewardship` (`Assign`).
+
+---
+
 ## Changed (3.3.6): a `Decide` record limit above 256 is refused
 
 `Decide` refuses `max_records` above 256 with `PARAMETER_INVALID`; 3.3.5 accepted any value and did

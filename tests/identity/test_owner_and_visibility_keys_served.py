@@ -6,6 +6,7 @@ everybody nor makes it its own, and a new row names nobody else as its owner.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import time
@@ -183,6 +184,54 @@ def test_a_new_row_names_nobody_else_as_its_owner(
     own = people.id()
     create(own, people.names["owner"])
     assert people.readers(own) == {"owner"}
+
+
+def _transaction(
+    client: SyncMedullaClient, node: str, keys: Mapping[str, object]
+) -> object:
+    txn = client.txn.begin(graph=GRAPH)
+    client.txn.add_node(txn, node, {"type": "Access", "name": node, **keys})
+    return client.txn.commit(txn)
+
+
+@pytest.mark.parametrize("way", ["fields", "batch", "replace", "transaction"])
+@pytest.mark.parametrize("key", ["_owner", "_owner_id"])
+def test_an_owner_does_not_give_its_row_away(
+    people: People, way: str, key: str
+) -> None:
+    node, owner = people.id(), people.clients["owner"]
+    owner.nodes.add(node, {"type": "Access", "name": node, "text": "words"})
+    before = _access(people, node)
+    write = {**WAYS, "transaction": _transaction}[way]
+    with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+        write(owner, node, {key: people.names["b"]})
+    assert _access(people, node) == before
+    # Its own name in the row is no change of the owner, and the row can still go.
+    write(owner, node, {key: people.names["owner"], "text": "new words"})
+    assert people.readers(node) == {"owner"}
+    owner.nodes.remove(node)
+    assert people.system.nodes.properties(node) is None
+
+
+@pytest.mark.parametrize("statement", ["REMOVE n._owner_id", "SET n._owner_id = null"])
+def test_a_statement_leaves_no_row_without_its_owner(
+    people: People, statement: str
+) -> None:
+    node, owner = people.id(), people.clients["owner"]
+    owner.nodes.add(node, {"type": "Access", "name": node, "text": "words"})
+    before = _access(people, node)
+    # A statement is refused or leaves the key as it is.
+    with contextlib.suppress(EngineResponseError):
+        owner.query.cypher_write(
+            f"MATCH (n:Access) WHERE n.name = '{node}' {statement}"
+        )
+    assert _access(people, node) == before
+    with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+        _fields(owner, node, {"_owner_id": None})
+    assert _access(people, node) == before
+    # An administrator changes the owner.
+    _fields(people.system, node, {"_owner_id": people.names["b"]})
+    assert people.readers(node) == {"b"}
 
 
 def _write(
