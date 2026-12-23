@@ -57,6 +57,15 @@ not use it. Send 1 to 256, or leave the field out.
 
 ---
 
+## Fixed (3.3.6): a text may use the words Preference, ClientMetadata and InteractionNetwork
+
+`AddTriples` refused a document with `METADATA_UNTYPED` when any text in it, such as a description,
+held one of these words. Now only a document that gives a row one of these labels is refused. A
+`ConnectorPack` operation that is refused, such as `Reproject` of a pack whose ontology contradicts
+itself, now answers with its own code and text instead of `INTERNAL`.
+
+---
+
 ## Upgrade note (3.3.6): open approval requests of 3.3.5
 
 A change that a second person approves (kind `governed.*`) now belongs to the tenant that proposed it.

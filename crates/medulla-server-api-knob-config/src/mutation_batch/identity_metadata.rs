@@ -95,6 +95,110 @@ fn text_names_label(text: &str) -> bool {
     })
 }
 
+/// Whether the RDF document of an `AddTriples` names a metadata label where a label can stand:
+/// in a type statement, in a label field or in the name of a resource. The text of any other
+/// literal is content and names none (MEDULLA-IDENTITY-R023.17). A document that can not be read
+/// is judged by its bare text, so it is never admitted for being unreadable.
+#[cfg(feature = "rdf")]
+fn dataset_names_label(method: &Method) -> bool {
+    use medulla_rdf::mapping::{parse_nquads, parse_ntriples, parse_trig, parse_turtle};
+    use medulla_rdf::oxrdf::{Quad, Triple};
+    let Method::AddTriples {
+        turtle,
+        ntriples,
+        nquads,
+        trig,
+        ..
+    } = method
+    else {
+        return false;
+    };
+    let triples = |text: &str, parse: fn(&str) -> Result<Vec<Triple>, String>| {
+        may_name_label(text)
+            && parse(text).map_or_else(
+                |_| text_names_label(text),
+                |read| read.iter().any(rdf_label::in_triple),
+            )
+    };
+    let quads = |text: &str, parse: fn(&str) -> Result<Vec<Quad>, String>| {
+        may_name_label(text)
+            && parse(text).map_or_else(
+                |_| text_names_label(text),
+                |read| read.iter().any(rdf_label::in_quad),
+            )
+    };
+    triples(turtle, parse_turtle)
+        || triples(ntriples, parse_ntriples)
+        || quads(nquads, parse_nquads)
+        || quads(trig, parse_trig)
+}
+
+/// A build without RDF reads no document: the bare text decides.
+#[cfg(not(feature = "rdf"))]
+fn dataset_names_label(method: &Method) -> bool {
+    statement_text(method).is_some_and(|texts| texts.iter().any(|text| text_names_label(text)))
+}
+
+/// Whether reading `text` could yield a metadata label: it holds one, an escape that could spell
+/// one, or a namespace that ends inside one (`<urn:x#Pref>` with `p:erence`). Every other
+/// document is not parsed a second time.
+#[cfg(feature = "rdf")]
+fn may_name_label(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    mentions_label(bytes)
+        || text.contains("\\u")
+        || text.contains("\\U")
+        || text.match_indices('>').any(|(end, _)| {
+            METADATA_LABELS.iter().any(|label| {
+                (1..label.len()).any(|cut| bytes[..end].ends_with(&label.as_bytes()[..cut]))
+            })
+        })
+}
+
+/// Where a label can stand in an RDF statement.
+#[cfg(feature = "rdf")]
+mod rdf_label {
+    use super::{text_names_label, METADATA_LABELS};
+    use medulla_rdf::oxrdf::{GraphName, NamedOrBlankNode, Quad, Term, Triple};
+
+    /// The node keys the engine reads a label from, as the last part of a property name.
+    const LABEL_FIELDS: [&str; 4] = ["type", "node_type", "label", "labels"];
+
+    /// The part of an IRI after its last separator.
+    fn local_name(iri: &str) -> &str {
+        iri.rsplit(['#', '/', ':']).next().unwrap_or(iri)
+    }
+
+    fn is_label(name: &str) -> bool {
+        METADATA_LABELS.contains(&name)
+    }
+
+    fn in_statement(subject: &NamedOrBlankNode, predicate: &str, object: &Term) -> bool {
+        let labels = LABEL_FIELDS.contains(&local_name(predicate));
+        let object = match object {
+            Term::NamedNode(node) if labels => text_names_label(node.as_str()),
+            Term::NamedNode(node) => is_label(local_name(node.as_str())),
+            Term::Literal(literal) => labels && is_label(literal.value().trim()),
+            Term::Triple(quoted) => in_triple(quoted),
+            Term::BlankNode(_) => false,
+        };
+        object
+            || is_label(local_name(predicate))
+            || matches!(subject, NamedOrBlankNode::NamedNode(node)
+                if is_label(local_name(node.as_str())))
+    }
+
+    pub(super) fn in_triple(triple: &Triple) -> bool {
+        in_statement(&triple.subject, triple.predicate.as_str(), &triple.object)
+    }
+
+    pub(super) fn in_quad(quad: &Quad) -> bool {
+        in_statement(&quad.subject, quad.predicate.as_str(), &quad.object)
+            || matches!(&quad.graph_name, GraphName::NamedNode(node)
+                if is_label(local_name(node.as_str())))
+    }
+}
+
 fn properties_of(method: &mut Method) -> Option<&mut Vec<u8>> {
     match method {
         Method::AddNode {
@@ -373,7 +477,11 @@ pub fn admit(
     caller: &MetadataCaller<'_>,
 ) -> Result<Vec<Method>, MetadataRefusal> {
     if let Some(texts) = statement_text(&method) {
-        if texts.iter().any(|text| text_names_label(text)) {
+        let names_label = match &method {
+            Method::AddTriples { .. } => dataset_names_label(&method),
+            _ => texts.iter().any(|text| text_names_label(text)),
+        };
+        if names_label {
             return Err(refuse(
                 ServerErrorCode::MetadataUntyped,
                 "typed metadata is written as a node write with a typed body, not as a statement",
@@ -493,6 +601,141 @@ mod tests {
         let plain = add_node("d1", json!({"type": "Doc"}));
         let out = admit(plain, &caller()).unwrap();
         assert!(matches!(out.as_slice(), [Method::AddNode { .. }]));
+    }
+
+    #[cfg(feature = "rdf")]
+    fn add_triples(syntax: &str, document: &str) -> Method {
+        let body = |name: &str| {
+            if name == syntax {
+                document.to_owned()
+            } else {
+                String::new()
+            }
+        };
+        Method::AddTriples {
+            turtle: body("turtle"),
+            ntriples: body("ntriples"),
+            nquads: body("nquads"),
+            trig: body("trig"),
+            replace_named: false,
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R023.17
+    #[cfg(feature = "rdf")]
+    #[test]
+    fn a_metadata_label_is_refused_in_every_form_a_document_can_write_it() {
+        const TYPE: &str = "<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>";
+        let documents = [
+            (
+                "turtle",
+                "<urn:r:1> a <https://x.example/o#Preference> .".to_owned(),
+            ),
+            (
+                "turtle",
+                "@prefix o: <https://x.example/o#> . <urn:r:1> a o:ClientMetadata .".to_owned(),
+            ),
+            (
+                "turtle",
+                "@prefix p: <https://x.example/o#Pref> . <urn:r:1> a p:erence .".to_owned(),
+            ),
+            (
+                "turtle",
+                "@base <https://x.example/o> . <urn:r:1> a <#InteractionNetwork> .".to_owned(),
+            ),
+            (
+                "turtle",
+                format!("<urn:r:1> {TYPE} <https://x.example/o#\\u0050reference> ."),
+            ),
+            ("turtle", format!("<urn:r:1> {TYPE} \"Preference\" .")),
+            (
+                "turtle",
+                "<urn:r:1> a <urn:t:Doc>, <urn:Preference> .".to_owned(),
+            ),
+            (
+                "turtle",
+                "<urn:r:1> a <https://x.example/Preference/v1> .".to_owned(),
+            ),
+            (
+                "turtle",
+                "<urn:r:1> <urn:p> [ a <https://x.example/o#Preference> ] .".to_owned(),
+            ),
+            (
+                "turtle",
+                "<urn:r:1> <urn:f:node_type> \"Preference\" .".to_owned(),
+            ),
+            (
+                "turtle",
+                "<urn:r:1> <urn:f:type> \"\"\"Preference\"\"\" .".to_owned(),
+            ),
+            (
+                "turtle",
+                "<urn:r:1> <urn:f:label> \"Preference\"@en .".to_owned(),
+            ),
+            (
+                "turtle",
+                "<urn:r:1> <urn:f:labels> \"\\u0050reference\" .".to_owned(),
+            ),
+            (
+                "turtle",
+                "<urn:c:Mine> <urn:s:subClassOf> <https://x.example/o#Preference> .".to_owned(),
+            ),
+            (
+                "ntriples",
+                format!("<urn:r:1> {TYPE} <https://x.example/o#Preference> .\n"),
+            ),
+            (
+                "nquads",
+                format!("<urn:r:1> {TYPE} <https://x.example/o#Preference> <urn:g:1> .\n"),
+            ),
+            (
+                "trig",
+                "<urn:g:1> { <urn:r:1> a <https://x.example/o#Preference> . }".to_owned(),
+            ),
+            // A document no parser reads is judged by its bare text.
+            ("turtle", "<urn:r:1> a Preference".to_owned()),
+        ];
+        for (syntax, document) in documents {
+            let refused = admit(add_triples(syntax, &document), &caller());
+            assert_eq!(
+                refused.map_err(|refusal| refusal.code).err(),
+                Some("METADATA_UNTYPED"),
+                "{syntax}: {document}"
+            );
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R023.17
+    #[cfg(feature = "rdf")]
+    #[test]
+    fn a_text_that_uses_the_word_of_a_metadata_label_is_content() {
+        let turtle = "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n\
+            # Preference\n\
+            <urn:tool:1> a <https://x.example/o#Tool> ;\n\
+              rdfs:label \"Get Preference Center Data\" ;\n\
+              rdfs:comment \"Direct Preference Optimization; ClientMetadata\", \"Preference\" .";
+        let ntriples = "<urn:tool:1> <urn:p:description> \"a <urn:x#Preference> .\" .\n";
+        let nquads = "<urn:tool:1> <urn:p:description> \"InteractionNetwork\" <urn:g:1> .\n";
+        let trig = "<urn:g:1> { <urn:tool:1> <urn:p:description> \"Preference\" . }";
+        for (syntax, document) in [
+            ("turtle", turtle),
+            ("ntriples", ntriples),
+            ("nquads", nquads),
+            ("trig", trig),
+        ] {
+            let admitted = admit(add_triples(syntax, document), &caller());
+            assert!(
+                matches!(admitted.as_deref(), Ok([Method::AddTriples { .. }])),
+                "{syntax}: {admitted:?}"
+            );
+        }
+        // A statement language is not read here: its bare text decides as before.
+        let sql = Method::ApplyMutation {
+            event_type: "x".into(),
+            query: "CREATE (:Doc {note: 'Preference'})".into(),
+            idempotency_key: None,
+        };
+        assert_eq!(admit(sql, &caller()).unwrap_err().code, "METADATA_UNTYPED");
     }
 
     // spec: MEDULLA-IDENTITY-R023.8
