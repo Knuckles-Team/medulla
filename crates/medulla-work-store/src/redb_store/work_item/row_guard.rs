@@ -187,7 +187,10 @@ impl RowGuard<'_, '_> {
         let Some(value) = self.nodes.get((self.graph, node_id))? else {
             return Ok(None);
         };
-        Ok(decode_durable::<NodeMap>(&self.crypto.unseal(value.value())?).ok())
+        let row = self
+            .crypto
+            .unseal_node(self.graph, node_id, value.value())?;
+        Ok(decode_durable::<NodeMap>(&row).ok())
     }
 
     fn batch(&self, operations_msgpack: &[u8]) -> Result<(), String> {

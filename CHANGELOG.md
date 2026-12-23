@@ -49,6 +49,12 @@ About sixty methods answered some malformed requests `INTERNAL` without a reason
 with a code of their own contract, mostly `INVALID_ARGUMENT`. `FinanceMonteCarloVar` refuses zero
 simulations instead of failing (MEDULLA-IDENTITY-R779.2).
 
+The commit of a transaction names its reason too: `INVALID_ARGUMENT` for an edge to a node that does
+not exist, and `WRITE_CONFLICT`, which a client may retry, when the graph changed meanwhile.
+
+A server without a data key now takes and lists work items in a graph that also holds media records,
+and such a record can be written again (MEDULLA-UNIFIED-DATA-PLANE-R798.1).
+
 ---
 
 ## Fixed (3.3.6): a queued task can be cancelled
@@ -1395,6 +1401,7 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   store of 4 GB on a disk that reads 15 MB/s needs a grace period of about 6 minutes, one on a
   disk that reads 500 MB/s about one minute. With a shorter one nothing is lost, but the next start
   reads the stores instead, so allow its startup check the same time.
+  Allow 10 seconds more when slow requests or long polls run at that moment.
 - **A client that sends during a stop is told to retry.** An open connection answers `BUSY` from the
   stop signal on, and the requests that run get their answer before the stores close. Before, such a
   client could read `ACCESS_DENIED` or an internal error (MEDULLA-DURABLE-KERNEL-R006.10).

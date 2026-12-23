@@ -488,6 +488,18 @@ mod tests {
                        "shared": true}),
             );
         }
+        // A unit with a newer version, for the readers of each tenant.
+        for tenant in ["acme", "parent"] {
+            for version in 1..=2_u64 {
+                let mut unit = json!({"_owner": "bob", "_visibility": "public",
+                    "node_type": "KnowledgeUnit", "owner": "principal:bob",
+                    "owner_tenant": tenant, "version": version, "share_scope": "tenant"});
+                if version == 2 {
+                    unit["supersedes"] = json!(format!("unit-{tenant}-1"));
+                }
+                put(format!("unit-{tenant}-{version}"), unit);
+            }
+        }
         put(
             "source_group:g".into(),
             json!({"group_id": "g", "members": ["alice"], "_brought_in_by": "etl"}),
@@ -550,7 +562,10 @@ mod tests {
             for (id, (row, refused)) in ids.iter().zip(&expected) {
                 let answer = handle_get_node_properties(1, &core, &reader(), id);
                 if *refused {
-                    assert_eq!(answer.error, Some(format!("UNIT_OUT_OF_SCOPE: {id}")));
+                    assert_eq!(
+                        answer.refusal_text(),
+                        Some(format!("UNIT_OUT_OF_SCOPE: {id}"))
+                    );
                     continue;
                 }
                 assert_eq!(answer.error, None, "{agent} {id}");

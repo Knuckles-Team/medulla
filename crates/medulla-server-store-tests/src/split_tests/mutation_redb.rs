@@ -1350,8 +1350,31 @@ impl WrittenGraph {
         self.write_as("system-agent", method).await
     }
 
-    /// [`Self::write`] as `agent`.
+    /// [`Self::write`] as `agent`. The gateway stamps a write before it is applied and stored.
     async fn write_as(&self, agent: &str, method: Method) -> Result<String, String> {
+        use medulla_server_api_knob_config::mutation_batch::node_stamp;
+        let method = node_stamp::stamp_one_create_aware(
+            method,
+            &node_stamp::NodeWriter {
+                principal: Some(agent),
+                tenant: durable_replay_context(
+                    Self::NAME,
+                    &self.core,
+                    &self.isolation,
+                    &self.persistence,
+                )
+                .tenant_scope,
+                owner: if agent == "system-agent" {
+                    node_stamp::OwnerStamp::Never
+                } else {
+                    node_stamp::OwnerStamp::Always
+                },
+            },
+            &|id| {
+                let stored = self.core.get_node_properties(id);
+                stored.is_some_and(|row| !node_stamp::row_owned_by(&row, agent))
+            },
+        );
         let number = self.writes.get() + 1;
         self.writes.set(number);
         let key = format!("write-{number}");

@@ -256,7 +256,7 @@ pub fn scan_keyset_page<L: KeysetListing>(
         let (key, value) = row?;
         let (_, row_id) = key.value();
         // The seek start is inclusive; the cursor is exclusive.
-        if resume_after == Some(row_id) {
+        if resume_after == Some(row_id) || super::is_media_row(row_id) {
             continue;
         }
         if !page.admits_another_row() {

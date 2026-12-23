@@ -108,7 +108,12 @@ impl Served {
             node_id: id.to_string(),
             embedding,
         };
-        for (step, method) in [node, embed].into_iter().enumerate() {
+        self.write_as_admin([node, embed]).await;
+    }
+
+    /// `methods` in order, written by the administrator.
+    async fn write_as_admin<const N: usize>(&self, methods: [Method; N]) {
+        for (step, method) in methods.into_iter().enumerate() {
             let call_id = next_id();
             let request = scoped_test_request_on(
                 SECRET,
@@ -598,14 +603,13 @@ async fn a_list_and_a_point_read_agree_across_the_tenant_tree() {
         )
         .await;
     served
-        .put(
-            CHILD,
+        .write_as_admin([add_node(
             "link-child-to-parent",
             serde_json::json!({
                 "type": "TenantParent", "node_type": "TenantParent",
                 "tenant": CHILD, "parent": PARENT, "shared": true,
             }),
-        )
+        )])
         .await;
     for (tenant, sees) in [(CHILD, true), (SIBLING, false)] {
         for id in ["shared-parent-doc", "shared-parent-scope-doc"] {

@@ -221,6 +221,11 @@ pub fn refuse_authority_forgery(
     if caller.privileged {
         return Ok(());
     }
+    if let Method::Batch { operations } = method {
+        return operations.iter().try_for_each(|operation| {
+            refuse_authority_forgery(&Method::from(operation), rows, caller)
+        });
+    }
     let Some(method) = as_written(method, rows)? else {
         return Ok(());
     };

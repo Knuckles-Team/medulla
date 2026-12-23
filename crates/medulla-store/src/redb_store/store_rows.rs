@@ -58,7 +58,7 @@ pub fn apply_add_edge_row(
     let target_exists = edge_end_exists(graph, target_id, nodes, guard)?;
     if !source_exists || !target_exists {
         return Err(format!(
-            "AddEdge requires durable endpoints: source '{}' present={}, target '{}' present={}",
+            "INVALID_ARGUMENT: AddEdge requires durable endpoints: source '{}' present={}, target '{}' present={}",
             source_id, source_exists, target_id, target_exists
         ));
     }
