@@ -124,6 +124,12 @@ impl ComposedSchema {
         if *accepted {
             return Ok(());
         }
+        // The kept core only accepts: a refusal is decided and named over the whole.
+        let entering = self.entering.as_ref();
+        if entering.is_some_and(|entering| entering.accepted_steps(budget).is_some()) {
+            *accepted = true;
+            return Ok(());
+        }
         match medulla_reasoner::tableau::abox_consistency_within(&self.ontology, budget) {
             Ok(true) => {
                 *accepted = true;

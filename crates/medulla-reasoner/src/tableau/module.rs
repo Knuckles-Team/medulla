@@ -99,6 +99,11 @@ impl Module {
         self.used.contains(symbol)
     }
 
+    /// Every class and role name of the module's axioms.
+    pub(super) fn signature(&self) -> &HashSet<String> {
+        &self.used
+    }
+
     /// Can any axiom of the module conclude membership of this class? A class that no
     /// axiom concludes and no assertion names is empty in some model of the module (every
     /// axiom is monotone in the classes it only reads), so nothing is an instance of it.
@@ -245,6 +250,12 @@ impl ModuleIndex {
             memo.insert(seeds, Arc::clone(&module));
         }
         module
+    }
+
+    /// Is every axiom of this index local with respect to `signature`? Then it adds nothing
+    /// to a module that has this signature.
+    pub(super) fn is_local_to(&self, signature: &HashSet<String>) -> bool {
+        (0..self.axioms.len()).all(|id| self.is_local(id, signature))
     }
 
     fn extract(&self, seeds: &[String]) -> Module {

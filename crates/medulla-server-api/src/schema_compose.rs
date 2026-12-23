@@ -4,8 +4,10 @@
 mod accepted;
 #[cfg(feature = "shacl")]
 pub(crate) mod compiled;
+#[cfg(feature = "shacl")]
+mod kept_core;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::{Arc, OnceLock};
 
 use medulla_rdf::oxrdf::{BlankNode, Graph, NamedOrBlankNode, Term, Triple};
@@ -48,6 +50,8 @@ pub struct ComposedSchema {
     pub ontology: Vec<Triple>,
     /// Whether the full-ABox tableau already accepted `ontology`.
     pub(crate) abox_consistent: parking_lot::Mutex<bool>,
+    /// The kept core and what the attached sources add to it, when it was composed so.
+    entering: Option<kept_core::Entering>,
 }
 
 impl ComposedSchema {
@@ -144,21 +148,30 @@ pub fn validate_entering_schema(sources: &GraphSchemaSources) -> Result<(), Stri
     })
 }
 
+/// Compose `sources` onto the core this process keeps ([`kept_core`]). Whatever that does not
+/// accept is composed as a whole, which decides and names the reason.
 pub(super) fn compose_validated_sources(
     sources: &GraphSchemaSources,
 ) -> Result<ComposedSchema, String> {
+    match kept_core::compose(sources) {
+        Some(composed) => Ok(composed),
+        None => compose_whole(sources),
+    }
+}
+
+/// Compose every source from its document.
+fn compose_whole(sources: &GraphSchemaSources) -> Result<ComposedSchema, String> {
     let shapes = compose_documents(sources.shapes(), true)?;
     let ontology = compose_documents(sources.ontologies(), false)?;
     validate_named_shape_ownership(&shapes)?;
     validate_core_declaration_ownership(sources)?;
-    let ontology_triples: Vec<Triple> = ontology.iter().map(|(_, triple)| triple.clone()).collect();
-    medulla_reasoner::owl::validate_supported_profile(&ontology_triples)?;
+    let ontology: Vec<Triple> = ontology.into_iter().map(|part| part.triple).collect();
+    medulla_reasoner::owl::validate_supported_profile(&ontology)?;
 
     let mut shape_graph = Graph::new();
-    for (_, triple) in &shapes {
-        shape_graph.insert(triple);
+    for part in &shapes {
+        shape_graph.insert(&part.triple);
     }
-    let ontology: Vec<Triple> = ontology.into_iter().map(|(_, triple)| triple).collect();
     // TERMINOLOGY scope (EH-355, operator ruling (c)): this composition runs on every
     // restore and read, and decides whether the composed SCHEMA is coherent — the
     // unsatisfiable classes it reports below. The EL/RL completion still sees every
@@ -180,51 +193,91 @@ pub(super) fn compose_validated_sources(
         ));
     }
     let policy = medulla_shacl::CompiledPolicy::compile(shape_graph);
-    note_wide_shapes(sources, &policy);
+    note_wide_shapes(sources, &wide_shapes(&policy));
     Ok(ComposedSchema {
         policy: Arc::new(policy),
         ontology,
         abox_consistent: parking_lot::Mutex::new(false),
+        entering: None,
     })
+}
+
+/// The shapes of a policy whose reach has no bound, with the reason, and those it checks at
+/// every write.
+#[derive(Debug, Default)]
+struct WideShapes {
+    count: usize,
+    offenders: String,
+    always_checked: Vec<String>,
+}
+
+fn wide_shapes(policy: &medulla_shacl::CompiledPolicy) -> WideShapes {
+    let report = medulla_shacl::radius::focus_radius_report(policy.graph());
+    WideShapes {
+        count: report.unbounded_by.len(),
+        offenders: report
+            .unbounded_by
+            .iter()
+            .map(|(shape, reason)| format!("{shape} ({reason})"))
+            .collect::<Vec<_>>()
+            .join("; "),
+        always_checked: policy.always_checked(),
+    }
 }
 
 /// Name, once per composition, every shape whose reach has no bound: a write that touches what
 /// such a shape reads is checked over the whole graph (MEDULLA-TYPED-PACKS-R051.2). The shapes
 /// checked at every write are named beside them.
-fn note_wide_shapes(sources: &GraphSchemaSources, policy: &medulla_shacl::CompiledPolicy) {
-    let report = medulla_shacl::radius::focus_radius_report(policy.graph());
-    let always_checked = policy.always_checked();
-    if report.unbounded_by.is_empty() && always_checked.is_empty() {
+fn note_wide_shapes(sources: &GraphSchemaSources, wide: &WideShapes) {
+    if wide.count == 0 && wide.always_checked.is_empty() {
         return;
     }
     let digest = sources.composed_digest().to_hex();
-    let offenders = report
-        .unbounded_by
-        .iter()
-        .map(|(shape, reason)| format!("{shape} ({reason})"))
-        .collect::<Vec<_>>()
-        .join("; ");
     tracing::info!(
         digest = &digest[..12],
-        unbounded_shapes = report.unbounded_by.len(),
-        offenders = offenders.as_str(),
-        always_checked = ?always_checked,
+        unbounded_shapes = wide.count,
+        offenders = wide.offenders.as_str(),
+        always_checked = ?wide.always_checked,
         "shapes that read beyond a write's neighbourhood"
     );
+}
+
+/// One triple of a composition, with the rendering it is ordered by and the source it is of.
+#[derive(Debug)]
+struct Composed {
+    source: String,
+    key: String,
+    triple: Triple,
+}
+
+/// What a composition already holds: its document digests and its triples' renderings.
+#[derive(Debug, Default)]
+struct Held {
+    documents: BTreeSet<String>,
+    triples: HashSet<String>,
 }
 
 fn compose_documents<'a>(
     documents: impl Iterator<Item = (&'a str, &'a str)>,
     shapes: bool,
-) -> Result<Vec<(String, Triple)>, String> {
-    let mut composed = Vec::new();
-    let mut seen = BTreeSet::new();
+) -> Result<Vec<Composed>, String> {
+    compose_beside(&Held::default(), documents, shapes)
+}
+
+/// The triples `documents` add to what is already `held`, in order.
+fn compose_beside<'a>(
+    held: &Held,
+    documents: impl Iterator<Item = (&'a str, &'a str)>,
+    shapes: bool,
+) -> Result<Vec<Composed>, String> {
+    let mut composed: Vec<Composed> = Vec::new();
+    let mut seen = HashSet::new();
     let mut seen_documents = BTreeSet::new();
     for (source_id, document) in documents {
         reject_base_directive(source_id, document, shapes)?;
         let document_digest =
             medulla_types_contract::contract::Digest256::sha256(document.as_bytes()).to_hex();
-        if !seen_documents.insert(document_digest) {
+        if held.documents.contains(&document_digest) || !seen_documents.insert(document_digest) {
             continue;
         }
         let parsed =
@@ -255,12 +308,16 @@ fn compose_documents<'a>(
         for triple in parsed {
             let triple = scope_blank_nodes(triple, &scope[..16])?;
             let key = triple.to_string();
-            if seen.insert(key) {
-                composed.push((source_id.to_string(), triple));
+            if !held.triples.contains(&key) && seen.insert(key.clone()) {
+                composed.push(Composed {
+                    source: source_id.to_string(),
+                    key,
+                    triple,
+                });
             }
         }
     }
-    composed.sort_by_cached_key(|(_, triple)| triple.to_string());
+    composed.sort_by(|left, right| left.key.cmp(&right.key));
     Ok(composed)
 }
 
@@ -399,17 +456,17 @@ fn scoped(node: BlankNode, scope: &str) -> Result<BlankNode, String> {
         .map_err(|error| format!("schema blank-node scoping failed: {error}"))
 }
 
-fn validate_named_shape_ownership(shapes: &[(String, Triple)]) -> Result<(), String> {
+fn validate_named_shape_ownership(shapes: &[Composed]) -> Result<(), String> {
     let mut roots: BTreeMap<String, (String, BTreeSet<String>)> = BTreeMap::new();
     let shape_subjects: BTreeSet<String> = shapes
         .iter()
-        .filter(|(_, triple)| is_shape_owning_triple(triple))
-        .filter_map(|(_, triple)| match &triple.subject {
+        .filter(|part| is_shape_owning_triple(&part.triple))
+        .filter_map(|part| match &part.triple.subject {
             NamedOrBlankNode::NamedNode(node) => Some(node.as_str().to_string()),
             NamedOrBlankNode::BlankNode(_) => None,
         })
         .collect();
-    for (source, triple) in shapes {
+    for Composed { source, triple, .. } in shapes {
         let NamedOrBlankNode::NamedNode(subject) = &triple.subject else {
             continue;
         };

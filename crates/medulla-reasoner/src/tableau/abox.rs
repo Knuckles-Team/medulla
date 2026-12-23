@@ -55,7 +55,7 @@ impl SearchBudget {
         }
     }
 
-    fn limited(budget: DerivationBudget, cache: Arc<DecisionCache>) -> Self {
+    pub(super) fn limited(budget: DerivationBudget, cache: Arc<DecisionCache>) -> Self {
         Self {
             limit: Some(budget.max_steps()),
             ..Self::unlimited(cache)
@@ -63,7 +63,7 @@ impl SearchBudget {
     }
 
     /// The steps charged so far.
-    fn steps(&self) -> u64 {
+    pub(super) fn steps(&self) -> u64 {
         self.used.get()
     }
 
@@ -230,15 +230,7 @@ fn first_inconsistency(meter: &Rc<SearchBudget>, prepared: &Prepared) -> Option<
     prepared
         .groups
         .iter()
-        .find(|group| {
-            !Verdict::decide(
-                &index.ontology(group),
-                group.module.digest(),
-                index.independent(group),
-                meter,
-            )
-            .consistent
-        })
+        .find(|group| !index.decide(group, meter).consistent)
         .map(|group| group.individuals.first().cloned().unwrap_or_default())
 }
 
@@ -248,6 +240,62 @@ fn first_inconsistency(meter: &Rc<SearchBudget>, prepared: &Prepared) -> Option<
 pub(super) struct Component {
     pub(super) individuals: BTreeSet<String>,
     pub(super) ontology: DlOntology,
+}
+
+/// One group of [`Prepared`] as a caller that keeps verdicts sees it.
+pub(super) struct GroupVerdict {
+    /// Every individual of the group.
+    pub(super) individuals: BTreeSet<String>,
+    /// Every name through which another part of an ABox can constrain the group: its
+    /// individuals and the nominals of its assertions and of its module.
+    pub(super) names: BTreeSet<String>,
+    /// The class and role names of its assertions and of its module's axioms.
+    pub(super) signature: HashSet<String>,
+    pub(super) consistent: bool,
+    /// The search steps the decision costs.
+    pub(super) steps: u64,
+}
+
+impl Prepared {
+    /// Whether there is no individual at all.
+    pub(super) fn is_empty(&self) -> bool {
+        self.groups.is_empty()
+    }
+
+    /// The names of every group: see [`GroupVerdict::names`].
+    pub(super) fn names(&self) -> BTreeSet<String> {
+        let groups = self.groups.iter();
+        groups.flat_map(|group| self.index.names(group)).collect()
+    }
+
+    /// Decide every group on its own. Ends at the first that has no model, or when the
+    /// budget of `meter` is spent.
+    pub(super) fn verdicts(&self, meter: &Rc<SearchBudget>) -> Vec<GroupVerdict> {
+        let mut out = Vec::with_capacity(self.groups.len());
+        for group in &self.groups {
+            let before = meter.steps();
+            let consistent = self.index.decide(group, meter).consistent;
+            out.push(GroupVerdict {
+                individuals: group.individuals.clone(),
+                names: self.index.names(group),
+                signature: self.index.signature(group),
+                consistent: consistent && !meter.exhausted.get(),
+                steps: meter.steps() - before,
+            });
+            if !consistent || meter.exhausted.get() {
+                break;
+            }
+        }
+        out
+    }
+
+    /// The steps that deciding every group costs, or `None` when one has no model or the
+    /// budget is spent first.
+    pub(super) fn steps_to_accept(&self, meter: &Rc<SearchBudget>) -> Option<u64> {
+        let before = meter.steps();
+        let accepted = consistent_with(meter, self) && !meter.exhausted.get();
+        accepted.then(|| meter.steps() - before)
+    }
 }
 
 /// The ABox's independent groups, ordered by their least individual. Empty when the
@@ -428,6 +476,30 @@ impl AboxIndex {
                     .collect();
             }
         }
+    }
+
+    /// Decide the group over its module and its assertions.
+    fn decide(&self, group: &Group, meter: &Rc<SearchBudget>) -> Verdict {
+        Verdict::decide(
+            &self.ontology(group),
+            group.module.digest(),
+            self.independent(group),
+            meter,
+        )
+    }
+
+    fn names(&self, group: &Group) -> BTreeSet<String> {
+        let parts = group.members.iter().flat_map(|&id| &self.parts[id].names);
+        parts.chain(&group.module.nominals).cloned().collect()
+    }
+
+    fn signature(&self, group: &Group) -> HashSet<String> {
+        let parts = group.members.iter();
+        parts
+            .flat_map(|&id| &self.parts[id].signature)
+            .chain(group.module.signature())
+            .cloned()
+            .collect()
     }
 
     /// The group's decision ontology: its module and its assertions.
@@ -931,12 +1003,7 @@ pub(super) fn classify_with_consistency(
     let index = &prepared.index;
     let mut decided: Vec<(&Group, Verdict)> = Vec::new();
     for group in &prepared.groups {
-        let verdict = Verdict::decide(
-            &index.ontology(group),
-            group.module.digest(),
-            index.independent(group),
-            &meter,
-        );
+        let verdict = index.decide(group, &meter);
         if !verdict.consistent {
             // An inconsistent ontology entails every membership.
             let everything = ont
