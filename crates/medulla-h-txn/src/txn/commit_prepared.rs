@@ -89,8 +89,9 @@ pub(super) async fn commit_prepared(
     if let Err(error) = super::receipts::bind_txn_rows(state, caller, &mut txn).await {
         return Response::err(req_id, error);
     }
-    // The cross-modal route judges the plan once more and admits it itself.
-    if txn.is_multi_graph() || !txn.is_cross_modal() {
+    // The other routes admit the plan themselves: the cross-modal one after its own judgement,
+    // the one-graph one as it compiles the batch it stores and serves.
+    if txn.is_multi_graph() {
         if let Err(error) = super::receipts::admit_txn_rows(caller, &mut txn) {
             return Response::err(req_id, error);
         }
@@ -383,7 +384,7 @@ pub(super) async fn commit_prepared_durable(args: CommitPreparedDurableArgs<'_>)
         batch_id: &batch_id,
         tenant_scope: &tenant_scope,
         begin_version,
-        applied: applied.clone(),
+        applied,
         committed_at_ms,
         attempt_nonce,
     })
@@ -430,11 +431,13 @@ pub(super) async fn commit_prepared_durable(args: CommitPreparedDurableArgs<'_>)
     }
 
     // Durable commit succeeded:
-    // publish the complete write-set to RAM under one graph transaction.
+    // publish the complete write-set to RAM under one graph transaction. It is the write-set of
+    // the batch, so the serving graph holds the admitted rows that are stored
+    // (MEDULLA-IDENTITY-R023.18).
     {
         let mut gtxn = core.txn();
-        for m in &applied {
-            apply_staged(&mut gtxn, m);
+        for operation in &batch.operations {
+            apply_staged(&mut gtxn, &operation.method);
         }
     }
     // Publish at the version this commit made authoritative, so a reader that accounted

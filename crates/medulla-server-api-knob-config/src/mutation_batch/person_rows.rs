@@ -49,7 +49,8 @@ fn lacks_stamps(core: &GraphCore, method: &Method) -> bool {
 
 /// Refuse a staged row that makes or changes a record of a person, unless the record carries the
 /// finished stamps of `writer`. `None` stands for a write set whose rows were judged when they
-/// were staged: there any finished record passes.
+/// were staged: there any finished record passes. A row that is no record any more is not judged
+/// here: the row rules refuse a caller that takes the label away before its write set is staged.
 pub fn refuse_unfinished(
     base: &medulla_graph_core::graph::GraphSnapshot,
     operations: &[Method],

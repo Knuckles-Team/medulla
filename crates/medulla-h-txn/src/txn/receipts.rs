@@ -897,9 +897,10 @@ fn readable_id(
     }
 }
 
-/// Admit and stamp the typed records of a judged plan with the identity its receipt names, so
-/// the rows that are stored and the rows that are served are the admitted ones on every route
-/// (MEDULLA-IDENTITY-R023.18).
+/// Admit and stamp the typed records of a judged plan with the identity its receipt names, on a
+/// route that stores and serves the rows of the plan as they are (MEDULLA-IDENTITY-R023.18). A
+/// plan that `compile_methods` turns into the stored batch is admitted there and must not pass
+/// here as well: each admission adds the edge of an interaction.
 pub(super) fn admit_txn_rows(
     principal: Option<&str>,
     txn: &mut GraphTxnState,
@@ -933,7 +934,7 @@ pub(super) fn as_sent(error: String) -> String {
 
 /// Refuse a transaction that writes a governance record, or a row its caller may not write by the
 /// rule of a write outside a transaction (MEDULLA-IDENTITY-R760.4, R760.5). Every route that
-/// commits the plan calls [`admit_txn_rows`] afterwards, which stamps its typed records
+/// commits the plan admits it afterwards, by [`admit_txn_rows`] or as it compiles the batch
 /// (MEDULLA-IDENTITY-R023.18).
 pub(super) fn refuse_txn_rows(
     s: &ServerState,
