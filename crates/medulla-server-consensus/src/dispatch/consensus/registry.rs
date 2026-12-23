@@ -563,7 +563,8 @@ pub async fn handle_register_server(
         Ok(method) => method,
         Err(error) => return Response::err(req_id, error),
     };
-    // The caller was judged above, so the write is the registry's own.
+    // The caller was judged above, so the write is the registry's own. A row somebody else holds
+    // under this name is still refused, and so is a registration made since it was read.
     let commit = dispatch_graph_op(
         state,
         REGISTRY_GRAPH,
@@ -572,11 +573,7 @@ pub async fn handle_register_server(
         verified_context,
         method,
     );
-    let response = if stored.is_some() {
-        with_marked_row_work(MarkedRowWork::RegistryRecord, commit).await
-    } else {
-        commit.await
-    };
+    let response = with_marked_row_work(MarkedRowWork::RegistryRecord, commit).await;
     register_server_response(&registration.name, response)
 }
 

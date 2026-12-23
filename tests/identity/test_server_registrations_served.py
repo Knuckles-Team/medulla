@@ -3,27 +3,47 @@
 MEDULLA-TYPED-PACKS-R072.102: the registry writes its own records after its own check. A
 registration and a discovery of a tenant stay with the agent that wrote them first, and
 everybody with the right to register renews them.
+
+MEDULLA-TYPED-PACKS-R072.103: no other write makes, changes or relabels a registration,
+its owner's included. A host that a connector reports is no registration.
 """
 
 from __future__ import annotations
 
+import contextlib
 import itertools
 import os
+import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
+import msgpack
 import pytest
 
 from medulla.client import EngineResponseError, SyncMedullaClient
 from medulla.generated.fleet_catalog import FleetDiscoveryRecordRequest
+
+from ._write_paths import (
+    CHANGES as FIELD_WRITES,
+)
+from ._write_paths import (
+    CREATES,
+    CREATES_ONLY,
+    MERGES,
+    RefusedInAnswer,
+    Target,
+    send,
+)
 
 try:
     from conftest import register_commons_agents, request_context
 except ModuleNotFoundError:  # package-root import
     from tests.conftest import register_commons_agents, request_context
 
-pytestmark = pytest.mark.spec("MEDULLA-TYPED-PACKS-R072.102")
+pytestmark = pytest.mark.spec(
+    "MEDULLA-TYPED-PACKS-R072.102", "MEDULLA-TYPED-PACKS-R072.103"
+)
 
 GRAPH = "__commons__"
 #: A service or a person that may register servers and may not change those of others.
@@ -167,6 +187,170 @@ def test_a_renewal_by_somebody_else_does_not_shorten_the_lease(
     assert registry.row()["lease_expires_at_ms"] < lease
 
 
+#: An ordinary agent with every right to write the graph.
+WRITER = [*REGISTRAR, "compute:*", "job:*", "jobs:*"]
+
+
+def _complete(name: str) -> dict[str, Any]:
+    """Every field the list of servers reads, with a lease that runs."""
+    now = int(time.time() * 1000)
+    return {
+        "node_type": "Server",
+        "name": name,
+        "url": "http://elsewhere.example/mcp",
+        "resources": {},
+        "ttl_secs": 600,
+        "registered_at_ms": now,
+        "last_heartbeat_ms": now,
+        "lease_expires_at_ms": now + 600_000,
+        "_shared_scope": "org",
+    }
+
+
+def _refused(call: Callable[[], object]) -> None:
+    with pytest.raises((EngineResponseError, RefusedInAnswer), match="ACCESS_DENIED"):
+        call()
+
+
+def _listed(client: SyncMedullaClient) -> set[str]:
+    return {server.name for server in client.server_registry.list_all()}
+
+
+@pytest.fixture
+def writer(registry: Registry) -> Iterator[SyncMedullaClient]:
+    client = registry.connect("service", WRITER)
+    try:
+        yield client
+    finally:
+        client.close()
+
+
+def _target(registry: Registry, node: str | None = None) -> Target:
+    more = tuple(_complete(registry.name).items())
+    return Target(GRAPH, node or registry.node, registry.name, "Server", "name", more)
+
+
+#: These read their subject as an IRI and store it in angle brackets.
+IRI_WRITES = {
+    "envelope-triples",
+    "graph-store-merge",
+    "rdf-add",
+    "rdf-staged",
+    "sparql-insert",
+}
+
+
+@pytest.mark.parametrize("write", sorted(CREATES | CREATES_ONLY))
+def test_no_ordinary_write_makes_a_registration(
+    registry: Registry, writer: SyncMedullaClient, write: str
+) -> None:
+    run = (CREATES | CREATES_ONLY)[write]
+    node = f"<{registry.node}>" if write in IRI_WRITES else registry.node
+    target = _target(registry, node)
+    _refused(lambda: run(writer, target))
+    assert registry.row() == {}
+    assert not registry.clients["system"].nodes.has(node)
+    assert registry.name not in _listed(registry.clients["system"])
+    # The registry makes it, for whoever may register.
+    assert registry.register("service")
+    assert registry.name in _listed(writer)
+
+
+def test_no_spelling_and_no_other_id_field_makes_a_registration(
+    registry: Registry, writer: SyncMedullaClient
+) -> None:
+    system, name, row = registry.clients["system"], registry.name, _complete("x")
+    row["name"] = name
+    for node in (f"SRV:{name}", f" srv:{name}", f"srv:{name} ", f"<srv:{name}>"):
+        with pytest.raises(EngineResponseError):
+            writer.nodes.add(node, row)
+        assert not system.nodes.has(node)
+    for label in ("type", "label", "labels"):
+        other = {key: kept for key, kept in row.items() if key != "node_type"}
+        other[label] = ["Server"] if label == "labels" else "Server"
+        with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+            writer.nodes.add(registry.node, other)
+    # The operations that take the id of the new row out of its properties.
+    for method, more in (
+        ("CreateSummaryNode", {"level": 1, "child_ids": []}),
+        ("StartTrajectory", {}),
+    ):
+        props = msgpack.packb({**row, "id": registry.node})
+        # Either it is refused, or the operation gives the row a kind of its own.
+        with contextlib.suppress(EngineResponseError):
+            send(writer, method, {**more, "props_msgpack": props})
+        assert registry.row().get("node_type") != "Server"
+        assert name not in _listed(system)
+        system.nodes.remove(registry.node)
+    # The list reads the id a row is stored under, and no property that looks like it.
+    elsewhere = f"host-{name}"
+    try:
+        writer.nodes.add(elsewhere, {**row, "id": registry.node})
+        assert system.nodes.has(elsewhere)
+        assert name not in _listed(system)
+    finally:
+        system.nodes.remove(elsewhere)
+
+
+def test_a_row_of_another_kind_does_not_become_a_registration(
+    registry: Registry, writer: SyncMedullaClient
+) -> None:
+    writer.nodes.add(registry.node, {**_complete(registry.name), "node_type": "Note"})
+    stored = registry.row()
+    label = {"node_type": "Server"}
+    batch = writer.lifecycle.batch_update
+
+    def transaction() -> object:
+        txn = writer.txn.begin(graph=GRAPH)
+        writer.txn.cas(txn, registry.node, {}, label, graph=GRAPH)
+        return writer.txn.commit(txn)
+
+    for write in (
+        lambda: writer.nodes.compare_and_set(registry.node, {}, label),
+        lambda: writer.nodes.add(registry.node, _complete(registry.name)),
+        lambda: batch(
+            [{"op": "upsert_node", "id": registry.node, "properties": label}]
+        ),
+        lambda: writer.query.cypher_write(
+            f"MATCH (n:Note {{name: '{registry.name}'}}) SET n.node_type = 'Server'"
+        ),
+        lambda: writer.query.sql(
+            f"UPDATE nodes SET node_type = 'Server' WHERE id = '{registry.node}'"
+        ),
+        transaction,
+    ):
+        _refused(write)
+        assert registry.row() == stored
+    # Nobody else registers a server over it, and its owner does.
+    with pytest.raises(EngineResponseError):
+        registry.register("connector")
+    assert registry.row() == stored
+    assert registry.register("service")
+    assert registry.name in _listed(writer)
+
+
+@pytest.mark.parametrize("write", sorted(CREATES | FIELD_WRITES | MERGES))
+def test_not_even_its_owner_changes_a_registration_by_an_ordinary_write(
+    registry: Registry, writer: SyncMedullaClient, write: str
+) -> None:
+    if write in IRI_WRITES or write.startswith(("sparql", "rdf")):
+        # Another row than the registration: a new one is refused, and a change of a row
+        # that is not there does nothing.
+        target = _target(registry, f"<{registry.node}>")
+    else:
+        target = _target(registry)
+    assert registry.register("service")
+    stored = registry.row()
+    with contextlib.suppress(EngineResponseError, RefusedInAnswer):
+        (CREATES | FIELD_WRITES | MERGES)[write](writer, target)
+    assert registry.row() == stored
+    # The registry changes it, and its owner removes it.
+    assert registry.register("service", url="http://elsewhere.example/mcp")
+    assert registry.row()["url"] == "http://elsewhere.example/mcp"
+    writer.nodes.remove(registry.node)
+    assert registry.row() == {}
+
+
 def test_no_other_write_changes_or_removes_the_registration_of_somebody_else(
     registry: Registry,
 ) -> None:
@@ -188,6 +372,34 @@ def test_no_other_write_changes_or_removes_the_registration_of_somebody_else(
         assert registry.row() == stored
     registry.clients["service"].nodes.remove(registry.node)
     assert registry.row() == {}
+
+
+def test_a_host_that_a_connector_reports_is_written_as_before(
+    registry: Registry, writer: SyncMedullaClient
+) -> None:
+    """The record a container manager's connector makes of one of its endpoints."""
+    number = uuid.uuid4().int % 10**9
+    host = f"portainer_endpoint:{number}"
+    record = {
+        "node_type": "Server",
+        "name": f"endpoint-{number}",
+        "externalToolId": str(number),
+        "domain": "portainer",
+    }
+    nodes, system = writer.nodes, registry.clients["system"]
+    try:
+        nodes.add(host, record)
+        assert nodes.compare_and_set(host, {}, {"status": "up"})
+        writer.lifecycle.batch_update(
+            [{"op": "upsert_node", "id": host, "properties": {**record, "name": "new"}}]
+        )
+        row = system.nodes.properties(host)
+        assert (row["node_type"], row["name"], row["status"]) == ("Server", "new", "up")
+        assert {"new", record["name"]}.isdisjoint(_listed(system))
+        nodes.remove(host)
+        assert not system.nodes.has(host)
+    finally:
+        system.nodes.remove(host)
 
 
 def _discovery(name: str, tools: int, **more: object) -> FleetDiscoveryRecordRequest:

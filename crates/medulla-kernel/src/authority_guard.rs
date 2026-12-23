@@ -11,19 +11,24 @@
 //! that holds the governance admin capability or is `System`. A tenant link has no such owner:
 //! only an administrator or `System` writes one. The owner of a row neither gives it away nor
 //! removes its own name from it: a row without an owner counts as one of the engine, and a row
-//! under another name as made by that person. Creating any other new row is not a
-//! change to an existing one, so a new row may carry any keys.
+//! under another name as made by that person. The registration of a server is written by the
+//! server registry alone, a new one included (MEDULLA-TYPED-PACKS-R072.103). Creating any other
+//! new row is not a change to an existing one, so a new row may carry any keys.
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use medulla_catalog_source_types::stewardship::{ASSIGNMENT_LABEL, DATA_ASSET_LABELS};
-use medulla_catalog_types::fleet_catalog::{REGISTRATION_ID_PREFIX, REGISTRATION_NODE_TYPE};
+use medulla_catalog_types::fleet_catalog::{
+    registry_record_fields, REGISTRATION_ID_PREFIX, REGISTRATION_NODE_TYPE,
+};
 use medulla_graph_core::graph::{props_carry_label, NODE_LABEL_KEYS};
 
 use crate::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
 use crate::protocol::Method;
-use crate::sealed_guard::{created_row, decode_row, node_writes, row_after, StoredNodeRows};
+use crate::sealed_guard::{
+    created_row, decode_row, node_writes, row_after, NodeWrite, StoredNodeRows,
+};
 
 /// The row keys whose change is a change of access: every key the row rule reads.
 pub const ACCESS_KEYS: [&str; 5] = [
@@ -190,6 +195,8 @@ pub fn refuse_authority_forgery(
                 write.node_id()
             ))
         };
+        // Judged first, so no other kind the row also claims to be takes it past this rule.
+        judge_registration(&write, current.as_ref(), after.as_ref(), caller.agent_id)?;
         if [&current, &after]
             .into_iter()
             .flatten()
@@ -226,14 +233,6 @@ pub fn refuse_authority_forgery(
         {
             return denied("only its owner makes it a row the system acts from");
         }
-        // Whoever changes the address of a server leads its callers elsewhere.
-        if current != after
-            && is_server_registration(write.node_id(), current.as_ref())
-            && !owned_by(current.as_ref(), caller.agent_id)
-            && marked_row_work() != Some(MarkedRowWork::RegistryRecord)
-        {
-            return denied("only its owner and RegisterServer change a server registration");
-        }
         let changed: Vec<&str> = ACCESS_KEYS
             .iter()
             .copied()
@@ -255,12 +254,88 @@ pub fn refuse_authority_forgery(
     Ok(())
 }
 
-/// Whether the stored `row` is the registration of a server (MEDULLA-TYPED-PACKS-R072.102).
-fn is_server_registration(node_id: &str, row: Option<&Row>) -> bool {
-    node_id.starts_with(REGISTRATION_ID_PREFIX)
-        && row.is_some_and(|row| {
-            row.get("node_type").and_then(|value| value.as_str()) == Some(REGISTRATION_NODE_TYPE)
-        })
+/// Whether a row under `node_id` can be the registration of a server
+/// (MEDULLA-TYPED-PACKS-R072.103). The list of servers reads the id the row is stored under,
+/// exactly. This is wider: the id also in another case, with spaces around it or as an IRI. A
+/// server row under any other id is a host some source reported, and no registration.
+fn names_a_registration(node_id: &str) -> bool {
+    let bare = node_id.trim().trim_start_matches('<').trim_start();
+    bare.get(..REGISTRATION_ID_PREFIX.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(REGISTRATION_ID_PREFIX))
+}
+
+/// Whether `row` says that it is a server, under any label key. The list reads `node_type` alone.
+fn is_a_server(row: Option<&Row>) -> bool {
+    use medulla_mutation_types::governance_record::label_names;
+    row.is_some_and(|row| labels_of(row).any(|label| label_names(label, REGISTRATION_NODE_TYPE)))
+}
+
+/// Refuse a write that makes, changes or removes the registration of a server and is not the
+/// registry's own. For a write whose new rows no other rule here judges.
+pub fn refuse_server_registration(
+    method: &Method,
+    rows: &dyn StoredNodeRows,
+    agent_id: &str,
+) -> Result<(), String> {
+    for write in node_writes(method)? {
+        if !names_a_registration(write.node_id()) {
+            continue;
+        }
+        let stored = rows.stored(write.node_id())?;
+        let current = stored.as_deref().and_then(decode_row);
+        let after = match stored.as_deref() {
+            Some(stored) => row_after(stored, current.clone(), &write),
+            None => created_row(&write),
+        };
+        judge_registration(&write, current.as_ref(), after.as_ref(), agent_id)?;
+    }
+    Ok(())
+}
+
+/// The rule of [`refuse_server_registration`] for one write. The list of servers leads its readers
+/// to the address a registration names.
+fn judge_registration(
+    write: &NodeWrite<'_>,
+    current: Option<&Row>,
+    after: Option<&Row>,
+    agent_id: &str,
+) -> Result<(), String> {
+    let id = write.node_id();
+    if !names_a_registration(id)
+        || current == after
+        || !(is_a_server(current) || is_a_server(after))
+        || may_write_registration(write, current, after, agent_id)
+    {
+        return Ok(());
+    }
+    Err(format!(
+        "ACCESS_DENIED: node '{id}' is the registration of a server: only RegisterServer writes \
+         it, and only its owner removes it"
+    ))
+}
+
+/// Whether this write of a server registration is one the registry makes, or its removal by its
+/// owner. The registry makes a first registration, replaces one of its caller, and of somebody
+/// else's changes only the fields of a renewal: what that person may change, it has judged itself.
+fn may_write_registration(
+    write: &NodeWrite<'_>,
+    current: Option<&Row>,
+    after: Option<&Row>,
+    agent_id: &str,
+) -> bool {
+    let owned = owned_by(current, agent_id);
+    if marked_row_work() != Some(MarkedRowWork::RegistryRecord) {
+        return owned && matches!(write, NodeWrite::Remove(_));
+    }
+    let (Some(before), Some(after)) = (current, after) else {
+        return current.is_none() || owned;
+    };
+    let own = registry_record_fields(write.node_id(), REGISTRATION_NODE_TYPE).unwrap_or_default();
+    owned
+        || before
+            .keys()
+            .chain(after.keys())
+            .all(|key| before.get(key) == after.get(key) || own.contains(&key.as_str()))
 }
 
 /// Every label of `row`, under each key the engine reads one from.
@@ -637,48 +712,92 @@ mod tests {
         }
     }
 
-    // spec: MEDULLA-TYPED-PACKS-R072.102
+    // spec: MEDULLA-TYPED-PACKS-R072.102, MEDULLA-TYPED-PACKS-R072.103
     #[tokio::test]
-    async fn only_its_owner_and_the_registry_change_a_server_registration() {
+    async fn only_the_registry_writes_a_server_registration_and_its_owner_removes_it() {
         use crate::kernel::dispatch_support::with_marked_row_work;
-        let server = |url: &str| {
+        let server = |url: &str, at: u64| {
             serde_json::json!({
-                "node_type": "Server", "url": url, "_owner_id": "owner", "_shared_scope": "org"
+                "node_type": "Server", "url": url, "registered_at_ms": at,
+                "_owner_id": "owner", "_shared_scope": "org"
             })
         };
+        let note = || serde_json::json!({"node_type": "Note", "_owner_id": "owner"});
         let rows = Rows(vec![
-            ("srv:s", blob(server("a"))),
-            (
-                "srv:note",
-                blob(serde_json::json!({"node_type": "Note", "_owner_id": "owner"})),
-            ),
+            ("srv:s", blob(server("a", 1))),
+            ("srv:note", blob(note())),
+            ("portainer_endpoint:1", blob(server("a", 1))),
         ]);
-        let writes = |id: &str| {
-            [
-                Method::CompareAndSetNodeFields {
-                    node_id: id.into(),
-                    conditions_msgpack: Vec::new(),
-                    updates_msgpack: blob(serde_json::json!({"url": "b"})),
-                },
-                Method::AddNode {
-                    node_id: id.into(),
-                    properties_msgpack: blob(server("b")),
-                },
-            ]
+        let set = |id: &str, updates: serde_json::Value| Method::CompareAndSetNodeFields {
+            node_id: id.into(),
+            conditions_msgpack: Vec::new(),
+            updates_msgpack: blob(updates),
+        };
+        let put = |id: &str, row: serde_json::Value| Method::AddNode {
+            node_id: id.into(),
+            properties_msgpack: blob(row),
         };
         let judge = |method: &Method, agent: &str| {
             refuse_authority_forgery(method, &rows, caller(agent, false))
         };
-        for method in writes("srv:s") {
-            assert_eq!(judge(&method, "owner"), Ok(()));
-            let refused = judge(&method, "alice").unwrap_err();
-            assert!(refused.starts_with("ACCESS_DENIED"), "{refused}");
-            let registry = with_marked_row_work(MarkedRowWork::RegistryRecord, async {
-                judge(&method, "alice")
-            });
-            assert_eq!(registry.await, Ok(()));
+        let refused = |method: &Method, agent: &str| {
+            let refusal = judge(method, agent).unwrap_err();
+            assert!(
+                refusal.starts_with("ACCESS_DENIED") && refusal.contains("RegisterServer"),
+                "{refusal}"
+            );
+        };
+        let renewal = set("srv:s", serde_json::json!({"url": "b"}));
+        let replaced = put("srv:s", server("b", 2));
+        let first = put("srv:new", server("a", 1));
+        let relabelled = set("srv:note", serde_json::json!({"node_type": "Server"}));
+        let absent = Method::CreateNodeIfAbsent {
+            node_id: "srv:new".into(),
+            properties_msgpack: blob(server("a", 1)),
+        };
+        for method in [&renewal, &replaced, &first, &relabelled, &absent] {
+            refused(method, "owner");
+            refused(method, "alice");
         }
-        assert_eq!(judge(&writes("srv:note")[0], "alice"), Ok(()));
+        // Under every spelling of the id and every label key, and whatever else the row claims.
+        for id in ["SRV:new", " srv:new", "<srv:new>", "< srv:new>", "Srv:new "] {
+            refused(&put(id, server("a", 1)), "owner");
+        }
+        for key in ["type", "label", "labels"] {
+            let label = serde_json::json!({key: ["http://example.org/schema#Server"]});
+            refused(&put("srv:new", label.clone()), "owner");
+            refused(&set("srv:note", label), "owner");
+        }
+        let mut twofold = server("a", 1);
+        twofold["type"] = serde_json::json!(ASSIGNMENT_LABEL);
+        twofold["scope_id"] = serde_json::json!("srv:note");
+        refused(&put("srv:new", twofold), "owner");
+        // A host that a source reports is no registration, and neither is another row by that id.
+        for id in ["portainer_endpoint:1", "portainer_endpoint:2", "host:srv:s"] {
+            assert_eq!(judge(&put(id, server("a", 1)), "owner"), Ok(()));
+        }
+        assert_eq!(judge(&put("srv:new", note()), "owner"), Ok(()));
+        assert_eq!(
+            judge(&set("srv:note", serde_json::json!({"text": "x"})), "owner"),
+            Ok(())
+        );
+        let remove = Method::RemoveNode {
+            node_id: "srv:s".into(),
+        };
+        assert_eq!(judge(&remove, "owner"), Ok(()));
+        refused(&remove, "alice");
+        with_marked_row_work(MarkedRowWork::RegistryRecord, async {
+            for method in [&renewal, &first] {
+                assert_eq!(judge(method, "alice"), Ok(()));
+            }
+            assert_eq!(judge(&replaced, "owner"), Ok(()));
+            // The registration somebody else made meanwhile is not replaced, and neither is the
+            // row of somebody else under that name turned into one.
+            refused(&replaced, "alice");
+            refused(&relabelled, "alice");
+            refused(&remove, "alice");
+        })
+        .await;
     }
 
     // spec: MEDULLA-IDENTITY-R944

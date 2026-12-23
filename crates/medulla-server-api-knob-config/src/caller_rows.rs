@@ -25,7 +25,7 @@ use medulla_isolation::isolation::steward_rows::{stewarded_assets, writes_only_a
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_kernel::authority_guard::{
     keep_stored_access, refuse_authority_forgery, refuse_forged_schedule, refuse_forged_stamps,
-    WriteCaller,
+    refuse_server_registration, WriteCaller,
 };
 use medulla_kernel::governance_guard::{refuse_changed_markings, refuse_unregistered_markings};
 use medulla_kernel::graph_delta::GraphRowDelta;
@@ -442,6 +442,8 @@ impl RowWriter<'_> {
                     .as_deref()
                     .is_none_or(|row| reader.is_of_the_engine(row))
             {
+                // No record of the engine is the registration of a server, whoever chose its id.
+                refuse_server_registration(operation, stored, self.agent)?;
                 continue;
             }
             if before.is_some_and(|before| !self.changes(&reader, id, &before, written)) {
@@ -2365,6 +2367,13 @@ mod tests {
             assert!(bob.refuse(&core, &remove).is_err());
         })
         .await;
+        // A method that keeps records of the engine makes no registration either.
+        let planted = Method::AddNode {
+            node_id: "srv:new".into(),
+            properties_msgpack: blob(json!({"node_type": "Server"})),
+        };
+        let judged = bob.refuse_changed_rows(&core, &[planted], EngineRows::Records);
+        assert!(judged.unwrap_err().starts_with("ACCESS_DENIED"));
         for work in [
             MarkedRowWork::ClaimStamp,
             MarkedRowWork::SourceSync,
