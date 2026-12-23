@@ -384,7 +384,7 @@ fn admit_metadata_write(
         return Ok(method);
     };
     // Only gateway-routed node writes reach this function; a staged
-    // transaction node write is admitted when its commit compiles.
+    // transaction node write is admitted when it commits.
     if !matches!(
         method,
         Method::AddNode { .. } | Method::CreateNodeIfAbsent { .. }

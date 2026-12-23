@@ -41,7 +41,17 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
     if !system && matches!(method, Method::ClearGraph) {
         writer.admit_clear(ctx.core, ctx.graph_name, ctx.owner)?;
     }
-    writer.refuse_before_admission(ctx.core.as_ref(), method, counts_memory(ctx))
+    let (core, kept) = (ctx.core.as_ref(), counts_memory(ctx));
+    // MEDULLA-IDENTITY-R023.18: the gateway has admitted the typed records of a verified carrier,
+    // and the serving graph takes the method as it is. Without a carrier only the compile admits.
+    if ctx
+        .read_authority
+        .is_some_and(|authority| authority.carrier().is_some())
+    {
+        writer.refuse_keeping(core, method, kept)
+    } else {
+        writer.refuse_before_admission(core, method, kept)
+    }
 }
 
 /// The usage counter when `MemoryRemember` commits, else no row of the engine.

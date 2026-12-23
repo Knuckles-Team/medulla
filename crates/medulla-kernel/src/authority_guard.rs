@@ -204,6 +204,13 @@ fn changes_metadata(current: Option<&Row>, after: &Row) -> bool {
             .any(|key| current.and_then(|row| row.get(*key)) != after.get(*key))
 }
 
+/// Whether `after` makes a row a record of a person or changes whose record it is, compared with
+/// the stored row `current` (MEDULLA-IDENTITY-R023.18).
+pub fn changes_person_record(current: Option<&[u8]>, after: &[u8]) -> bool {
+    decode_row(after)
+        .is_some_and(|after| changes_metadata(current.and_then(decode_row).as_ref(), &after))
+}
+
 /// Refuse a generic node write that forges an authority-conferring row.
 pub fn refuse_authority_forgery(
     method: &Method,

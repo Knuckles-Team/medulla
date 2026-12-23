@@ -376,7 +376,7 @@ def _escaped(create: bool) -> Callable[..., object]:
 
 
 def _with_a_vector(client: SyncMedullaClient, node: str, keys: dict[str, str]) -> bool:
-    """A transaction that also writes a vector commits its rows as they are."""
+    """A transaction that also writes a vector is admitted as every other one."""
     txn = client.txn.begin()
     row = {**keys, "owner_tenant": TEST_TENANT, "actor": "somebody"}
     client.txn.add_node(txn, f"{node}-new", row)
@@ -433,9 +433,10 @@ def test_no_other_write_makes_a_record_of_somebody_else():
                     }
                     with pytest.raises((EngineResponseError, RuntimeError)) as refused:
                         write(writer, node, taken)
-                    # The text of a statement is refused before its rows are staged.
-                    codes = ("ACCESS_DENIED", "METADATA_UNTYPED")
-                    code = codes[form == "statement"]
+                    # The text of a statement is refused before its rows are staged, a
+                    # new record without a typed body by the admission.
+                    untyped = form in ("statement", "transaction-with-a-vector")
+                    code = "METADATA_UNTYPED" if untyped else "ACCESS_DENIED"
                     assert code in str(refused.value), (form, label)
                     assert victim.nodes.properties(f"{node}-new") is None
             assert _all_ids(victim) == before
@@ -446,6 +447,48 @@ def test_no_other_write_makes_a_record_of_somebody_else():
         finally:
             writer.close()
             victim.close()
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R023.18")
+# spec: MEDULLA-IDENTITY-R023.18
+def test_a_transaction_writes_only_a_record_of_its_writer():
+    """The owner a body names is replaced, before and after a restart."""
+    agent = "svc:ordinary"
+    names = ("plain", "with-a-vector")
+    with engine() as served:
+        register_commons_agents(
+            agent, socket_path=served.socket_path, auth_secret=SECRET
+        )
+        context = request_context(agent_id=agent, roles=["commons-access"])
+        connect = partial(
+            SyncMedullaClient.connect,
+            socket_path=served.socket_path,
+            auth_secret=SECRET,
+            verified_context=context,
+        )
+        writer = connect()
+        try:
+            writer.nodes.add("direct", _preference("theme", "private"))
+            own = writer.nodes.properties("direct")["owner"]
+            assert own != OWNER_ID
+            for name in names:
+                txn = writer.txn.begin()
+                body = _preference("theme", "private", owner=OWNER_ID, actor=OWNER_ID)
+                writer.txn.add_node(txn, name, body)
+                if name != "plain":
+                    writer.txn.add_embedding(txn, name, [1.0, 0.0])
+                assert writer.txn.commit(txn)
+                assert writer.nodes.properties(name)["owner"] == own, name
+        finally:
+            writer.close()
+        served.restart()
+        writer = connect()
+        try:
+            for name in names:
+                stored = writer.nodes.properties(name)
+                assert (stored["owner"], stored["actor"]) == (own, own), name
+        finally:
+            writer.close()
 
 
 @pytest.mark.spec("MEDULLA-IDENTITY-R023.10")
