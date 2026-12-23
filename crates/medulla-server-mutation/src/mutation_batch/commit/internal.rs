@@ -5,6 +5,9 @@ use medulla_server_api_knob_config::{
     routed_write_coalescer::striped_lock,
 };
 
+use medulla_server_api_knob_config::mutation_batch::{
+    identity_metadata::MetadataCaller, person_rows,
+};
 use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
@@ -283,6 +286,17 @@ async fn open_internal_commit(
     let record = persistence
         .read_mutation_batch(&graph_fname, request.batch_id)
         .await?;
+    // The rows are staged from these methods and stored as they are; the compile below admits
+    // only the receipt. A replay compiles the same methods.
+    let methods = person_rows::admit_unfinished(
+        request.core,
+        request.methods,
+        &MetadataCaller {
+            principal: Some(principal),
+            tenant: request.tenant,
+        },
+    )
+    .map_err(|refusal| refusal.to_string())?;
     let input = InternalGraphCommit {
         persistence,
         core: request.core,
@@ -291,7 +305,7 @@ async fn open_internal_commit(
         graph: request.graph,
         tenant: request.tenant,
         batch_id: request.batch_id,
-        methods: request.methods,
+        methods,
         result: request.result,
         attempt_nonce: request.attempt_nonce,
         strict_promotion: request.strict_promotion,
@@ -417,6 +431,7 @@ fn stage_internal_graph(
     strict_promotion: bool,
     governance_system: bool,
     writer: Option<&medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter<'_>>,
+    record_writer: Option<&MetadataCaller<'_>>,
 ) -> Result<
     (
         medulla_kernel::graph_delta::GraphRowDelta,
@@ -474,6 +489,12 @@ fn stage_internal_graph(
         &base_snapshot_for_delta,
         row_delta.operations(),
         governance_system,
+    )?;
+    // MEDULLA-IDENTITY-R023.18: these rows are stored as they are, whatever staged them.
+    person_rows::refuse_unfinished(
+        &base_snapshot_for_delta,
+        row_delta.operations(),
+        record_writer,
     )?;
     let state_msgpack = row_delta.to_msgpack()?;
     let target_graph_version = source_version
@@ -565,6 +586,10 @@ async fn prepare_fresh_internal_graph(
         strict_promotion,
         governance_system,
         staged_writer.as_ref(),
+        (row_owner != RowOwner::Stamped).then_some(&MetadataCaller {
+            principal: Some(principal),
+            tenant,
+        }),
     )?;
     let created_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let mut batch = compile_methods_with_source_dirty(

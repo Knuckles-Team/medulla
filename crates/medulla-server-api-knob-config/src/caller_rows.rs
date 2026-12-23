@@ -101,11 +101,21 @@ impl RowWriter<'_> {
     /// Refuse a node write that forges authority or changes a node the writer cannot see. A
     /// hidden node answers exactly as an absent one.
     pub fn refuse(&self, core: &GraphCore, method: &Method) -> Result<(), String> {
-        self.refuse_with(core, method, EngineRows::Nothing, false)
+        self.refuse_keeping(core, method, EngineRows::Nothing)
     }
 
-    /// [`refuse`](Self::refuse) for a method that keeps `kept` and that `compile_methods` admits
-    /// after this judgement: a typed record of principal metadata may still lack its stamps
+    /// [`refuse`](Self::refuse) for a method that keeps `kept`.
+    pub fn refuse_keeping(
+        &self,
+        core: &GraphCore,
+        method: &Method,
+        kept: EngineRows,
+    ) -> Result<(), String> {
+        self.refuse_with(core, method, kept, false)
+    }
+
+    /// [`refuse_keeping`](Self::refuse_keeping) for a method that is admitted after this
+    /// judgement: a typed record of principal metadata may still lack its stamps
     /// (MEDULLA-IDENTITY-R023.18). Every other way must bring the finished record.
     pub fn refuse_before_admission(
         &self,
@@ -250,7 +260,7 @@ impl RowWriter<'_> {
         }
         if let Method::Batch { operations } = method {
             for operation in operations {
-                self.refuse_unprivileged(reader, &Method::from(operation))?;
+                self.refuse_unprivileged(reader, &Method::from(operation), false)?;
             }
         }
         match method.rows()? {

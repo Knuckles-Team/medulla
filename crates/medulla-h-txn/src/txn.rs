@@ -548,6 +548,36 @@ mod keyed_recovery_window_tests {
         }
     }
 
+    /// The typed record a transaction writes names its writer, whoever its body names, in the store
+    /// and in the serving graph, whether the transaction writes one graph or two.
+    // spec: MEDULLA-IDENTITY-R023.18
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_transaction_stores_and_serves_only_a_record_of_its_writer() {
+        let record = Method::TxnAddNode {
+            node_id: "taste".to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({
+                "type": "Preference", "key": "theme", "value": "dark", "share": "private",
+                "owner": "usr:somebody", "owner_tenant": TENANT, "actor": "usr:somebody",
+            }))
+            .expect("encode record"),
+        };
+        let writer = txn_receipt_principal(Some(CALLER)).expect("principal");
+        for to_journal in [vec![], vec![node("entry", 2)]] {
+            let (state, backend, ledger, dir) = two_graphs("txn-person-record").await;
+            open_txn(&state, &ledger, "record", vec![record.clone()], to_journal).await;
+            assert!(committed(&commit_txn(&state, "record").await));
+
+            let stored = backend.read_node(LEDGER, "taste").await.expect("read node");
+            for row in [stored, ledger.get_node_properties("taste")] {
+                let row = medulla_types::msgpack::decode_property_value(&row.expect("a record"))
+                    .expect("decode record");
+                assert_eq!(row["owner"], writer.as_str());
+                assert_eq!(row["actor"], writer.as_str());
+            }
+            close_test_state(state, backend, dir).await;
+        }
+    }
+
     /// Prepare the open transaction `id` and write its part for [`LEDGER`] only, as a commit does
     /// that is cut off between its two graphs.
     async fn cut_after_ledger(

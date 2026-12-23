@@ -89,6 +89,12 @@ pub(super) async fn commit_prepared(
     if let Err(error) = super::receipts::bind_txn_rows(state, caller, &mut txn).await {
         return Response::err(req_id, error);
     }
+    // The cross-modal route judges the plan once more and admits it itself.
+    if txn.is_multi_graph() || !txn.is_cross_modal() {
+        if let Err(error) = super::receipts::admit_txn_rows(caller, &mut txn) {
+            return Response::err(req_id, error);
+        }
+    }
     let s = state.read().await;
     let coordinator_id = receipt_coordinator_id(&receipt);
 

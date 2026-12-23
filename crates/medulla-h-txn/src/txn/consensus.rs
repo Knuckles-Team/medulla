@@ -661,6 +661,9 @@ pub async fn apply_consensus_participant_commit(
         own_participant_rows(&core, agent, &mut participant);
     }
     let cross_modal = participant.is_cross_modal();
+    if !cross_modal {
+        super::receipts::admit_txn_rows(Some(&principal), &mut participant)?;
+    }
     let committed = if cross_modal {
         commit_cross_modal_txn_with_nonce(
             state,
