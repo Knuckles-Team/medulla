@@ -9,9 +9,11 @@ license = "MIT"
 
 [lib]
 name = "medulla_numeric"
-# cdylib → the pyo3 Surface-A Python extension wheel; rlib → the engine links the
-# pure kernel for Surface B (in-database analytics) WITHOUT pulling pyo3.
-crate-type = ["cdylib", "rlib"]
+# rlib only: the engine links the pure kernel without pyo3. maturin passes
+# `--crate-type cdylib` itself for the Python extension wheel. A crate of the
+# server that declares both can not start before all its dependencies have
+# generated code (`scripts/check_release_features.py` refuses it).
+crate-type = ["rlib"]
 
 [features]
 default = []

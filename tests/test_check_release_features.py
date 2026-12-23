@@ -97,6 +97,18 @@ def test_a_shipped_build_with_a_test_feature_is_refused(tree: Path) -> None:
     assert f"server: {SPLIT} is built with test-support" in gate.findings(tree)
 
 
+# spec: MEDULLA-CONTRACT-R074
+def test_a_crate_of_the_server_that_is_also_a_cdylib_is_refused(tree: Path) -> None:
+    path = tree / "crates/medulla-numeric/Cargo.toml"
+    text = path.read_text(encoding="utf-8")
+    one = 'crate-type = ["rlib"]'
+    assert one in text
+    path.write_text(text.replace(one, 'crate-type = ["cdylib", "rlib"]'), "utf-8")
+    assert [
+        line for line in gate.findings(tree) if "medulla-numeric is a cdylib" in line
+    ]
+
+
 # spec: MEDULLA-CONTRACT-R066.7
 def test_an_exception_without_need_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(gate.LEFT_OUT, "no-such-feature", "a reason")
