@@ -624,6 +624,30 @@ impl GraphReadAuthority {
         hidden
     }
 
+    /// [`Self::hidden_rows`] for the rows of `ids` alone. Its cost follows these rows and not the
+    /// graph; `core` is the complete graph (MEDULLA-IDENTITY-R760.22).
+    pub fn hidden_among(
+        &self,
+        core: &Arc<GraphCore>,
+        graph_name: &str,
+        ids: Vec<String>,
+    ) -> Result<std::collections::HashSet<String>, String> {
+        let seen = crate::seen_rows::SeenRows::of(Some(self), core, graph_name)?;
+        Ok(ids.into_iter().filter(|id| !seen.sees(id)).collect())
+    }
+
+    /// Resolve the tenants the reader reaches from the link rows of `core`, unless this request
+    /// has resolved them already.
+    pub(crate) fn resolve_reach(&self, core: &GraphCore) {
+        #[cfg(feature = "security")]
+        if let Some(carrier) = self.carrier.as_ref() {
+            self.reach
+                .get_or_init(|| crate::read_scope::tenant_reach_of(core, carrier.log_owner().0));
+        }
+        #[cfg(not(feature = "security"))]
+        let _ = core;
+    }
+
     /// Apply the same lowest-level visibility predicate used by SQL/Cypher/RDF.
     pub fn filter_view(&self, view: &mut GraphView) {
         #[cfg(feature = "security")]
@@ -1009,7 +1033,7 @@ impl GraphReadAuthority {
     /// non-System reader, whichever spelling of the tenant the stamp carries. An unstamped
     /// row is left to the row rules.
     #[cfg(feature = "security")]
-    fn tenant_admits_blob(&self, properties_msgpack: &[u8]) -> bool {
+    pub(crate) fn tenant_admits_blob(&self, properties_msgpack: &[u8]) -> bool {
         if self.isolation.is_system(&self.actor) {
             return true;
         }

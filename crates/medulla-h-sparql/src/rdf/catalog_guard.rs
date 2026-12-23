@@ -15,6 +15,7 @@ use medulla_catalog::emit::{Object, Triple, CAT};
 use medulla_catalog::guard::{
     check_batch_size, check_catalog_write, flag_ownerless, CatalogGuardContext, CatalogGuardError,
 };
+use medulla_graph_core::graph::GraphRows;
 use medulla_identity_core_types_relations::tenancy::Marking;
 use medulla_rdf::oxrdf::{self, NamedOrBlankNode, Term};
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
@@ -165,7 +166,7 @@ pub(super) fn guard_catalog_write(
 /// with the `core` of the graph the triples land in. A refusal leaves the batch unwritten.
 pub fn guard_graph_write(
     triples: &mut Vec<oxrdf::Triple>,
-    core: &medulla_graph_core::graph::GraphCore,
+    core: &dyn GraphRows,
     authority: Option<&GraphReadAuthority>,
 ) -> Result<(), String> {
     guard_catalog_write(triples, authority).map_err(|refusal| refusal.to_string())?;
@@ -242,7 +243,7 @@ fn stored_version(cell: &serde_json::Value) -> Option<u64> {
 /// `ARTICLE_VERSION_INVALID`; a refused batch commits nothing.
 pub(super) fn guard_article_versions(
     triples: &[oxrdf::Triple],
-    core: &medulla_graph_core::graph::GraphCore,
+    core: &dyn GraphRows,
 ) -> Result<(), String> {
     let article = format!("{CAT}ArticleAsset");
     let version_key = format!("{CAT}articleVersion");
@@ -271,7 +272,7 @@ pub(super) fn guard_article_versions(
         let incoming =
             literal_of(&triple.subject, &version_key).and_then(|v| v.parse::<u64>().ok());
         let stored = core
-            .get_node_properties(&format!("<{}>", subject.as_str()))
+            .node_properties(&format!("<{}>", subject.as_str()))
             .and_then(|bytes| medulla_types::msgpack::decode_property_value(&bytes).ok());
         match stored {
             Some(node) => {
@@ -304,13 +305,13 @@ pub(super) fn guard_article_versions(
 
 /// The stored property object of the node an IRI names, and the key it is stored under.
 fn stored_node(
-    core: &medulla_graph_core::graph::GraphCore,
+    core: &dyn GraphRows,
     iri: &str,
 ) -> Option<(String, serde_json::Map<String, serde_json::Value>)> {
     [format!("<{iri}>"), iri.to_string()]
         .into_iter()
         .find_map(|key| {
-            let bytes = core.get_node_properties(&key)?;
+            let bytes = core.node_properties(&key)?;
             match medulla_types::msgpack::decode_property_value(&bytes).ok()? {
                 serde_json::Value::Object(map) => Some((key, map)),
                 _ => None,
@@ -326,13 +327,8 @@ fn bare_iri(key: &str) -> &str {
 }
 
 /// Whether the stored edge `from -> to` carries the relationship local name `name`.
-fn has_relationship(
-    core: &medulla_graph_core::graph::GraphCore,
-    from: &str,
-    to: &str,
-    name: &str,
-) -> bool {
-    core.get_edge_properties(from, to).iter().any(|blob| {
+fn has_relationship(core: &dyn GraphRows, from: &str, to: &str, name: &str) -> bool {
+    core.edge_properties(from, to).iter().any(|blob| {
         medulla_types::msgpack::decode_property_value(blob)
             .ok()
             .and_then(|v| {
@@ -349,10 +345,7 @@ fn has_relationship(
 /// SQL `catalog_relevance` function and the SPARQL `cat:relevance` function read one stored value
 /// and score an article by the best of it for the query text. The property is the engine's to
 /// write: a writer's own value is dropped.
-pub(super) fn materialize_described_best(
-    triples: &mut Vec<oxrdf::Triple>,
-    core: &medulla_graph_core::graph::GraphCore,
-) {
+pub(super) fn materialize_described_best(triples: &mut Vec<oxrdf::Triple>, core: &dyn GraphRows) {
     use medulla_catalog_source_types::catalog_relevance as cr;
     use serde_json::{Map, Value};
     let about = format!("{CAT}aboutAsset");
@@ -393,7 +386,7 @@ pub(super) fn materialize_described_best(
         let Some((key, _)) = stored_node(core, iri) else {
             continue;
         };
-        for from in core.get_predecessors(&key).unwrap_or_default() {
+        for from in core.predecessors(&key) {
             if has_relationship(core, &from, &key, "aboutAsset") {
                 articles.insert(bare_iri(&from).to_string());
             }
@@ -414,7 +407,7 @@ pub(super) fn materialize_described_best(
         }
         let mut term_labels = Vec::new();
         if let Some((key, _)) = &stored {
-            for from in core.get_predecessors(key).unwrap_or_default() {
+            for from in core.predecessors(key) {
                 if !has_relationship(core, &from, key, "definesAsset") {
                     continue;
                 }
@@ -428,7 +421,7 @@ pub(super) fn materialize_described_best(
     for article in articles {
         let mut targets = batch_about.get(&article).cloned().unwrap_or_default();
         if let Some((key, _)) = stored_node(core, &article) {
-            for to in core.get_successors(&key).unwrap_or_default() {
+            for to in core.successors(&key) {
                 if has_relationship(core, &key, &to, "aboutAsset") {
                     targets.insert(bare_iri(&to).to_string());
                 }

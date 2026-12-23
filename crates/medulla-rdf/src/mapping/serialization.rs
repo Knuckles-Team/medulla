@@ -1,4 +1,5 @@
 use super::*;
+use medulla_graph_core::graph::GraphRows;
 
 /// Serialize the `GraphCore` back OUT to RDF triples — the inverse mapping. Edges →
 /// object triples; node literal-cell properties → literal triples; the folded
@@ -89,14 +90,14 @@ impl Focus {
 /// (MEDULLA-TYPED-PACKS-R051.2). Its cost follows the neighbourhood, never the graph: a walk that
 /// followed an `rdf:type` edge to a class goes on along outgoing edges only, so it never reads
 /// the other instances of the class. A policy that walks back from a class has no bounded radius.
-pub fn expand_focus(core: &GraphCore, seeds: &[String], radius: usize) -> Focus {
+pub fn expand_focus(core: &dyn GraphRows, seeds: &[String], radius: usize) -> Focus {
     expand_write_focus(core, seeds, &[], radius)
 }
 
 /// [`expand_focus`] for a write that also names `classes` as the object of an `rdf:type` triple
 /// and nothing else: they are read as a class the walk reached.
 pub fn expand_write_focus(
-    core: &GraphCore,
+    core: &dyn GraphRows,
     seeds: &[String],
     classes: &[String],
     radius: usize,
@@ -111,7 +112,7 @@ pub fn expand_write_focus(
     for _ in 0..radius {
         let mut next = Vec::new();
         for (id, forward_only) in &frontier {
-            for other in core.get_successors(id).unwrap_or_default() {
+            for other in core.successors(id) {
                 let crossed = *forward_only || only_types(core, id, &other);
                 if focus.reach(&other, crossed) {
                     next.push((other, crossed));
@@ -120,7 +121,7 @@ pub fn expand_write_focus(
             if *forward_only {
                 continue;
             }
-            for other in core.get_predecessors(id).unwrap_or_default() {
+            for other in core.predecessors(id) {
                 if focus.reach(&other, false) {
                     next.push((other, false));
                 }
@@ -135,8 +136,8 @@ pub fn expand_write_focus(
 }
 
 /// Whether every edge from `source` to `target` is an `rdf:type` edge.
-fn only_types(core: &GraphCore, source: &str, target: &str) -> bool {
-    let edges = core.get_edge_properties(source, target);
+fn only_types(core: &dyn GraphRows, source: &str, target: &str) -> bool {
+    let edges = core.edge_properties(source, target);
     !edges.is_empty()
         && edges.iter().all(|blob| {
             medulla_types::msgpack::decode_edge_relationship(blob).as_deref() == Some(RDF_TYPE)
@@ -147,20 +148,20 @@ fn only_types(core: &GraphCore, source: &str, target: &str) -> bool {
 /// leaving it and, unless the node is read forward only, every edge entering it. This is
 /// [`export_triples`] restricted to the neighbourhood a write reads, so its cost follows the
 /// batch, not the graph (MEDULLA-INGEST-WORKER-R921.3).
-pub fn export_focus_triples(core: &GraphCore, focus: &Focus) -> Result<Vec<Triple>, String> {
+pub fn export_focus_triples(core: &dyn GraphRows, focus: &Focus) -> Result<Vec<Triple>, String> {
     let mut out: Vec<Triple> = Vec::new();
     let mut seen_edges: BTreeSet<(String, String)> = BTreeSet::new();
     let open = focus.open.iter().map(|id| (id, false));
     let forward_only = focus.forward_only.iter().map(|id| (id, true));
     for (id, forward_only) in open.chain(forward_only) {
-        if let Some(props) = core.get_node_properties(id) {
+        if let Some(props) = core.node_properties(id) {
             export_node_triples(id, &props, &mut out)?;
         }
-        let outgoing = core.get_successors(id).unwrap_or_default();
+        let outgoing = core.successors(id);
         let incoming = if forward_only {
             Vec::new()
         } else {
-            core.get_predecessors(id).unwrap_or_default()
+            core.predecessors(id)
         };
         let pairs = outgoing
             .into_iter()
@@ -170,7 +171,7 @@ pub fn export_focus_triples(core: &GraphCore, focus: &Focus) -> Result<Vec<Tripl
             if !seen_edges.insert((source.clone(), target.clone())) {
                 continue;
             }
-            for blob in core.get_edge_properties(&source, &target) {
+            for blob in core.edge_properties(&source, &target) {
                 let Some(relationship) = medulla_types::msgpack::decode_edge_relationship(&blob)
                 else {
                     continue;

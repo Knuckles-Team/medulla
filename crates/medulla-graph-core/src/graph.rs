@@ -49,6 +49,7 @@ mod core_stream_enqueue;
 mod core_test_access;
 mod core_trajectory;
 mod node_history;
+mod rows;
 mod rows_image;
 mod snapshot;
 mod txn_edges;
@@ -70,6 +71,7 @@ use core_helpers::{push_ledger_impl, HexLedger};
 pub use node_history::{
     install_node_history_limit, NodeHistory, NodeHistoryError, DEFAULT_NODE_HISTORY_REVISIONS,
 };
+pub use rows::GraphRows;
 pub use rows_image::RowsImageRefusal;
 pub use snapshot::{GraphSnapshot, GRAPH_SNAPSHOT_SCHEMA_VERSION};
 pub use version_commits::VersionCommitLog;

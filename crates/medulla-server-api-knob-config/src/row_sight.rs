@@ -102,23 +102,31 @@ impl<'a> RowReads<'a> {
 
     /// [`GraphReadAuthority::row_sight`].
     pub fn sight(&self, id: &str, blob: &[u8]) -> RowSight {
+        let authority = self.authority;
         if let Some(piece) = piece_of(blob) {
             let open = piece.document_id().is_some_and(|document| {
                 self.core.get_node_properties(document).is_some_and(|row| {
                     piece.is_current(&row) && self.sight(document, &row) == RowSight::Full
                 })
             });
-            return if open {
-                RowSight::Full
-            } else {
-                RowSight::Hidden
-            };
-        }
-        let authority = self.authority;
-        if !authority.row_admitted(self.core, &self.rights, id, blob) {
+            // As in the bulk filter, a tenant or a marking of the piece itself still counts.
+            if !open || !self.tenant_admits(blob) {
+                return RowSight::Hidden;
+            }
+        } else if !authority.row_admitted(self.core, &self.rights, id, blob) {
             return RowSight::Hidden;
         }
         missing_markings(blob, &authority.held_markings()).map_or(RowSight::Full, RowSight::IdOnly)
+    }
+
+    fn tenant_admits(&self, blob: &[u8]) -> bool {
+        #[cfg(feature = "security")]
+        return self.authority.tenant_admits_blob(blob);
+        #[cfg(not(feature = "security"))]
+        {
+            let _ = blob;
+            true
+        }
     }
 
     /// The content of the row `id` as the request reads it: the row, the notice that its content

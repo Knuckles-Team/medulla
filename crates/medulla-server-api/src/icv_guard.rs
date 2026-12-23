@@ -26,7 +26,7 @@ use medulla_shacl::PolicyScope;
 
 use medulla_query_types::rdf_report::UnevaluableShape;
 
-use medulla_graph_core::graph::GraphCore;
+use medulla_graph_core::graph::{GraphCore, GraphRows};
 use medulla_graph_schema_sources::GraphSchemaSource;
 use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_graph_schema_sources::SchemaSourceOrigin;
@@ -34,6 +34,7 @@ use medulla_graph_schema_sources::OPERATOR_SOURCE_ID;
 
 use medulla_graph_schema_sources::IcvMode;
 
+use medulla_server_api_knob_config::seen_rows::SeenRows;
 pub use medulla_server_api_knob_config::violation_rows::ViolationLog;
 use medulla_server_api_knob_config::violation_rows::{self, LABEL as ICV_VIOLATION_LABEL};
 
@@ -211,6 +212,8 @@ pub struct CoreIcvGuard<'a> {
     focus: Option<Vec<String>>,
     /// The cores that hold the violation log the write continues, when it is not the judged one.
     log: Option<&'a [&'a GraphCore]>,
+    /// The rows the entailments of `focus` are read from, when they are not the judged graph.
+    rows: Option<&'a dyn GraphRows>,
 }
 
 /// Whether the graph's materialized entailments may be read by a commit-time check
@@ -231,6 +234,7 @@ impl<'a> CoreIcvGuard<'a> {
             entailments: HashMap::new(),
             focus: None,
             log: None,
+            rows: None,
         }
     }
 
@@ -265,6 +269,7 @@ impl<'a> CoreIcvGuard<'a> {
             entailments: HashMap::new(),
             focus: None,
             log: None,
+            rows: None,
         }
     }
 
@@ -364,7 +369,8 @@ impl CoreIcvGuard<'_> {
             match &self.focus {
                 Some(focus) => entailed_over(
                     focus.iter().filter_map(|id| {
-                        core.get_node_properties(id).map(|blob| (id.clone(), blob))
+                        let rows = self.rows.unwrap_or(core);
+                        rows.node_properties(id).map(|blob| (id.clone(), blob))
                     }),
                     base,
                     &checked,
@@ -875,7 +881,7 @@ pub fn update_refusal(error: medulla_rdf::update::UpdateError) -> String {
 /// and resolved by the UQL evaluation. Any other prefix or an unclosed brace is refused too. The
 /// refusal leads with `METRIC_TERM_UNRESOLVED`; a refused batch commits nothing.
 fn guard_metric_terms(
-    core: &GraphCore,
+    core: &dyn GraphRows,
     base: &[Triple],
     triples: &[Triple],
 ) -> Result<(), GuardRejection> {
@@ -948,7 +954,7 @@ fn guard_metric_terms(
     }
     // Terms already in the graph.
     for label in [term_class.clone(), format!("<{term_class}>")] {
-        for (_, bytes) in core.get_nodes_by_label(&label, 0) {
+        for (_, bytes) in core.nodes_by_label(&label) {
             let Ok(serde_json::Value::Object(node)) =
                 medulla_types::msgpack::decode_property_value(&bytes)
             else {
@@ -1013,50 +1019,137 @@ pub fn check_before_write_logged(
     removals: &[Triple],
     entailments: EntailmentFreshness,
 ) -> Result<ViolationLog, GuardRejection> {
-    // A class with an instance is an end of its `rdf:type` edge, so its node is in the graph.
-    let judged = Judged::of(&core.schema_sources(), additions, removals, |class| {
-        core.has_node(&format!("<{}>", class.as_str()))
-    });
-    let read_error = |error: String| {
-        GuardRejection {
+    let judged = judged_over(core, core, additions, removals);
+    let Some(FocusRadius::Unbounded) = judged.radius(additions) else {
+        return check_neighbourhood(
+            (core, core),
+            judged,
+            held,
+            graph_name,
+            (additions, removals),
+            entailments,
+        );
+    };
+    let exported = medulla_rdf::mapping::export_triples(core, graph_name)
+        .map_err(|error| unreadable_base(graph_name, &error))?;
+    guard_metric_terms(core, &exported, additions)?;
+    CoreIcvGuard::single(core.as_ref())
+        .with_log(held)
+        .with_entailments(Some(graph_name), entailments)
+        .judge_as(
+            Some(judged),
+            Some(graph_name),
+            &graph_of(&exported),
+            additions,
+            removals,
+        )
+}
+
+/// [`check_before_write_logged`] over the rows of a graph the writer sees. It reads the nodes the
+/// write names and their neighbourhood, and the whole of what the writer sees only when a shape
+/// that reads the change reaches without bound (MEDULLA-IDENTITY-R760.22).
+pub fn check_seen_rows_logged(
+    seen: &SeenRows<'_>,
+    held: &[&GraphCore],
+    graph_name: &str,
+    additions: &[Triple],
+    removals: &[Triple],
+    entailments: EntailmentFreshness,
+) -> Result<ViolationLog, GuardRejection> {
+    let core = seen.complete();
+    let judged = judged_over(core, seen, additions, removals);
+    if matches!(judged.radius(additions), Some(FocusRadius::Unbounded)) {
+        let whole = seen
+            .whole()
+            .map_err(|error| unreadable_base(graph_name, &error))?;
+        return check_before_write_logged(
+            &whole,
+            held,
+            graph_name,
+            additions,
+            removals,
+            entailments,
+        );
+    }
+    check_neighbourhood(
+        (core, seen),
+        judged,
+        held,
+        graph_name,
+        (additions, removals),
+        entailments,
+    )
+}
+
+/// The policy of `core` for a change over `rows`. A class with an instance is an end of its
+/// `rdf:type` edge, so its node is among them.
+fn judged_over<'t>(
+    core: &GraphCore,
+    rows: &dyn GraphRows,
+    additions: &'t [Triple],
+    removals: &[Triple],
+) -> Judged<'t> {
+    Judged::of(&core.schema_sources(), additions, removals, |class| {
+        rows.has_node(&format!("<{}>", class.as_str()))
+    })
+}
+
+fn unreadable_base(graph_name: &str, error: &str) -> GuardRejection {
+    GuardRejection {
         graph: Some(graph_name.to_string()),
         message: format!(
             "MEDULLA-KG.ontology.rdf-update-guard: could not read the base graph to evaluate ICV: {error}"
         ),
         details: serde_json::Value::Null,
     }
-    };
+}
+
+fn graph_of(triples: &[Triple]) -> Graph {
+    let mut graph = Graph::new();
+    for triple in triples {
+        graph.insert(triple);
+    }
+    graph
+}
+
+/// Check a change whose shapes have a bounded reach, over the neighbourhood it touches among
+/// `rows`, the part of `core` that is read.
+fn check_neighbourhood(
+    (core, rows): (&GraphCore, &dyn GraphRows),
+    judged: Judged<'_>,
+    held: &[&GraphCore],
+    graph_name: &str,
+    (additions, removals): (&[Triple], &[Triple]),
+    entailments: EntailmentFreshness,
+) -> Result<ViolationLog, GuardRejection> {
     let (exported, focus) = match judged.radius(additions) {
-        None => (Vec::new(), Some(Vec::new())),
         Some(FocusRadius::Bounded(hops)) => {
             let focus = medulla_rdf::mapping::expand_write_focus(
-                core,
+                rows,
                 &write_focus(additions, removals),
                 &write_classes(additions, removals),
                 hops,
             );
-            let exported =
-                medulla_rdf::mapping::export_focus_triples(core, &focus).map_err(read_error)?;
-            (exported, Some(focus.into_ids()))
+            let exported = medulla_rdf::mapping::export_focus_triples(rows, &focus)
+                .map_err(|error| unreadable_base(graph_name, &error))?;
+            (exported, focus.into_ids())
         }
-        Some(FocusRadius::Unbounded) => (
-            medulla_rdf::mapping::export_triples(core, graph_name).map_err(read_error)?,
-            None,
-        ),
+        // No shape reads the change.
+        _ => (Vec::new(), Vec::new()),
     };
-    guard_metric_terms(core.as_ref(), &exported, additions)?;
-    let mut base = Graph::new();
-    for triple in &exported {
-        base.insert(triple);
-    }
-    let guard = CoreIcvGuard::single(core.as_ref())
+    guard_metric_terms(rows, &exported, additions)?;
+    let mut guard = CoreIcvGuard::single(core)
         .with_log(held)
-        .with_entailments(Some(graph_name), entailments);
-    let guard = match focus {
-        Some(focus) => guard.with_focus(focus),
-        None => guard,
-    };
-    guard.judge_as(Some(judged), Some(graph_name), &base, additions, removals)
+        .with_entailments(Some(graph_name), entailments)
+        .with_focus(focus);
+    guard.rows = Some(rows);
+    guard.judge_as(
+        Some(judged),
+        Some(graph_name),
+        &graph_of(&exported),
+        additions,
+        removals,
+    )
 }
 
 /// The node ids (`<iri>` / `_:label`) a write names as subject, or as object of any predicate
@@ -1527,6 +1620,91 @@ ex:PersonShape a sh:NodeShape ;
         )];
         let error = check(&core, "graph", &second_dept).unwrap_err();
         assert!(error.details.to_string().contains("witness"), "{error:?}");
+    }
+
+    /// A write judged over the rows its caller sees, read one by one, gets the verdict it gets
+    /// over a copy of the graph without the hidden rows: for a shape of bounded reach, for one
+    /// without bound, and wherever the hidden row stands.
+    // spec: MEDULLA-IDENTITY-R760.22
+    #[cfg(feature = "security")]
+    #[test]
+    fn a_check_over_seen_rows_answers_as_over_a_copy_of_them() {
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+        use medulla_server_api_knob_config::caller_rows::{seen_rows, StatementCaller};
+        use medulla_server_api_knob_config::carrier::GraphReadAuthority;
+
+        const PERSON: &str = "http://example.org/Person";
+        const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+        let iri = |name: &str| format!("http://example.org/{name}");
+        let unbounded = "ex:PersonShape a sh:NodeShape ; sh:targetClass ex:Person ; \
+             sh:property [ sh:path [ sh:oneOrMorePath ex:manager ] ; sh:maxCount 1 ] .";
+        let reader = GraphReadAuthority::from_verified(
+            &VerifiedRequestContext::verified_for_test("bob"),
+            &medulla_isolation::isolation::IsolationLayer::new(),
+        )
+        .unwrap();
+        let mut refused = 0;
+        for shapes in [TWO_HOP_SHAPES, unbounded] {
+            for hidden in [None, Some("a"), Some("m1"), Some("d1"), Some("Person")] {
+                let core = Arc::new(GraphCore::new());
+                let policy = format!("{PREFIXES}{shapes}");
+                configure(core.as_ref(), "graph", Some("graph"), "enforce", &policy).unwrap();
+                load(
+                    &core,
+                    vec![
+                        triple(&iri("a"), RDF_TYPE, PERSON),
+                        triple(&iri("a"), &iri("manager"), &iri("m1")),
+                        triple(&iri("m1"), &iri("dept"), &iri("d1")),
+                    ],
+                );
+                for name in ["a", "m1", "d1", "Person"] {
+                    let id = format!("<{}>", iri(name));
+                    let stored = core.get_node_properties(&id).unwrap_or_default();
+                    let mut row =
+                        medulla_types::msgpack::decode_property_object(&stored).unwrap_or_default();
+                    let owner = if hidden == Some(name) { "alice" } else { "bob" };
+                    row.insert("_owner_id".into(), owner.into());
+                    row.insert("_shared_scope".into(), "private".into());
+                    core.add_node(id, rmp_serde::to_vec_named(&row).unwrap());
+                }
+                core.mark_dirty();
+                let seen = SeenRows::of(Some(&reader), &core, "graph").unwrap();
+                let caller = StatementCaller::of(Some(&reader), &core, "graph", None).unwrap();
+                let copy = seen_rows(caller, &core).unwrap();
+                for write in [
+                    triple(&iri("m1"), &iri("dept"), &iri("d2")),
+                    triple(&iri("a"), &iri("manager"), &iri("m2")),
+                    triple(&iri("m1"), &iri("manager"), &iri("m2")),
+                    triple(&iri("b"), RDF_TYPE, PERSON),
+                ] {
+                    let additions = [write];
+                    let alone = check_seen_rows_logged(
+                        &seen,
+                        &[core.as_ref()],
+                        "graph",
+                        &additions,
+                        &[],
+                        EntailmentFreshness::Fresh,
+                    );
+                    let whole = check_before_write_logged(
+                        &copy,
+                        &[core.as_ref()],
+                        "graph",
+                        &additions,
+                        &[],
+                        EntailmentFreshness::Fresh,
+                    );
+                    let text = |answer: Result<ViolationLog, GuardRejection>| {
+                        answer.err().map(|refusal| refusal.message)
+                    };
+                    let (alone, whole) = (text(alone), text(whole));
+                    assert_eq!(alone, whole, "{hidden:?} hidden, {additions:?}");
+                    refused += usize::from(alone.is_some());
+                }
+            }
+        }
+        // Some writes are refused and some are not, so the comparison says something.
+        assert!((1..40).contains(&refused), "{refused}");
     }
 
     /// MEDULLA-TYPED-PACKS-R051.2: a shape with an unbounded path has no radius, so a write
