@@ -642,6 +642,238 @@ async fn a_person_reads_the_stored_plan_of_the_own_run_and_a_colleague_nothing()
     }
 }
 
+/// The live claim and lease a call on a run names.
+type Lease = (String, u64, u64);
+
+fn plan_write(tenant: &str, lease: &Lease, revision: u64, texts: &[&str]) -> Method {
+    let observed_at_ms = now_ms();
+    Method::PublishCurrentPlan {
+        request: Box::new(PublishCurrentPlanRequest {
+            tenant: tenant.into(),
+            worker_id: lease.0.clone(),
+            lease_epoch: lease.1,
+            fencing_token: lease.2,
+            idempotency_key: format!("plan-{revision}"),
+            task_plan_proposal: None,
+            snapshot: CurrentPlanSnapshot {
+                run_id: RUN.into(),
+                revision,
+                observed_at_ms,
+                expires_at_ms: observed_at_ms + 60_000,
+                items: texts
+                    .iter()
+                    .map(|text| PlanItem {
+                        text: text.to_string(),
+                        progress: PlanStatus::InProgress,
+                    })
+                    .collect(),
+                task_plan: None,
+            },
+        }),
+    }
+}
+
+fn checkpoint_write(
+    tenant: &str,
+    item: &str,
+    lease: &Lease,
+    expected_revision: Option<u64>,
+    content: &str,
+) -> Method {
+    use sha2::{Digest, Sha256};
+    let request = serde_json::json!({
+        "tenant": tenant, "work_item_id": item, "run_id": RUN, "context_id": CONTEXT,
+        "worker_id": lease.0, "lease_epoch": lease.1, "fencing_token": lease.2,
+        "expected_revision": expected_revision,
+        "idempotency_key": format!("checkpoint-{expected_revision:?}"),
+        "snapshot": {
+            "content": content, "payload_digest": hex::encode(Sha256::digest(content)),
+            "short_term": [], "long_term": [],
+        },
+    });
+    Method::PublishRunCheckpoint {
+        request: serde_json::from_value(request).expect("a checkpoint"),
+    }
+}
+
+fn checkpoint_read(tenant: &str, item: &str, lease: Option<&Lease>) -> Method {
+    let claim = lease.map(|(worker, epoch, token)| {
+        serde_json::json!({"worker_id": worker, "lease_epoch": epoch, "fencing_token": token})
+    });
+    let request = serde_json::json!({
+        "tenant": tenant, "work_item_id": item, "run_id": RUN, "context_id": CONTEXT,
+        "current_claim": claim,
+    });
+    Method::GetRunCheckpoint {
+        request: serde_json::from_value(request).expect("a checkpoint read"),
+    }
+}
+
+/// The content of the checkpoint `agent` reads back under `lease`; the refusal when refused.
+async fn restored(
+    state: &test_support::SharedState,
+    agent: &str,
+    item: &str,
+    lease: &Lease,
+) -> Result<Option<String>, String> {
+    let read = checkpoint_read(TENANT_A, item, Some(lease));
+    let answer = read_as(state, agent, TENANT_A, read).await;
+    match answer.refusal_text() {
+        Some(refusal) => Err(refusal),
+        None => Ok(
+            raw::<Option<medulla_work_types::run_checkpoint::RunCheckpointRead>>(
+                &answer,
+                "checkpoint",
+            )
+            .map(|read| read.snapshot.content),
+        ),
+    }
+}
+
+// spec: MEDULLA-IDENTITY-R763.8
+#[tokio::test]
+async fn a_person_stores_plan_and_checkpoint_of_the_own_run_under_its_live_claim_only() {
+    let colleague = "tenant-user-alpha-colleague";
+    let state = served_with_a_worker(colleague).await;
+    let (item, held) = claimed_run(&state).await;
+    let owner = principal(TENANT_A);
+    let (epoch, token) = (
+        held.lease_epoch.expect("a lease"),
+        held.fencing_token.expect("a fence"),
+    );
+    let live: Lease = (WORKER.into(), epoch, token);
+    let plan_of = |agent: &'static str| {
+        let state = &state;
+        async move {
+            let read = Method::GetCurrentPlan {
+                tenant: TENANT_A.into(),
+                run_id: RUN.into(),
+            };
+            let agent = if agent == "owner" {
+                principal(TENANT_A)
+            } else {
+                agent.to_string()
+            };
+            raw::<Option<CurrentPlanSnapshot>>(
+                &read_as(state, &agent, TENANT_A, read).await,
+                "plan",
+            )
+            .map(|plan| (plan.revision, plan.items.len()))
+        }
+    };
+
+    // The owner with the live claim stores both, twice, and reads the checkpoint back.
+    let (first, second) = (r#"{"step":1}"#, r#"{"step":2}"#);
+    for method in [
+        plan_write(TENANT_A, &live, 0, &[]),
+        plan_write(TENANT_A, &live, 1, &["a private step"]),
+        checkpoint_write(TENANT_A, &item, &live, None, first),
+        checkpoint_write(TENANT_A, &item, &live, Some(1), second),
+    ] {
+        let label = format!("{method:?}");
+        let answer = read_as(&state, &owner, TENANT_A, method).await;
+        assert_eq!(answer.refusal_text(), None, "{label}");
+    }
+    assert_eq!(plan_of("owner").await, Some((1, 1)));
+    assert_eq!(
+        restored(&state, &owner, &item, &live).await,
+        Ok(Some(second.into()))
+    );
+
+    // What nobody but the owner with the live claim may do, and what stays as it was after it.
+    let refused = |agent: String, tenant: &'static str, lease: Lease| {
+        let (state, item) = (&state, &item);
+        async move {
+            for method in [
+                plan_write(tenant, &lease, 2, &["forged"]),
+                checkpoint_write(tenant, item, &lease, Some(2), r#"{"step":"forged"}"#),
+            ] {
+                let label = format!("{agent} {lease:?} {method:?}");
+                let answer = read_as(state, &agent, tenant, method).await;
+                assert!(answer.refusal_text().is_some(), "{label}");
+            }
+        }
+    };
+    // The owner whose claim is not the live one: another worker, an older lease, another fence.
+    for stale in [
+        ("another-worker".to_string(), epoch, token),
+        (WORKER.to_string(), epoch + 1, token),
+        (WORKER.to_string(), epoch, token + 1),
+    ] {
+        refused(owner.clone(), TENANT_A, stale.clone()).await;
+        let read = restored(&state, &owner, &item, &stale).await;
+        assert!(
+            read.as_ref()
+                .is_err_and(|refusal| refusal.contains("CHECKPOINT_FENCE_STALE")),
+            "{stale:?} {read:?}"
+        );
+    }
+    // Without a claim the read stays refused at the gate.
+    let bare = checkpoint_read(TENANT_A, &item, None);
+    assert_denied_without_naming(
+        &read_as(&state, &owner, TENANT_A, bare).await,
+        TENANT_B,
+        "checkpoint without a claim",
+    );
+    // A colleague and another tenant know the claim, and get nothing with it.
+    refused(colleague.to_string(), TENANT_A, live.clone()).await;
+    assert_eq!(restored(&state, colleague, &item, &live).await, Ok(None));
+    assert_eq!(plan_of(colleague).await, None);
+    refused(principal(TENANT_B), TENANT_B, live.clone()).await;
+    refused(principal(TENANT_B), TENANT_A, live.clone()).await;
+    let foreign = checkpoint_read(TENANT_A, &item, Some(&live));
+    assert_denied_without_naming(
+        &read_as(&state, &principal(TENANT_B), TENANT_B, foreign).await,
+        TENANT_A,
+        "checkpoint of another tenant",
+    );
+    // A plan and a checkpoint above their limits are refused, also for the owner.
+    let long = "x".repeat(1024 * 1024 + 1);
+    let content = serde_json::json!({ "step": long }).to_string();
+    for method in [
+        plan_write(TENANT_A, &live, 2, &[long.as_str()]),
+        checkpoint_write(TENANT_A, &item, &live, Some(2), &content),
+    ] {
+        let answer = read_as(&state, &owner, TENANT_A, method).await;
+        assert!(answer.refusal_text().is_some());
+    }
+    assert_eq!(plan_of("owner").await, Some((1, 1)));
+    assert_eq!(
+        restored(&state, &owner, &item, &live).await,
+        Ok(Some(second.into()))
+    );
+
+    // After the end of the run its claim is no longer live.
+    let finished = Method::CommitWorkItemResult {
+        tenant: TENANT_A.into(),
+        work_item_id: item.clone(),
+        worker_id: WORKER.into(),
+        lease_epoch: epoch,
+        fencing_token: token,
+        idempotency_key: "finish-own-run".into(),
+        outcome: "succeeded".into(),
+        result_ref: Some("answer:own".into()),
+        error_ref: None,
+        retryable: false,
+        now_ms: now_ms(),
+        outcome_extension: None,
+        run_completion: Some(Box::new(RunCompletionInput {
+            schema_version: 1,
+            run_id: RUN.into(),
+            usage: Some(RunUsage::default()),
+            timings: Vec::new(),
+        })),
+    };
+    assert_eq!(work(&state, finished).await.refusal_text(), None);
+    refused(owner.clone(), TENANT_A, live.clone()).await;
+    let read = restored(&state, &owner, &item, &live).await;
+    assert!(
+        read.as_ref()
+            .is_err_and(|refusal| refusal.contains("CHECKPOINT_FENCE_STALE")),
+        "{read:?}"
+    );
+}
+
 async fn only_own_control_work_items(state: test_support::SharedState) {
     // Each tenant submits its own items on the control graph, one alone and one in a batch,
     // and is admitted.

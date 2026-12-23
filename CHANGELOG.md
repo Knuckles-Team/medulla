@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Fixed (3.3.6): a person's run stores its plan and checkpoint
+
+A caller with only a tenant role can store the plan and the checkpoint of its own run on the control
+graph, and read the checkpoint back to go on after a restart. Each call must name the live claim of the
+run; `GetRunCheckpoint` without `current_claim` stays refused for such a caller
+(MEDULLA-IDENTITY-R763.8).
+
+---
+
 ## Changed (3.3.6): the owner of a row stays its owner
 
 Who owns a row can no longer give it away or remove `_owner_id` or `_owner` from it with an ordinary

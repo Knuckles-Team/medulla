@@ -479,3 +479,8 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Outcome: through the served dispatch, a person with only a tenant role submits a run and reads its admission, usage and plan; a second person of the tenant and a person of another tenant get no record from the same ids, or a refusal; a call that names another tenant is refused; and every other method on the control graph is refused as before
   - Refusal triggers: ACCESS_DENIED.
   - Accept: `cargo nextest run -E 'test(a_person_reads_only_the_own_run)'`.
+- [ ] T3193 [US1] MEDULLA-IDENTITY-R763.8 Admit the plan and checkpoint calls of an own live run at the graph gate
+  - Files: `crates/medulla-server-auth/src/access/control_work_items.rs`, `tests/control_workitem_tenant_isolation_served.rs`.
+  - Outcome: through the served dispatch, the owner with the live claim stores plan and checkpoint and reads the checkpoint back; the owner with another claim, a colleague, a person of another tenant, everybody after the end of the run, and a plan above the limit change nothing
+  - Refusal triggers: ACCESS_DENIED, CHECKPOINT_FENCE_STALE, CONFLICT.
+  - Release: 3.3.6.
