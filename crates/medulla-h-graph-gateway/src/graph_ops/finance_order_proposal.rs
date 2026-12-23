@@ -609,6 +609,7 @@ fn admit_promote(
 #[cfg(feature = "finance")]
 async fn commit_write(
     ctx: &MutationCtx<'_>,
+    lane: &medulla_server_api_knob_config::routed_write_coalescer::GraphLockGuard,
     write: Method,
     payload: Result<ResultPayload, String>,
     write_failed_code: Option<&'static str>,
@@ -622,14 +623,20 @@ async fn commit_write(
     };
     let operations = operations_msgpack.clone();
     let plan = MutationPlan::for_method(&write);
-    medulla_server_ops::api::ingest::graph::commit_gateway(ctx, &plan, &write, move |core| {
-        medulla_graph_algos::algorithms::batch_update(core, &operations)
-            .map(|_| payload)
-            .map_err(|error| match write_failed_code {
-                Some(code) => format!("{code}: {error}"),
-                None => error.to_string(),
-            })
-    })
+    medulla_server_ops::api::ingest::graph::commit_gateway_under_lane(
+        ctx,
+        lane,
+        &plan,
+        &write,
+        move |core| {
+            medulla_graph_algos::algorithms::batch_update(core, &operations)
+                .map(|_| payload)
+                .map_err(|error| match write_failed_code {
+                    Some(code) => format!("{code}: {error}"),
+                    None => error.to_string(),
+                })
+        },
+    )
     .await
 }
 
@@ -637,6 +644,9 @@ async fn commit_write(
 #[cfg(feature = "finance")]
 async fn stage(ctx: &MutationCtx<'_>, method: &Method) -> Response {
     use medulla_protocol_types_result_contract::result_contract::graph::FinanceOrderStage;
+    // The check for a competing write and the commit share one hold of the graph's write lane.
+    let lane =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name).await;
     match admit_stage(ctx.core, ctx.tenant_scope, method) {
         Err(error) => Response::err(ctx.req_id, error),
         Ok(Staged::Retry(result)) => {
@@ -645,6 +655,7 @@ async fn stage(ctx: &MutationCtx<'_>, method: &Method) -> Response {
         Ok(Staged::Write(write, result)) => {
             commit_write(
                 ctx,
+                &lane,
                 *write,
                 ResultPayload::of::<FinanceOrderStage>(result),
                 None,
@@ -679,11 +690,15 @@ async fn promote(
         }
         _ => None,
     };
+    // The check for a competing write and the commit share one hold of the graph's write lane.
+    let lane =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name).await;
     match admit_promote(ctx.core, ctx.tenant_scope, method, decision.as_ref()) {
         Err(error) => Response::err(ctx.req_id, error),
         Ok((write, result)) => {
             commit_write(
                 ctx,
+                &lane,
                 write,
                 ResultPayload::of::<FinanceOrderPromote>(result),
                 Some(PROMOTE_WRITE_FAILED),

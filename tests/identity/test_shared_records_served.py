@@ -224,4 +224,33 @@ def test_whatever_a_person_writes_names_that_person(
         first.query.cypher_write(
             f"MATCH (n) WHERE n.id = 'probe-{name}' SET n._engine_record = true"
         )
+    for relation in ("KNOWS {_engine_record: true}", "KNOWS"):
+        statement = (
+            f"MATCH (a {{id: 'probe-{name}'}}), (b {{id: 'add-{name}'}}) "
+            f"CREATE (a)-[:{relation}]->(b)"
+        )
+        if "_engine" not in relation:
+            first.query.cypher_write(statement)
+            continue
+        with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+            first.query.cypher_write(statement)
     assert "_engine_record" not in system.nodes.properties(f"probe-{name}")
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R760.18")
+def test_the_pieces_of_a_private_document_stay_closed(
+    people: list[SyncMedullaClient],
+) -> None:
+    """The engine cuts the text into rows of its own; they open to nobody else."""
+    first, second, system = people
+    document = f"doc-{uuid.uuid4().hex[:8]}"
+    text = " ".join(f"Entry {n} mentions a lantern." for n in range(120))
+    row = {"type": "Document", "text": text, "_shared_scope": "private"}
+    first.nodes.add(document, row)
+    before = {node for node, _ in system.nodes.list()}
+    _send(first, "EnrichDocument", {"request": {"document_id": document}})
+    pieces = {node for node, _ in system.nodes.list()} - before
+    assert any(node.startswith(f"chunk:{document}") for node in pieces)
+    assert not pieces & {node for node, _ in second.nodes.list()}
+    for piece in pieces:
+        assert second.nodes.properties(piece) is None, piece

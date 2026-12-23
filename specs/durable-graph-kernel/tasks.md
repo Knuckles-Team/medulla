@@ -1498,3 +1498,9 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: none.
   - Release: 3.3.6.
   - Accept: `cargo nextest run -p medulla-observe memory`.
+- [ ] T3346 [US1] MEDULLA-DURABLE-KERNEL-R948 Read the stored state and commit under one hold of the write lane
+  - Files: `crates/medulla-h-graph-ops/src/graph_ops/process_compile.rs`, `crates/medulla-h-graph-ops/src/graph_ops/architecture_exchange.rs`, `crates/medulla-h-graph-gateway/src/graph_ops/finance_records.rs`, `crates/medulla-h-graph-gateway/src/graph_ops/finance_order_proposal.rs`, `crates/medulla-h-graph-gateway/src/graph_ops/harness_edit.rs`.
+  - Outcome: One of several competing writers wins, and a restart shows only its rows.
+  - Refusal triggers: WORKFLOW_VERSION_CONFLICT, RECORD_HEAD_CONFLICT.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/durable/test_competing_writes_served.py`.
