@@ -27,15 +27,17 @@ tokio::task_local! {
     static RECORD_WRITES: RecordWrites;
 }
 
-/// Work of the engine that writes a row whose markings its caller lacks. It is always named: a
-/// write outside such a scope is judged by the markings the request holds
-/// (MEDULLA-IDENTITY-R944).
+/// Work of the engine that writes what its caller may not write as such: a row whose markings the
+/// caller lacks (MEDULLA-IDENTITY-R944), or the owner of a row (MEDULLA-IDENTITY-R760.4). It is
+/// always named: a write outside such a scope is judged by what the request holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MarkedRowWork {
     /// A promoted classification claim adds its markings to its asset.
     ClaimStamp,
     /// The synchronization of a source writes the records it owns.
     SourceSync,
+    /// The assignment of the owner role over an asset names the new owner on it.
+    OwnerAssignment,
 }
 
 tokio::task_local! {

@@ -9,7 +9,9 @@
 //! It is allowed only for the owner of the asset the assignment names, for the owner of the row
 //! whose keys change (its stored `_owner_id`, else its stored `_owner`), and for a caller
 //! that holds the governance admin capability or is `System`. A tenant link has no such owner:
-//! only an administrator or `System` writes one. Creating any other new row is not a
+//! only an administrator or `System` writes one. The owner of a row neither gives it away nor
+//! removes its own name from it: a row without an owner counts as one of the engine, and a row
+//! under another name as made by that person. Creating any other new row is not a
 //! change to an existing one, so a new row may carry any keys.
 
 use std::borrow::Cow;
@@ -184,8 +186,39 @@ pub fn refuse_authority_forgery(
         {
             return denied("only its owner may change its access keys");
         }
+        if changes_the_owner(&changed, after.as_ref(), caller.agent_id) {
+            return denied("only an administrator changes its owner");
+        }
     }
     Ok(())
+}
+
+/// Whether a write that `changed` these access keys of a row its owner `agent_id` holds leaves
+/// the row with another owner or with none. A removal of the whole row changes no owner, and one
+/// of the two owner keys may go as long as the other one still names the owner.
+fn changes_the_owner(changed: &[&str], after: Option<&Row>, agent_id: &str) -> bool {
+    let Some(after) = after else {
+        return false;
+    };
+    let written: Vec<&str> = OWNER_KEYS
+        .into_iter()
+        .filter(|key| changed.contains(key))
+        .collect();
+    if written.is_empty() {
+        return false;
+    }
+    let names_another = |key: &&str| {
+        after.get(*key).is_some_and(|value| {
+            !value.is_null()
+                && !value
+                    .as_str()
+                    .is_some_and(|name| names_agent(name, agent_id))
+        })
+    };
+    let assigned = marked_row_work() == Some(MarkedRowWork::OwnerAssignment)
+        && written == ["_owner_id"]
+        && owner_of(Some(after)).is_some_and(|name| !name.trim().is_empty());
+    !assigned && (!owned_by(Some(after), agent_id) || written.iter().any(names_another))
 }
 
 /// Refuse a create that names an owner or a tenant other than its writer's
@@ -643,7 +676,13 @@ mod tests {
                 let write = set(key, serde_json::json!("mallory-2"));
                 let judge = |who| refuse_authority_forgery(&write, &stored, caller(who, false));
                 assert!(judge("mallory").is_err(), "{owner} {key}");
-                judge("owner").unwrap();
+                // The owner opens and closes its row and gives it to nobody.
+                assert_eq!(
+                    judge("owner").is_ok(),
+                    !OWNER_KEYS.contains(&key),
+                    "{owner} {key}"
+                );
+                refuse_authority_forgery(&write, &stored, caller("root", true)).unwrap();
             }
         }
         // Nobody but an administrator opens a row without an owner.
@@ -651,6 +690,76 @@ mod tests {
         let open = set("_visibility", serde_json::json!("public"));
         assert!(refuse_authority_forgery(&open, &stored, caller("mallory", false)).is_err());
         refuse_authority_forgery(&open, &stored, caller("root", true)).unwrap();
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.4
+    #[tokio::test]
+    async fn an_owner_neither_gives_its_row_away_nor_leaves_it_without_an_owner() {
+        use crate::kernel::dispatch_support::with_marked_row_work;
+        let judge = |stored: &serde_json::Value, method: Method, privileged: bool| {
+            let rows = Rows(vec![("row", blob(stored.clone()))]);
+            refuse_authority_forgery(&method, &rows, caller("owner", privileged))
+        };
+        let replaced = |row: serde_json::Value| Method::AddNode {
+            node_id: "row".into(),
+            properties_msgpack: blob(row),
+        };
+        let set = |fields: serde_json::Value| Method::CompareAndSetNodeFields {
+            node_id: "row".into(),
+            conditions_msgpack: Vec::new(),
+            updates_msgpack: blob(fields),
+        };
+        let own = serde_json::json!({"_owner_id": "owner", "text": "x"});
+        let both = serde_json::json!({"_owner_id": "owner", "_owner": hashed("owner")});
+        for (stored, method) in [
+            (&own, set(serde_json::json!({"_owner_id": "mallory"}))),
+            (
+                &own,
+                set(serde_json::json!({"_owner_id": hashed("mallory")})),
+            ),
+            (&own, set(serde_json::json!({"_owner_id": null}))),
+            (&own, set(serde_json::json!({"_owner_id": ""}))),
+            // The row rule reads this key first.
+            (&own, set(serde_json::json!({"_owner": "mallory"}))),
+            (&own, replaced(serde_json::json!({"text": "y"}))),
+            (&own, replaced(serde_json::json!({"_owner": "mallory"}))),
+            (&both, replaced(serde_json::json!({"text": "y"}))),
+        ] {
+            let refused = judge(stored, method.clone(), false).unwrap_err();
+            assert!(
+                refused.contains("only an administrator changes its owner"),
+                "{refused}"
+            );
+            judge(stored, method, true).unwrap();
+        }
+        for (stored, method) in [
+            (&own, set(serde_json::json!({"text": "y"}))),
+            (&own, set(serde_json::json!({"_owner_id": hashed("owner")}))),
+            (&own, set(serde_json::json!({"_owner": "owner"}))),
+            (&own, replaced(own.clone())),
+            (&both, replaced(own.clone())),
+            (
+                &own,
+                Method::RemoveNode {
+                    node_id: "row".into(),
+                },
+            ),
+        ] {
+            judge(stored, method, false).unwrap();
+        }
+        // The recorded assignment of a new owner names one; it removes none and writes no
+        // other key.
+        with_marked_row_work(MarkedRowWork::OwnerAssignment, async {
+            judge(&own, set(serde_json::json!({"_owner_id": "sam"})), false).unwrap();
+            for fields in [
+                serde_json::json!({"_owner_id": null}),
+                serde_json::json!({"_owner_id": ""}),
+                serde_json::json!({"_owner_id": "sam", "_owner": "sam"}),
+            ] {
+                assert!(judge(&own, set(fields.clone()), false).is_err(), "{fields}");
+            }
+        })
+        .await;
     }
 
     // spec: MEDULLA-IDENTITY-R760.6

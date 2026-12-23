@@ -24,6 +24,7 @@ use medulla_core::stewardship::{
     authorize_review, certify, governing, open_change_request, reviewers, transition,
     ReviewRefusal, TargetScopes, CERTIFICATION_TTL_DAYS_DEFAULT,
 };
+use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::result_contract::ingestion::{
     StewardshipApply, StewardshipAssign, StewardshipCertify, StewardshipMarkCritical,
@@ -319,16 +320,15 @@ async fn stamp_asset_owner(
         }
         let mut updates = Properties::new();
         updates.insert("_owner_id".into(), principal.into());
-        let committed = write(
-            state,
-            target,
-            Method::CompareAndSetNodeFields {
-                node_id: key,
-                conditions_msgpack: encode(&Properties::new())?,
-                updates_msgpack: encode(&updates)?,
-            },
-        )
-        .await?;
+        let stamp = Method::CompareAndSetNodeFields {
+            node_id: key,
+            conditions_msgpack: encode(&Properties::new())?,
+            updates_msgpack: encode(&updates)?,
+        };
+        // The one way in which an owner names another one; the write is judged in this task.
+        let committed =
+            with_marked_row_work(MarkedRowWork::OwnerAssignment, write(state, target, stamp))
+                .await?;
         if !took_effect(&committed) {
             return Err(invalid(format!(
                 "asset '{asset}' changed since it was read"
