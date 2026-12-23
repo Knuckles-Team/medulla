@@ -2,6 +2,31 @@
 //! labels the graph core and the broker both name, so the graph's broker claim,
 //! delivery and stream paths do not depend on the broker module itself.
 
+/// How the ids of the rows start that the queue and stream operations keep.
+const QUEUE_ROW_PREFIXES: [&str; 13] = [
+    "broker:bind:",
+    "broker:confirm_seq",
+    "broker:dtag:",
+    "broker:dtag_seq",
+    "broker:ex:",
+    "broker:msg:",
+    "broker:producer:",
+    "broker:qpolicy:",
+    "broker:scommit:",
+    "broker:seq:",
+    "broker:smsg:",
+    "broker:soff:",
+    "broker:stream:",
+];
+
+/// Whether the row `node_id` is one the queue and stream operations keep
+/// (MEDULLA-IDENTITY-R760.17).
+pub fn is_queue_row(node_id: &str) -> bool {
+    QUEUE_ROW_PREFIXES
+        .iter()
+        .any(|prefix| node_id.starts_with(prefix))
+}
+
 /// Node id for a queue's durable policy node (CONCEPT:MEDULLA-KG.compute.dead-letter-queues/277/278).
 pub fn queue_policy_node_id(queue: &str) -> String {
     format!("broker:qpolicy:{queue}")

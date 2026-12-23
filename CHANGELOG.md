@@ -15,6 +15,15 @@ release (MEDULLA-CONTRACT-R060.6, MEDULLA-CONTRACT-R060.7).
 
 ---
 
+## Fixed (3.3.6): several persons share a queue, a stream and a finance record
+
+The rows of a queue or a stream and the finance records of a tenant name no owner, so every writer of
+the graph may use them, as in 3.3.5. New: only the queue and stream operations write the rows of a
+queue; a node write under such an id is refused `ACCESS_DENIED`. A replacement of a row that leaves
+out an access key keeps the stored one (MEDULLA-IDENTITY-R760.4, MEDULLA-IDENTITY-R760.17).
+
+---
+
 ## Fixed (3.3.6): a queued task can be cancelled
 
 `AnalyticsJob` `Status` and `Cancel` answered `JOB_NOT_FOUND` for every task of the task queue, also to

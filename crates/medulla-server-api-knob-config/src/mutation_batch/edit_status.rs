@@ -89,7 +89,7 @@ pub fn refuse_direct_edit_status_all(
 ) -> Result<(), String> {
     match writer {
         StatusWriter::EditMachine | StatusWriter::Replicated => Ok(()),
-        StatusWriter::Caller | StatusWriter::MemoryUsage => {
+        StatusWriter::Caller | StatusWriter::MemoryUsage | StatusWriter::FinanceRecords => {
             methods.iter().try_for_each(refuse_direct_edit_status)
         }
     }

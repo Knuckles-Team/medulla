@@ -1,0 +1,106 @@
+"""MEDULLA-IDENTITY-R760.17 served proof: an operation that keeps one record for several
+writers serves each of them, also the second time."""
+
+from __future__ import annotations
+
+import asyncio
+import uuid
+from collections.abc import Iterator, Mapping
+
+import pytest
+from conftest import TEST_TENANT, register_commons_agents, request_context
+
+from medulla.client import EngineResponseError, SyncMedullaClient
+
+pytestmark = pytest.mark.spec("MEDULLA-IDENTITY-R760.17")
+GRAPH = "__commons__"
+ACCOUNT = {
+    "accountId": '"acct-1"',
+    "accountKind": '"taxable"',
+    "baseCurrency": '"USD"',
+    "recordEffectiveAt": '"2026-10-01T00:00:00Z"^^xsd:dateTime',
+    "recordKnownAt": '"2026-10-02T00:00:00Z"^^xsd:dateTime',
+    "recordSchemaVersion": '"finance-v1"',
+    "recordSource": '"broker-export"',
+    "recordTenant": f'"{TEST_TENANT}"',
+}
+
+
+@pytest.fixture
+def people(start_medulla_server: object) -> Iterator[list[SyncMedullaClient]]:
+    """Two persons without administrator rights, and the System identity."""
+    names = [f"usr:{who}-{uuid.uuid4().hex[:8]}" for who in ("first", "second")]
+    register_commons_agents(*names)
+    contexts = [request_context(agent_id=name) for name in names] + [request_context()]
+    clients = [SyncMedullaClient.connect(verified_context=item) for item in contexts]
+    yield clients
+    for client in clients:
+        client.close()
+
+
+def _send(
+    client: SyncMedullaClient, method: str, params: Mapping[str, object]
+) -> object:
+    call = client._client._send(method, dict(params), GRAPH)
+    return asyncio.run_coroutine_threadsafe(call, client._loop).result(timeout=60)
+
+
+def test_two_persons_keep_one_finance_record(people: list[SyncMedullaClient]) -> None:
+    first, second, system = people
+    name = f"f{uuid.uuid4().hex[:8]}"
+    record = {"record_id": name, "tenant": TEST_TENANT, "fields": ACCOUNT}
+    put = {"kind": "Account", "schema_version": "finance-v1", "record": record}
+    heads = [
+        _send(client, "FinanceRecordPut", {**put, "expected_head": head})
+        for client, head in ((first, None), (first, 1), (second, 2), (first, 3))
+    ]
+    assert heads == [1, 2, 3, 4]
+
+    source = f"doc-{name}"
+    first.nodes.add(source, {"type": "Document", "_shared_scope": "org"})
+    for client in (first, first, second):
+        factor = {
+            "factor_ids": [name],
+            "signals": [[1.0, 2.0, 3.0, 1.5]],
+            "forward_returns": [0.1, 0.2, 0.3, 0.1],
+            "provenance_keys": [[source]],
+        }
+        assert _send(client, "FinanceFactorRecord", factor)
+
+    # Only the finance operations write such a record; a node call finds none.
+    for row in (f"finance:Account:{name}", f"finance:Factor:{name}"):
+        assert system.nodes.properties(row) is not None
+        assert first.nodes.properties(row) is None
+        with pytest.raises(EngineResponseError):
+            first.nodes.add(row, {"type": "Account"})
+
+
+def test_a_record_stored_again_keeps_its_owner(people: list[SyncMedullaClient]) -> None:
+    first, second, system = people
+    name = f"m{uuid.uuid4().hex[:8]}"
+    for text in ("one", "two"):
+        nodes = [{"nodeID": "1", "type": "I", "text": text}]
+        stored = {"map_id": name, "map": {"nodes": nodes, "edges": []}}
+        _send(first, "ArgumentMapPut", stored)
+    row = system.nodes.properties(f"argument_map:{name}")
+    owner = row["_owner_id"]
+    assert owner.startswith("usr:first") and '"two"' in row["json"]
+
+    scopes = []
+    for title in ("one", "two"):
+        scope = {
+            "scope_id": name,
+            "tenant": TEST_TENANT,
+            "name": title,
+            "owner_principal": owner,
+            "session_ids": [],
+            "shared_with": [],
+            "schema_version": 1,
+        }
+        op = {"op": "put_scope", "scope": scope}
+        scopes.append(_send(first, "Participant", {"op": op}))
+    assert "two" in str(scopes[1])
+
+    for client in (first, second, first):
+        client.timeseries.register_series(name, field_names=["v"])
+    assert system.nodes.properties(f"series:{name}")["_owner_id"] == owner

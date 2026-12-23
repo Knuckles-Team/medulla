@@ -134,6 +134,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T114 [US6] MEDULLA-IDENTITY-R760.8 A governance record is written only by the System identity, by what it is, on every path (with T107)
 - [ ] T169 [US6] MEDULLA-IDENTITY-R760.9 A write statement sees and changes only what its caller may (after T146)
 - [ ] T323 [US6] MEDULLA-IDENTITY-R760.15 A row that names its readers is read by them and its owner only (after T169)
+- [ ] T3342 [US6] MEDULLA-IDENTITY-R760.17 An operation that keeps one record for several writers serves each of them (after T146)
 - [ ] T147 [US6] MEDULLA-IDENTITY-R760.2 A steward approves a dataset share by a row rule (after T092)
 - [ ] T148 [US6] MEDULLA-IDENTITY-R761.1 A job acts with its originator's authority, re-checked at execution (after T101)
 - [ ] T149 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (after T102)
