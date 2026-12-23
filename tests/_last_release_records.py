@@ -7,9 +7,11 @@ the stage of the caller.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any
 
+import msgpack
 from conftest import TEST_AGENT_ID as AGENT
 from conftest import TEST_SIGNER_KEY
 from conftest import TEST_TENANT as TENANT
@@ -19,6 +21,19 @@ from medulla import decision_client as dc
 GRAPH = "store-comparison"
 READER, STRANGER = "agent:reader", "agent:stranger"
 ROLE = "suite:reader"
+# Two ordinary people: neither the system identity nor an administrator.
+MEMBER, SECOND = "usr:member", "usr:second"
+PEOPLE_SCOPES = [
+    "kg:read",
+    "kg:write",
+    "node:*",
+    "query:*",
+    "compute:*",
+    "job:*",
+    "jobs:*",
+    "memory:read",
+    "memory:write",
+]
 KINDS = (
     "rights",
     "profiles",
@@ -26,6 +41,7 @@ KINDS = (
     "branches",
     "claims",
     "workflows",
+    "people",
 )
 
 
@@ -249,3 +265,127 @@ async def read_workflows(stage: Any) -> None:
 
 async def change_workflows(stage: Any) -> None:
     await _register_workflow(stage, "2")
+
+
+async def _paper(stage: Any, name: str, **keys: str) -> None:
+    body = msgpack.packb({"type": "Paper", "name": name, "status": "new", **keys})
+    node = {"node_id": f"paper-{name}", "properties_msgpack": body}
+    await stage.ask(f"paper {name}", "AddNode", node, who=MEMBER)
+
+
+async def _paper_query(stage: Any, name: str, version: int, share: str) -> None:
+    query = {
+        "name": name,
+        "version": version,
+        "language": "uql",
+        "text": "MATCH (:Paper)",
+        "params": {},
+        "materialize": False,
+        "refresh": {"kind": "on_change"},
+        "share": share,
+    }
+    label = f"query {name} {version}"
+    await stage.ask(label, "StoredQueryPut", {"query": query}, who=MEMBER)
+
+
+async def _people_schedule(
+    stage: Any, label: str, op: str, who: str, **more: Any
+) -> None:
+    body = {"graph": "__commons__", "name": "weekly", **more}
+    await stage.ask(label, "AnalyticsJob", {"op": {op: body}}, who=who)
+
+
+async def _people_memory(
+    stage: Any, text: str, revision: int | None, **more: Any
+) -> None:
+    action = {
+        "action": "submit",
+        "content": text,
+        "content_digest": hashlib.sha256(text.encode()).hexdigest(),
+        "expected_revision": revision,
+    }
+    request = {"request_id": f"diary {text}", "doc_id": "diary", "action": action}
+    request |= more
+    params = {"request": request}
+    await stage.ask(f"diary {text}", "SyncMemorySnapshot", params, who=MEMBER)
+
+
+async def _people_value(stage: Any, value: bytes) -> None:
+    params = {"namespace": "people", "key": "colour", "value": value, "shared": None}
+    await stage.ask(f"value {value!r}", "KvPut", params, who=MEMBER)
+
+
+async def write_people(stage: Any) -> None:
+    """What an ordinary person keeps, and what it shares with nobody."""
+
+    await _paper(stage, "open")
+    await _paper(stage, "private", _shared_scope="private")
+    await _paper_query(stage, "papers-mine", 1, "private")
+    await _paper_query(stage, "papers-ours", 1, "tenant")
+    await _people_schedule(
+        stage,
+        "schedule weekly",
+        "ScheduleCreate",
+        MEMBER,
+        spec={"cron": {"minute": "0", "hour": "4"}},
+        task_kind="association.refresh",
+    )
+    item = stage.work("people", MEMBER)
+    await stage.ask("submit people", "SubmitWorkItem", item, who=MEMBER)
+    await _people_memory(stage, "one", None)
+    await _people_value(stage, b"red")
+
+
+async def read_people(stage: Any) -> None:
+    """The same questions of the person and of a second one."""
+
+    for who in (MEMBER, SECOND):
+        for name in ("open", "private"):
+            node = {"node_id": f"paper-{name}"}
+            label = f"read paper {name} of {who}"
+            answer = await stage.ask(label, "GetNodeProperties", node, who=who)
+            if isinstance(answer, bytes):
+                stage.answers[label] = {"ok": msgpack.unpackb(answer)}
+        for name in ("papers-mine", "papers-ours"):
+            for version in (1, 2):
+                call: dict[str, Any] = {"name": name, "version": version, "args": {}}
+                label = f"read {name} {version} of {who}"
+                await stage.ask(label, "StoredQueryCall", call, who=who)
+        await _people_schedule(stage, f"read weekly of {who}", "ScheduleGet", who)
+        item = {"tenant": TENANT, "work_item_id": "people"}
+        await stage.ask(f"read item of {who}", "GetWorkItem", item, who=who)
+        diary = {"doc_id": "diary"}
+        await stage.ask(f"read diary of {who}", "ReadMemorySnapshot", diary, who=who)
+        value = {"namespace": "people", "key": "colour", "shared": None}
+        await stage.ask(f"read colour of {who}", "KvGet", value, who=who)
+
+
+async def change_people(stage: Any) -> None:
+    """The person changes each of its own; a refusal fails the stage."""
+
+    for name in ("open", "private"):
+        fields = {
+            "node_id": f"paper-{name}",
+            "conditions_msgpack": msgpack.packb({}),
+            "updates_msgpack": msgpack.packb({"status": "changed"}),
+        }
+        label = f"change paper {name}"
+        await stage.ask(label, "CompareAndSetNodeFields", fields, who=MEMBER)
+    await _paper_query(stage, "papers-mine", 2, "private")
+    await _paper_query(stage, "papers-ours", 2, "tenant")
+    await _people_schedule(stage, "confirm weekly", "ScheduleResume", MEMBER)
+    # The last release did not store who submitted an item, so only an administrator
+    # cancels an older one (MEDULLA-IDENTITY-R763.5).
+    cancel = {
+        "tenant": TENANT,
+        "work_item_id": "people",
+        "idempotency_key": "cancel people",
+        "now_ms": stage.now + 10,
+        "reason_ref": "not needed",
+    }
+    answer = await stage.ask("cancel people", "CancelWorkItem", cancel, who=MEMBER)
+    if answer["outcome"] != "missing":
+        raise RuntimeError(f"an item without a submitter was cancelled: {answer}")
+    receipts = await stage.admitted("diary", 1, "one", "two")
+    await _people_memory(stage, "two", 1, admit_receipt_digests=receipts)
+    await _people_value(stage, b"blue")

@@ -341,6 +341,9 @@ These readers need the 3.3.6 client. Without it, read the raw result.
 - Items submitted before the upgrade have no submitter: only such an administrator, a holder of
   that Read grant, or the system identity sees them. So let running work finish, or give the right
   first.
+- Work submitted before the upgrade can only be cancelled by an administrator. The submitter's own
+  cancel answers `missing` and changes nothing, also when the submitter can read the item. Let
+  running work finish before the upgrade, or have an administrator cancel it.
 - The kind of a new work item, or of the work a gap asks for, must be one of a fixed list; any
   other kind is refused with `WORK_ITEM_KIND_UNKNOWN`. 3.3.5 took every kind. If you have kinds of
   your own, submit the work as `tool_task`, write your kind in `metadata`, and let your workers

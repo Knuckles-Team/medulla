@@ -43,6 +43,8 @@ PROPOSER, APPROVER, WORKER = "agent:proposer", "agent:approver", "agent:worker"
 SCOPES = {
     PROPOSER: ["*", "governance:propose", "governance:read"],
     APPROVER: ["*", "governance:read", "governance:approve-schema-repair"],
+    records.MEMBER: records.PEOPLE_SCOPES,
+    records.SECOND: records.PEOPLE_SCOPES,
 }
 FINANCE = {
     "accountId": '"acct-1"',
@@ -113,6 +115,12 @@ class Stage:
             return None
         self.answers[name] = {"ok": _plain(answer)}
         return answer
+
+    def work(self, item: str, who: str) -> dict[str, Any]:
+        return _work(self, item, who)
+
+    async def admitted(self, doc: str, revision: int, *texts: str) -> list[str]:
+        return await asyncio.to_thread(_admitted, self.sock, doc, revision, *texts)
 
     async def sql(self, name: str, statement: str) -> None:
         rows = await asyncio.to_thread(run_sql, self.sql_port, SECRET, AGENT, statement)
@@ -218,24 +226,26 @@ async def read_memory(stage: Stage) -> None:
     await stage.ask("read memories", "ListMemorySnapshots", {"prefix": "", "limit": 50})
 
 
-def _admitted(sock: str, active: str, candidate: str) -> list[str]:
-    """The receipts that admit `candidate` over the stored `active` at revision 2."""
+def _admitted(
+    sock: str, doc: str, revision: int, active: str, candidate: str
+) -> list[str]:
+    """The receipts that admit `candidate` over `active`, stored at `revision`."""
 
     # Only this build has these helpers; the last release does not run this stage.
     import _memory_receipts as receipts
 
-    before = {"revision": 2, "digest": _sha(active)}
-    after = {"revision": 3, "digest": _sha(candidate)}
+    before = {"revision": revision, "digest": _sha(active)}
+    after = {"revision": revision + 1, "digest": _sha(candidate)}
     with _sync_client(sock, suite.request_context()) as client:
         policy, digest = receipts.pin_policy(client)
-        rewrite = receipts.proposal(policy, digest, "rewrite", 20)
-        rewrite |= {"record_id": "notes", "active": before, "candidate": after}
+        rewrite = receipts.proposal(policy, digest, f"rewrite {doc}", 20)
+        rewrite |= {"record_id": doc, "active": before, "candidate": after}
         judged = receipts.submit(client, dc.memory_rewrite_op(rewrite))
         compared = receipts.benchmark(
             policy,
-            "benchmark",
+            f"benchmark {doc}",
             True,
-            record_id="notes",
+            record_id=doc,
             baseline=before,
             candidate=after,
         )
@@ -247,7 +257,7 @@ def _admitted(sock: str, active: str, candidate: str) -> list[str]:
 
 
 async def change_memory(stage: Stage) -> None:
-    receipts = await asyncio.to_thread(_admitted, stage.sock, "two", "three")
+    receipts = await stage.admitted("notes", 2, "two", "three")
     request = {
         "request_id": "memory third",
         "doc_id": "notes",
@@ -260,14 +270,14 @@ async def change_memory(stage: Stage) -> None:
 WORK = ("queued", "claimed", "deferred", "cancelled", "done")
 
 
-def _work(stage: Stage, item: str) -> dict[str, Any]:
+def _work(stage: Stage, item: str, who: str = AGENT) -> dict[str, Any]:
     context = {
         "schema_version": "2",
         "request_id": f"request-{item}",
-        "subject_id": AGENT,
+        "subject_id": who,
         "tenant_id": TENANT,
-        "agent_id": AGENT,
-        "scopes": ["*"],
+        "agent_id": who,
+        "scopes": sorted(SCOPES.get(who, ["*"])),
         "audience": suite.TEST_AUDIENCE,
         "authentication_method": "workload_identity",
         "policy_version": suite.TEST_POLICY_VERSION,
@@ -1119,7 +1129,13 @@ def _bootstrap(sock: str) -> None:
             agent_id=AGENT, signer_id=AGENT, signer_key=suite.TEST_SIGNER_KEY
         )
     suite.register_commons_agents(
-        PROPOSER, APPROVER, WORKER, socket_path=sock, auth_secret=SECRET
+        PROPOSER,
+        APPROVER,
+        WORKER,
+        records.MEMBER,
+        records.SECOND,
+        socket_path=sock,
+        auth_secret=SECRET,
     )
 
 
