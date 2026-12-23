@@ -45,6 +45,7 @@ use medulla_protocol_types_result_contract::result_contract::coordination::{
     ParticipantAddMember, ParticipantCompleteDerivation, ParticipantPut, ParticipantPutScope,
     ParticipantSetObservation,
 };
+use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
 use medulla_types::tenant_identity::same_tenant;
 use medulla_types_contract::contract::ResourceId;
 use medulla_work_types::memory::ThreadAnchor;
@@ -794,8 +795,9 @@ fn is_privileged(ctx: &MutationCtx<'_>, agent_id: &str) -> bool {
     ctx.isolation.is_system(agent_id) || ctx.isolation.has_admin_capability(agent_id)
 }
 
-/// The `Route::Participant` entry: admit the operation, then commit its one write through the
-/// coalescable gateway.
+/// The `Route::Participant` entry: admit the operation and commit its one write under one hold of
+/// the graph's write lane, so no write judged against an older participant puts back who acts as
+/// it (MEDULLA-DURABLE-KERNEL-R948).
 pub async fn handle(ctx: &MutationCtx<'_>, _tenant_id: &str, method: &Method) -> Option<Response> {
     let Method::Participant { op } = method else {
         return None;
@@ -810,6 +812,7 @@ pub async fn handle(ctx: &MutationCtx<'_>, _tenant_id: &str, method: &Method) ->
         ));
     };
     let privileged = is_privileged(ctx, agent_id);
+    let lane = lock_graph(ctx.graph_name).await;
     let admitted = admit(ctx.core, ctx.tenant_scope, agent_id, privileged, op);
     let Admitted { write, out } = match admitted {
         Ok(admitted) => admitted,
@@ -826,8 +829,9 @@ pub async fn handle(ctx: &MutationCtx<'_>, _tenant_id: &str, method: &Method) ->
     // A derivation checkpoint is one batch (the checkpoint node and its event node), which the
     // gateway applies like the memberships of an ingested thread.
     if let Method::BatchUpdate { operations_msgpack } = write.clone() {
-        let commit = medulla_server_ops::api::ingest::graph::commit_gateway(
+        let commit = medulla_server_ops::api::ingest::graph::commit_gateway_under_lane(
             ctx,
+            &lane,
             &plan,
             &write,
             move |core| {
@@ -837,8 +841,9 @@ pub async fn handle(ctx: &MutationCtx<'_>, _tenant_id: &str, method: &Method) ->
         );
         return Some(with_marked_row_work(MarkedRowWork::ParticipantRecord, commit).await);
     }
-    let commit = medulla_h_graph_ops::graph_ops::commit_gateway_coalescable(
+    let commit = medulla_server_ops::api::ingest::graph::commit_gateway_under_lane(
         ctx,
+        &lane,
         &plan,
         &write,
         move |core| {
@@ -907,6 +912,8 @@ pub async fn commit_memberships(
     let importer = ctx.caller.filter(|agent| !is_privileged(ctx, agent));
     // Who registered a speaker vouches for it: the importer itself, System or an administrator.
     let vouches = |registrar: &str| ctx.caller == Some(registrar) || is_privileged(ctx, registrar);
+    // Who acts as a speaker is read and its membership stored under one hold of the lane.
+    let lane = lock_graph(ctx.graph_name).await;
     let planned = plan_memberships(ctx.core, ctx.tenant_scope, anchor, &vouches, conversation)?;
     let session_id = conversation.conversation_id.as_str();
     if importer.is_some_and(|agent| !adds_members(ctx.core, ctx.tenant_scope, agent, session_id)) {
@@ -927,11 +934,16 @@ pub async fn commit_memberships(
         return Err(invalid("memberships are one batch"));
     };
     let plan = MutationPlan::for_method(&write);
-    let commit =
-        medulla_server_ops::api::ingest::graph::commit_gateway(ctx, &plan, &write, move |core| {
+    let commit = medulla_server_ops::api::ingest::graph::commit_gateway_under_lane(
+        ctx,
+        &lane,
+        &plan,
+        &write,
+        move |core| {
             medulla_graph_algos::algorithms::batch_update(core, &operations_msgpack)?;
             ResultPayload::of::<ParticipantAddMember>(first)
-        });
+        },
+    );
     let response = with_marked_row_work(MarkedRowWork::ParticipantRecord, commit).await;
     match response.refusal_text() {
         Some(refusal) => Err(refusal),
