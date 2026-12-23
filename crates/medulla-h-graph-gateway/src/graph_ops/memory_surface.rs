@@ -62,6 +62,43 @@ use {
 };
 
 const TENANT_KEY: &str = "tenant_scope";
+
+/// Who remembers. What it stores is its own and private (MEDULLA-DECISION-ENGINE-R651.3).
+pub struct Rememberer<'a> {
+    /// The verified tenant scope.
+    pub tenant: &'a str,
+    /// The agent that owns the stored rows; `None` for the engine, whose rows name no owner.
+    pub owner: Option<&'a str>,
+    /// Whether it may read the stored row of this id; an absent row hides nothing.
+    pub reads: &'a dyn Fn(&str) -> bool,
+}
+
+impl<'a> Rememberer<'a> {
+    /// The engine itself, which reads every row of `tenant`.
+    pub fn engine(tenant: &'a str) -> Self {
+        Self {
+            tenant,
+            owner: None,
+            reads: &|_| true,
+        }
+    }
+
+    /// Name the owner on a new row and keep the row private.
+    fn stamp(&self, props: &mut serde_json::Map<String, serde_json::Value>) {
+        if let Some(owner) = self.owner {
+            props.insert("_owner_id".into(), owner.into());
+            props.insert("_visibility".into(), "private".into());
+        }
+    }
+}
+
+/// Leave out what the engine keeps on a row beside its record: who may read it and when it was
+/// written. No field of a record starts with an underscore.
+fn remove_row_keys(props: &mut serde_json::Map<String, serde_json::Value>) {
+    props.retain(|key, _| {
+        !key.starts_with('_') && key != medulla_protocol_types::mutation_batch::NODE_TX_FROM
+    });
+}
 const DERIVATION_TEXT_KEY: &str = "derivationText";
 
 /// The tiers in export and scan order.
@@ -138,6 +175,29 @@ pub fn promotion_support_refusal(
             ),
         )
     })
+}
+
+/// The `Consolidate` write whose new memory is private unless it says who reads it: it is made of
+/// private memories.
+pub fn private_consolidation(method: &Method) -> Method {
+    let mut method = method.clone();
+    if let Method::Consolidate {
+        semantic_props_msgpack,
+        ..
+    } = &mut method
+    {
+        let mut props = medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(
+            semantic_props_msgpack,
+        );
+        let says = |key: &&str| props.contains_key(*key);
+        if !["_visibility", "_shared_scope", "_grants"].iter().any(says) {
+            props.insert("_visibility".into(), "private".into());
+            if let Ok(blob) = rmp_serde::to_vec_named(&props) {
+                *semantic_props_msgpack = blob;
+            }
+        }
+    }
+    method
 }
 
 /// The node id of one record of one tenant.
@@ -246,6 +306,7 @@ fn decode(blob: &[u8], tenant: &str) -> Option<Stored> {
     if props.remove(TENANT_KEY)?.as_str()? != tenant {
         return None;
     }
+    remove_row_keys(&mut props);
     let record = MemoryRecord::from_props(&props).ok()?;
     medulla_types::tenant_identity::same_tenant(record.tenant.as_str(), tenant)
         .then_some(Stored { record })
@@ -284,7 +345,7 @@ fn decode_episode(blob: &[u8], tenant: &str) -> Option<Episode> {
         return None;
     }
     props.remove("type");
-    props.remove("_owner");
+    remove_row_keys(&mut props);
     let episode: Episode = serde_json::from_value(serde_json::Value::Object(props)).ok()?;
     (episode.tenant.as_str() == tenant).then_some(episode)
 }
@@ -299,10 +360,11 @@ fn read_episode(core: &GraphCore, tenant: &str, episode_id: &str) -> Option<Epis
     )
 }
 
-/// Every episode of `tenant`.
-fn load_episodes(core: &GraphCore, tenant: &str) -> Vec<Episode> {
+/// Every episode of `tenant` whose row `reads` admits.
+fn load_episodes(core: &GraphCore, tenant: &str, reads: &dyn Fn(&str) -> bool) -> Vec<Episode> {
     core.get_nodes_by_label(EPISODE_TYPE, SCAN_CAP_PER_TIER)
         .into_iter()
+        .filter(|(id, _)| reads(id))
         .filter_map(|(_, blob)| decode_episode(&blob, tenant))
         .collect()
 }
@@ -321,10 +383,11 @@ struct EpisodePlan {
 /// `EPISODE_OVERLAP` (the window overlaps another episode of the session).
 fn plan_episode(
     core: &GraphCore,
-    tenant: &str,
+    who: &Rememberer<'_>,
     record: &MemoryRecord,
     spec: &EpisodeSpec,
 ) -> Result<EpisodePlan, String> {
+    let tenant = who.tenant;
     let Some(session) = spec.session_id.as_ref() else {
         return Err(refuse(
             EPISODE_BOUNDARY_MISSING.as_str(),
@@ -352,8 +415,9 @@ fn plan_episode(
         if stamps.iter().any(|stamp| stamp.record_id == id.as_str()) {
             continue;
         }
-        let held =
-            read_stored(core, tenant, id.as_str()).ok_or_else(|| absent_record(id.as_str()))?;
+        let held = read_stored(core, tenant, id.as_str())
+            .filter(|_| (who.reads)(&node_id(tenant, id.as_str())))
+            .ok_or_else(|| absent_record(id.as_str()))?;
         if held.record.session_id.as_ref() != Some(session)
             || held.record.tier != MemoryTier::Episodic
         {
@@ -384,6 +448,13 @@ fn plan_episode(
     .map_err(invalid)?;
     valid_episode(&episode, &stamps)
         .map_err(|fault| invalid(format!("episode is not valid: {fault:?}")))?;
+    // An episode of somebody else answers without a word of what it holds.
+    if !(who.reads)(&episode_node_id(tenant, spec.episode_id.as_str())) {
+        return Err(invalid(format!(
+            "episode {} does not exist",
+            spec.episode_id.as_str()
+        )));
+    }
     match read_episode(core, tenant, spec.episode_id.as_str()) {
         Some(sealed) if sealed.digest == episode.digest => {
             return Ok(EpisodePlan {
@@ -404,7 +475,7 @@ fn plan_episode(
         }
         None => {}
     }
-    let mut all = load_episodes(core, tenant);
+    let mut all = load_episodes(core, tenant, who.reads);
     all.push(episode.clone());
     if first_session_overlap(&all).is_some_and(|(a, b)| {
         a.episode_id == episode.episode_id || b.episode_id == episode.episode_id
@@ -425,6 +496,7 @@ fn plan_episode(
     };
     props.insert("type".into(), EPISODE_TYPE.into());
     props.insert(TENANT_KEY.into(), tenant.into());
+    who.stamp(&mut props);
     let mut operations = vec![serde_json::json!({"op": "add_node", "id": id, "properties": props})];
     for record_id in &episode.record_ids {
         operations.push(serde_json::json!({
@@ -477,14 +549,15 @@ pub fn absent_record(memory_id: &str) -> String {
     )
 }
 
-fn node_props(tenant: &str, request: &MemoryRememberRequest) -> serde_json::Value {
+fn node_props(who: &Rememberer<'_>, request: &MemoryRememberRequest) -> serde_json::Value {
     let mut props = request.record.to_props();
-    props.insert(TENANT_KEY.into(), tenant.into());
+    props.insert(TENANT_KEY.into(), who.tenant.into());
+    who.stamp(&mut props);
     serde_json::Value::Object(props)
 }
 
-pub fn node_blob(tenant: &str, request: &MemoryRememberRequest) -> Result<Vec<u8>, String> {
-    rmp_serde::to_vec_named(&node_props(tenant, request)).map_err(|error| {
+pub fn node_blob(who: &Rememberer<'_>, request: &MemoryRememberRequest) -> Result<Vec<u8>, String> {
+    rmp_serde::to_vec_named(&node_props(who, request)).map_err(|error| {
         refuse(
             "PARAMETER_INVALID",
             format!("record encoding failed: {error}"),
@@ -574,11 +647,12 @@ pub fn search_state_max_bytes() -> u64 {
 /// before any write.
 pub fn admit_remember(
     core: &GraphCore,
-    tenant: &str,
+    who: &Rememberer<'_>,
     request: &MemoryRememberRequest,
     known_digests: &BTreeSet<String>,
     tenant_max_bytes: u64,
 ) -> Result<Admitted, String> {
+    let tenant = who.tenant;
     let record = &request.record;
     // A record naming another tenant answers exactly like a record that does not exist for
     // the caller (MEDULLA-DECISION-ENGINE-R651.4): no distinct code, no existence oracle.
@@ -604,7 +678,7 @@ pub fn admit_remember(
         ));
     }
     // MEDULLA-DECISION-ENGINE-R651.4: the bytes the node would store, measured before any write.
-    let blob = node_blob(tenant, request)?;
+    let blob = node_blob(who, request)?;
     let max_entry_bytes = usize::try_from(knob_integer(&ENTRY_MAX_BYTES)).unwrap_or(usize::MAX);
     if blob.len() > max_entry_bytes {
         return Err(refuse(
@@ -659,7 +733,7 @@ pub fn admit_remember(
     let episode_plan = request
         .episode
         .as_ref()
-        .map(|spec| plan_episode(core, tenant, record, spec))
+        .map(|spec| plan_episode(core, who, record, spec))
         .transpose()?;
     let episode_view = episode_plan.as_ref().map(|plan| plan.episode.view());
     let episode_ops = episode_plan.map(|plan| plan.operations).unwrap_or_default();
@@ -677,10 +751,14 @@ pub fn admit_remember(
             })
         })
     };
+    // A record of somebody else is neither compared nor replaced.
+    if !(who.reads)(&id) {
+        return Err(absent_record(record.memory_id.as_str()));
+    }
     let Some(existing) = read_stored(core, tenant, record.memory_id.as_str()) else {
         let write = admitted_batch(
             core,
-            tenant,
+            who,
             &id,
             request,
             (blob.len() as u64, tenant_max_bytes),
@@ -746,12 +824,13 @@ pub fn admit_remember(
 /// with no counter node yet is measured once by a scan, and the batch below writes its counter.
 fn admitted_batch(
     core: &GraphCore,
-    tenant: &str,
+    who: &Rememberer<'_>,
     id: &str,
     request: &MemoryRememberRequest,
     (blob_len, max_tenant): (u64, u64),
     episode_ops: Vec<serde_json::Value>,
 ) -> Result<Method, String> {
+    let tenant = who.tenant;
     let replaced = core
         .get_node_properties(id)
         .map_or(0, |stored| stored.len() as u64);
@@ -766,7 +845,7 @@ fn admitted_batch(
         ));
     }
     let mut operations = vec![
-        serde_json::json!({"op": "add_node", "id": id, "properties": node_props(tenant, request)}),
+        serde_json::json!({"op": "add_node", "id": id, "properties": node_props(who, request)}),
         serde_json::json!({"op": "add_node", "id": usage_node_id(tenant), "properties": usage_props(tenant, projected)}),
     ];
     operations.extend(episode_ops);
@@ -975,19 +1054,14 @@ pub async fn handle_remember(
     // the batch, so two concurrent writes must not both start from the same total.
     let tenant_gate = tenant_gate(ctx.tenant_scope);
     let _held = tenant_gate.lock().await;
-    // The one operation that writes the memories of the tenant and their counter, for every
-    // agent of the tenant: `admit_remember` judges it.
-    let ctx = &MutationCtx {
-        status_writer: medulla_types::edit_machine::StatusWriter::MemoryUsage,
-        ..*ctx
+    let engine = mutation::writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous);
+    let reads = |id: &str| mutation::reads_row(ctx, id);
+    let who = Rememberer {
+        tenant: ctx.tenant_scope,
+        owner: ctx.caller.filter(|_| !engine),
+        reads: &reads,
     };
-    match admit_remember(
-        ctx.core,
-        ctx.tenant_scope,
-        request,
-        known_digests,
-        tenant_max_bytes(),
-    ) {
+    match admit_remember(ctx.core, &who, request, known_digests, tenant_max_bytes()) {
         Err(error) => Some(Response::err(ctx.req_id, error)),
         Ok(Admitted::Same(answer)) => Some(Response::ok(ctx.req_id, ok(answer))),
         Ok(Admitted::Embed(embed, answer)) => {
@@ -1006,8 +1080,13 @@ pub async fn handle_remember(
                     refuse("PARAMETER_INVALID", "an admitted write is one batch"),
                 ));
             };
+            // The one write that may set the usage counter of the tenant.
+            let counting = MutationCtx {
+                status_writer: medulla_types::edit_machine::StatusWriter::MemoryUsage,
+                ..*ctx
+            };
             let node = medulla_server_ops::api::ingest::graph::commit_gateway(
-                ctx,
+                &counting,
                 &plan,
                 &write,
                 move |core| {
@@ -1128,11 +1207,11 @@ fn raise_by_derivations(
 /// record already stored writes nothing.
 pub fn stage_remember(
     core: &GraphCore,
-    tenant: &str,
+    who: &Rememberer<'_>,
     request: &MemoryRememberRequest,
 ) -> Result<Vec<Method>, String> {
     Ok(
-        match admit_remember(core, tenant, request, &BTreeSet::new(), tenant_max_bytes())? {
+        match admit_remember(core, who, request, &BTreeSet::new(), tenant_max_bytes())? {
             Admitted::Write(write, embed, _) => {
                 std::iter::once(*write).chain(embed.map(|m| *m)).collect()
             }
@@ -1177,9 +1256,14 @@ pub fn stage_session_note(
     let record = note
         .to_record(tenant, now_ms)
         .map_err(|error| refuse("PARAMETER_INVALID", error))?;
+    // The rows of the note belong to its writer. The note itself is kept by its user, above.
+    let who = Rememberer {
+        owner: Some(owner),
+        ..Rememberer::engine(tenant)
+    };
     let mut methods = stage_remember(
         core,
-        tenant,
+        &who,
         &MemoryRememberRequest {
             record,
             embedding,
@@ -1197,7 +1281,7 @@ pub fn stage_session_note(
         };
         props.insert("type".into(), NOTE_TYPE.into());
         props.insert(TENANT_KEY.into(), tenant.into());
-        props.insert("_owner".into(), owner.into());
+        who.stamp(&mut props);
         props.insert("revision".into(), 1u64.into());
         props.insert("created_ms".into(), now_ms.max(0).into());
         props.insert("record_digest".into(), digest.clone().into());
@@ -1228,7 +1312,7 @@ fn read_session_note(
     let created_ms = props.remove("created_ms")?.as_u64()?;
     let digest = props.remove("record_digest")?.as_str()?.to_string();
     props.remove("type");
-    props.remove("_owner");
+    remove_row_keys(&mut props);
     // The write chokepoint stamps the writer's tenant and owner on every node it creates
     // (MEDULLA-IDENTITY-R760.6); the body refuses unknown fields, so those stamps come off
     // before it decodes, or every stored note would read as absent.
@@ -1409,7 +1493,7 @@ pub fn recall(
     // (end at or below it), of the session the request names when it names one.
     let episodes: Vec<Episode> = match request.episode_scope {
         Some(EpisodeScope::Episodes | EpisodeScope::Both) => {
-            let sealed = load_episodes(core, tenant);
+            let sealed = load_episodes(core, tenant, &|_| true);
             episodes_visible_at(&sealed, tenant, as_of)
                 .into_iter()
                 .filter(|episode| {

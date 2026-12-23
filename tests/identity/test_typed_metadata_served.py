@@ -346,6 +346,73 @@ def test_a_metadata_word_in_a_text_is_content_and_as_a_label_is_refused():
             owner.close()
 
 
+def _statement(client: SyncMedullaClient, node: str, keys: dict[str, str]) -> object:
+    fields = ", ".join(f"n.{key} = '{value}'" for key, value in keys.items())
+    return client.query.cypher_write(
+        f"MATCH (n:Doc) WHERE n.name = '{node}' SET {fields}"
+    )
+
+
+def _staged(client: SyncMedullaClient, node: str, keys: dict[str, str]) -> object:
+    txn = client.txn.begin()
+    client.txn.cas(txn, node, {}, keys)
+    return client.txn.commit(txn)
+
+
+FORMS = {
+    "fields": lambda c, node, keys: c.nodes.compare_and_set(node, {}, keys),
+    "batch": lambda c, node, keys: c.lifecycle.batch_update(
+        [{"op": "upsert_node", "id": node, "properties": keys}]
+    ),
+    "transaction": _staged,
+    "statement": _statement,
+}
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R023.18")
+# spec: MEDULLA-IDENTITY-R023.18
+def test_no_other_write_makes_a_record_of_somebody_else():
+    """A row that names another person as its owner never becomes a record of it."""
+    agent = "svc:ordinary"
+    with engine() as served:
+        register_commons_agents(
+            agent, socket_path=served.socket_path, auth_secret=SECRET
+        )
+        victim = served.connect(OWNER)
+        context = request_context(agent_id=agent, roles=["commons-access"])
+        writer = SyncMedullaClient.connect(
+            socket_path=served.socket_path, auth_secret=SECRET, verified_context=context
+        )
+        try:
+            before = _all_ids(victim)
+            for form, write in FORMS.items():
+                for label in LABELS:
+                    node = f"doc-{form}-{label}"
+                    writer.nodes.add(
+                        node, {"type": "Doc", "node_type": "Doc", "name": node}
+                    )
+                    taken = {
+                        "type": label,
+                        "node_type": label,
+                        "owner": OWNER_ID,
+                        "actor": OWNER_ID,
+                    }
+                    with pytest.raises((EngineResponseError, RuntimeError)) as refused:
+                        write(writer, node, taken)
+                    # The text of a statement is refused before its rows are staged.
+                    codes = ("ACCESS_DENIED", "METADATA_UNTYPED")
+                    code = codes[form == "statement"]
+                    assert code in str(refused.value), (form, label)
+            assert _all_ids(victim) == before
+            # Its own typed record is stored, and its other fields still change.
+            writer.nodes.add("own", _preference("theme", "tenant"))
+            writer.nodes.compare_and_set("own", {}, {"remark": "seen"})
+            assert writer.nodes.properties("own")["remark"] == "seen"
+        finally:
+            writer.close()
+            victim.close()
+
+
 @pytest.mark.spec("MEDULLA-IDENTITY-R023.10")
 # spec: MEDULLA-IDENTITY-R023.10
 def test_invalid_metadata_has_no_durable_effect():

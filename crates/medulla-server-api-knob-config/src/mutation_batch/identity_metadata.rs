@@ -317,6 +317,23 @@ fn already_admitted(props: &Map<String, Value>, principal: &str) -> bool {
         && props.get("schema_digest").and_then(Value::as_str) == Some(schema_digest().as_str())
 }
 
+/// Whether `row` is a record the admission still stamps: it does not look like an admitted one,
+/// which [`already_admitted`] would keep as it is.
+pub(crate) fn is_unadmitted(row: &Map<String, Value>) -> bool {
+    label_of(row).is_some() && !already_admitted(row, "")
+}
+
+/// Whether `row` is a record that names `principal` of `tenant` as its owner and its actor, as
+/// [`admit`] stamps it.
+pub(crate) fn is_record_of(row: &Map<String, Value>, principal: &str, tenant: &str) -> bool {
+    let text = |key: &str| row.get(key).and_then(Value::as_str);
+    text("owner")
+        .is_some_and(|owner| owner == principal || owner == principal_persistence_id(principal))
+        && text("actor") == text("owner")
+        && text("owner_tenant")
+            .is_some_and(|named| medulla_types::tenant_identity::same_tenant(named, tenant))
+}
+
 fn resolves(principal_id: &str, caller: &MetadataCaller<'_>) -> bool {
     // Bound, not early-returned (the 1.100 `needless_bool` extension reads the
     // early-return-plus-cfg-tail pair as bool literals); the `||` keeps the

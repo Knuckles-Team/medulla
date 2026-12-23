@@ -15,11 +15,13 @@ use {
     medulla_h_graph_gateway::graph_ops::memory_surface::admit_remember,
     medulla_h_graph_gateway::graph_ops::memory_surface::export,
     medulla_h_graph_gateway::graph_ops::memory_surface::node_blob,
+    medulla_h_graph_gateway::graph_ops::memory_surface::private_consolidation,
     medulla_h_graph_gateway::graph_ops::memory_surface::promotion_support_refusal,
     medulla_h_graph_gateway::graph_ops::memory_surface::read_usage,
     medulla_h_graph_gateway::graph_ops::memory_surface::recall,
     medulla_h_graph_gateway::graph_ops::memory_surface::tenant_max_bytes,
     medulla_h_graph_gateway::graph_ops::memory_surface::Admitted,
+    medulla_h_graph_gateway::graph_ops::memory_surface::Rememberer,
 };
 
 pub(super) const NOW: i64 = 1_000_000;
@@ -57,7 +59,13 @@ fn admit(
     request: &MemoryRememberRequest,
     known: &std::collections::BTreeSet<String>,
 ) -> Result<Admitted, String> {
-    admit_remember(core, tenant, request, known, tenant_max_bytes())
+    admit_remember(
+        core,
+        &Rememberer::engine(tenant),
+        request,
+        known,
+        tenant_max_bytes(),
+    )
 }
 
 /// Commit the one batch an admitted remember writes.
@@ -125,6 +133,94 @@ pub(super) fn ids(hits: &[medulla_work_types::memory::MemoryHit]) -> Vec<&str> {
     hits.iter()
         .map(|hit| hit.record.memory_id.as_str())
         .collect()
+}
+
+// spec: MEDULLA-DECISION-ENGINE-R651.3
+#[test]
+fn a_memory_is_a_private_row_of_the_agent_that_stores_it() {
+    let core = GraphCore::new();
+    let request = |id: &str, seals: Option<&str>| {
+        let mut record = record("tenant-a", id, MemoryTier::Episodic, "text");
+        record.session_id = Some(ResourceId::new("s").unwrap());
+        let mut request = remember(record, vec![]);
+        request.episode = seals.map(|preceding| EpisodeSpec {
+            episode_id: ResourceId::new("e").unwrap(),
+            session_id: Some(ResourceId::new("s").unwrap()),
+            preceding: vec![ResourceId::new(preceding).unwrap()],
+        });
+        request
+    };
+    let known = Default::default();
+    let write = |owner: &str, request: &MemoryRememberRequest| {
+        let reads = |id: &str| {
+            core.get_node_properties(id).is_none_or(|blob| {
+                let row = medulla_types::msgpack::decode_property_object(&blob).unwrap();
+                row.get("_owner_id").and_then(|value| value.as_str()) == Some(owner)
+            })
+        };
+        let who = Rememberer {
+            tenant: "tenant-a",
+            owner: Some(owner),
+            reads: &reads,
+        };
+        let admitted = admit_remember(&core, &who, request, &known, tenant_max_bytes())?;
+        if let Admitted::Write(write, _, _) = &admitted {
+            apply_batch(&core, write);
+        }
+        Ok::<_, String>(matches!(admitted, Admitted::Write(..)))
+    };
+    assert_eq!(write("alice", &request("m:1", None)), Ok(true));
+    assert_eq!(write("alice", &request("m:2", Some("m:1"))), Ok(true));
+    for id in [
+        "memory:tenant-a:m:1",
+        "memory:tenant-a:m:2",
+        "episode:tenant-a:e",
+    ] {
+        let blob = core.get_node_properties(id).unwrap();
+        let row = medulla_types::msgpack::decode_property_object(&blob).unwrap();
+        assert_eq!(row["_owner_id"], "alice", "{id}");
+        assert_eq!(row["_visibility"], "private", "{id}");
+    }
+    // Its owner stores it again and nothing is written; for anybody else it is not there, neither
+    // as a record nor as a part of an episode.
+    assert_eq!(write("alice", &request("m:1", None)), Ok(false));
+    assert_eq!(
+        write("bob", &request("m:1", None)),
+        Err(absent_record("m:1"))
+    );
+    assert_eq!(
+        write("bob", &request("m:3", Some("m:1"))),
+        Err(absent_record("m:1"))
+    );
+    assert!(core.get_node_properties("memory:tenant-a:m:3").is_none());
+}
+
+// spec: MEDULLA-DECISION-ENGINE-R651.3
+#[test]
+fn a_consolidation_of_memories_is_private_unless_it_says_who_reads_it() {
+    let made = |props: serde_json::Value| {
+        let method = private_consolidation(&Method::Consolidate {
+            episodic_ids: vec!["a".into()],
+            semantic_props_msgpack: rmp_serde::to_vec_named(&props).unwrap(),
+            admit_receipt_digests: Vec::new(),
+        });
+        let Method::Consolidate {
+            semantic_props_msgpack,
+            ..
+        } = method
+        else {
+            panic!("the method stays a consolidation");
+        };
+        medulla_types::msgpack::decode_property_object(&semantic_props_msgpack).unwrap()
+    };
+    let kept = made(serde_json::json!({"text": "t"}));
+    assert_eq!(
+        (&kept["_visibility"], &kept["text"]),
+        (&"private".into(), &"t".into())
+    );
+    let open = made(serde_json::json!({"_visibility": "public"}));
+    assert_eq!(open["_visibility"], "public");
+    assert!(!made(serde_json::json!({"_shared_scope": "org"})).contains_key("_visibility"));
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R651.3
@@ -824,12 +920,27 @@ fn tenant_total_admission_keeps_a_durable_counter() {
         record("tenant-a", "m:3", MemoryTier::Semantic, "third"),
         vec![],
     );
-    let third_len = node_blob("tenant-a", &third).unwrap().len() as u64;
+    let third_len = node_blob(&Rememberer::engine("tenant-a"), &third)
+        .unwrap()
+        .len() as u64;
     let known = Default::default();
-    assert!(admit_remember(&core, "tenant-a", &third, &known, total + third_len).is_ok());
-    let refusal = admit_remember(&core, "tenant-a", &third, &known, total + third_len - 1)
-        .err()
-        .unwrap();
+    assert!(admit_remember(
+        &core,
+        &Rememberer::engine("tenant-a"),
+        &third,
+        &known,
+        total + third_len
+    )
+    .is_ok());
+    let refusal = admit_remember(
+        &core,
+        &Rememberer::engine("tenant-a"),
+        &third,
+        &known,
+        total + third_len - 1,
+    )
+    .err()
+    .unwrap();
     assert!(
         refusal.starts_with("MEMORY_TENANT_QUOTA_EXCEEDED"),
         "{refusal}"
@@ -840,18 +951,34 @@ fn tenant_total_admission_keeps_a_durable_counter() {
         record("tenant-b", "m:1", MemoryTier::Semantic, "first"),
         vec![],
     );
-    let other_len = node_blob("tenant-b", &other).unwrap().len() as u64;
-    assert!(admit_remember(&core, "tenant-b", &other, &known, other_len).is_ok());
+    let other_len = node_blob(&Rememberer::engine("tenant-b"), &other)
+        .unwrap()
+        .len() as u64;
+    assert!(admit_remember(
+        &core,
+        &Rememberer::engine("tenant-b"),
+        &other,
+        &known,
+        other_len
+    )
+    .is_ok());
 
     // A hard removal moves the counter in the same transaction, so it is exact without a re-measure.
     assert!(core.forget("memory:tenant-a:m:2", true));
     let after_delete = stored("memory:tenant-a:m:1");
     assert_eq!(read_usage(&core, "tenant-a"), Some(after_delete));
     // Delete then remember at the boundary: the freed bytes are admitted, one byte fewer is not.
-    assert!(admit_remember(&core, "tenant-a", &third, &known, after_delete + third_len).is_ok());
+    assert!(admit_remember(
+        &core,
+        &Rememberer::engine("tenant-a"),
+        &third,
+        &known,
+        after_delete + third_len
+    )
+    .is_ok());
     let refusal = admit_remember(
         &core,
-        "tenant-a",
+        &Rememberer::engine("tenant-a"),
         &third,
         &known,
         after_delete + third_len - 1,
@@ -907,7 +1034,7 @@ fn remember_refuses_over_tenant_capacity() {
         record("tenant-a", "m:3", MemoryTier::Semantic, "third"),
         vec![],
     );
-    let refusal = admit_remember(&core, "tenant-a", &third, &known, used)
+    let refusal = admit_remember(&core, &Rememberer::engine("tenant-a"), &third, &known, used)
         .err()
         .expect("the tenant is at its cap");
     assert!(
@@ -924,8 +1051,17 @@ fn remember_refuses_over_tenant_capacity() {
         record("tenant-b", "m:1", MemoryTier::Semantic, "first"),
         vec![],
     );
-    let other_len = node_blob("tenant-b", &other).unwrap().len() as u64;
-    assert!(admit_remember(&core, "tenant-b", &other, &known, used.max(other_len)).is_ok());
+    let other_len = node_blob(&Rememberer::engine("tenant-b"), &other)
+        .unwrap()
+        .len() as u64;
+    assert!(admit_remember(
+        &core,
+        &Rememberer::engine("tenant-b"),
+        &other,
+        &known,
+        used.max(other_len)
+    )
+    .is_ok());
 }
 
 // ---- MEDULLA-DECISION-ENGINE-R155: episodes and cross-session recall ----

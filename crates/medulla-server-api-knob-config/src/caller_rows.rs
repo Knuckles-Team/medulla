@@ -11,6 +11,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use crate::mutation_batch::identity_metadata;
 use crate::violation_rows::{is_record, ViolationLog};
 use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 use medulla_catalog_types::fleet_catalog::registry_record_fields;
@@ -42,18 +43,6 @@ use crate::carrier::GraphReadAuthority;
 /// The id prefix of the row that counts the memory a tenant uses.
 pub(crate) const USAGE_COUNTER_PREFIX: &str = "memory-quota:";
 
-/// The id prefixes of the rows `MemoryRemember` writes; the tenant follows.
-const MEMORY_PREFIXES: [&str; 3] = [USAGE_COUNTER_PREFIX, "memory:", "episode:"];
-
-/// Whether `id` names a memory row of `tenant`.
-fn is_memory_row(id: &str, tenant: &str) -> bool {
-    MEMORY_PREFIXES.iter().any(|prefix| {
-        id.strip_prefix(prefix)
-            .and_then(|rest| rest.strip_prefix(tenant))
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with(':'))
-    })
-}
-
 /// The id prefix of the marker node every RDF load writes; the graph name follows it.
 const GRAPH_MARKER_PREFIX: &str = "__named_graph__:";
 
@@ -64,9 +53,8 @@ pub enum EngineRows {
     Nothing,
     /// The records the method keeps, which name no owner, no marking and no other tenant.
     Records,
-    /// The memories of the writer's tenant, their episodes and the row that counts them.
-    /// `MemoryRemember` judges them itself and stores them without an owner.
-    Memories,
+    /// The row that counts the memory the writer's tenant uses.
+    UsageCounter,
 }
 
 /// The stewardship assignments of the graph, as stored.
@@ -219,9 +207,8 @@ impl RowWriter<'_> {
                 self.isolation
                     .writer_sees_row(caller, &node_id, &stored, shape, assignments);
             // Judged here too, before a later rule can tell what the row holds.
-            let sees = sees
-                || reader.synchronizes(&node_id, &stored)
-                || reader.remembers(&node_id, &stored);
+            let sees =
+                sees || reader.synchronizes(&node_id, &stored) || reader.counts(&node_id, &stored);
             // The review of a claim is the work of the asset's steward, whoever owns the asset.
             let stamps = stamps_a_claim(method);
             let sees = sees || (stamps && reader.stewards(&node_id));
@@ -264,12 +251,25 @@ impl RowWriter<'_> {
             }
         }
         // Judged after the hidden-node rule, so a node the caller cannot see answers as absent.
-        self.refuse_forged_access(core, method)
+        // `compile_methods` admits and stamps a typed node write after this rule.
+        let typed = matches!(
+            method,
+            Method::AddNode { .. } | Method::CreateNodeIfAbsent { .. } | Method::TxnAddNode { .. }
+        );
+        self.refuse_forged_access(core, method, &|row| {
+            typed && (self.owns_record(row) || identity_metadata::is_unadmitted(row))
+        })
     }
 
     /// Refuse a node write that names an owner or a tenant other than the writer's on a new row
     /// (MEDULLA-IDENTITY-R760.6), or changes what gives access to a stored one (R760.4).
-    fn refuse_forged_access(&self, core: &GraphCore, method: &Method) -> Result<(), String> {
+    /// `own_metadata` says which record of principal metadata is one of the writer.
+    fn refuse_forged_access(
+        &self,
+        core: &GraphCore,
+        method: &Method,
+        own_metadata: &dyn Fn(&Map<String, Value>) -> bool,
+    ) -> Result<(), String> {
         let rows = core as &dyn StoredNodeRows;
         let steward_may_change = |node_id: &str, keys: &[&str]| {
             writes_only_approval_fields(keys.iter().copied())
@@ -288,8 +288,22 @@ impl RowWriter<'_> {
                 agent_id: self.agent,
                 privileged: false,
                 steward_may_change: &steward_may_change,
+                own_metadata,
             },
         )
+    }
+
+    /// Whether `row` is a record of principal metadata as the admission stamps it for the writer.
+    fn owns_record(&self, row: &Map<String, Value>) -> bool {
+        self.principal
+            .into_iter()
+            .chain([self.agent])
+            .any(|who| identity_metadata::is_record_of(row, who, self.tenant))
+    }
+
+    /// Whether the writer may read the row `id`; an absent row hides nothing.
+    pub fn reads_row(&self, core: &GraphCore, id: &str) -> bool {
+        !RowReader::new(self, core).hides(id)
     }
 
     /// `method` with every row it names that the writer cannot read, an end of an edge included,
@@ -441,7 +455,9 @@ impl RowWriter<'_> {
             if let Some(tenant) = id.strip_prefix(USAGE_COUNTER_PREFIX) {
                 let counted = moves_memory_of(tenant, operations)
                     && match (&before, written) {
-                        _ if kept == EngineRows::Memories => written.is_some(),
+                        _ if kept == EngineRows::UsageCounter => {
+                            tenant == self.tenant && written.is_some()
+                        }
                         (Some(before), Some(written)) => {
                             changed_fields(before, written) == ["bytes"]
                         }
@@ -464,7 +480,7 @@ impl RowWriter<'_> {
             if before.is_some_and(|before| !self.changes(&reader, id, &before, written)) {
                 return Err(absent(id));
             }
-            self.refuse_forged_access(stored, operation)?;
+            self.refuse_forged_access(stored, operation, &|row| self.owns_record(row))?;
         }
         Ok(())
     }
@@ -493,9 +509,7 @@ impl RowWriter<'_> {
             || (is_a_claim_stamp(before, written) && reader.stewards(id))
             || written
                 .is_some_and(|row| is_a_registry_write(id, before, &changed_fields(before, row)));
-        (sees || reader.remembers(id, before))
-            && reader.source_verdict(before) != Some(false)
-            && reader.tenant_admits(before)
+        sees && reader.source_verdict(before) != Some(false) && reader.tenant_admits(before)
     }
 
     /// Refuse the removal of the whole content of a graph that holds a row whose markings the
@@ -700,8 +714,7 @@ impl<'a> RowReader<'a> {
         // An edge of an ingest may end at any row the engine keeps; the row stays as it is.
         let engine =
             marked_row_work() == Some(MarkedRowWork::SourceSync) && self.is_of_the_engine(stored);
-        if self.privileged || engine || self.synchronizes(id, stored) || self.remembers(id, stored)
-        {
+        if self.privileged || engine || self.synchronizes(id, stored) || self.counts(id, stored) {
             return true;
         }
         let admitted = self.source_verdict(stored).unwrap_or_else(|| {
@@ -762,11 +775,11 @@ impl<'a> RowReader<'a> {
                 || (self.writer.follows_the_source(stored) && self.tenant_admits(stored)))
     }
 
-    /// Whether `id` is a memory of the writer's tenant that the judged method keeps. It names no
-    /// owner, so the read rule shows it to `System` alone.
-    fn remembers(&self, id: &str, stored: &[u8]) -> bool {
-        self.kept == EngineRows::Memories
-            && is_memory_row(id, self.writer.tenant)
+    /// Whether `id` is the usage counter of the writer's tenant and the judged method counts. It
+    /// names no owner, so the read rule shows it to `System` alone.
+    fn counts(&self, id: &str, stored: &[u8]) -> bool {
+        self.kept == EngineRows::UsageCounter
+            && id.strip_prefix(USAGE_COUNTER_PREFIX) == Some(self.writer.tenant)
             && self.is_of_the_engine(stored)
     }
 
@@ -852,7 +865,7 @@ fn refuse_engine_ids(method: &Method, kept: EngineRows) -> Result<(), String> {
     let engine_row = |id: &&String| {
         is_record(id)
             || crate::media_rows::is_media_row(id)
-            || (kept != EngineRows::Memories && id.starts_with(USAGE_COUNTER_PREFIX))
+            || (kept != EngineRows::UsageCounter && id.starts_with(USAGE_COUNTER_PREFIX))
     };
     match named.iter().find(engine_row) {
         Some(id) => Err(absent(id)),
@@ -2597,46 +2610,69 @@ mod tests {
             node_id: own.clone(),
             properties_msgpack: blob(json!({"bytes": 5})),
         };
-        assert_eq!(bob.refuse_as(&core, counter, EngineRows::Memories), Ok(()));
+        assert_eq!(
+            bob.refuse_as(&core, counter, EngineRows::UsageCounter),
+            Ok(())
+        );
+    }
+
+    // spec: MEDULLA-IDENTITY-R023.18
+    #[test]
+    fn a_record_of_a_person_is_written_for_its_writer_only() {
+        let core = image();
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        let add = |row: Value| Method::AddNode {
+            node_id: "fresh".into(),
+            properties_msgpack: blob(row),
+        };
+        let stamped = |who: &str| {
+            let who = identity_metadata::principal_persistence_id(who);
+            json!({
+                "type": "Preference", "owner": who, "actor": who, "owner_tenant": bob.tenant,
+                "schema_digest": identity_metadata::schema_digest()
+            })
+        };
+        let written = |row: Value| bob.refuse_as(&core, &add(row), EngineRows::Nothing);
+        let staged = |row: Value| bob.refuse_changed_rows(&core, &[add(row)], EngineRows::Nothing);
+        // A body the admission stamps is left to it; in a row delta it must be stamped.
+        let body = json!({"type": "Preference", "key": "theme", "owner": "alice"});
+        assert_eq!(written(body.clone()), Ok(()));
+        assert!(staged(body).is_err());
+        for judge in [&written as &dyn Fn(Value) -> Result<(), String>, &staged] {
+            assert_eq!(judge(stamped("bob")), Ok(()));
+            let refusal = judge(stamped("alice")).unwrap_err();
+            assert!(refusal.starts_with("ACCESS_DENIED"), "{refusal}");
+        }
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R154.1
     #[test]
-    fn a_remember_writes_the_memories_of_its_tenant_and_no_other_row() {
+    fn a_remember_writes_the_counter_of_its_tenant_and_no_other_row_without_an_owner() {
         let core = image();
         let bob = authority("bob");
         let bob = bob.row_writer().unwrap();
-        let tenant = bob.tenant;
-        let own = ["memory-quota:", "memory:", "episode:"].map(|prefix| {
-            let rest = if prefix == "memory-quota:" { "" } else { ":1" };
-            format!("{prefix}{tenant}{rest}")
-        });
-        let owned = format!("memory:{tenant}:owned");
-        let marked = format!("memory:{tenant}:marked");
-        let foreign = format!("memory:{tenant}-other:1");
-        for id in own.iter().chain([&foreign]) {
-            core.add_node(id.clone(), blob(json!({"bytes": 1})));
-        }
-        core.add_node(owned.clone(), blob(json!({"_owner_id": "alice"})));
-        core.add_node(marked.clone(), blob(json!({"_markings": ["pii"]})));
-        core.add_node("engine".into(), blob(json!({"next": 1})));
-        let refused = |id: &String, kept| {
+        let refused = |id: &str, kept| {
             let write = Method::AddNode {
-                node_id: id.clone(),
+                node_id: id.into(),
                 properties_msgpack: blob(json!({"bytes": 2})),
             };
-            let vector = Method::AddEmbedding {
-                node_id: id.clone(),
-                embedding: vec![1.0],
-            };
-            [write, vector].map(|method| bob.refuse_as(&core, &method, kept).is_err())
+            bob.refuse_as(&core, &write, kept).is_err()
         };
-        for id in &own {
-            assert_eq!(refused(id, EngineRows::Memories), [false; 2], "{id}");
-            assert_eq!(refused(id, EngineRows::Nothing), [true; 2], "{id}");
-        }
-        for id in [&owned, &marked, &foreign, &"engine".to_string()] {
-            assert_eq!(refused(id, EngineRows::Memories), [true; 2], "{id}");
+        let counter = format!("memory-quota:{}", bob.tenant);
+        let others = [
+            format!("memory-quota:{}-other", bob.tenant),
+            format!("memory:{}:1", bob.tenant),
+            "engine".to_string(),
+        ];
+        for id in others.iter().chain([&counter]) {
+            core.add_node(id.clone(), blob(json!({"bytes": 1})));
+            assert!(refused(id, EngineRows::Nothing), "{id}");
+            assert_eq!(
+                refused(id, EngineRows::UsageCounter),
+                *id != counter,
+                "{id}"
+            );
         }
     }
 
@@ -2656,7 +2692,7 @@ mod tests {
             |changes: &[Method], kept| bob.refuse_changed_rows(&core, changes, kept).is_ok();
         // Its first value comes from the write that counts, never from another one.
         assert!(!judge(&[memory("t"), counter(1)], EngineRows::Nothing));
-        assert!(judge(&[memory("t"), counter(1)], EngineRows::Memories));
+        assert!(judge(&[memory("t"), counter(1)], EngineRows::UsageCounter));
         core.add_node("memory-quota:t".into(), blob(json!({"bytes": 1})));
         assert!(judge(&[memory("t"), counter(2)], EngineRows::Nothing));
         let gone = Method::RemoveNode {

@@ -125,7 +125,7 @@ pub use plan::{is_gateway_routed, method_variant_name, GatewayAuthzCtx, Mutation
 pub use context::MutationCtx;
 use context::{advance_authoritative_manifest, idempotency_store, response_dedup_key};
 pub use context::{durable_receipt_method, LifecycleAttempt};
-pub use row_write_guard::{with_readable_ends, writer_is_system};
+pub use row_write_guard::{reads_row, with_readable_ends, writer_is_system};
 
 pub use coalescer::commit_coalescable_mutation;
 pub use coalescer::{apply_coalescable_write, is_coalescable_structural_write};

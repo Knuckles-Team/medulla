@@ -44,10 +44,10 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
     writer.refuse_as(ctx.core.as_ref(), method, counts_memory(ctx))
 }
 
-/// The memories of the tenant when `MemoryRemember` commits, else no row of the engine.
+/// The usage counter when `MemoryRemember` commits, else no row of the engine.
 fn counts_memory(ctx: &MutationCtx<'_>) -> EngineRows {
     if ctx.status_writer == medulla_types::edit_machine::StatusWriter::MemoryUsage {
-        EngineRows::Memories
+        EngineRows::UsageCounter
     } else {
         EngineRows::Nothing
     }
@@ -146,6 +146,11 @@ fn judged_writer<'a>(ctx: &MutationCtx<'a>) -> Option<RowWriter<'a>> {
         tenant: ctx.tenant_scope,
         scopes: scopes_of(ctx.read_authority),
     })
+}
+
+/// Whether the caller of `ctx` may read the stored row `id`; an absent row hides nothing.
+pub fn reads_row(ctx: &MutationCtx<'_>, id: &str) -> bool {
+    judged_writer(ctx).is_none_or(|writer| writer.reads_row(ctx.core, id))
 }
 
 /// Refuse a staged row delta that changes or removes a row its caller may not read
