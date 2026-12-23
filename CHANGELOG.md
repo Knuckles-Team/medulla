@@ -33,7 +33,8 @@ else imported, the import keeps its own thread and adds nobody.
 
 Participants that 3.3.5 stored do not name who registered them, and conversations that 3.3.5 imported
 do not name their importer. No import adds such a participant, and only a member adds to such a
-conversation; an administrator adds any participant to any conversation with `AddMember`
+conversation; an administrator adds any participant to any conversation with `AddMember`. Check its
+`acts_as` first: anybody may have registered that name
 (MEDULLA-DECISION-ENGINE-R617.10).
 
 ---

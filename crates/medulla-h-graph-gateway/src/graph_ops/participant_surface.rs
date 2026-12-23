@@ -280,10 +280,20 @@ pub fn admit(
     }
 }
 
-/// The agent that registered the stored participant `iri`; `None` for a row of an older store.
-fn registrar_of(core: &GraphCore, iri: &str) -> Option<String> {
-    let props = node_properties(core, iri)?;
-    Some(props.get(REGISTERED_BY)?.as_str()?.to_string())
+/// The stored participant `iri` with the agent that registered it, from one read of the row; no
+/// agent for a row of an older store.
+fn registered_participant(
+    core: &GraphCore,
+    iri: &str,
+    tenant_scope: &str,
+) -> Option<(Participant, Option<String>)> {
+    let props = node_properties(core, iri).filter(is_of_the_engine)?;
+    let text = |key: &str| props.get(key).and_then(serde_json::Value::as_str);
+    if text("type") != Some(PARTICIPANT_NODE_TYPE) || text("tenant_scope") != Some(tenant_scope) {
+        return None;
+    }
+    let participant = serde_json::from_str(text("json")?).ok()?;
+    Some((participant, text(REGISTERED_BY).map(str::to_owned)))
 }
 
 /// The upsert of a participant, with who registered it.
@@ -313,14 +323,14 @@ fn admit_put(
     participant.validate().map_err(invalid)?;
     let tenant = medulla_types_contract::contract::TenantId::new(tenant_scope).map_err(invalid)?;
     let iri = participant.iri();
-    let stored: Option<Participant> = read_stored(core, &iri, PARTICIPANT_NODE_TYPE, tenant_scope);
+    let stored = registered_participant(core, &iri, tenant_scope);
     // A node another tenant stored under this IRI is never overwritten.
     if stored.is_none() && core.get_node_properties(&iri).is_some() {
         return Err(participant_unavailable(participant.participant_id.as_str()));
     }
     let mut saved = participant.clone();
     saved.tenant = tenant;
-    if let Some(stored) = stored {
+    if let Some((stored, registrar)) = stored {
         if !stored.acts_as.iter().any(|a| a == agent_id) {
             return Err(participant_unavailable(participant.participant_id.as_str()));
         }
@@ -341,7 +351,6 @@ fn admit_put(
             });
         }
         // Who registered the participant stays with it, whoever updates it.
-        let registrar = registrar_of(core, &iri);
         let write = upsert_participant(iri, tenant_scope, &updated, registrar.as_deref())?;
         return Ok(Admitted {
             write: Some(write),
@@ -832,10 +841,10 @@ pub fn plan_memberships(
     let mut first = None;
     for membership in membership_edges(conversation) {
         let iri = participant_iri(&anchor.workspace, &membership.participant_id);
-        if read_stored::<Participant>(core, &iri, PARTICIPANT_NODE_TYPE, tenant_scope).is_none() {
+        let Some((_, registrar)) = registered_participant(core, &iri, tenant_scope) else {
             return Err(participant_unavailable(membership.participant_id.as_str()));
-        }
-        let vouched = registrar_of(core, &iri).is_some_and(|registrar| vouches(&registrar));
+        };
+        let vouched = registrar.is_some_and(|registrar| vouches(&registrar));
         if !vouched || core.has_edge(&anchor.thread_node_id, &iri) {
             continue;
         }
