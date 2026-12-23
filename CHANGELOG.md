@@ -35,6 +35,15 @@ pack (MEDULLA-IDENTITY-R760.18).
 
 ---
 
+## Fixed (3.3.6): of several competing writers one wins
+
+Two writers that sent a finance record with the same `expected_head` at the same moment could both be
+answered as stored, and one record was lost. A process or architecture import that was refused for a
+competing version could still be stored and show after a restart. Each of these operations now checks
+and stores in one step (MEDULLA-DURABLE-KERNEL-R948).
+
+---
+
 ## Fixed (3.3.6): the refusal of a malformed request names its code
 
 About sixty methods answered some malformed requests `INTERNAL` without a reason. They now answer

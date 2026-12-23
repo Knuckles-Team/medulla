@@ -3,9 +3,9 @@
 //! The engine owns the `core:editStatus` of a harness edit. A `Transition` is
 //! gateway-routed (`Route::HarnessEdit`): the edit node is read, the event is applied with
 //! `EditStatus::apply` (`EditMachine`), and the one `AddNode` upsert of the same properties
-//! with only `editStatus` replaced commits through the staged gateway. The commit closure
-//! re-reads the status and refuses `REVISION_CONFLICT` when it moved, so two racing events
-//! never both apply. A refused transition writes nothing. A `Get` is a graph read.
+//! with only `editStatus` replaced commits through the gateway. The read and the commit share one
+//! hold of the graph's write lane, so two racing events never both apply to one status. A check
+//! inside the commit closure would come too late: these writes are durable before it runs. A refused transition writes nothing. A `Get` is a graph read.
 //!
 //! The tenant is the verified request tenant: the request carries no tenant field. An edit
 //! that is absent, is not a harness edit, or belongs to another tenant answers the one
@@ -16,6 +16,7 @@ use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use medulla_protocol_types_result_contract::result_contract::coordination::{
     HarnessEditCreate, HarnessEditGet, HarnessEditTransition,
 };
+use medulla_server_api_knob_config::routed_write_coalescer::{lock_graph, GraphLockGuard};
 use medulla_types::edit_machine::{EditEvent, EditStatus, StatusWriter, EDIT_MACHINE};
 use medulla_types_contract::transition_refused::MachineState;
 use medulla_work_types::harness_edit::{
@@ -85,12 +86,10 @@ pub fn read_op(core: &GraphCore, tenant: &str, edit_id: &str) -> Result<HarnessE
     })
 }
 
-/// An admitted transition: the upsert to commit, the record it stores and the status the
-/// event was applied to.
+/// An admitted transition: the upsert to commit and the record it stores.
 pub struct Admitted {
     pub write: Method,
     pub record: HarnessEditRecord,
-    pub from: EditStatus,
 }
 
 /// Admit one event against the stored edit, writing nothing.
@@ -123,7 +122,6 @@ pub fn admit_transition(
             edit_id: edit_id.to_string(),
             status: to,
         },
-        from,
     })
 }
 
@@ -171,9 +169,10 @@ pub fn create_batch(
 }
 
 /// Serve one `Create`: the edit node and its `targetsDimension` edge commit in one batch
-/// through the staged gateway, under the edit machine as the writer.
+/// under the write lane the caller holds, with the edit machine as the writer.
 async fn handle_create(
     ctx: &MutationCtx<'_>,
+    lane: &GraphLockGuard,
     edit_id: &str,
     dimension_iri: &str,
     round: u32,
@@ -212,23 +211,22 @@ async fn handle_create(
         status: EDIT_MACHINE.initial,
     };
     let plan = MutationPlan::for_method(&write);
-    let edit_id = edit_id.to_string();
-    medulla_server_ops::api::ingest::graph::commit_gateway(ctx, &plan, &write, move |core| {
-        if core.get_node_properties(&edit_id).is_some() {
-            return Err(refuse(
-                HARNESS_EDIT_EXISTS.as_str(),
-                format!("harness edit {edit_id} already exists"),
-            ));
-        }
-        medulla_graph_algos::algorithms::batch_update(core, &operations)?;
-        ResultPayload::of::<HarnessEditCreate>(record)
-    })
+    medulla_server_ops::api::ingest::graph::commit_gateway_under_lane(
+        ctx,
+        lane,
+        &plan,
+        &write,
+        move |core| {
+            medulla_graph_algos::algorithms::batch_update(core, &operations)?;
+            ResultPayload::of::<HarnessEditCreate>(record)
+        },
+    )
     .await
 }
 
 /// The `Route::HarnessEdit` entry: a `Create` commits the edit node and edge, a `Transition`
-/// admits the event and commits the node upsert through the coalescable gateway. Both commit
-/// under [`StatusWriter::EditMachine`], the one writer of `editStatus` the mutation compiler
+/// admits the event and commits the node upsert. Both admit and commit under one hold of the
+/// graph's write lane, and under [`StatusWriter::EditMachine`], the one writer of `editStatus` the mutation compiler
 /// admits.
 pub async fn handle_mutation(
     ctx: &MutationCtx<'_>,
@@ -248,6 +246,7 @@ pub async fn handle_mutation(
         status_writer: StatusWriter::EditMachine,
         ..*ctx
     };
+    let lane = lock_graph(ctx.graph_name).await;
     let (edit_id, event) = match op.as_ref() {
         HarnessEditOp::Create {
             edit_id,
@@ -256,7 +255,7 @@ pub async fn handle_mutation(
             policy_revision,
         } => {
             return Some(
-                handle_create(ctx, edit_id, dimension_iri, *round, *policy_revision).await,
+                handle_create(ctx, &lane, edit_id, dimension_iri, *round, *policy_revision).await,
             );
         }
         HarnessEditOp::Transition { edit_id, event } => (edit_id, event),
@@ -270,35 +269,20 @@ pub async fn handle_mutation(
             ));
         }
     };
-    let tenant = ctx.tenant_scope;
-    let admitted = match admit_transition(ctx.core, tenant, edit_id, *event) {
-        Ok(admitted) => admitted,
-        Err(error) => return Some(Response::err(ctx.req_id, error)),
-    };
-    let Admitted {
-        write,
-        record,
-        from,
-    } = admitted;
+    let Admitted { write, record } =
+        match admit_transition(ctx.core, ctx.tenant_scope, edit_id, *event) {
+            Ok(admitted) => admitted,
+            Err(error) => return Some(Response::err(ctx.req_id, error)),
+        };
     let plan = MutationPlan::for_method(&write);
-    let (tenant, edit_id, owned) = (tenant.to_string(), edit_id.clone(), write.clone());
+    let owned = write.clone();
     Some(
-        medulla_h_graph_ops::graph_ops::commit_gateway_coalescable(
+        medulla_server_ops::api::ingest::graph::commit_gateway_under_lane(
             ctx,
+            &lane,
             &plan,
             &write,
             move |core| {
-                let current = status_of(&stored_properties(core, &tenant, &edit_id)?)?;
-                if current != from {
-                    return Err(refuse(
-                        "REVISION_CONFLICT",
-                        format!(
-                            "harness edit {edit_id} moved to {} while its event was applied to {}",
-                            current.stored(),
-                            from.stored()
-                        ),
-                    ));
-                }
                 medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
                 ResultPayload::of::<HarnessEditTransition>(record)
             },

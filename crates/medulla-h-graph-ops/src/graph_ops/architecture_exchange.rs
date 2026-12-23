@@ -138,6 +138,9 @@ pub async fn handle_import(
         return None;
     };
     let _ = tenant_id;
+    // The check for a competing write and the commit share one hold of the graph's write lane.
+    let lane =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name).await;
     let (write, imported) = match admit_import(ctx.core, document, *expected_version) {
         Ok(admitted) => admitted,
         Err(error) => return Some(Response::err(ctx.req_id, error)),
@@ -148,10 +151,16 @@ pub async fn handle_import(
     let operations = operations_msgpack.clone();
     let plan = MutationPlan::for_method(&write);
     Some(
-        medulla_server_ops::api::ingest::graph::commit_gateway(ctx, &plan, &write, move |core| {
-            medulla_graph_algos::algorithms::batch_update(core, &operations)
-                .and_then(|_| ResultPayload::of::<ArchitectureModelImport>(imported))
-        })
+        medulla_server_ops::api::ingest::graph::commit_gateway_under_lane(
+            ctx,
+            &lane,
+            &plan,
+            &write,
+            move |core| {
+                medulla_graph_algos::algorithms::batch_update(core, &operations)
+                    .and_then(|_| ResultPayload::of::<ArchitectureModelImport>(imported))
+            },
+        )
         .await,
     )
 }

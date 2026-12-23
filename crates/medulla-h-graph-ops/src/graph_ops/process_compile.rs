@@ -181,11 +181,10 @@ fn workflow_node(
     }))
 }
 
-/// One admitted write: the batch to commit, the answer and the version it was admitted at.
+/// One admitted write: the batch to commit and its answer.
 pub struct Admitted<A> {
     pub write: Method,
     pub answer: A,
-    pub stored: u32,
 }
 
 pub fn batch(operations: &[serde_json::Value]) -> Result<Method, String> {
@@ -335,7 +334,6 @@ pub fn admit_compile(
             workflow_digest: workflow.digest.clone(),
             process_revision,
         },
-        stored,
     })
 }
 
@@ -384,42 +382,34 @@ pub fn admit_import(
             version,
             workflow_digest: admitted.digest.clone(),
         },
-        stored,
     })
 }
 
-/// Commit one admitted version through the staged gateway. The commit closure re-reads the
-/// stored version with `stored_of` so two racing writers never both write version `n + 1`.
+/// Commit one admitted version under `lane`, the graph's write lane, which the caller took before
+/// it read the stored version, so two racing writers never both write version `n + 1`. A check
+/// inside the commit closure would come too late: the batch is durable before it runs.
 pub async fn commit_version<A>(
     ctx: &MutationCtx<'_>,
+    lane: &medulla_server_api_knob_config::routed_write_coalescer::GraphLockGuard,
     admitted: Admitted<A>,
-    key: String,
-    stored_of: fn(&GraphCore, &str) -> u32,
     seal: impl FnOnce(A) -> Result<ResultPayload, String>,
 ) -> Response {
-    let Admitted {
-        write,
-        answer,
-        stored,
-    } = admitted;
+    let Admitted { write, answer } = admitted;
     let Method::BatchUpdate { operations_msgpack } = &write else {
         unreachable!("an admitted version is a BatchUpdate");
     };
     let operations = operations_msgpack.clone();
     let plan = MutationPlan::for_method(&write);
-    medulla_server_ops::api::ingest::graph::commit_gateway(ctx, &plan, &write, move |core| {
-        let current = stored_of(core, &key);
-        if current != stored {
-            return Err(refuse(
-                WORKFLOW_VERSION_CONFLICT,
-                format!(
-                    "workflow {key} moved to version {current} while version {} was admitted",
-                    stored + 1
-                ),
-            ));
-        }
-        medulla_graph_algos::algorithms::batch_update(core, &operations).and_then(|_| seal(answer))
-    })
+    medulla_server_ops::api::ingest::graph::commit_gateway_under_lane(
+        ctx,
+        lane,
+        &plan,
+        &write,
+        move |core| {
+            medulla_graph_algos::algorithms::batch_update(core, &operations)
+                .and_then(|_| seal(answer))
+        },
+    )
     .await
 }
 
@@ -444,6 +434,9 @@ pub async fn handle_process_compile(
             refuse("PARAMETER_INVALID", "process_iri is empty"),
         ));
     }
+    // The check for a competing write and the commit share one hold of the graph's write lane.
+    let lane =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name).await;
     let admitted = match admit_compile(
         ctx.core,
         ctx.tenant_scope,
@@ -454,16 +447,7 @@ pub async fn handle_process_compile(
         Ok(admitted) => admitted,
         Err(error) => return Some(Response::err(ctx.req_id, error)),
     };
-    Some(
-        commit_version(
-            ctx,
-            admitted,
-            process_iri.clone(),
-            stored_version,
-            ResultPayload::of::<ProcessCompile>,
-        )
-        .await,
-    )
+    Some(commit_version(ctx, &lane, admitted, ResultPayload::of::<ProcessCompile>).await)
 }
 
 /// The `Route::ProcessModelImport` entry: admit the canonical document, then commit the next
@@ -488,6 +472,9 @@ pub async fn handle_process_model_import(
             refuse("PARAMETER_INVALID", "workflow_id is empty"),
         ));
     }
+    // The check for a competing write and the commit share one hold of the graph's write lane.
+    let lane =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name).await;
     let admitted = match admit_import(
         ctx.core,
         ctx.tenant_scope,
@@ -502,9 +489,8 @@ pub async fn handle_process_model_import(
     Some(
         commit_version(
             ctx,
+            &lane,
             admitted,
-            workflow_id.clone(),
-            stored_version,
             ResultPayload::of::<ProcessModelImport>,
         )
         .await,

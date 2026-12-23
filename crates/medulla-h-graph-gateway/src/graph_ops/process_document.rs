@@ -211,7 +211,6 @@ pub fn admit_document_import(
             edges,
             source_document_digest: digest,
         },
-        stored,
     })
 }
 
@@ -235,6 +234,9 @@ pub async fn handle_process_document_import(
             refuse("PARAMETER_INVALID", "model_iri is empty"),
         ));
     }
+    // The check for a competing write and the commit share one hold of the graph's write lane.
+    let lane =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name).await;
     let admitted = match admit_document_import(
         ctx.core,
         ctx.tenant_scope,
@@ -248,9 +250,8 @@ pub async fn handle_process_document_import(
     Some(
         commit_version(
             ctx,
+            &lane,
             admitted,
-            model_iri.clone(),
-            stored_model_version,
             ResultPayload::of::<ProcessDocumentImport>,
         )
         .await,

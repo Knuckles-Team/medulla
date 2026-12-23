@@ -305,6 +305,9 @@ pub async fn handle_record(
 /// record, both through the gateway as one atomic mutation.
 #[cfg(all(feature = "finance", feature = "shacl"))]
 async fn commit_put(ctx: &MutationCtx<'_>, method: &Method) -> Response {
+    // The check for a competing write and the commit share one hold of the graph's write lane.
+    let lane =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name).await;
     let (write, head) = match admit_put(ctx.core, ctx.tenant_scope, method) {
         Ok(admitted) => admitted,
         Err(error) => return Response::err(ctx.req_id, error),
@@ -312,8 +315,9 @@ async fn commit_put(ctx: &MutationCtx<'_>, method: &Method) -> Response {
     let plan = MutationPlan::for_method(&write);
     if let Method::BatchUpdate { operations_msgpack } = &write {
         let operations = operations_msgpack.clone();
-        return medulla_server_ops::api::ingest::graph::commit_gateway(
+        return medulla_server_ops::api::ingest::graph::commit_gateway_under_lane(
             ctx,
+            &lane,
             &plan,
             &write,
             move |core| {
@@ -324,10 +328,16 @@ async fn commit_put(ctx: &MutationCtx<'_>, method: &Method) -> Response {
         .await;
     }
     let owned = write.clone();
-    medulla_h_graph_ops::graph_ops::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
-        medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)
-            .map(|_| ResultPayload::Count(head))
-    })
+    medulla_server_ops::api::ingest::graph::commit_gateway_under_lane(
+        ctx,
+        &lane,
+        &plan,
+        &write,
+        move |core| {
+            medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)
+                .map(|_| ResultPayload::Count(head))
+        },
+    )
     .await
 }
 
