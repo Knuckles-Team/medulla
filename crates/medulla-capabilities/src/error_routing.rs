@@ -3288,6 +3288,7 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
         "AddNode"
             | "CreateNodeIfAbsent"
             | "TxnAddNode"
+            | "Commit"
             | "ApplyMutation"
             | "Sql"
             | "CypherQuery"

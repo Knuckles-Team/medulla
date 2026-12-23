@@ -351,16 +351,16 @@ def test_a_row_without_an_owner_does_not_become_its_writers(
 
 @pytest.mark.parametrize("way", ["add", "add_node"])
 @pytest.mark.parametrize(
-    ("keys", "accepted"),
+    "keys",
     [
-        ({"_owner": "{owner}", "_visibility": "public"}, True),
-        ({"_visibility": "public"}, False),
-        ({"_grants": ["{b}"]}, False),
+        {"_owner": "{owner}", "_visibility": "public"},
+        {"_visibility": "public"},
+        {"_grants": ["{b}"]},
     ],
     ids=["named owner", "stamped owner", "shared by name"],
 )
 def test_a_replacement_drops_no_access_key(
-    people: People, way: str, keys: dict[str, object], accepted: bool
+    people: People, way: str, keys: dict[str, object]
 ) -> None:
     def named(value: object) -> object:
         if isinstance(value, list):
@@ -372,13 +372,14 @@ def test_a_replacement_drops_no_access_key(
     stored = {key: named(value) for key, value in keys.items()}
     people.clients["owner"].nodes.add(node, {**row, **stored})
     before, readers = _access(people, node), people.readers(node)
-    try:
-        _write(people.clients["b"], way, node, {**row, "text": "new"})
-        assert accepted
-    except EngineResponseError as refused:
-        assert not accepted and "ACCESS_DENIED" in str(refused), refused
+    _write(people.clients["b"], way, node, {**row, "text": "new"})
     assert _access(people, node) == before
     assert people.readers(node) == readers
+    # The reader that wrote the row gained nothing: it still can not open it to more readers.
+    for opened in ({"_shared_scope": "commons"}, {"_grants": [people.names["a"]]}):
+        with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+            _write(people.clients["b"], way, node, {**row, **opened})
+    assert _access(people, node) == before
 
 
 def test_a_person_keeps_control_of_the_schedule_it_made(people: People) -> None:

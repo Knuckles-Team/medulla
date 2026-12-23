@@ -406,6 +406,11 @@ impl PhysicalStore {
     }
 }
 
+/// The refusal of a store file that was copied or replaced, with the way out.
+const NOT_ITS_OWN_FILE: &str = "mutation store root incarnation mismatch: this file is a copy of \
+     the store and is not bound to its new place; stop the engine and run `medulla-server \
+     store-upgrade rebind <directory of the file> --confirm`";
+
 /// Transactional initialization seam for owner bootstrap rows.
 pub(crate) fn initialize_in(
     wtx: &WriteTransaction,
@@ -424,7 +429,7 @@ pub(crate) fn initialize_in(
     match persisted_root(&table)? {
         Some(stored) => {
             if stored != *expected {
-                return Err("mutation store root incarnation mismatch".to_string());
+                return Err(NOT_ITS_OWN_FILE.to_string());
             }
         }
         None => {
@@ -465,7 +470,7 @@ pub(crate) fn validate_incarnation_read(
         .open_table(STORE_ROOT)
         .map_err(|error| error.to_string())?;
     if require_persisted_root(&root)? != *expected {
-        return Err("mutation store root incarnation mismatch".to_string());
+        return Err(NOT_ITS_OWN_FILE.to_string());
     }
     Ok(())
 }

@@ -303,8 +303,23 @@ def test_a_copy_opens_without_its_source_and_a_changed_file_is_refused(tmp_path)
     )
     assert inspected.returncode == 1, inspected.stdout + inspected.stderr
 
+    # A sound copy is not ready either before it is bound, and the answer says what to do.
+    unbound = subprocess.run(
+        [binary, "store-upgrade", "inspect", str(copy_dir)],
+        capture_output=True,
+        text=True,
+        timeout=server_timeout(),
+    )
+    assert unbound.returncode == 1, unbound.stdout + unbound.stderr
+    assert "STORE_COPY_NOT_BOUND" in unbound.stdout + unbound.stderr
+
+    # The security state holds a store of its own, which moves the same way.
+    security = tmp_path / "copied-security"
+    _run("cp", "-a", str(store.state), str(security))
     _run(*rebind, str(copy_dir))
-    copy = _store_on(tmp_path / "copy", copy_dir, store.state)
+    _run(*rebind, str(security))
+    _run(binary, "store-upgrade", "inspect", str(copy_dir))
+    copy = _store_on(tmp_path / "copy", copy_dir, security)
     copy.run(binary, lambda: _serves_both_graphs(copy.socket))
     # A second run finds every store bound and changes nothing.
     assert "already bound" in _run(*rebind, str(copy_dir)).stdout
