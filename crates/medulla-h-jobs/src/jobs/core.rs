@@ -70,6 +70,26 @@ fn claim_pacing_from_knobs() -> medulla_jobs::ClaimPacing {
     }
 }
 
+/// Whether the caller queued the task `job` (MEDULLA-DURABLE-KERNEL-R072.2). A task names its
+/// tenant as the queue does, by its plain name, and its actor by the plain name or, when a
+/// schedule queued it, by the persistence id. A page of an ingest queue belongs to its ingest
+/// job and is no task of the caller.
+fn owns_task(authority: &CarrierAuthority, job: &AnalyticsJob) -> bool {
+    use medulla_server_api_knob_config::mutation_batch::identity_metadata::principal_persistence_id;
+    let Some(queue) = job
+        .algo
+        .family
+        .strip_prefix(medulla_jobs::TASK_FAMILY_PREFIX)
+    else {
+        return false;
+    };
+    let actor = job.policy.actor.as_str();
+    medulla_source_types_machine::ingest_job::ingest_lane_of_queue(queue).is_none()
+        && job.policy.tenant == authority.log_owner().0
+        && (actor == authority.actor_scope()
+            || principal_persistence_id(actor) == authority.actor_scope())
+}
+
 pub(super) fn owned_job(
     store: &JobStore,
     authority: &CarrierAuthority,
@@ -78,7 +98,7 @@ pub(super) fn owned_job(
     let job = store
         .get(job_id)
         .map_err(|_| "JOB_NOT_FOUND: analytics job not found or not owned by caller".to_string())?;
-    if authority.owns(&job.policy.tenant, &job.policy.actor) {
+    if authority.owns(&job.policy.tenant, &job.policy.actor) || owns_task(authority, &job) {
         Ok(job)
     } else {
         medulla_kernel::metrics::process().access_denied();

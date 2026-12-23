@@ -562,3 +562,147 @@ async fn served_methods_enqueue_claim_and_ack_behind_their_scopes() {
         "unexpected refusal: {error}"
     );
 }
+
+// spec: MEDULLA-DURABLE-KERNEL-R072.2
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn who_queued_a_task_cancels_it_and_nobody_else_sees_it() {
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+    use medulla_protocol_types::protocol::Request;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_server_router::dispatch::request_boundary::dispatch_verified_request;
+    use medulla_work_types::jobs::JobOp;
+
+    const SCOPES: &[&str] = &[
+        "kg:read",
+        "kg:write",
+        "jobs:write",
+        "task:enqueue",
+        "task:work",
+    ];
+    common::configure_authority();
+    let dir = test_support::fresh_dir("r072-task-queue-cancel");
+    let (_backend, state) = test_support::redb_state_at(
+        SECRET,
+        common::current_isolation(),
+        dir.to_str().expect("utf-8 temp dir"),
+    );
+    let people = [
+        ("owner", "alpha"),
+        ("colleague", "alpha"),
+        ("owner", "bravo"),
+    ];
+    for agent in ["owner", "colleague"] {
+        state.write().await.isolation.register_agent(AgentIdentity {
+            agent_id: agent.into(),
+            role: AgentRole::System,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        });
+    }
+    let send = |(agent, tenant): (&'static str, &'static str), method: Method| {
+        let state = &state;
+        async move {
+            let request = Request {
+                id: 1,
+                graph: "r072-cancel".into(),
+                auth_token: String::new(),
+                agent_id: Some(agent.into()),
+                method,
+                trace_id: None,
+            };
+            let scopes = [SCOPES, &["worker:register"]].concat();
+            let verified = VerifiedRequestContext::verified_for_test_with_scopes_unique(
+                agent, tenant, &scopes,
+            );
+            Box::pin(dispatch_verified_request(state, request, verified)).await
+        }
+    };
+    let queue = |key: &str| Method::TaskQueueEnqueue {
+        queue: "agent.run".into(),
+        kind: "run".into(),
+        payload_ref: "blob:run".into(),
+        idempotency_key: key.into(),
+        priority: 5,
+        not_before_ms: 0,
+    };
+    let status = |job_id: &str| Method::AnalyticsJob {
+        op: JobOp::Status {
+            job_id: job_id.into(),
+        },
+    };
+    let cancel = |job_id: &str| Method::AnalyticsJob {
+        op: JobOp::Cancel {
+            job_id: job_id.into(),
+        },
+    };
+    let refused = |response: &Response| {
+        assert_eq!(refusal_code(response), "JOB_NOT_FOUND");
+    };
+    let state_of = |response: &Response| {
+        assert!(response.error.is_none(), "{:?}", response.error_detail);
+        match &response.result {
+            Some(ResultPayload::Json(job)) => job["state"].to_string(),
+            other => panic!("unexpected payload: {other:?}"),
+        }
+    };
+
+    let registered = send(
+        people[0],
+        Method::WorkerRegister {
+            registration: WorkerRegistration {
+                worker_id: "w1".into(),
+                host_iri: "host:served".into(),
+                cores: 8,
+                memory_bytes: 8 * 1024 * 1024 * 1024,
+                lanes_supported: ["general".to_string()].into(),
+            },
+        },
+    )
+    .await;
+    assert!(registered.error.is_none(), "{:?}", registered.error_detail);
+    let claim_one = || Method::TaskQueueClaim {
+        worker_id: "w1".into(),
+        grant_id: "grant-1".into(),
+        lease_ms: 60_000,
+    };
+
+    // A queued task: a colleague and the same name in another tenant find nothing.
+    let queued: TaskEnqueued = decode(&send(people[0], queue("queued")).await);
+    for stranger in [people[1], people[2]] {
+        refused(&send(stranger, status(&queued.task_id)).await);
+        refused(&send(stranger, cancel(&queued.task_id)).await);
+    }
+    assert!(!state_of(&send(people[0], status(&queued.task_id)).await).contains("cancel"));
+    assert!(state_of(&send(people[0], cancel(&queued.task_id)).await).contains("cancelled"));
+    let nothing: Option<ClaimedTask> = decode(&send(people[0], claim_one()).await);
+    assert!(nothing.is_none(), "a cancelled task was delivered");
+
+    // A running task: the worker keeps no lease it can renew or finish.
+    let running: TaskEnqueued = decode(&send(people[0], queue("running")).await);
+    let claimed: Option<ClaimedTask> = decode(&send(people[0], claim_one()).await);
+    assert_eq!(claimed.expect("the task").task_id, running.task_id);
+    refused(&send(people[1], cancel(&running.task_id)).await);
+    assert!(state_of(&send(people[0], cancel(&running.task_id)).await).contains("cancel"));
+    let renewed = send(
+        people[0],
+        Method::TaskQueueRenew {
+            task_id: running.task_id.clone(),
+            worker_id: "w1".into(),
+            lease_ms: 60_000,
+        },
+    )
+    .await;
+    assert_eq!(refusal_code(&renewed), "TASK_ACK_NOT_CLAIMED");
+    let acked = send(
+        people[0],
+        Method::TaskQueueAck {
+            task_id: running.task_id.clone(),
+            worker_id: "w1".into(),
+            outcome: TaskOutcome::Succeeded,
+            detail: String::new(),
+            drain: None,
+        },
+    )
+    .await;
+    assert_eq!(refusal_code(&acked), "TASK_ACK_NOT_CLAIMED");
+}
