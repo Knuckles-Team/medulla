@@ -106,7 +106,14 @@ pub async fn handle_agent_component(
     use medulla_agent_types::agent_component::AgentComponentOp;
 
     if let Err(error) = validate_component_op(&op, verified) {
-        return Response::err(req_id, error);
+        return Response::err(
+            req_id,
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                "INVALID_ARGUMENT",
+                "",
+                &error,
+            ),
+        );
     }
     let store = match ensure_agent_library(state, req_id).await {
         Ok(store) => store,
@@ -583,7 +590,14 @@ pub async fn handle_agent_template(
     use medulla_agent_types::agent_template::AgentTemplateOp;
 
     if let Err(error) = validate_template_op(&op, verified) {
-        return Response::err(req_id, error);
+        return Response::err(
+            req_id,
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                "INVALID_ARGUMENT",
+                "",
+                &error,
+            ),
+        );
     }
     let store = match ensure_agent_library(state, req_id).await {
         Ok(store) => store,
@@ -789,7 +803,14 @@ pub async fn handle_agent_graph(
     use medulla_agent_graph_types::agent_graph::AgentGraphOp;
 
     if let Err(error) = op.validate() {
-        return Response::err(req_id, error);
+        return Response::err(
+            req_id,
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                "INVALID_ARGUMENT",
+                "",
+                &error,
+            ),
+        );
     }
     let store = match ensure_agent_library(state, req_id).await {
         Ok(store) => store,

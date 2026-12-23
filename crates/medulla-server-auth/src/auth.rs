@@ -1936,7 +1936,7 @@ pub fn verify_multisig_mutation_signatures(
     query: &str,
 ) -> Result<(), String> {
     if threshold == 0 {
-        return Err("multisig threshold must be greater than zero".to_string());
+        return Err("INVALID_ARGUMENT: multisig threshold must be greater than zero".to_string());
     }
     let digest = multisig_mutation_digest(context, graph, threshold, mutation_type, query);
     let verified_signers = signer_registry()?.verified_unique_count(signatures, &digest)?;

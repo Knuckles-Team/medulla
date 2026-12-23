@@ -490,7 +490,11 @@ pub fn prove_inclusion(
                 .map_err(|e| e.to_string())?;
             match last {
                 Some((k, _)) => k.value().1,
-                None => return Err(format!("graph '{graph}' has no provenance anchor yet")),
+                None => {
+                    return Err(format!(
+                        "INVALID_ARGUMENT: graph '{graph}' has no provenance anchor yet"
+                    ))
+                }
             }
         }
     };

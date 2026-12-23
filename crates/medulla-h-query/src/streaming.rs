@@ -267,7 +267,7 @@ impl<'a> StreamingRequest<'a> {
             Err(_) => {
                 return Response::err(
                     self.req_id,
-                    "invalid or over-complex continuous query specification",
+                    "INVALID_ARGUMENT: invalid or over-complex continuous query specification",
                 )
             }
         };

@@ -196,7 +196,13 @@ async fn parse_file(ctx: DispatchCtx<'_>, file_path: String, source: Vec<u8>) ->
         });
         match input_check
             .and_then(|()| medulla_compute::parser::tree_sitter::parse_file(&file_path, &source))
-        {
+            .map_err(|error| {
+                medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                    "INVALID_ARGUMENT",
+                    "",
+                    &error,
+                )
+            }) {
             Ok(result) => Response::ok(
                 req_id,
                 ResultPayload::of::<ingestion_results::ParseFile>(result),
@@ -281,7 +287,16 @@ async fn observe_screen(ctx: DispatchCtx<'_>, obs_msgpack: Vec<u8>) -> Response 
     // elements are the AT-SPI accessibles. (CONCEPT:AU-KG.ontology.owl-screen-bridge)
     let input = match decode_screen_observation(&obs_msgpack) {
         Ok(input) => input,
-        Err(error) => return Response::err(req_id, error),
+        Err(error) => {
+            return Response::err(
+                req_id,
+                medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                    "INVALID_ARGUMENT",
+                    "",
+                    &error,
+                ),
+            )
+        }
     };
     // Inline: PNG hashing + node/edge build over the element set is
     // microsecond-cheap (no AST parse), so it doesn't need the blocking pool.

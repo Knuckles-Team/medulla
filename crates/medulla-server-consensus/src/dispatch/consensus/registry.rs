@@ -550,7 +550,7 @@ pub async fn handle_register_server(
 ) -> Response {
     let resources = match validated_resources(&registration) {
         Ok(resources) => resources,
-        Err(error) => return Response::err(req_id, error),
+        Err(error) => return Response::err(req_id, format!("INVALID_ARGUMENT: {error}")),
     };
     let node_id = format!("{REGISTRATION_ID_PREFIX}{}", registration.name);
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();

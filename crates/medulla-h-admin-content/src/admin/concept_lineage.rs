@@ -29,7 +29,14 @@ pub async fn handle(
     op: ConceptLineageOp,
 ) -> Response {
     if let Err(error) = op.validate() {
-        return Response::err(req_id, error);
+        return Response::err(
+            req_id,
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                "INVALID_ARGUMENT",
+                "",
+                &error,
+            ),
+        );
     }
     if op.tenant_id() != verified.tenant() {
         return Response::err(
@@ -55,8 +62,16 @@ pub async fn handle(
                 "concept-lineage:claim",
                 true,
             )
-            .and_then(|context| context.validate().map(|()| context))
-            {
+            .and_then(|context| {
+                context.validate().map_err(|error| {
+                    medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                        "INVALID_ARGUMENT",
+                        "",
+                        &error,
+                    )
+                })?;
+                Ok(context)
+            }) {
                 Ok(context) => context,
                 Err(error) => return Response::err(req_id, error),
             };
@@ -82,8 +97,16 @@ pub async fn handle(
                 "concept-lineage:add-edge",
                 true,
             )
-            .and_then(|context| context.validate().map(|()| context))
-            {
+            .and_then(|context| {
+                context.validate().map_err(|error| {
+                    medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                        "INVALID_ARGUMENT",
+                        "",
+                        &error,
+                    )
+                })?;
+                Ok(context)
+            }) {
                 Ok(context) => context,
                 Err(error) => return Response::err(req_id, error),
             };

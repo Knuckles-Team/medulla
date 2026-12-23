@@ -31,7 +31,7 @@ pub fn fit_tabular(
         train_test_split(rows, labels, split.test_ratio, split.shuffle, split.seed);
     if x_train.is_empty() {
         return Err(
-            "pipeline: empty training split (raise sample count or lower test_ratio)".into(),
+            "INVALID_ARGUMENT: pipeline: empty training split (raise sample count or lower test_ratio)".into(),
         );
     }
     let fitted = match family {
@@ -141,7 +141,7 @@ fn classify_algo_from_spec(m: &ModelSpec) -> Result<classify::Algorithm, String>
             lr: f("lr", 0.1),
         }),
         other => Err(format!(
-            "pipeline: unknown classify algorithm {other:?} \
+            "INVALID_ARGUMENT: pipeline: unknown classify algorithm {other:?} \
              (gaussiannb | multinomialnb | knn | logistic | svc)"
         )),
     }

@@ -377,9 +377,9 @@ pub async fn dispatch_change_envelope_methods_arm_2(
                 {
                     if tenant != verified_context.claims().tenant {
                         return Response::err(
-                            req_id,
-                            "ChangeEnvelope reads require the verified tenant context",
-                        );
+                        req_id,
+                        "ACCESS_DENIED: ChangeEnvelope reads require the verified tenant context",
+                    );
                     }
                     dispatch_graph_op(
                         state,
@@ -422,9 +422,9 @@ pub async fn dispatch_change_envelope_methods_arm_3(
                 {
                     if tenant != verified_context.claims().tenant {
                         return Response::err(
-                            req_id,
-                            "content-version reads require the verified tenant context",
-                        );
+                        req_id,
+                        "ACCESS_DENIED: content-version reads require the verified tenant context",
+                    );
                     }
                     dispatch_graph_op(
                         state,
@@ -468,9 +468,9 @@ pub async fn dispatch_change_envelope_methods_arm_4(
                 {
                     if tenant != verified_context.claims().tenant {
                         return Response::err(
-                            req_id,
-                            "change-cursor reads require the verified tenant context",
-                        );
+                        req_id,
+                        "ACCESS_DENIED: change-cursor reads require the verified tenant context",
+                    );
                     }
                     dispatch_graph_op(
                         state,

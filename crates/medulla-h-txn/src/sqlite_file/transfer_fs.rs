@@ -71,7 +71,11 @@ pub(super) fn write_export<T>(
 /// unconfigured root disables transfer.
 fn transfer_root(configured: Option<&Path>) -> Result<PinnedRoot, String> {
     let configured = configured.ok_or_else(|| {
-        format!("SQLite file transfer is disabled; configure {TRANSFER_ROOT_ENV}")
+        format!(
+            "{}: SQLite file transfer is disabled; configure {TRANSFER_ROOT_ENV}",
+            medulla_types_contract::contract::ServerErrorCode::SqliteFileTransferUnavailable
+                .as_str()
+        )
     })?;
     open_root_path(configured)
 }

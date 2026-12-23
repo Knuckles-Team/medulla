@@ -120,7 +120,7 @@ pub fn handle_train(
         ),
         other => Response::err(
             req_id,
-            format!("pipeline: unknown model family {other:?} (classify | estimator | graphlearn)"),
+            format!("INVALID_ARGUMENT: pipeline: unknown model family {other:?} (classify | estimator | graphlearn)"),
         ),
     }
 }
@@ -146,7 +146,10 @@ fn handle_train_tabular(
         Err(e) => return Response::err(req_id, e),
     };
     if rows.is_empty() {
-        return Response::err(req_id, "pipeline: no feature rows produced".to_string());
+        return Response::err(
+            req_id,
+            "INVALID_ARGUMENT: pipeline: no feature rows produced".to_string(),
+        );
     }
     let labels = match resolve_labels_f64(core, &ids, &y, &spec.label_property) {
         Ok(labels) => labels,
@@ -156,7 +159,7 @@ fn handle_train_tabular(
         return Response::err(
             req_id,
             format!(
-                "pipeline: {} feature rows but {} labels",
+                "INVALID_ARGUMENT: pipeline: {} feature rows but {} labels",
                 rows.len(),
                 labels.len()
             ),
@@ -192,7 +195,7 @@ fn handle_train_graphlearn(
     let Some(source) = source else {
         return Response::err(
             req_id,
-            "pipeline: graphlearn family requires a `source` (the learning subgraph)".to_string(),
+            "INVALID_ARGUMENT: pipeline: graphlearn family requires a `source` (the learning subgraph)".to_string(),
         );
     };
     // Reuse graphlearn's own subgraph builder (label vertices + observed intra-label
@@ -202,14 +205,15 @@ fn handle_train_graphlearn(
     if graph.node_count() < 2 {
         return Response::err(
             req_id,
-            "pipeline: graphlearn subgraph has < 2 nodes".to_string(),
+            "INVALID_ARGUMENT: pipeline: graphlearn subgraph has < 2 nodes".to_string(),
         );
     }
     let positives: Vec<(usize, usize)> = edge_set.into_iter().collect();
     if positives.is_empty() {
         return Response::err(
             req_id,
-            "pipeline: graphlearn subgraph has no observed edges (no positives)".to_string(),
+            "INVALID_ARGUMENT: pipeline: graphlearn subgraph has no observed edges (no positives)"
+                .to_string(),
         );
     }
     let config = kan_config_from_spec(&spec.model);
@@ -397,7 +401,10 @@ fn predict_classify(
         Err(e) => return Response::err(req_id, e),
     };
     if rows.is_empty() {
-        return Response::err(req_id, "pipeline: no feature rows to predict".to_string());
+        return Response::err(
+            req_id,
+            "INVALID_ARGUMENT: pipeline: no feature rows to predict".to_string(),
+        );
     }
     let clf = match pipeline_model::decode_blob(&model.blob, Some("classify")) {
         Ok(m) => m,
@@ -439,7 +446,10 @@ fn predict_estimator(
         Err(e) => return Response::err(req_id, e),
     };
     if rows.is_empty() {
-        return Response::err(req_id, "pipeline: no feature rows to predict".to_string());
+        return Response::err(
+            req_id,
+            "INVALID_ARGUMENT: pipeline: no feature rows to predict".to_string(),
+        );
     }
     let fm = match pipeline_model::decode_blob(&model.blob, Some("estimator")) {
         Ok(m) => m,
@@ -476,7 +486,8 @@ fn predict_graphlearn(
     let Some(source) = source else {
         return Response::err(
             req_id,
-            "pipeline: graphlearn predict requires a `source` subgraph".to_string(),
+            "INVALID_ARGUMENT: pipeline: graphlearn predict requires a `source` subgraph"
+                .to_string(),
         );
     };
     let kan: KanLinkModel = match pipeline_model::decode_blob(&model.blob, Some("graphlearn")) {
@@ -488,7 +499,7 @@ fn predict_graphlearn(
     if graph.node_count() < 2 {
         return Response::err(
             req_id,
-            "pipeline: graphlearn subgraph < 2 nodes".to_string(),
+            "INVALID_ARGUMENT: pipeline: graphlearn subgraph < 2 nodes".to_string(),
         );
     }
     let ctx = match first_embedding(&model.feature_spec) {
@@ -587,7 +598,7 @@ fn prepare_evaluation(
     let labels = resolve_labels_f64(core, &ids, y, label_property)?;
     if labels.len() != rows.len() {
         return Err(format!(
-            "pipeline: {} rows but {} labels",
+            "INVALID_ARGUMENT: pipeline: {} rows but {} labels",
             rows.len(),
             labels.len()
         ));
@@ -668,22 +679,22 @@ fn resolve_labels_f64(
     }
     if label_property.is_empty() {
         return Err(
-            "pipeline: no labels — pass explicit `y` or set the spec's `label_property`"
+            "INVALID_ARGUMENT: pipeline: no labels — pass explicit `y` or set the spec's `label_property`"
                 .to_string(),
         );
     }
     let mut labels = Vec::with_capacity(ids.len());
     for id in ids {
-        let blob = core
-            .get_node_properties(id)
-            .ok_or_else(|| format!("pipeline: node {id:?} not found for label read"))?;
+        let blob = core.get_node_properties(id).ok_or_else(|| {
+            format!("INVALID_ARGUMENT: pipeline: node {id:?} not found for label read")
+        })?;
         let val = medulla_types::msgpack::decode_property_value(&blob)
             .map_err(|e| format!("pipeline: decode {id:?}: {e:?}"))?;
         let label = val
             .get(label_property)
             .and_then(|v| v.as_f64())
             .ok_or_else(|| {
-                format!("pipeline: node {id:?} missing numeric label property {label_property:?}")
+                format!("INVALID_ARGUMENT: pipeline: node {id:?} missing numeric label property {label_property:?}")
             })?;
         labels.push(label);
     }

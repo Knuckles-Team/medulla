@@ -162,14 +162,16 @@ pub struct CapacityRevokeRequest {
 impl CapacityRevokeRequest {
     pub fn validate(&self) -> Result<(), String> {
         if self.schema_version != NativeControlSchemaVersion::V1 {
-            return Err("capacity revoke schema_version must be 1".to_string());
+            return Err("INVALID_ARGUMENT: capacity revoke schema_version must be 1".to_string());
         }
         for (field, value) in [
             ("tenant_ref", &self.tenant_ref),
             ("lease_id", &self.lease_id),
         ] {
             if value.trim().is_empty() || value.len() > MAX_CAPACITY_ID_BYTES {
-                return Err(format!("capacity revoke {field} is outside native bounds"));
+                return Err(format!(
+                    "INVALID_ARGUMENT: capacity revoke {field} is outside native bounds"
+                ));
             }
         }
         if self.reason.chars().count() > MAX_CAPACITY_REVOKE_REASON_CHARS
@@ -312,10 +314,10 @@ pub struct CapacityThrottleRequest {
 impl CapacityThrottleRequest {
     pub fn validate(&self) -> Result<(), String> {
         if self.schema_version != NativeControlSchemaVersion::V1 {
-            return Err("capacity throttle schema_version must be 1".to_string());
+            return Err("INVALID_ARGUMENT: capacity throttle schema_version must be 1".to_string());
         }
         if self.cell_id.trim().is_empty() || self.cell_id.len() > MAX_CAPACITY_ID_BYTES {
-            return Err("throttle cell_id is outside native bounds".to_string());
+            return Err("INVALID_ARGUMENT: throttle cell_id is outside native bounds".to_string());
         }
         self.sample.validate(self.now_ms)
     }

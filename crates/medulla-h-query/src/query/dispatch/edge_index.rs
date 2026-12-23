@@ -88,7 +88,13 @@ fn apply_edge_index_op(
     op: EdgeIndexOp,
 ) -> Result<(), String> {
     let block_error = |block: medulla_index_types::managed_index::IndexBlock| {
-        format!("{}: {}", block.reason.as_str(), block.detail)
+        let text = format!("{}: {}", block.reason.as_str(), block.detail);
+        match block.reason {
+            medulla_index_types::managed_index::IndexBlockReason::NotIndexable => {
+                format!("INVALID_ARGUMENT: {text}")
+            }
+            _ => text,
+        }
     };
     match op {
         EdgeIndexOp::Create { definition } => {

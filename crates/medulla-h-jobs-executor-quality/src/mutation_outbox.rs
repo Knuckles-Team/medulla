@@ -117,7 +117,13 @@ async fn serve(
     verified: &VerifiedRequestContext,
     op: MutationOutboxOp,
 ) -> Result<Answer, String> {
-    op.validate()?;
+    op.validate().map_err(|error| {
+        medulla_protocol_types_result_contract::error_registry::classify_refusal(
+            "INVALID_ARGUMENT",
+            "",
+            &error,
+        )
+    })?;
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     // The memory-event consumer's own operations (MEDULLA-DECISION-ENGINE-R073.7): they read the
     // graph's durable ledger through the persistence seam and filter by the verified tenant.

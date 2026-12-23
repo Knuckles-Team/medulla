@@ -354,7 +354,7 @@ pub fn apply_batch_add_edge_row(
     let target_exists = edge_end_exists(graph, target, nodes, guard)?;
     if !source_exists || !target_exists {
         return Err(format!(
-            "BatchUpdate op[{index}] edge endpoints must exist at that point in the batch"
+            "INVALID_ARGUMENT: BatchUpdate op[{index}] edge endpoints must exist at that point in the batch"
         ));
     }
     if upsert {

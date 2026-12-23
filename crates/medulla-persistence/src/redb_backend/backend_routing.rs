@@ -173,7 +173,7 @@ impl RedbBackend {
         dst_shard: u32,
     ) -> Result<medulla_persistence_shardops::online_reshard::ReshardReport, String> {
         let catalog = self.catalog.clone().ok_or_else(|| {
-            "online reshard requires an attached tenant catalog \
+            "ENGINE_UNAVAILABLE: online reshard requires an attached tenant catalog \
              (set MEDULLA_TENANT_CATALOG=1)"
                 .to_string()
         })?;

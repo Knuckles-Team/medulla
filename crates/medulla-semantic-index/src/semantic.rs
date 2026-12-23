@@ -333,18 +333,18 @@ pub enum EmbeddingDimensionError {
 impl std::fmt::Display for EmbeddingDimensionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Empty => write!(f, "embedding must not be empty (dimension 0)"),
+            Self::Empty => write!(f, "INVALID_ARGUMENT: embedding must not be empty (dimension 0)"),
             Self::Oversized { received, max } => write!(
                 f,
-                "embedding dimension {received} exceeds the maximum of {max}"
+                "INVALID_ARGUMENT: embedding dimension {received} exceeds the maximum of {max}"
             ),
             Self::Mismatch { expected, received } => write!(
                 f,
-                "embedding dimension mismatch: store expects {expected}, received {received}"
+                "INVALID_ARGUMENT: embedding dimension mismatch: store expects {expected}, received {received}"
             ),
             Self::NonFinite { index } => write!(
                 f,
-                "embedding component at index {index} is NaN or infinite (must be finite)"
+                "INVALID_ARGUMENT: embedding component at index {index} is NaN or infinite (must be finite)"
             ),
             Self::Unreadable => f.write_str(crate::unreadable::REFUSAL),
         }

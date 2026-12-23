@@ -516,13 +516,16 @@ impl GraphCore {
             medulla_types::msgpack::DEFAULT_MAX_DEPTH,
         );
         let snapshot: GraphSnapshot = medulla_types::msgpack::decode_bounded(msgpack, limits)
-            .map_err(|_| "graph snapshot is invalid or exceeds resource limits".to_string())?;
+            .map_err(|_| {
+                "INVALID_ARGUMENT: graph snapshot is invalid or exceeds resource limits".to_string()
+            })?;
 
         // `replace_snapshot` constructs and validates all topology/property state
         // before touching the live image, so a malformed edge or duplicate id is
         // a fail-closed no-op rather than a partially cleared graph.
-        self.replace_snapshot(snapshot)
-            .map_err(|_| "graph snapshot is invalid or exceeds resource limits".to_string())
+        self.replace_snapshot(snapshot).map_err(|_| {
+            "INVALID_ARGUMENT: graph snapshot is invalid or exceeds resource limits".to_string()
+        })
     }
 
     // ── Subgraph Extraction ──────────────────────────────────────────────

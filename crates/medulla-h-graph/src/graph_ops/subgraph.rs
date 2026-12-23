@@ -331,7 +331,10 @@ pub(super) async fn handle_vf2_subgraph_match(
     } else {
         Response::err(
             req_id,
-            format!("Pattern graph '{}' not found", pattern_graph_name),
+            format!(
+                "GRAPH_NOT_FOUND: pattern graph '{}' not found",
+                pattern_graph_name
+            ),
         )
     }
 }

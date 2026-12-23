@@ -45,7 +45,14 @@ impl DraftAuthority<'_> {
     ) -> Result<ChangeEnvelope, String> {
         let methods = draft
             .mutation
-            .ordered_operations()?
+            .ordered_operations()
+            .map_err(|error| {
+                medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                    "INVALID_ARGUMENT",
+                    "",
+                    &error,
+                )
+            })?
             .iter()
             .map(|operation| self.owned_by_caller(operation.method.clone()))
             .collect();

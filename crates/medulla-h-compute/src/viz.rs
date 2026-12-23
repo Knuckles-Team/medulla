@@ -323,9 +323,9 @@ fn render(
     request: VizRenderRequest,
 ) -> Result<VizRenderResponse, String> {
     let spec: ViewSpec = serde_json::from_value(request.spec_json)
-        .map_err(|e| format!("failed to parse spec_json as a ViewSpec: {e}"))?;
+        .map_err(|e| format!("INVALID_ARGUMENT: failed to parse spec_json as a ViewSpec: {e}"))?;
     spec.validate()
-        .map_err(|errors| format!("invalid ViewSpec: {}", errors.join("; ")))?;
+        .map_err(|errors| format!("INVALID_ARGUMENT: invalid ViewSpec: {}", errors.join("; ")))?;
 
     let width_px = request.width_px.clamp(MIN_CANVAS_PX, MAX_CANVAS_PX);
     let height_px = request.height_px.clamp(MIN_CANVAS_PX, MAX_CANVAS_PX);

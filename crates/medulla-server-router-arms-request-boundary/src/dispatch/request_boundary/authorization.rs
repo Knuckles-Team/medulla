@@ -46,7 +46,10 @@ fn validate_submit_context(
         );
     }
     if !submit_context_within_carrier_bounds(context, verified_context) {
-        return Err("SubmitWorkItem context violates the verified carrier bounds".to_string());
+        return Err(
+            "ACCESS_DENIED: SubmitWorkItem context violates the verified carrier bounds"
+                .to_string(),
+        );
     }
     Ok(())
 }

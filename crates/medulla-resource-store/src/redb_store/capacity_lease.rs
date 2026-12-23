@@ -1538,7 +1538,8 @@ fn update_cell(
         .map(|value| decode_durable::<CapacityCell>(&crypto.unseal(value.value())?))
         .transpose()?;
     if request.expected_epoch != current.as_ref().map(|cell| cell.epoch) {
-        let cell = current.ok_or_else(|| "capacity cell was not found".to_string())?;
+        let cell =
+            current.ok_or_else(|| "INVALID_ARGUMENT: capacity cell was not found".to_string())?;
         return Ok(CapacityCellUpdateResult {
             schema_version: NativeControlSchemaVersion::V1,
             decision: CapacityDecision::StaleEpoch,
@@ -1576,7 +1577,7 @@ fn update_cell(
 fn validate_id(value: &str, field: &str) -> Result<(), String> {
     if value.trim().is_empty() || value.len() > MAX_CAPACITY_ID_BYTES {
         return Err(format!(
-            "{field} must be non-empty and at most {MAX_CAPACITY_ID_BYTES} bytes"
+            "INVALID_ARGUMENT: {field} must be non-empty and at most {MAX_CAPACITY_ID_BYTES} bytes"
         ));
     }
     Ok(())
@@ -1584,7 +1585,7 @@ fn validate_id(value: &str, field: &str) -> Result<(), String> {
 
 fn validate_cell_bounds(cell: &CapacityCell) -> Result<(), String> {
     cell.validate()
-        .map_err(|error| format!("invalid capacity cell: {error:?}"))?;
+        .map_err(|error| format!("INVALID_ARGUMENT: invalid capacity cell: {error:?}"))?;
     if cell.cell_id.len() > MAX_CAPACITY_ID_BYTES
         || cell
             .parent_id
@@ -1711,7 +1712,9 @@ fn validate_reclaim_request(request: &CapacityReclaimRequest) -> Result<(), Stri
     }
     validate_id(&request.tenant_ref, "capacity reclaim tenant_ref")?;
     if request.max_count == 0 || request.max_count as usize > MAX_CAPACITY_RECLAIM_BATCH {
-        return Err("capacity reclaim max_count is outside native bounds".to_string());
+        return Err(
+            "INVALID_ARGUMENT: capacity reclaim max_count is outside native bounds".to_string(),
+        );
     }
     if request
         .cell_id
@@ -1736,7 +1739,9 @@ fn validate_status_request(request: &CapacityStatusRequest) -> Result<(), String
     }
     validate_id(&request.tenant_ref, "capacity status tenant_ref")?;
     if request.max_count == 0 || request.max_count as usize > MAX_CAPACITY_STATUS_ROWS {
-        return Err("capacity status max_count is outside native bounds".to_string());
+        return Err(
+            "INVALID_ARGUMENT: capacity status max_count is outside native bounds".to_string(),
+        );
     }
     if request
         .cell_id

@@ -158,7 +158,9 @@ fn op_define(store: &StatechartStore, def_msgpack: &[u8]) -> Result<serde_json::
             medulla_types::msgpack::DEFAULT_MAX_DEPTH,
         ),
     )
-    .map_err(|_| "statechart definition failed bounded MessagePack decoding".to_string())?;
+    .map_err(|_| {
+        "INVALID_ARGUMENT: statechart definition failed bounded MessagePack decoding".to_string()
+    })?;
     let def_id = store.define(&def).map_err(|e| e.to_string())?;
     Ok(serde_json::json!({ "def_id": def_id }))
 }

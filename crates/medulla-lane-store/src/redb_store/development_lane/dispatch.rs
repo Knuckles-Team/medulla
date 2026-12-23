@@ -106,8 +106,12 @@ pub fn apply_lane_mutation(
     method: &Method,
     crypto: DurableCrypto<'_>,
 ) -> Result<(Vec<u8>, bool), String> {
-    validate_method_bounds(graph, method)
-        .map_err(|decision| format!("development lane request: {}", decision_name(decision)))?;
+    validate_method_bounds(graph, method).map_err(|decision| {
+        format!(
+            "INVALID_ARGUMENT: development lane request: {}",
+            decision_name(decision)
+        )
+    })?;
     let member = write.graph(graph)?;
     let mut holds = member.open_scoped_table(HOLDS)?;
     let mut tenant_index = member.open_scoped_table(TENANT_INDEX)?;
@@ -235,8 +239,12 @@ pub fn commit_development_lane(
     ) {
         return Err("method is not a development-lane mutation".to_string());
     }
-    validate_method_bounds(graph, &method)
-        .map_err(|decision| format!("development lane request: {}", decision_name(decision)))?;
+    validate_method_bounds(graph, &method).map_err(|decision| {
+        format!(
+            "INVALID_ARGUMENT: development lane request: {}",
+            decision_name(decision)
+        )
+    })?;
     let members = shard.graph_members(&[graph])?;
     let op_id = lane_op_id(graph, method_name(&method), authoritative_now_ms);
     let (group, batches) = shard.admit_maintenance(&members, &op_id)?;
@@ -302,7 +310,12 @@ pub fn read_development_lane(
             request: request.clone(),
         },
     )
-    .map_err(|decision| format!("development lane query: {}", decision_name(decision)))?;
+    .map_err(|decision| {
+        format!(
+            "INVALID_ARGUMENT: development lane query: {}",
+            decision_name(decision)
+        )
+    })?;
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
     read_lane_query(&read, graph, &request, crypto)

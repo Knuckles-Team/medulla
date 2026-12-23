@@ -214,6 +214,11 @@ pub async fn dispatch_op_audit_read_event(
                     medulla_protocol_types_result_contract::result_contract::security::AuditReadEvent,
                 >(proof),
             ),
+            // An event of another tenant answers the same as one that does not exist.
+            Err(error) if error == "AUDIT_EVENT_NOT_FOUND" => Response::err(
+                req_id,
+                format!("INVALID_ARGUMENT: the audit chain holds no event {seq} for this caller"),
+            ),
             Err(error) => Response::err(req_id, format!("AuditReadEvent error: {error}")),
         },
         None => Response::err(req_id, "AuditReadEvent requires durable redb"),
