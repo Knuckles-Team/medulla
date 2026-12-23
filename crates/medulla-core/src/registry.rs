@@ -2246,9 +2246,8 @@ mod tests {
 
     /// `open_lazy_paged` (CONCEPT:MEDULLA-KG.sharding.paged-lazy-open, DIST-P2-5) materializes a graph
     /// from a BOUNDED working subset — not the whole topology `open_lazy` replays
-    /// in one shot — and `page_in` pages in the rest. The graph is resident
-    /// (queryable) after the FIRST page already, with only that page's nodes
-    /// visible; by the time every page has been paged in, the result is
+    /// in one shot — and `page_in` pages in the rest. The graph is resident after the FIRST page
+    /// already, with only that page's nodes, and is served once it is complete; by the time every page has been paged in, the result is
     /// byte-identical to an eager `open_lazy` of the same durable material.
     #[test]
     fn open_lazy_paged_materializes_a_bounded_working_set_then_pages_in_the_rest() {
@@ -2287,9 +2286,11 @@ mod tests {
         let outcome = reg.open_lazy_paged(name, 3);
         assert!(outcome.resident, "resident after the very first page");
         assert!(reg.is_resident(name));
-        assert_eq!(reg.get(name).unwrap().core.version(), 11);
+        assert!(reg.get(name).is_none(), "a part of a graph is not served");
+        let partial = reg.get_in_any_phase(name).unwrap().core.clone();
+        assert_eq!(partial.version(), 11);
         assert_eq!(
-            reg.get(name).unwrap().core.node_count(),
+            partial.node_count(),
             3,
             "only the FIRST page's nodes are present — a bounded working set, not the whole topology"
         );
@@ -2598,7 +2599,9 @@ mod tests {
         let manifest = reg.materialization_manifest("tenant:versioned").unwrap();
         assert_eq!(manifest.phase, MaterializationPhase::Failed);
         assert!(!manifest.valid());
-        assert_eq!(reg.get("tenant:versioned").unwrap().core.node_count(), 1);
+        assert!(reg.get("tenant:versioned").is_none());
+        let partial = reg.get_in_any_phase("tenant:versioned").unwrap();
+        assert_eq!(partial.core.node_count(), 1);
     }
 
     #[test]
