@@ -336,13 +336,21 @@ mod tests {
         };
         let (base, mut layer) = key(AgentRole::Agent, &["a", "b"], &["r", "s"]);
         assert_eq!(base, key(AgentRole::Agent, &["b", "a"], &["s", "r"]).0);
-        layer.register_agent(AgentIdentity {
-            agent_id: "somebody-else".to_string(),
-            role: AgentRole::System,
-            teams: vec![],
-            roles: vec![],
-        });
-        assert_eq!(base, layer.read_key("reader"));
+        let mut register_somebody_else = |role: AgentRole| {
+            layer.register_agent(AgentIdentity {
+                agent_id: "somebody-else".to_string(),
+                role,
+                teams: vec![],
+                roles: vec![],
+            });
+            layer.read_key("reader")
+        };
+        assert_eq!(base, register_somebody_else(AgentRole::Agent));
+        // A source group that `System` brought in counts for every record, so who is `System`
+        // decides what the reader sees.
+        let with_a_system = register_somebody_else(AgentRole::System);
+        assert_ne!(base, with_a_system);
+        assert_eq!(base, register_somebody_else(AgentRole::Agent));
 
         let mut keys = std::collections::BTreeSet::from([base, setup().read_key("reader")]);
         for (role, teams, roles) in [

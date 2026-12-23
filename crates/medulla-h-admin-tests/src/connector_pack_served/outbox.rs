@@ -886,11 +886,16 @@ async fn a_failing_pack_never_delays_a_healthy_pack_and_ends_terminal() {
 /// Three ontology documents, each under the bound of one body and together over the bound of
 /// a graph's schema. Each comment is under the bound of one literal.
 fn ontologies_over_the_bound(schema: &str) -> Vec<Content> {
+    ontologies(schema, 30_000)
+}
+
+/// Three ontology documents of one class each, whose comments repeat a word `length` times.
+fn ontologies(schema: &str, length: usize) -> Vec<Content> {
     ["one", "two", "three"]
         .into_iter()
         .map(|name| {
             let comments: Vec<String> = (0..10)
-                .map(|number| format!("\"{number} {}\"", name.repeat(30_000)))
+                .map(|number| format!("\"{number} {}\"", name.repeat(length)))
                 .collect();
             Content {
                 uri: format!("ontology://{schema}/{name}.ttl"),
@@ -942,13 +947,7 @@ async fn a_schema_over_its_bound_leaves_the_tools_of_the_pack_visible() {
     let _env = served.with_graph_persistence().await;
     let schema = "schema-pack-large";
     bind(&served, schema, ADMIN).await;
-    // The next pack withdraws the three ontologies, half of the entries of this one.
-    let tools = [
-        tool(schema, "b", "Tool b."),
-        tool(schema, "c", "Tool c."),
-        tool(schema, "d", "Tool d."),
-    ];
-    let mut entries = tools.to_vec();
+    let mut entries = vec![tool(schema, "b", "Tool b.")];
     entries.extend(ontologies_over_the_bound(schema));
     let projection = import_and_project(&served, schema, &entries).await;
     let (code, detail) = match projection {
@@ -975,8 +974,9 @@ async fn a_schema_over_its_bound_leaves_the_tools_of_the_pack_visible() {
         "what needs the schema refuses with the same code: {refused}"
     );
 
-    let mut fitting = tools.to_vec();
-    fitting.push(ontology_entry(schema));
+    // The same classes with short comments: a pack that drops a class waits for an approval.
+    let mut fitting = vec![tool(schema, "b", "Tool b.")];
+    fitting.extend(ontologies(schema, 1));
     let projection = import_and_project(&served, schema, &fitting).await;
     assert!(
         matches!(projection, PackProjectionState::Applied { .. }),
