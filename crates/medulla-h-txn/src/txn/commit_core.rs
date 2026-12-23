@@ -114,8 +114,7 @@ pub(super) async fn commit_with_owner(
             s.open_txns.clone(),
         )
     };
-    let resumed = open.is_none();
-    let (mut txn, receipt) = match open {
+    let (txn, receipt) = match open {
         Some((_id, txn_mutex)) => {
             match commit_open_txn(
                 state,
@@ -172,17 +171,8 @@ pub(super) async fn commit_with_owner(
             Err(refusal) => return Response::err(req_id, refusal),
         }
     }
-    // A plan sealed by an earlier version may name rows its caller cannot read.
-    if resumed {
-        if let Err(error) = super::receipts::bind_txn_rows(state, caller, &mut txn).await {
-            return Response::err(req_id, error);
-        }
-    }
-    let replaced = txn.replaced.clone();
-    let mut response = commit_prepared(state, req_id, caller, txn, receipt, attempt_nonce).await;
+    let response = commit_prepared(state, req_id, caller, txn, receipt, attempt_nonce).await;
     drop(open_cores);
-    response.error = response.error.map(|text| replaced.restore(&text));
-    response.error_detail = response.error_detail.map(|text| replaced.restore(&text));
     tag_commit_response(
         response,
         CommitResponseOptions {

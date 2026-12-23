@@ -1310,8 +1310,9 @@ fn refuse_unseen_ends(
 /// one.
 #[derive(Debug, Default, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ReplacedEnds {
-    /// The id that stands for a row, by the id the writer sent.
-    stand_ins: BTreeMap<String, String>,
+    /// The ids that stand for a row, by the id the writer sent. A row has a second one when a
+    /// graph of the same transaction holds a node under the first.
+    stand_ins: BTreeMap<String, Vec<String>>,
     /// The number the next id is made with.
     next: u64,
 }
@@ -1329,18 +1330,23 @@ impl ReplacedEnds {
 
     /// The id no node of `core` has that stands for `sent`.
     pub fn stand_in(&mut self, core: &GraphCore, sent: String) -> String {
-        if let Some(missing) = self.stand_ins.get(&sent) {
+        let known = self.stand_ins.entry(sent.clone()).or_default();
+        if let Some(missing) = known.iter().find(|id| !core.has_node(id)) {
             return missing.clone();
         }
         let (missing, number) = missing_id_from(core, &sent, self.next);
         self.next = number + 1;
-        self.stand_ins.insert(sent, missing.clone());
+        known.push(missing.clone());
         missing
     }
 
     /// `text` with the ids the caller sent.
     pub fn restore(&self, text: &str) -> String {
-        let mut stand_ins: Vec<_> = self.stand_ins.iter().collect();
+        let mut stand_ins: Vec<_> = self
+            .stand_ins
+            .iter()
+            .flat_map(|(sent, ids)| ids.iter().map(move |missing| (sent, missing)))
+            .collect();
         // One id may begin with another one: `a~1` and `a~10`.
         stand_ins.sort_by_key(|(_, missing)| std::cmp::Reverse(missing.len()));
         stand_ins
@@ -2370,6 +2376,13 @@ mod tests {
             sent.iter().collect::<Vec<_>>()
         );
         assert_eq!(ends.restore(&missing.join(" ")), sent.join(" "));
+        // Another graph of the transaction holds a node under the first id.
+        let other = GraphCore::new();
+        other.add_node(missing[3].clone(), Vec::new());
+        let second = ends.stand_in(&other, sent[3].clone());
+        assert!(!other.has_node(&second) && !missing.contains(&second));
+        let both = format!("{} {second}", missing[3]);
+        assert_eq!(ends.restore(&both), format!("{0} {0}", sent[3]));
         let stored = rmp_serde::to_vec_named(&ends).unwrap();
         let read: ReplacedEnds = rmp_serde::from_slice(&stored).unwrap();
         assert_eq!(read.restore(&missing[11]), sent[11]);
