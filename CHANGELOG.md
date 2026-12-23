@@ -31,17 +31,14 @@ renewal by somebody else does not shorten the lease. To hand a server to another
 administrator remove the entry, or let its lease lapse, and register it anew
 (MEDULLA-TYPED-PACKS-R072.102).
 
+Only `RegisterServer` writes a registration. An ordinary write that creates, changes or relabels a row
+into one (the id `srv:<name>` with the kind `Server`) is refused with `ACCESS_DENIED`, also for the
+owner of the registration; in 3.3.5 it needed no `registry:write`. The owner still removes its entry,
+and the system identity and administrators still write one. `Server` rows under any other id, such as
+the hosts a connector reports, are written as before (MEDULLA-TYPED-PACKS-R072.103).
+
 A discovery of the tenant is recorded by whoever observes next, as before, and stays with the agent
 that recorded it first.
-
----
-
-## Known limitation (3.3.6): an ordinary write can add a server to the list
-
-As in 3.3.5, a node write to `__commons__` that creates a complete `Server` row under a new name puts
-that server into the list, without `registry:write`. It changes no registration that exists. Give the
-right to write to `__commons__` only to agents that may add servers, and register servers with
-`RegisterServer`.
 
 ---
 
