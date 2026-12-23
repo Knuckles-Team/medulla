@@ -283,16 +283,11 @@ impl CarrierAuthority {
             .then(|| crate::read_scope::tenant_reach(complete, tenant));
         let held = medulla_graph_core::rls::markings_of_scopes(self.scopes());
         move |view: &mut GraphView| {
-            isolation.filter_view_holding(
-                &self.agent_id,
-                view,
-                &held,
-                Some(&self.read_principal()),
-            );
+            isolation.filter_rows(&self.agent_id, view, Some(&self.read_principal()));
             if let Some(reach) = reach.as_ref() {
-                let foreign = crate::read_scope::foreign_tenant_nodes(view, tenant, reach);
-                crate::read_scope::remove_nodes(view, &foreign);
+                crate::read_scope::narrow_to_tenants(view, tenant, reach);
             }
+            medulla_graph_core::row_markings::withhold_marked_rows(view, &held);
             view.reader = format!(
                 "{}\0{}\0{held:?}\0{}",
                 isolation.read_key(&self.agent_id),
@@ -644,21 +639,16 @@ impl GraphReadAuthority {
                     self.reach
                         .get_or_init(|| crate::read_scope::tenant_reach(view, tenant))
                 });
-            self.isolation.filter_view_holding(
-                &self.actor,
-                view,
-                &self.held_markings(),
-                self.read_principal().as_ref(),
-            );
+            self.isolation
+                .filter_rows(&self.actor, view, self.read_principal().as_ref());
             // The engine's own System principal reads every tenant; any other reader sees
             // only its own tenant's rows and those its tenant tree reaches.
             if let (Some(reach), Some(carrier)) = (tenant_reach, self.carrier.as_ref()) {
-                let hidden =
-                    crate::read_scope::foreign_tenant_nodes(view, carrier.log_owner().0, reach);
-                crate::read_scope::remove_nodes(view, &hidden);
+                crate::read_scope::narrow_to_tenants(view, carrier.log_owner().0, reach);
             }
         }
-        // MEDULLA-IDENTITY-R944: the markings are asked last, for every row that is left.
+        // MEDULLA-IDENTITY-R944: the markings are asked last, for every row that is left. The
+        // notice of a withheld row says neither whose the row is nor of which tenant.
         self.withhold_marked_rows(view);
         #[cfg(feature = "security")]
         {
@@ -1086,6 +1076,7 @@ impl GraphReadAuthority {
         let mut projected = GraphCore::new();
         projected.kept_until_ms = view.kept_until_ms;
         projected.hidden_units = view.hidden_units;
+        projected.tenant_reach = view.tenant_reach.clone();
 
         // Stable ordering makes serialized projections and adversarial tests
         // deterministic even though the source maps are concurrent hash maps.

@@ -255,7 +255,7 @@ pub(crate) async fn commit_cross_modal_txn_with_nonce(
         measurements: &measurements,
     })
     .await
-    .map_err(super::receipts::as_sent)?
+    .map_err(|error| txn.replaced.restore(&error))?
     {
         return Ok(committed);
     }

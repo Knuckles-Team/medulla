@@ -655,6 +655,7 @@ impl GraphCore {
             reader: String::new(),
             kept_until_ms: self.kept_until_ms,
             hidden_units: self.hidden_units,
+            tenant_reach: self.tenant_reach.clone(),
         }
     }
 
@@ -696,6 +697,7 @@ impl GraphCore {
             reader: String::new(),
             kept_until_ms: self.kept_until_ms,
             hidden_units: self.hidden_units,
+            tenant_reach: self.tenant_reach.clone(),
         }
     }
 
@@ -747,6 +749,7 @@ impl GraphCore {
             reader: String::new(),
             kept_until_ms: self.kept_until_ms,
             hidden_units: self.hidden_units,
+            tenant_reach: self.tenant_reach.clone(),
         };
         (view, version)
     }

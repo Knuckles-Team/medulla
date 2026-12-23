@@ -762,19 +762,15 @@ fn replace_unreadable_ends(
     envelope: &mut medulla_protocol_types::change_envelope::ChangeEnvelope,
     ends: &mut ReplacedEnds,
 ) -> Result<(), String> {
-    let mut replaced = ReplacedEnds::default();
     let methods = envelope
         .mutation
         .operations
         .iter()
-        .map(|operation| {
-            writer.with_readable_envelope_ends(core, operation.method.clone(), &mut replaced)
-        })
+        .map(|operation| writer.with_readable_envelope_ends(core, operation.method.clone(), ends))
         .collect::<Result<Vec<_>, _>>()?;
-    if replaced.is_empty() {
+    if ends.is_empty() {
         return Ok(());
     }
-    ends.extend(replaced);
     medulla_server_api::batch_compile::replace_methods(&mut envelope.mutation, methods)
 }
 

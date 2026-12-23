@@ -550,7 +550,7 @@ pub fn prove_inclusion(
     let nodes = read.scoped_owner_table(NODES)?;
     let current = nodes
         .get((graph, node_id))?
-        .map(|v| crypto.unseal(v.value()))
+        .map(|v| crypto.unseal_node(graph, node_id, v.value()))
         .transpose()?;
 
     let (current_leaf_hash, detail_if_missing) = match &current {

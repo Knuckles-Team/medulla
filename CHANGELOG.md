@@ -24,6 +24,14 @@ decay sweep, off by default, did the same. Both now leave the version of the gra
 
 ---
 
+## Fixed (3.3.6): a query lists what the tenant tree shares
+
+A query with `Uql`, `UnifiedQuery` or `Sql` left out the rows of a parent tenant that shares its graph
+when `System` had written the link between the two tenants, while a read by id showed them. Every read
+now decides by the same tenants (MEDULLA-IDENTITY-R727.1).
+
+---
+
 ## Fixed (3.3.6): several persons share a queue, a stream and a finance record
 
 The rows of a queue or a stream and the finance records of a tenant name no owner, so every writer of

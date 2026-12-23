@@ -349,9 +349,7 @@ fn is_stale_version_refusal(error: &str) -> bool {
     error.starts_with("STALE_VERSION: ")
 }
 
-/// The refusal of a transaction whose durable commit answered `error`, with its code in front. A
-/// replaced id is named as the caller sent it, so an unreadable row answers as a missing one
-/// (MEDULLA-IDENTITY-R760.9).
+/// The refusal of a transaction whose durable commit answered `error`, with its code in front.
 fn durable_commit_refusal(error: String) -> String {
     if is_stale_version_refusal(&error) {
         return format!(
@@ -362,7 +360,7 @@ fn durable_commit_refusal(error: String) -> String {
     medulla_protocol_types_result_contract::error_registry::classify_refusal(
         "INTERNAL",
         "MutationBatch durable commit failed: ",
-        &super::receipts::as_sent(error),
+        &error,
     )
 }
 
@@ -552,15 +550,14 @@ mod stale_version_tests {
         ));
     }
 
-    // spec: MEDULLA-IDENTITY-R779.2, MEDULLA-IDENTITY-R760.9
+    // spec: MEDULLA-IDENTITY-R779.2
     #[test]
-    fn a_failed_commit_keeps_the_code_of_its_cause_and_the_id_the_caller_sent() {
+    fn a_failed_commit_keeps_the_code_of_its_cause() {
         let refusal = |error: &str| durable_commit_refusal(error.to_string());
         let stale = refusal("STALE_VERSION: mutation scope expected version 3");
         assert!(stale.starts_with("WRITE_CONFLICT: "), "{stale}");
-        let edge = |id: &str| refusal(&format!("INVALID_ARGUMENT: target '{id}' present=false"));
-        assert!(edge("a").starts_with("INVALID_ARGUMENT: "), "{}", edge("a"));
-        assert_eq!(edge("a\0\0"), edge("a"));
+        let edge = refusal("INVALID_ARGUMENT: target 'a' present=false");
+        assert!(edge.starts_with("INVALID_ARGUMENT: "), "{edge}");
         assert!(refusal("disk").starts_with("INTERNAL: "));
     }
 }

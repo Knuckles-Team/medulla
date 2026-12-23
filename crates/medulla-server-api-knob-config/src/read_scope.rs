@@ -309,6 +309,14 @@ pub fn foreign_tenant_nodes(
         .collect()
 }
 
+/// Remove every node of a tenant `reader_tenant` does not read, and keep in `view` which tenants
+/// it reads: the links that say so may be hidden from the reader.
+pub fn narrow_to_tenants(view: &mut GraphView, reader_tenant: &str, reach: &BTreeSet<String>) {
+    let foreign = foreign_tenant_nodes(view, reader_tenant, reach);
+    remove_nodes(view, &foreign);
+    view.tenant_reach = Some(Arc::new(reach.clone()));
+}
+
 /// Remove `hidden` nodes, and every edge touching one, from `view`.
 pub fn remove_nodes(view: &mut GraphView, hidden: &BTreeSet<String>) {
     for id in hidden {
@@ -376,7 +384,10 @@ pub fn scope_view(
         // The predicate binds to the first node variable of the plan; the view is
         // narrowed so it holds for every variable and every entry point alike.
         scope_predicate(plan_variables, tenant)?;
-        let reach = tenant_reach(&view, tenant.as_str());
+        let reach = view
+            .tenant_reach
+            .clone()
+            .unwrap_or_else(|| Arc::new(tenant_reach(&view, tenant.as_str())));
         hidden.extend(foreign_tenant_nodes(&view, tenant.as_str(), &reach));
     }
     let scan = scan_units(&view, caller);

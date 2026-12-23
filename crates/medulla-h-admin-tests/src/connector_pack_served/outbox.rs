@@ -942,7 +942,13 @@ async fn a_schema_over_its_bound_leaves_the_tools_of_the_pack_visible() {
     let _env = served.with_graph_persistence().await;
     let schema = "schema-pack-large";
     bind(&served, schema, ADMIN).await;
-    let mut entries = vec![tool(schema, "b", "Tool b.")];
+    // The next pack withdraws the three ontologies, half of the entries of this one.
+    let tools = [
+        tool(schema, "b", "Tool b."),
+        tool(schema, "c", "Tool c."),
+        tool(schema, "d", "Tool d."),
+    ];
+    let mut entries = tools.to_vec();
     entries.extend(ontologies_over_the_bound(schema));
     let projection = import_and_project(&served, schema, &entries).await;
     let (code, detail) = match projection {
@@ -969,7 +975,8 @@ async fn a_schema_over_its_bound_leaves_the_tools_of_the_pack_visible() {
         "what needs the schema refuses with the same code: {refused}"
     );
 
-    let fitting = [tool(schema, "b", "Tool b."), ontology_entry(schema)];
+    let mut fitting = tools.to_vec();
+    fitting.push(ontology_entry(schema));
     let projection = import_and_project(&served, schema, &fitting).await;
     assert!(
         matches!(projection, PackProjectionState::Applied { .. }),
@@ -1073,8 +1080,16 @@ async fn a_schema_over_its_bound_does_not_show_an_unbound_system_prompt() {
         kind: PackEntryKind::Prompt,
         uri: format!("prompt://{schema}/unbound"),
         name: "unbound".to_string(),
-        media_type: "text/plain",
-        body: b"Answer the question.".to_vec(),
+        media_type: "application/json",
+        body: serde_json::json!({
+            "schema_version": "1.0",
+            "task": "answer",
+            "type": "prompt",
+            "source": schema,
+            "instructions": {"core_directive": "Answer the question."},
+        })
+        .to_string()
+        .into_bytes(),
         input_schema: None,
         annotations: PackAnnotations {
             prompt_role: Some(PackPromptRole::System),

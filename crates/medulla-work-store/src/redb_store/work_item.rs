@@ -56,13 +56,13 @@ fn permit_scoped_scan(scope_key: &str, graph: &str) -> Result<(), String> {
 /// Whether `node_id` names a served media record. Its payload is sealed by the media runtime, so
 /// it is no property map and no scan for WorkItems opens it.
 #[cfg(feature = "security")]
-fn is_media_row(node_id: &str) -> bool {
+pub(crate) fn is_media_row(node_id: &str) -> bool {
     node_id.starts_with(medulla_kernel::crypto::SERVED_MODALITY_ROW_PREFIX)
 }
 
 /// Without the `security` feature there is no media runtime and no such row.
 #[cfg(not(feature = "security"))]
-fn is_media_row(_node_id: &str) -> bool {
+pub(crate) fn is_media_row(_node_id: &str) -> bool {
     false
 }
 

@@ -1598,7 +1598,7 @@ async fn a_write_takes_its_base_from_memory_only_when_that_is_the_stored_graph()
 
     let before = reads("version");
     sure.core
-        .add_node("only-in-memory".to_string(), packed(serde_json::json!({})));
+        .put_node("only-in-memory".to_string(), packed(serde_json::json!({})));
     let _ = sure.write(triples(40)).await;
     assert_eq!(reads("version"), before + 1);
     let fname = medulla_kernel::persist::sanitize(WrittenGraph::NAME);

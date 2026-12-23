@@ -1,5 +1,5 @@
 use std::any::Any;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
 
 use petgraph::stable_graph::{NodeIndex, StableDiGraph};
@@ -108,6 +108,10 @@ pub struct GraphView {
     /// How many knowledge units were removed because their principal keeps them from the reader,
     /// for the read audit (MEDULLA-IDENTITY-R023.5).
     pub hidden_units: usize,
+    /// On a copy narrowed to the tenants of its reader: the ids of the tenants it reads. The links
+    /// they were read from may be hidden from the reader, so they are not looked up in the copy
+    /// (MEDULLA-IDENTITY-R727.1).
+    pub tenant_reach: Option<Arc<BTreeSet<String>>>,
 }
 
 /// Graph-level handles threaded into a [`GraphView`] (CONCEPT:MEDULLA-KG.query.named-graph-projection-catalog,
@@ -195,6 +199,7 @@ impl GraphView {
             reader: self.reader.clone(),
             kept_until_ms: self.kept_until_ms,
             hidden_units: self.hidden_units,
+            tenant_reach: self.tenant_reach.clone(),
         }
     }
 }
