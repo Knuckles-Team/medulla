@@ -83,10 +83,13 @@ impl<'a> SeenRows<'a> {
     }
 
     fn judge(&self, id: &str) -> bool {
+        // Asked before the row rules: none of them narrows the engine's own identity, and a row
+        // another principal keeps to itself still counts in a check of the engine.
+        if self.engine {
+            return self.reads.engine_reads(id);
+        }
         match self.reads.sight_of(id) {
             None => true,
-            // The engine's own identity reads every row but one whose markings it lacks.
-            Some(RowSight::Full) if self.engine => true,
             Some(RowSight::Full) => self.core.get_node_properties(id).is_none_or(|blob| {
                 !withheld_row(&self.reads, &self.caller, &self.units, id, &blob)
             }),

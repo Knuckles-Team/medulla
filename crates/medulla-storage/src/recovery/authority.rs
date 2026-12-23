@@ -5,6 +5,7 @@ use medulla_storage_recovery::codec::encode_bounded;
 use medulla_storage_recovery::physical::incarnation::{
     require_persisted_root, StoreIncarnation, STORE_ROOT_KEY,
 };
+use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
 use medulla_storage_recovery::tables::{OWNER_MANIFEST, SCOPE_BINDINGS, STORE_ROOT};
 use redb::{ReadableDatabase, ReadableTable, WriteTransaction};
 use std::ops::Bound;
@@ -221,6 +222,37 @@ pub fn rebind_copied_store(path: &Path, copied_from: &Path) -> Result<(), String
 pub fn rebind_verified_copy(path: &Path) -> Result<(), String> {
     let (adopted, _) = StoreIncarnation::derive(path)?;
     rebind(path, &adopted, |_| Ok(()))
+}
+
+/// Prove a copied store by itself, for a copy whose original can not be read any more
+/// (MEDULLA-DURABLE-KERNEL-R862.12).
+///
+/// The copy must have been closed cleanly. Every page is compared with its checksum, then every
+/// row goes through the recovery scan under the root the file carries. The root and the rows stay
+/// as they are, so a copy that is refused still refuses the ordinary open.
+pub fn verify_copied_store(
+    path: &Path,
+    private_integrity: Option<std::sync::Arc<dyn PrivatePayloadIntegrity>>,
+) -> Result<(), String> {
+    if !store_closed_cleanly(path)? {
+        return Err("it was not closed cleanly".to_string());
+    }
+    let mut database = redb::Database::open(path).map_err(|error| error.to_string())?;
+    if !database
+        .check_integrity()
+        .map_err(|error| error.to_string())?
+    {
+        return Err("a page does not match its checksum".to_string());
+    }
+    let rtx = database.begin_read().map_err(|error| error.to_string())?;
+    let root = require_persisted_root(
+        &rtx.open_table(STORE_ROOT)
+            .map_err(|error| error.to_string())?,
+    )?;
+    let authenticate = |sealed: &[u8], digest: &str| {
+        authenticate_with(private_integrity.as_deref(), sealed, digest)
+    };
+    crate::recovery::validate::validate_recovery_content(&root, &rtx, &authenticate).map(|_| ())
 }
 
 /// Write the root `adopted` and rebind the serving scopes in one commit, after `admit` accepts

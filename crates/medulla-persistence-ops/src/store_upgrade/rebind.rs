@@ -12,14 +12,22 @@
 //! and the source is never written. Its copy must therefore hold the bytes of
 //! the source; the copy is then recovered, and measured before and after its
 //! rebind.
+//!
+//! When the source can not be read any more, because the copy lies on another
+//! host or the old disk is lost, the copy has to prove itself
+//! (MEDULLA-DURABLE-KERNEL-R862.12): every store was closed cleanly, every page
+//! matches its checksum and every row passes the recovery scan.
 
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use medulla_storage::{
-    rebind_copied_store, recovery_store_data_fingerprint, store_closed_cleanly,
-    store_root_is_current, validate_recovery_store_read_only,
+    rebind_copied_store, rebind_verified_copy, recovery_store_data_fingerprint,
+    store_closed_cleanly, store_root_is_current, validate_recovery_store_read_only,
+    verify_copied_store,
 };
+use medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity;
 use medulla_storage_recovery::physical::read_only::open_read_only;
 
 use super::discover::{discover_complete, StoreFile};
@@ -29,16 +37,16 @@ use super::report::{Report, StoreReport, StoreStatus};
 /// What `rebind` was asked to do.
 #[derive(Debug, Clone)]
 pub struct RebindOptions {
-    /// The data directory the copy was made from.
-    pub copied_from: PathBuf,
+    /// The data directory the copy was made from; `None` when it can not be read any more.
+    pub copied_from: Option<PathBuf>,
     /// The explicit confirmation. Without it nothing is opened.
     pub confirm: bool,
 }
 
-/// One copied store with the store it was copied from.
+/// One copied store with the store it was copied from, if that can still be read.
 struct Pair<'a> {
     store: &'a StoreFile,
-    source: PathBuf,
+    source: Option<PathBuf>,
     /// The copy was closed cleanly, so both files can be measured as they are.
     clean: bool,
 }
@@ -60,7 +68,8 @@ fn rebind_stores(data_dir: &Path, options: &RebindOptions) -> Result<Vec<StoreRe
         );
     }
     let data_dir = existing_directory(data_dir)?;
-    let copied_from = existing_directory(&options.copied_from)?;
+    let copied_from = options.copied_from.as_deref();
+    let copied_from = copied_from.map(existing_directory).transpose()?;
     // The same single-writer lock the engine holds for its whole lifetime.
     let _lease = medulla_core_lifecycle::persist_lock::acquire(&data_dir.to_string_lossy())?;
     let stores = discover_complete(&data_dir, true)?;
@@ -78,14 +87,10 @@ fn rebind_stores(data_dir: &Path, options: &RebindOptions) -> Result<Vec<StoreRe
                 "already bound to this path; skipped".to_string(),
             ));
         } else {
-            let source = copied_from.join(&store.name);
-            if !std::fs::symlink_metadata(&source).is_ok_and(|metadata| metadata.is_file()) {
-                return Err(format!(
-                    "REBIND_SOURCE_MISSING: {} has no same-named store under {}",
-                    store.name,
-                    copied_from.display()
-                ));
-            }
+            let source = copied_from
+                .as_deref()
+                .map(|directory| source_of(store, directory))
+                .transpose()?;
             pairs.push(Pair {
                 store,
                 source,
@@ -97,14 +102,19 @@ fn rebind_stores(data_dir: &Path, options: &RebindOptions) -> Result<Vec<StoreRe
     // Check every pair before the first write: the source is validated
     // read-only, and the copy must carry the same data rows as its source.
     for pair in &pairs {
+        let Some(source) = &pair.source else {
+            verify_copied_store(&pair.store.path, private_integrity(pair.store))
+                .map_err(|error| format!("STORE_COPY_NOT_PROVEN: {}: {error}", pair.store.name))?;
+            continue;
+        };
         if pair.clean {
-            validate_source(pair)?;
+            validate_source(pair.store, source)?;
             if recovery_store_data_fingerprint(&pair.store.path)?
-                != recovery_store_data_fingerprint(&pair.source)?
+                != recovery_store_data_fingerprint(source)?
             {
                 return Err(fingerprint_changed(pair.store));
             }
-        } else if !same_bytes(&pair.store.path, &pair.source)
+        } else if !same_bytes(&pair.store.path, source)
             .map_err(|error| format!("store {}: {error}", pair.store.name))?
         {
             return Err(format!(
@@ -124,7 +134,10 @@ fn rebind_stores(data_dir: &Path, options: &RebindOptions) -> Result<Vec<StoreRe
     }
 
     for (pair, source_fingerprint) in pairs.iter().zip(fingerprints) {
-        rebind_copied_store(&pair.store.path, &pair.source)?;
+        match &pair.source {
+            Some(source) => rebind_copied_store(&pair.store.path, source)?,
+            None => rebind_verified_copy(&pair.store.path)?,
+        }
         if recovery_store_data_fingerprint(&pair.store.path)? != source_fingerprint {
             return Err(fingerprint_changed(pair.store));
         }
@@ -140,6 +153,27 @@ fn rebind_stores(data_dir: &Path, options: &RebindOptions) -> Result<Vec<StoreRe
         ));
     }
     Ok(reports)
+}
+
+/// The same-named store of the directory the copy was made from.
+fn source_of(store: &StoreFile, directory: &Path) -> Result<PathBuf, String> {
+    let source = directory.join(&store.name);
+    if std::fs::symlink_metadata(&source).is_ok_and(|metadata| metadata.is_file()) {
+        return Ok(source);
+    }
+    Err(format!(
+        "REBIND_SOURCE_MISSING: {} has no same-named store under {}",
+        store.name,
+        directory.display()
+    ))
+}
+
+fn private_integrity(store: &StoreFile) -> Option<Arc<dyn PrivatePayloadIntegrity>> {
+    if store.name == medulla_persistence_shardops::backup::ADMIN_MUTATIONS_FILE {
+        medulla_persistence_shardops::admin_integrity::admin_mutations_private_integrity()
+    } else {
+        None
+    }
 }
 
 /// Recover a copy that was not closed cleanly, as its ordinary open would. The last commit of a
@@ -177,18 +211,12 @@ fn same_bytes(left: &Path, right: &Path) -> Result<bool, String> {
 
 /// Run the read-only recovery validation on the source store. The copy is never
 /// validated this way before its rebind: it fails that check by design.
-fn validate_source(pair: &Pair<'_>) -> Result<(), String> {
-    let integrity = if pair.store.name == medulla_persistence_shardops::backup::ADMIN_MUTATIONS_FILE
-    {
-        medulla_persistence_shardops::admin_integrity::admin_mutations_private_integrity()
-    } else {
-        None
-    };
-    let source = open_read_only(&pair.source, integrity)
-        .map_err(|error| format!("source store {}: {error}", pair.store.name))?;
+fn validate_source(store: &StoreFile, source: &Path) -> Result<(), String> {
+    let source = open_read_only(source, private_integrity(store))
+        .map_err(|error| format!("source store {}: {error}", store.name))?;
     validate_recovery_store_read_only(&source)
         .map(|_| ())
-        .map_err(|error| format!("source store {}: {error}", pair.store.name))
+        .map_err(|error| format!("source store {}: {error}", store.name))
 }
 
 fn fingerprint_changed(store: &StoreFile) -> String {

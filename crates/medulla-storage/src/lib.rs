@@ -135,7 +135,7 @@ pub use recovery::adopt::{
 pub use recovery::archiver::{archive_store_pass, last_committed_sequences};
 pub use recovery::authority::{
     rebind_copied_store, rebind_verified_copy, store_closed_cleanly, store_open_skips_the_scan,
-    store_root_is_current,
+    store_root_is_current, verify_copied_store,
 };
 pub use recovery::backup::{
     backup_recovery_store, recovery_store_data_fingerprint, recovery_store_fingerprint,
