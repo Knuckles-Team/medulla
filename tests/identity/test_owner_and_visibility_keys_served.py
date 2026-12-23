@@ -177,6 +177,8 @@ def test_a_new_row_names_nobody_else_as_its_owner(
 
     def create(node: str, name: object) -> object:
         row = {"type": "Access", "name": node, "text": "words", key: name}
+        # Without a visibility every reader of the graph reads the row.
+        row["_visibility"] = "private"
         return owner.nodes.add(node, row) if way == "add" else _batch(owner, node, row)
 
     foreign = people.id()
@@ -203,14 +205,16 @@ def test_an_owner_does_not_give_its_row_away(
     people: People, way: str, key: str
 ) -> None:
     node, owner = people.id(), people.clients["owner"]
-    owner.nodes.add(node, {"type": "Access", "name": node, "text": "words"})
+    row = {"type": "Access", "name": node, "text": "words"}
+    owner.nodes.add(node, {**row, "_visibility": "private"})
     before = _access(people, node)
     write = {**WAYS, "transaction": _transaction}[way]
     with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
         write(owner, node, {key: people.names["b"]})
     assert _access(people, node) == before
     # Its own name in the row is no change of the owner, and the row can still go.
-    write(owner, node, {key: people.names["owner"], "text": "new words"})
+    own = {key: people.names["owner"], "text": "new words"}
+    write(owner, node, {**own, "_visibility": "private"})
     assert people.readers(node) == {"owner"}
     owner.nodes.remove(node)
     assert people.system.nodes.properties(node) is None
@@ -282,7 +286,8 @@ def test_a_statement_leaves_no_row_without_its_owner(
     people: People, statement: str
 ) -> None:
     node, owner = people.id(), people.clients["owner"]
-    owner.nodes.add(node, {**labelled("Access"), "name": node, "text": "words"})
+    row = {**labelled("Access"), "name": node, "text": "words"}
+    owner.nodes.add(node, {**row, "_visibility": "private"})
     before = _access(people, node)
     # A statement is refused or leaves the key as it is.
     with contextlib.suppress(EngineResponseError):
@@ -417,7 +422,7 @@ def make_older(people: People) -> Iterator[Callable[[str], tuple[str, str]]]:
         nodes.append(node)
         body = json.loads(people.system.nodes.properties(node)["schedule_body"])
         assert body.pop("originator") == people.names["owner"]
-        people.system.nodes.update(node, {"schedule_body": json.dumps(body)})
+        _fields(people.system, node, {"schedule_body": json.dumps(body)})
         return name, node
 
     try:
@@ -497,7 +502,7 @@ def test_an_administrator_takes_over_only_the_schedule_it_has_seen(
     seen = admin.schedule_get(GRAPH, name)
     body = json.loads(people.system.nodes.properties(node)["schedule_body"])
     body["min_spacing_s"] = 7
-    people.system.nodes.update(node, {"schedule_body": json.dumps(body)})
+    _fields(people.system, node, {"schedule_body": json.dumps(body)})
     stored = people.system.nodes.properties(node)
     # Neither what it saw before the change nor nothing at all is enough.
     for named in (seen, None):
