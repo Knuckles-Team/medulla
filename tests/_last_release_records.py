@@ -23,6 +23,7 @@ READER, STRANGER = "agent:reader", "agent:stranger"
 ROLE = "suite:reader"
 # Two ordinary people: neither the system identity nor an administrator.
 MEMBER, SECOND = "usr:member", "usr:second"
+PEOPLE_ROLE = "tenant:people"
 PEOPLE_SCOPES = [
     "kg:read",
     "kg:write",
@@ -273,8 +274,8 @@ async def _paper(stage: Any, name: str, **keys: str) -> None:
     await stage.ask(f"paper {name}", "AddNode", node, who=MEMBER)
 
 
-async def _paper_query(stage: Any, name: str, version: int, share: str) -> None:
-    query = {
+def _paper_query_body(name: str, version: int, share: str) -> dict[str, Any]:
+    return {
         "name": name,
         "version": version,
         "language": "uql",
@@ -284,6 +285,10 @@ async def _paper_query(stage: Any, name: str, version: int, share: str) -> None:
         "refresh": {"kind": "on_change"},
         "share": share,
     }
+
+
+async def _paper_query(stage: Any, name: str, version: int, share: str) -> None:
+    query = _paper_query_body(name, version, share)
     label = f"query {name} {version}"
     await stage.ask(label, "StoredQueryPut", {"query": query}, who=MEMBER)
 
@@ -295,15 +300,29 @@ async def _people_schedule(
     await stage.ask(label, "AnalyticsJob", {"op": {op: body}}, who=who)
 
 
-async def _people_memory(
-    stage: Any, text: str, revision: int | None, **more: Any
-) -> None:
-    action = {
+def _submit(text: str, revision: int | None) -> dict[str, Any]:
+    return {
         "action": "submit",
         "content": text,
         "content_digest": hashlib.sha256(text.encode()).hexdigest(),
         "expected_revision": revision,
     }
+
+
+def _cancel(stage: Any, key: str) -> dict[str, Any]:
+    return {
+        "tenant": TENANT,
+        "work_item_id": "people",
+        "idempotency_key": key,
+        "now_ms": stage.now + 10,
+        "reason_ref": "not needed",
+    }
+
+
+async def _people_memory(
+    stage: Any, text: str, revision: int | None, **more: Any
+) -> None:
+    action = _submit(text, revision)
     request = {"request_id": f"diary {text}", "doc_id": "diary", "action": action}
     request |= more
     params = {"request": request}
@@ -360,6 +379,33 @@ async def read_people(stage: Any) -> None:
         await stage.ask(f"read colour of {who}", "KvGet", value, who=who)
 
 
+async def intrude_people(stage: Any) -> None:
+    """What the second person tries on the records of the first; nothing may succeed."""
+
+    async def attempt(name: str, method: str, params: dict[str, Any]) -> None:
+        await stage.ask(name, method, params, who=SECOND, refused=True)
+
+    resume = {"op": {"ScheduleResume": {"graph": "__commons__", "name": "weekly"}}}
+    await attempt("resume weekly", "AnalyticsJob", resume)
+    for revision in (None, 1):
+        request = {
+            "request_id": f"take diary {revision}",
+            "doc_id": "diary",
+            "action": _submit("taken", revision),
+        }
+        name = f"save diary over {revision}"
+        await attempt(name, "SyncMemorySnapshot", {"request": request})
+    paper = {
+        "node_id": "paper-private",
+        "conditions_msgpack": msgpack.packb({}),
+        "updates_msgpack": msgpack.packb({"status": "taken"}),
+    }
+    await attempt("change private paper", "CompareAndSetNodeFields", paper)
+    await attempt("cancel item", "CancelWorkItem", _cancel(stage, "take people"))
+    query = _paper_query_body("papers-mine", 2, "private")
+    await attempt("publish papers-mine", "StoredQueryPut", {"query": query})
+
+
 async def change_people(stage: Any) -> None:
     """The person changes each of its own; a refusal fails the stage."""
 
@@ -376,13 +422,7 @@ async def change_people(stage: Any) -> None:
     await _people_schedule(stage, "confirm weekly", "ScheduleResume", MEMBER)
     # The last release did not store who submitted an item, so only an administrator
     # cancels an older one (MEDULLA-IDENTITY-R763.5).
-    cancel = {
-        "tenant": TENANT,
-        "work_item_id": "people",
-        "idempotency_key": "cancel people",
-        "now_ms": stage.now + 10,
-        "reason_ref": "not needed",
-    }
+    cancel = _cancel(stage, "cancel people")
     answer = await stage.ask("cancel people", "CancelWorkItem", cancel, who=MEMBER)
     if answer["outcome"] != "missing":
         raise RuntimeError(f"an item without a submitter was cancelled: {answer}")

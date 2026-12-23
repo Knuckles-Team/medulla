@@ -1132,17 +1132,29 @@ def _bootstrap(sock: str) -> None:
         PROPOSER,
         APPROVER,
         WORKER,
-        records.MEMBER,
-        records.SECOND,
         socket_path=sock,
         auth_secret=SECRET,
     )
+    with _sync_client(sock, suite.request_context()) as system:
+        # A tenant role gives no right on the work items of other people.
+        system.rbac.add_role(records.PEOPLE_ROLE)
+        for action in ("Read", "Write"):
+            system.rbac.add_grant(records.PEOPLE_ROLE, {"Graph": "__commons__"}, action)
+        for who in (records.MEMBER, records.SECOND):
+            system.consensus.register_identity(
+                who,
+                "Agent",
+                [],
+                [records.PEOPLE_ROLE],
+                signer_id=AGENT,
+                signer_key=suite.TEST_SIGNER_KEY,
+            )
 
 
 async def _run(verb: str, stage: Stage) -> None:
     stages = {**vars(records), **globals()}
     try:
-        for kind in KINDS:
+        for kind in ("people",) if verb == "intrude" else KINDS:
             await stages[f"{verb}_{kind}"](stage)
     finally:
         await stage.close()

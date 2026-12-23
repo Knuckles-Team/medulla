@@ -96,10 +96,56 @@ CHANGED = {
     "read weekly of usr:member",
     "read diary of usr:member",
     "read colour of usr:member",
+    # The change stage makes edges and two decisions.
+    "read edges",
+    "+read decision route 2",
+    "+read decision ranking 2",
     # What the second person sees of these changes.
     "read paper open of usr:second",
     "read papers-ours 2 of usr:second",
     "read weekly of usr:second",
+}
+# What a second person tries on the records of the first, and the answer of this build.
+REFUSED = {
+    "resume weekly": "SCHEDULE_NOT_OWNER",
+    "save diary over None": "MEMSYNC_NAME_IN_USE",
+    "save diary over 1": "MEMSYNC_NOT_AVAILABLE",
+    "change private paper": "INVALID_ARGUMENT",
+    "cancel item": "missing",
+    "publish papers-mine": "INVALID_ARGUMENT",
+}
+# The fields this build adds to an answer of that release, by the reads that show them.
+ADDED = {
+    "ok.warnings.length": [
+        "read mine of agent:worker",
+        "read ours of agent:worker",
+        "read ours of agent:proposer",
+        "read papers-mine 1 of usr:member",
+        "read papers-ours 1 of usr:member",
+        "read papers-ours 1 of usr:second",
+    ],
+    "ok.effect_receipt": [
+        "read queued",
+        "read claimed",
+        "read deferred",
+        "read cancelled",
+        "read done",
+    ],
+    "ok.proposer_tenant": [
+        "read change-open",
+        "read change-approved",
+        "read change-revoked",
+    ],
+    "ok.0.proposer_tenant": ["read changes"],
+    "ok.1.proposer_tenant": ["read changes"],
+    "ok.2.proposer_tenant": ["read changes"],
+    "ok.commits.0.generation": ["read branch"],
+    "ok.commit.generation": ["read branch version"],
+    "ok.claim.proof_standing": ["read claim"],
+    "ok.record.outcome.ranked_total": ["read decision ranking 1"],
+    "ok.transitions.length": ["read capacity"],
+    "ok.transitions.0.lease_id": ["read capacity"],
+    "ok.transitions.0.entries.length": ["read capacity"],
 }
 # The documented differences per release, as `read name: path`.
 DIFFERENCES: dict[str, set[str]] = {
@@ -116,6 +162,10 @@ DIFFERENCES: dict[str, set[str]] = {
         "read weekly of usr:member: ok.state",
         "read weekly of usr:second: ok.state",
         "read papers-mine 1 of usr:second: error",
+        # The last release did not store who submitted an item, so only a holder of the
+        # right to read all items sees an older one (MEDULLA-IDENTITY-R763.4).
+        "read item of usr:member: lost",
+        "read item of usr:second: lost",
     }
 }
 
@@ -163,6 +213,8 @@ def _leaves(value: Any, path: str) -> Iterator[tuple[str, Any]]:
     if isinstance(value, dict):
         for key, item in value.items():
             yield from _leaves(item, f"{path}.{key}" if path else key)
+        if not value:
+            yield f"{path}.empty", True
     elif isinstance(value, list):
         yield f"{path}.length", len(value)
         for index, item in enumerate(value):
@@ -172,19 +224,32 @@ def _leaves(value: Any, path: str) -> Iterator[tuple[str, Any]]:
 
 
 def _differences(before: dict[str, Any], after: dict[str, Any]) -> set[str]:
-    """What `after` changed or lost of the answers in `before`."""
+    """What `after` changed, lost or added (`+`) to the answers in `before`."""
 
-    found = set()
+    found = {f"+{name}" for name in after.keys() - before.keys()}
     for name, answer in before.items():
+        if _holds(answer) and not _holds(after.get(name, {})):
+            found.add(f"{name}: lost")
+            continue
+        then = dict(_leaves(answer, ""))
         now = dict(_leaves(after.get(name), ""))
-        for path, value in _leaves(answer, ""):
+        for path, value in then.items():
             if path not in now or now[path] != value:
                 found.add(f"{name}: {path}")
+        found |= {f"{name}: +{path}" for path in now.keys() - then.keys()}
     return found
 
 
 def _holds(answer: dict[str, Any]) -> bool:
     return "ok" in answer and answer["ok"] not in (None, [], {}, "")
+
+
+def _refusal(answer: dict[str, Any]) -> str:
+    """The code of a refusal, or the outcome of an answer that did nothing."""
+
+    if "error" in answer:
+        return str(answer["error"]).split(":")[0]
+    return str(answer["ok"].get("outcome", answer["ok"]))
 
 
 def _release_of(client: Path) -> str:
@@ -206,12 +271,20 @@ def test_every_kind_reads_and_changes(tmp_path: Path) -> None:
     noise = _differences(first, before)
 
     after = _run("read", current, tmp_path)
-    documented = DIFFERENCES.get(_release_of(client), set())
+    documented = DIFFERENCES.get(_release_of(client), set()) | {
+        f"{name}: +{path}" for path, names in ADDED.items() for name in names
+    }
     found = _differences(before, after) - noise
     assert found == documented, {
         name: (before[name], after.get(name))
         for name in {item.split(": ")[0] for item in found ^ documented}
     }
+
+    attempts = _run("intrude", current, tmp_path)
+    assert {name: _refusal(answer) for name, answer in attempts.items()} == REFUSED
+    kept = _run("read", current, tmp_path)
+    taken = _differences(after, kept) - noise
+    assert not taken, "a refused attempt of another person changes nothing"
 
     _run("change", current, tmp_path)
     changed = _run("read", current, tmp_path)
