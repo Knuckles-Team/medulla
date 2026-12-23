@@ -367,6 +367,7 @@ pub async fn dispatch_graph_op_inner(
         capture.state,
         capture.graph_name,
         &capture.core,
+        capture.persistence.as_ref(),
         capture.access,
         capture.gateway_authz_ctx.is_some(),
         response,

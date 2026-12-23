@@ -127,6 +127,26 @@ impl GraphCore {
         }
     }
 
+    /// Account a write that committed no version of this graph: one whose record lies in another
+    /// store, or a change of the rows in memory only. The counter stays, so it never passes the
+    /// stored version (MEDULLA-DURABLE-KERNEL-R031.6). Every answer kept at this version goes,
+    /// because its key no longer tells the content before the write from the content after it.
+    pub fn note_unversioned_change(&self) {
+        let version = self.version();
+        self.retire_caches_at(version);
+        #[cfg(feature = "result-cache")]
+        {
+            self.result_cache.invalidate_all();
+            self.dep_clock.invalidate_all(version);
+        }
+        #[cfg(feature = "security")]
+        {
+            self.invalidate_projection_cache();
+            self.invalidate_filtered_view_cache();
+        }
+        self.changes.emit(version);
+    }
+
     /// Retire every cache without moving the counter (see [`Self::advance_to`]).
     fn retire_caches_at(&self, version: u64) {
         self.dirty.store(true, std::sync::atomic::Ordering::Relaxed);

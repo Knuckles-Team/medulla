@@ -15,6 +15,15 @@ release (MEDULLA-CONTRACT-R060.6, MEDULLA-CONTRACT-R060.7).
 
 ---
 
+## Fixed (3.3.6): an edge index or a decay sweep no longer blocks its graph
+
+After an edge index was created, refreshed or dropped, every later checked write of that graph was
+refused `SERVING_PROJECTION_AHEAD`, until another write moved the stored version up. The periodic
+decay sweep, off by default, did the same. Both now leave the version of the graph as it is stored
+(MEDULLA-DURABLE-KERNEL-R031.6).
+
+---
+
 ## Fixed (3.3.6): several persons share a queue, a stream and a finance record
 
 The rows of a queue or a stream and the finance records of a tenant name no owner, so every writer of

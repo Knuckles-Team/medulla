@@ -86,6 +86,33 @@ pub async fn publish_committed_version(
     }
 }
 
+/// Publish a successful write that named no version of the graph: it either committed one that
+/// nobody published, or it wrote to another store and the graph stands where it stood
+/// (MEDULLA-DURABLE-KERNEL-R031.6). The stored version is read under the graph lane and the
+/// serving projection is brought to it, never past it. Only a graph without a store counts.
+///
+/// A replicated apply takes no lane: the writer that proposed the entry may hold it.
+pub async fn publish_unnamed_write(
+    persistence: Option<&Arc<dyn PersistenceBackend>>,
+    graph: &str,
+    core: &GraphCore,
+) {
+    let Some(persistence) = persistence else {
+        core.mark_dirty();
+        return;
+    };
+    let _lane = if medulla_kernel::kernel::dispatch_support::is_replicated_apply() {
+        None
+    } else {
+        Some(medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await)
+    };
+    let fname = medulla_kernel::persist::sanitize(graph);
+    if let Ok(Some(version)) = persistence.read_mutation_graph_version(&fname).await {
+        core.account_durable_version(version);
+    }
+    core.note_unversioned_change();
+}
+
 /// Commit one capacity-ledger mutation of `graph` and publish it. The commit admits a
 /// maintenance batch in the graph's scope, so it runs under the graph lane and the serving
 /// projection is brought to the version the batch made authoritative before the lane is
@@ -1447,5 +1474,29 @@ mod interleaving_tests {
         }
         publish_committed_version(&persistence, "g", &core).await;
         assert_eq!(core.version(), 2, "a second publication of 2 stays at 2");
+    }
+
+    /// A write that committed no graph version leaves the projection at the stored one, however
+    /// often it is repeated, and the next checked write is admitted. One that did commit is
+    /// published at its version, and a graph without a store counts its writes itself.
+    // spec: MEDULLA-DURABLE-KERNEL-R031.6
+    #[tokio::test]
+    async fn a_write_that_commits_no_graph_version_leaves_the_next_checked_write_admitted() {
+        let backend = fake(false);
+        let persistence: Arc<dyn PersistenceBackend> = backend.clone();
+        let core = GraphCore::new();
+        for _ in 0..2 {
+            publish_unnamed_write(Some(&persistence), "g", &core).await;
+        }
+        assert_eq!(core.version(), 0);
+        backend.durable.store(3, Ordering::SeqCst);
+        for _ in 0..2 {
+            publish_unnamed_write(Some(&persistence), "g", &core).await;
+            let read = authoritative_graph_version(&persistence, "g", &core).await;
+            assert_eq!(read, Ok(3));
+        }
+        let unstored = GraphCore::new();
+        publish_unnamed_write(None, "g", &unstored).await;
+        assert_eq!(unstored.version(), 1);
     }
 }

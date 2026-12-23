@@ -327,6 +327,7 @@ pub async fn finalize_graph_op_response(
     state: &Arc<RwLock<ServerState>>,
     graph_name: &str,
     core: &Arc<medulla_graph_core::graph::GraphCore>,
+    persistence: Option<&Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>,
     access: AccessLevel,
     gateway_routed: bool,
     response: Response,
@@ -346,9 +347,11 @@ pub async fn finalize_graph_op_response(
     // Non-gateway writes still rely on the dispatch shell for their single
     // projection publication. Gateway writes already publish exactly once in
     // `commit_finalize`; marking them here as well would advance the resident OCC
-    // version past the authoritative MutationBatch version.
+    // version past the authoritative MutationBatch version. So would counting one up for
+    // a write whose record lies in another store, such as the catalog of an edge index.
     if matches!(access, AccessLevel::Write) && response.error.is_none() && !gateway_routed {
-        core.mark_dirty();
+        medulla_server_api::batch_compile::publish_unnamed_write(persistence, graph_name, core)
+            .await;
     }
 
     // W0.4 semantic-ANN activation (CONCEPT:MEDULLA-KG.storage.semantic-index-directory): a graph created, or

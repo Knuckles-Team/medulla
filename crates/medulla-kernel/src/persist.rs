@@ -109,6 +109,21 @@ mod tests {
         assert!(!core.snapshot_to_install().1);
     }
 
+    /// The sweep stores nothing, so the graph keeps its stored version: a graph that stood one
+    /// above it would refuse every later write.
+    // spec: MEDULLA-DURABLE-KERNEL-R031.6
+    #[tokio::test]
+    async fn a_decay_sweep_in_memory_keeps_the_stored_version() {
+        let core = Arc::new(GraphCore::new());
+        let aged = b"\x82\xaaconfidence\xcb\x3f\xf0\0\0\0\0\0\0\xablast_access\x01".to_vec();
+        core.add_node("a".to_string(), aged);
+        core.mark_dirty_at(7);
+        let host = Arc::new(RwLock::new(OneGraph(Arc::clone(&core))));
+        let stats = decay_all(&host, 60.0, 0.0, false).await;
+        assert_eq!(stats.nodes_decayed, 1);
+        assert_eq!(core.version(), 7);
+    }
+
     #[test]
     fn durable_keys_are_path_safe_bounded_and_non_aliasing() {
         assert_eq!(sanitize("graph-a"), "graph-a");
