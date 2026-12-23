@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Fixed (3.3.6): a queued task can be cancelled
+
+`AnalyticsJob` `Status` and `Cancel` answered `JOB_NOT_FOUND` for every task of the task queue, also to
+the caller that had queued it. That caller is now served; nobody else is
+(MEDULLA-DURABLE-KERNEL-R072.2).
+
+---
+
 ## Fixed (3.3.6): a person's run stores its plan and checkpoint
 
 A caller with only a tenant role can store the plan and the checkpoint of its own run on the control
