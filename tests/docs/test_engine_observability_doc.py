@@ -28,8 +28,11 @@ PUBLIC_ITEM = re.compile(
 
 
 def code_spans(text: str) -> str:
-    """The text inside backtick spans, joined: what a page states as code."""
-    return "\n".join(re.findall(r"`([^`]+)`", text))
+    """The text in code blocks and backtick spans: what a page states as code."""
+    # Blocks first: their backticks would pair with those of the spans around them.
+    block = re.compile(r"^```.*?^```$", re.M | re.S)
+    spans = re.findall(r"`([^`]+)`", block.sub("", text))
+    return "\n".join([*block.findall(text), *spans])
 
 
 def public_items() -> set[str]:
