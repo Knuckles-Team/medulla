@@ -36,6 +36,15 @@ that recorded it first.
 
 ---
 
+## Known limitation (3.3.6): an ordinary write can add a server to the list
+
+As in 3.3.5, a node write to `__commons__` that creates a complete `Server` row under a new name puts
+that server into the list, without `registry:write`. It changes no registration that exists. Give the
+right to write to `__commons__` only to agents that may add servers, and register servers with
+`RegisterServer`.
+
+---
+
 ## Known limitation (3.3.6): telemetry facts belong to the first agent that derives them
 
 A fact that `TelemetryDerive` writes is private to the agent that derived it. When a second agent
