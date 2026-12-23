@@ -77,6 +77,13 @@ impl Lifecycle {
         }
     }
 
+    /// Count one piece of work as running, unless the token has stopped. The claim is taken before
+    /// the token is read, so work that is let in is always seen by a later [`Self::quiesce`].
+    pub fn admit(&self) -> Option<LiveLoop> {
+        let claim = self.enter();
+        (!self.is_stopping()).then_some(claim)
+    }
+
     /// Run `future` as a background loop that ends when the token stops. A future dropped at
     /// the stop releases what it holds at its next wait point.
     ///
@@ -118,6 +125,13 @@ impl Lifecycle {
 pub fn global() -> &'static Lifecycle {
     static GLOBAL: OnceLock<Lifecycle> = OnceLock::new();
     GLOBAL.get_or_init(Lifecycle::new)
+}
+
+/// The token of the requests the server answers. It stops before [`global`]: a request that runs
+/// may still need a background loop. Each running request holds a claim ([`Lifecycle::admit`]).
+pub fn requests() -> &'static Lifecycle {
+    static REQUESTS: OnceLock<Lifecycle> = OnceLock::new();
+    REQUESTS.get_or_init(Lifecycle::new)
 }
 
 /// Stop the server's lifecycle token.

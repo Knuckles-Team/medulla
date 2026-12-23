@@ -1390,6 +1390,14 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   lost then, and the next start repairs and reads that store. A second stop signal ends the engine
   at once with code 75. Every store is closed before its rows are read, so an engine that is killed
   while it reads has closed its stores: the next start reads them again and repairs nothing.
+  How long the reading takes depends on the size of the stores and on the disk: allow one minute
+  and, for every GB in the data directory, 1000 seconds divided by the read rate in MB/s. A
+  store of 4 GB on a disk that reads 15 MB/s needs a grace period of about 6 minutes, one on a
+  disk that reads 500 MB/s about one minute. With a shorter one nothing is lost, but the next start
+  reads the stores instead, so allow its startup check the same time.
+- **A client that sends during a stop is told to retry.** An open connection answers `BUSY` from the
+  stop signal on, and the requests that run get their answer before the stores close. Before, such a
+  client could read `ACCESS_DENIED` or an internal error (MEDULLA-DURABLE-KERNEL-R006.10).
 - **An upgrade that can not finish does not begin.** Before the first store is upgraded, the engine
   checks all of them for everything that can refuse an upgrade. If one has a problem, the start
   stops, names every problem and changes nothing, and the earlier release still opens the data

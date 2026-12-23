@@ -64,6 +64,49 @@ async fn frame_decode_error_answers_its_id_and_preserves_next_request() {
     assert!(reader.is_empty());
 }
 
+// spec: MEDULLA-DURABLE-KERNEL-R006.10
+#[tokio::test]
+async fn a_request_after_the_stop_is_told_to_retry_and_its_connection_stays_open() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let (mut client, server) = tokio::io::duplex(65_536);
+    let state = Arc::new(RwLock::new(ServerState::new_for_test(
+        "transport-test-secret",
+        ServerState::test_isolation("transport-test-agent"),
+    )));
+    let requests = medulla_observe::lifecycle::Lifecycle::new();
+    let token = requests.clone();
+    let connection = tokio::spawn(async move { serve_connection(server, state, &token).await });
+
+    for (id, stopped) in [(1, false), (2, true), (3, true)] {
+        if stopped {
+            requests.stop();
+        }
+        let payload = rmp_serde::to_vec_named(&frame_test_request(id)).expect("encode");
+        client
+            .write_all(&frame_test_payload(&payload))
+            .await
+            .expect("the connection takes the request");
+        let mut frame = vec![0; client.read_u32().await.expect("a reply") as usize];
+        client.read_exact(&mut frame).await.expect("a whole reply");
+        let response: Response = rmp_serde::from_slice(&frame).expect("decode the reply");
+        assert_eq!(response.id, id);
+        assert_eq!(
+            response.error.as_deref() == Some("BUSY"),
+            stopped,
+            "{response:?}"
+        );
+    }
+    assert!(
+        requests.quiesce(std::time::Duration::from_secs(5)).await,
+        "no answered request is still counted"
+    );
+    drop(client);
+    connection
+        .await
+        .expect("the connection ends with its client");
+}
+
 // spec: MEDULLA-CONTRACT-R081.3
 #[test]
 fn a_request_of_another_release_is_refused_with_the_field_named() {
