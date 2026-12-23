@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import os
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import msgpack
 import pytest
+import stewardship_support as support
 from conftest import (
     TEST_AGENT_ID,
     TEST_SIGNER_KEY,
@@ -387,3 +389,97 @@ def test_claim_propose_propagate_promote_and_redacted_read(served) -> None:
             pass  # a refused cross-tenant read also sees nothing
     finally:
         foreign.close()
+
+
+#: A registered non-System agent that owns none of the assets it reviews.
+OTHER_STEWARD = "agent-classification-steward"
+
+
+@pytest.fixture
+def reviewed(served):
+    """`served` with a private asset of the writer whose steward is another agent."""
+    graph, admin = served
+    asset = f"col:private.{uuid.uuid4().hex}"
+    support.register_agents(graph, OTHER_STEWARD)
+    assigner = support.assigner(graph)
+    writer = _writer(graph)
+    steward = support.connect(graph, agent_id=OTHER_STEWARD)
+    try:
+        _node(writer, graph, "marking:secret", {"type": "Marking"})
+        _node(writer, graph, asset, {"type": "Column", "_shared_scope": "private"})
+        support.assign_stewards(assigner, graph, asset, OTHER_STEWARD)
+        for category in ("pii", "secret"):
+            _op(writer, graph, {"op": "propose", "claim": _claim(asset, category)})
+        yield graph, admin, steward, asset
+    finally:
+        for client in (steward, writer, assigner):
+            client.close()
+
+
+def _promote(client: Any, graph: str, asset: str, category: str) -> dict[str, Any]:
+    claim_id = _claim_id(asset, category)
+    op = {"op": "promote", "claim_id": claim_id, "evidence": ["review:1"]}
+    return _op(client, graph, op)
+
+
+def _held(graph: str, asset: str) -> dict[str, Any]:
+    scopes = ["kg:read", "marking:pii", "marking:secret"]
+    holder = _connect(graph, scopes=scopes)
+    try:
+        return _props(holder, graph, asset)
+    finally:
+        holder.close()
+
+
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R652.3")
+@pytest.mark.spec("MEDULLA-IDENTITY-R944")
+def test_a_steward_marks_the_asset_of_somebody_else(reviewed) -> None:
+    """A steward that neither owns the asset nor holds its markings promotes two
+    claims one after the other; each adds its marking and changes nothing else."""
+    graph, admin, steward, asset = reviewed
+    before = _held(graph, asset)
+    with pytest.raises(Exception, match="ACCESS_DENIED|not found|does not exist"):
+        steward.nodes.compare_and_set(asset, {}, {"_markings": ["pii"]})
+    assert _held(graph, asset) == before
+
+    first = _promote(steward, graph, asset, "pii")["record"]
+    assert (first["before_markings"], first["after_markings"]) == ([], ["pii"])
+    second = _promote(steward, graph, asset, "secret")["record"]
+    assert second["after_markings"] == ["pii", "secret"]
+
+    after = _held(graph, asset)
+    assert after.pop("_markings") == ["pii", "secret"]
+    for row in (before, after):
+        row.pop("tx_from", None)
+    assert after == before
+    for category in ("pii", "secret"):
+        assert _props(admin, graph, _claim_id(asset, category))["state"] == "promoted"
+
+
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R652.3")
+def test_no_claim_is_promoted_without_its_marking(reviewed) -> None:
+    """Two promotions of one asset at the same time: whichever loses leaves its claim
+    `proposed`, so it can be repeated; no claim is `promoted` without the marking."""
+    graph, admin, _, asset = reviewed
+
+    def promote(category: str) -> str | None:
+        client = support.connect(graph, agent_id=OTHER_STEWARD)
+        try:
+            _promote(client, graph, asset, category)
+        except EngineResponseError as refused:
+            return str(refused)
+        finally:
+            client.close()
+        return None
+
+    categories = ("pii", "secret")
+    with ThreadPoolExecutor(2) as pool:
+        refusals = dict(zip(categories, pool.map(promote, categories), strict=True))
+    markings = _held(graph, asset)["_markings"]
+    for category, refusal in refusals.items():
+        state = _props(admin, graph, _claim_id(asset, category))["state"]
+        assert (state == "promoted") == (category in markings) == (refusal is None)
+        if refusal is not None:
+            assert state == "proposed"
+            assert promote(category) is None
+    assert _held(graph, asset)["_markings"] == ["pii", "secret"]

@@ -302,7 +302,9 @@ These readers need the 3.3.6 client. Without it, read the raw result.
   (`source_access_markings`) count like those of a classification claim (`_markings`).
 - A row whose stored markings are not a list of names is withheld from everyone.
 - A row keeps its markings: no write removes one. The owner of a row may add markings to it;
-  anybody else proposes a claim with `ClassificationClaim`, which a steward promotes. A new row
+  anybody else proposes a claim with `ClassificationClaim`, which a steward promotes. The promotion
+  and the marking of the asset are one commit: when it is refused, the claim stays `proposed` and
+  can be promoted again. A new row
   may be created with markings.
 - A write adds only a registered marking: the graph holds the node `marking:<name>`. The refusal
   names the marking that is missing. Markings a source sends are taken as they are.
