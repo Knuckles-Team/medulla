@@ -21,10 +21,13 @@ pub fn stream_offset_node_id(stream: &str) -> String {
     format!("broker:soff:{stream}")
 }
 
+/// How the label of every retained stream message starts.
+pub const STREAM_MSG_LABEL_PREFIX: &str = "smsg:";
+
 /// The label a stream's RETAINED message nodes carry (CONCEPT:MEDULLA-KG.compute.replayable-append-log). Distinct from
 /// the queue label `qmsg:<queue>` so a stream is never scanned by the queue claim.
 pub fn stream_msg_label(stream: &str) -> String {
-    format!("smsg:{stream}")
+    format!("{STREAM_MSG_LABEL_PREFIX}{stream}")
 }
 
 /// Node id for the message appended to `stream` at `offset` (CONCEPT:MEDULLA-KG.compute.replayable-append-log).
@@ -48,10 +51,13 @@ pub fn queue_seq_node_id(queue: &str) -> String {
     format!("broker:seq:{queue}")
 }
 
+/// How the label of every queue message starts.
+pub const QUEUE_MSG_LABEL_PREFIX: &str = "qmsg:";
+
 /// The `type`/label a queue's pending message nodes carry — the label
 /// `claim_next_fields` scans to deliver the queue FIFO (CONCEPT:MEDULLA-KG.compute.atomically-claim-oldest-pending).
 pub fn queue_msg_label(queue: &str) -> String {
-    format!("qmsg:{queue}")
+    format!("{QUEUE_MSG_LABEL_PREFIX}{queue}")
 }
 
 /// Node id for the `seq`-th message appended to `queue`.
