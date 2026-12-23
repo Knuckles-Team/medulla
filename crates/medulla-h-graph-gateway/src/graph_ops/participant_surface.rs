@@ -785,21 +785,29 @@ pub async fn handle(ctx: &MutationCtx<'_>, _tenant_id: &str, method: &Method) ->
 /// (MEDULLA-DECISION-ENGINE-R617.8). Every speaker must be a stored participant of the thread's
 /// workspace under the caller's tenant; one that is not is `PARTICIPANT_NOT_VISIBLE`, the envelope
 /// of an absent participant, and nothing is written. A speaker already on the thread is not
-/// written again, so a replay of the thread writes nothing.
+/// written again, so a replay of the thread writes nothing. Anybody may register a participant under
+/// any name, so an `importer` makes members only of speakers it acts as; another speaker stays a
+/// name in the text (MEDULLA-DECISION-ENGINE-R617.10). `None` is a privileged caller, whose
+/// speakers all join.
 pub fn plan_memberships(
     core: &GraphCore,
     tenant_scope: &str,
     anchor: &ThreadAnchor,
+    importer: Option<&str>,
     conversation: &medulla_work_types::memory::ConversationRecord,
 ) -> Result<Option<(Method, Membership)>, String> {
     let mut operations = Vec::new();
     let mut first = None;
     for membership in membership_edges(conversation) {
         let iri = participant_iri(&anchor.workspace, &membership.participant_id);
-        if read_stored::<Participant>(core, &iri, PARTICIPANT_NODE_TYPE, tenant_scope).is_none() {
+        let stored: Option<Participant> =
+            read_stored(core, &iri, PARTICIPANT_NODE_TYPE, tenant_scope);
+        let Some(speaker) = stored else {
             return Err(participant_unavailable(membership.participant_id.as_str()));
-        }
-        if core.has_edge(&anchor.thread_node_id, &iri) {
+        };
+        let acts_for =
+            importer.is_none_or(|agent| speaker.acts_as.iter().any(|name| name == agent));
+        if !acts_for || core.has_edge(&anchor.thread_node_id, &iri) {
             continue;
         }
         operations.push(serde_json::json!({
@@ -831,21 +839,26 @@ pub async fn commit_memberships(
     anchor: &ThreadAnchor,
     conversation: &medulla_work_types::memory::ConversationRecord,
 ) -> Result<usize, String> {
-    let planned = plan_memberships(ctx.core, ctx.tenant_scope, anchor, conversation)?;
+    let importer = ctx.caller.filter(|agent| !is_privileged(ctx, agent));
+    let planned = plan_memberships(ctx.core, ctx.tenant_scope, anchor, importer, conversation)?;
     let session_id = conversation.conversation_id.as_str();
-    let admitted = ctx.caller.is_none_or(|agent| {
-        is_privileged(ctx, agent) || adds_members(ctx.core, ctx.tenant_scope, agent, session_id)
-    });
-    if !admitted {
+    if importer.is_some_and(|agent| !adds_members(ctx.core, ctx.tenant_scope, agent, session_id)) {
         return Ok(0);
     }
+    let members = || {
+        let speakers = membership_edges(conversation);
+        let is_member = |speaker: &&Membership| {
+            let iri = participant_iri(&anchor.workspace, &speaker.participant_id);
+            ctx.core.has_edge(&anchor.thread_node_id, &iri)
+        };
+        speakers.iter().filter(is_member).count()
+    };
     let Some((write, first)) = planned else {
-        return Ok(membership_edges(conversation).len());
+        return Ok(members());
     };
     let Method::BatchUpdate { operations_msgpack } = write.clone() else {
         return Err(invalid("memberships are one batch"));
     };
-    let written = membership_edges(conversation).len();
     let plan = MutationPlan::for_method(&write);
     let commit =
         medulla_server_ops::api::ingest::graph::commit_gateway(ctx, &plan, &write, move |core| {
@@ -855,6 +868,6 @@ pub async fn commit_memberships(
     let response = with_marked_row_work(MarkedRowWork::ParticipantRecord, commit).await;
     match response.refusal_text() {
         Some(refusal) => Err(refusal),
-        None => Ok(written),
+        None => Ok(members()),
     }
 }
