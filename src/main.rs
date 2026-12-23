@@ -258,6 +258,7 @@ fn resolve_listener_addr(value: Option<&str>, default_addr: &str) -> Option<Stri
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    medulla_observe::crash_trace::install();
     offline_tools::run_if_requested();
     #[cfg(feature = "security")]
     operator_command::exit_if_requested(Args::parse().command);

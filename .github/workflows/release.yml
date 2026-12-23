@@ -886,6 +886,11 @@ jobs:
           pattern: start-proof-{image,wheel-linux,wheel-windows}-*
           merge-multiple: true
           path: start-proofs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: symbols-{linux,windows}-*
+          merge-multiple: true
+          path: dist-symbols
       - name: Read the package version
         run: python3 -I scripts/release_candidate_set.py --version >> "$GITHUB_ENV"
       # The supported install targets. A wheel or a source archive that is neither here nor
@@ -942,7 +947,7 @@ jobs:
             --manifest "$RUNNER_TEMP/publication.json"
           cp "$RUNNER_TEMP/publication.json" dist/publication.json
           mv image-digests/*.oci.tar dist/
-          python -I scripts/release_candidate_set.py dist image-digests/images.json start-proofs
+          python -I scripts/release_candidate_set.py dist image-digests/images.json start-proofs dist-symbols
       - name: Upload the candidate set
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -950,6 +955,7 @@ jobs:
           path: |
             dist/*.whl
             dist/*.oci.tar
+            dist/symbols-*.tar.zst
             dist/publication.json
             dist/candidate.json
             dist/SHA256SUMS
@@ -985,8 +991,12 @@ jobs:
         with:
           name: start-proof-wheel-macos-aarch64
           path: start-proofs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: symbols-macos-aarch64
+          path: dist-symbols
       - name: Freeze exactly the files that follow
-        run: python3 -I scripts/release_candidate_set.py --follow dist start-proofs
+        run: python3 -I scripts/release_candidate_set.py --follow dist start-proofs dist-symbols
       - name: Upload the set
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

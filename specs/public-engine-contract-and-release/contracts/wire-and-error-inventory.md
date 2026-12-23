@@ -479,6 +479,7 @@ Every code below is named in a `Refusal triggers` line of its row with a `declar
 | `RUN_PLAN_UNKNOWN` | `crates/medulla-decision-statistical-types/src/decision/codes.rs` | `MEDULLA-DECISION-ENGINE-R903` |
 | `SENDBACK_LOOP_DETECTED` | `crates/medulla-decision-statistical-types/src/decision/completion_verdict.rs` | `MEDULLA-DECISION-ENGINE-R121.101.4` |
 | `SHACL_RULE_UNSUPPORTED` | `crates/medulla-catalog-types/src/graph_schema.rs` | `MEDULLA-FEDERATED-QUERY-R942.1` |
+| `SHIPPED_SERVER_REFUSED` | `scripts/check_shipped_server.py` | `MEDULLA-CONTRACT-R060.6` |
 | `SKIP_ON_DESIGNATED_HOST` | `tests/conftest.py` | `MEDULLA-CONTRACT-R090` |
 | `SKIP_WITHOUT_HOST` | `scripts/check_skip_inventory.py` | `MEDULLA-CONTRACT-R090` |
 | `STALL_CLOCK_REGRESSED` | `crates/medulla-decision-statistical-types/src/decision/run_governance.rs` | `MEDULLA-DECISION-ENGINE-R133.9.4` |

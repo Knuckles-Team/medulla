@@ -122,8 +122,15 @@ the request runs. A task a request spawns shows the same ids and records the req
 ## Symbolize a stack
 
 
-Start from the offsets of the stack and the build-id the running server prints with
-`--build-id`:
+The server ships without symbols. When a thread panics, a Linux server prints the build-id and the
+offsets of the stack after the message:
+
+```text
+crash trace of build-id 3f1c9a0e5b7d2c48a6e1f0b9d4c7a2e85b6d1f03: 0x2a4f10 0x2a5b8c
+```
+
+Pass both to the command. A profile gives the same offsets, and `--build-id` prints the build-id of
+a running server:
 
 ```sh
 scripts/symbolize.sh --build-id <build-id> <tag> <platform> <offset>...

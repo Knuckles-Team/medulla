@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Changed (3.3.6): the server ships without symbols, and a crash names its place
+
+The server in the wheel holds no symbol table, as in 3.3.5. When a thread panics, a Linux server now
+prints one more line, `crash trace of build-id <id>: <offset> ...`. `scripts/symbolize.sh` turns it
+into functions and source lines with the symbol file of the release, which is attached to the GitHub
+release (MEDULLA-CONTRACT-R060.6, MEDULLA-CONTRACT-R060.7).
+
+---
+
 ## Fixed (3.3.6): a queued task can be cancelled
 
 `AnalyticsJob` `Status` and `Cancel` answered `JOB_NOT_FOUND` for every task of the task queue, also to

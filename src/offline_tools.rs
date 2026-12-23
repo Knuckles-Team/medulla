@@ -11,6 +11,7 @@ use std::ffi::OsString;
 mod archive;
 mod bench_claim;
 mod build_id;
+mod crash_trace;
 #[cfg(feature = "lake")]
 mod lake_fixture_export;
 #[cfg(feature = "redb")]
@@ -31,6 +32,7 @@ const TOOLS: &[&str] = &[
     "raft-flake-budget",
     "bench-claim",
     "--build-id",
+    "--crash-trace",
 ];
 
 #[cfg(not(all(feature = "redb", feature = "ann-redb", feature = "lake")))]
@@ -75,6 +77,7 @@ pub(crate) fn run_if_requested() {
         "raft-flake-budget" => raft_flake_budget::run(argv),
         "bench-claim" => bench_claim::run(argv),
         "--build-id" => build_id::run(),
+        "--crash-trace" => crash_trace::run(),
         _ => return,
     }
     // Slim builds route every tool to `missing_feature` (diverges), so this is
