@@ -168,6 +168,40 @@ pub struct WriteCaller<'a> {
     /// Whether the caller stewards the node and the changed access keys are only the fields
     /// an approval sets (MEDULLA-IDENTITY-R760.2). Consulted only when the owner rule refuses.
     pub steward_may_change: &'a dyn Fn(&str, &[&str]) -> bool,
+    /// Whether a record of principal metadata, as the write leaves it, is one of the caller: it
+    /// names the caller, or the admission of typed records still stamps it.
+    pub own_metadata: &'a dyn Fn(&Row) -> bool,
+}
+
+/// The labels of principal metadata (MEDULLA-IDENTITY-R023.7).
+const METADATA_LABELS: [&str; 3] = ["Preference", "ClientMetadata", "InteractionNetwork"];
+
+/// The keys that say whose record of principal metadata a row is and who made it.
+const METADATA_KEYS: [&str; 8] = [
+    "owner",
+    "owner_tenant",
+    "actor",
+    "subject",
+    "revision",
+    "parent_revision",
+    "schema_digest",
+    "schema_version",
+];
+
+/// Whether a write makes a row a record of principal metadata, ends that, or changes whose record
+/// it is. A person reads a record that names it as its own (MEDULLA-IDENTITY-R023.18).
+fn changes_metadata(current: Option<&Row>, after: &Row) -> bool {
+    let labels = |row: Option<&Row>| {
+        METADATA_LABELS.map(|label| row.is_some_and(|row| props_carry_label(row, label)))
+    };
+    let (before, now) = (labels(current), labels(Some(after)));
+    if before == now && !now.contains(&true) {
+        return false;
+    }
+    before != now
+        || METADATA_KEYS
+            .iter()
+            .any(|key| current.and_then(|row| row.get(*key)) != after.get(*key))
 }
 
 /// Refuse a generic node write that forges an authority-conferring row.
@@ -197,6 +231,13 @@ pub fn refuse_authority_forgery(
         };
         // Judged first, so no other kind the row also claims to be takes it past this rule.
         judge_registration(&write, current.as_ref(), after.as_ref(), caller.agent_id)?;
+        if after.as_ref().is_some_and(|row| {
+            changes_metadata(current.as_ref(), row) && !(caller.own_metadata)(row)
+        }) {
+            return denied(
+                "a record of a person is written only as a node write with a typed body",
+            );
+        }
         if [&current, &after]
             .into_iter()
             .flatten()
@@ -702,6 +743,86 @@ mod tests {
             agent_id,
             privileged,
             steward_may_change: &|_, _| false,
+            own_metadata: &|_| false,
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R023.18
+    #[test]
+    fn no_write_makes_a_row_the_record_of_a_person_but_a_typed_one() {
+        use medulla_query_types::wire::BatchOperation;
+        let plain = || blob(serde_json::json!({"type": "Doc", "_owner_id": "mallory"}));
+        let record = |label: &str| {
+            blob(serde_json::json!({
+                "type": label, "owner": "mallory", "actor": "mallory", "_owner_id": "mallory"
+            }))
+        };
+        let cas = |id: &str, fields: serde_json::Value| Method::CompareAndSetNodeFields {
+            node_id: id.into(),
+            conditions_msgpack: blob(serde_json::json!({})),
+            updates_msgpack: blob(fields),
+        };
+        for label in METADATA_LABELS {
+            let stored = Rows(vec![("doc", plain()), ("own", record(label))]);
+            let judge = |method: &Method, own: &dyn Fn(&Row) -> bool| {
+                let who = WriteCaller {
+                    own_metadata: own,
+                    ..caller("mallory", false)
+                };
+                refuse_authority_forgery(method, &stored, who).is_ok()
+            };
+            let no = |_: &Row| false;
+            let taken = serde_json::json!({"type": label, "owner": "victim", "actor": "victim"});
+            let batch = |op: &str, id: &str| Method::BatchUpdate {
+                operations_msgpack: blob(serde_json::json!([
+                    {"op": op, "id": id, "properties": taken}
+                ])),
+            };
+            let fields = |key: &str| {
+                let value = if key == "labels" {
+                    serde_json::json!([label])
+                } else {
+                    serde_json::json!(label)
+                };
+                cas("doc", serde_json::json!({key: value, "owner": "victim"}))
+            };
+            for write in [
+                fields("type"),
+                fields("node_type"),
+                fields("label"),
+                fields("labels"),
+                cas("own", serde_json::json!({"owner": "victim"})),
+                cas("own", serde_json::json!({"owner_tenant": "other"})),
+                cas("own", serde_json::json!({"subject": "victim"})),
+                cas("own", serde_json::json!({"type": "Doc"})),
+                batch("upsert_node", "doc"),
+                batch("upsert_node", "own"),
+                batch("add_node", "fresh"),
+                Method::Batch {
+                    operations: vec![BatchOperation::CreateNodeIfAbsent {
+                        node_id: "fresh".into(),
+                        properties_msgpack: blob(taken.clone()),
+                    }],
+                },
+            ] {
+                assert!(!judge(&write, &no), "{label}: {write:?}");
+                refuse_authority_forgery(&write, &stored, caller("root", true)).unwrap();
+            }
+            // Its other fields, its removal and a plain row stay as free as they were.
+            for write in [
+                cas("own", serde_json::json!({"remark": "seen"})),
+                cas("doc", serde_json::json!({"owner": "victim", "text": label})),
+                Method::RemoveNode {
+                    node_id: "own".into(),
+                },
+            ] {
+                assert!(judge(&write, &no), "{label}: {write:?}");
+            }
+            let typed = Method::AddNode {
+                node_id: "fresh".into(),
+                properties_msgpack: record(label),
+            };
+            assert!(judge(&typed, &|row| row["owner"] == "mallory"));
         }
     }
 
@@ -937,6 +1058,7 @@ mod tests {
             agent_id: "sam",
             privileged: false,
             steward_may_change: &|node, keys| node == "ds" && keys == ["_grants"],
+            own_metadata: &|_| false,
         };
         refuse_authority_forgery(&widen, &rows(), steward).unwrap();
         let take = Method::CompareAndSetNodeFields {

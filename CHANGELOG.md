@@ -66,6 +66,24 @@ itself, now answers with its own code and text instead of `INTERNAL`.
 
 ---
 
+## Changed (3.3.6): a remembered text is private to the agent that stores it
+
+A record of `MemoryRemember` and its episode are private rows of the verified agent. That agent recalls
+them; before, an agent without administrator rights could store only one memory and recall none. Another
+agent of the tenant reads a memory only when its owner shares the row. `MemoryRecall`, `MemoryExport`,
+`Consolidate`, `Reinforce` and `DecayMemories` keep to the memories the caller may read. A memory that
+an earlier build stored without an owner stays readable by the system identity only.
+
+---
+
+## Fixed (3.3.6): nobody makes a record in the name of another person
+
+A field update or a batch could turn a shared row into a `Preference`, `ClientMetadata` or
+`InteractionNetwork` record that named another person as its owner. Only a node write with a typed body
+makes or changes such a record now, and it always names the verified writer.
+
+---
+
 ## Fixed (3.3.6): the memory counter of a tenant after a restart, and the reading of a large catalog
 
 A small graph kept counting removed memories against `memory.tenant_max_bytes` after a restart. The

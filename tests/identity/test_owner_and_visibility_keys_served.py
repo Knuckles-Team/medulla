@@ -30,6 +30,7 @@ pytestmark = pytest.mark.spec("MEDULLA-IDENTITY-R760.4", "MEDULLA-IDENTITY-R760.
 GRAPH = "__commons__"
 #: What an ordinary member may do; nobody here administers the graph.
 MEMBER = ["kg:read", "kg:write", "node:*", "query:*", "compute:*", "job:*", "jobs:*"]
+MEMBER.append("txn:control")
 
 
 class People:
@@ -269,7 +270,13 @@ def test_nobody_makes_the_row_of_another_a_run_of_that_person(
     row = {**labelled("Access"), "name": node, "text": "words"}
     owner.nodes.add(node, {**row, "_visibility": "public"})
     stored = people.system.nodes.properties(node)
-    with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+    # A type that an import states for a row with a label leaves the label as it is.
+    refused = (
+        contextlib.nullcontext()
+        if form == "import"
+        else pytest.raises(EngineResponseError, match="ACCESS_DENIED")
+    )
+    with refused:
         FORMS[form](colleague, node, {"type": "RunEvent"})
     assert people.system.nodes.properties(node) == stored
     # A colleague still changes what is no such label.

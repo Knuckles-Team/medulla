@@ -544,7 +544,15 @@ async fn try_handle_node_state(
             ) {
                 return Some(Response::err(ctx.req_id, refusal));
             }
-            commit_gateway(ctx, plan, method, move |core| {
+            let method = super::memory_surface::private_consolidation(method);
+            let Method::Consolidate {
+                semantic_props_msgpack,
+                ..
+            } = method.clone()
+            else {
+                return None;
+            };
+            commit_gateway(ctx, plan, &method, move |core| {
                 let props = medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(
                     &semantic_props_msgpack,
                 );
