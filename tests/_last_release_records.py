@@ -150,6 +150,8 @@ async def read_schedules(stage: Any) -> None:
 
 async def change_schedules(stage: Any) -> None:
     await _schedule(stage, "resume once", "ScheduleResume", name="once")
+    # The owner confirms the schedule of the last release, and it is enabled as before.
+    await _schedule(stage, "confirm nightly", "ScheduleResume", name="nightly")
 
 
 async def _branch(stage: Any, label: str, method: str, **more: Any) -> Any:

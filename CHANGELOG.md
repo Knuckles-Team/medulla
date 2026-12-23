@@ -395,6 +395,23 @@ change (MEDULLA-UNIFIED-DATA-PLANE-R942).
 
 ---
 
+## Changed (3.3.6): a decision keeps to an option it ran in the same context
+
+`Decide` with a policy that explores no longer explores when earlier committed decisions of the same
+caller ran one of the options for the same question and parameters. It ranks only the options that
+ran, and abstains with `insufficient_confidence` when nothing ranks them. 3.3.5 explored again. A
+question with other parameters explores as before (MEDULLA-DECISION-ENGINE-R020.1.2).
+
+---
+
+## Changed (3.3.6): a stored query you may not see answers as a name that does not exist
+
+`StoredQueryCall` on a stored query outside your share scope answered `ACCESS_DENIED`, which told you
+that the name exists. It now answers `STORED_QUERY_NOT_FOUND`, as for a name that does not exist
+(MEDULLA-FEDERATED-QUERY-R708.8).
+
+---
+
 ## Upgrade note (3.3.6): a stored query keeps its result for the caller who ran it
 
 The kept result of a stored query answers only the caller who ran it, and only through a call.
