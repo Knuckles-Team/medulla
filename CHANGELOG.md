@@ -15,6 +15,18 @@ run; `GetRunCheckpoint` without `current_claim` stays refused for such a caller
 
 ---
 
+## Changed (3.3.6): who adds a participant to a conversation
+
+A member of a conversation reads its conclusions. In 3.3.5 every account that knew a session id could
+add itself. Now `Participant` `AddMember` needs the account that imported the conversation, an account
+that already acts as a member, or an administrator; anybody else gets `MEMBERSHIP_SESSION_UNKNOWN`, as
+for a session that does not exist. A participant, thread or membership edge written with an ordinary
+write makes nobody a member. An import still adds its speakers. A conversation that 3.3.5 imported does
+not name its importer, so let an administrator add its first member
+(MEDULLA-DECISION-ENGINE-R617.10).
+
+---
+
 ## Changed (3.3.6): the owner of a row stays its owner
 
 Who owns a row can no longer give it away or remove `_owner_id` or `_owner` from it with an ordinary

@@ -378,7 +378,7 @@ mod participant_surface_proofs {
         agent: &str,
         op: ParticipantOp,
     ) -> Result<(Out, bool), String> {
-        let admitted = admit(core, scope, agent, &op)?;
+        let admitted = admit(core, scope, agent, false, &op)?;
         let committed = admitted.write.is_some();
         if let Some(write) = &admitted.write {
             apply_coalescable_write(core, write).unwrap();
@@ -386,7 +386,7 @@ mod participant_surface_proofs {
         Ok((admitted.out, committed))
     }
 
-    /// A committed transcript thread node, as ingest writes it.
+    /// A committed transcript thread node, as an ingest of alice writes it.
     fn thread(core: &GraphCore, session: &str, connector: &str) -> String {
         let id = format!("transcript-thread:{session}");
         core.add_node(
@@ -395,6 +395,7 @@ mod participant_surface_proofs {
                 "type": "Transcript",
                 "connector": connector,
                 "session_id": session,
+                "_brought_in_by": "alice",
             }))
             .unwrap(),
         );
@@ -411,6 +412,102 @@ mod participant_surface_proofs {
             shared_with: Default::default(),
             schema_version: 1,
         }
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R617.10
+    #[test]
+    fn only_who_brought_a_session_in_or_a_member_adds_a_participant() {
+        use medulla_h_graph_gateway::graph_ops::participant_surface::sessions_visible_to;
+        let core = GraphCore::new();
+        let put = |slug: &str, agent: &str| {
+            let participant = participant(slug, &format!("urn:person:{slug}"), &[agent], slug);
+            serve(&core, SCOPE_A, agent, ParticipantOp::Put { participant }).unwrap();
+        };
+        put("ada-1", "alice");
+        put("bob-1", "bob");
+        let join = |session: &str, slug: &str, agent: &str| {
+            let op = ParticipantOp::AddMember {
+                session_id: session.into(),
+                participant_id: ParticipantId::new(slug).unwrap(),
+            };
+            serve(&core, SCOPE_A, agent, op).map(|(_, committed)| committed)
+        };
+        let sees = |agent: &str| sessions_visible_to(&core, SCOPE_A, agent).contains("chat-9");
+        thread(&core, "chat-9", "ws-main");
+
+        // A stranger that knows the session id gets the answer for an unknown session, and rows
+        // it writes itself make it no member.
+        let unknown = join("no-such", "bob-1", "bob").unwrap_err();
+        let refused = join("chat-9", "bob-1", "bob").unwrap_err();
+        assert_eq!(refused, unknown.replace("no-such", "chat-9"));
+        let own = |id: &str, mut row: serde_json::Value| {
+            row["_owner_id"] = serde_json::json!("bob");
+            core.add_node(id.into(), rmp_serde::to_vec_named(&row).unwrap());
+        };
+        let bobs = participant("bob-2", "urn:person:bob-2", &["bob"], "bob-2");
+        let real = participant_iri(
+            &ResourceId::new("ws-main").unwrap(),
+            &ParticipantId::new("bob-1").unwrap(),
+        );
+        own(
+            "transcript-thread:planted",
+            serde_json::json!({"type": "Transcript", "connector": "ws-main",
+                "session_id": "chat-9", "_brought_in_by": "bob"}),
+        );
+        own(
+            &bobs.iri(),
+            serde_json::json!({"type": "Participant", "tenant_scope": SCOPE_A,
+                "json": serde_json::to_string(&bobs).unwrap()}),
+        );
+        for (from, to) in [
+            ("transcript-thread:planted", real.as_str()),
+            ("transcript-thread:planted", bobs.iri().as_str()),
+            ("transcript-thread:chat-9", bobs.iri().as_str()),
+        ] {
+            let edge = serde_json::json!({"relationship": "hasParticipant"});
+            core.add_edge(
+                from.into(),
+                to.into(),
+                rmp_serde::to_vec_named(&edge).unwrap(),
+            )
+            .unwrap();
+        }
+        assert!(!sees("bob"));
+        assert_eq!(join("chat-9", "bob-1", "bob").unwrap_err(), refused);
+
+        // Who brought the session in is its first member, and a member adds the next one.
+        assert_eq!(join("chat-9", "ada-1", "alice"), Ok(true));
+        assert!(sees("alice"));
+        let shared = participant("bob-3", "urn:person:bob-3", &["bob"], "bob-3");
+        let mut joined = shared.clone();
+        joined.acts_as = vec!["bob".into(), "carol".into()];
+        let op = ParticipantOp::Put {
+            participant: joined,
+        };
+        serve(&core, SCOPE_A, "bob", op).unwrap();
+        assert!(join("chat-9", "bob-3", "carol").is_err());
+        let iri = shared.iri();
+        let edge = serde_json::json!({"relationship": "hasParticipant"});
+        core.add_edge(
+            "transcript-thread:chat-9".into(),
+            iri,
+            rmp_serde::to_vec_named(&edge).unwrap(),
+        )
+        .unwrap();
+        assert!(sees("carol"));
+        assert_eq!(join("chat-9", "bob-1", "bob"), Ok(true));
+
+        // A thread of one's own with the same session id opens no thread of another.
+        core.add_node(
+            "transcript-thread:dan".into(),
+            rmp_serde::to_vec_named(&serde_json::json!({
+                "type": "Transcript", "connector": "ws-main", "session_id": "chat-9",
+                "_brought_in_by": "dan",
+            }))
+            .unwrap(),
+        );
+        put("dan-1", "dan");
+        assert_eq!(join("chat-9", "dan-1", "dan").unwrap_err(), refused);
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R617.9
@@ -716,7 +813,14 @@ mod scoped_recall_proofs {
     }
 
     fn put_scope(core: &GraphCore, tenant: &str, agent: &str, scope: MemoryScope) {
-        let admitted = admit(core, tenant, agent, &ParticipantOp::PutScope { scope }).unwrap();
+        let admitted = admit(
+            core,
+            tenant,
+            agent,
+            false,
+            &ParticipantOp::PutScope { scope },
+        )
+        .unwrap();
         apply_coalescable_write(core, admitted.write.as_ref().unwrap()).unwrap();
     }
 
@@ -950,7 +1054,7 @@ mod observation_flag_proofs {
     }
 
     fn serve(core: &GraphCore, agent: &str, op: ParticipantOp) {
-        let admitted = admit(core, SCOPE_A, agent, &op).unwrap();
+        let admitted = admit(core, SCOPE_A, agent, false, &op).unwrap();
         if let Some(write) = &admitted.write {
             apply_coalescable_write(core, write).unwrap();
         }

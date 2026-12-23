@@ -512,14 +512,16 @@ where
     // the job so its durable commit still counts the write under its own
     // writer instead of committing uncounted.
     let ledger_writer = medulla_server_api::request_scope::current_writer();
-    // MEDULLA-IDENTITY-R760.4: the assignment of the owner role and an operation of the server
-    // registry name their write in a task-local scope, after their own checks. The write is
+    // MEDULLA-IDENTITY-R760.4: the assignment of the owner role, an operation of the server
+    // registry and one on participants name their write in a task-local scope, after their own checks. The write is
     // judged on the worker task, so the scope goes along. No request can set it, and no other
     // named work is carried.
     let named = marked_row_work().filter(|work| {
         matches!(
             work,
-            MarkedRowWork::OwnerAssignment | MarkedRowWork::RegistryRecord
+            MarkedRowWork::OwnerAssignment
+                | MarkedRowWork::RegistryRecord
+                | MarkedRowWork::ParticipantRecord
         )
     });
 

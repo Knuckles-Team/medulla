@@ -234,8 +234,10 @@ impl RowWriter<'_> {
                 self.isolation
                     .writer_sees_row(caller, &node_id, &stored, shape, assignments);
             // Judged here too, before a later rule can tell what the row holds.
-            let sees =
-                sees || reader.synchronizes(&node_id, &stored) || reader.counts(&node_id, &stored);
+            let sees = sees
+                || reader.synchronizes(&node_id, &stored)
+                || reader.counts(&node_id, &stored)
+                || reader.keeps_participants(&stored);
             // The review of a claim is the work of the asset's steward, whoever owns the asset.
             let stamps = stamps_a_claim(method);
             let sees = sees || (stamps && reader.stewards(&node_id));
@@ -742,7 +744,13 @@ impl<'a> RowReader<'a> {
         // An edge of an ingest may end at any row the engine keeps; the row stays as it is.
         let engine =
             marked_row_work() == Some(MarkedRowWork::SourceSync) && self.is_of_the_engine(stored);
-        if self.privileged || engine || self.synchronizes(id, stored) || self.counts(id, stored) {
+        if self.privileged
+            || engine
+            || self.synchronizes(id, stored)
+            || self.counts(id, stored)
+            || self.keeps_participants(stored)
+            || self.joins_a_thread(id, stored)
+        {
             return true;
         }
         let admitted = self.source_verdict(stored).unwrap_or_else(|| {
@@ -801,6 +809,21 @@ impl<'a> RowReader<'a> {
             && ((self.is_of_the_engine(stored)
                 && medulla_kernel::ingest_rows::is_shared_by_ingests(id, stored))
                 || (self.writer.follows_the_source(stored) && self.tenant_admits(stored)))
+    }
+
+    /// Whether an admitted operation on participants writes or names the stored row, which the
+    /// engine keeps for the graph (MEDULLA-DECISION-ENGINE-R617.10).
+    fn keeps_participants(&self, stored: &[u8]) -> bool {
+        marked_row_work() == Some(MarkedRowWork::ParticipantRecord) && self.is_of_the_engine(stored)
+    }
+
+    /// Whether `id` is the thread an admitted operation adds a participant to. Its content stays
+    /// closed: the thread is an end of the edge and is not written.
+    fn joins_a_thread(&self, id: &str, stored: &[u8]) -> bool {
+        marked_row_work() == Some(MarkedRowWork::ParticipantRecord)
+            && id.starts_with("transcript-thread:")
+            && !names_an_owner(stored)
+            && self.tenant_admits(stored)
     }
 
     /// Whether `id` is the usage counter of the writer's tenant and the judged method counts. It
@@ -2383,6 +2406,59 @@ mod tests {
         }
         assert!(judge("private", &stored, marked.clone()).is_err());
         assert!(bob.refuse(&core, &stamp()).is_err());
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R617.10
+    #[tokio::test]
+    async fn an_operation_on_participants_writes_the_rows_of_the_engine_and_no_other() {
+        use medulla_kernel::kernel::dispatch_support::with_marked_row_work;
+        let core = image();
+        let (participant, thread) = ("urn:medulla:participant:ws:ada", "transcript-thread:t");
+        let row = json!({"type": "Participant", "tenant_scope": "t", "json": "{}"});
+        core.add_node(participant.into(), blob(row.clone()));
+        let mut planted = row.clone();
+        planted["_owner_id"] = json!("alice");
+        core.add_node("urn:medulla:participant:ws:planted".into(), blob(planted));
+        let restricted = json!({"type": "Transcript", "source_access_public": false,
+            "source_access_read_roles": ["source:transcript:read"],
+            "source_classification": "restricted"});
+        core.add_node(thread.into(), blob(restricted.clone()));
+        core.add_node("transcript-message:m".into(), blob(restricted));
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        let edge = |source: &str, target: &str| Method::AddEdge {
+            source_id: source.into(),
+            target_id: target.into(),
+            properties_msgpack: blob(json!({"relationship": "hasParticipant"})),
+        };
+        let replace = |id: &str| Method::AddNode {
+            node_id: id.into(),
+            properties_msgpack: blob(row.clone()),
+        };
+        let admits = |method: Method| {
+            let named = bob.with_readable_ends(&core, method.clone()).unwrap();
+            format!("{named:?}") == format!("{method:?}") && bob.refuse(&core, &named).is_ok()
+        };
+        let own = [edge(thread, participant), replace(participant)];
+        for method in own.clone() {
+            assert!(!admits(method.clone()), "unmarked {method:?}");
+        }
+        with_marked_row_work(MarkedRowWork::ParticipantRecord, async {
+            for method in own {
+                assert!(admits(method.clone()), "{method:?}");
+            }
+            for method in [
+                edge(thread, "urn:medulla:participant:ws:planted"),
+                edge("transcript-message:m", participant),
+                edge(thread, "private"),
+                replace("urn:medulla:participant:ws:planted"),
+                replace(thread),
+                replace("private"),
+            ] {
+                assert!(!admits(method.clone()), "{method:?}");
+            }
+        })
+        .await;
     }
 
     // spec: MEDULLA-TYPED-PACKS-R072.102
