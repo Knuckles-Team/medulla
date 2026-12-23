@@ -12,6 +12,8 @@ crate turn all of them on.
 * A feature that is off in the whole build is refused, unless ``LEFT_OUT`` says why.
 * A feature that only tests may use is refused when a shipped build turns it on.
 * An entry of the two lists that no longer applies is refused.
+* A crate of the server that is a ``cdylib`` and a library at once is refused: cargo
+  can then not start it before all its dependencies have generated their code.
 
 Usage: check_release_features.py [--root PATH] [--list]. Exit status 0 when all pass.
 """
@@ -272,6 +274,9 @@ def findings(root: Path) -> list[str]:
         for crate, features in sorted(enabled.items()):
             for feature in sorted(TEST_ONLY & features):
                 found.append(f"{build.name}: {crate} is built with {feature}")
+            kinds = workspace.manifests[crate].get("lib", {}).get("crate-type", [])
+            if build.name == "server" and "cdylib" in kinds and len(kinds) > 1:
+                found.append(f"{build.name}: {crate} is a cdylib and {kinds} at once")
         if not build.compared:
             continue
         for feature, (on, off) in sorted(differences(workspace, build).items()):
