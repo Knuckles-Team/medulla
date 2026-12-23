@@ -2,6 +2,9 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_isolation::isolation::IsolationLayer;
+use medulla_kernel::kernel::dispatch_support::{
+    marked_row_work, with_marked_row_work, MarkedRowWork,
+};
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
@@ -509,21 +512,29 @@ where
     // the job so its durable commit still counts the write under its own
     // writer instead of committing uncounted.
     let ledger_writer = medulla_server_api::request_scope::current_writer();
+    // MEDULLA-IDENTITY-R760.4: the assignment of the owner role names its write in a task-local
+    // scope, after its own checks. The write is judged on the worker task, so the scope goes
+    // along. No request can set it, and no other named work is carried.
+    let assigns_owner = marked_row_work() == Some(MarkedRowWork::OwnerAssignment);
 
     let run: std::pin::Pin<Box<dyn std::future::Future<Output = Response> + Send>> =
         Box::pin(medulla_server_api::request_scope::carried(async move {
             // Never re-enqueue from inside a job that is the dequeued unit of
             // work; this context is only used for the direct commit below.
             let owned_ctx = owned.borrow();
+            let commit = async {
+                let commit = commit_mutation_body(&owned_ctx, &plan, &method, apply);
+                if assigns_owner {
+                    with_marked_row_work(MarkedRowWork::OwnerAssignment, commit).await
+                } else {
+                    commit.await
+                }
+            };
             match ledger_writer {
                 Some(principal) => {
-                    medulla_server_api::request_scope::with_writer(
-                        principal,
-                        commit_mutation_body(&owned_ctx, &plan, &method, apply),
-                    )
-                    .await
+                    medulla_server_api::request_scope::with_writer(principal, commit).await
                 }
-                None => commit_mutation_body(&owned_ctx, &plan, &method, apply).await,
+                None => commit.await,
             }
         }));
 

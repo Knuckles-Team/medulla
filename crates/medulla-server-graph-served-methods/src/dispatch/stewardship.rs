@@ -363,8 +363,8 @@ async fn stamp_asset_owner(
             conditions_msgpack: encode(&Properties::new())?,
             updates_msgpack: encode(&updates)?,
         };
-        // The one way in which the owner of a data asset names another one; the write is judged
-        // in this task.
+        // The one way in which the owner of a data asset names another one. The commit takes this
+        // scope along to the task that judges the write.
         let committed =
             with_marked_row_work(MarkedRowWork::OwnerAssignment, write(state, target, stamp))
                 .await?;
