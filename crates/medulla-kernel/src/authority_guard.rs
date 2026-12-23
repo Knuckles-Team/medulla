@@ -42,8 +42,10 @@ const OWNER_KEYS: [&str; 2] = ["_owner_id", "_owner"];
 /// The labels of the rows the system acts from in the name of their owner: runs and what they
 /// did, work items, schedules and triggers, grants and shares, approvals, sessions, memories and
 /// messages. The records of `GOVERNANCE_RECORD_KINDS` and the native-only rows are not repeated
-/// here: no generic write makes one, whoever sends it.
-const ACTED_FROM_LABELS: [&str; 30] = [
+/// here: no generic write makes one, whoever sends it. The messages of a queue or a stream are
+/// known by the start of their label. A label that a caller chooses for its own `ClaimNext` is not
+/// known here.
+const ACTED_FROM_LABELS: [&str; 38] = [
     "RunEvent",
     "RunTrace",
     "ToolCall",
@@ -74,6 +76,14 @@ const ACTED_FROM_LABELS: [&str; 30] = [
     "Message",
     "InboundMessage",
     "BrokerMessage",
+    "AgentGoal",
+    "AgentGoalIteration",
+    "AttendedArmReceipt",
+    "BrowserControlLease",
+    "BrowserControlRegistration",
+    "BrowserControlDocument",
+    "HeldItem",
+    "HeldOutputRefs",
 ];
 
 /// The label of a stored schedule, and the property that holds its record.
@@ -249,13 +259,23 @@ fn labels_of(row: &Row) -> impl Iterator<Item = &str> {
         .filter_map(|label| label.as_str())
 }
 
-/// Whether a write gives a stored row one of [`ACTED_FROM_LABELS`] it did not have. By this
+/// Whether a write gives a stored row one of [`ACTED_FROM_LABELS`], or the label of a queue or a
+/// stream, that it did not have. By this
 /// nobody turns the row of somebody else into a run or a message of that person.
 fn adds_an_acted_from_label(current: Option<&Row>, after: Option<&Row>) -> bool {
+    use medulla_graph_core::broker_keys::{QUEUE_MSG_LABEL_PREFIX, STREAM_MSG_LABEL_PREFIX};
     use medulla_mutation_types::governance_record::label_names;
     let Some(after) = after else {
         return false;
     };
+    let message = labels_of(after)
+        .filter(|label| {
+            label.starts_with(QUEUE_MSG_LABEL_PREFIX) || label.starts_with(STREAM_MSG_LABEL_PREFIX)
+        })
+        .any(|label| !current.is_some_and(|row| labels_of(row).any(|stored| stored == label)));
+    if message {
+        return true;
+    }
     let has = |row: &Row, label: &str| labels_of(row).any(|value| label_names(value, label));
     ACTED_FROM_LABELS
         .iter()
@@ -947,6 +967,51 @@ mod tests {
             ("fresh", serde_json::json!({"type": "RunEvent"})),
         ] {
             judge(&set(node, fields), "mallory", false).unwrap();
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.4
+    #[test]
+    fn nobody_puts_the_row_of_another_into_a_queue_or_a_stream() {
+        use medulla_graph_core::broker_keys::{queue_msg_label, stream_msg_label};
+        let message = |label: &str| serde_json::json!({"type": label, "status": "pending"});
+        for label in [queue_msg_label("jobs"), stream_msg_label("jobs")] {
+            let mut queued = message(&label);
+            queued["_owner_id"] = serde_json::json!("owner");
+            let stored = Rows(vec![
+                (
+                    "shared",
+                    blob(serde_json::json!({"type": "Note", "_owner_id": "owner"})),
+                ),
+                ("queued", blob(queued)),
+            ]);
+            let judge = |node: &str, fields: serde_json::Value, who: &str, privileged: bool| {
+                let write = Method::CompareAndSetNodeFields {
+                    node_id: node.into(),
+                    conditions_msgpack: Vec::new(),
+                    updates_msgpack: blob(fields),
+                };
+                refuse_authority_forgery(&write, &stored, caller(who, privileged))
+            };
+            for fields in [
+                message(&label),
+                serde_json::json!({"node_type": label}),
+                serde_json::json!({"labels": ["Note", label]}),
+            ] {
+                let refused = judge("shared", fields.clone(), "mallory", false).unwrap_err();
+                assert!(refused.starts_with("ACCESS_DENIED"), "{fields}: {refused}");
+                judge("shared", fields.clone(), "owner", false).unwrap();
+                judge("shared", fields, "root", true).unwrap();
+            }
+            // A consumer still changes the message it took, but moves it to no other queue.
+            judge(
+                "queued",
+                serde_json::json!({"type": label, "status": "claimed"}),
+                "mallory",
+                false,
+            )
+            .unwrap();
+            assert!(judge("queued", message("qmsg:other"), "mallory", false).is_err());
         }
     }
 

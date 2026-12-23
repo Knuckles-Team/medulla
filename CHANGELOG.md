@@ -15,6 +15,9 @@ owner with `Stewardship` (`Assign`, owner role); on every other row, such as a r
 message, that assignment is now refused too. A person who may change the row of somebody else can no
 longer turn it into such a row by its label.
 
+A change envelope that you send ready-made, not as a draft, and that replaces a row of your own must
+carry `_owner_id`. The Python client sends drafts, and the server fills the owner in there.
+
 ---
 
 ## Changed (3.3.6): a `Decide` record limit above 256 is refused
