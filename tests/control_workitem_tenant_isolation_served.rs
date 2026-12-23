@@ -601,29 +601,19 @@ async fn a_person_reads_the_stored_plan_of_the_own_run_and_a_colleague_nothing()
     let colleague = "tenant-user-alpha-colleague";
     let state = served_with_a_worker(colleague).await;
     let (_, held) = claimed_run(&state).await;
-    let observed_at_ms = now_ms();
-    let plan = CurrentPlanSnapshot {
-        run_id: RUN.into(),
-        revision: 0,
-        observed_at_ms,
-        expires_at_ms: observed_at_ms + 60_000,
-        items: vec![PlanItem {
-            text: "a private step".into(),
-            progress: PlanStatus::InProgress,
-        }],
-        task_plan: None,
+    let lease: Lease = (
+        WORKER.into(),
+        held.lease_epoch.expect("a lease"),
+        held.fencing_token.expect("a fence"),
+    );
+    // The first plan of a run is the empty revision zero; the steps follow.
+    let first = plan_write(TENANT_A, &lease, 0, &[]);
+    assert_eq!(work(&state, first).await.refusal_text(), None);
+    let publish = plan_write(TENANT_A, &lease, 1, &["a private step"]);
+    let Method::PublishCurrentPlan { request } = &publish else {
+        unreachable!("a plan write")
     };
-    let publish = Method::PublishCurrentPlan {
-        request: Box::new(PublishCurrentPlanRequest {
-            tenant: TENANT_A.into(),
-            worker_id: WORKER.into(),
-            lease_epoch: held.lease_epoch.expect("a lease"),
-            fencing_token: held.fencing_token.expect("a fence"),
-            idempotency_key: "own-plan".into(),
-            task_plan_proposal: None,
-            snapshot: plan.clone(),
-        }),
-    };
+    let plan = request.snapshot.clone();
     assert_eq!(work(&state, publish).await.refusal_text(), None);
 
     let owner = principal(TENANT_A);
