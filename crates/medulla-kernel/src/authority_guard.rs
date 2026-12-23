@@ -39,6 +39,43 @@ pub const ACCESS_KEYS: [&str; 5] = [
 /// reads it.
 const OWNER_KEYS: [&str; 2] = ["_owner_id", "_owner"];
 
+/// The labels of the rows the system acts from in the name of their owner: runs and what they
+/// did, work items, schedules and triggers, grants and shares, approvals, sessions, memories and
+/// messages. The records of `GOVERNANCE_RECORD_KINDS` and the native-only rows are not repeated
+/// here: no generic write makes one, whoever sends it.
+const ACTED_FROM_LABELS: [&str; 30] = [
+    "RunEvent",
+    "RunTrace",
+    "ToolCall",
+    "ActionRun",
+    "AdmissionRun",
+    "WorkflowRun",
+    "ScheduleRun",
+    "WorkItem",
+    SCHEDULE_LABEL,
+    "Trigger",
+    "AccessGrant",
+    "Grant",
+    "Share",
+    "ApprovalRequest",
+    "OwnerApproval",
+    "Session",
+    "ClientSession",
+    "HarnessSession",
+    "SessionNote",
+    "Memory",
+    "WorkingMemory",
+    "EpisodicMemory",
+    "ProceduralMemory",
+    "SemanticMemory",
+    "Episode",
+    "MemorySnapshot",
+    "MemoryRevision",
+    "Message",
+    "InboundMessage",
+    "BrokerMessage",
+];
+
 /// The label of a stored schedule, and the property that holds its record.
 const SCHEDULE_LABEL: &str = "Schedule";
 const SCHEDULE_BODY: &str = "schedule_body";
@@ -172,6 +209,12 @@ pub fn refuse_authority_forgery(
         if stored.is_none() {
             continue;
         }
+        if owner_of(current.as_ref()).is_some()
+            && !owned_by(current.as_ref(), caller.agent_id)
+            && adds_an_acted_from_label(current.as_ref(), after.as_ref())
+        {
+            return denied("only its owner makes it a row the system acts from");
+        }
         let changed: Vec<&str> = ACCESS_KEYS
             .iter()
             .copied()
@@ -191,6 +234,32 @@ pub fn refuse_authority_forgery(
         }
     }
     Ok(())
+}
+
+/// Every label of `row`, under each key the engine reads one from.
+fn labels_of(row: &Row) -> impl Iterator<Item = &str> {
+    NODE_LABEL_KEYS
+        .into_iter()
+        .chain(["labels"])
+        .filter_map(|key| row.get(key))
+        .flat_map(|value| match value {
+            serde_json::Value::Array(labels) => labels.as_slice(),
+            one => std::slice::from_ref(one),
+        })
+        .filter_map(|label| label.as_str())
+}
+
+/// Whether a write gives a stored row one of [`ACTED_FROM_LABELS`] it did not have. By this
+/// nobody turns the row of somebody else into a run or a message of that person.
+fn adds_an_acted_from_label(current: Option<&Row>, after: Option<&Row>) -> bool {
+    use medulla_mutation_types::governance_record::label_names;
+    let Some(after) = after else {
+        return false;
+    };
+    let has = |row: &Row, label: &str| labels_of(row).any(|value| label_names(value, label));
+    ACTED_FROM_LABELS
+        .iter()
+        .any(|label| has(after, label) && !current.is_some_and(|row| has(row, label)))
 }
 
 /// Whether `row` is a governed data asset: it has a label, and every label it has is one of
@@ -824,6 +893,61 @@ mod tests {
             }
         })
         .await;
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.4
+    #[test]
+    fn nobody_makes_the_row_of_another_one_the_system_acts_from() {
+        let stored = Rows(vec![
+            (
+                "asset",
+                blob(serde_json::json!({"type": "Dataset", "_owner_id": "owner"})),
+            ),
+            (
+                "run",
+                blob(serde_json::json!({"type": "RunEvent", "_owner_id": "owner"})),
+            ),
+            ("engines", blob(serde_json::json!({"type": "Dataset"}))),
+        ]);
+        let set = |node: &str, fields: serde_json::Value| Method::CompareAndSetNodeFields {
+            node_id: node.into(),
+            conditions_msgpack: Vec::new(),
+            updates_msgpack: blob(fields),
+        };
+        let judge = |method: &Method, who: &str, privileged: bool| {
+            refuse_authority_forgery(method, &stored, caller(who, privileged))
+        };
+        for label in ACTED_FROM_LABELS {
+            for fields in [
+                serde_json::json!({"type": label}),
+                serde_json::json!({"node_type": label}),
+                serde_json::json!({"label": label.to_lowercase()}),
+                serde_json::json!({"labels": ["Dataset", label]}),
+                serde_json::json!({"type": ["Dataset", format!("<urn:kinds#{label}>")]}),
+            ] {
+                let write = set("asset", fields.clone());
+                let refused = judge(&write, "mallory", false).unwrap_err();
+                assert!(refused.starts_with("ACCESS_DENIED"), "{fields}: {refused}");
+                judge(&write, "owner", false).unwrap();
+                judge(&write, "root", true).unwrap();
+            }
+        }
+        for (node, fields) in [
+            ("asset", serde_json::json!({"text": "RunEvent"})),
+            ("asset", serde_json::json!({"type": "Table"})),
+            (
+                "asset",
+                serde_json::json!({"labels": ["Dataset", "Reviewed"]}),
+            ),
+            (
+                "run",
+                serde_json::json!({"text": "x", "node_type": "RunEvent"}),
+            ),
+            ("engines", serde_json::json!({"type": "RunEvent"})),
+            ("fresh", serde_json::json!({"type": "RunEvent"})),
+        ] {
+            judge(&set(node, fields), "mallory", false).unwrap();
+        }
     }
 
     // spec: MEDULLA-IDENTITY-R760.6

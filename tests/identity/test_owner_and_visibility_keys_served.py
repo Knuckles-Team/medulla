@@ -13,9 +13,12 @@ import time
 import uuid
 from collections.abc import Callable, Iterator, Mapping
 
+import msgpack
 import pytest
 
 from medulla.client import EngineResponseError, SyncMedullaClient
+
+from ._write_paths import RDF_TYPE, envelope, labelled
 
 try:
     from conftest import TEST_AGENT_ID, register_commons_agents, request_context
@@ -213,12 +216,73 @@ def test_an_owner_does_not_give_its_row_away(
     assert people.system.nodes.properties(node) is None
 
 
+def _envelope(
+    client: SyncMedullaClient, node: str, keys: Mapping[str, object]
+) -> object:
+    fields = {
+        "node_id": node,
+        "conditions_msgpack": msgpack.packb({}),
+        "updates_msgpack": msgpack.packb(dict(keys)),
+    }
+    write = envelope(GRAPH, ("CompareAndSetNodeFields", fields))
+    return client.changes.apply(write)
+
+
+def _import(client: SyncMedullaClient, node: str, keys: Mapping[str, object]) -> object:
+    triples = "".join(
+        f"{node} <{RDF_TYPE}> <http://example.org/{value}> .\n"
+        if key == "type"
+        else f'{node} <http://example.org/{key}> "{value}" .\n'
+        for key, value in keys.items()
+    )
+    return client.rdf.add_triples(ntriples=triples)
+
+
+def _transaction_cas(
+    client: SyncMedullaClient, node: str, keys: Mapping[str, object]
+) -> object:
+    txn = client.txn.begin(graph=GRAPH)
+    client.txn.cas(txn, node, {}, dict(keys), graph=GRAPH)
+    return client.txn.commit(txn)
+
+
+#: Every form in which a person writes to a stored row.
+FORMS = {
+    **WAYS,
+    "transaction": _transaction_cas,
+    "envelope": _envelope,
+    "import": _import,
+}
+
+
+@pytest.mark.parametrize("form", list(FORMS))
+def test_nobody_makes_the_row_of_another_a_run_of_that_person(
+    people: People, form: str
+) -> None:
+    owner, colleague = people.clients["owner"], people.clients["b"]
+    node = f"<http://example.org/{people.id()}>"
+    people.nodes.append(node)
+    row = {**labelled("Access"), "name": node, "text": "words"}
+    owner.nodes.add(node, {**row, "_visibility": "public"})
+    stored = people.system.nodes.properties(node)
+    with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+        FORMS[form](colleague, node, {"type": "RunEvent"})
+    assert people.system.nodes.properties(node) == stored
+    # A colleague still changes what is no such label.
+    FORMS[form](colleague, node, {"remark": "seen"})
+    after = people.system.nodes.properties(node)
+    assert "seen" in str(after)
+    assert _access(people, node) == {
+        key: value for key, value in stored.items() if key in KEYS
+    }
+
+
 @pytest.mark.parametrize("statement", ["REMOVE n._owner_id", "SET n._owner_id = null"])
 def test_a_statement_leaves_no_row_without_its_owner(
     people: People, statement: str
 ) -> None:
     node, owner = people.id(), people.clients["owner"]
-    owner.nodes.add(node, {"type": "Access", "name": node, "text": "words"})
+    owner.nodes.add(node, {**labelled("Access"), "name": node, "text": "words"})
     before = _access(people, node)
     # A statement is refused or leaves the key as it is.
     with contextlib.suppress(EngineResponseError):

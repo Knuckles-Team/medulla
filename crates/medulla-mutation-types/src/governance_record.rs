@@ -116,17 +116,17 @@ pub fn governance_kind_of_id(node_id: &str) -> Option<&'static GovernanceKind> {
     })
 }
 
-/// Whether a label value names `kind`: the label itself, or an IRI or a prefixed name whose
+/// Whether a label value names `label`: the label itself, or an IRI or a prefixed name whose
 /// local name is the label, compared without regard to case or surrounding whitespace.
 ///
 /// The label index and the approval gate read a label exactly (`type`, `node_type`, `label`
 /// or an entry of `labels`). An RDF load folds `rdf:type <iri>` into `type` as the whole
 /// IRI, which the readers do not accept today; the guard still recognises it, so a reader
 /// that later resolves a local name finds no record the guard did not already govern.
-fn label_names_kind(value: &str, kind: &GovernanceKind) -> bool {
+pub fn label_names(value: &str, label: &str) -> bool {
     let trimmed = value.trim().trim_start_matches('<').trim_end_matches('>');
     let local = trimmed.rsplit(['#', '/', ':']).next().unwrap_or(trimmed);
-    local.trim().eq_ignore_ascii_case(kind.label)
+    local.trim().eq_ignore_ascii_case(label)
 }
 
 /// The kind a row belongs to, by any label field the label index reads.
@@ -143,7 +143,7 @@ pub fn governance_kind_of_row(row: &Map<String, Value>) -> Option<&'static Gover
     scalar.chain(listed).find_map(|label| {
         GOVERNANCE_RECORD_KINDS
             .iter()
-            .find(|kind| label_names_kind(label, kind))
+            .find(|kind| label_names(label, kind.label))
     })
 }
 
