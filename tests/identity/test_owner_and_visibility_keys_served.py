@@ -382,6 +382,30 @@ def test_a_replacement_drops_no_access_key(
     assert _access(people, node) == before
 
 
+@pytest.mark.parametrize("way", ["sql", "graphql"])
+def test_an_owner_that_inserts_its_private_row_anew_keeps_it_private(
+    people: People, way: str
+) -> None:
+    node, owner = people.id(), people.clients["owner"]
+    row = {"type": "Access", "name": node, "text": "words", "_shared_scope": "private"}
+    owner.nodes.add(node, row)
+    before = _access(people, node)
+    assert people.readers(node) == {"owner"}
+    if way == "sql":
+        owner.query.sql(
+            "INSERT INTO nodes (id, type, node_type, name, text) VALUES "
+            f"('{node}', 'Access', 'Access', '{node}', 'new')"
+        )
+    else:
+        owner.query.graphql(
+            f'mutation {{ createNode(label: "Access", id: "{node}", '
+            f'props: {{name: "{node}", text: "new"}}) {{ id }} }}'
+        )
+    assert people.system.nodes.properties(node)["text"] == "new"
+    assert _access(people, node) == before
+    assert people.readers(node) == {"owner"}
+
+
 def test_a_person_keeps_control_of_the_schedule_it_made(people: People) -> None:
     jobs = people.clients["owner"].jobs
     name = f"mine-{uuid.uuid4().hex}"

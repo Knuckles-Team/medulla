@@ -6,12 +6,12 @@
 //! one row is that of [`GraphReadAuthority::hidden_rows`], which decides it for all of them.
 
 use std::cell::{OnceCell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use medulla_graph_core::graph::{GraphCore, GraphRows};
 
-use crate::caller_rows::{seen_rows, StatementCaller};
+use crate::caller_rows::{hide, seen_rows, StatementCaller};
 use crate::carrier::GraphReadAuthority;
 use crate::read_scope::{withheld_row, ReadCaller, UnitCell};
 use crate::row_sight::{RowReads, RowSight};
@@ -103,9 +103,29 @@ impl<'a> SeenRows<'a> {
         if let Some(whole) = self.whole.get() {
             return Ok(Arc::clone(whole));
         }
-        let caller = StatementCaller::of(Some(self.reads.authority), self.core, self.graph, None)?;
-        let whole = seen_rows(caller, self.core)?;
+        let whole = if self.engine {
+            self.without_unread_rows()?
+        } else {
+            let caller =
+                StatementCaller::of(Some(self.reads.authority), self.core, self.graph, None)?;
+            seen_rows(caller, self.core)?
+        };
         Ok(Arc::clone(self.whole.get_or_init(|| whole)))
+    }
+}
+
+impl SeenRows<'_> {
+    /// The graph without the rows the engine's own identity does not read: no row rule narrows
+    /// it, so a row that a principal keeps to itself stays in.
+    fn without_unread_rows(&self) -> Result<Arc<GraphCore>, String> {
+        let mut unread: HashSet<String> = self.core.node_ids().into_iter().collect();
+        unread.retain(|id| !self.sees(id));
+        if unread.is_empty() {
+            return Ok(Arc::clone(self.core));
+        }
+        let seen = GraphCore::from_snapshot(self.core.snapshot(), self.core.version())?;
+        hide(&seen, &unread)?;
+        Ok(Arc::new(seen))
     }
 }
 

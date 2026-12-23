@@ -306,6 +306,8 @@ fn a_system_identity_reads_the_rows_that_a_principal_keeps_to_itself() {
             "client",
             json!({"type": "ClientMetadata", "owner": alice, "owner_tenant": tenant}),
         ),
+        // The engine lacks its marking, which narrows this row and no other.
+        ("marked", json!({"type": "Doc", "_markings": ["pii"]})),
     ] {
         core.add_node(id.into(), blob(&row));
     }

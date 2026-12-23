@@ -18,6 +18,8 @@ macro_rules! route_broker_methods {
 }
 
 use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
+#[cfg(feature = "broker")]
+use medulla_server_api_knob_config::caller_rows::with_queue_rows;
 
 /// Route broker exchange, queue, and publish operations.
 pub(super) async fn try_handle_broker_exchange(
@@ -100,7 +102,7 @@ pub(super) async fn try_handle_streams(
     method: Method,
 ) -> ControlFlow<Response, Method> {
     #[cfg(feature = "broker")]
-    let GraphOpsContext { req_id, core, .. } = ctx;
+    let GraphOpsContext { req_id, .. } = ctx;
     route_broker_methods!(ctx, method, {
         #[cfg(feature = "broker")]
         Method::StreamDeclare { .. } => unreachable!(
@@ -119,8 +121,15 @@ pub(super) async fn try_handle_streams(
             max,
         } => {
             let from = medulla_core::broker::ReadFrom::from_wire(from_offset);
-            let msgs = medulla_core::broker::stream_read(core, &stream, from, max as usize);
-            ControlFlow::Break(Response::ok(req_id, ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::messaging::StreamRead>(&msgs)))
+            let read = with_queue_rows(ctx.read_authority, ctx.raw_core, |admits| {
+                medulla_core::broker::stream_read_admitted(
+                    ctx.raw_core, &stream, from, max as usize, admits,
+                )
+            });
+            ControlFlow::Break(match read {
+                Ok(msgs) => Response::ok(req_id, ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::messaging::StreamRead>(&msgs)),
+                Err(refusal) => Response::err(req_id, refusal),
+            })
         }
         #[cfg(feature = "broker")]
         Method::StreamTrim { .. } => unreachable!(
@@ -134,8 +143,15 @@ pub(super) async fn try_handle_streams(
         ),
         #[cfg(feature = "broker")]
         Method::StreamCommittedOffset { stream, group } => {
-            let committed = medulla_core::broker::committed_offset(core, &stream, &group);
-            ControlFlow::Break(Response::ok(req_id, ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::messaging::StreamCommittedOffset>(&committed)))
+            let read = with_queue_rows(ctx.read_authority, ctx.raw_core, |admits| {
+                admits(&medulla_core::broker::stream_commit_node_id(&stream, &group))
+                    .then(|| medulla_core::broker::committed_offset(ctx.raw_core, &stream, &group))
+                    .flatten()
+            });
+            ControlFlow::Break(match read {
+                Ok(committed) => Response::ok(req_id, ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::messaging::StreamCommittedOffset>(&committed)),
+                Err(refusal) => Response::err(req_id, refusal),
+            })
         }
         other => ControlFlow::Continue(other),
     })
