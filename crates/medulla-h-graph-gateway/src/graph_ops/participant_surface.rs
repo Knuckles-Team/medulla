@@ -209,7 +209,12 @@ fn session_unknown(session_id: &str) -> String {
 /// Whether `agent_id` may add a member to the session (MEDULLA-DECISION-ENGINE-R617.10): it
 /// brought in every thread of it, or acts as a member. A session id is no secret and two
 /// connectors may use the same one, so a thread of its own opens nobody the thread of another.
-fn adds_members(core: &GraphCore, tenant_scope: &str, agent_id: &str, session_id: &str) -> bool {
+pub fn adds_members(
+    core: &GraphCore,
+    tenant_scope: &str,
+    agent_id: &str,
+    session_id: &str,
+) -> bool {
     threads_of(core, session_id).iter().all(|(thread_id, _)| {
         let brought_in = core
             .get_node_properties(thread_id)
@@ -716,6 +721,11 @@ pub fn principal_view(
     })
 }
 
+/// Whether the caller is `System` or an administrator.
+fn is_privileged(ctx: &MutationCtx<'_>, agent_id: &str) -> bool {
+    ctx.isolation.is_system(agent_id) || ctx.isolation.has_admin_capability(agent_id)
+}
+
 /// The `Route::Participant` entry: admit the operation, then commit its one write through the
 /// coalescable gateway.
 pub async fn handle(ctx: &MutationCtx<'_>, _tenant_id: &str, method: &Method) -> Option<Response> {
@@ -731,8 +741,7 @@ pub async fn handle(ctx: &MutationCtx<'_>, _tenant_id: &str, method: &Method) ->
             ),
         ));
     };
-    let privileged =
-        ctx.isolation.is_system(agent_id) || ctx.isolation.has_admin_capability(agent_id);
+    let privileged = is_privileged(ctx, agent_id);
     let admitted = admit(ctx.core, ctx.tenant_scope, agent_id, privileged, op);
     let Admitted { write, out } = match admitted {
         Ok(admitted) => admitted,
@@ -813,15 +822,25 @@ pub fn plan_memberships(
 }
 
 /// Commit the memberships of one ingested thread (MEDULLA-DECISION-ENGINE-R617.8): one batch, the
-/// gateway's normal commit. Nothing is committed when every speaker is already a member.
+/// gateway's normal commit. Nothing is committed when every speaker is already a member, and when
+/// the session has a thread of somebody else: the importer keeps its own thread, and a session id
+/// two connectors share opens neither to the other (MEDULLA-DECISION-ENGINE-R617.10). Answers how
+/// many speakers are members.
 pub async fn commit_memberships(
     ctx: &MutationCtx<'_>,
     anchor: &ThreadAnchor,
     conversation: &medulla_work_types::memory::ConversationRecord,
 ) -> Result<usize, String> {
-    let Some((write, first)) = plan_memberships(ctx.core, ctx.tenant_scope, anchor, conversation)?
-    else {
+    let planned = plan_memberships(ctx.core, ctx.tenant_scope, anchor, conversation)?;
+    let session_id = conversation.conversation_id.as_str();
+    let admitted = ctx.caller.is_none_or(|agent| {
+        is_privileged(ctx, agent) || adds_members(ctx.core, ctx.tenant_scope, agent, session_id)
+    });
+    if !admitted {
         return Ok(0);
+    }
+    let Some((write, first)) = planned else {
+        return Ok(membership_edges(conversation).len());
     };
     let Method::BatchUpdate { operations_msgpack } = write.clone() else {
         return Err(invalid("memberships are one batch"));

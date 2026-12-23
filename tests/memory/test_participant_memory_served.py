@@ -29,8 +29,11 @@ from ingest.test_source_batch_kind_served import _transcript_batch
 from ingest.test_source_stream_versions_served import (
     _close,
     _connector,
+    _declaration,
     _ingest_client,
     _submit,
+    connect,
+    import_entries,
 )
 
 from medulla import decision_client as dc
@@ -595,6 +598,11 @@ async def test_a_stranger_who_knows_the_session_id_becomes_no_member() -> None:
     with the session id joins neither by the operation nor by rows it writes."""
     connector, elsewhere = _connector(), _connector()
     client, graph = await _ingest_client(connector)
+    admin = await connect()
+    try:
+        await import_entries(admin, elsewhere, [_declaration(elsewhere)])
+    finally:
+        await admin.close()
     importer, stranger = f"svc:in-{graph}", f"svc:out-{graph}"
     register_commons_agents(importer, stranger, graph=graph)
     first = await _Account.connect(graph, importer)
@@ -654,6 +662,28 @@ async def test_a_stranger_who_knows_the_session_id_becomes_no_member() -> None:
         await second.client.edges.add(thread, iri, {"relationship": "hasParticipant"})
         await second.put("bo-3", elsewhere)
         assert "MEMBERSHIP" in await _refusal(second.join(SESSION, "bo-3"))
+
+        # Nor does an import of its own with the same session id. It keeps its own
+        # thread, the speaker is no member, and the first conversation is unchanged.
+        theirs = _transcript_batch(elsewhere, 1, None, concept, "claude")
+        theirs["extension"]["transcripts"][0]["thread"]["thread"]["message_ids"] = [
+            "o1",
+            "o2",
+        ]
+        for entry, message in zip(
+            theirs["extension"]["transcripts"][1:], ("o1", "o2"), strict=True
+        ):
+            entry["message"]["message_id"] = message
+            entry["message"]["speaker"] = "bo-3"
+        await _submit(second.client, theirs, "same-session")
+        threads = [
+            row
+            for _, row in await client.nodes.list()
+            if row.get("type") == "Transcript" and "_owner_id" not in row
+        ]
+        assert sorted(row["connector"] for row in threads) == sorted(
+            (connector, elsewhere)
+        )
         for slug in ("bo-1", "bo-2", "bo-3"):
             assert await second.reads(claim_id, slug) == "", slug
         answer = await second.api.participant_read(

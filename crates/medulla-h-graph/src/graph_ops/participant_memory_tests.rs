@@ -508,6 +508,13 @@ mod participant_surface_proofs {
         );
         put("dan-1", "dan");
         assert_eq!(join("chat-9", "dan-1", "dan").unwrap_err(), refused);
+        // The import asks the same: neither importer adds speakers alone, a member of both does.
+        let adds = |agent: &str| {
+            medulla_h_graph_gateway::graph_ops::participant_surface::adds_members(
+                &core, SCOPE_A, agent, "chat-9",
+            )
+        };
+        assert!(!adds("dan") && !adds("carol"));
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R617.9
