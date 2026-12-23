@@ -28,6 +28,11 @@ replacement of a row that leaves out an access key keeps the stored one; a repla
 another owner or other readers is refused as before (MEDULLA-IDENTITY-R760.4,
 MEDULLA-IDENTITY-R760.17).
 
+What a caller writes always names the caller as its owner. Before, a row that a statement or an RDF
+write created with a `tenant` property got no owner, and its writer could not read it. A domain pack
+may no longer name the property `tenant` or one that starts with `_`, and it changes no row of another
+pack (MEDULLA-IDENTITY-R760.18).
+
 ---
 
 ## Fixed (3.3.6): the refusal of a malformed request names its code
@@ -55,13 +60,14 @@ run; `GetRunCheckpoint` without `current_claim` stays refused for such a caller
 
 ---
 
-## Changed (3.3.6): who adds a participant to a conversation
+## New (3.3.6): who adds a participant to a conversation
 
-A member of a conversation reads its conclusions. In 3.3.5 every account that knew a session id could
-add itself. Now `Participant` `AddMember` needs the account that imported the conversation, an account
+Conversations with participants are new in this version. A member of a conversation reads its
+conclusions. `Participant` `AddMember` needs the account that imported the conversation, an account
 that already acts as a member, or an administrator; anybody else gets `MEMBERSHIP_SESSION_UNKNOWN`, as
-for a session that does not exist. A participant, thread or membership edge written with an ordinary
-write makes nobody a member.
+for a session that does not exist. No other write creates a participant, a thread, a scope or a
+membership: their ids and the key `_engine_record` are refused `ACCESS_DENIED`
+(MEDULLA-IDENTITY-R760.18).
 
 An import, also one of an administrator, adds only the speakers whose participants the importing
 account, the system identity or an administrator registered. The engine records who registers a
@@ -70,11 +76,6 @@ else: the name stays in the text, and the import reports no error. Let the impor
 administrator register the speakers. Whoever is named in the `acts_as` of a participant acts as it
 everywhere, so name only accounts you trust there. When the session id also has a thread that somebody
 else imported, the import keeps its own thread and adds nobody.
-
-Participants that 3.3.5 stored do not name who registered them, and conversations that 3.3.5 imported
-do not name their importer. No import adds such a participant, and only a member adds to such a
-conversation; an administrator adds any participant to any conversation with `AddMember`. Check its
-`acts_as` first: anybody may have registered that name
 (MEDULLA-DECISION-ENGINE-R617.10).
 
 ---

@@ -148,7 +148,7 @@ pub async fn lower_envelope(
         owner: if system {
             OwnerStamp::Never
         } else {
-            OwnerStamp::WithTenant
+            OwnerStamp::Always
         },
     };
     let rows = stage.lower(write, &writer, entailments, &envelope.mutation.operations)?;

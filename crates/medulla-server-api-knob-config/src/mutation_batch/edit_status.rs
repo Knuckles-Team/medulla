@@ -92,6 +92,7 @@ pub fn refuse_direct_edit_status_all(
         StatusWriter::Caller
         | StatusWriter::MemoryUsage
         | StatusWriter::TenantRecords
+        | StatusWriter::PackRecords
         | StatusWriter::FinanceRecords => methods.iter().try_for_each(refuse_direct_edit_status),
     }
 }

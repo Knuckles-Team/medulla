@@ -22,6 +22,7 @@ use medulla_protocol_types_result_contract::result_contract::graph::{
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_auth::access::check_graph_access;
+use medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
 use medulla_types_contract::contract::ServerErrorCode;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -41,6 +42,7 @@ const RESERVED: &[&str] = &[
     EVIDENCE_INTEGRITY_KEY,
     EVIDENCE_SOURCE_KEY,
     TENANT_SCOPE_KEY,
+    NODE_TENANT_PROPERTY,
 ];
 
 fn refuse(code: ServerErrorCode, detail: impl std::fmt::Display) -> String {
@@ -211,6 +213,19 @@ fn ensure_owned(core: &GraphCore, node_id: &str, tenant_scope: &str) -> Result<b
     }
 }
 
+/// A run changes no row of another pack, whatever ids its own rows produce.
+fn ensure_own_pack(core: &GraphCore, node_id: &str, pack_id: &str) -> Result<(), String> {
+    let other = core
+        .get_node_properties(node_id)
+        .and_then(|blob| medulla_types::msgpack::decode_property_object(&blob).ok())
+        .and_then(|row| row.get("domain_pack").cloned())
+        .is_some_and(|pack| pack.as_str() != Some(pack_id));
+    if other {
+        return Err(format!("ACCESS_DENIED: {node_id} belongs to another pack"));
+    }
+    Ok(())
+}
+
 /// The batch a request commits as, and its counts.
 struct Plan {
     operations_msgpack: Vec<u8>,
@@ -245,7 +260,8 @@ fn plan_batch(
                 property,
                 value,
             } => {
-                if RESERVED.contains(&property.as_str()) {
+                // Who owns and reads a row is not the word of a manifest.
+                if RESERVED.contains(&property.as_str()) || property.starts_with('_') {
                     return Err(refuse(
                         ServerErrorCode::DomainPackInvalid,
                         format!("property '{property}' is reserved"),
@@ -282,7 +298,9 @@ fn plan_batch(
     }
     let mut operations = Vec::new();
     for (id, (class, props)) in &nodes {
-        ensure_owned(core, id, tenant_scope)?;
+        if ensure_owned(core, id, tenant_scope)? {
+            ensure_own_pack(core, id, pack_id)?;
+        }
         let mut properties = props.clone();
         properties.insert("type".into(), (*class).into());
         properties.insert("domain_pack".into(), pack_id.as_str().into());
@@ -295,6 +313,7 @@ fn plan_batch(
             properties.insert(EVIDENCE_SOURCE_KEY.into(), source.as_str().into());
         }
         properties.insert(TENANT_SCOPE_KEY.into(), tenant_scope.into());
+        properties.insert(NODE_TENANT_PROPERTY.into(), tenant_scope.into());
         operations.push(serde_json::json!({
             "op": "upsert_node", "id": id, "properties": properties,
         }));
@@ -344,7 +363,7 @@ pub async fn handle_run(ctx: &MutationCtx<'_>, method: &Method) -> Option<Respon
         relationships_written: plan.relationships,
     };
     let ctx = &MutationCtx {
-        status_writer: medulla_types::edit_machine::StatusWriter::TenantRecords,
+        status_writer: medulla_types::edit_machine::StatusWriter::PackRecords,
         ..*ctx
     };
     let mutation_plan = MutationPlan::for_method(&write);
@@ -415,6 +434,36 @@ mod tests {
         assert!(admit(&tampered, &ComposedVocabulary::default())
             .unwrap_err()
             .starts_with("DOMAIN_PACK_INTEGRITY_MISMATCH"));
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.18
+    #[test]
+    fn a_pack_says_nothing_about_owner_or_tenant_and_changes_no_other_pack() {
+        for property in ["tenant", "_owner_id", "_brought_in_by", "_engine_record"] {
+            let mut pack = input("full_name");
+            pack.manifest.classes[0].properties = vec![property.into()];
+            pack.manifest.mappings[0].target_property_or_relation = property.into();
+            pack.manifest.integrity_sha256 = pack.manifest.compute_integrity();
+            let admitted = admit(&pack, &ComposedVocabulary::default()).unwrap();
+            let refused = plan_batch(&GraphCore::new(), &pack.manifest, "tenant-a", &admitted);
+            assert!(
+                refused.is_err_and(|error| error.starts_with("DOMAIN_PACK_INVALID")),
+                "{property}"
+            );
+        }
+        let hr = input("full_name");
+        let admitted = admit(&hr, &ComposedVocabulary::default()).unwrap();
+        let over = |pack: &str| {
+            let core = GraphCore::new();
+            let stored = serde_json::json!({"domain_pack": pack, TENANT_SCOPE_KEY: "tenant-a"});
+            core.add_node(
+                "hr:Person:r1".into(),
+                rmp_serde::to_vec_named(&stored).unwrap(),
+            );
+            plan_batch(&core, &hr.manifest, "tenant-a", &admitted).map(|plan| plan.entities)
+        };
+        assert_eq!(over("hr"), Ok(1));
+        assert!(over("it").unwrap_err().starts_with("ACCESS_DENIED"));
     }
 
     // spec: MEDULLA-TYPED-PACKS-R097.701

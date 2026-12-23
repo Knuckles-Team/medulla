@@ -7,6 +7,7 @@ import asyncio
 import uuid
 from collections.abc import Iterator, Mapping
 
+import msgpack
 import pytest
 from conftest import TEST_TENANT, register_commons_agents, request_context
 
@@ -158,3 +159,69 @@ def test_two_persons_keep_a_workflow_and_a_pack(
         run = {"op": "run", "input": _input(_manifest(f"{name}x"))}
         _send(first, "DomainPack", {"op": run})
     assert system.nodes.properties(taken)["name"] == "Eve"
+
+
+def test_two_persons_move_one_harness_edit(people: list[SyncMedullaClient]) -> None:
+    first, second, system = people
+    name = uuid.uuid4().hex[:8]
+    edit, dimension = f"edit-{name}", f"dimension-{name}"
+    first.nodes.add(dimension, {"type": "HarnessDimension", "_shared_scope": "org"})
+    create = {"op": "create", "edit_id": edit, "dimension_iri": dimension, "round": 1}
+    assert "proposed" in str(_send(first, "HarnessEdit", {"op": create}))
+    for client, event, status in (
+        (second, "ship", "shipped"),
+        (first, "revert", "reverted"),
+    ):
+        move = {"op": "transition", "edit_id": edit, "event": event}
+        assert status in str(_send(client, "HarnessEdit", {"op": move}))
+    row = system.nodes.properties(edit)
+    assert row["editStatus"] == "reverted" and "_owner_id" not in row
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R760.18")
+def test_whatever_a_person_writes_names_that_person(
+    people: list[SyncMedullaClient],
+) -> None:
+    """Also a row that names the tenant, which the engine writes into its own."""
+    first, second, system = people
+    name = uuid.uuid4().hex[:8]
+    first.nodes.add(f"probe-{name}", {"type": "Note"})
+    probe = system.nodes.properties(f"probe-{name}")
+    owner, tenant = probe["_owner_id"], probe["tenant"]
+    row = {"type": "Note", "tenant": tenant}
+
+    def packed(row_id: str) -> bytes:
+        return msgpack.packb({**row, "id": row_id}, use_bin_type=True)
+
+    ways = {
+        "add": lambda row_id: first.nodes.add(row_id, row),
+        "create": lambda row_id: first.nodes.create_if_absent(row_id, row),
+        "batch": lambda row_id: first.nodes.batch(
+            [{"op": "CreateNodeIfAbsent", "node_id": row_id, "properties": row}]
+        ),
+        "trajectory": lambda row_id: _send(
+            first, "StartTrajectory", {"props_msgpack": packed(row_id)}
+        ),
+        "cypher": lambda row_id: first.query.cypher_write(
+            f"CREATE (n:Note {{id: '{row_id}', tenant: '{tenant}'}})"
+        ),
+    }
+    before = {node for node, _ in system.nodes.list()}
+    for way, write in ways.items():
+        write(f"{way}-{name}")
+        new = {node: row for node, row in system.nodes.list() if node not in before}
+        assert new, way
+        for node, stored in new.items():
+            assert stored.get("_owner_id") == owner, (way, node, stored)
+            assert second.nodes.properties(node) is None, (way, node)
+        before |= set(new)
+
+    # Nobody gives a row the mark by which the engine knows its own records.
+    for node in (f"probe-{name}", f"new-{name}"):
+        with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+            first.nodes.add(node, {"type": "Note", "_engine_record": True})
+    with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+        first.query.cypher_write(
+            f"MATCH (n) WHERE n.id = 'probe-{name}' SET n._engine_record = true"
+        )
+    assert "_engine_record" not in system.nodes.properties(f"probe-{name}")

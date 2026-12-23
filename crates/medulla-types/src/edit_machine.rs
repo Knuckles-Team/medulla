@@ -38,6 +38,9 @@ pub enum StatusWriter {
     /// workflow. The record names its tenant and no owner
     /// (MEDULLA-IDENTITY-R760.17). For `editStatus` it is a caller.
     TenantRecords,
+    /// The run of a domain pack: it keeps records like [`Self::TenantRecords`], but only the rows
+    /// of its own pack.
+    PackRecords,
     /// A finance operation: it keeps records like [`Self::TenantRecords`] and alone writes those
     /// under a reserved finance id.
     FinanceRecords,

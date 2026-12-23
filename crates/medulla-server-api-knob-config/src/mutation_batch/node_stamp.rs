@@ -26,10 +26,11 @@ pub enum OwnerStamp {
     Always,
     /// Only on a node that carries no tenant stamp yet: the batch compiler, which sees every
     /// write set, including one the gateway already judged. A `System` write the gateway left
-    /// ownerless carries its tenant, so it stays ownerless here and System-only to read.
+    /// ownerless carries its tenant, so it stays ownerless here and System-only to read. Not for
+    /// the write of a caller, who could name a tenant to leave no owner (MEDULLA-IDENTITY-R760.18).
     WithTenant,
-    /// Never: a `System` writer is not a per-agent owner (BUG-193), its nodes stay ownerless
-    /// and only the tenant is stamped.
+    /// Never: a `System` writer is not a per-agent owner (BUG-193), and a record the engine keeps
+    /// for several writers belongs to none of them. Only the tenant is stamped.
     Never,
 }
 
@@ -344,6 +345,17 @@ pub fn stamp_staged_nodes(
     base_ids: &std::collections::HashSet<String>,
     writer: &NodeWriter<'_>,
 ) -> Result<(), String> {
+    stamp_staged_nodes_keeping(staged, base_ids, writer, None)
+}
+
+/// [`stamp_staged_nodes`] for the call of a stored query: a result the engine keeps for the reader
+/// `results_of` stays without an owner.
+pub fn stamp_staged_nodes_keeping(
+    staged: &medulla_graph_core::graph::GraphCore,
+    base_ids: &std::collections::HashSet<String>,
+    writer: &NodeWriter<'_>,
+    results_of: Option<&str>,
+) -> Result<(), String> {
     let Some(principal) = writer.principal else {
         return Ok(());
     };
@@ -373,9 +385,12 @@ pub fn stamp_staged_nodes(
         // construction, so the owner stamp is never held back by an existence
         // probe here (a base node is skipped above, never retro-stamped).
         // The usage counter of a tenant counts for all its agents, so nobody owns it.
-        let counter = node_id.starts_with(crate::caller_rows::USAGE_COUNTER_PREFIX);
+        // A kept result is served by a call of its query only, so it has no owner either.
+        let engine_row = node_id.starts_with(crate::caller_rows::USAGE_COUNTER_PREFIX)
+            || results_of
+                .is_some_and(|reader| crate::caller_rows::is_result_of(reader, &node_id, &blob));
         let writer = &NodeWriter {
-            owner: if counter {
+            owner: if engine_row {
                 OwnerStamp::Never
             } else {
                 writer.owner
