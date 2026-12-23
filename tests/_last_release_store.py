@@ -1030,6 +1030,9 @@ async def _decide(stage: Stage, turn: int) -> None:
         dc.declared(options[turn - 1 :]),
         schema,
         policy={"policy": "pinned", "component": stage.state["explore"]},
+        # A question asked before keeps to the option it ran and does not explore
+        # (MEDULLA-DECISION-ENGINE-R020.1.2), so each turn asks another one.
+        params=[dc.param("query", "text", f"turn {turn}")],
     )
     await _commit(stage, f"route {turn}", asked, "explored")
     ids, value = _ranking(turn)

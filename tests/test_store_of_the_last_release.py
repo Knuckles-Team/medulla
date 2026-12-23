@@ -73,6 +73,7 @@ CHANGED = {
     "read graph as agent:reader",
     "read profile",
     "read profiles",
+    "read schedule nightly",
     "read schedule once",
     "read schedules",
     "read branch",
@@ -85,6 +86,11 @@ DIFFERENCES: dict[str, set[str]] = {
         "read capacity: ok.leases.0.state",
         "read reservation: ok.record.tombstone",
         "read reservation: ok.tombstone",
+        # A stored query one may not see answers as a name that does not exist.
+        "read mine of agent:proposer: error",
+        # An enabled schedule of 3.3.5 names no agent and waits, paused, for its owner.
+        "read schedule nightly: ok.state",
+        "read schedules: ok.schedules.0.state",
     }
 }
 
