@@ -915,11 +915,47 @@ fn session_inventory_uses_original_context_and_marks_missing_admission_partial()
     assert_eq!(unavailable.expected_runs, 0);
 }
 
+/// Store `count` finished runs of `principal` in the session `context`, each a copy of the
+/// admitted run `id` under its own name.
+fn finished_runs(shard: &Shard, id: &str, principal: &str, count: usize) {
+    with_node_rows(shard, principal, |nodes, transitions| {
+        let bytes = nodes.get((GRAPH, id))?.unwrap();
+        let admitted: Row = decode_durable(bytes.value())?;
+        drop(bytes);
+        for n in 0..count {
+            let run = format!("{principal}-{n:05}");
+            let own = work_item_id(GRAPH, "tenant", &run)?;
+            let mut row = admitted.clone();
+            row.insert("status".into(), "failed".into());
+            row["run_owner_binding"]["run_id"] = run.clone().into();
+            row["run_owner_binding"]["work_item_id"] = own.clone().into();
+            row["run_owner_binding"]["principal"] = principal.into();
+            row[ADMISSION_REQUEST]["run_id"] = run.into();
+            write_work_item_props(
+                nodes,
+                transitions,
+                GRAPH,
+                &own,
+                &mut row,
+                DurableCrypto::none(),
+            )?;
+        }
+        Ok(())
+    });
+}
+
+// spec: MEDULLA-IDENTITY-R763.7
 #[test]
-fn session_inventory_bound_counts_unrelated_rows() {
+fn session_usage_is_bounded_by_the_own_runs_and_says_when_it_is_partial() {
+    let max = medulla_work_types::run_usage::MAX_SESSION_USAGE_RUNS;
     let temp = open("session-bound");
+    let mut admitted = request();
+    admitted
+        .metadata
+        .insert("a2a_context_id".into(), "context".into());
+    let id = admit_request(&temp.shard, &admitted);
     with_node_rows(&temp.shard, "inventory", |nodes, transitions| {
-        for n in 0..=medulla_work_types::run_usage::MAX_SESSION_USAGE_RUNS {
+        for n in 0..=max {
             let id = format!("unrelated:{n:05}");
             let mut row = serde_json::json!({"node_type":"Other","tenant":"tenant"})
                 .as_object()
@@ -936,8 +972,16 @@ fn session_inventory_bound_counts_unrelated_rows() {
         }
         Ok(())
     });
-    let result = session_summary(&temp.shard, "tenant", "owner", "context").unwrap();
-    assert!(!result.inventory_complete);
-    assert!(result.counts.is_empty());
-    assert_eq!(result.expected_runs, 0);
+    finished_runs(&temp.shard, &id, "colleague", max + 1);
+    finished_runs(&temp.shard, &id, "person", 2);
+    let runs_of = |who: &str| session_summary(&temp.shard, "tenant", who, "context").unwrap();
+
+    // Neither the other rows of the graph nor the runs of a colleague take the place of the own.
+    let own = runs_of("person");
+    assert_eq!((own.expected_runs, own.inventory_complete), (2, true));
+    // Whoever has more finished runs than one answer covers is told that it is partial.
+    let most = runs_of("colleague");
+    assert_eq!((most.expected_runs, most.inventory_complete), (max, false));
+    let nobody = runs_of("stranger");
+    assert_eq!((nobody.expected_runs, nobody.inventory_complete), (0, true));
 }

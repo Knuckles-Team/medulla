@@ -16,15 +16,18 @@ use crate::test_support;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use medulla_decision_outcome_types::current_plan::CurrentPlanSnapshot;
-use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+use medulla_decision_outcome_types::current_plan::{
+    CurrentPlanSnapshot, PlanItem, PlanStatus, PublishCurrentPlanRequest,
+};
+use medulla_identity_core_types::acl::{AgentIdentity, AgentRole, RequestContextClaims};
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_protocol_types_result_contract::result_contract::coordination::{
     WorkItemCancelOutcome, WorkItemTransition,
 };
 use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_result_types::epistemic_operations::{
-    RequestContext, RequestContextAuthenticationMethod, RequestContextSchemaVersion,
+    ClaimWorkItemRequest, ClaimWorkItemResult, RequestContext, RequestContextAuthenticationMethod,
+    RequestContextSchemaVersion,
 };
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_auth::access::CONTROL_GRAPH;
@@ -32,8 +35,9 @@ use medulla_server_router::dispatch::request_boundary::dispatch_verified_request
 use medulla_work_types::run_checkpoint::GetRunCheckpointRequest;
 use medulla_work_types::run_usage::SessionUsage;
 use medulla_work_types_orchestration::native_control::{
-    NativeControlSchemaVersion, SubmitWorkItemRequest, SubmitWorkItemsRequest,
+    NativeControlSchemaVersion, SubmitWorkItemRequest, SubmitWorkItemResult, SubmitWorkItemsRequest,
 };
+use medulla_work_types_orchestration::run_completion::{RunCompletionInput, RunUsage};
 use medulla_work_types_orchestration::work_item_read::{
     RunWorkItemView, WorkItemPage, WorkItemView,
 };
@@ -436,6 +440,206 @@ async fn a_person_reads_only_the_own_run() {
     };
     let response = read_as(&state, &owner, TENANT_A, checkpoint).await;
     assert_denied_without_naming(&response, TENANT_B, "checkpoint");
+}
+
+/// The worker that runs the runs of the owner: a service of the engine that acts for the person.
+const WORKER: &str = "run-worker";
+
+/// One served state with a colleague of the owner in the same tenant and the worker.
+async fn served_with_a_worker(colleague: &str) -> test_support::SharedState {
+    let state = served("idm:").await;
+    for (agent, role, roles) in [
+        (
+            colleague,
+            AgentRole::Agent,
+            vec![format!("idm:tenant:{TENANT_A}")],
+        ),
+        (WORKER, AgentRole::System, Vec::new()),
+    ] {
+        state.write().await.isolation.register_agent(AgentIdentity {
+            agent_id: agent.to_string(),
+            role,
+            teams: Vec::new(),
+            roles,
+        });
+    }
+    state
+}
+
+/// `method` on the control graph as the worker, which acts for the owner of the runs.
+async fn work(state: &test_support::SharedState, method: Method) -> Response {
+    let id = next_id();
+    let claims = RequestContextClaims {
+        // As the verified session of the owner names its principal.
+        principal: format!("principal:{}", principal(TENANT_A)),
+        agent_id: WORKER.into(),
+        tenant: TENANT_A.into(),
+        audience: "medulla".into(),
+        policy_version: "policy-test".into(),
+        scopes: vec!["*".into()],
+        ..RequestContextClaims::default()
+    };
+    let request = Request {
+        id,
+        graph: CONTROL_GRAPH.to_string(),
+        auth_token: String::new(),
+        agent_id: Some(WORKER.to_string()),
+        method,
+        trace_id: None,
+    };
+    let verified = VerifiedRequestContext::from_verified_claims(claims, format!("work-{id}"));
+    Box::pin(dispatch_verified_request(state, request, verified)).await
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("the clock is after 1970")
+        .as_millis() as u64
+}
+
+/// The run `RUN` of the owner, admitted by the owner and claimed by the worker.
+async fn claimed_run(state: &test_support::SharedState) -> (String, ClaimWorkItemResult) {
+    let mut request = submission(TENANT_A, TENANT_A, RUN);
+    request.work_item_id = None;
+    request.run_id = Some(RUN.into());
+    request
+        .metadata
+        .insert("a2a_context_id".into(), serde_json::json!(CONTEXT));
+    let method = Method::SubmitWorkItem {
+        request: Box::new(request),
+    };
+    let made: SubmitWorkItemResult = raw(&call_as(state, TENANT_A, method).await, "submit");
+    let claim: ClaimWorkItemRequest = serde_json::from_value(serde_json::json!({
+        "schema_version": "1", "tenant_ref": TENANT_A, "work_item_id": made.work_item_id,
+        "queue_ref": null, "resource_class": null, "fairness_group": null,
+        "worker_ref": WORKER, "now_ms": now_ms(), "lease_ms": 600_000,
+        "max_tenant_in_flight": 64
+    }))
+    .expect("a claim");
+    let held: ClaimWorkItemResult = raw(
+        &work(state, Method::ClaimWorkItem { request: claim }).await,
+        "claim",
+    );
+    assert!(held.claimed, "{held:?}");
+    (made.work_item_id, held)
+}
+
+// spec: MEDULLA-IDENTITY-R763.7
+#[tokio::test]
+async fn a_person_reads_the_usage_of_the_own_finished_run_and_a_colleague_nothing() {
+    let colleague = "tenant-user-alpha-colleague";
+    let state = served_with_a_worker(colleague).await;
+    let (work_item_id, held) = claimed_run(&state).await;
+    let finished = Method::CommitWorkItemResult {
+        tenant: TENANT_A.into(),
+        work_item_id,
+        worker_id: WORKER.into(),
+        lease_epoch: held.lease_epoch.expect("a lease"),
+        fencing_token: held.fencing_token.expect("a fence"),
+        idempotency_key: "finish-own-run".into(),
+        outcome: "succeeded".into(),
+        result_ref: Some("answer:own".into()),
+        error_ref: None,
+        retryable: false,
+        now_ms: now_ms(),
+        outcome_extension: None,
+        run_completion: Some(Box::new(RunCompletionInput {
+            schema_version: 1,
+            run_id: RUN.into(),
+            usage: Some(RunUsage {
+                requests: Some(3),
+                input_tokens: Some(70),
+                output_tokens: Some(7),
+                total_tokens: Some(77),
+                ..RunUsage::default()
+            }),
+            timings: Vec::new(),
+        })),
+    };
+    assert_eq!(work(&state, finished).await.refusal_text(), None);
+
+    let usage = |context: &str| Method::GetSessionUsage {
+        tenant: TENANT_A.into(),
+        context_id: context.into(),
+    };
+    let owner = principal(TENANT_A);
+    let own: SessionUsage = raw(
+        &read_as(&state, &owner, TENANT_A, usage(CONTEXT)).await,
+        "own usage",
+    );
+    assert_eq!((own.expected_runs, own.recorded_runs), (1, 1));
+    assert_eq!(own.counts.get("total_tokens"), Some(&77));
+    assert!(own.inventory_complete);
+
+    // The colleague gets the answer for a session that does not exist, but for its name.
+    let of = |context: &'static str| {
+        let state = &state;
+        let method = usage(context);
+        async move {
+            let answer = read_as(state, colleague, TENANT_A, method).await;
+            let mut usage: serde_json::Value =
+                serde_json::to_value(raw::<SessionUsage>(&answer, "usage of a colleague"))
+                    .expect("a usage answer");
+            assert_eq!(
+                usage
+                    .as_object_mut()
+                    .and_then(|row| row.remove("context_id")),
+                Some(serde_json::json!(context))
+            );
+            usage
+        }
+    };
+    let seen = of(CONTEXT).await;
+    assert_eq!(seen["expected_runs"], 0);
+    assert_eq!(seen, of("no-such-context").await);
+}
+
+// spec: MEDULLA-IDENTITY-R763.7
+#[tokio::test]
+async fn a_person_reads_the_stored_plan_of_the_own_run_and_a_colleague_nothing() {
+    let colleague = "tenant-user-alpha-colleague";
+    let state = served_with_a_worker(colleague).await;
+    let (_, held) = claimed_run(&state).await;
+    let observed_at_ms = now_ms();
+    let plan = CurrentPlanSnapshot {
+        run_id: RUN.into(),
+        revision: 0,
+        observed_at_ms,
+        expires_at_ms: observed_at_ms + 60_000,
+        items: vec![PlanItem {
+            text: "a private step".into(),
+            progress: PlanStatus::InProgress,
+        }],
+        task_plan: None,
+    };
+    let publish = Method::PublishCurrentPlan {
+        request: Box::new(PublishCurrentPlanRequest {
+            tenant: TENANT_A.into(),
+            worker_id: WORKER.into(),
+            lease_epoch: held.lease_epoch.expect("a lease"),
+            fencing_token: held.fencing_token.expect("a fence"),
+            idempotency_key: "own-plan".into(),
+            task_plan_proposal: None,
+            snapshot: plan.clone(),
+        }),
+    };
+    assert_eq!(work(&state, publish).await.refusal_text(), None);
+
+    let owner = principal(TENANT_A);
+    for (agent, run, expected) in [
+        (owner.as_str(), RUN, Some(plan)),
+        (colleague, RUN, None),
+        (colleague, "no-such-run", None),
+    ] {
+        let read = Method::GetCurrentPlan {
+            tenant: TENANT_A.into(),
+            run_id: run.into(),
+        };
+        let seen: Option<CurrentPlanSnapshot> =
+            raw(&read_as(&state, agent, TENANT_A, read).await, "plan");
+        assert_eq!(seen, expected, "{agent} {run}");
+    }
 }
 
 async fn only_own_control_work_items(state: test_support::SharedState) {
