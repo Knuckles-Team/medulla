@@ -145,6 +145,25 @@ impl<'a> RowReads<'a> {
             .is_some_and(|sight| sight != RowSight::Hidden)
     }
 
+    /// Whether a `System` identity reads the content of the row `id`: of every row but one whose
+    /// markings it lacks and a text piece without a current document that it reads itself.
+    pub(crate) fn engine_reads(&self, id: &str) -> bool {
+        self.core
+            .get_node_properties(id)
+            .is_none_or(|blob| self.engine_reads_content(&blob))
+    }
+
+    fn engine_reads_content(&self, blob: &[u8]) -> bool {
+        let open = piece_of(blob).is_none_or(|piece| {
+            piece.document_id().is_some_and(|document| {
+                self.core
+                    .get_node_properties(document)
+                    .is_some_and(|row| piece.is_current(&row) && self.engine_reads_content(&row))
+            })
+        });
+        open && missing_markings(blob, &self.authority.held_markings()).is_none()
+    }
+
     /// What the caller sees of the row `id`; `None` when the graph has none. A row without
     /// properties holds no content and is judged as the bulk filter judges it.
     pub(crate) fn sight_of(&self, id: &str) -> Option<RowSight> {

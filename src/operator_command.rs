@@ -137,9 +137,11 @@ pub(super) enum StoreUpgradeVerb {
         /// The copied data directory.
         #[arg(env = "GRAPH_SERVICE_PERSIST_DIR", value_name = "DATA_DIR")]
         data_dir: PathBuf,
-        /// The data directory the copy was made from. Its stores are read only.
+        /// The data directory the copy was made from. Its stores are read only. Leave it out when
+        /// the original is on another host or lost: every store of the copy must then have been
+        /// closed cleanly, and all its pages and rows are checked first.
         #[arg(long, value_name = "SOURCE_DATA_DIR")]
-        copied_from: PathBuf,
+        copied_from: Option<PathBuf>,
         /// Required: confirm that the copied store roots may be rewritten.
         #[arg(long)]
         confirm: bool,

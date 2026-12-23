@@ -264,3 +264,47 @@ def test_rebound_copy_serves(tmp_path):
     # The source still serves: the rebind rewrote only the copy.
     store.run(binary, lambda: _serves_both_graphs(store.socket))
     assert os.path.isdir(copy_dir)
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R862.12")
+def test_a_copy_opens_without_its_source_and_a_changed_file_is_refused(tmp_path):
+    """A copy on another host proves itself; one flipped byte is found and named."""
+
+    binary = _binary()
+    store = _written_store(tmp_path / "source", binary)
+    copy_dir = tmp_path / "copied-data"
+    damaged = tmp_path / "damaged-data"
+    for target in (copy_dir, damaged):
+        _run("cp", "-a", str(store.persist), str(target))
+    store.persist.rename(tmp_path / "out-of-reach")
+
+    marked = b"copy-restore-a"
+    holder = next(
+        path for path in sorted(damaged.glob("graph-*.redb")) if marked in path.read_bytes()
+    )
+    content = bytearray(holder.read_bytes())
+    for at in range(len(content) - len(marked)):
+        if content[at : at + len(marked)] == marked:
+            content[at] ^= 0x01
+    holder.write_bytes(content)
+    rebind = [binary, "store-upgrade", "rebind", "--confirm"]
+    refused = subprocess.run(
+        [*rebind, str(damaged)], capture_output=True, text=True, timeout=server_timeout()
+    )
+    answer = refused.stdout + refused.stderr
+    assert refused.returncode == 1, answer
+    assert f"STORE_COPY_NOT_PROVEN: {holder.name}" in answer, answer
+    # Nothing was bound: the other stores of the refused copy still carry the old root.
+    inspected = subprocess.run(
+        [binary, "store-upgrade", "inspect", str(damaged)],
+        capture_output=True,
+        text=True,
+        timeout=server_timeout(),
+    )
+    assert inspected.returncode == 1, inspected.stdout + inspected.stderr
+
+    _run(*rebind, str(copy_dir))
+    copy = _store_on(tmp_path / "copy", copy_dir, store.state)
+    copy.run(binary, lambda: _serves_both_graphs(copy.socket))
+    # A second run finds every store bound and changes nothing.
+    assert "already bound" in _run(*rebind, str(copy_dir)).stdout

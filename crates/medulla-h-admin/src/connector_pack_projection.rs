@@ -133,6 +133,8 @@ pub mod worker {
         tenant: &'s str,
         /// Rows that land after the last claim.
         arrivals: Option<Arrivals>,
+        /// Creation time and attempt of the claimed rows that are not settled, oldest first.
+        held: std::collections::VecDeque<(u64, u32)>,
         committed_graphs: usize,
     }
 
@@ -148,7 +150,11 @@ pub mod worker {
             self.arrivals = Some(Arrivals::from_now(self.state).await);
             let rows = u32::try_from(rows).unwrap_or(CLAIM_LIMIT);
             let outcome = claim(self.store, self.tenant, CONSUMER, rows).await?;
-            report(&outcome, CONSUMER, CONNECTOR_PACK_IMPORT_TOPIC);
+            count_dead_lettered(&outcome, CONSUMER, CONNECTOR_PACK_IMPORT_TOPIC);
+            let claimed = outcome.claims.iter();
+            self.held
+                .extend(claimed.map(|lease| (lease.record.created_at_ms, lease.attempt)));
+            self.report_head();
             Ok(outcome.claims.into_iter().map(row_of).collect())
         }
 
@@ -163,6 +169,7 @@ pub mod worker {
         /// and a rejected row settles between them.
         async fn settle(&mut self, rows: Vec<(Self::Lease, Option<Outcome>)>) {
             let mut acknowledged = Vec::new();
+            self.held.drain(..rows.len().min(self.held.len()));
             for (lease, outcome) in rows {
                 // A task that failed rejects its row as a failed projection (dead-lettered and
                 // counted), so the ordered stream still moves past it.
@@ -176,12 +183,23 @@ pub mod worker {
                 settle(self.store, self.tenant, lease, Some(reason)).await;
             }
             self.acknowledge(acknowledged).await;
+            self.report_head();
         }
     }
 
     impl ImportStream<'_> {
         async fn acknowledge(&mut self, rows: Vec<(MutationOutboxLease, bool)>) {
             self.committed_graphs += acknowledge(self.store, self.tenant, rows).await;
+        }
+
+        /// The head of the stream is the oldest row this sweep still holds, also while it claims
+        /// further rows behind it.
+        fn report_head(&self) {
+            report_head(
+                self.held.front().copied(),
+                CONSUMER,
+                CONNECTOR_PACK_IMPORT_TOPIC,
+            );
         }
     }
 
@@ -274,6 +292,7 @@ pub mod worker {
             store: &store,
             tenant: &tenant,
             arrivals: None,
+            held: std::collections::VecDeque::new(),
             committed_graphs: 0,
         };
         let limits = window::Limits {
@@ -414,6 +433,13 @@ pub mod worker {
     }
 
     pub(super) fn report(outcome: &OutboxClaimOutcome, consumer: &str, topic: &str) {
+        count_dead_lettered(outcome, consumer, topic);
+        let head = outcome.claims.first();
+        let head = head.map(|lease| (lease.record.created_at_ms, lease.attempt));
+        report_head(head, consumer, topic);
+    }
+
+    fn count_dead_lettered(outcome: &OutboxClaimOutcome, consumer: &str, topic: &str) {
         if !outcome.dead_lettered.is_empty() {
             medulla_kernel::metrics::process().outbox_dead_lettered(
                 consumer,
@@ -422,14 +448,15 @@ pub mod worker {
                 outcome.dead_lettered.len() as u64,
             );
         }
+    }
+
+    /// Age and attempt of the oldest open row, given as its creation time and attempt.
+    fn report_head(head: Option<(u64, u32)>, consumer: &str, topic: &str) {
         let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-        let head = outcome.claims.first();
-        medulla_kernel::metrics::process().set_outbox_head(
-            consumer,
-            topic,
-            head.map_or(0, |lease| now_ms.saturating_sub(lease.record.created_at_ms)),
-            head.map_or(0, |lease| lease.attempt),
-        );
+        let (age_ms, attempt) = head.map_or((0, 0), |(created_at_ms, attempt)| {
+            (now_ms.saturating_sub(created_at_ms), attempt)
+        });
+        medulla_kernel::metrics::process().set_outbox_head(consumer, topic, age_ms, attempt);
     }
 
     /// Project one leased import's connector: no reason on success, a reject

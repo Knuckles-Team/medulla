@@ -281,6 +281,85 @@ fn a_system_identity_is_narrowed_by_the_markings_of_its_own_rows_only() {
         .starts_with("ACCESS_DENIED"));
 }
 
+/// What another principal keeps to itself is hidden from readers and not from the engine: a check
+/// that a `System` identity runs counts these rows and their edges, as over the whole graph.
+// spec: MEDULLA-IDENTITY-R760.22
+#[test]
+fn a_system_identity_reads_the_rows_that_a_principal_keeps_to_itself() {
+    let core = GraphCore::new();
+    let alice =
+        crate::mutation_batch::identity_metadata::principal_persistence_id("principal:alice");
+    let tenant = medulla_types::tenant_identity::tenant_scope_of("acme");
+    for (id, row) in [
+        ("doc", json!({"type": "Doc"})),
+        (
+            "unit",
+            json!({"type": "KnowledgeUnit", "owner": "principal:alice", "version": 1,
+            "share_scope": "private", "owner_tenant": "acme"}),
+        ),
+        (
+            "preference",
+            json!({"type": "Preference", "owner": alice, "owner_tenant": tenant,
+            "share": "private"}),
+        ),
+        (
+            "client",
+            json!({"type": "ClientMetadata", "owner": alice, "owner_tenant": tenant}),
+        ),
+    ] {
+        core.add_node(id.into(), blob(&row));
+    }
+    let link = || blob(&json!({"relationship": "REL"}));
+    for id in ["unit", "preference", "client"] {
+        core.add_edge("doc".into(), id.into(), link()).unwrap();
+    }
+    core.mark_dirty();
+    let core = Arc::new(core);
+    let kept: Vec<String> = ["unit", "preference", "client"].map(String::from).to_vec();
+    let engine = authority("etl", &["kg:read"]);
+    let seen = SeenRows::of(Some(&engine), &core, "g").unwrap();
+    assert!(kept.iter().all(|id| seen.sees(id)));
+    assert_eq!(seen.successors("doc").len(), 3);
+    assert!(matches!(seen.caller_over(&kept), StatementCaller::System));
+    let ids: BTreeSet<String> = core.node_ids().into_iter().collect();
+    assert_eq!(
+        picture(&seen, &ids),
+        picture(seen.whole().unwrap().as_ref(), &ids)
+    );
+    let reader = authority("bob", &["kg:read"]);
+    let other = SeenRows::of(Some(&reader), &core, "g").unwrap();
+    assert!(!kept.iter().any(|id| other.sees(id)));
+}
+
+/// The engine's own identity reads a text piece of a current document, and none of a document
+/// that is gone or whose markings it lacks.
+// spec: MEDULLA-IDENTITY-R760.22
+#[test]
+fn a_system_identity_reads_a_piece_with_its_document() {
+    let core = GraphCore::new();
+    let piece = |document: &str| {
+        blob(
+            &json!({"type": "KnowledgeAtom", "chunk": 1, "piece_of": document,
+            "piece_version": "1"}),
+        )
+    };
+    let open = json!({"type": "Doc", "text_version": "1"});
+    core.add_node("open".into(), blob(&open));
+    let marked = json!({"type": "Doc", "text_version": "1", "_markings": ["pii"]});
+    core.add_node("marked".into(), blob(&marked));
+    for document in ["open", "marked", "gone"] {
+        core.add_node(format!("piece-of-{document}"), piece(document));
+    }
+    core.mark_dirty();
+    let core = Arc::new(core);
+    let engine = authority("etl", &["kg:read"]);
+    let seen = SeenRows::of(Some(&engine), &core, "g").unwrap();
+    assert!(seen.sees("open") && seen.sees("piece-of-open"));
+    for id in ["marked", "piece-of-marked", "piece-of-gone"] {
+        assert!(!seen.sees(id), "{id}");
+    }
+}
+
 /// The rows judged for one question are the ones it names, however large the graph is.
 // spec: MEDULLA-IDENTITY-R760.22
 #[test]

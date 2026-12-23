@@ -464,6 +464,21 @@ mod tests {
              [ owl:onProperty ex:usedBy ; owl:someValuesFrom ex:Agent ] .",
             (false, true),
         ),
+        // A range, a part of a role and a chain that the document adds to a role of the core.
+        (
+            "ex:uses rdfs:range ex:Agent . ex:cid ex:uses ex:saw .",
+            (true, false),
+        ),
+        (
+            "ex:grips rdfs:subPropertyOf ex:uses . ex:cid ex:grips ex:ann .",
+            (true, false),
+        ),
+        // The individuals are judged without chains, over the whole as here.
+        (
+            "ex:uses owl:propertyChainAxiom ( ex:has ex:part ) . \
+             ex:cid ex:has ex:eve . ex:eve ex:part ex:ann .",
+            (true, true),
+        ),
     ];
 
     // spec: MEDULLA-TYPED-PACKS-R051.3
