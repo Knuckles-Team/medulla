@@ -86,6 +86,7 @@ pub mod worker {
 
     pub(crate) mod importer_migration;
     pub(crate) mod native;
+    mod window;
 
     /// The label a failed blocking store task names.
     const BLOCKING_TASK: &str = "connector pack projection";
@@ -104,24 +105,103 @@ pub mod worker {
     /// topic is therefore a distinct identity; the retired one is never read
     /// again and its history is not replayed.
     pub const CONSUMER: &str = "connector-pack-projection-v2";
-    /// Rows one sweep claims at most.
+    /// Rows a sweep holds at most: claimed and not yet settled.
     const CLAIM_LIMIT: u32 = 16;
     /// How long a claimed row stays leased: a projection reads bodies and
     /// commits a graph, so the lease is generous.
     const LEASE_MS: u64 = 120_000;
+    /// How long a sweep claims further rows. Half a lease: when it claims, every row it holds is
+    /// still leased, so none of them is handed out a second time.
+    const CLAIM_FOR: Duration = Duration::from_millis(LEASE_MS / 2);
     /// How long an idle worker waits at most; a commit with outbox rows ends the wait.
     const IDLE: Duration = Duration::from_millis(500);
 
-    /// How many packs one sweep projects side by side: each reasons over the whole core corpus
-    /// on one core, so more of them than the process has cores only wait for each other. A
-    /// container's CPU limit counts.
+    /// How many packs one sweep projects side by side: each reasons on one core, so more of them
+    /// than the process has cores only wait for each other. A container's CPU limit counts.
     fn packs_side_by_side() -> u32 {
         let cores = medulla_resource::detect_capacity().reserved_cpus();
         u32::try_from(cores).map_or(CLAIM_LIMIT, |cores| cores.min(CLAIM_LIMIT))
     }
 
-    /// One connector's claimed rows: claim index and its decoded import record.
-    type ConnectorClaims = (Option<String>, Vec<(usize, Option<PackImportRecord>)>);
+    /// What one row came to: the reason it is rejected, and whether a graph was committed.
+    type Outcome = (Option<OutboxRejectReason>, bool);
+
+    /// The deployment tenant's import stream as one sweep works on it.
+    struct ImportStream<'s> {
+        state: &'s Arc<RwLock<ServerState>>,
+        store: &'s Arc<AgentLibraryStore>,
+        tenant: &'s str,
+        /// Rows that land after the last claim.
+        arrivals: Option<Arrivals>,
+        committed_graphs: usize,
+    }
+
+    impl window::Stream for ImportStream<'_> {
+        type Lease = MutationOutboxLease;
+        type Record = Option<PackImportRecord>;
+        type Outcome = Outcome;
+
+        async fn claim(
+            &mut self,
+            rows: usize,
+        ) -> Result<Vec<window::Row<Self::Lease, Self::Record>>, String> {
+            self.arrivals = Some(Arrivals::from_now(self.state).await);
+            let rows = u32::try_from(rows).unwrap_or(CLAIM_LIMIT);
+            let outcome = claim(self.store, self.tenant, CONSUMER, rows).await?;
+            report(&outcome, CONSUMER, CONNECTOR_PACK_IMPORT_TOPIC);
+            Ok(outcome.claims.into_iter().map(row_of).collect())
+        }
+
+        async fn arrival(&mut self) {
+            match self.arrivals.take() {
+                Some(arrivals) => arrivals.wait(IDLE).await,
+                None => tokio::time::sleep(IDLE).await,
+            }
+        }
+
+        /// The stream is strictly ordered: runs of projected rows are acknowledged together,
+        /// and a rejected row settles between them.
+        async fn settle(&mut self, rows: Vec<(Self::Lease, Option<Outcome>)>) {
+            let mut acknowledged = Vec::new();
+            for (lease, outcome) in rows {
+                // A task that failed rejects its row as a failed projection (dead-lettered and
+                // counted), so the ordered stream still moves past it.
+                let failed = (Some(OutboxRejectReason::ProjectionFailed), false);
+                let (reason, projected) = outcome.unwrap_or(failed);
+                let Some(reason) = reason else {
+                    acknowledged.push((lease, projected));
+                    continue;
+                };
+                self.acknowledge(std::mem::take(&mut acknowledged)).await;
+                settle(self.store, self.tenant, lease, Some(reason)).await;
+            }
+            self.acknowledge(acknowledged).await;
+        }
+    }
+
+    impl ImportStream<'_> {
+        async fn acknowledge(&mut self, rows: Vec<(MutationOutboxLease, bool)>) {
+            self.committed_graphs += acknowledge(self.store, self.tenant, rows).await;
+        }
+    }
+
+    /// A claimed row under its connector: independent connectors project side by side, one
+    /// connector's rows one after another. An unreadable row depends on no other.
+    fn row_of(
+        lease: MutationOutboxLease,
+    ) -> window::Row<MutationOutboxLease, Option<PackImportRecord>> {
+        let record = medulla_storage_recovery::codec::decode_ledger_record::<PackImportRecord>(
+            &lease.record.intent.payload,
+        )
+        .ok();
+        window::Row {
+            key: record
+                .as_ref()
+                .map(|record| record.connector.as_str().to_string()),
+            lease,
+            record,
+        }
+    }
 
     pub(super) async fn run(state: Arc<RwLock<ServerState>>) {
         crate::admin::connector_pack::importer_setting::report(
@@ -189,30 +269,30 @@ pub mod worker {
             subscribed.store(true, Ordering::Release);
         }
         let drain_started = std::time::Instant::now();
-        let outcome = claim(&store, &tenant, CONSUMER, packs_side_by_side()).await?;
-        report(&outcome, CONSUMER, CONNECTOR_PACK_IMPORT_TOPIC);
-        let claimed = outcome.claims.len();
+        let mut stream = ImportStream {
+            state,
+            store: &store,
+            tenant: &tenant,
+            arrivals: None,
+            committed_graphs: 0,
+        };
+        let limits = window::Limits {
+            side_by_side: packs_side_by_side() as usize,
+            held: CLAIM_LIMIT as usize,
+            claim_for: CLAIM_FOR,
+        };
+        let claimed = window::sweep(&mut stream, limits, |record| {
+            let (state, store, tenant) = (Arc::clone(state), Arc::clone(&store), tenant.clone());
+            async move { decide(&state, &store, &tenant, record, retry_at).await }
+        })
+        .await?;
+        let committed_graphs = stream.committed_graphs;
         let mut progressed = claimed > 0;
-        let mut committed_graphs = 0usize;
-        let outcomes = project_claims(state, &store, &tenant, &outcome.claims, retry_at).await;
-        // The stream is strictly ordered: leases resolve in claim order, after
-        // the projections (which ran concurrently across connectors) decided them.
-        let mut acknowledged = Vec::new();
-        for (lease, (reason, projected)) in outcome.claims.into_iter().zip(outcomes) {
-            let Some(reason) = reason else {
-                acknowledged.push((lease, projected));
-                continue;
-            };
-            committed_graphs +=
-                acknowledge(&store, &tenant, std::mem::take(&mut acknowledged)).await;
-            settle(&store, &tenant, lease, Some(reason)).await;
-        }
-        committed_graphs += acknowledge(&store, &tenant, acknowledged).await;
         progressed |= retry_due(state, &store, &tenant, retry_at).await;
         if progressed {
-            // Bounded cadence: one INFO per non-empty sweep (a sweep claims at
-            // most CLAIM_LIMIT rows), so a multi-minute drain is never silent
-            // in the log (MEDULLA-DURABLE-KERNEL-R006.4).
+            // Bounded cadence: one INFO per non-empty sweep (a sweep claims for at most
+            // CLAIM_FOR), so a multi-minute drain is never silent in the log
+            // (MEDULLA-DURABLE-KERNEL-R006.4).
             tracing::info!(
                 rows_claimed = claimed,
                 committed_graphs,
@@ -352,71 +432,6 @@ pub mod worker {
         );
     }
 
-    /// Decide every claimed row: one task per connector, so independent
-    /// connectors project concurrently while one connector's rows stay in
-    /// claim order. Each projection re-reasons the composed core corpus
-    /// (seconds of blocking-pool CPU), and one sweep claims up to
-    /// CLAIM_LIMIT rows: projected one after another, a burst of imports left
-    /// the last head dark for minutes. Returns the outcomes in claim order.
-    async fn project_claims(
-        state: &Arc<RwLock<ServerState>>,
-        store: &Arc<AgentLibraryStore>,
-        tenant: &str,
-        claims: &[MutationOutboxLease],
-        retry_at: RetryAt,
-    ) -> Vec<(Option<OutboxRejectReason>, bool)> {
-        let mut groups: Vec<ConnectorClaims> = Vec::new();
-        for (index, lease) in claims.iter().enumerate() {
-            let record = medulla_storage_recovery::codec::decode_ledger_record::<PackImportRecord>(
-                &lease.record.intent.payload,
-            )
-            .ok();
-            let key = record
-                .as_ref()
-                .map(|record| record.connector.as_str().to_string());
-            match groups
-                .iter_mut()
-                .find(|(group, _)| key.is_some() && *group == key)
-            {
-                Some((_, rows)) => rows.push((index, record)),
-                None => groups.push((key, vec![(index, record)])),
-            }
-        }
-        let mut tasks = tokio::task::JoinSet::new();
-        for (_, rows) in groups {
-            let (state, store, tenant) = (Arc::clone(state), Arc::clone(store), tenant.to_string());
-            tasks.spawn(async move {
-                let mut decided = Vec::with_capacity(rows.len());
-                for (index, record) in rows {
-                    decided.push((
-                        index,
-                        decide(&state, &store, &tenant, record, retry_at).await,
-                    ));
-                }
-                decided
-            });
-        }
-        let mut outcomes = vec![(Some(OutboxRejectReason::ProjectionFailed), false); claims.len()];
-        while let Some(joined) = tasks.join_next().await {
-            match joined {
-                Ok(decided) => {
-                    for (index, outcome) in decided {
-                        outcomes[index] = outcome;
-                    }
-                }
-                // A panicked projection task: its rows keep the default
-                // outcome, rejected as a failed projection (dead-lettered and
-                // counted), so the ordered stream still moves past them.
-                Err(error) => tracing::warn!(
-                    code = "CONNECTOR_PACK_PROJECTION_TASK_FAILED",
-                    %error,
-                    "connector pack projection task failed"
-                ),
-            }
-        }
-        outcomes
-    }
-
     /// Project one leased import's connector: no reason on success, a reject
     /// reason on a non-retryable failure or an unreadable row, and whether the
     /// projection's graph commit ran (the sweep's drain log counts it —
@@ -427,7 +442,7 @@ pub mod worker {
         tenant: &str,
         record: Option<PackImportRecord>,
         retry_at: RetryAt,
-    ) -> (Option<OutboxRejectReason>, bool) {
+    ) -> Outcome {
         match record {
             None => (Some(OutboxRejectReason::InvalidEvent), false),
             Some(record) => match project(state, store, tenant, &record.connector).await {
