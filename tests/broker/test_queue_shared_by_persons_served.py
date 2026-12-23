@@ -133,17 +133,62 @@ async def test_no_node_call_reads_or_writes_the_rows_of_a_queue(
                 await person.lifecycle.batch_update(
                     [{"op": "upsert_node", "id": row, "properties": dict(forged)}]
                 )
+        with pytest.raises(EngineResponseError):
+            await person.nodes.create_if_absent(fresh, dict(forged))
         for row in rows:
             with pytest.raises(EngineResponseError):
                 await person.nodes.remove(row)
         # A statement sees none of the rows: refused or without a match, it leaves them
         # as they are.
         for statement in (
-            f"MATCH (n:`{label}`) SET n.payload = 'ff'",
-            f"MATCH (n:`{label}`) DETACH DELETE n",
-            f"CREATE (n:`{label}` {{id: '{fresh}', payload: 'ff'}})",
+            f"MATCH (n) WHERE n.queue = '{queue}' SET n.payload = 'ff'",
+            f"MATCH (n) WHERE n.queue = '{queue}' DETACH DELETE n",
+            f"CREATE (n:Note {{id: '{fresh}', payload: 'ff'}})",
         ):
             with contextlib.suppress(EngineResponseError):
                 await person.query.cypher_write(statement)
     assert {row: await system.nodes.properties(row) for row in rows} == before
     assert await system.nodes.properties(fresh) is None
+
+
+@pytest.mark.parametrize("shared", [False, True])
+async def test_a_row_that_only_looks_like_a_message_is_none(
+    clients: list[MedullaClient], shared: bool
+) -> None:
+    first, second, _ = clients
+    exchange, queue = await _queue(first)
+    stream, other = f"s-{uuid.uuid4().hex[:8]}", f"q-{uuid.uuid4().hex[:8]}"
+    await first.broker.stream_declare(stream, max_messages=1)
+    await first.broker.publish(exchange, "k", b"real")
+    await first.broker.stream_publish(stream, b"real", NOW)
+    await first.broker.declare_queue(other)
+    access = {"_shared_scope": "org"} if shared else {}
+    message: dict[str, Any] = {
+        "type": f"qmsg:{queue}",
+        "queue": queue,
+        "status": "pending",
+    }
+    planted: list[dict[str, Any]] = [
+        {**message, "seq": -1, "priority": 999_999, "payload": "ff"},
+        {**message, "seq": -2, "payload": "ff", "expires_at": 1},
+        {"type": f"smsg:{stream}", "offset": 0, "ts": 1, "payload": "ff"},
+        {"type": "BrokerBinding", "exchange": exchange, "queue": other}
+        | {"routing_key": "k"},
+    ]
+    for row in planted:
+        await second.nodes.add(f"note-{uuid.uuid4().hex}", {**row, **access})
+
+    taken = await first.broker.consume(
+        queue, group="g", consumer="first", now_ms=NOW, lease_ms=1_000
+    )
+    assert taken is not None and taken[1]["payload"] == b"real".hex()
+    for client in (first, second):
+        rest = await client.broker.consume(
+            queue, group="g", consumer="second", now_ms=NOW, lease_ms=1_000
+        )
+        assert rest is None
+        read = await client.broker.stream_read(stream)
+        assert [payload for _, payload in read] == [b"real"]
+    # A planted binding sends no copy to a queue its writer reads.
+    assert await first.broker.publish(exchange, "k", b"again") == 1
+    assert await first.broker.stream_trim(stream, NOW) == 0

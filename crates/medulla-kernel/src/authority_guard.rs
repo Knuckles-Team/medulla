@@ -238,10 +238,6 @@ pub fn refuse_authority_forgery(
         };
         // Judged first, so no other kind the row also claims to be takes it past this rule.
         judge_registration(&write, current.as_ref(), after.as_ref(), caller.agent_id)?;
-        // The counters, bindings and messages of a queue belong to all its users.
-        if medulla_graph_core::broker_keys::is_queue_row(write.node_id()) {
-            return denied("only the queue and stream operations write it");
-        }
         if after.as_ref().is_some_and(|row| {
             changes_metadata(current.as_ref(), row) && !(caller.own_metadata)(row)
         }) {
@@ -1359,36 +1355,6 @@ mod tests {
                 assert_eq!(judged.is_ok(), accepted, "{key}: {value}");
             }
         }
-    }
-
-    // spec: MEDULLA-IDENTITY-R760.17
-    #[test]
-    fn only_the_queue_operations_write_the_rows_of_a_queue() {
-        use medulla_graph_core::broker_keys as keys;
-        for id in [
-            keys::queue_policy_node_id("q"),
-            keys::queue_seq_node_id("q"),
-            keys::message_node_id("q", 0),
-            keys::stream_offset_node_id("s"),
-            keys::stream_msg_node_id("s", 0),
-            keys::dtag_seq_node_id(),
-            keys::dtag_lookup_node_id(1),
-        ] {
-            let put = Method::AddNode {
-                node_id: id.clone(),
-                properties_msgpack: blob(serde_json::json!({"type": "qmsg:q"})),
-            };
-            let judge = |privileged| {
-                refuse_authority_forgery(&put, &Rows(vec![]), caller("mallory", privileged))
-            };
-            assert!(
-                judge(false).unwrap_err().starts_with("ACCESS_DENIED"),
-                "{id}"
-            );
-            judge(true).unwrap();
-        }
-        // An id of a caller that only looks similar is an ordinary one.
-        assert!(!keys::is_queue_row("broker:interactive"));
     }
 
     // spec: MEDULLA-IDENTITY-R760.4

@@ -55,15 +55,15 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
 }
 
 /// The rows of the engine the operation of `ctx` says it keeps: the usage counter for
-/// `MemoryRemember`, the finance records for a finance operation.
+/// `MemoryRemember`, the records of the tenant for an operation that keeps them for several
+/// writers.
 fn kept_rows(ctx: &MutationCtx<'_>) -> EngineRows {
     use medulla_types::edit_machine::StatusWriter;
     match ctx.status_writer {
         StatusWriter::MemoryUsage => EngineRows::UsageCounter,
+        StatusWriter::TenantRecords | StatusWriter::EditMachine => EngineRows::TenantRecords,
         StatusWriter::FinanceRecords => EngineRows::FinanceRecords,
-        StatusWriter::Caller | StatusWriter::EditMachine | StatusWriter::Replicated => {
-            EngineRows::Nothing
-        }
+        StatusWriter::Caller | StatusWriter::Replicated => EngineRows::Nothing,
     }
 }
 
@@ -187,7 +187,9 @@ pub(super) fn refuse_staged_row_writes(
     if runs_on_a_copy(method)? {
         return Ok(());
     }
-    let kept = if method.rows()? == RowsOf::EngineRecords {
+    let kept = if method.write_family() == Some(MethodWriteFamily::Broker) {
+        EngineRows::QueueRows
+    } else if method.rows()? == RowsOf::EngineRecords {
         EngineRows::Records
     } else {
         kept_rows(ctx)

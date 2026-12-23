@@ -34,8 +34,12 @@ pub enum StatusWriter {
     /// `MemoryRemember`: the one writer of the row that counts the memory a tenant uses. For
     /// `editStatus` it is a caller.
     MemoryUsage,
-    /// A finance operation: the one writer of the finance records of a tenant, which name no
-    /// owner (MEDULLA-IDENTITY-R760.17). For `editStatus` it is a caller.
+    /// An operation that keeps a record of a tenant for several writers, such as a registered
+    /// workflow. The record names its tenant and no owner
+    /// (MEDULLA-IDENTITY-R760.17). For `editStatus` it is a caller.
+    TenantRecords,
+    /// A finance operation: it keeps records like [`Self::TenantRecords`] and alone writes those
+    /// under a reserved finance id.
     FinanceRecords,
     /// A replica re-compiling a batch the leader already admitted.
     Replicated,

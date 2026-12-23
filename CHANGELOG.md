@@ -18,9 +18,23 @@ release (MEDULLA-CONTRACT-R060.6, MEDULLA-CONTRACT-R060.7).
 ## Fixed (3.3.6): several persons share a queue, a stream and a finance record
 
 The rows of a queue or a stream and the finance records of a tenant name no owner, so every writer of
-the graph may use them, as in 3.3.5. New: only the queue and stream operations write the rows of a
-queue; a node write under such an id is refused `ACCESS_DENIED`. A replacement of a row that leaves
-out an access key keeps the stored one (MEDULLA-IDENTITY-R760.4, MEDULLA-IDENTITY-R760.17).
+the graph may use them, as in 3.3.5. The same holds for a workflow registration, a schema boundary, an
+assistant profile, a document set, a harness edit and the rows of a domain pack.
+
+New: only the queue and stream operations write the rows of a queue, and only the finance operations
+write an id `finance:<class>:<id>` of their records; any other write under such an id is refused
+`ACCESS_DENIED`. A row that only carries the label of a message or binding is not taken for one. A
+replacement of a row that leaves out an access key keeps the stored one; a replacement that names
+another owner or other readers is refused as before (MEDULLA-IDENTITY-R760.4,
+MEDULLA-IDENTITY-R760.17).
+
+---
+
+## Fixed (3.3.6): the refusal of a malformed request names its code
+
+About sixty methods answered some malformed requests `INTERNAL` without a reason. They now answer
+with a code of their own contract, mostly `INVALID_ARGUMENT`. `FinanceMonteCarloVar` refuses zero
+simulations instead of failing (MEDULLA-IDENTITY-R779.2).
 
 ---
 

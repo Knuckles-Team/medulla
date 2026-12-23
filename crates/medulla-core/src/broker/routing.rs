@@ -309,7 +309,7 @@ pub fn unbind_queue(core: &GraphCore, exchange: &str, queue: &str, routing_key: 
 
 /// All bindings currently attached to `exchange` (CONCEPT:MEDULLA-KG.compute.message-broker-exchanges).
 pub fn load_bindings(core: &GraphCore, exchange: &str) -> Vec<Binding> {
-    core.get_nodes_by_label(BINDING_TYPE, 0)
+    core.queue_rows(BINDING_TYPE)
         .into_iter()
         .filter_map(|(_, blob)| {
             let v = decode_property(&blob).ok()?;

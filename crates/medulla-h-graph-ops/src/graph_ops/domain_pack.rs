@@ -343,6 +343,10 @@ pub async fn handle_run(ctx: &MutationCtx<'_>, method: &Method) -> Option<Respon
         entities_written: plan.entities,
         relationships_written: plan.relationships,
     };
+    let ctx = &MutationCtx {
+        status_writer: medulla_types::edit_machine::StatusWriter::TenantRecords,
+        ..*ctx
+    };
     let mutation_plan = MutationPlan::for_method(&write);
     let operations = plan.operations_msgpack;
     Some(

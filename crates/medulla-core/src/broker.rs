@@ -521,7 +521,7 @@ fn dead_letter(
 pub fn sweep_expired(core: &GraphCore, now_ms: u64) -> usize {
     // Discover queues from their seq counters (every published/bound queue has one).
     let mut queues: Vec<String> = core
-        .get_nodes_by_label(QUEUE_SEQ_TYPE, 0)
+        .queue_rows(QUEUE_SEQ_TYPE)
         .into_iter()
         .filter_map(|(_, blob)| {
             let v = decode_property(&blob).ok()?;
@@ -533,7 +533,7 @@ pub fn sweep_expired(core: &GraphCore, now_ms: u64) -> usize {
     // Keep each queue snapshot and its transitions together; dead_letter mutates the graph.
     let sweep_queue = |queue: &str| {
         // Snapshot ids first, then keep their replay order deterministic.
-        let mut rows = core.get_nodes_by_label(&queue_msg_label(queue), 0);
+        let mut rows = core.queue_rows(&queue_msg_label(queue));
         rows.sort_by(|a, b| a.0.cmp(&b.0));
         let mut acted = 0usize;
         for (id, blob) in rows {
@@ -748,7 +748,7 @@ pub fn stream_read(
     };
     let label = stream_msg_label(stream);
     let mut out: Vec<(i64, Vec<u8>)> = core
-        .get_nodes_by_label(&label, 0)
+        .queue_rows(&label)
         .into_iter()
         .filter_map(|(_, blob)| {
             let v = decode_property(&blob).ok()?;
@@ -814,7 +814,7 @@ pub fn stream_trim(core: &GraphCore, stream: &str, now_ms: u64) -> usize {
         drop_ids
     };
     let msgs: Vec<(i64, u64, String)> = core
-        .get_nodes_by_label(&stream_msg_label(stream), 0)
+        .queue_rows(&stream_msg_label(stream))
         .into_iter()
         .filter_map(|(id, blob)| {
             let v = decode_property(&blob).ok()?;
