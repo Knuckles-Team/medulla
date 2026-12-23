@@ -20,6 +20,30 @@ carry `_owner_id`. The Python client sends drafts, and the server fills the owne
 
 ---
 
+## Changed (3.3.6): who changes the registration of a server
+
+`RegisterServer` on a name that somebody else registered still renews the registration as it stands.
+Changing its address, transport, resources or state now needs the agent that registered it, an
+administrator, or the right `admin:fleet-catalog`; 3.3.5 let every caller with `registry:write` do it
+and made that caller the owner. The refusal is `ACCESS_DENIED` and names the right. The same holds for
+switching a server off, and no other write changes or removes the registration of somebody else. A
+renewal by somebody else does not shorten the lease. To hand a server to another agent, let an
+administrator remove the entry, or let its lease lapse, and register it anew
+(MEDULLA-TYPED-PACKS-R072.102).
+
+A discovery of the tenant is recorded by whoever observes next, as before, and stays with the agent
+that recorded it first.
+
+---
+
+## Known limitation (3.3.6): telemetry facts belong to the first agent that derives them
+
+A fact that `TelemetryDerive` writes is private to the agent that derived it. When a second agent
+derives the same fact, the call is refused; in 3.3.5 the fact changed its owner and the first agent
+could no longer read it. Let one agent derive the facts of a graph.
+
+---
+
 ## Changed (3.3.6): a `Decide` record limit above 256 is refused
 
 `Decide` refuses `max_records` above 256 with `PARAMETER_INVALID`; 3.3.5 accepted any value and did

@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use crate::violation_rows::{is_record, ViolationLog};
 use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
+use medulla_catalog_types::fleet_catalog::registry_record_fields;
 use medulla_graph_core::graph::{edge_endpoint_not_found, GraphCore, GraphSnapshot};
 use medulla_graph_core::rls::{
     markings_of_scopes, required_markings, source_access, RequiredMarkings, HELD_KEYS,
@@ -209,6 +210,11 @@ impl RowWriter<'_> {
             // The review of a claim is the work of the asset's steward, whoever owns the asset.
             let stamps = stamps_a_claim(method);
             let sees = sees || (stamps && reader.stewards(&node_id));
+            // The registry has judged the caller itself; its tenant and markings are judged here.
+            let sees = sees
+                || fields
+                    .as_ref()
+                    .is_some_and(|fields| is_a_registry_write(&node_id, &stored, fields));
             let withheld = reader.withholds(&stored) && !stamps;
             let refused_by_source = reader.source_verdict(&stored) == Some(false);
             if !sees || withheld || refused_by_source || !reader.tenant_admits(&stored) {
@@ -290,9 +296,10 @@ impl RowWriter<'_> {
             }
         })?;
         // A steward decides about markings it may not hold, so the asset it stamps stays named.
-        let stamped = stamped_asset(&method);
+        // So does the record an operation of the server registry writes.
+        let named = stamped_asset(&method).or_else(|| registry_record(core, &method));
         let method = replace_rows(method, |id| {
-            if stamped.as_ref() != Some(&id) && reader.hides(&id) {
+            if named.as_ref() != Some(&id) && reader.hides(&id) {
                 missing_id(core, &id)
             } else {
                 id
@@ -466,7 +473,9 @@ impl RowWriter<'_> {
             .writer_sees_row(self.agent, id, before, shape, || {
                 stored_assignments(reader.core)
             })
-            || (is_a_claim_stamp(before, written) && reader.stewards(id));
+            || (is_a_claim_stamp(before, written) && reader.stewards(id))
+            || written
+                .is_some_and(|row| is_a_registry_write(id, before, &changed_fields(before, row)));
         sees && reader.source_verdict(before) != Some(false) && reader.tenant_admits(before)
     }
 
@@ -901,6 +910,39 @@ fn is_a_claim_stamp(before: &[u8], written: Option<&[u8]>) -> bool {
     };
     matches!(markings(written), Some(Value::Array(names))
         if stored.iter().all(|name| names.contains(name)))
+}
+
+/// Whether a write of `fields` on the stored row `id` is one an operation of the server registry
+/// makes on its own record: a discovery or a registration, and none of the keys that say whose the
+/// row is or who reads it.
+fn is_a_registry_write(id: &str, stored: &[u8], fields: &[String]) -> bool {
+    if marked_row_work() != Some(MarkedRowWork::RegistryRecord) || fields.is_empty() {
+        return false;
+    }
+    let row = decode(stored).unwrap_or_default();
+    row.get("node_type")
+        .and_then(Value::as_str)
+        .and_then(|node_type| registry_record_fields(id, node_type))
+        .is_some_and(|own| fields.iter().all(|field| own.contains(&field.as_str())))
+}
+
+/// The stored record `method` writes for an operation of the server registry, if it is such a
+/// write.
+fn registry_record(core: &GraphCore, method: &Method) -> Option<String> {
+    let Method::CompareAndSetNodeFields {
+        node_id,
+        updates_msgpack,
+        ..
+    } = method
+    else {
+        return None;
+    };
+    let stored = core.get_node_properties(node_id)?;
+    let fields: Vec<String> = decode(updates_msgpack)?
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    is_a_registry_write(node_id, &stored, &fields).then(|| node_id.clone())
 }
 
 /// The markings keys a write keeps. One that `follows_the_source` may take back a marking the
@@ -2264,6 +2306,78 @@ mod tests {
         }
         assert!(judge("private", &stored, marked.clone()).is_err());
         assert!(bob.refuse(&core, &stamp()).is_err());
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R072.102
+    #[tokio::test]
+    async fn an_operation_of_the_registry_writes_the_fields_of_its_record_and_nothing_else() {
+        use medulla_kernel::kernel::dispatch_support::with_marked_row_work;
+        let core = image();
+        let private = |node_type: &str| json!({"node_type": node_type, "_owner": "alice", "_visibility": "private"});
+        core.add_node(
+            "fleetobs:t:s:tenant".into(),
+            blob(private("ServerDiscovery")),
+        );
+        core.add_node("srv:s".into(), blob(json!({"node_type": "Server"})));
+        core.add_node("srv:note".into(), blob(private("Note")));
+        core.add_node("note".into(), blob(private("Server")));
+        let mut elsewhere = private("ServerDiscovery");
+        elsewhere[NODE_TENANT_PROPERTY] = json!("another");
+        core.add_node("fleetobs:other:s:tenant".into(), blob(elsewhere));
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        let write = |id: &str, updates: Value| Method::CompareAndSetNodeFields {
+            node_id: id.into(),
+            conditions_msgpack: blob(json!({})),
+            updates_msgpack: blob(updates),
+        };
+        let admits = |id: &str, updates: Value| {
+            let method = write(id, updates);
+            let named = bob.with_readable_ends(&core, method.clone()).unwrap();
+            let kept = format!("{named:?}") == format!("{method:?}");
+            kept && bob.refuse(&core, &named).is_ok()
+        };
+        let revision = || json!({"revision": 2, "body": {}});
+        let renewal = || json!({"last_heartbeat_ms": 2, "lease_expires_at_ms": 3});
+        with_marked_row_work(MarkedRowWork::RegistryRecord, async {
+            assert!(admits("fleetobs:t:s:tenant", revision()));
+            assert!(admits("srv:s", renewal()));
+            for (id, updates) in [
+                (
+                    "fleetobs:t:s:tenant",
+                    json!({"revision": 2, "_owner": "bob"}),
+                ),
+                ("fleetobs:t:s:tenant", json!({"_visibility": "public"})),
+                ("fleetobs:t:s:tenant", json!({"node_type": "Note"})),
+                ("fleetobs:other:s:tenant", revision()),
+                ("srv:s", json!({"url": "x", "_owner_id": "bob"})),
+                ("srv:s", revision()),
+                ("srv:s", json!({})),
+                ("srv:note", renewal()),
+                ("note", renewal()),
+                ("private", json!({"text": "changed"})),
+            ] {
+                assert!(!admits(id, updates.clone()), "{id} {updates}");
+            }
+            let remove = Method::RemoveNode {
+                node_id: "srv:s".into(),
+            };
+            assert!(bob.refuse(&core, &remove).is_err());
+        })
+        .await;
+        for work in [
+            MarkedRowWork::ClaimStamp,
+            MarkedRowWork::SourceSync,
+            MarkedRowWork::OwnerAssignment,
+        ] {
+            with_marked_row_work(work, async {
+                assert!(!admits("fleetobs:t:s:tenant", revision()));
+                assert!(!admits("srv:s", renewal()));
+            })
+            .await;
+        }
+        assert!(!admits("fleetobs:t:s:tenant", revision()));
+        assert!(!admits("srv:s", renewal()));
     }
 
     // spec: MEDULLA-IDENTITY-R760.5

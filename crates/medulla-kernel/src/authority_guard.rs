@@ -18,6 +18,7 @@ use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use medulla_catalog_source_types::stewardship::{ASSIGNMENT_LABEL, DATA_ASSET_LABELS};
+use medulla_catalog_types::fleet_catalog::{REGISTRATION_ID_PREFIX, REGISTRATION_NODE_TYPE};
 use medulla_graph_core::graph::{props_carry_label, NODE_LABEL_KEYS};
 
 use crate::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
@@ -225,6 +226,14 @@ pub fn refuse_authority_forgery(
         {
             return denied("only its owner makes it a row the system acts from");
         }
+        // Whoever changes the address of a server leads its callers elsewhere.
+        if current != after
+            && is_server_registration(write.node_id(), current.as_ref())
+            && !owned_by(current.as_ref(), caller.agent_id)
+            && marked_row_work() != Some(MarkedRowWork::RegistryRecord)
+        {
+            return denied("only its owner and RegisterServer change a server registration");
+        }
         let changed: Vec<&str> = ACCESS_KEYS
             .iter()
             .copied()
@@ -244,6 +253,14 @@ pub fn refuse_authority_forgery(
         }
     }
     Ok(())
+}
+
+/// Whether the stored `row` is the registration of a server (MEDULLA-TYPED-PACKS-R072.102).
+fn is_server_registration(node_id: &str, row: Option<&Row>) -> bool {
+    node_id.starts_with(REGISTRATION_ID_PREFIX)
+        && row.is_some_and(|row| {
+            row.get("node_type").and_then(|value| value.as_str()) == Some(REGISTRATION_NODE_TYPE)
+        })
 }
 
 /// Every label of `row`, under each key the engine reads one from.
@@ -618,6 +635,50 @@ mod tests {
             node_id: "assign".into(),
             properties_msgpack: assignment(principal),
         }
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R072.102
+    #[tokio::test]
+    async fn only_its_owner_and_the_registry_change_a_server_registration() {
+        use crate::kernel::dispatch_support::with_marked_row_work;
+        let server = |url: &str| {
+            serde_json::json!({
+                "node_type": "Server", "url": url, "_owner_id": "owner", "_shared_scope": "org"
+            })
+        };
+        let rows = Rows(vec![
+            ("srv:s", blob(server("a"))),
+            (
+                "srv:note",
+                blob(serde_json::json!({"node_type": "Note", "_owner_id": "owner"})),
+            ),
+        ]);
+        let writes = |id: &str| {
+            [
+                Method::CompareAndSetNodeFields {
+                    node_id: id.into(),
+                    conditions_msgpack: Vec::new(),
+                    updates_msgpack: blob(serde_json::json!({"url": "b"})),
+                },
+                Method::AddNode {
+                    node_id: id.into(),
+                    properties_msgpack: blob(server("b")),
+                },
+            ]
+        };
+        let judge = |method: &Method, agent: &str| {
+            refuse_authority_forgery(method, &rows, caller(agent, false))
+        };
+        for method in writes("srv:s") {
+            assert_eq!(judge(&method, "owner"), Ok(()));
+            let refused = judge(&method, "alice").unwrap_err();
+            assert!(refused.starts_with("ACCESS_DENIED"), "{refused}");
+            let registry = with_marked_row_work(MarkedRowWork::RegistryRecord, async {
+                judge(&method, "alice")
+            });
+            assert_eq!(registry.await, Ok(()));
+        }
+        assert_eq!(judge(&writes("srv:note")[0], "alice"), Ok(()));
     }
 
     // spec: MEDULLA-IDENTITY-R944

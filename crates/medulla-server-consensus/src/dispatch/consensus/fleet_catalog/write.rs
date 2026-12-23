@@ -10,10 +10,11 @@
 //! request would be answered as a replay of the first.
 
 use medulla_catalog_types::{
-    fleet_catalog::FleetDiscoveryRecordRequest, fleet_catalog::FleetOverrideClearRequest,
-    fleet_catalog::FleetOverrideSetRequest, fleet_catalog::FleetWriteDisposition,
-    fleet_catalog::FleetWriteReceipt,
+    fleet_catalog::DiscoveryScope, fleet_catalog::FleetDiscoveryRecordRequest,
+    fleet_catalog::FleetOverrideClearRequest, fleet_catalog::FleetOverrideSetRequest,
+    fleet_catalog::FleetWriteDisposition, fleet_catalog::FleetWriteReceipt,
 };
+use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
 use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogClearOverride;
 use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogRecordDiscovery;
 use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogSetOverride;
@@ -25,8 +26,8 @@ use super::super::registry::REGISTRY_GRAPH;
 use super::records::{
     content_digest, decode_record, discovery_node_id, discovery_record_id, lost_race,
     override_node_id, override_record_id, plan_write, record_properties, revision_condition,
-    DiscoveryBody, OverrideBody, RecordMeta, RecordWriter, WritePlan, DISCOVERY_NODE_TYPE,
-    OVERRIDE_NODE_TYPE,
+    revision_properties, DiscoveryBody, OverrideBody, RecordMeta, RecordWriter, WritePlan,
+    DISCOVERY_NODE_TYPE, OVERRIDE_NODE_TYPE,
 };
 use super::*;
 
@@ -38,6 +39,8 @@ struct RecordWrite {
     body: serde_json::Value,
     content_digest: String,
     expected_revision: Option<u64>,
+    /// Whether every caller with the right to record writes this record, whoever wrote it first.
+    of_the_tenant: bool,
 }
 
 impl RecordWrite {
@@ -57,6 +60,7 @@ impl RecordWrite {
                 .map_err(|error| format!("fleet catalog record encoding failed: {error}"))?,
             content_digest: content_digest(tenant_id, body)?,
             expected_revision,
+            of_the_tenant: false,
         })
     }
 
@@ -81,22 +85,17 @@ impl RecordWrite {
             WritePlan::Create => (1, None),
             WritePlan::Update { from } => (from + 1, Some(revision_condition(tenant_id, from)?)),
         };
-        let properties_msgpack = record_properties(
-            self.node_type,
-            &self.meta(tenant_id, revision),
-            &self.body,
-            writer,
-        )?;
+        let meta = self.meta(tenant_id, revision);
         let node_id = self.node_id.clone();
         let method = match conditions {
             None => Method::CreateNodeIfAbsent {
                 node_id,
-                properties_msgpack,
+                properties_msgpack: record_properties(self.node_type, &meta, &self.body, writer)?,
             },
             Some(conditions_msgpack) => Method::CompareAndSetNodeFields {
                 node_id,
                 conditions_msgpack,
-                updates_msgpack: properties_msgpack,
+                updates_msgpack: revision_properties(&meta, &self.body, writer.written_at_ms)?,
             },
         };
         Ok(Some((revision, method)))
@@ -159,8 +158,12 @@ async fn commit(
     };
     let (revision, disposition) = match write.method(plan, tenant_id, &writer)? {
         Some((revision, method)) => {
-            let response =
-                dispatch_graph_op(state, REGISTRY_GRAPH, req_id, caller, verified, method).await;
+            let commit = dispatch_graph_op(state, REGISTRY_GRAPH, req_id, caller, verified, method);
+            let response = if write.of_the_tenant {
+                with_marked_row_work(MarkedRowWork::RegistryRecord, commit).await
+            } else {
+                commit.await
+            };
             applied(response, &write.record_id)?;
             (revision, FleetWriteDisposition::Written)
         }
@@ -186,6 +189,8 @@ fn discovery_write(
         discovery_node_id(tenant_id, &request.server_name, &request.scope),
         discovery_record_id(&request.server_name, &request.scope),
     );
+    // What was observed under the grant of one person stays with that person.
+    let of_the_tenant = matches!(request.scope, DiscoveryScope::TenantLocal);
     let body = DiscoveryBody {
         server_name: request.server_name,
         scope: request.scope,
@@ -194,13 +199,17 @@ fn discovery_write(
         counts: request.counts,
         observer: verified.principal_persistence_id(),
     };
-    RecordWrite::new(
+    let write = RecordWrite::new(
         DISCOVERY_NODE_TYPE,
         ids,
         tenant_id,
         &body,
         request.expected_revision,
-    )
+    )?;
+    Ok(RecordWrite {
+        of_the_tenant,
+        ..write
+    })
 }
 
 fn override_write(
@@ -279,7 +288,7 @@ pub async fn clear_override(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_catalog_types::fleet_catalog::DiscoveryScope;
+    use medulla_catalog_types::fleet_catalog::registry_record_fields;
 
     fn write() -> RecordWrite {
         let body = DiscoveryBody::reachable_for_tests(
@@ -323,6 +332,7 @@ mod tests {
         assert_eq!(stored.meta.written_at_ms, 42);
     }
 
+    // spec: MEDULLA-TYPED-PACKS-R072.102
     #[test]
     fn a_later_write_is_conditioned_on_the_revision_it_read() {
         let (revision, method) = write()
@@ -331,11 +341,18 @@ mod tests {
             .unwrap();
         assert_eq!(revision, 5);
         let Method::CompareAndSetNodeFields {
-            conditions_msgpack, ..
+            node_id,
+            conditions_msgpack,
+            updates_msgpack,
         } = method
         else {
             panic!("a later write is a compare-and-set");
         };
+        let own = registry_record_fields(&node_id, DISCOVERY_NODE_TYPE).unwrap();
+        let updates = medulla_types::msgpack::decode_property_value(&updates_msgpack).unwrap();
+        let updates = updates.as_object().unwrap();
+        assert_eq!(updates.len(), own.len());
+        assert!(updates.keys().all(|field| own.contains(&field.as_str())));
         let conditions =
             medulla_types::msgpack::decode_property_value(&conditions_msgpack).unwrap();
         assert_eq!(
