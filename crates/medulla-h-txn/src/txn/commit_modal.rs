@@ -207,7 +207,7 @@ async fn resolve_cross_modal_target(
             AccessLevel::Write,
         )?;
         // MEDULLA-IDENTITY-R760.8: the cross-modal commit judges what the plan writes.
-        super::receipts::refuse_txn_rows(&s, caller, txn)?;
+        super::receipts::refuse_txn_rows(&s, caller, txn, false)?;
     }
     Ok((core, persistence))
 }

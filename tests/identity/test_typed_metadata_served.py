@@ -375,6 +375,15 @@ def _escaped(create: bool) -> Callable[..., object]:
     return write
 
 
+def _with_a_vector(client: SyncMedullaClient, node: str, keys: dict[str, str]) -> bool:
+    """A transaction that also writes a vector commits its rows as they are."""
+    txn = client.txn.begin()
+    row = {**keys, "owner_tenant": TEST_TENANT, "actor": "somebody"}
+    client.txn.add_node(txn, f"{node}-new", row)
+    client.txn.add_embedding(txn, f"{node}-new", [1.0, 0.0])
+    return client.txn.commit(txn)
+
+
 def _staged(client: SyncMedullaClient, node: str, keys: dict[str, str]) -> object:
     txn = client.txn.begin()
     client.txn.cas(txn, node, {}, keys)
@@ -387,6 +396,7 @@ FORMS = {
         [{"op": "upsert_node", "id": node, "properties": keys}]
     ),
     "transaction": _staged,
+    "transaction-with-a-vector": _with_a_vector,
     "statement": _statement,
     "escaped-set": _escaped(create=False),
     "escaped-create": _escaped(create=True),
@@ -427,6 +437,7 @@ def test_no_other_write_makes_a_record_of_somebody_else():
                     codes = ("ACCESS_DENIED", "METADATA_UNTYPED")
                     code = codes[form == "statement"]
                     assert code in str(refused.value), (form, label)
+                    assert victim.nodes.properties(f"{node}-new") is None
             assert _all_ids(victim) == before
             # Its own typed record is stored, and its other fields still change.
             writer.nodes.add("own", _preference("theme", "tenant"))
