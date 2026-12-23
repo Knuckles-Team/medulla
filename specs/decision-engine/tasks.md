@@ -707,6 +707,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T653 [US8] MEDULLA-DECISION-ENGINE-R617.7 Participant class and record
 - [ ] T654 [US8] MEDULLA-DECISION-ENGINE-R617.8 Session membership and speaking participant
 - [ ] T655 [US8] MEDULLA-DECISION-ENGINE-R617.9 Served participant writes
+- [ ] T1192 [US8] MEDULLA-DECISION-ENGINE-R617.10 Only who brought a conversation in, or a member, adds a member
 - [ ] T656 [US7] MEDULLA-DECISION-ENGINE-R750.750 Model
 - [ ] T657 [US7] MEDULLA-DECISION-ENGINE-R750.751 Behaviour
 - [ ] T658 [US7] MEDULLA-DECISION-ENGINE-R750.752 Refusal

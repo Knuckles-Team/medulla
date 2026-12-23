@@ -13,11 +13,16 @@
 //! - `AddMember`: the session is found through its transcript thread
 //!   (`MEMBERSHIP_SESSION_UNKNOWN` when no thread has that session id); the participant lives in
 //!   the workspace the thread names (its connector). The edge is the one `hasParticipant` edge
-//!   ingest writes, so the pair is idempotent.
+//!   ingest writes, so the pair is idempotent. Only a member of the thread, or whoever brought
+//!   it in, adds one; anybody else gets the answer for a session that does not exist
+//!   (MEDULLA-DECISION-ENGINE-R617.10).
 //! - `PutScope`: only the owner changes a stored scope (`SCOPE_NOT_VISIBLE` otherwise); a scope
 //!   names at most `participant.scope_max_sessions` sessions (`SCOPE_SESSION_LIMIT`).
 //! - `SetObservation`: only a principal in the participant's `acts_as`, or the owner of a scope
 //!   that names the session, may set it (`OBSERVER_NOT_PERMITTED`).
+//!
+//! Every record of this surface and every thread is a row of the engine and names no owner. A row
+//! an account wrote itself names one, so it is neither a participant nor a conversation here.
 //!
 //! Ingest writes its speakers' memberships through [`commit_memberships`], the same edge shape and
 //! the same gateway commit (MEDULLA-DECISION-ENGINE-R617.8).
@@ -29,8 +34,10 @@ use medulla_decision_run_types::decision::knob_families::participant::KNOBS as P
 use medulla_decision_statistical_types::claims::ObserverRef;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_h_graph_ops::graph_ops::assistant_profile::node_blob;
-use medulla_isolation::profile_access::read_stored;
-use medulla_kernel::kernel::dispatch_support::authoritative_now_ms;
+use medulla_isolation::profile_access;
+use medulla_kernel::kernel::dispatch_support::{
+    authoritative_now_ms, with_marked_row_work, MarkedRowWork,
+};
 use medulla_protocol_types_result_contract::result_contract::coordination::{
     ParticipantAddMember, ParticipantCompleteDerivation, ParticipantPut, ParticipantPutScope,
     ParticipantSetObservation,
@@ -57,6 +64,24 @@ const THREAD_NODE_TYPE: &str = "Transcript";
 
 fn refuse(code: &str, detail: impl std::fmt::Display) -> String {
     format!("{code}: {detail}")
+}
+
+/// Whether the engine wrote the row, not an account: it names no owner. No ordinary write creates
+/// such a row, and none takes the owner from a row that has one (MEDULLA-IDENTITY-R760.4).
+fn is_of_the_engine(props: &serde_json::Map<String, serde_json::Value>) -> bool {
+    !props.contains_key("_owner_id") && !props.contains_key("_owner")
+}
+
+/// The stored record of this surface under `node_id`. A row an account planted under the id is
+/// none.
+fn read_stored<T: serde::de::DeserializeOwned>(
+    core: &GraphCore,
+    node_id: &str,
+    label: &str,
+    tenant_scope: &str,
+) -> Option<T> {
+    node_properties(core, node_id).filter(is_of_the_engine)?;
+    profile_access::read_stored(core, node_id, label, tenant_scope)
 }
 
 /// The one non-disclosing envelope of an absent or unreadable participant.
@@ -136,7 +161,8 @@ fn threads_of(core: &GraphCore, session_id: &str) -> Vec<(String, ResourceId)> {
     ids.into_iter()
         .filter_map(|id| node_properties(core, &id).map(|props| (id, props)))
         .filter(|(_, props)| {
-            props.get("type").and_then(serde_json::Value::as_str) == Some(THREAD_NODE_TYPE)
+            is_of_the_engine(props)
+                && props.get("type").and_then(serde_json::Value::as_str) == Some(THREAD_NODE_TYPE)
                 && props.get("session_id").and_then(serde_json::Value::as_str) == Some(session_id)
         })
         .filter_map(|(id, props)| {
@@ -159,10 +185,7 @@ fn participant_in_session(
 ) -> Result<(String, String, Participant), String> {
     let threads = threads_of(core, session_id);
     if threads.is_empty() {
-        return Err(refuse(
-            "MEMBERSHIP_SESSION_UNKNOWN",
-            format!("no thread has session id {session_id}"),
-        ));
+        return Err(session_unknown(session_id));
     }
     for (thread_id, workspace) in threads {
         let iri = participant_iri(&workspace, participant_id);
@@ -175,11 +198,39 @@ fn participant_in_session(
     Err(participant_unavailable(participant_id.as_str()))
 }
 
-/// Admit one operation against the stored graph, writing nothing.
+/// The one refusal of a session that no thread has, and of one the caller may not add to.
+fn session_unknown(session_id: &str) -> String {
+    refuse(
+        "MEMBERSHIP_SESSION_UNKNOWN",
+        format!("no thread has session id {session_id}"),
+    )
+}
+
+/// Whether `agent_id` may add a member to the session (MEDULLA-DECISION-ENGINE-R617.10): it
+/// brought in every thread of it, or acts as a member. A session id is no secret and two
+/// connectors may use the same one, so a thread of its own opens nobody the thread of another.
+fn adds_members(core: &GraphCore, tenant_scope: &str, agent_id: &str, session_id: &str) -> bool {
+    threads_of(core, session_id).iter().all(|(thread_id, _)| {
+        let brought_in = core
+            .get_node_properties(thread_id)
+            .and_then(|stored| medulla_kernel::ingest_rows::brought_in_by(&stored));
+        brought_in.as_deref() == Some(agent_id)
+            || core
+                .get_successors(thread_id)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|id| read_participant(core, id, tenant_scope))
+                .any(|member| member.acts_as.iter().any(|name| name == agent_id))
+    })
+}
+
+/// Admit one operation against the stored graph, writing nothing. A `privileged` caller, `System`
+/// or an administrator, adds members to every session of the tenant.
 pub fn admit(
     core: &GraphCore,
     tenant_scope: &str,
     agent_id: &str,
+    privileged: bool,
     op: &ParticipantOp,
 ) -> Result<Admitted, String> {
     match op {
@@ -187,7 +238,12 @@ pub fn admit(
         ParticipantOp::AddMember {
             session_id,
             participant_id,
-        } => admit_member(core, tenant_scope, agent_id, session_id, participant_id),
+        } => {
+            if !privileged && !adds_members(core, tenant_scope, agent_id, session_id) {
+                return Err(session_unknown(session_id));
+            }
+            admit_member(core, tenant_scope, agent_id, session_id, participant_id)
+        }
         ParticipantOp::PutScope { scope } => admit_scope(core, tenant_scope, agent_id, scope),
         ParticipantOp::SetObservation { config } => {
             admit_observation(core, tenant_scope, agent_id, config)
@@ -416,10 +472,7 @@ fn admit_observation(
 ) -> Result<Admitted, String> {
     let threads = threads_of(core, &config.session_id);
     if threads.is_empty() {
-        return Err(refuse(
-            "MEMBERSHIP_SESSION_UNKNOWN",
-            format!("no thread has session id {}", config.session_id),
-        ));
+        return Err(session_unknown(&config.session_id));
     }
     // The participant must exist in the session's workspace; the caller acts as it, or owns a
     // scope that names the session.
@@ -516,7 +569,9 @@ fn stored_participants(core: &GraphCore, tenant_scope: &str) -> Vec<(String, Par
 /// spelling its caller holds. A node of another tenant never decodes.
 fn read_participant(core: &GraphCore, node_id: &str, tenant_scope: &str) -> Option<Participant> {
     let props = node_properties(core, node_id)?;
-    if props.get("type").and_then(serde_json::Value::as_str) != Some(PARTICIPANT_NODE_TYPE) {
+    if !is_of_the_engine(&props)
+        || props.get("type").and_then(serde_json::Value::as_str) != Some(PARTICIPANT_NODE_TYPE)
+    {
         return None;
     }
     let stored_scope = props
@@ -597,7 +652,8 @@ fn sessions_of(core: &GraphCore, iri: &str) -> BTreeSet<String> {
         .filter(|id| id.starts_with(THREAD_NODE_PREFIX))
         .filter_map(|id| node_properties(core, &id))
         .filter(|props| {
-            props.get("type").and_then(serde_json::Value::as_str) == Some(THREAD_NODE_TYPE)
+            is_of_the_engine(props)
+                && props.get("type").and_then(serde_json::Value::as_str) == Some(THREAD_NODE_TYPE)
         })
         .filter_map(|props| {
             props
@@ -675,7 +731,10 @@ pub async fn handle(ctx: &MutationCtx<'_>, _tenant_id: &str, method: &Method) ->
             ),
         ));
     };
-    let Admitted { write, out } = match admit(ctx.core, ctx.tenant_scope, agent_id, op) {
+    let privileged =
+        ctx.isolation.is_system(agent_id) || ctx.isolation.has_admin_capability(agent_id);
+    let admitted = admit(ctx.core, ctx.tenant_scope, agent_id, privileged, op);
+    let Admitted { write, out } = match admitted {
         Ok(admitted) => admitted,
         Err(error) => return Some(Response::err(ctx.req_id, error)),
     };
@@ -690,31 +749,27 @@ pub async fn handle(ctx: &MutationCtx<'_>, _tenant_id: &str, method: &Method) ->
     // A derivation checkpoint is one batch (the checkpoint node and its event node), which the
     // gateway applies like the memberships of an ingested thread.
     if let Method::BatchUpdate { operations_msgpack } = write.clone() {
-        return Some(
-            medulla_server_ops::api::ingest::graph::commit_gateway(
-                ctx,
-                &plan,
-                &write,
-                move |core| {
-                    medulla_graph_algos::algorithms::batch_update(core, &operations_msgpack)?;
-                    payload(out)
-                },
-            )
-            .await,
-        );
-    }
-    Some(
-        medulla_h_graph_ops::graph_ops::commit_gateway_coalescable(
+        let commit = medulla_server_ops::api::ingest::graph::commit_gateway(
             ctx,
             &plan,
             &write,
             move |core| {
-                medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
+                medulla_graph_algos::algorithms::batch_update(core, &operations_msgpack)?;
                 payload(out)
             },
-        )
-        .await,
-    )
+        );
+        return Some(with_marked_row_work(MarkedRowWork::ParticipantRecord, commit).await);
+    }
+    let commit = medulla_h_graph_ops::graph_ops::commit_gateway_coalescable(
+        ctx,
+        &plan,
+        &write,
+        move |core| {
+            medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
+            payload(out)
+        },
+    );
+    Some(with_marked_row_work(MarkedRowWork::ParticipantRecord, commit).await)
 }
 
 /// The memberships one ingested thread's speakers hold, as the one batch that writes them
@@ -773,12 +828,12 @@ pub async fn commit_memberships(
     };
     let written = membership_edges(conversation).len();
     let plan = MutationPlan::for_method(&write);
-    let response =
+    let commit =
         medulla_server_ops::api::ingest::graph::commit_gateway(ctx, &plan, &write, move |core| {
             medulla_graph_algos::algorithms::batch_update(core, &operations_msgpack)?;
             ResultPayload::of::<ParticipantAddMember>(first)
-        })
-        .await;
+        });
+    let response = with_marked_row_work(MarkedRowWork::ParticipantRecord, commit).await;
     match response.refusal_text() {
         Some(refusal) => Err(refusal),
         None => Ok(written),

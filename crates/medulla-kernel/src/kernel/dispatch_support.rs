@@ -41,6 +41,9 @@ pub enum MarkedRowWork {
     /// An operation of the server registry writes the record of somebody else, after its own
     /// check: a discovery, or the registration of a server (MEDULLA-TYPED-PACKS-R072).
     RegistryRecord,
+    /// An operation on participants writes the rows the engine keeps for them, after its own
+    /// check (MEDULLA-DECISION-ENGINE-R617.10).
+    ParticipantRecord,
 }
 
 tokio::task_local! {

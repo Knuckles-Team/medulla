@@ -10,6 +10,7 @@ graph never sees the participant.
 from __future__ import annotations
 
 import hashlib
+import os
 import sys
 import uuid
 from pathlib import Path
@@ -18,7 +19,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from conftest import TEST_AGENT_ID, TEST_TENANT
+from conftest import (
+    TEST_AGENT_ID,
+    TEST_TENANT,
+    register_commons_agents,
+    request_context,
+)
 from ingest.test_source_batch_kind_served import _transcript_batch
 from ingest.test_source_stream_versions_served import (
     _close,
@@ -28,6 +34,7 @@ from ingest.test_source_stream_versions_served import (
 )
 
 from medulla import decision_client as dc
+from medulla.client import EngineResponseError, MedullaClient
 
 SESSION = "session-1"
 
@@ -537,4 +544,124 @@ async def test_events_pull_and_ack() -> None:
         refused = await _refusal(pull("memory-webhooks", ["engine.projection.rebuild"]))
         assert "ACCESS_DENIED" in refused
     finally:
+        await _close(client, graph)
+
+
+class _Account:
+    """One ordinary account of the tenant on one graph."""
+
+    def __init__(self, client: MedullaClient, graph: str, name: str) -> None:
+        self.client = client
+        self.name = name
+        self.api = dc.DecisionClient(client=client, graph=graph)
+
+    @classmethod
+    async def connect(cls, graph: str, name: str) -> _Account:
+        client = await MedullaClient.connect(
+            socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+            verified_context=request_context(
+                agent_id=name, roles=[f"graph-access:{graph}"]
+            ),
+            graph_name=graph,
+        )
+        return cls(client, graph, name)
+
+    async def put(self, slug: str, workspace: str, name: str = "") -> dict:
+        wire = dc.participant_wire(
+            participant_id=slug,
+            workspace=workspace,
+            kind="person",
+            display_name=name or slug,
+            represents=f"urn:person:{slug}",
+            acts_as=[self.name],
+        )
+        return await self.api.participant(dc.put_participant_op(wire))
+
+    async def join(self, session: str, slug: str) -> dict:
+        return await self.api.participant(dc.add_member_op(session, slug))
+
+    async def reads(self, claim_id: str, slug: str) -> str:
+        op = dc.claim_get_op(claim_id=claim_id, as_observer={"participant": slug})
+        try:
+            return (await self.api.claims(op))["claim"]["perspective"]["statement"]
+        except EngineResponseError:
+            return ""
+
+
+@pytest.mark.spec("MEDULLA-DECISION-ENGINE-R617.10")
+@pytest.mark.asyncio
+async def test_a_stranger_who_knows_the_session_id_becomes_no_member() -> None:
+    """The importer joins its conversation and reads its conclusions; a stranger
+    with the session id joins neither by the operation nor by rows it writes."""
+    connector, elsewhere = _connector(), _connector()
+    client, graph = await _ingest_client(connector)
+    importer, stranger = f"svc:in-{graph}", f"svc:out-{graph}"
+    register_commons_agents(importer, stranger, graph=graph)
+    first = await _Account.connect(graph, importer)
+    second = await _Account.connect(graph, stranger)
+    claim_id = f"claim-{uuid.uuid4().hex[:8]}"
+    statement = "Prefers green tea"
+    try:
+        concept = f"concept-{uuid.uuid4().hex[:8]}"
+        await first.client.nodes.add(concept, {"type": "Concept"})
+        batch = _transcript_batch(connector, 1, None, concept, "claude")
+        await _submit(first.client, batch, "membership")
+        await first.put("ada-1", connector)
+        assert (await first.join(SESSION, "ada-1"))["participant_id"] == "ada-1"
+        renamed = await first.put("ada-1", connector, "Ada")
+        assert renamed["display_name"] == "Ada"
+
+        await first.api.claims(
+            dc.claim_propose_op(
+                claim_id, subject="ada-1", observer="system", statement=statement
+            )
+        )
+        await first.api.claims(
+            dc.claim_evidence_op(
+                f"{claim_id}:e0",
+                claim_id,
+                "mined",
+                supports=True,
+                weight_ppm=1_000_000,
+                source_digest="turn:m1",
+                session_id=SESSION,
+            )
+        )
+        assert await first.reads(claim_id, "ada-1") == statement
+
+        # The operation answers like for a session that does not exist.
+        await second.put("bo-1", connector)
+        refused = await _refusal(second.join(SESSION, "bo-1"))
+        unknown = await _refusal(second.join("no-such", "bo-1"))
+        assert "MEMBERSHIP_SESSION_UNKNOWN" in unknown
+        assert refused == unknown.replace("no-such", SESSION)
+
+        # Nor do a thread, a participant and an edge the stranger writes itself.
+        stored = dict(await client.nodes.list())
+        own = next(row for name, row in stored.items() if name.endswith(":bo-1"))
+        planted = {
+            "type": "Participant",
+            "tenant_scope": own["tenant_scope"],
+            "json": own["json"].replace("bo-1", "bo-2").replace(connector, elsewhere),
+        }
+        thread = f"transcript-thread:{uuid.uuid4().hex}"
+        iri = f"urn:medulla:participant:{elsewhere}:bo-2"
+        await second.client.nodes.add(
+            thread,
+            {"type": "Transcript", "connector": elsewhere, "session_id": SESSION},
+        )
+        await second.client.nodes.add(iri, planted)
+        await second.client.edges.add(thread, iri, {"relationship": "hasParticipant"})
+        await second.put("bo-3", elsewhere)
+        assert "MEMBERSHIP" in await _refusal(second.join(SESSION, "bo-3"))
+        for slug in ("bo-1", "bo-2", "bo-3"):
+            assert await second.reads(claim_id, slug) == "", slug
+        answer = await second.api.participant_read(
+            dc.ask_op("ada-1", "what tea does she prefer")
+        )
+        assert answer["text"] == ""
+        assert await first.reads(claim_id, "ada-1") == statement
+    finally:
+        await first.client.close()
+        await second.client.close()
         await _close(client, graph)
