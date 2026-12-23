@@ -15,6 +15,7 @@ import shutil
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -296,6 +297,51 @@ def test_all_metadata_write_routes_reach_admission():
                 "ok-1", _preference("theme", "private", owner="usr:mallory")
             )
             assert owner.nodes.properties("ok-1")["owner"] == OWNER_ID
+        finally:
+            owner.close()
+
+
+TYPE = "<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>"
+LABELS = ("Preference", "ClientMetadata", "InteractionNetwork")
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R023.17")
+# spec: MEDULLA-IDENTITY-R023.17
+def test_a_metadata_word_in_a_text_is_content_and_as_a_label_is_refused():
+    """A description may use the word; a document can not give a row the label."""
+    with engine() as served:
+        owner = served.connect(OWNER)
+        try:
+            owner.nodes.add("row-1", {"type": "Doc"})
+            before = _all_ids(owner)
+            for label in LABELS:
+                iri = f"<https://x.example/o#{label}>"
+                escaped = f"<https://x.example/o#\\u{ord(label[0]):04x}{label[1:]}>"
+                for syntax, document in (
+                    ("turtle", f"<urn:r:1> a {iri} ."),
+                    ("turtle", f"<urn:r:1> a {escaped} ."),
+                    ("turtle", f'<urn:r:1> <urn:f:node_type> "{label}" .'),
+                    ("turtle", f'<urn:r:1> <urn:f:labels> "x", "{label}" .'),
+                    ("ntriples", f"<urn:r:1> {TYPE} {iri} .\n"),
+                    ("trig", f"{{ <urn:r:1> a {iri} . }}"),
+                    ("nquads", f"<urn:r:1> {TYPE} {iri} .\n"),
+                ):
+                    _refused(
+                        partial(owner.rdf.add_triples, **{syntax: document}),
+                        "METADATA_UNTYPED",
+                    )
+            assert _all_ids(owner) == before
+            owner.rdf.add_triples(
+                turtle="".join(
+                    f"<urn:tool:{label}-reader> a <https://x.example/o#Tool> ; "
+                    f'<urn:p:description> "Get {label} Data", "{label}" .\n'
+                    for label in LABELS
+                )
+            )
+            assert _all_ids(owner) == before
+            for label in LABELS:
+                stored = owner.nodes.properties(f"<urn:tool:{label}-reader>")
+                assert f"Get {label} Data" in str(stored["urn:p:description"])
         finally:
             owner.close()
 

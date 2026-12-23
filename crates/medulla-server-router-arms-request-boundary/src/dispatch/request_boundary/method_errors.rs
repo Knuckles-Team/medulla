@@ -56,6 +56,27 @@ mod tests {
         );
     }
 
+    // spec: MEDULLA-TYPED-PACKS-R096.3
+    #[test]
+    fn a_refused_pack_projection_reaches_its_caller_with_its_code() {
+        for code in [
+            "ONTOLOGY_INCONSISTENT",
+            "ONTOLOGY_INVALID",
+            "OBJECT_MODEL_INVALID",
+            "PACK_PROJECTION_CAPABILITY_INVALID",
+            "PACK_PROJECTION_SURFACE_IRI_INVALID",
+            "PROMPT_UNBOUND",
+            "SHAPES_INVALID",
+        ] {
+            let response = enforce(
+                "ConnectorPack",
+                Response::err(9, format!("{code}: refused")),
+            );
+            assert_eq!(response.error.as_deref(), Some(code));
+            assert_eq!(response.error_detail.as_deref(), Some("refused"));
+        }
+    }
+
     // spec: MEDULLA-DURABLE-KERNEL-R028.1.1
     #[test]
     fn checkpoint_nonce_and_fence_refusals_survive_the_served_boundary() {

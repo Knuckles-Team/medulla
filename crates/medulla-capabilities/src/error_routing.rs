@@ -3136,6 +3136,30 @@ fn add_engine_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
     }
 }
 
+/// The refusals of a pack write or its projection that no code family of `ConnectorPack` holds
+/// (MEDULLA-TYPED-PACKS-R096.3).
+const PACK_PROJECTION_CODES: &[&str] = &[
+    // The head's schema documents, read back for the projection.
+    "ATTACH_PACK_CLUSTER_UNAVAILABLE",
+    "ATTACH_PACK_HEAD_NOT_VISIBLE",
+    "ATTACH_PACK_HEAD_UNAVAILABLE",
+    "ATTACH_PACK_SCHEMA_AMBIGUOUS",
+    "ATTACH_PACK_SCHEMA_INVALID",
+    "ATTACH_PACK_SCHEMA_UNAVAILABLE",
+    // A declared capability without its side effect or approval class.
+    "DESCRIPTOR_APPROVAL_CLASS_MISSING",
+    "DESCRIPTOR_SIDE_EFFECT_MISSING",
+    "OBJECT_MODEL_INVALID",
+    // A system prompt that names no class or capability.
+    "PROMPT_UNBOUND",
+    // The shape guard of the graph the projection writes.
+    "SHACL_VIOLATION",
+    // The control store's own ledger, nonce and revision checks.
+    "CORRUPT_MUTATION_LEDGER",
+    "REPLAY_NONCE_CONSUMED",
+    "STALE_AGENT_LIBRARY_REVISION",
+];
+
 fn server_prefixes(d: &MethodDescriptor) -> &'static [&'static str] {
     METHOD_PREFIXES
         .iter()
@@ -3573,6 +3597,13 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
             PackWriteErrorCode::ALL,
             PackWriteErrorCode::as_str,
         ));
+        // MEDULLA-TYPED-PACKS-R096.3: a pack projection writes the graph's schema source
+        // through the GraphSchema gateway, so it can meet every refusal of that surface.
+        codes.extend(typed_codes(
+            GraphSchemaErrorCode::ALL,
+            GraphSchemaErrorCode::as_str,
+        ));
+        codes.extend(PACK_PROJECTION_CODES);
     }
     if matches!(id, "ApproveSourceQuery" | "VerifySourceQueryApproval") {
         // MEDULLA-FEDERATED-QUERY-R085.7: the ten closed source-query codes.
@@ -3981,6 +4012,32 @@ mod tests {
         // verified SHA-256 address with its code.
         assert!(method_allows_error("ConnectorPack", "BODY_DIGEST_MISMATCH"));
         assert!(!method_allows_error("CreateGraph", "BODY_DIGEST_MISMATCH"));
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R096.3
+    #[test]
+    fn a_pack_operation_declares_every_refusal_of_its_projection() {
+        for code in medulla_catalog_types::graph_schema::GraphSchemaErrorCode::ALL {
+            assert!(
+                method_allows_error("ConnectorPack", code.as_str()),
+                "{code:?}"
+            );
+        }
+        for code in super::PACK_PROJECTION_CODES.iter().chain(&[
+            "BODY_MISSING",
+            "CORRUPT_CONNECTOR_PACK",
+            "PACK_PROJECTION_BLOB_UNAVAILABLE",
+            "PACK_PROJECTION_CAPABILITY_INVALID",
+            "PACK_PROJECTION_GRANT_FAILED",
+            "PACK_PROJECTION_SURFACE_IRI_INVALID",
+        ]) {
+            assert!(method_allows_error("ConnectorPack", code), "{code}");
+        }
+        // The set stays closed.
+        assert!(!method_allows_error(
+            "ConnectorPack",
+            "WORK_ITEM_KIND_UNKNOWN"
+        ));
     }
 
     // spec: MEDULLA-TYPED-PACKS-R041

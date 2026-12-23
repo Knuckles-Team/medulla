@@ -771,6 +771,8 @@ closed_error_codes! {
         SkillGraphLayerWithoutGraph => "SKILL_GRAPH_LAYER_WITHOUT_GRAPH",
         OntologyRevisionConflict => "ONTOLOGY_REVISION_CONFLICT",
         OntologyRevisionUnknown => "ONTOLOGY_REVISION_UNKNOWN",
+        /// A pack's object-model declarations can not be read (MEDULLA-TYPED-PACKS-R096.3).
+        ObjectModelInvalid => "OBJECT_MODEL_INVALID",
         /// A pinned ontology revision differs from the composed digest (MEDULLA-FEDERATED-QUERY-R005.1).
         OntologyRevisionStale => "ONTOLOGY_REVISION_STALE",
         OutboxOwnerUnavailable => "OUTBOX_OWNER_UNAVAILABLE",
@@ -781,12 +783,14 @@ closed_error_codes! {
         PackDigestMismatch => "PACK_DIGEST_MISMATCH",
         PackEntryAlreadyRetired => "PACK_ENTRY_ALREADY_RETIRED",
         PackProjectionBlobUnavailable => "PACK_PROJECTION_BLOB_UNAVAILABLE",
+        PackProjectionCapabilityInvalid => "PACK_PROJECTION_CAPABILITY_INVALID",
         PackProjectionFailed => "PACK_PROJECTION_FAILED",
         PackProjectionGrantFailed => "PACK_PROJECTION_GRANT_FAILED",
         PackProjectionGraphNotMaterialized => "PACK_PROJECTION_GRAPH_NOT_MATERIALIZED",
         PackProjectionNoHead => "PACK_PROJECTION_NO_HEAD",
         PackProjectionPolicyUnbootstrapped => "PACK_PROJECTION_POLICY_UNBOOTSTRAPPED",
         PackProjectionPreviouslyFailed => "PACK_PROJECTION_PREVIOUSLY_FAILED",
+        PackProjectionSurfaceIriInvalid => "PACK_PROJECTION_SURFACE_IRI_INVALID",
         /// A question named a connector pack the caller's tenant has not imported (MEDULLA-CQ-CONN-R084.7).
         PackNotImported => "PACK_NOT_IMPORTED",
         /// A pack mapping targets a term of a vocabulary the pack does not list in `target_vocabulary` (MEDULLA-TYPED-PACKS-R819.1).
