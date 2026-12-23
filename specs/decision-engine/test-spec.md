@@ -1521,7 +1521,8 @@ Entries for rows whose named test is not yet in the tree.
 - `MEDULLA-DECISION-ENGINE-R153.7`: planned L3 `crates/medulla-h-graph/src/graph_ops/read_span_tests.rs::a_stale_toc_digest_refuses_before_any_read`.
 - `MEDULLA-DECISION-ENGINE-R154.1`: planned L1 `crates/medulla-decision-policy-types/src/decision/knob_families/memory.rs::tests::memory_knobs_cover_every_policy_field`.
 - `MEDULLA-DECISION-ENGINE-R154.1`: `crates/medulla-core/src/registry/material.rs::tests::a_loaded_graph_counts_the_memories_it_has_and_writes_none` (L1).
-- `MEDULLA-DECISION-ENGINE-R154.1`: `tests/memory/test_memory_quota_restart_served.py::test_a_restart_does_not_count_the_stored_memories_again` (L4).
+- `MEDULLA-DECISION-ENGINE-R154.1`: `tests/memory/test_memory_quota_restart_served.py::test_a_restart_does_not_count_the_stored_memories_again` and `::test_agents_without_rights_over_others_fill_one_counter` (L4).
+- `MEDULLA-DECISION-ENGINE-R154.1`: `crates/medulla-core/src/registry.rs::tests::a_graph_opened_by_pages_counts_the_memories_it_has` and `crates/medulla-server-api-knob-config/src/caller_rows.rs::tests::a_remember_writes_the_memories_of_its_tenant_and_no_other_row` (L1).
 - `MEDULLA-DECISION-ENGINE-R154.1`: planned L3 `crates/medulla-h-graph/src/graph_ops/memory_surface_tests.rs::recall_stays_stable_as_the_corpus_doubles`.
 - `MEDULLA-DECISION-ENGINE-R154.2`: planned L3 `crates/medulla-h-graph/src/graph_ops/memory_surface_tests.rs::recall_stays_stable_as_the_corpus_doubles`.
 - `MEDULLA-DECISION-ENGINE-R154.2`: planned L1 `tests/test_check_decide_budgets.py::test_memory_scaling_growth_above_2_2_fails`.

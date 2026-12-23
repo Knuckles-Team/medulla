@@ -1203,6 +1203,9 @@ impl GraphRegistry {
         } else if complete {
             core.mark_bloom_complete();
         }
+        if complete {
+            material::recount_memory_usage(&core);
+        }
         if let Some(version) = source_snapshot_version.filter(|version| *version > 0) {
             if core.adopt_materialized_version(version).is_err() {
                 return PagedOpenOutcome::rejected();
@@ -2201,6 +2204,44 @@ mod tests {
         assert_eq!(manifest.phase, MaterializationPhase::Failed);
         assert!(!manifest.valid());
         assert!(manifest.completeness_cursor.is_none());
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R154.1
+    #[test]
+    fn a_graph_opened_by_pages_counts_the_memories_it_has() {
+        let memory = props(serde_json::json!({"tenant_scope": "t"}));
+        let nodes = vec![
+            (
+                "memory-quota:t".to_string(),
+                props(serde_json::json!({"bytes": 5_000})),
+            ),
+            ("memory:t:1".to_string(), memory.clone()),
+        ];
+        // The whole graph in the first page, and one row in each page.
+        for page_size in [10, 1] {
+            let mut reg = GraphRegistry::new();
+            let name = "tenant:memories";
+            reg.register_catalog_only(name, GraphType::Agent, None);
+            let material = GraphMaterial {
+                nodes: nodes.clone(),
+                source_snapshot_version: Some(11),
+                ..GraphMaterial::default()
+            };
+            reg.set_materializer(Arc::new(FakeMaterializer {
+                material: std::collections::HashMap::from([(name.to_string(), material)]),
+            }));
+            let mut cursor = reg.open_lazy_paged(name, page_size).cursor;
+            assert_eq!(cursor.is_none(), page_size == 10);
+            while let Some(next) = cursor {
+                cursor = reg.page_in(name, next, page_size);
+            }
+            let core = Arc::clone(&reg.get(name).expect("resident").core);
+            assert_eq!(
+                core.get_node_properties("memory-quota:t"),
+                Some(props(serde_json::json!({"bytes": memory.len()})))
+            );
+            assert_eq!(core.ledger_len(), 0);
+        }
     }
 
     /// `open_lazy_paged` (CONCEPT:MEDULLA-KG.sharding.paged-lazy-open, DIST-P2-5) materializes a graph

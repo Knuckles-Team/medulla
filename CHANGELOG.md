@@ -66,6 +66,14 @@ itself, now answers with its own code and text instead of `INTERNAL`.
 
 ---
 
+## Fixed (3.3.6): the memory counter of a tenant after a restart, and the reading of a large catalog
+
+A small graph kept counting removed memories against `memory.tenant_max_bytes` after a restart. The
+counter is now set to the stored memories in every case. A search over the component catalog reads
+the head of each connector once for a page and no longer once for each component.
+
+---
+
 ## Upgrade note (3.3.6): open approval requests of 3.3.5
 
 A change that a second person approves (kind `governed.*`) now belongs to the tenant that proposed it.

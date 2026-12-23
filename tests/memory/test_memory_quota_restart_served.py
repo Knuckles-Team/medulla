@@ -19,6 +19,7 @@ from conftest import (
     TEST_TENANT,
     _start_engine,
     bootstrap_context,
+    register_commons_agents,
     request_context,
     stop_server,
     wait_for_server,
@@ -32,9 +33,13 @@ SECRET = "test-medulla-secret"  # sanitizer:ignore — test-only value
 RESTARTS = 3
 
 
-async def _remember(socket_path: str, name: str) -> None:
+async def _remember(
+    socket_path: str, name: str, context: dict[str, object] | None = None
+) -> None:
     client = await MedullaClient.connect(
-        socket_path=socket_path, auth_secret=SECRET, verified_context=request_context()
+        socket_path=socket_path,
+        auth_secret=SECRET,
+        verified_context=context or request_context(),
     )
     try:
         record = {
@@ -85,14 +90,8 @@ class _Server:
         finally:
             client.close()
 
-    def stop(self) -> None:
-        stop_server(self.process, name=self.name, log_path=self.log)
-
-
-def test_a_restart_does_not_count_the_stored_memories_again(tmp_path: Path) -> None:
-    server = _Server(tmp_path, 0)
-    try:
-        boot = server.client(bootstrap_context())
+    def bootstrap(self) -> None:
+        boot = self.client(bootstrap_context())
         try:
             boot.consensus.bootstrap_system_identity(
                 agent_id=TEST_AGENT_ID,
@@ -101,6 +100,15 @@ def test_a_restart_does_not_count_the_stored_memories_again(tmp_path: Path) -> N
             )
         finally:
             boot.close()
+
+    def stop(self) -> None:
+        stop_server(self.process, name=self.name, log_path=self.log)
+
+
+def test_a_restart_does_not_count_the_stored_memories_again(tmp_path: Path) -> None:
+    server = _Server(tmp_path, 0)
+    try:
+        server.bootstrap()
         asyncio.run(_remember(server.socket, "row1"))
         each = server.counted()
         asyncio.run(_remember(server.socket, "row2"))
@@ -116,5 +124,27 @@ def test_a_restart_does_not_count_the_stored_memories_again(tmp_path: Path) -> N
         server.stop()
         server = _Server(tmp_path, RESTARTS + 1)
         assert server.counted() == 2 * each, "a removed memory does not count again"
+    finally:
+        server.stop()
+
+
+# spec: MEDULLA-DECISION-ENGINE-R154.1
+def test_agents_without_rights_over_others_fill_one_counter(tmp_path: Path) -> None:
+    """The counter is a row of the engine; every memory of the tenant still moves it."""
+    server = _Server(tmp_path, 0)
+    try:
+        server.bootstrap()
+        agents = ("svc:first", "svc:second")
+        register_commons_agents(*agents, socket_path=server.socket, auth_secret=SECRET)
+        first, second = (
+            request_context(agent_id=agent, roles=["commons-access"])
+            for agent in agents
+        )
+        asyncio.run(_remember(server.socket, "row1", first))
+        each = server.counted()
+        asyncio.run(_remember(server.socket, "row2", first))
+        assert server.counted() == 2 * each > 0
+        asyncio.run(_remember(server.socket, "row3", second))
+        assert server.counted() == 3 * each
     finally:
         server.stop()

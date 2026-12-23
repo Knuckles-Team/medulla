@@ -40,7 +40,19 @@ use serde_json::{Map, Value};
 use crate::carrier::GraphReadAuthority;
 
 /// The id prefix of the row that counts the memory a tenant uses.
-const USAGE_COUNTER_PREFIX: &str = "memory-quota:";
+pub(crate) const USAGE_COUNTER_PREFIX: &str = "memory-quota:";
+
+/// The id prefixes of the rows `MemoryRemember` writes; the tenant follows.
+const MEMORY_PREFIXES: [&str; 3] = [USAGE_COUNTER_PREFIX, "memory:", "episode:"];
+
+/// Whether `id` names a memory row of `tenant`.
+fn is_memory_row(id: &str, tenant: &str) -> bool {
+    MEMORY_PREFIXES.iter().any(|prefix| {
+        id.strip_prefix(prefix)
+            .and_then(|rest| rest.strip_prefix(tenant))
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(':'))
+    })
+}
 
 /// The id prefix of the marker node every RDF load writes; the graph name follows it.
 const GRAPH_MARKER_PREFIX: &str = "__named_graph__:";
@@ -52,8 +64,9 @@ pub enum EngineRows {
     Nothing,
     /// The records the method keeps, which name no owner, no marking and no other tenant.
     Records,
-    /// The row that counts the memory a tenant uses.
-    UsageCounter,
+    /// The memories of the writer's tenant, their episodes and the row that counts them.
+    /// `MemoryRemember` judges them itself and stores them without an owner.
+    Memories,
 }
 
 /// The stewardship assignments of the graph, as stored.
@@ -111,7 +124,7 @@ impl RowWriter<'_> {
         kept: EngineRows,
     ) -> Result<(), String> {
         crate::media_rows::refuse_named_media_rows(method)?;
-        let reader = RowReader::new(self, core);
+        let reader = RowReader::keeping(self, core, kept);
         if !reader.privileged {
             refuse_engine_ids(method, kept)?;
             self.refuse_unprivileged(&reader, method)?;
@@ -206,7 +219,9 @@ impl RowWriter<'_> {
                 self.isolation
                     .writer_sees_row(caller, &node_id, &stored, shape, assignments);
             // Judged here too, before a later rule can tell what the row holds.
-            let sees = sees || reader.synchronizes(&node_id, &stored);
+            let sees = sees
+                || reader.synchronizes(&node_id, &stored)
+                || reader.remembers(&node_id, &stored);
             // The review of a claim is the work of the asset's steward, whoever owns the asset.
             let stamps = stamps_a_claim(method);
             let sees = sees || (stamps && reader.stewards(&node_id));
@@ -389,7 +404,7 @@ impl RowWriter<'_> {
         operations: &[Method],
         kept: EngineRows,
     ) -> Result<(), String> {
-        let reader = RowReader::new(self, stored);
+        let reader = RowReader::keeping(self, stored, kept);
         if !reader.privileged {
             refuse_log_changes(stored, operations)?;
         }
@@ -426,7 +441,7 @@ impl RowWriter<'_> {
             if let Some(tenant) = id.strip_prefix(USAGE_COUNTER_PREFIX) {
                 let counted = moves_memory_of(tenant, operations)
                     && match (&before, written) {
-                        _ if kept == EngineRows::UsageCounter => written.is_some(),
+                        _ if kept == EngineRows::Memories => written.is_some(),
                         (Some(before), Some(written)) => {
                             changed_fields(before, written) == ["bytes"]
                         }
@@ -478,7 +493,9 @@ impl RowWriter<'_> {
             || (is_a_claim_stamp(before, written) && reader.stewards(id))
             || written
                 .is_some_and(|row| is_a_registry_write(id, before, &changed_fields(before, row)));
-        sees && reader.source_verdict(before) != Some(false) && reader.tenant_admits(before)
+        (sees || reader.remembers(id, before))
+            && reader.source_verdict(before) != Some(false)
+            && reader.tenant_admits(before)
     }
 
     /// Refuse the removal of the whole content of a graph that holds a row whose markings the
@@ -636,6 +653,8 @@ struct RowReader<'a> {
     writer: &'a RowWriter<'a>,
     core: &'a GraphCore,
     privileged: bool,
+    /// The rows of the engine the judged method keeps.
+    kept: EngineRows,
     held: OnceCell<BTreeSet<String>>,
     stewarded: OnceCell<BTreeSet<String>>,
     reach: OnceCell<BTreeSet<String>>,
@@ -645,10 +664,15 @@ struct RowReader<'a> {
 
 impl<'a> RowReader<'a> {
     fn new(writer: &'a RowWriter<'a>, core: &'a GraphCore) -> Self {
+        Self::keeping(writer, core, EngineRows::Nothing)
+    }
+
+    fn keeping(writer: &'a RowWriter<'a>, core: &'a GraphCore, kept: EngineRows) -> Self {
         Self {
             writer,
             core,
             privileged: writer.privileged(),
+            kept,
             held: OnceCell::new(),
             stewarded: OnceCell::new(),
             reach: OnceCell::new(),
@@ -676,7 +700,8 @@ impl<'a> RowReader<'a> {
         // An edge of an ingest may end at any row the engine keeps; the row stays as it is.
         let engine =
             marked_row_work() == Some(MarkedRowWork::SourceSync) && self.is_of_the_engine(stored);
-        if self.privileged || engine || self.synchronizes(id, stored) {
+        if self.privileged || engine || self.synchronizes(id, stored) || self.remembers(id, stored)
+        {
             return true;
         }
         let admitted = self.source_verdict(stored).unwrap_or_else(|| {
@@ -735,6 +760,14 @@ impl<'a> RowReader<'a> {
             && ((self.is_of_the_engine(stored)
                 && medulla_kernel::ingest_rows::is_shared_by_ingests(id, stored))
                 || (self.writer.follows_the_source(stored) && self.tenant_admits(stored)))
+    }
+
+    /// Whether `id` is a memory of the writer's tenant that the judged method keeps. It names no
+    /// owner, so the read rule shows it to `System` alone.
+    fn remembers(&self, id: &str, stored: &[u8]) -> bool {
+        self.kept == EngineRows::Memories
+            && is_memory_row(id, self.writer.tenant)
+            && self.is_of_the_engine(stored)
     }
 
     fn owns(&self, stored: &[u8]) -> bool {
@@ -819,7 +852,7 @@ fn refuse_engine_ids(method: &Method, kept: EngineRows) -> Result<(), String> {
     let engine_row = |id: &&String| {
         is_record(id)
             || crate::media_rows::is_media_row(id)
-            || (kept != EngineRows::UsageCounter && id.starts_with(USAGE_COUNTER_PREFIX))
+            || (kept != EngineRows::Memories && id.starts_with(USAGE_COUNTER_PREFIX))
     };
     match named.iter().find(engine_row) {
         Some(id) => Err(absent(id)),
@@ -2529,7 +2562,8 @@ mod tests {
         let core = image();
         let bob = authority("bob");
         let bob = bob.row_writer().unwrap();
-        for id in ["memory-quota:t", "__icv_violation__:00000000000000000001"] {
+        let own = format!("memory-quota:{}", bob.tenant);
+        for id in [own.as_str(), "__icv_violation__:00000000000000000001"] {
             let props = || blob(json!({"id": id, "bytes": 0}));
             let named = [
                 Method::StartTrajectory {
@@ -2560,13 +2594,50 @@ mod tests {
             }
         }
         let counter = &Method::AddNode {
-            node_id: "memory-quota:t".into(),
+            node_id: own.clone(),
             properties_msgpack: blob(json!({"bytes": 5})),
         };
-        assert_eq!(
-            bob.refuse_as(&core, counter, EngineRows::UsageCounter),
-            Ok(())
-        );
+        assert_eq!(bob.refuse_as(&core, counter, EngineRows::Memories), Ok(()));
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R154.1
+    #[test]
+    fn a_remember_writes_the_memories_of_its_tenant_and_no_other_row() {
+        let core = image();
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        let tenant = bob.tenant;
+        let own = ["memory-quota:", "memory:", "episode:"].map(|prefix| {
+            let rest = if prefix == "memory-quota:" { "" } else { ":1" };
+            format!("{prefix}{tenant}{rest}")
+        });
+        let owned = format!("memory:{tenant}:owned");
+        let marked = format!("memory:{tenant}:marked");
+        let foreign = format!("memory:{tenant}-other:1");
+        for id in own.iter().chain([&foreign]) {
+            core.add_node(id.clone(), blob(json!({"bytes": 1})));
+        }
+        core.add_node(owned.clone(), blob(json!({"_owner_id": "alice"})));
+        core.add_node(marked.clone(), blob(json!({"_markings": ["pii"]})));
+        core.add_node("engine".into(), blob(json!({"next": 1})));
+        let refused = |id: &String, kept| {
+            let write = Method::AddNode {
+                node_id: id.clone(),
+                properties_msgpack: blob(json!({"bytes": 2})),
+            };
+            let vector = Method::AddEmbedding {
+                node_id: id.clone(),
+                embedding: vec![1.0],
+            };
+            [write, vector].map(|method| bob.refuse_as(&core, &method, kept).is_err())
+        };
+        for id in &own {
+            assert_eq!(refused(id, EngineRows::Memories), [false; 2], "{id}");
+            assert_eq!(refused(id, EngineRows::Nothing), [true; 2], "{id}");
+        }
+        for id in [&owned, &marked, &foreign, &"engine".to_string()] {
+            assert_eq!(refused(id, EngineRows::Memories), [true; 2], "{id}");
+        }
     }
 
     // spec: MEDULLA-IDENTITY-R760.5
@@ -2585,7 +2656,7 @@ mod tests {
             |changes: &[Method], kept| bob.refuse_changed_rows(&core, changes, kept).is_ok();
         // Its first value comes from the write that counts, never from another one.
         assert!(!judge(&[memory("t"), counter(1)], EngineRows::Nothing));
-        assert!(judge(&[memory("t"), counter(1)], EngineRows::UsageCounter));
+        assert!(judge(&[memory("t"), counter(1)], EngineRows::Memories));
         core.add_node("memory-quota:t".into(), blob(json!({"bytes": 1})));
         assert!(judge(&[memory("t"), counter(2)], EngineRows::Nothing));
         let gone = Method::RemoveNode {
@@ -2612,7 +2683,9 @@ mod tests {
         let core = image();
         let bob = authority("bob");
         let bob = bob.row_writer().unwrap();
-        ViolationLog::append(&[&*core], vec![blob(json!({"message": "one"}))]).apply(&core);
+        // The log numbers its records from 0 and finds them by their label.
+        let record = || blob(json!({"type": crate::violation_rows::LABEL, "message": "one"}));
+        ViolationLog::append(&[&*core], vec![record(), record()]).apply(&core);
         let id = |number: u64| format!("{}{number:020}", crate::violation_rows::ID_PREFIX);
         let put = |number| Method::AddNode {
             node_id: id(number),

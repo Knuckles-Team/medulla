@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use super::super::agent_pin_resolution::{HeadTable, RevisionTable};
 use super::super::agent_revision::decode_revision;
+use super::super::connector_pack_rows::visibility::{PackVisibility, PACK_REVISION_NOT_VISIBLE};
 use super::{
     AgentLibraryLifecycle, ComponentLayer, MAX_AGENT_COMPONENT_REVISIONS,
     MAX_COMPONENT_PIN_RESOLUTION_ROWS, MAX_RESOLVED_COMPONENT_PINS,
@@ -24,8 +25,9 @@ pub(super) fn resolve_component_pins_in_write(
     let revisions = write.open_read_table(medulla_storage::AGENT_COMPONENT_REVISIONS)?;
     let pack_heads = write.open_read_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
     let mut rows = 0usize;
+    let mut visibility = PackVisibility::default();
     for pin in distinct {
-        require_visible_pack_component(&pack_heads, tenant_id, subject, pin.0)?;
+        require_visible_pack_component(&mut visibility, &pack_heads, tenant_id, subject, pin.0)?;
         resolve_component_pin(&heads, &revisions, tenant_id, subject, pin, &mut rows)?;
     }
     Ok(())
@@ -34,16 +36,13 @@ pub(super) fn resolve_component_pins_in_write(
 /// A NEW pin on a pack component needs its connector's projection applied
 /// (PB1 readiness gate); pins already recorded keep resolving.
 fn require_visible_pack_component(
+    visibility: &mut PackVisibility,
     pack_heads: &PackHeadTable<'_>,
     tenant_id: &str,
     subject: &str,
     component_id: &str,
 ) -> Result<(), String> {
-    use super::super::connector_pack_rows::visibility::{
-        pack_component_visible, PACK_REVISION_NOT_VISIBLE,
-    };
-
-    let visible = pack_component_visible(component_id, |connector| {
+    let visible = visibility.visible(component_id, |connector| {
         Ok(pack_heads
             .get((tenant_id, connector))?
             .map(|row| row.value().to_vec()))
