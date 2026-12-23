@@ -56,7 +56,7 @@ pub(super) fn scan_queue(core: &GraphCore, label: &str, consumer: &str, now_ms: 
         best: None,
         expired: Vec::new(),
     };
-    for (id, blob) in &core.get_nodes_by_label(label, 0) {
+    for (id, blob) in &core.queue_rows(label) {
         let Ok(v) = decode_property(blob) else {
             continue;
         };

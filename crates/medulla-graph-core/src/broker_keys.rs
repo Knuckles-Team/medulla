@@ -27,6 +27,16 @@ pub fn is_queue_row(node_id: &str) -> bool {
         .any(|prefix| node_id.starts_with(prefix))
 }
 
+impl crate::graph::GraphCore {
+    /// The rows of `label` that the queue and stream operations keep. A row of anybody else that
+    /// only carries the label is no message, binding or counter (MEDULLA-IDENTITY-R760.17).
+    pub fn queue_rows(&self, label: &str) -> Vec<(String, Vec<u8>)> {
+        let mut rows = self.get_nodes_by_label(label, 0);
+        rows.retain(|(id, _)| is_queue_row(id));
+        rows
+    }
+}
+
 /// Node id for a queue's durable policy node (CONCEPT:MEDULLA-KG.compute.dead-letter-queues/277/278).
 pub fn queue_policy_node_id(queue: &str) -> String {
     format!("broker:qpolicy:{queue}")

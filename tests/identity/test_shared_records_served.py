@@ -11,6 +11,7 @@ import pytest
 from conftest import TEST_TENANT, register_commons_agents, request_context
 
 from medulla.client import EngineResponseError, SyncMedullaClient
+from tests.packs.test_domain_pack_run_served import _input, _manifest
 
 pytestmark = pytest.mark.spec("MEDULLA-IDENTITY-R760.17")
 GRAPH = "__commons__"
@@ -67,7 +68,20 @@ def test_two_persons_keep_one_finance_record(people: list[SyncMedullaClient]) ->
         }
         assert _send(client, "FinanceFactorRecord", factor)
 
-    # Only the finance operations write such a record; a node call finds none.
+    # Only the finance operations write such a record: a node call finds none, and makes
+    # none that decides about an order.
+    for kind in ("TradingPolicy", "OrderAdmissionReceipt", "OrderPromotion", "Account"):
+        planted = f"finance:{kind}:new-{name}"
+        with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+            first.nodes.add(planted, {"type": kind, "fields": {}})
+        with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+            first.nodes.create_if_absent(planted, {"type": kind, "fields": {}})
+        assert system.nodes.properties(planted) is None
+    # The rows a connector brings in have ids of its own.
+    position = f"emerald:position:paper:{name}"
+    for quantity in (1, 2):
+        first.nodes.add(position, {"type": "Position", "quantity": quantity})
+    assert first.nodes.properties(position)["quantity"] == 2
     for row in (f"finance:Account:{name}", f"finance:Factor:{name}"):
         assert system.nodes.properties(row) is not None
         assert first.nodes.properties(row) is None
@@ -104,3 +118,43 @@ def test_a_record_stored_again_keeps_its_owner(people: list[SyncMedullaClient]) 
     for client in (first, second, first):
         client.timeseries.register_series(name, field_names=["v"])
     assert system.nodes.properties(f"series:{name}")["_owner_id"] == owner
+
+
+def test_two_persons_keep_a_workflow_and_a_pack(
+    people: list[SyncMedullaClient],
+) -> None:
+    first, second, system = people
+    name = f"w{uuid.uuid4().hex[:8]}"
+    for client, lifecycle in (
+        (first, "active"),
+        (first, "active"),
+        (second, "stale"),
+        (first, "active"),
+        (second, "withdrawn"),
+    ):
+        registration = {
+            "identity": {
+                "workflow_id": name,
+                "version": "1.0.0",
+                "content_digest": "sha256:" + "a" * 64,
+            },
+            "owner_scope": "",
+            "lifecycle": lifecycle,
+        }
+        op = {"op": "register", "registration": registration}
+        assert lifecycle in str(_send(client, "WorkflowRegistry", {"op": op}))
+
+    for client in (first, first, second):
+        run = {"op": "run", "input": _input(_manifest(name))}
+        assert "1" in str(_send(client, "DomainPack", {"op": run}))
+    row = f"{name}:Person:r1"
+    assert system.nodes.properties(row)["name"] == "Ada"
+    # Only the pack writes its rows, and it changes no other row of the engine.
+    with pytest.raises(EngineResponseError):
+        first.nodes.add(row, {"type": "Person", "name": "Eve"})
+    taken = f"{name}x:Person:r1"
+    system.nodes.add(taken, {"type": "Note", "name": "Eve"})
+    with pytest.raises(EngineResponseError):
+        run = {"op": "run", "input": _input(_manifest(f"{name}x"))}
+        _send(first, "DomainPack", {"op": run})
+    assert system.nodes.properties(taken)["name"] == "Eve"

@@ -286,6 +286,10 @@ pub async fn handle_put(
     let write = match &admitted {
         Admitted::Profile(write, _) | Admitted::Set(write, _) => write.as_ref().clone(),
     };
+    let ctx = &MutationCtx {
+        status_writer: medulla_types::edit_machine::StatusWriter::TenantRecords,
+        ..*ctx
+    };
     let plan = MutationPlan::for_method(&write);
     let owned = write.clone();
     Some(

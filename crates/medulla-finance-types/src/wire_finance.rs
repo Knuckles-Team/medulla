@@ -146,6 +146,56 @@ impl FinanceRecordKind {
     }
 }
 
+/// The classes of the records the finance operations write under `finance:<class>:<id>`: the
+/// kinds of [`FinanceRecordKind`], the factor and the records of an order.
+const RESERVED_RECORD_CLASSES: [&str; 20] = [
+    "Account",
+    "Activity",
+    "Lot",
+    "Position",
+    "PortfolioGroup",
+    "StrategySpec",
+    "StrategyRun",
+    "LeverageTerms",
+    "DebateRound",
+    "TradeJournalEntry",
+    "SentimentFusion",
+    "GeopoliticalRisk",
+    "StrategyCard",
+    "RegimeModel",
+    "TradingPolicy",
+    "Factor",
+    "OrderProposalSnapshot",
+    "OrderProposalHead",
+    "OrderPromotion",
+    "OrderAdmissionReceipt",
+];
+
+/// Whether `node_id` is the id of a record that only the finance operations write
+/// (MEDULLA-IDENTITY-R760.17). A finance row of a connector has an id of its own.
+pub fn is_finance_record_id(node_id: &str) -> bool {
+    node_id
+        .strip_prefix("finance:")
+        .and_then(|rest| rest.split_once(':'))
+        .is_some_and(|(class, _)| RESERVED_RECORD_CLASSES.contains(&class))
+}
+
+#[cfg(all(test, feature = "finance"))]
+mod reserved_ids {
+    use super::{is_finance_record_id, FINANCE_RECORD_POLICY};
+
+    #[test]
+    fn each_kind_has_a_reserved_id() {
+        for (kind, _) in FINANCE_RECORD_POLICY {
+            let id = format!("finance:{}:1", kind.class_name());
+            assert!(is_finance_record_id(&id), "{id}");
+        }
+        for id in ["finance:Invoice:1", "finance:Account", "emerald:position:1"] {
+            assert!(!is_finance_record_id(id), "{id}");
+        }
+    }
+}
+
 /// Who may write a finance record kind.
 #[cfg(feature = "finance")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

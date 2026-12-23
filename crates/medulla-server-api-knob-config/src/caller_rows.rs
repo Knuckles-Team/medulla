@@ -43,9 +43,6 @@ use crate::carrier::GraphReadAuthority;
 /// The id prefix of the row that counts the memory a tenant uses.
 pub(crate) const USAGE_COUNTER_PREFIX: &str = "memory-quota:";
 
-/// How the id of a finance record starts.
-const FINANCE_RECORD_PREFIX: &str = "finance:";
-
 /// The id prefix of the marker node every RDF load writes; the graph name follows it.
 const GRAPH_MARKER_PREFIX: &str = "__named_graph__:";
 
@@ -58,8 +55,12 @@ pub enum EngineRows {
     Records,
     /// The row that counts the memory the writer's tenant uses.
     UsageCounter,
-    /// The finance records of the writer's tenant, which name no owner.
+    /// The records of the writer's tenant that name no owner.
+    TenantRecords,
+    /// As [`Self::TenantRecords`], and those under a reserved finance id.
     FinanceRecords,
+    /// As [`Self::Records`], and the rows of the queues and streams.
+    QueueRows,
 }
 
 /// The stewardship assignments of the graph, as stored.
@@ -223,7 +224,12 @@ impl RowWriter<'_> {
         if let Some(id) = edge_ends(reader, method)?.first() {
             return Err(absent(id));
         }
+        // `written_nodes` leaves out a create that replaces no stored row.
+        if let Method::CreateNodeIfAbsent { node_id, .. } = method {
+            refuse_reserved_id(node_id, reader.kept)?;
+        }
         for (node_id, fields) in written_nodes(method)? {
+            refuse_reserved_id(&node_id, reader.kept)?;
             let Some(stored) = core.stored(&node_id)? else {
                 continue;
             };
@@ -242,7 +248,7 @@ impl RowWriter<'_> {
             let sees = sees
                 || reader.synchronizes(&node_id, &stored)
                 || reader.counts(&node_id, &stored)
-                || reader.keeps_finance(&node_id, &stored)
+                || reader.keeps_tenant_record(&stored)
                 || reader.keeps_participants(&stored);
             // The review of a claim is the work of the asset's steward, whoever owns the asset.
             let stamps = stamps_a_claim(method);
@@ -488,6 +494,7 @@ impl RowWriter<'_> {
             if reader.privileged || is_record(id) {
                 continue;
             }
+            refuse_reserved_id(id, kept)?;
             if let Some(tenant) = id.strip_prefix(USAGE_COUNTER_PREFIX) {
                 let counted = moves_memory_of(tenant, operations)
                     && match (&before, written) {
@@ -504,20 +511,24 @@ impl RowWriter<'_> {
                 }
                 continue;
             }
-            let finance = before
-                .as_deref()
-                .is_some_and(|row| reader.keeps_finance(id, row));
-            if finance
-                || kept == EngineRows::Records
-                    && before
-                        .as_deref()
-                        .is_none_or(|row| reader.is_of_the_engine(row))
+            if matches!(kept, EngineRows::Records | EngineRows::QueueRows)
+                && before
+                    .as_deref()
+                    .is_none_or(|row| reader.is_of_the_engine(row))
             {
                 // No record of the engine is the registration of a server, whoever chose its id.
                 refuse_server_registration(operation, stored, self.agent)?;
                 continue;
             }
-            if before.is_some_and(|before| !self.changes(&reader, id, &before, written)) {
+            // An operation that keeps the records of a tenant changes one into one of its kind.
+            let keeps = |before: &[u8]| {
+                let kind = |row: &[u8]| decode(row)?.get("type").cloned();
+                reader.keeps_tenant_record(before)
+                    && written.is_some_and(|row| kind(row).is_some() && kind(row) == kind(before))
+            };
+            if before.is_some_and(|before| {
+                !keeps(&before) && !self.changes(&reader, id, &before, written)
+            }) {
                 return Err(absent(id));
             }
             self.refuse_forged_access(stored, operation, &|row| self.owns_record(row))?;
@@ -758,7 +769,7 @@ impl<'a> RowReader<'a> {
             || engine
             || self.synchronizes(id, stored)
             || self.counts(id, stored)
-            || self.keeps_finance(id, stored)
+            || self.keeps_tenant_record(stored)
             || self.keeps_participants(stored)
             || self.joins_a_thread(id, stored)
         {
@@ -845,12 +856,20 @@ impl<'a> RowReader<'a> {
             && self.is_of_the_engine(stored)
     }
 
-    /// Whether a finance operation writes the stored row `id`, a finance record of the writer's
-    /// tenant (MEDULLA-IDENTITY-R760.17).
-    fn keeps_finance(&self, id: &str, stored: &[u8]) -> bool {
-        self.kept == EngineRows::FinanceRecords
-            && id.starts_with(FINANCE_RECORD_PREFIX)
-            && self.is_of_the_engine(stored)
+    /// Whether the judged operation keeps the records of the writer's tenant and `stored` is one:
+    /// it names that tenant and no owner (MEDULLA-IDENTITY-R760.17).
+    fn keeps_tenant_record(&self, stored: &[u8]) -> bool {
+        matches!(
+            self.kept,
+            EngineRows::TenantRecords | EngineRows::FinanceRecords
+        ) && self.is_of_the_engine(stored)
+            && decode(stored).is_some_and(|row| {
+                row.get(NODE_TENANT_PROPERTY)
+                    .and_then(Value::as_str)
+                    .is_some_and(|stamp| {
+                        medulla_types::tenant_identity::same_tenant(stamp, self.writer.tenant)
+                    })
+            })
     }
 
     fn owns(&self, stored: &[u8]) -> bool {
@@ -897,11 +916,30 @@ impl<'a> RowReader<'a> {
         if self.privileged {
             return !self.hides(id);
         }
-        let of_the_queue = decode(&stored).is_some_and(|row| {
-            row.get("type").and_then(Value::as_str)
-                == Some(medulla_graph_core::broker_keys::queue_msg_label(queue).as_str())
-        });
+        use medulla_graph_core::broker_keys::{is_queue_row, queue_msg_label};
+        let of_the_queue = is_queue_row(id)
+            && decode(&stored).is_some_and(|row| {
+                row.get("type").and_then(Value::as_str) == Some(queue_msg_label(queue).as_str())
+            });
         of_the_queue && (self.is_of_the_engine(&stored) || self.reads(id, &stored))
+    }
+}
+
+/// Refuse a row under an id that only the queue operations or the finance operations write,
+/// unless `kept` says the judged operation is one (MEDULLA-IDENTITY-R760.17).
+fn refuse_reserved_id(id: &str, kept: EngineRows) -> Result<(), String> {
+    let writer = if medulla_graph_core::broker_keys::is_queue_row(id) {
+        (kept != EngineRows::QueueRows).then_some("queue and stream")
+    } else if medulla_finance_types::wire_finance::is_finance_record_id(id) {
+        (kept != EngineRows::FinanceRecords).then_some("finance")
+    } else {
+        None
+    };
+    match writer {
+        Some(writer) => Err(format!(
+            "ACCESS_DENIED: only the {writer} operations write the row '{id}'"
+        )),
+        None => Ok(()),
     }
 }
 
@@ -2953,6 +2991,56 @@ mod tests {
         }
     }
 
+    // spec: MEDULLA-IDENTITY-R760.17
+    #[test]
+    fn a_reserved_id_is_written_only_by_the_operations_that_keep_it() {
+        use medulla_graph_core::broker_keys as keys;
+        let core = image();
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        let queue = [
+            keys::queue_policy_node_id("q"),
+            keys::queue_seq_node_id("q"),
+            keys::message_node_id("q", 0),
+            keys::stream_offset_node_id("s"),
+            keys::stream_msg_node_id("s", 0),
+            keys::dtag_seq_node_id(),
+            keys::dtag_lookup_node_id(1),
+        ]
+        .map(|id| (id, EngineRows::QueueRows));
+        let finance = ["TradingPolicy:p", "OrderAdmissionReceipt:o:1", "Account:a"]
+            .map(|id| (format!("finance:{id}"), EngineRows::FinanceRecords));
+        for (id, keeper) in queue.into_iter().chain(finance) {
+            let put = Method::AddNode {
+                node_id: id.clone(),
+                properties_msgpack: blob(json!({"type": "Row"})),
+            };
+            assert!(bob
+                .refuse(&core, &put)
+                .unwrap_err()
+                .starts_with("ACCESS_DENIED"));
+            for kept in [
+                EngineRows::Nothing,
+                EngineRows::Records,
+                EngineRows::UsageCounter,
+                EngineRows::TenantRecords,
+                EngineRows::FinanceRecords,
+                EngineRows::QueueRows,
+            ] {
+                let judged = bob.refuse_changed_rows(&core, std::slice::from_ref(&put), kept);
+                assert_eq!(judged.is_ok(), kept == keeper, "{id} {kept:?}: {judged:?}");
+            }
+        }
+        // An id of a caller that only looks similar is an ordinary one.
+        for id in ["broker:interactive", "finance:report", "finance:Note:n"] {
+            let put = Method::AddNode {
+                node_id: id.into(),
+                properties_msgpack: blob(json!({"type": "Row"})),
+            };
+            bob.refuse(&core, &put).unwrap();
+        }
+    }
+
     // spec: MEDULLA-IDENTITY-R760.5
     #[cfg(feature = "broker")]
     #[test]
@@ -2961,17 +3049,19 @@ mod tests {
         let bob = authority("bob");
         let bob = bob.row_writer().unwrap();
         let label = medulla_graph_core::broker_keys::queue_msg_label("jobs");
-        core.add_node(
-            "message".into(),
-            blob(json!({"type": label, "status": "claimed"})),
-        );
+        let message = medulla_graph_core::broker_keys::message_node_id("jobs", 0);
+        // The label alone makes no message: anybody may give it to a row of its own.
+        for id in [message.as_str(), "planted"] {
+            core.add_node(id.into(), blob(json!({"type": label, "status": "claimed"})));
+        }
         core.add_node(
             "other".into(),
             blob(json!({"type": "Job", "status": "claimed"})),
         );
         for (id, queue, reached) in [
-            ("message", "jobs", true),
-            ("message", "elsewhere", false),
+            (message.as_str(), "jobs", true),
+            (message.as_str(), "elsewhere", false),
+            ("planted", "jobs", false),
             ("other", "jobs", false),
         ] {
             let reject = Method::BrokerReject {

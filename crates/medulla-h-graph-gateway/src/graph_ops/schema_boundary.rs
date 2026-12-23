@@ -102,6 +102,10 @@ pub async fn handle_boundary_put(ctx: &MutationCtx<'_>, method: &Method) -> Opti
             "INVALID_ARGUMENT: SchemaProjections list is served by the query surface",
         ));
     };
+    let ctx = &MutationCtx {
+        status_writer: medulla_types::edit_machine::StatusWriter::TenantRecords,
+        ..*ctx
+    };
     let write = match admit_boundary(ctx.core, ctx.tenant_scope, boundary) {
         Ok(write) => write,
         Err(error) => return Some(Response::err(ctx.req_id, error)),

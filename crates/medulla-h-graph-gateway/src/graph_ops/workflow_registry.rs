@@ -141,6 +141,10 @@ pub async fn handle_workflow_register(
             Ok(Admitted::Write(write, entry)) => (*write, entry),
             Err(error) => return Some(Response::err(ctx.req_id, error)),
         };
+    let ctx = &MutationCtx {
+        status_writer: medulla_types::edit_machine::StatusWriter::TenantRecords,
+        ..*ctx
+    };
     let plan = MutationPlan::for_method(&write);
     let owned = write.clone();
     Some(
