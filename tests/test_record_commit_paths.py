@@ -103,7 +103,7 @@ PATHS: dict[str, tuple[dict[str, int], str]] = {
     ),
     "medulla-h-txn/src/txn/commit_prepared.rs": (
         {"commit_mutation_batch": 1},
-        f"admit_txn_rows admits the plan; {COMPILED}",
+        f"{COMPILED}, and the serving graph applies that batch",
     ),
     "medulla-h-txn/src/txn/commit_modal.rs": (
         {"commit_mutation_batch_crossmodal": 1},

@@ -553,7 +553,7 @@ mod keyed_recovery_window_tests {
     // spec: MEDULLA-IDENTITY-R023.18
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_transaction_stores_and_serves_only_a_record_of_its_writer() {
-        let record = Method::TxnAddNode {
+        let record = Method::AddNode {
             node_id: "taste".to_string(),
             properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({
                 "type": "Preference", "key": "theme", "value": "dark", "share": "private",
@@ -573,6 +573,47 @@ mod keyed_recovery_window_tests {
                     .expect("decode record");
                 assert_eq!(row["owner"], writer.as_str());
                 assert_eq!(row["actor"], writer.as_str());
+            }
+            close_test_state(state, backend, dir).await;
+        }
+    }
+
+    /// An interaction is one edge, in the store a restart loads and in the serving graph, on the
+    /// route over one graph, the route over two and the one that also writes a vector.
+    // spec: MEDULLA-IDENTITY-R023.18
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_transaction_stores_and_serves_the_edge_of_an_interaction_once() {
+        let record = Method::AddNode {
+            node_id: "met".to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({
+                "type": "InteractionNetwork", "subject": CALLER, "peer": CALLER,
+                "relation": "collaborates", "weight_milli": 750,
+            }))
+            .expect("encode record"),
+        };
+        let person = format!("principal:{CALLER}");
+        for (two, vector) in [(false, false), (true, false), (false, true)] {
+            let (state, backend, ledger, dir) = two_graphs("txn-interaction-edge").await;
+            let to_journal = if two { vec![node("entry", 2)] } else { vec![] };
+            open_txn(&state, &ledger, "record", vec![record.clone()], to_journal).await;
+            if vector {
+                let open = state.read().await.open_txns.clone();
+                let txn = open.get("record").expect("open transaction");
+                txn.lock().vectors.push(("met".to_string(), vec![1.0, 0.0]));
+            }
+            assert!(committed(&commit_txn(&state, "record").await));
+
+            let (stored, _) = backend
+                .read_authoritative_graph_snapshot(LEDGER)
+                .await
+                .expect("read graph")
+                .expect("a stored graph");
+            for image in [stored, ledger.snapshot()] {
+                let edges = image
+                    .edges
+                    .iter()
+                    .filter(|(source, target, _)| *source == person && *target == person);
+                assert_eq!(edges.count(), 1, "two graphs: {two}, vector: {vector}");
             }
             close_test_state(state, backend, dir).await;
         }
