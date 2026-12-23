@@ -536,6 +536,9 @@ fn existing_work_item(
     work_item_id: &str,
     crypto: DurableCrypto<'_>,
 ) -> Result<bool, String> {
+    if crate::redb_store::work_item::is_media_row(work_item_id) {
+        return Ok(false);
+    }
     let Some(row) = nodes.get((graph, work_item_id))? else {
         return Ok(false);
     };

@@ -104,7 +104,7 @@ pub(super) async fn commit_with_owner(
     };
     let mut open_cores = match medulla_server_api::api::reentry::open_graphs(state, touched).await {
         Ok(cores) => cores,
-        Err(refusal) => return Response::err(req_id, super::receipts::as_sent(refusal)),
+        Err(refusal) => return Response::err(req_id, refusal),
     };
     let (open, persistence, open_map) = {
         let s = state.read().await;
@@ -114,7 +114,8 @@ pub(super) async fn commit_with_owner(
             s.open_txns.clone(),
         )
     };
-    let (txn, receipt) = match open {
+    let resumed = open.is_none();
+    let (mut txn, receipt) = match open {
         Some((_id, txn_mutex)) => {
             match commit_open_txn(
                 state,
@@ -168,13 +169,20 @@ pub(super) async fn commit_with_owner(
     if !missing.is_empty() {
         match medulla_server_api::api::reentry::open_graphs(state, missing).await {
             Ok(cores) => open_cores.extend(cores),
-            Err(refusal) => return Response::err(req_id, super::receipts::as_sent(refusal)),
+            Err(refusal) => return Response::err(req_id, refusal),
         }
     }
+    // A plan sealed by an earlier version may name rows its caller cannot read.
+    if resumed {
+        if let Err(error) = super::receipts::bind_txn_rows(state, caller, &mut txn).await {
+            return Response::err(req_id, error);
+        }
+    }
+    let replaced = txn.replaced.clone();
     let mut response = commit_prepared(state, req_id, caller, txn, receipt, attempt_nonce).await;
     drop(open_cores);
-    response.error = response.error.map(super::receipts::as_sent);
-    response.error_detail = response.error_detail.map(super::receipts::as_sent);
+    response.error = response.error.map(|text| replaced.restore(&text));
+    response.error_detail = response.error_detail.map(|text| replaced.restore(&text));
     tag_commit_response(
         response,
         CommitResponseOptions {
@@ -247,7 +255,7 @@ pub(super) async fn commit_open_txn(
         return Err(Response::err(req_id, error));
     }
     if let Err(error) = authorize_txn_plan(state, caller, &txn).await {
-        return Err(Response::err(req_id, error));
+        return Err(Response::err(req_id, txn.replaced.restore(&error)));
     }
     // B-9: `begin_txn_receipt` resolves the receipt's identity via
     // `commit_receipt_id` -- keyed by `idempotency_key` when the caller

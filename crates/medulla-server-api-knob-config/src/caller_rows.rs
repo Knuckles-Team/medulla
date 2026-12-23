@@ -7,7 +7,7 @@
 //! of a direct node write ([`RowWriter`]) before it is applied to the complete image.
 
 use std::cell::OnceCell;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -653,9 +653,7 @@ impl RowWriter<'_> {
         let reader = RowReader::new(self, core);
         replace_ends(method, |id| {
             if reader.hides(&id) {
-                let missing = missing_id(core, &id);
-                ends.0.insert(missing.clone(), id);
-                missing
+                ends.stand_in(core, id)
             } else {
                 id
             }
@@ -781,6 +779,9 @@ impl<'a> RowReader<'a> {
         if self.withholds(stored) {
             return false;
         }
+        if self.names_a_planted_participant(id, stored) {
+            return false;
+        }
         // An edge of an ingest may end at any row the engine keeps; the row stays as it is.
         let engine =
             marked_row_work() == Some(MarkedRowWork::SourceSync) && self.is_of_the_engine(stored);
@@ -856,6 +857,17 @@ impl<'a> RowReader<'a> {
     /// engine keeps for the graph (MEDULLA-DECISION-ENGINE-R617.10).
     fn keeps_participants(&self, stored: &[u8]) -> bool {
         marked_row_work() == Some(MarkedRowWork::ParticipantRecord) && self.is_of_the_engine(stored)
+    }
+
+    /// Whether an operation on participants names a row under the id of a participant that somebody
+    /// else wrote. The engine keeps no such row, so the operation neither changes it nor links to it,
+    /// also when anybody may read it (MEDULLA-DECISION-ENGINE-R617.10).
+    fn names_a_planted_participant(&self, id: &str, stored: &[u8]) -> bool {
+        marked_row_work() == Some(MarkedRowWork::ParticipantRecord)
+            && id.starts_with(medulla_work_types::participant::PARTICIPANT_IRI_PREFIX)
+            && !self.privileged
+            && !self.is_of_the_engine(stored)
+            && !self.owns(stored)
     }
 
     /// Whether `id` is the thread an admitted operation adds a participant to. Its content stays
@@ -1294,26 +1306,46 @@ fn refuse_unseen_ends(
     Ok(true)
 }
 
-/// The ids that stand for the ends a writer cannot read, with the ids it sent.
-#[derive(Debug, Default)]
-pub struct ReplacedEnds(HashMap<String, String>);
+/// The ids that stand for the rows a writer cannot read, with the ids it sent. No two rows share
+/// one.
+#[derive(Debug, Default, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ReplacedEnds {
+    /// The id that stands for a row, by the id the writer sent.
+    stand_ins: BTreeMap<String, String>,
+    /// The number the next id is made with.
+    next: u64,
+}
 
 impl ReplacedEnds {
     /// Whether no end was replaced.
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.stand_ins.is_empty()
     }
 
-    /// Add the ids `other` replaced.
-    pub fn extend(&mut self, other: Self) {
-        self.0.extend(other.0);
+    /// The ids the writer sent that were replaced.
+    pub fn sent(&self) -> impl Iterator<Item = &String> {
+        self.stand_ins.keys()
+    }
+
+    /// The id no node of `core` has that stands for `sent`.
+    pub fn stand_in(&mut self, core: &GraphCore, sent: String) -> String {
+        if let Some(missing) = self.stand_ins.get(&sent) {
+            return missing.clone();
+        }
+        let (missing, number) = missing_id_from(core, &sent, self.next);
+        self.next = number + 1;
+        self.stand_ins.insert(sent, missing.clone());
+        missing
     }
 
     /// `text` with the ids the caller sent.
     pub fn restore(&self, text: &str) -> String {
-        self.0
-            .iter()
-            .fold(text.to_string(), |text, (missing, sent)| {
+        let mut stand_ins: Vec<_> = self.stand_ins.iter().collect();
+        // One id may begin with another one: `a~1` and `a~10`.
+        stand_ins.sort_by_key(|(_, missing)| std::cmp::Reverse(missing.len()));
+        stand_ins
+            .into_iter()
+            .fold(text.to_string(), |text, (sent, missing)| {
                 text.replace(missing.as_str(), sent)
             })
     }
@@ -1471,7 +1503,11 @@ fn changed_fields(before: &[u8], after: &[u8]) -> Vec<String> {
 /// An id made from `id` that names no node of `core`. It is no longer than `id` where `id` has
 /// the room, and it holds no control character, so every rule for ids that admits `id` admits it.
 fn missing_id(core: &GraphCore, id: &str) -> String {
-    let mut number = 0_u64;
+    missing_id_from(core, id, 0).0
+}
+
+/// [`missing_id`] made with the first number from `number` on that gives one, and that number.
+fn missing_id_from(core: &GraphCore, id: &str, mut number: u64) -> (String, u64) {
     loop {
         let tail = format!("~{number}");
         let mut head = id.to_string();
@@ -1480,7 +1516,7 @@ fn missing_id(core: &GraphCore, id: &str) -> String {
         }
         let missing = head + &tail;
         if !core.has_node(&missing) {
-            return missing;
+            return (missing, number);
         }
         number += 1;
     }
@@ -2315,6 +2351,28 @@ mod tests {
         assert_eq!(source_id, "shared");
         assert!(!core.has_node(&target_id));
         assert_eq!(ends.restore(&format!("'{target_id}' x")), "'private' x");
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.9
+    #[test]
+    fn every_replaced_id_is_named_again_as_it_was_sent() {
+        let core = GraphCore::new();
+        let mut ends = ReplacedEnds::default();
+        let sent: Vec<String> = (0..12).map(|number| format!("row-{number:02}")).collect();
+        let missing: Vec<String> = sent
+            .iter()
+            .map(|id| ends.stand_in(&core, id.clone()))
+            .collect();
+        assert_eq!(missing.iter().collect::<HashSet<_>>().len(), sent.len());
+        assert_eq!(ends.stand_in(&core, sent[3].clone()), missing[3]);
+        assert_eq!(
+            ends.sent().collect::<Vec<_>>(),
+            sent.iter().collect::<Vec<_>>()
+        );
+        assert_eq!(ends.restore(&missing.join(" ")), sent.join(" "));
+        let stored = rmp_serde::to_vec_named(&ends).unwrap();
+        let read: ReplacedEnds = rmp_serde::from_slice(&stored).unwrap();
+        assert_eq!(read.restore(&missing[11]), sent[11]);
     }
 
     // spec: MEDULLA-IDENTITY-R760.9

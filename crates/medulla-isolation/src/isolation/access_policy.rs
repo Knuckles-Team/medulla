@@ -633,16 +633,19 @@ impl IsolationLayer {
     /// through its verified authority, which knows both.
     #[cfg(feature = "security")]
     pub fn filter_view(&self, agent_id: &str, view: &mut medulla_graph_core::graph::GraphView) {
-        self.filter_view_holding(agent_id, view, &std::collections::BTreeSet::new(), None);
+        self.filter_rows(agent_id, view, None);
+        let held = std::collections::BTreeSet::new();
+        medulla_graph_core::row_markings::withhold_marked_rows(view, &held);
     }
 
-    /// [`Self::filter_view`] for a reader that holds the markings `held` and reads for `principal`.
+    /// Remove from `view` the rows `agent_id`, who reads for `principal`, does not see. The caller
+    /// withholds the marked rows afterwards, when it has asked everything else about a row: the
+    /// notice of a withheld row names neither its owner nor its tenant.
     #[cfg(feature = "security")]
-    pub fn filter_view_holding(
+    pub fn filter_rows(
         &self,
         agent_id: &str,
         view: &mut medulla_graph_core::graph::GraphView,
-        held: &std::collections::BTreeSet<String>,
         principal: Option<&super::principal_rows::ReadPrincipal>,
     ) {
         let groups = SourceGroupMemo::default();
@@ -661,9 +664,7 @@ impl IsolationLayer {
         }
         view.edge_properties
             .retain(|(source, target), _| !hidden.contains(source) && !hidden.contains(target));
-        // Before the markings: the notice of a withheld row no longer says whose the row is.
         super::principal_rows::remove_kept_rows(view, principal, agent_id);
-        medulla_graph_core::row_markings::withhold_marked_rows(view, held);
         view.reader = self.read_key(agent_id);
         view.kept_until_ms = [view.kept_until_ms, groups.ends_at_ms.get()]
             .into_iter()

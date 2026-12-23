@@ -435,6 +435,9 @@ pub struct GraphTxnState {
     /// so the committed planner-inferred edges are atomic with the txn's other staged
     /// modalities. EMPTY for a txn with no plan writeback.
     pub plan_writeback: Vec<Method>,
+    /// The ids that stand for the rows the caller cannot read, so a refusal names what it sent
+    /// (MEDULLA-IDENTITY-R760.9).
+    pub replaced: medulla_server_api_knob_config::caller_rows::ReplacedEnds,
 }
 
 /// One staged time-series measurement batch (CONCEPT:MEDULLA-KG.backend.cross-modal-atomic-commit). Carries the decoded points
@@ -518,6 +521,7 @@ impl GraphTxnState {
             axioms: Vec::new(),
             constructs: Vec::new(),
             plan_writeback: Vec::new(),
+            replaced: Default::default(),
         }
     }
 

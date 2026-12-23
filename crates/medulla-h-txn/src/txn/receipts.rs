@@ -733,14 +733,15 @@ pub(super) async fn bind_txn_rows(
     };
     let s = state.read().await;
     // A later change of a row the caller cannot read is no conflict of its own.
-    for id in bind_plan(&s, agent, txn)? {
-        txn.read_set.remove(&id);
+    bind_plan(&s, agent, txn)?;
+    for id in txn.replaced.sent() {
+        txn.read_set.remove(id);
     }
     Ok(())
 }
 
-/// Bind the rows of `txn` to `agent`; the ids of the rows it names and cannot read.
-fn bind_plan(s: &ServerState, agent: &str, txn: &mut GraphTxnState) -> Result<Vec<String>, String> {
+/// Bind the rows of `txn` to `agent`, and keep in it the ids of the rows it names and cannot read.
+fn bind_plan(s: &ServerState, agent: &str, txn: &mut GraphTxnState) -> Result<(), String> {
     let writer = medulla_server_api_knob_config::caller_rows::RowWriter {
         isolation: &s.isolation,
         agent,
@@ -754,7 +755,7 @@ fn bind_plan(s: &ServerState, agent: &str, txn: &mut GraphTxnState) -> Result<Ve
         true => TxnWriter::System(writer),
         false => TxnWriter::Agent(writer),
     };
-    let mut replaced = Vec::new();
+    let replaced = &mut txn.replaced;
     if let Some(entry) = s.registry.loaded(&txn.graph)? {
         let core = entry.core.as_ref();
         for methods in [
@@ -763,20 +764,20 @@ fn bind_plan(s: &ServerState, agent: &str, txn: &mut GraphTxnState) -> Result<Ve
             &mut txn.constructs,
             &mut txn.plan_writeback,
         ] {
-            bind_methods(&writer, core, methods, &mut replaced)?;
+            bind_methods(&writer, core, methods, replaced)?;
         }
         let vectors = txn.vectors.iter_mut().map(|(id, _)| id);
         let blobs = txn.blob_refs.iter_mut().map(|(id, _)| id);
         for id in vectors.chain(blobs) {
-            *id = readable_id(&writer, core, std::mem::take(id), &mut replaced)?;
+            *id = readable_id(&writer, core, std::mem::take(id), replaced)?;
         }
     }
     for (graph, methods) in &mut txn.extra_writes {
         if let Some(entry) = s.registry.loaded(graph)? {
-            bind_methods(&writer, entry.core.as_ref(), methods, &mut replaced)?;
+            bind_methods(&writer, entry.core.as_ref(), methods, replaced)?;
         }
     }
-    Ok(replaced)
+    Ok(())
 }
 
 /// Judge a clustered plan on the request leader, before a participant prepares it. The parent
@@ -788,7 +789,9 @@ pub(super) fn judge_clustered_plan(
     txn: &GraphTxnState,
 ) -> Result<(), String> {
     let mut bound = txn.clone();
-    if let Some(id) = bind_plan(s, agent, &mut bound)?.first() {
+    bound.replaced = Default::default();
+    bind_plan(s, agent, &mut bound)?;
+    if let Some(id) = bound.replaced.sent().next() {
         return Err(format!("INVALID_ARGUMENT: node '{id}' does not exist"));
     }
     refuse_txn_rows(s, Some(agent), &bound)
@@ -819,7 +822,7 @@ fn bind_methods(
     writer: &TxnWriter<'_>,
     core: &medulla_graph_core::graph::GraphCore,
     methods: &mut [Method],
-    replaced: &mut Vec<String>,
+    replaced: &mut medulla_server_api_knob_config::caller_rows::ReplacedEnds,
 ) -> Result<(), String> {
     use medulla_server_api_knob_config::mutation_batch::node_stamp;
     let (rows, owner) = match writer {
@@ -877,7 +880,7 @@ fn readable_id(
     writer: &TxnWriter<'_>,
     core: &medulla_graph_core::graph::GraphCore,
     id: String,
-    replaced: &mut Vec<String>,
+    replaced: &mut medulla_server_api_knob_config::caller_rows::ReplacedEnds,
 ) -> Result<String, String> {
     let TxnWriter::Agent(writer) = writer else {
         return Ok(id);
@@ -889,10 +892,7 @@ fn readable_id(
         relationship: None,
     };
     match writer.with_readable_ends(core, probe)? {
-        Method::RemoveEdge { source_id, .. } if source_id != id => {
-            replaced.push(id);
-            Ok(source_id)
-        }
+        Method::RemoveEdge { source_id, .. } if source_id != id => Ok(replaced.stand_in(core, id)),
         _ => Ok(id),
     }
 }
@@ -925,11 +925,6 @@ pub(super) fn admit_txn_rows(
             admit_all(std::mem::take(methods), &caller).map_err(|refusal| refusal.to_string())?;
     }
     Ok(())
-}
-
-/// `error` with every replaced id as the caller sent it: a replacement only appends NULs.
-pub(super) fn as_sent(error: String) -> String {
-    error.replace('\0', "")
 }
 
 /// Refuse a transaction that writes a governance record, or a row its caller may not write by the

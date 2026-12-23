@@ -572,6 +572,8 @@ pub struct GraphCore {
     pub kept_until_ms: Option<u64>,
     /// On such a copy: `GraphView::hidden_units` of that view.
     pub hidden_units: usize,
+    /// On such a copy: `GraphView::tenant_reach` of that view.
+    pub tenant_reach: Option<Arc<std::collections::BTreeSet<String>>>,
     /// perf/row-visibility-index: cached `node_id -> RowVisibility` for every
     /// currently-live node, mirroring `label_index`'s exact shape and idiom
     /// (`RwLock<Option<HashMap<..>>>`, built lazily via [`Self::live_visibility_index`]

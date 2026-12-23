@@ -27,6 +27,9 @@ struct DurableTxnPlan {
     axioms: Vec<Method>,
     constructs: Vec<Method>,
     plan_writeback: Vec<Method>,
+    /// Absent in a plan that names no unreadable row, as in every plan of an earlier version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    replaced: Option<medulla_server_api_knob_config::caller_rows::ReplacedEnds>,
 }
 
 const DURABLE_TXN_PLAN_VERSION: u16 = 2;
@@ -62,6 +65,7 @@ impl GraphTxnState {
             axioms: self.axioms.clone(),
             constructs: self.constructs.clone(),
             plan_writeback: self.plan_writeback.clone(),
+            replaced: (!self.replaced.is_empty()).then(|| self.replaced.clone()),
         };
         let bytes = rmp_serde::to_vec_named(&plan)
             .map_err(|_| "transaction recovery plan encode failed".to_string())?;
@@ -116,6 +120,7 @@ impl GraphTxnState {
             axioms: plan.axioms,
             constructs: plan.constructs,
             plan_writeback: plan.plan_writeback,
+            replaced: plan.replaced.unwrap_or_default(),
         })
     }
 }
