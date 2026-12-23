@@ -151,7 +151,7 @@ pub(super) fn load_material(graph: &str, core: &Arc<GraphCore>, material: GraphM
 /// Set the usage counter of each tenant to the bytes of the memories that were loaded. The
 /// stored counter changes only with a write that names it, so a memory removed since then is
 /// still in it.
-fn recount_memory_usage(core: &GraphCore) {
+pub(super) fn recount_memory_usage(core: &GraphCore) {
     const COUNTER: &str = "memory-quota:";
     let decode = medulla_types::msgpack::decode_property_object;
     let rows = &core.node_properties;

@@ -256,8 +256,9 @@ fn scan_component_search_page(
     let heads = read.open_owner_table(medulla_storage::AGENT_COMPONENT_HEADS)?;
     let revisions = read.open_owner_table(medulla_storage::AGENT_COMPONENT_REVISIONS)?;
     let pack_heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
-    let visible = |component_id: &str| {
-        super::connector_pack_rows::visibility::pack_component_visible(component_id, |connector| {
+    let mut visibility = super::connector_pack_rows::visibility::PackVisibility::default();
+    let mut visible = |component_id: &str| {
+        visibility.visible(component_id, |connector| {
             Ok(pack_heads
                 .get((request.tenant_id.as_str(), connector))
                 .map_err(|error| error.to_string())?

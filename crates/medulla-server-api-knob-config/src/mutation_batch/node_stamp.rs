@@ -372,6 +372,16 @@ pub fn stamp_staged_nodes(
         // Every node this loop stamps is `staged − base_ids`: a create by
         // construction, so the owner stamp is never held back by an existence
         // probe here (a base node is skipped above, never retro-stamped).
+        // The usage counter of a tenant counts for all its agents, so nobody owns it.
+        let counter = node_id.starts_with(crate::caller_rows::USAGE_COUNTER_PREFIX);
+        let writer = &NodeWriter {
+            owner: if counter {
+                OwnerStamp::Never
+            } else {
+                writer.owner
+            },
+            ..*writer
+        };
         let changed = stamp_properties(&mut map, writer, principal, false);
         if changed {
             let stamped = rmp_serde::to_vec_named(&map).map_err(|error| error.to_string())?;
@@ -682,6 +692,7 @@ mod tests {
             medulla_graph_core::graph::GraphCore::from_snapshot(base.snapshot(), base.version())
                 .unwrap();
         staged.add_node("fresh".into(), blob(json!({"type": "Doc"})));
+        staged.add_node("memory-quota:t1".into(), blob(json!({"bytes": 1})));
         // The writer's OWN tenant and owner: a created node that names them keeps
         // them (a foreign one is refused, as the test below verifies).
         staged.add_node(
@@ -705,6 +716,10 @@ mod tests {
         let fresh = props_of_core(&staged, "fresh");
         assert_eq!(fresh[NODE_TENANT_PROPERTY], "carrier-tenant:t1");
         assert_eq!(fresh[RLS_OWNER_ID_KEY], "principal:sha256:abc");
+        // The counter of a tenant belongs to none of its agents.
+        let counter = props_of_core(&staged, "memory-quota:t1");
+        assert_eq!(counter[NODE_TENANT_PROPERTY], "carrier-tenant:t1");
+        assert!(!counter.contains_key(RLS_OWNER_ID_KEY));
         let named = props_of_core(&staged, "named");
         assert_eq!(named[NODE_TENANT_PROPERTY], "carrier-tenant:t1");
         assert_eq!(named[RLS_OWNER_ID_KEY], "principal:sha256:abc");

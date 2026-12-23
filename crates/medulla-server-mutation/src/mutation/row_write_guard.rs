@@ -44,10 +44,10 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
     writer.refuse_as(ctx.core.as_ref(), method, counts_memory(ctx))
 }
 
-/// The usage counter when `MemoryRemember` commits, else no row of the engine.
+/// The memories of the tenant when `MemoryRemember` commits, else no row of the engine.
 fn counts_memory(ctx: &MutationCtx<'_>) -> EngineRows {
     if ctx.status_writer == medulla_types::edit_machine::StatusWriter::MemoryUsage {
-        EngineRows::UsageCounter
+        EngineRows::Memories
     } else {
         EngineRows::Nothing
     }

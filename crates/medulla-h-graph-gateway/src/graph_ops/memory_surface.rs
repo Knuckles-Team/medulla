@@ -975,6 +975,12 @@ pub async fn handle_remember(
     // the batch, so two concurrent writes must not both start from the same total.
     let tenant_gate = tenant_gate(ctx.tenant_scope);
     let _held = tenant_gate.lock().await;
+    // The one operation that writes the memories of the tenant and their counter, for every
+    // agent of the tenant: `admit_remember` judges it.
+    let ctx = &MutationCtx {
+        status_writer: medulla_types::edit_machine::StatusWriter::MemoryUsage,
+        ..*ctx
+    };
     match admit_remember(
         ctx.core,
         ctx.tenant_scope,
@@ -1000,13 +1006,8 @@ pub async fn handle_remember(
                     refuse("PARAMETER_INVALID", "an admitted write is one batch"),
                 ));
             };
-            // The one write that may set the usage counter of the tenant.
-            let counting = MutationCtx {
-                status_writer: medulla_types::edit_machine::StatusWriter::MemoryUsage,
-                ..*ctx
-            };
             let node = medulla_server_ops::api::ingest::graph::commit_gateway(
-                &counting,
+                ctx,
                 &plan,
                 &write,
                 move |core| {
