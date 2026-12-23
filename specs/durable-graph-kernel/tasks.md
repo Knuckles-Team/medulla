@@ -780,6 +780,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Depends: MEDULLA-DURABLE-KERNEL-R082.9, MEDULLA-DURABLE-KERNEL-R101.3, MEDULLA-DURABLE-KERNEL-R101.4, MEDULLA-DURABLE-KERNEL-R101.7.
 - [ ] T3134 [US2] MEDULLA-DURABLE-KERNEL-R031.4 Background committers hold the graph lane across a scope-advancing commit and account it
 - [ ] T353 [US2] MEDULLA-DURABLE-KERNEL-R031.5 An idle background sweep admits no batch
+- [ ] T3348 [US2] MEDULLA-DURABLE-KERNEL-R031.6 A write that commits no version of the graph leaves its version alone
 - [ ] T354 [US3] MEDULLA-DURABLE-KERNEL-R006.6 The idle-shutdown clock runs from the last client disconnect, never from before the first served connection
 - [ ] T355 [US3] MEDULLA-DURABLE-KERNEL-R006.7 Every background loop ends before the durable writer is flushed
 - [ ] T356 [US3] MEDULLA-DURABLE-KERNEL-R006.8 A connection with a request in flight is not idle

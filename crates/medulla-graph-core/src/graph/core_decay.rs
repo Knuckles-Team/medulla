@@ -1,6 +1,14 @@
 use super::*;
 use medulla_mutation_types::sealed_record::is_sealed_record_row;
 
+/// Whether a sweep changed or removed a row.
+fn changed(stats: &medulla_types::types::DecayStats) -> bool {
+    stats.nodes_decayed > 0
+        || stats.edges_decayed > 0
+        || stats.nodes_pruned > 0
+        || stats.edges_pruned > 0
+}
+
 impl GraphCore {
     // ── Ebbinghaus Temporal Decay (CONCEPT:MEDULLA-KG.compute.graph-compute-engine) ──────────────────────
 
@@ -22,12 +30,18 @@ impl GraphCore {
         floor: f64,
         prune: bool,
     ) -> medulla_types::types::DecayStats {
-        self.sweep(now, default_half_life, floor, prune, &|| {})
+        let stats = self.sweep(now, default_half_life, floor, prune, &|| {});
+        if changed(&stats) {
+            self.mark_dirty();
+        }
+        stats
     }
 
     /// [`Self::decay_sweep`] of a graph in use whose store does not get the change. The graph
     /// counts as incomplete from before the first change. A reload that ends in between takes
-    /// that note back, so each removal and the end note again.
+    /// that note back, so each removal and the end note again. The version stays the stored one
+    /// (MEDULLA-DURABLE-KERNEL-R031.6): counted up, it would stand above the store, and every
+    /// later write of the graph would be refused.
     pub fn decay_sweep_in_memory(
         &self,
         now: u64,
@@ -40,6 +54,9 @@ impl GraphCore {
             self.note_eviction();
         });
         self.note_eviction();
+        if changed(&stats) {
+            self.note_unversioned_change();
+        }
         stats
     }
 
@@ -75,16 +92,6 @@ impl GraphCore {
             before_removal();
             self.remove_node(nid.clone());
             stats.nodes_pruned += 1;
-        }
-        // Decay/prune mutated persistent state → the next checkpoint must rewrite
-        // this graph (Phase C-C). The background sweep does not go through dispatch,
-        // so it marks dirty here directly.
-        if stats.nodes_decayed > 0
-            || stats.edges_decayed > 0
-            || stats.nodes_pruned > 0
-            || stats.edges_pruned > 0
-        {
-            self.mark_dirty();
         }
         stats
     }
