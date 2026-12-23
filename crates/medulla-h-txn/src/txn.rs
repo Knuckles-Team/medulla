@@ -489,7 +489,7 @@ mod keyed_recovery_window_tests {
                 begin_version: ledger.version(),
                 isolation: medulla_server_api::txn::IsolationLevel::Snapshot,
                 predicate: None,
-                agent: CALLER.to_string(),
+                agent: receipts::txn_owner_scope(TENANT, CALLER).expect("the owner scope"),
                 now_ms: now_ms(),
             },
         );

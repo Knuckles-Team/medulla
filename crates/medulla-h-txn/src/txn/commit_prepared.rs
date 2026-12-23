@@ -349,6 +349,23 @@ fn is_stale_version_refusal(error: &str) -> bool {
     error.starts_with("STALE_VERSION: ")
 }
 
+/// The refusal of a transaction whose durable commit answered `error`, with its code in front. A
+/// replaced id is named as the caller sent it, so an unreadable row answers as a missing one
+/// (MEDULLA-IDENTITY-R760.9).
+fn durable_commit_refusal(error: String) -> String {
+    if is_stale_version_refusal(&error) {
+        return format!(
+            "WRITE_CONFLICT: the graph changed while the transaction committed; read it again and \
+             retry ({error})"
+        );
+    }
+    medulla_protocol_types_result_contract::error_registry::classify_refusal(
+        "INTERNAL",
+        "MutationBatch durable commit failed: ",
+        &super::receipts::as_sent(error),
+    )
+}
+
 pub(super) async fn commit_prepared_durable(args: CommitPreparedDurableArgs<'_>) -> Response {
     let CommitPreparedDurableArgs {
         req_id,
@@ -405,18 +422,7 @@ pub(super) async fn commit_prepared_durable(args: CommitPreparedDurableArgs<'_>)
     .await
     {
         Ok(committed) => committed,
-        Err(e) if is_stale_version_refusal(&e) => {
-            return Response::err(
-                req_id,
-                format!(
-                    "MutationBatch durable commit failed: WRITE_CONFLICT: the graph changed while the \
-                     transaction committed; read it again and retry ({e})"
-                ),
-            );
-        }
-        Err(e) => {
-            return Response::err(req_id, format!("MutationBatch durable commit failed: {e}"));
-        }
+        Err(e) => return Response::err(req_id, durable_commit_refusal(e)),
     };
     if committed.replayed {
         return commit_prepared_replayed(
@@ -527,7 +533,7 @@ fn decode_validated_txn_result(bytes: &[u8]) -> Result<ResultPayload, String> {
 
 #[cfg(test)]
 mod stale_version_tests {
-    use super::is_stale_version_refusal;
+    use super::{durable_commit_refusal, is_stale_version_refusal};
 
     // spec: MEDULLA-DURABLE-KERNEL-R070.4
     #[test]
@@ -544,5 +550,17 @@ mod stale_version_tests {
         assert!(!is_stale_version_refusal(
             "storage failed: STALE_VERSION: not at the start"
         ));
+    }
+
+    // spec: MEDULLA-IDENTITY-R779.2, MEDULLA-IDENTITY-R760.9
+    #[test]
+    fn a_failed_commit_keeps_the_code_of_its_cause_and_the_id_the_caller_sent() {
+        let refusal = |error: &str| durable_commit_refusal(error.to_string());
+        let stale = refusal("STALE_VERSION: mutation scope expected version 3");
+        assert!(stale.starts_with("WRITE_CONFLICT: "), "{stale}");
+        let edge = |id: &str| refusal(&format!("INVALID_ARGUMENT: target '{id}' present=false"));
+        assert!(edge("a").starts_with("INVALID_ARGUMENT: "), "{}", edge("a"));
+        assert_eq!(edge("a\0\0"), edge("a"));
+        assert!(refusal("disk").starts_with("INTERNAL: "));
     }
 }

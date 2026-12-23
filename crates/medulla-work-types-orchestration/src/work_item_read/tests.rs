@@ -401,7 +401,7 @@ fn a_reader_sees_its_own_item_the_outline_of_another_and_no_unowned_one() {
         json!({
             "work_item_id": "wi-1", "kind": "au.task", "status": "leased", "version": 3,
             "updated_at_ms": other.updated_at_ms, "input_ref": "", "metadata": {},
-            "effect_phase": "unstarted",
+            "effect_phase": "unstarted", "effect_receipt": null,
         })
     );
     assert_eq!(reader(false).sight(view(None)), None);

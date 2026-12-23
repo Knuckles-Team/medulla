@@ -884,22 +884,27 @@ async fn a_failing_pack_never_delays_a_healthy_pack_and_ends_terminal() {
 }
 
 /// Three ontology documents, each under the bound of one body and together over the bound of
-/// a graph's schema.
+/// a graph's schema. Each comment is under the bound of one literal.
 fn ontologies_over_the_bound(schema: &str) -> Vec<Content> {
     ["one", "two", "three"]
         .into_iter()
-        .map(|name| Content {
-            uri: format!("ontology://{schema}/{name}.ttl"),
-            name: format!("{name}.ttl"),
-            body: format!(
-                "<https://example.org/{name}> a <http://www.w3.org/2002/07/owl#Class> ; \
-                 <http://www.w3.org/2000/01/rdf-schema#subClassOf> \
-                 <https://knuckles-team.github.io/ontology/core#DomainEntity> ; \
-                 <http://www.w3.org/2000/01/rdf-schema#comment> \"{}\" .\n",
-                name.repeat(300_000)
-            )
-            .into_bytes(),
-            ..ontology_entry(schema)
+        .map(|name| {
+            let comments: Vec<String> = (0..10)
+                .map(|number| format!("\"{number} {}\"", name.repeat(30_000)))
+                .collect();
+            Content {
+                uri: format!("ontology://{schema}/{name}.ttl"),
+                name: format!("{name}.ttl"),
+                body: format!(
+                    "<https://example.org/{name}> a <http://www.w3.org/2002/07/owl#Class> ; \
+                     <http://www.w3.org/2000/01/rdf-schema#subClassOf> \
+                     <https://knuckles-team.github.io/ontology/core#DomainEntity> ; \
+                     <http://www.w3.org/2000/01/rdf-schema#comment> {} .\n",
+                    comments.join(", ")
+                )
+                .into_bytes(),
+                ..ontology_entry(schema)
+            }
         })
         .collect()
 }

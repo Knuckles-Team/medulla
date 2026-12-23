@@ -260,12 +260,15 @@ pub fn count_submit_work_item_tenant_inflight(
     let mut inflight = 0u64;
     let mut scanned = 0usize;
     for row in nodes.scope_rows()? {
-        let (_, value) = row?;
+        let (key, value) = row?;
         scanned += 1;
         if scanned > 50_000 {
             return Err(
                 "ADMISSION_BACKPRESSURE: WorkItem quota scan exceeds native bound".to_string(),
             );
+        }
+        if super::is_media_row(key.value().1) {
+            continue;
         }
         let props: serde_json::Map<String, serde_json::Value> =
             decode_durable(&crypto.unseal(value.value())?)?;

@@ -221,6 +221,9 @@ pub fn scan_claim_work_item_candidates(
     for row in nodes.scope_rows()? {
         let (key, value) = row?;
         let (_, node_id) = key.value();
+        if super::is_media_row(node_id) {
+            continue;
+        }
         let bytes = crypto.unseal(value.value())?;
         let Ok(props) = decode_durable::<serde_json::Map<String, serde_json::Value>>(&bytes) else {
             continue;
@@ -665,6 +668,43 @@ mod tests {
             expected_submitter: None,
             max_tenant_in_flight: 10,
         }
+    }
+
+    /// The payload of a media row is sealed by the media runtime, so in a store without a data key
+    /// nothing opens it. The reads and scans for WorkItems pass over it, and it can be replaced.
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R798.1
+    #[cfg(feature = "security")]
+    #[test]
+    fn a_media_row_ends_no_scan_for_work_items() {
+        use super::super::test_shard::{check_guard, open, with_nodes, GRAPH};
+        let media = format!(
+            "{}document_a",
+            medulla_kernel::crypto::SERVED_MODALITY_ROW_PREFIX
+        );
+        let mut sealed = vec![0xE6];
+        sealed.extend_from_slice(&[0u8; 40]);
+        let mut item = lease_props(4, 9);
+        item.insert("node_type".into(), "WorkItem".into());
+        item.insert("tenant".into(), "tenant-a".into());
+        let item = rmp_serde::to_vec_named(&item).unwrap();
+        let temp = open("media-row");
+        let (inflight, exhausted, candidates) = with_nodes(&temp.shard, "scan", |nodes| {
+            nodes.insert((GRAPH, media.as_str()), sealed.as_slice())?;
+            nodes.insert((GRAPH, "work-1"), item.as_slice())?;
+            let crypto = DurableCrypto::none();
+            let request = claim_request(None);
+            let scan = scan_claim_work_item_candidates(GRAPH, &request, 2.0, nodes, crypto)?;
+            let running = super::super::submit::count_submit_work_item_tenant_inflight(
+                GRAPH, "tenant-a", nodes, crypto,
+            )?;
+            Ok((running, scan.exhausted.len(), scan.candidates.len()))
+        });
+        assert_eq!((inflight, exhausted + candidates), (1, 1));
+        let replace = Method::AddNode {
+            node_id: media,
+            properties_msgpack: sealed,
+        };
+        assert_eq!(check_guard(&temp.shard, "replace", replace), Ok(()));
     }
 
     #[test]

@@ -51,7 +51,7 @@ fn plant_unreadable_row(shard: &Shard) {
         &[(CORRUPT.to_string(), payload(CORRUPT))],
         &[],
         &[],
-        0,
+        1,
         DurableCrypto::new(Some(&cipher)),
     )
     .expect("the row is stored under its own key");

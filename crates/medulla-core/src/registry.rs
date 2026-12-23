@@ -2396,7 +2396,7 @@ mod tests {
         assert!(!reg.evict_resident_if_current(&commons));
 
         let manifest = reg.materialization_handle("__commons__").unwrap();
-        manifest.write().unwrap().phase = MaterializationPhase::Failed;
+        manifest.write().unwrap().fail(true);
         assert!(reg.evict_resident_if_current(&commons));
         assert!(!reg.is_resident("__commons__"));
         assert!(reg.prepare_lazy_open("__commons__").is_some());

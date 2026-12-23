@@ -296,9 +296,13 @@ impl RowWriter<'_> {
             }
         }
         // Judged after the hidden-node rule, so a node the caller cannot see answers as absent.
+        // The operations of a batch are judged one by one above, each by its own kind.
         let typed = matches!(
             method,
-            Method::AddNode { .. } | Method::CreateNodeIfAbsent { .. } | Method::TxnAddNode { .. }
+            Method::AddNode { .. }
+                | Method::CreateNodeIfAbsent { .. }
+                | Method::TxnAddNode { .. }
+                | Method::Batch { .. }
         );
         self.refuse_forged_access(core, method, &|row| {
             typed
@@ -2563,7 +2567,9 @@ mod tests {
             properties_msgpack: blob(row.clone()),
         };
         let admits = |method: Method| {
-            let named = bob.with_readable_ends(&core, method.clone()).unwrap();
+            let Ok(named) = bob.with_readable_ends(&core, method.clone()) else {
+                return false;
+            };
             format!("{named:?}") == format!("{method:?}") && bob.refuse(&core, &named).is_ok()
         };
         let own = [edge(thread, participant), replace(participant)];
@@ -2948,26 +2954,24 @@ mod tests {
             node_id: id.into(),
             properties_msgpack: blob(value),
         };
-        let counter = |bytes: u64| put("memory-quota:t", json!({"bytes": bytes}));
+        let (own, id) = (bob.tenant, format!("memory-quota:{}", bob.tenant));
+        let counter = |bytes: u64| put(&id, json!({"bytes": bytes}));
         let memory = |tenant: &str| put(&format!("memory:{tenant}:1"), json!({"text": "m"}));
         let judge =
             |changes: &[Method], kept| bob.refuse_changed_rows(&core, changes, kept).is_ok();
         // Its first value comes from the write that counts, never from another one.
-        assert!(!judge(&[memory("t"), counter(1)], EngineRows::Nothing));
-        assert!(judge(&[memory("t"), counter(1)], EngineRows::UsageCounter));
-        core.add_node("memory-quota:t".into(), blob(json!({"bytes": 1})));
-        assert!(judge(&[memory("t"), counter(2)], EngineRows::Nothing));
+        assert!(!judge(&[memory(own), counter(1)], EngineRows::Nothing));
+        assert!(judge(&[memory(own), counter(1)], EngineRows::UsageCounter));
+        core.add_node(id.clone(), blob(json!({"bytes": 1})));
+        assert!(judge(&[memory(own), counter(2)], EngineRows::Nothing));
         let gone = Method::RemoveNode {
-            node_id: "memory-quota:t".into(),
+            node_id: id.clone(),
         };
         for alone in [
             vec![counter(0)],
             vec![memory("other"), counter(0)],
-            vec![
-                memory("t"),
-                put("memory-quota:t", json!({"bytes": 2, "text": "x"})),
-            ],
-            vec![memory("t"), gone],
+            vec![memory(own), put(&id, json!({"bytes": 2, "text": "x"}))],
+            vec![memory(own), gone],
         ] {
             for kept in [EngineRows::Nothing, EngineRows::Records] {
                 assert!(!judge(&alone, kept), "{alone:?}");

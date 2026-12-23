@@ -920,7 +920,7 @@ macro_rules! __eg_method_chunk_5 {
         document_id: String,
         #[serde(default)]
         token_ids: Vec<u32>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
         policy: Option<medulla_index_types::embedding::DocumentEncodingPolicy>,
     },
