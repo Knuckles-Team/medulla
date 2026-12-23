@@ -1875,7 +1875,9 @@ impl RowJudge<'_> {
         let mut admitted = Vec::with_capacity(operations.len());
         let mut unseen_edges: HashMap<(&str, &str), Vec<Vec<u8>>> = HashMap::new();
         for operation in operations {
-            refuse_marked_edge(operation)?;
+            if !self.privileged {
+                refuse_marked_edge(operation)?;
+            }
             match operation {
                 Method::AddNode {
                     node_id,

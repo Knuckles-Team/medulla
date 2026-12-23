@@ -37,10 +37,9 @@ pack (MEDULLA-IDENTITY-R760.18).
 
 ## Fixed (3.3.6): of several competing writers one wins
 
-Two writers that sent a finance record with the same `expected_head` at the same moment could both be
-answered as stored, and one record was lost. A process or architecture import that was refused for a
-competing version could still be stored and show after a restart. Each of these operations now checks
-and stores in one step (MEDULLA-DURABLE-KERNEL-R948).
+Two writers that sent a finance record, an order proposal or an architecture model with the same
+expected version at the same moment could both be answered as stored, and one of the two was lost.
+Each of these operations now checks and stores in one step (MEDULLA-DURABLE-KERNEL-R948).
 
 ---
 

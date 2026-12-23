@@ -595,6 +595,47 @@ class _Account:
             return ""
 
 
+@pytest.mark.spec("MEDULLA-IDENTITY-R760.18")
+@pytest.mark.asyncio
+async def test_a_restored_graph_keeps_its_members() -> None:
+    """A member of a conversation is one in the restored graph, and nobody else is."""
+    connector = _connector()
+    client, graph = await _ingest_client(connector)
+    other, restored = await _ingest_client(_connector())
+    member, stranger = f"svc:member-{restored}", f"svc:stranger-{restored}"
+    register_commons_agents(member, stranger, graph=restored)
+    accounts = [await _Account.connect(restored, who) for who in (member, stranger)]
+    try:
+        api = dc.DecisionClient(client=client, graph=graph)
+        wire = dc.participant_wire(
+            participant_id="ada-1",
+            workspace=connector,
+            kind="person",
+            display_name="Ada",
+            represents="urn:person:ada",
+            acts_as=[member],
+        )
+        await api.participant(dc.put_participant_op(wire))
+        concept = f"concept-{uuid.uuid4().hex[:8]}"
+        await client.nodes.add(concept, {"type": "Concept"})
+        batch = _transcript_batch(connector, 1, None, concept, "claude")
+        await _submit(client, batch, "restored")
+        await api.participant(dc.add_member_op(SESSION, "ada-1"))
+
+        await other.lifecycle.from_msgpack(await client.lifecycle.to_msgpack())
+        for account, slug in zip(accounts, ("bo-1", "bo-2"), strict=True):
+            await account.put(slug, connector)
+        joined = await accounts[0].join(SESSION, "bo-1")
+        assert joined["participant_id"] == "bo-1"
+        refused = await _refusal(accounts[1].join(SESSION, "bo-2"))
+        assert "MEMBERSHIP_SESSION_UNKNOWN" in refused
+    finally:
+        for account in accounts:
+            await account.client.close()
+        await _close(other, restored)
+        await _close(client, graph)
+
+
 def _thread_pack(connector: str) -> dict:
     """The run of a domain pack whose one row would be a thread of the session."""
     names = ("session_id", "connector")
