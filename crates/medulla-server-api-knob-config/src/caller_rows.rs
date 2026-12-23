@@ -101,21 +101,33 @@ impl RowWriter<'_> {
     /// Refuse a node write that forges authority or changes a node the writer cannot see. A
     /// hidden node answers exactly as an absent one.
     pub fn refuse(&self, core: &GraphCore, method: &Method) -> Result<(), String> {
-        self.refuse_as(core, method, EngineRows::Nothing)
+        self.refuse_with(core, method, EngineRows::Nothing, false)
     }
 
-    /// [`refuse`](Self::refuse) for a method that keeps `kept`.
-    pub fn refuse_as(
+    /// [`refuse`](Self::refuse) for a method that keeps `kept` and that `compile_methods` admits
+    /// after this judgement: a typed record of principal metadata may still lack its stamps
+    /// (MEDULLA-IDENTITY-R023.18). Every other way must bring the finished record.
+    pub fn refuse_before_admission(
         &self,
         core: &GraphCore,
         method: &Method,
         kept: EngineRows,
     ) -> Result<(), String> {
+        self.refuse_with(core, method, kept, true)
+    }
+
+    fn refuse_with(
+        &self,
+        core: &GraphCore,
+        method: &Method,
+        kept: EngineRows,
+        admission_follows: bool,
+    ) -> Result<(), String> {
         crate::media_rows::refuse_named_media_rows(method)?;
         let reader = RowReader::keeping(self, core, kept);
         if !reader.privileged {
             refuse_engine_ids(method, kept)?;
-            self.refuse_unprivileged(&reader, method)?;
+            self.refuse_unprivileged(&reader, method, admission_follows)?;
         } else if let Some(id) = edge_ends(&reader, method)?.first() {
             return Err(absent(id));
         }
@@ -185,7 +197,12 @@ impl RowWriter<'_> {
         })
     }
 
-    fn refuse_unprivileged(&self, reader: &RowReader<'_>, method: &Method) -> Result<(), String> {
+    fn refuse_unprivileged(
+        &self,
+        reader: &RowReader<'_>,
+        method: &Method,
+        admission_follows: bool,
+    ) -> Result<(), String> {
         let (core, caller) = (reader.core, self.agent);
         let assignments = || stored_assignments(core);
         if let Some(id) = edge_ends(reader, method)?.first() {
@@ -251,13 +268,14 @@ impl RowWriter<'_> {
             }
         }
         // Judged after the hidden-node rule, so a node the caller cannot see answers as absent.
-        // `compile_methods` admits and stamps a typed node write after this rule.
         let typed = matches!(
             method,
             Method::AddNode { .. } | Method::CreateNodeIfAbsent { .. } | Method::TxnAddNode { .. }
         );
         self.refuse_forged_access(core, method, &|row| {
-            typed && (self.owns_record(row) || identity_metadata::is_unadmitted(row))
+            typed
+                && (self.owns_record(row)
+                    || (admission_follows && identity_metadata::is_unadmitted(row)))
         })
     }
 
@@ -1769,7 +1787,8 @@ impl RowJudge<'_> {
     fn refuse(&self, method: &Method) -> Result<(), String> {
         if !self.privileged {
             refuse_engine_ids(method, EngineRows::Nothing)?;
-            self.writer.refuse_unprivileged(&self.reader, method)?;
+            self.writer
+                .refuse_unprivileged(&self.reader, method, false)?;
         }
         self.writer.refuse_marked(&self.reader, method)?;
         self.refuse_unregistered(method)
@@ -1869,7 +1888,7 @@ impl RowJudge<'_> {
         if !self.privileged {
             refuse_engine_ids(&method, EngineRows::Nothing)?;
             let empty = RowReader::new(self.writer, &self.empty);
-            self.writer.refuse_unprivileged(&empty, &method)?;
+            self.writer.refuse_unprivileged(&empty, &method, false)?;
         }
         self.refuse_unregistered(&method)?;
         match self.image.get_node_properties(id) {
@@ -2611,7 +2630,7 @@ mod tests {
             properties_msgpack: blob(json!({"bytes": 5})),
         };
         assert_eq!(
-            bob.refuse_as(&core, counter, EngineRows::UsageCounter),
+            bob.refuse_before_admission(&core, counter, EngineRows::UsageCounter),
             Ok(())
         );
     }
@@ -2633,13 +2652,43 @@ mod tests {
                 "schema_digest": identity_metadata::schema_digest()
             })
         };
-        let written = |row: Value| bob.refuse_as(&core, &add(row), EngineRows::Nothing);
+        let written =
+            |row: Value| bob.refuse_before_admission(&core, &add(row), EngineRows::Nothing);
         let staged = |row: Value| bob.refuse_changed_rows(&core, &[add(row)], EngineRows::Nothing);
-        // A body the admission stamps is left to it; in a row delta it must be stamped.
+        let sent = |row: Value| bob.refuse(&core, &add(row));
+        let bob_reads = authority("bob");
+        let copied = |clear: bool, row: Value| {
+            let core = image();
+            let rows = open(&bob_reads, Some("bob"), &core);
+            if clear {
+                rows.core().clear();
+                rows.cleared.store(true, Ordering::Release);
+            }
+            let Method::AddNode {
+                node_id,
+                properties_msgpack,
+            } = add(row)
+            else {
+                unreachable!("add makes a node write");
+            };
+            rows.core().add_node(node_id, properties_msgpack);
+            rows.settle().map(|_| ())
+        };
+        let changed = |row: Value| copied(false, row);
+        let after_clear = |row: Value| copied(true, row);
+        let finished: [&dyn Fn(Value) -> Result<(), String>; 4] =
+            [&staged, &sent, &changed, &after_clear];
+        // A record without its stamps passes only where the admission follows and stamps it.
         let body = json!({"type": "Preference", "key": "theme", "owner": "alice"});
         assert_eq!(written(body.clone()), Ok(()));
-        assert!(staged(body).is_err());
-        for judge in [&written as &dyn Fn(Value) -> Result<(), String>, &staged] {
+        for judge in finished {
+            let refusal = judge(body.clone()).unwrap_err();
+            assert!(refusal.starts_with("ACCESS_DENIED"), "{refusal}");
+        }
+        for judge in finished
+            .into_iter()
+            .chain([&written as &dyn Fn(Value) -> Result<(), String>])
+        {
             assert_eq!(judge(stamped("bob")), Ok(()));
             let refusal = judge(stamped("alice")).unwrap_err();
             assert!(refusal.starts_with("ACCESS_DENIED"), "{refusal}");
@@ -2657,7 +2706,7 @@ mod tests {
                 node_id: id.into(),
                 properties_msgpack: blob(json!({"bytes": 2})),
             };
-            bob.refuse_as(&core, &write, kept).is_err()
+            bob.refuse_before_admission(&core, &write, kept).is_err()
         };
         let counter = format!("memory-quota:{}", bob.tenant);
         let others = [

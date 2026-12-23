@@ -41,7 +41,7 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
     if !system && matches!(method, Method::ClearGraph) {
         writer.admit_clear(ctx.core, ctx.graph_name, ctx.owner)?;
     }
-    writer.refuse_as(ctx.core.as_ref(), method, counts_memory(ctx))
+    writer.refuse_before_admission(ctx.core.as_ref(), method, counts_memory(ctx))
 }
 
 /// The usage counter when `MemoryRemember` commits, else no row of the engine.

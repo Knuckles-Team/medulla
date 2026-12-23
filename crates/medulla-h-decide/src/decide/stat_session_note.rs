@@ -14,15 +14,14 @@ use medulla_work_types::memory::{
 
 use super::stat_run_credit::stored_receipt;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
-use medulla_h_decide_base::decide::stat_log_reader::LogReader;
 use medulla_h_decide_base::decide::stat_vectors::GraphVectors;
 use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder;
 
 /// Validate and stage one note. Every refusal is decided before anything is
-/// staged, so a refused note writes nothing.
+/// staged, so a refused note writes nothing. The rows belong to `agent`, the verified agent id.
 pub fn record_note(
     ctx: &ExecutionContext,
-    reader: &LogReader,
+    agent: &str,
     tenant_scope: &str,
     graph: &GraphVectors,
     embedder: &dyn Reembedder,
@@ -50,7 +49,7 @@ pub fn record_note(
         medulla_h_graph_gateway::graph_ops::memory_surface::stage_session_note(
             graph.core(),
             tenant_scope,
-            &reader.principal,
+            agent,
             &note,
             embedding,
             now_ms,

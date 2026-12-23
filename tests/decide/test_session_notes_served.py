@@ -23,7 +23,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from _commons_generation import Engine, connect, restartable_engine
-from conftest import TEST_TENANT
+from conftest import TEST_TENANT, register_commons_agents, request_context
 
 from decide.test_scoped_adapter_served import (
     CAPABILITY,
@@ -180,6 +180,41 @@ def test_capture_and_reuse(tmp_path: Path) -> None:
             assert "note-bad" not in notes, notes
             assert notes["note-a"]["conflict"] and notes["note-b"]["conflict"], notes
             assert notes["note-old"]["stale"] and not notes["note-a"]["stale"], notes
+            # A note belongs to the agent that records it, and that agent reads it back.
+            agents = ("svc:note-writer", "svc:note-other")
+            await asyncio.to_thread(
+                register_commons_agents,
+                *agents,
+                socket_path=engine.socket,
+                auth_secret=engine.secret,
+                graph=shadow,
+            )
+            recalled_by = {}
+            for agent in agents:
+                context = request_context(
+                    agent_id=agent, roles=[f"graph-access:{shadow}"]
+                )
+                person = await connect(shadow, engine=engine, context=context)
+                try:
+                    own = dc.DecisionClient(client=person)
+                    if agent == agents[0]:
+                        written = _note("note-own", f"run-1-{suffix}", "out-9", 5)
+                        written["input_digest"] = _digest("input-own")
+                        await own.log(
+                            dc.learn_op(
+                                TEST_TENANT,
+                                "record_session_note",
+                                graph=shadow,
+                                note=written,
+                            )
+                        )
+                    found = await own.memory_recall(
+                        {"keywords": ["deploy"], "budget": 10_000}
+                    )
+                    recalled_by[agent] = [note["note_id"] for note in found["notes"]]
+                finally:
+                    await person.close()
+            assert recalled_by == {agents[0]: ["note-own"], agents[1]: []}
             # A keyword recall carries no query vector, so no note reaches the floor.
             assert not any(note["applied"] for note in notes.values()), notes
         finally:

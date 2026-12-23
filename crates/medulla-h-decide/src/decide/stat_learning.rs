@@ -119,6 +119,8 @@ use {
 pub(super) struct LearningInputs {
     /// The verified carrier's tenant scope: where pointers live.
     served_tenant: String,
+    /// The verified agent id, which owns the rows of a session note.
+    agent: String,
     /// The verified tenant id: where committed decision records and reviews live.
     record_tenant: String,
     /// The graphs the write probes, in the order it names them.
@@ -663,7 +665,7 @@ impl Serving<'_> {
         let vectors = self.graph(0)?;
         let (stored, methods) = super::stat_session_note::record_note(
             self.ctx,
-            self.reader,
+            &self.inputs.agent,
             self.tenant(),
             vectors,
             embedder,
@@ -1091,6 +1093,7 @@ pub(super) async fn prepare(
     };
     Ok(Some(LearningInputs {
         served_tenant,
+        agent: verified.agent_id().to_string(),
         record_tenant: verified.tenant().to_string(),
         graphs,
         cycle,

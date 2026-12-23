@@ -602,6 +602,26 @@ fn harness_boundary_envelope(
     state.check_envelope(envelope, core)
 }
 
+/// Who sends an envelope: its rows are judged for this writer.
+struct EnvelopeWriter<'a> {
+    caller: Option<&'a str>,
+    /// The persistence id of the verified principal, which the records of a draft name.
+    principal: &'a str,
+    tenant: &'a str,
+    scopes: &'a [String],
+}
+
+impl<'a> EnvelopeWriter<'a> {
+    fn of(ctx: &GraphOpRouting<'a>, principal: &'a str) -> Self {
+        Self {
+            caller: ctx.caller,
+            principal,
+            tenant: ctx.tenant_scope,
+            scopes: scopes_of(ctx.read_authority),
+        }
+    }
+}
+
 /// Refuse an envelope whose mutation writes a governance record, unless a System identity
 /// applies it (MEDULLA-IDENTITY-R760.8), or a node row its caller may not write
 /// (MEDULLA-IDENTITY-R760.4, R760.5). The mutation is judged operation by operation
@@ -613,12 +633,18 @@ fn harness_boundary_envelope(
 /// refusal of the commit names the ids the caller sent.
 async fn admit_envelope_rows(
     state: &Arc<RwLock<ServerState>>,
-    (caller, tenant, scopes): (Option<&str>, &str, &[String]),
+    from: EnvelopeWriter<'_>,
     state_machine_authorized: bool,
     core: &Arc<medulla_graph_core::graph::GraphCore>,
     envelopes: &mut [medulla_protocol_types::change_envelope::ChangeEnvelope],
     lowered: &LoweredEnvelopes,
 ) -> Result<ReplacedEnds, String> {
+    let EnvelopeWriter {
+        caller,
+        principal,
+        tenant,
+        scopes,
+    } = from;
     let mut ends = ReplacedEnds::default();
     if state_machine_authorized {
         return Ok(ends);
@@ -651,7 +677,7 @@ async fn admit_envelope_rows(
         Some(agent) => Some(RowWriter {
             isolation: &isolation,
             agent,
-            principal: None,
+            principal: Some(principal),
             tenant,
             scopes,
         }),
@@ -877,9 +903,10 @@ async fn apply_one_change_envelope_inner(
     }
     // MEDULLA-IDENTITY-R760.8: the envelope's mutation is a client-supplied batch of row
     // writes, so it is judged as the writes it commits.
+    let principal = ctx.verified_context.principal_persistence_id();
     let ends = match admit_envelope_rows(
         ctx.state,
-        (ctx.caller, ctx.tenant_scope, scopes_of(ctx.read_authority)),
+        EnvelopeWriter::of(&ctx, &principal),
         ctx.state_machine_authorized,
         core,
         std::slice::from_mut(&mut envelope),
@@ -1367,9 +1394,10 @@ async fn apply_change_envelope_batch(
         }
     }
     // MEDULLA-IDENTITY-R760.8: every envelope's row writes are judged before any commits.
+    let principal = ctx.verified_context.principal_persistence_id();
     let ends = match admit_envelope_rows(
         ctx.state,
-        (ctx.caller, ctx.tenant_scope, scopes_of(ctx.read_authority)),
+        EnvelopeWriter::of(&ctx, &principal),
         ctx.state_machine_authorized,
         &core,
         &mut envelopes,
