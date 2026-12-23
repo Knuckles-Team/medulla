@@ -200,7 +200,9 @@ Upgrade a large store as its own step, without a startup limit, so that nothing 
 5. Run `store-upgrade rebind` and then `store-upgrade inspect` of the new release on a further
    copy, with `--copied-from` naming the original directory. On another host, or when the original
    is lost, leave `--copied-from` out: every store must have been closed cleanly, and the command
-   checks all pages and rows first; `STORE_COPY_NOT_PROVEN` names a store that fails. Both name every store file, also those in subdirectories; compare the names with the
+   checks all pages and rows first; `STORE_COPY_NOT_PROVEN` names a store that fails. Do the same with the directory
+   of `MEDULLA_SECURITY_STATE_DIR` when it was copied too: it holds a store of its own, and the server
+   does not start before that one is bound. Both name every store file, also those in subdirectories; compare the names with the
    directory. Go on only with `result: ready`.
 6. Run `store-upgrade apply --confirm` of the new release on the original data directory, and
    `store-upgrade inspect` again.

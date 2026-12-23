@@ -433,9 +433,9 @@ def test_no_other_write_makes_a_record_of_somebody_else():
                     }
                     with pytest.raises((EngineResponseError, RuntimeError)) as refused:
                         write(writer, node, taken)
-                    # The text of a statement is refused before its rows are staged, a
-                    # new record without a typed body by the admission.
-                    untyped = form in ("statement", "transaction-with-a-vector")
+                    # A new record without a typed body is refused by the admission, a
+                    # stored row that would become one by the rule of its row.
+                    untyped = form == "transaction-with-a-vector"
                     code = "METADATA_UNTYPED" if untyped else "ACCESS_DENIED"
                     assert code in str(refused.value), (form, label)
                     assert victim.nodes.properties(f"{node}-new") is None

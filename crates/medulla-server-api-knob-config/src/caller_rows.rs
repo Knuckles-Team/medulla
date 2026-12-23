@@ -1887,6 +1887,33 @@ fn encode(row: Row) -> Result<Vec<u8>, String> {
     rmp_serde::to_vec_named(&Value::Object(row)).map_err(|error| format!("encode node: {error}"))
 }
 
+/// The stamps of the engine that say whose row it is.
+const OWN_STAMPS: [&str; 3] = [
+    medulla_graph_core::rls::RLS_OWNER_ID_KEY,
+    medulla_graph_core::rls::RLS_OWNER_KEY,
+    NODE_TENANT_PROPERTY,
+];
+
+/// `blob` with the owner and the tenant of the `stored` row, when `agent` owns that row and wrote
+/// it anew, as an insert does: such a row carries none of the stamps. A statement that takes the
+/// owner away from the stored row leaves its tenant there; it stays as written and is refused.
+fn keep_own_stamps(stored: &[u8], blob: Vec<u8>, agent: &str) -> Result<Vec<u8>, String> {
+    let (Some(held), Some(mut row)) = (decode(stored), decode(&blob)) else {
+        return Ok(blob);
+    };
+    let anew = held.contains_key(OWN_STAMPS[2])
+        && OWN_STAMPS.iter().all(|stamp| !row.contains_key(*stamp));
+    if !anew || !medulla_kernel::authority_guard::row_owned_by(stored, agent) {
+        return Ok(blob);
+    }
+    for stamp in OWN_STAMPS {
+        if let Some(value) = held.get(stamp) {
+            row.insert(stamp.to_string(), value.clone());
+        }
+    }
+    encode(row)
+}
+
 /// The judgement of one statement's row difference.
 struct RowJudge<'a> {
     writer: &'a RowWriter<'a>,
@@ -2117,7 +2144,7 @@ impl RowJudge<'_> {
     /// `blob` with the ownership and access keys of the stored row it replaces.
     fn keep_keys(&self, stored: &[u8], blob: Vec<u8>) -> Result<Vec<u8>, String> {
         if self.keys == AccessKeys::Judged && !self.cleared {
-            return Ok(blob);
+            return keep_own_stamps(stored, blob, self.writer.agent);
         }
         let held = decode(stored).unwrap_or_default();
         let Some(mut row) = decode(&blob) else {
@@ -2151,6 +2178,39 @@ mod tests {
 
     fn blob(row: Value) -> Vec<u8> {
         rmp_serde::to_vec_named(&row).unwrap()
+    }
+
+    /// An owner that writes its row anew stays its owner. Whoever else writes it, and whoever
+    /// takes only the owner away, gets the row as written, and the row rule judges that.
+    // spec: MEDULLA-IDENTITY-R760.4
+    #[test]
+    fn a_row_written_anew_by_its_owner_keeps_its_owner_and_nothing_else_is_filled_in() {
+        let stored = blob(
+            json!({"_owner_id": "alice", "tenant": "acme", "text": "old",
+            "_shared_scope": "private"}),
+        );
+        let written = |row: Value, agent: &str| {
+            let kept = keep_own_stamps(&stored, blob(row), agent).unwrap();
+            Value::Object(decode(&kept).unwrap())
+        };
+        assert_eq!(
+            written(json!({"text": "new"}), "alice"),
+            json!({"_owner_id": "alice", "tenant": "acme", "text": "new"})
+        );
+        for (row, agent) in [
+            (json!({"text": "new"}), "bob"),
+            (json!({"text": "new", "tenant": "acme"}), "alice"),
+            (json!({"text": "new", "_owner_id": "bob"}), "alice"),
+            (json!({"text": "new", "_owner": "bob"}), "alice"),
+        ] {
+            assert_eq!(written(row.clone(), agent), row, "{agent}");
+        }
+        let without_tenant = blob(json!({"_owner_id": "alice", "text": "old"}));
+        let row = blob(json!({"text": "new"}));
+        assert_eq!(
+            keep_own_stamps(&without_tenant, row.clone(), "alice"),
+            Ok(row)
+        );
     }
 
     fn row(core: &GraphCore, id: &str) -> Value {

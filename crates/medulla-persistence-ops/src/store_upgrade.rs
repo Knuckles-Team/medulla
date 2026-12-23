@@ -171,6 +171,16 @@ fn inspect_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Str
         }
         if let Some(error) = finding.problem(store) {
             problems.refuse(store, error);
+        } else if medulla_storage::store_root_is_current(&store.path) == Ok(false) {
+            // It would refuse the start, however sound its content is.
+            let detail = "STORE_COPY_NOT_BOUND: the file is a copy; run `store-upgrade rebind`";
+            problems.refuse(
+                store,
+                auto_migrate::AutoMigrationError::Refused {
+                    file: store.name.clone(),
+                    detail: detail.to_string(),
+                },
+            );
         }
         let mut report = finding.report(store);
         report.closed = closed;

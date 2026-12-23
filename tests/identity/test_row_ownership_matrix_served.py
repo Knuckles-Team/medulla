@@ -2,8 +2,8 @@
 
 MEDULLA-IDENTITY-R760.5 and R760.9: a caller changes a row exactly when it may read it.
 A write of a row it may not read changes nothing. It answers as for an absent row, or is
-refused with the text of an absent row. R760.4: a row is replaced or removed, and its
-access keys with it, only by its owner.
+refused with the text of an absent row. R760.4: only its owner removes a row or changes its
+access keys. A plain replacement by somebody else keeps every stored access key.
 """
 
 from __future__ import annotations
@@ -44,7 +44,10 @@ pytestmark = pytest.mark.spec(
 )
 
 WRITER, OTHER = "matrix-writer", "matrix-other"
-REPLACES = CREATES.keys() - ADDS_TO_A_ROW
+#: Replacements that name no access key and therefore keep the stored ones.
+KEEP_ACCESS = frozenset({"node-add", "batch-add", "many-graphs-add"})
+REPLACES = CREATES.keys() - ADDS_TO_A_ROW - KEEP_ACCESS
+ACCESS_KEYS = ("_owner_id", "_owner", "_shared_scope", "_grants", "_visibility")
 
 #: Row kinds: who stores the row, its access keys, and whether the writer reads it.
 ROWS: dict[str, tuple[str, dict[str, object], bool]] = {
@@ -166,6 +169,10 @@ def test_a_row_changes_exactly_when_its_writer_may_read_it(
     if readable:
         assert not answer.startswith("refused"), answer
         assert (after is None) if write in REMOVALS else (after != before)
+        if after is not None:
+            # An owner that leaves a visibility key out of its own replacement withdraws it.
+            for key in ACCESS_KEYS[: 2 if author == "writer" else None]:
+                assert after.get(key) == before.get(key), key
         return
     assert after == before, answer
     if write in CREATES:

@@ -38,6 +38,7 @@ pytestmark = pytest.mark.spec("MEDULLA-IDENTITY-R760.9")
 UPDATE = "sparql_http_update_v1"
 LABEL = "http://www.w3.org/2004/02/skos/core#prefLabel"
 NOTE = "http://www.w3.org/2004/02/skos/core#note"
+RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
 OWNER, OTHER = "scope-owner", "scope-other"
 
 
@@ -467,7 +468,7 @@ def test_a_staged_load_that_breaks_a_shape_writes_nothing_and_shows_no_foreign_r
         with pytest.raises(EngineResponseError) as refused:
             client.rdf.add_triples_chunked(
                 [
-                    f"{node} a {tool} .\n".encode(),
+                    f"{node} <{RDF_TYPE}> {tool} .\n".encode(),
                     f'{node} <{NOTE}> "sent-value" .\n'.encode(),
                 ],
                 graph=scene.graph,
