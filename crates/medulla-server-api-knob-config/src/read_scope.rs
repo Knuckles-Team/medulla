@@ -705,8 +705,8 @@ mod tests {
         );
         let denied = scope_view(view, &caller("b", "acme"), &vars).unwrap();
         let redacted = denied.view.node_row_object("marked").unwrap();
-        assert_eq!(redacted.len(), 1);
-        assert_eq!(redacted[REDACTED_KEY], true);
+        let notice = serde_json::json!({(REDACTED_KEY): true, (medulla_graph_core::rls::MISSING_MARKINGS_KEY): ["pii"]});
+        assert_eq!(serde_json::Value::Object(redacted), notice);
         assert_eq!(
             denied.view.node_row_object("plain").unwrap()["type"],
             "Column"
