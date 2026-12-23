@@ -1289,6 +1289,80 @@ async fn test_served_change_envelope_cannot_carry_a_governance_record() {
     assert_ok(&dispatch_on_heap(&state, apply(341, "system", forged)).await);
 }
 
+/// An envelope sent whole passes no admission of typed records, so it must bring a record of its
+/// writer with every stamp; the same envelope with that record commits.
+// spec: MEDULLA-IDENTITY-R023.18
+#[cfg(all(feature = "redb", feature = "security"))]
+#[tokio::test]
+async fn test_served_raw_change_envelope_makes_no_record_of_somebody_else() {
+    use medulla_server_api_knob_config::mutation_batch::identity_metadata;
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = multi_tenant_state().await;
+    let claims = test_claims("worker1");
+    let tenant = claims.tenant.as_str();
+    let id_of =
+        |agent: &str| identity_metadata::principal_persistence_id(&test_claims(agent).principal);
+    let sender = id_of("worker1");
+    let apply = |id: u64, version: u64, properties: serde_json::Value| {
+        use medulla_server_graph_served_methods::dispatch::change_envelope_draft::tests;
+        let draft = tests::draft_for(tenant, serde_json::json!({"type": "Document"}));
+        let mut batch = medulla_server_api::batch_compile::compile_methods_with_outbox(
+            medulla_server_api::batch_compile::CompileBatch {
+                status_writer: medulla_types::edit_machine::StatusWriter::Caller,
+                batch_id: &draft.mutation.batch_id,
+                request_id: id,
+                attempt_nonce: None,
+                principal: Some(&sender),
+                tenant,
+                graph: "__commons__",
+                placement_epoch: 0,
+                idempotency_key: &format!("raw-envelope-{id}"),
+                expected_graph_version: Some(version),
+                fencing_token: None,
+                created_at_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
+                default_surface: medulla_mutation_types::mutation_scope::MutationSurface::Graph,
+                authoritative_state: None,
+            },
+            vec![draft.mutation.operations[0].method.clone()],
+            Vec::new(),
+        )
+        .unwrap();
+        batch.operations[0].method = Method::AddNode {
+            node_id: "doc:1".into(),
+            properties_msgpack: rmp_serde::to_vec_named(&properties).unwrap(),
+        };
+        let envelopes = vec![draft.into_envelope(batch)];
+        request(
+            id,
+            "__commons__",
+            Some("worker1"),
+            Method::ApplyChangeEnvelopes { envelopes },
+        )
+    };
+    let record = |who: &str| {
+        serde_json::json!({
+            "type": "Preference", "key": "theme", "value": "dark", "share": "private",
+            "owner": id_of(who), "actor": id_of(who), "owner_tenant": tenant
+        })
+    };
+    let mut finished = record("worker1");
+    finished["schema_digest"] = identity_metadata::schema_digest().into();
+    let core = state
+        .read()
+        .await
+        .registry
+        .get("__commons__")
+        .unwrap()
+        .core
+        .clone();
+    let refused = dispatch_on_heap(&state, apply(350, core.version(), record("worker2"))).await;
+    let text = refused.refusal_text().unwrap_or_default();
+    assert!(text.contains("record of a person"), "{refused:?}");
+    assert!(core.get_node_properties("doc:1").is_none(), "no row landed");
+    assert_ok(&dispatch_on_heap(&state, apply(351, core.version(), finished)).await);
+    assert!(core.get_node_properties("doc:1").is_some());
+}
+
 /// MEDULLA-IDENTITY-R760.8: a transaction is judged as the writes it commits, so an agent
 /// cannot stage a receipt and commit it.
 // spec: MEDULLA-IDENTITY-R760.8

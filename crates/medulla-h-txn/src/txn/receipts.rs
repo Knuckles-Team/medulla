@@ -944,7 +944,12 @@ pub(super) fn refuse_txn_rows(
             continue;
         };
         for method in methods {
-            writer.refuse(entry.core.as_ref(), method)?;
+            // The commit compiles the buffered methods, which stamps their typed records.
+            writer.refuse_before_admission(
+                entry.core.as_ref(),
+                method,
+                medulla_server_api_knob_config::caller_rows::EngineRows::Nothing,
+            )?;
         }
     }
     Ok(())

@@ -13,7 +13,7 @@ import hashlib
 import os
 import shutil
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
@@ -353,6 +353,28 @@ def _statement(client: SyncMedullaClient, node: str, keys: dict[str, str]) -> ob
     )
 
 
+ESCAPED = {
+    "Preference": "Pref\\erence",
+    "ClientMetadata": "Client\\Metadata",
+    "InteractionNetwork": "Interaction\\Network",
+}
+
+
+def _escaped(create: bool) -> Callable[..., object]:
+    """A statement whose text does not show the label, because an escape splits it."""
+
+    def write(client: SyncMedullaClient, node: str, keys: dict[str, str]) -> object:
+        label = ESCAPED[keys["type"]]
+        spelled = {**keys, "type": label, "node_type": label}
+        spelled["owner_tenant"] = TEST_TENANT
+        if create:
+            body = ", ".join(f"{key}: '{value}'" for key, value in spelled.items())
+            return client.query.cypher_write(f"CREATE (n {{id: '{node}-new', {body}}})")
+        return _statement(client, node, spelled)
+
+    return write
+
+
 def _staged(client: SyncMedullaClient, node: str, keys: dict[str, str]) -> object:
     txn = client.txn.begin()
     client.txn.cas(txn, node, {}, keys)
@@ -366,6 +388,8 @@ FORMS = {
     ),
     "transaction": _staged,
     "statement": _statement,
+    "escaped-set": _escaped(create=False),
+    "escaped-create": _escaped(create=True),
 }
 
 

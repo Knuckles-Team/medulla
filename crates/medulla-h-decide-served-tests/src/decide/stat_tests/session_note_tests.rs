@@ -13,7 +13,6 @@ use medulla_exec_incremental::exec::TextEmbedder;
 use medulla_h_decide::decide::stat_run_credit::run_key;
 use medulla_h_decide::decide::stat_session_note::record_note;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
-use medulla_h_decide_base::decide::stat_log_reader::LogReader;
 use medulla_h_decide_base::decide::stat_vectors::GraphVectors;
 use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder;
 
@@ -55,15 +54,6 @@ fn note(id: &str, run: &str, user: &str) -> SessionNoteBody {
         output_digest: Digest256::from_bytes([2; 32]),
         source_revision: 5,
         content: format!("note {id} about the deploy"),
-    }
-}
-
-fn reader(tenant: &str, principal: &str) -> LogReader {
-    LogReader {
-        tenant_id: tenant.to_string(),
-        principal: principal.to_string(),
-        roles: Vec::new(),
-        retention: medulla_h_decide_base::decide::stat_retention::Retention::none(),
     }
 }
 
@@ -115,8 +105,7 @@ async fn capture_requires_a_successful_run() {
     store_receipt(&h, "tenant-other", "run-foreign", true);
     let graph = graph(&h).await;
     let ctx = ctx(&h, TENANT);
-    let reader = reader(TENANT, "decider");
-    let serve = |note: SessionNoteBody| record_note(&ctx, &reader, TENANT, &graph, &Hashed, note);
+    let serve = |note: SessionNoteBody| record_note(&ctx, "decider", TENANT, &graph, &Hashed, note);
 
     let (stored, methods) = serve(note("n1", "run-ok", "user-a")).unwrap();
     assert!(stored.stored);
@@ -141,11 +130,10 @@ async fn unauthorized_refuses() {
     store_receipt(&h, TENANT, "run-ok", true);
     let graph = graph(&h).await;
     let ctx = ctx(&h, TENANT);
-    let reader = reader(TENANT, "decider");
 
     let refused = record_note(
         &ctx,
-        &reader,
+        "decider",
         TENANT,
         &graph,
         &Hashed,
@@ -158,7 +146,7 @@ async fn unauthorized_refuses() {
     // the first recording staged is what the second is judged against.
     let (_, methods) = record_note(
         &ctx,
-        &reader,
+        "decider",
         TENANT,
         &graph,
         &Hashed,
@@ -178,7 +166,7 @@ async fn unauthorized_refuses() {
     }
     let foreign = record_note(
         &ctx,
-        &reader,
+        "decider",
         TENANT,
         &graph,
         &Hashed,
@@ -186,6 +174,24 @@ async fn unauthorized_refuses() {
     )
     .unwrap_err();
     assert!(foreign.starts_with("NOTE_UNAUTHORIZED"), "{foreign}");
+    // Another agent that names the same user is refused alike, and the rows belong to the agent.
+    let other_agent = record_note(
+        &ctx,
+        "somebody",
+        TENANT,
+        &graph,
+        &Hashed,
+        note("n7", "run-ok", "user-a"),
+    )
+    .unwrap_err();
+    assert_eq!(other_agent, foreign);
+    let sidecar = graph
+        .core()
+        .get_node_properties(&format!("sessionnote:memory:{TENANT}:n7"))
+        .unwrap();
+    let row = medulla_types::msgpack::decode_property_object(&sidecar).unwrap();
+    assert_eq!(row["_owner_id"], "decider");
+    assert_eq!(row["_visibility"], "private");
     // The refusal names no owner, so it is the answer of a note that is not visible.
     assert!(!foreign.contains("user-a"), "{foreign}");
 }

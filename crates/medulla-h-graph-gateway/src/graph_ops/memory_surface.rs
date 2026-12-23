@@ -1230,7 +1230,7 @@ const NOTE_TYPE: &str = "SessionNote";
 
 /// Stage a session note (MEDULLA-DECISION-ENGINE-R150.3): its memory record, admitted exactly
 /// like a remember (entry size, tenant quota, one counter batch), and the sidecar row holding the
-/// note's fields. The same note again stages nothing and answers `false`. A note whose id is
+/// note's fields. Both are private rows of `owner`, the verified agent id a read compares. The same note again stages nothing and answers `false`. A note whose id is
 /// already held by another user refuses `NOTE_UNAUTHORIZED` with the answer of an absent note.
 pub fn stage_session_note(
     core: &GraphCore,
@@ -1243,10 +1243,11 @@ pub fn stage_session_note(
     let sidecar = session_note_node_id(tenant, &note.note_id);
     let digest = note.record_digest().to_hex();
     if let Some(blob) = core.get_node_properties(&sidecar) {
-        let held = medulla_types::msgpack::decode_property_object(&blob)
-            .ok()
-            .and_then(|props| props.get("user_id")?.as_str().map(str::to_string));
-        if held.as_deref() != Some(note.user_id.as_str()) {
+        let held = medulla_types::msgpack::decode_property_object(&blob).unwrap_or_default();
+        let names = |key: &str| held.get(key).and_then(serde_json::Value::as_str);
+        if names("user_id") != Some(note.user_id.as_str())
+            || names("_owner_id").is_some_and(|held_by| held_by != owner)
+        {
             return Err(refuse(
                 NOTE_UNAUTHORIZED.as_str(),
                 "the note is not visible to the caller",
