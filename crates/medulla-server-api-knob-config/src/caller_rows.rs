@@ -1569,6 +1569,15 @@ pub enum StatementCaller<'a> {
 }
 
 impl<'a> StatementCaller<'a> {
+    /// The authority of a statement; one without a verified caller is refused.
+    pub(crate) fn verified(
+        authority: Option<&'a GraphReadAuthority>,
+    ) -> Result<&'a GraphReadAuthority, String> {
+        authority.ok_or_else(|| {
+            "ACCESS_DENIED: a write statement requires a verified caller".to_string()
+        })
+    }
+
     /// The caller behind `authority` for a statement over `core`. A statement with no verified
     /// caller is refused. A `System` identity runs as the engine unless `core` holds a row whose
     /// markings the request lacks (MEDULLA-IDENTITY-R944).
@@ -1578,9 +1587,7 @@ impl<'a> StatementCaller<'a> {
         graph: &'a str,
         graph_owner: Option<&'a str>,
     ) -> Result<Self, String> {
-        let authority = authority.ok_or_else(|| {
-            "ACCESS_DENIED: a write statement requires a verified caller".to_string()
-        })?;
+        let authority = Self::verified(authority)?;
         if !authority.row_level_security_active() && !authority.lacks_a_marking_of(core) {
             return Ok(Self::System);
         }
@@ -1668,7 +1675,7 @@ impl<'a> CallerRows<'a> {
     pub fn open(
         caller: StatementCaller<'a>,
         keys: AccessKeys,
-        graph: &GraphCore,
+        graph: &Arc<GraphCore>,
         image: Arc<GraphCore>,
     ) -> Result<Self, String> {
         Self::open_with_results(caller, keys, graph, image, None)
@@ -1679,7 +1686,7 @@ impl<'a> CallerRows<'a> {
     pub fn open_with_results(
         caller: StatementCaller<'a>,
         keys: AccessKeys,
-        graph: &GraphCore,
+        graph: &Arc<GraphCore>,
         image: Arc<GraphCore>,
         results_of: Option<String>,
     ) -> Result<Self, String> {
@@ -1690,7 +1697,11 @@ impl<'a> CallerRows<'a> {
                 graph: name,
                 ..
             } => {
-                let mut hidden = authority.hidden_rows(graph, name);
+                let mut hidden = if Arc::ptr_eq(graph, &image) {
+                    authority.hidden_rows(graph, name)
+                } else {
+                    authority.hidden_among(graph, name, image.node_ids())?
+                };
                 if let Some(reader) = &results_of {
                     hidden.retain(|id| {
                         let stored = image.get_node_properties(id).unwrap_or_default();

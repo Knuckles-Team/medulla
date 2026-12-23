@@ -24,13 +24,12 @@ use medulla_server_api::batch_compile::{
 };
 use medulla_server_api::icv_guard::EntailmentFreshness;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::caller_rows::{
-    seen_rows, AccessKeys, CallerRows, StatementCaller,
-};
+use medulla_server_api_knob_config::caller_rows::{AccessKeys, CallerRows};
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api_knob_config::mutation_batch::node_stamp::{
     stamp_staged_nodes, NodeWriter, OwnerStamp,
 };
+use medulla_server_api_knob_config::seen_rows::SeenRows;
 use medulla_server_api_knob_config::violation_rows::ViolationLog;
 use tokio::sync::RwLock;
 
@@ -79,8 +78,6 @@ struct LoweredRows {
 #[derive(Default)]
 pub struct RdfRowStage {
     rows: Arc<GraphCore>,
-    /// The rows of the serving graph the caller sees, read once per commit.
-    visible: Option<Arc<GraphCore>>,
     nodes: HashSet<String>,
     edges: HashSet<(String, String)>,
     added: BTreeMap<String, Triple>,
@@ -202,15 +199,9 @@ impl RdfRowStage {
         entailments: EntailmentFreshness,
         operations: &[medulla_protocol_types::mutation_batch::MutationOperation],
     ) -> Result<LoweredRows, String> {
-        let caller = StatementCaller::of(write.read_authority, write.core, write.graph, None)?;
-        let visible = match self.visible.as_ref() {
-            Some(visible) => Arc::clone(visible),
-            None => {
-                let visible = seen_rows(caller, write.core)?;
-                self.visible = Some(Arc::clone(&visible));
-                visible
-            }
-        };
+        // The caller sees the rows this write touches or reads, judged one by one: its cost
+        // follows the write and not the graph (MEDULLA-IDENTITY-R760.22).
+        let visible = SeenRows::of(write.read_authority, write.core, write.graph)?;
         let mut parsed = Vec::with_capacity(operations.len());
         for operation in operations {
             let next = parse(write, &visible, &operation.method, &parsed, &self.added)?;
@@ -228,6 +219,7 @@ impl RdfRowStage {
 
         let before = self.rows.snapshot();
         let held: HashSet<String> = before.nodes.iter().map(|(id, _)| id.clone()).collect();
+        let caller = visible.caller_over(&self.rows.node_ids());
         let rows = CallerRows::open(caller, AccessKeys::Held, write.core, Arc::clone(&self.rows))?;
         let adds = operations
             .iter()
@@ -308,7 +300,7 @@ impl RdfRowStage {
     fn check(
         &mut self,
         write: EnvelopeRdfWrite<'_>,
-        visible: &Arc<GraphCore>,
+        visible: &SeenRows<'_>,
         entailments: EntailmentFreshness,
         operations: &[RdfOperation],
     ) -> Result<ViolationLog, String> {
@@ -327,7 +319,7 @@ impl RdfRowStage {
         }
         let added: Vec<Triple> = self.added.values().cloned().collect();
         let removed: Vec<Triple> = self.removed.values().cloned().collect();
-        medulla_server_api::icv_guard::check_before_write_logged(
+        medulla_server_api::icv_guard::check_seen_rows_logged(
             visible,
             &[write.core.as_ref(), self.rows.as_ref()],
             write.graph,
@@ -367,7 +359,7 @@ impl RdfRowStage {
 /// two operations: the removal of the values it replaces, then the addition.
 fn parse(
     write: EnvelopeRdfWrite<'_>,
-    visible: &GraphCore,
+    visible: &SeenRows<'_>,
     method: &Method,
     earlier: &[RdfOperation],
     pending: &BTreeMap<String, Triple>,

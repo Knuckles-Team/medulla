@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Changed (3.3.6): connector packs and catalog writes take less time
+
+The engine composes the core ontology once and checks each pack against it. A pack that the kept core
+does not accept is composed as a whole, so every verdict, violation, budget and policy digest stays the
+same (MEDULLA-TYPED-PACKS-R051.3). A slow pack no longer holds back the projection of the others
+(MEDULLA-TYPED-PACKS-R096.4).
+
+An RDF write of a change envelope judges the rows it touches or reads, not every row of the graph. Its
+cost follows the write (MEDULLA-IDENTITY-R760.22). A text piece with a marking or a tenant of its own
+is now withheld by its own id as well, as in a query.
+
+---
+
 ## Changed (3.3.6): the server ships without symbols, and a crash names its place
 
 The server in the wheel holds no symbol table, as in 3.3.5. When a thread panics, a Linux server now

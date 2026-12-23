@@ -438,11 +438,11 @@ pub fn scope_view(
 pub struct UnitReads<'a> {
     reads: &'a RowReads<'a>,
     caller: ReadCaller,
-    units: OnceCell<UnitRows>,
+    units: UnitCell,
 }
 
 /// The unit rows of a graph as the caller reads them, and which of them refuse a read.
-struct UnitRows {
+pub(crate) struct UnitRows {
     rows: BTreeMap<String, Vec<u8>>,
     hidden: BTreeSet<String>,
 }
@@ -481,13 +481,58 @@ impl UnitRows {
     }
 }
 
+/// The unit rows of one read, taken from the graph when the first unit asks for them.
+pub(crate) type UnitCell = OnceCell<UnitRows>;
+
+fn unit_is_hidden(
+    reads: &RowReads<'_>,
+    caller: &ReadCaller,
+    units: &UnitCell,
+    id: &str,
+    blob: &[u8],
+    map: Map<String, Value>,
+) -> bool {
+    let units = units.get_or_init(|| UnitRows::read(reads, caller));
+    units.hides(id, blob, map, caller)
+}
+
+/// Whether [`withheld_rows`] holds the row `id`, stored as `blob`, whose content the row rules
+/// give the caller: a knowledge unit or the metadata of a principal it may not read, or a row
+/// it holds no clearance for.
+pub(crate) fn withheld_row(
+    reads: &RowReads<'_>,
+    caller: &ReadCaller,
+    units: &UnitCell,
+    id: &str,
+    blob: &[u8],
+) -> bool {
+    if crate::row_sight::missing_markings(blob, &caller.held_markings).is_some() {
+        return true;
+    }
+    let named = |label: &&str| contains(blob, label.as_bytes());
+    let unit = named(&KNOWLEDGE_UNIT_LABEL);
+    let labels: Vec<&str> = METADATA_LABELS.into_iter().filter(|l| named(l)).collect();
+    if !unit && labels.is_empty() {
+        return false;
+    }
+    let Some(map) = object(blob) else {
+        return false;
+    };
+    let reader = read_principal(&caller.principal.id, &caller.principal.tenant);
+    let metadata = |label: &str| is_label(&map, label) && kept_from(id, &map, Some(&reader), "");
+    labels.into_iter().any(metadata)
+        || (unit
+            && is_label(&map, KNOWLEDGE_UNIT_LABEL)
+            && unit_is_hidden(reads, caller, units, id, blob, map))
+}
+
 impl<'a> UnitReads<'a> {
     /// The check for the rows of `reads`.
     pub fn new(reads: &'a RowReads<'a>) -> Self {
         Self {
             reads,
             caller: ReadCaller::from_authority(Some(reads.authority), ""),
-            units: OnceCell::new(),
+            units: UnitCell::default(),
         }
     }
 
@@ -499,10 +544,7 @@ impl<'a> UnitReads<'a> {
         let Some(map) = object(blob).filter(|map| is_label(map, KNOWLEDGE_UNIT_LABEL)) else {
             return Ok(());
         };
-        let units = self
-            .units
-            .get_or_init(|| UnitRows::read(self.reads, &self.caller));
-        if units.hides(id, blob, map, &self.caller) {
+        if unit_is_hidden(self.reads, &self.caller, &self.units, id, blob, map) {
             Err(UnitOutOfScope(id.to_owned()))
         } else {
             Ok(())

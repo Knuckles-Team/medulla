@@ -41,7 +41,7 @@ pub fn remove_triples(core: &GraphCore, triples: &[oxrdf::Triple]) -> usize {
 /// triple whose `(subject, predicate)` the body names and whose value the body does not write
 /// again. Reads only the rows of the named subjects.
 pub fn replaced_triples(
-    core: &GraphCore,
+    core: &dyn medulla_graph_core::graph::GraphRows,
     additions: &[oxrdf::Triple],
 ) -> Result<Vec<oxrdf::Triple>, String> {
     let subjects: BTreeSet<String> = additions
