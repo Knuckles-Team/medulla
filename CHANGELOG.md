@@ -21,7 +21,8 @@ A member of a conversation reads its conclusions. In 3.3.5 every account that kn
 add itself. Now `Participant` `AddMember` needs the account that imported the conversation, an account
 that already acts as a member, or an administrator; anybody else gets `MEMBERSHIP_SESSION_UNKNOWN`, as
 for a session that does not exist. A participant, thread or membership edge written with an ordinary
-write makes nobody a member. An import still adds its speakers. A conversation that 3.3.5 imported does
+write makes nobody a member. An import still adds its speakers, unless the session id also has a thread
+that somebody else imported: then it keeps its own thread and adds nobody. A conversation that 3.3.5 imported does
 not name its importer, so let an administrator add its first member
 (MEDULLA-DECISION-ENGINE-R617.10).
 

@@ -192,8 +192,7 @@ pub async fn remember_thread(
                 anchor,
                 conversation,
             )
-            .await?;
-            medulla_work_types::participant::membership_edges(conversation).len()
+            .await?
         }
         None => 0,
     };
