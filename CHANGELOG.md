@@ -51,6 +51,8 @@ simulations instead of failing (MEDULLA-IDENTITY-R779.2).
 
 The commit of a transaction names its reason too: `INVALID_ARGUMENT` for an edge to a node that does
 not exist, and `WRITE_CONFLICT`, which a client may retry, when the graph changed meanwhile.
+A generic write to a control lease or to a leased work item, and the drop of a graph that holds one,
+answers `ACCESS_DENIED`.
 
 A server without a data key now takes and lists work items in a graph that also holds media records,
 and such a record can be written again (MEDULLA-UNIFIED-DATA-PLANE-R798.1).

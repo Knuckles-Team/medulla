@@ -48,7 +48,7 @@ const NATIVE_ONLY_LABELS: [&str; 5] = [
     "ConversationHead",
 ];
 const NATIVE_KEY_AUTHORITY: &str =
-    "native WorkItem authority required for a kernel-owned row field";
+    "ACCESS_DENIED: native WorkItem authority required for a kernel-owned row field";
 
 /// Refuse a generic node write that would create, change or remove native
 /// row authority.
@@ -264,6 +264,20 @@ mod tests {
 
     fn msgpack(value: serde_json::Value) -> Vec<u8> {
         rmp_serde::to_vec_named(&value).unwrap()
+    }
+
+    /// A replica goes on past an entry only when it knows the refusal by its first words, so the
+    /// texts here and the list of the replica change together.
+    // spec: MEDULLA-IDENTITY-R760.8, MEDULLA-IDENTITY-R779.2
+    #[test]
+    fn a_replica_knows_every_refusal_of_a_native_row_and_a_caller_its_code() {
+        for refusal in [LEASE_AUTHORITY, NATIVE_KEY_AUTHORITY] {
+            assert!(refusal.starts_with("ACCESS_DENIED: "), "{refusal}");
+            assert!(
+                medulla_mutation_types::governance_record::is_row_rule_refusal(refusal),
+                "{refusal}"
+            );
+        }
     }
 
     #[test]

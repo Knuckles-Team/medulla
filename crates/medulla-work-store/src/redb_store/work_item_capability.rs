@@ -483,7 +483,9 @@ fn validate_submission_properties(
                 | medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Ready
         )
     ) {
-        return Err("native WorkItem authority required for active lease fields".to_string());
+        return Err(
+            "ACCESS_DENIED: native WorkItem authority required for active lease fields".to_string(),
+        );
     }
     for key in [
         "lease_owner",
@@ -499,7 +501,10 @@ fn validate_submission_properties(
         "attempt",
     ] {
         if has_active_value(props, key) {
-            return Err("native WorkItem authority required for active lease fields".to_string());
+            return Err(
+                "ACCESS_DENIED: native WorkItem authority required for active lease fields"
+                    .to_string(),
+            );
         }
     }
     Ok(())
@@ -616,14 +621,16 @@ fn validate_generic_update(
     updates_msgpack: &[u8],
 ) -> Result<(), String> {
     if context.native_claimed()? {
-        return Err("native WorkItem authority required for generic update".to_string());
+        return Err(
+            "ACCESS_DENIED: native WorkItem authority required for generic update".to_string(),
+        );
     }
     if context.existing_work_item()? {
         let updates = decode_durable::<serde_json::Map<String, serde_json::Value>>(updates_msgpack)
             .map_err(|_| "invalid WorkItem update properties".to_string())?;
         if let Some(key) = authority_update_keys(&updates) {
             return Err(format!(
-                "native WorkItem authority required for protected field '{key}'"
+                "ACCESS_DENIED: native WorkItem authority required for protected field '{key}'"
             ));
         }
     }
@@ -682,11 +689,12 @@ fn validate_generic_batch(
             } => validate_generic_add_node(
                 GenericValidationContext::new(graph, &id, tables),
                 &properties_msgpack,
-                "native WorkItem authority required for generic batch replacement",
+                "ACCESS_DENIED: native WorkItem authority required for generic batch replacement",
             )?,
             NodeTouch::Remove { id } if native_claimed(tables.native_work_items, graph, &id)? => {
                 return Err(
-                    "native WorkItem authority required for generic batch removal".to_string(),
+                    "ACCESS_DENIED: native WorkItem authority required for generic batch removal"
+                        .to_string(),
                 )
             }
             NodeTouch::Remove { .. } => {}
@@ -715,11 +723,14 @@ pub fn validate_generic_method(
         } => validate_generic_add_node(
             GenericValidationContext::new(graph, node_id, tables),
             properties_msgpack,
-            "native WorkItem authority required for generic replacement",
+            "ACCESS_DENIED: native WorkItem authority required for generic replacement",
         ),
         medulla_protocol_types::protocol::Method::RemoveNode { node_id } => {
             if native_claimed(tables.native_work_items, graph, node_id)? {
-                return Err("native WorkItem authority required for generic removal".to_string());
+                return Err(
+                    "ACCESS_DENIED: native WorkItem authority required for generic removal"
+                        .to_string(),
+                );
             }
             Ok(())
         }
@@ -736,7 +747,10 @@ pub fn validate_generic_method(
         }
         medulla_protocol_types::protocol::Method::SetPose { node_id, .. } => {
             if native_claimed(tables.native_work_items, graph, node_id)? {
-                return Err("native WorkItem authority required for generic update".to_string());
+                return Err(
+                    "ACCESS_DENIED: native WorkItem authority required for generic update"
+                        .to_string(),
+                );
             }
             Ok(())
         }

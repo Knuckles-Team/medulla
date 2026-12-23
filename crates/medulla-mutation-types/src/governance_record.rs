@@ -165,10 +165,10 @@ const ROW_RULE_REFUSALS: [&str; 8] = [
     "INVALID_ARGUMENT: sealed record row '",
     "CONFLICT: sealed record row '",
     "LINK_NOT_APPROVABLE: ",
-    "native record authority required",
-    "native WorkItem authority required for a kernel-owned row field",
-    "native WorkItem authority required for active lease fields",
-    "native WorkItem authority required for protected field '",
+    "ACCESS_DENIED: native record authority required",
+    "ACCESS_DENIED: native WorkItem authority required for a kernel-owned row field",
+    "ACCESS_DENIED: native WorkItem authority required for active lease fields",
+    "ACCESS_DENIED: native WorkItem authority required for protected field '",
     "POLICY_NATIVE_AUTHORITY_REQUIRED",
 ];
 
@@ -265,7 +265,7 @@ mod tests {
             refusal.as_str(),
             "CONFLICT: sealed record row 'x' is create-only",
             "CONFLICT: RELEASE_SEALED: sealed record row 'x' is create-only",
-            "native record authority required for a Gap row",
+            "ACCESS_DENIED: native record authority required for a Gap row",
         ] {
             assert!(is_row_rule_refusal(refused), "{refused}");
         }
@@ -274,7 +274,7 @@ mod tests {
             "CONFLICT: expected graph version 3",
             "ACCESS_DENIED: tenant quota",
             "no space left for 'native record authority required'",
-            "native WorkItem authority required for generic removal",
+            "ACCESS_DENIED: native WorkItem authority required for generic removal",
             "",
         ] {
             assert!(!is_row_rule_refusal(failed), "{failed}");

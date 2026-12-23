@@ -3443,7 +3443,7 @@ fn checkpoint_replaces_graph_rows_but_preserves_native_resource_domain() {
         // not), so the still-refused invariant this test proves holds a fortiori.
         assert_eq!(
             old_fence,
-            "native WorkItem authority required for active lease fields"
+            "ACCESS_DENIED: native WorkItem authority required for active lease fields"
         );
 
         // A lease expiring at or before reservation time cannot keep a held
@@ -3469,7 +3469,7 @@ fn checkpoint_replaces_graph_rows_but_preserves_native_resource_domain() {
         // `validate_checkpoint_resource_links` ever runs.
         assert_eq!(
             expired,
-            "native WorkItem authority required for active lease fields"
+            "ACCESS_DENIED: native WorkItem authority required for active lease fields"
         );
         let unchanged = read_graph_dump(&shard, "graph-a", DurableCrypto::none())
             .unwrap()
