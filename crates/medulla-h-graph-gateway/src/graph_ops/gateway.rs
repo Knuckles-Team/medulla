@@ -114,10 +114,15 @@ pub async fn try_handle_gateway(
         Err(refusal) => return Ok(Response::err(req_id, refusal)),
     };
 
+    // A node the graph holds is no node this write creates: the create-aware stamp below names
+    // the writer on its own row, and on no row of somebody else or of nobody (R760.6).
     #[cfg(feature = "security")]
-    let method = medulla_h_graph_ops::graph_ops::gateway_graph::stamp_owner_id_if_applicable(
-        method, caller, isolation,
-    );
+    let method = match method {
+        Method::AddNode { ref node_id, .. } if core.has_node(node_id) => method,
+        method => medulla_h_graph_ops::graph_ops::gateway_graph::stamp_owner_id_if_applicable(
+            method, caller, isolation,
+        ),
+    };
 
     // MEDULLA-IDENTITY-R727.1: a node a verified writer creates carries the writer's tenant and
     // owner before it is applied, so the live graph and the durable batch agree on the stamp.
