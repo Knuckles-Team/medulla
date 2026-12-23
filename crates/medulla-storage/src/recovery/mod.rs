@@ -6,6 +6,7 @@ pub mod archiver;
 pub mod authority;
 pub mod backup;
 pub mod contents;
+mod copy_check;
 pub mod evidence;
 pub mod receipts;
 pub mod semantic_merge;

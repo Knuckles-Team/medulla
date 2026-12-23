@@ -228,8 +228,8 @@ pub fn rebind_verified_copy(path: &Path) -> Result<(), String> {
 /// (MEDULLA-DURABLE-KERNEL-R862.12).
 ///
 /// The copy must have been closed cleanly. Every page is compared with its checksum, then every
-/// row goes through the recovery scan under the root the file carries. The root and the rows stay
-/// as they are, so a copy that is refused still refuses the ordinary open.
+/// row goes through the recovery scan under the root the file carries. The file is only read, so
+/// a copy that is refused still refuses the ordinary open and the next check.
 pub fn verify_copied_store(
     path: &Path,
     private_integrity: Option<std::sync::Arc<dyn PrivatePayloadIntegrity>>,
@@ -237,13 +237,8 @@ pub fn verify_copied_store(
     if !store_closed_cleanly(path)? {
         return Err("it was not closed cleanly".to_string());
     }
-    let mut database = redb::Database::open(path).map_err(|error| error.to_string())?;
-    if !database
-        .check_integrity()
-        .map_err(|error| error.to_string())?
-    {
-        return Err("a page does not match its checksum".to_string());
-    }
+    super::copy_check::pages_match_their_checksums(path)?;
+    let database = redb::ReadOnlyDatabase::open(path).map_err(|error| error.to_string())?;
     let rtx = database.begin_read().map_err(|error| error.to_string())?;
     let root = require_persisted_root(
         &rtx.open_table(STORE_ROOT)
