@@ -46,7 +46,7 @@ fn native_public_owner_cas_drift_rolls_back_before_terminal_lane_transition() {
     );
     assert_eq!(
         drift.unwrap_err(),
-        "native WorkItem authority required for protected field 'lease_owner'"
+        "ACCESS_DENIED: native WorkItem authority required for protected field 'lease_owner'"
     );
 
     let stored = read_one_node(

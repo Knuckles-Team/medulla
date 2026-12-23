@@ -98,7 +98,9 @@ pub(crate) fn apply_crossmodal_blob_ref(
                 .unwrap_or(true)
         })
     {
-        return Err("native WorkItem authority required for generic blob update".to_string());
+        return Err(
+            "ACCESS_DENIED: native WorkItem authority required for generic blob update".to_string(),
+        );
     }
     let mut props: serde_json::Map<String, serde_json::Value> = match current {
         Some(bytes) => decode_durable(&bytes)?,

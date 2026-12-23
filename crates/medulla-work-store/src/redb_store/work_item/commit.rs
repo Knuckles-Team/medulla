@@ -1252,7 +1252,8 @@ mod tests {
                 let error =
                     apply(&temp.shard, &tag, with(&tag, position, extra), 1_000).unwrap_err();
                 assert!(
-                    error.starts_with("INVALID_ARGUMENT") || error.starts_with("native "),
+                    error.starts_with("INVALID_ARGUMENT")
+                        || error.starts_with("ACCESS_DENIED: native "),
                     "{tag} {extra}: {error}"
                 );
             }
