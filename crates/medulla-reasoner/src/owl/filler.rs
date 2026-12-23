@@ -41,32 +41,45 @@ struct SuccessorConstraint {
     conf: f64,
 }
 
-/// Every successor constraint, indexed by the role it is declared on, plus the role
-/// hierarchy needed to apply a super-role's constraints to its sub-roles.
+/// Every successor constraint by the role it applies to.
 #[derive(Debug, Default)]
 pub(super) struct FillerRules {
-    /// `super_roles[r]` — every `s` with `r ⊑* s`, including `r` itself.
-    super_roles: BTreeMap<String, BTreeSet<String>>,
+    /// The constraints on an `r`-successor: those declared on `r` and on every `s` with
+    /// `r ⊑* s`, in the order of the role names. A role without one is absent.
     by_role: BTreeMap<String, Vec<SuccessorConstraint>>,
 }
 
 impl FillerRules {
     pub(super) fn build(ont: &Ontology) -> Self {
-        let mut rules = Self {
-            super_roles: super_role_closure(ont),
-            by_role: BTreeMap::new(),
-        };
+        let mut declared = Self::default();
         for (role, class, label) in effective_ranges(ont) {
-            rules.push(role, class, label, None, 1.0);
+            declared.push(role, class, label, None, 1.0);
         }
         for (sub, role, class, label, conf) in &ont.all_values {
-            rules.push(
+            declared.push(
                 role.clone(),
                 class.clone(),
                 label.clone(),
                 Some(sub.clone()),
                 *conf,
             );
+        }
+        let mut super_roles = super_role_closure(ont);
+        for role in declared.by_role.keys() {
+            super_roles.entry(role.clone()).or_default();
+        }
+        let mut rules = Self::default();
+        for (role, mut roles) in super_roles {
+            roles.insert(role.clone());
+            let constraints: Vec<SuccessorConstraint> = roles
+                .iter()
+                .filter_map(|r| declared.by_role.get(r))
+                .flatten()
+                .cloned()
+                .collect();
+            if !constraints.is_empty() {
+                rules.by_role.insert(role, constraints);
+            }
         }
         rules
     }
@@ -90,19 +103,16 @@ impl FillerRules {
             });
     }
 
-    /// The constraints that apply to an `role`-successor of a member of `a`: those
-    /// declared on `role` or any super-role, whose source condition `a` satisfies.
+    /// The constraints that apply to an `role`-successor of a member of `a`: those whose
+    /// source condition `a` satisfies.
     fn applicable<'a>(
         &'a self,
-        role: &'a str,
+        role: &str,
         subsumers_of_a: &'a BTreeSet<String>,
     ) -> impl Iterator<Item = &'a SuccessorConstraint> + 'a {
-        let own = std::iter::once(role.to_string());
-        let supers = self.super_roles.get(role).into_iter().flatten().cloned();
-        own.chain(supers)
-            .collect::<BTreeSet<String>>()
+        self.by_role
+            .get(role)
             .into_iter()
-            .filter_map(move |r| self.by_role.get(&r))
             .flatten()
             .filter(move |c| {
                 c.when_source_is
@@ -223,7 +233,7 @@ impl RefinedFillers {
     }
 }
 
-fn is_refined(class: &str) -> bool {
+pub(super) fn is_refined(class: &str) -> bool {
     class.starts_with(REFINED_PREFIX)
 }
 
@@ -242,6 +252,7 @@ pub(super) fn apply_filler_refinement(reasoner: &mut Reasoner, rules: &FillerRul
     let pairs: Vec<(String, String, String)> = reasoner
         .r
         .iter()
+        .filter(|(role, _)| rules.by_role.contains_key(*role))
         .flat_map(|(role, pairs)| {
             pairs
                 .iter()

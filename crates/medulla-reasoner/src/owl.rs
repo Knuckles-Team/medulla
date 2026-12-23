@@ -843,6 +843,29 @@ fn lift_domains_into_el(ont: &mut Ontology) {
     }
 }
 
+/// Lift the domains that follow only from two parts of a merged ontology together: an
+/// inverse declared in one and the range of its partner in the other.
+fn lift_transferred_domains(ont: &mut Ontology) {
+    let lifted: HashSet<(String, String)> = ont
+        .gcis
+        .iter()
+        .filter_map(|gci| match (gci.lhs.as_slice(), &gci.rhs) {
+            ([Concept::Some(role, filler)], Concept::Named(class))
+                if **filler == Concept::thing() =>
+            {
+                Some((role.clone(), class.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    for (role, class, label) in filler::transferred_domains(ont) {
+        if !lifted.contains(&(role.clone(), class.clone())) {
+            let source = Concept::Some(role, Box::new(Concept::thing()));
+            push_gci(ont, vec![source], Concept::Named(class), label, 1.0);
+        }
+    }
+}
+
 /// Parse a class expression rooted at node `id`: a named class, an
 /// `owl:Restriction`/`someValuesFrom` existential, or an `owl:intersectionOf` (whose
 /// conjuncts each recurse). `None` if `id` is not a recognised class expression.
@@ -1268,6 +1291,58 @@ pub fn explain_instance(
 type RhsAxiom = (Concept, String, f64);
 /// An existential-RHS axiom `B ⊑ ∃r.D` indexed by `B`: `(role, filler, label, conf)`.
 type SomeRhsAxiom = (String, Concept, String, f64);
+/// The `∃r.D ⊑ E` axioms by role, then by filler: a pair of a role that no axiom reads is
+/// passed over with one lookup.
+type SomeLhsIndex = HashMap<String, HashMap<String, Vec<RhsAxiom>>>;
+/// The disjoint pairs, and which of them start with a given class.
+struct DisjointIndex<'o> {
+    pairs: &'o [(String, String, String)],
+    by_first: HashMap<&'o str, Vec<usize>>,
+}
+
+impl<'o> DisjointIndex<'o> {
+    fn build(pairs: &'o [(String, String, String)]) -> Self {
+        let mut by_first: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (at, (first, ..)) in pairs.iter().enumerate() {
+            by_first.entry(first).or_default().push(at);
+        }
+        Self { pairs, by_first }
+    }
+
+    /// The pairs with both classes in `subsumers`, in their order.
+    fn holding(&self, subsumers: &BTreeSet<String>) -> Vec<&'o (String, String, String)> {
+        let mut at: Vec<usize> = subsumers
+            .iter()
+            .filter_map(|class| self.by_first.get(class.as_str()))
+            .flatten()
+            .copied()
+            .filter(|&at| subsumers.contains(&self.pairs[at].1))
+            .collect();
+        at.sort_unstable();
+        at.into_iter().map(|at| &self.pairs[at]).collect()
+    }
+}
+
+/// The `B₁ ⊓ … ⊓ Bₙ ⊑ C` axioms in order, and which of them start with a given conjunct.
+#[derive(Default)]
+struct ConjunctionIndex {
+    axioms: Vec<(Vec<String>, Concept, String, f64)>,
+    by_first: HashMap<String, Vec<usize>>,
+}
+
+impl ConjunctionIndex {
+    /// The first axiom at or after `from` whose conjuncts are all in `subsumers`.
+    fn next_holding(&self, subsumers: &BTreeSet<String>, from: usize) -> Option<usize> {
+        subsumers
+            .iter()
+            .filter_map(|class| self.by_first.get(class))
+            .flatten()
+            .copied()
+            .filter(|&at| at >= from)
+            .filter(|&at| self.axioms[at].0.iter().all(|c| subsumers.contains(c)))
+            .min()
+    }
+}
 
 /// Index a single GCI into the four completion-rule indexes consulted by
 /// [`Reasoner::saturate`] (via [`Reasoner::index_gcis`]).
@@ -1276,7 +1351,7 @@ fn index_one_gci(
     sub_index: &mut HashMap<String, Vec<RhsAxiom>>,
     conj_axioms: &mut Vec<(Vec<String>, Concept, String, f64)>,
     some_rhs: &mut HashMap<String, Vec<SomeRhsAxiom>>,
-    some_lhs: &mut HashMap<(String, String), Vec<RhsAxiom>>,
+    some_lhs: &mut SomeLhsIndex,
 ) {
     let rhs = g.rhs.clone();
     if g.lhs.len() != 1 {
@@ -1305,7 +1380,9 @@ fn index_one_gci(
         Concept::Some(r, d) => {
             // ∃r.D ⊑ E
             some_lhs
-                .entry((r.clone(), d.key()))
+                .entry(r.clone())
+                .or_default()
+                .entry(d.key())
                 .or_default()
                 .push((rhs, g.label.clone(), g.conf));
         }
@@ -1466,11 +1543,48 @@ impl Reasoner {
     /// from scratch (CONCEPT:MEDULLA-KG.ontology.incremental-materialization incremental materialization). Returns the new
     /// classification.
     pub fn add_axioms(&mut self, delta: Ontology) -> Classification {
+        self.extend(delta);
+        self.snapshot()
+    }
+
+    /// [`Reasoner::add_axioms`] without the projection.
+    fn extend(&mut self, delta: Ontology) {
         merge_ontology(&mut self.ont, delta);
+        lift_transferred_domains(&mut self.ont);
         // Seed any newly-introduced classes; keep existing S/R.
         self.seed();
         self.saturate();
-        self.snapshot()
+    }
+
+    /// A finished closure to continue from: it answers which classes are satisfiable and
+    /// keeps no proofs, so a copy of it costs the closure alone. `None` when the work was
+    /// interrupted before the closure was finished.
+    #[cfg(feature = "owl-dl")]
+    pub(crate) fn saturated_without_proofs(triples: &[Triple]) -> Option<Self> {
+        let mut reasoner = Self::from_triples(triples);
+        reasoner.seed();
+        reasoner.saturate();
+        reasoner.just = HashMap::new();
+        reasoner.dependents = HashMap::new();
+        (!reasoner.meter.exhausted()).then_some(reasoner)
+    }
+
+    /// Whether every class stays satisfiable when `delta` joins this closure, which itself
+    /// is not changed: the `consistent` of [`Reasoner::add_axioms`].
+    #[cfg(feature = "owl-dl")]
+    pub(crate) fn stays_consistent_with(&self, delta: Ontology) -> bool {
+        let mut extended = self.clone();
+        extended.extend(delta);
+        !extended.meter.exhausted() && extended.has_no_unsatisfiable_class()
+    }
+
+    #[cfg(feature = "owl-dl")]
+    fn has_no_unsatisfiable_class(&self) -> bool {
+        let nothing = iri(OWL_NOTHING);
+        self.s
+            .iter()
+            .filter(|(class, _)| **class != nothing && !filler::is_refined(class))
+            .all(|(_, subsumers)| !subsumers.contains(&nothing))
     }
 
     /// The completion loop. Applies the EL⁺ rules until no `S`/`R` membership changes:
@@ -1507,6 +1621,7 @@ impl Reasoner {
 
         // disjoint pairs by class for CR-disjoint.
         let disjoint: Vec<(String, String, String)> = self.ont.disjoint.clone();
+        let disjoint = DisjointIndex::build(&disjoint);
         // Range and allValuesFrom constraints on role successors (filler refinement).
         let fillers = filler::FillerRules::build(&self.ont);
         let chains = self.ont.chains.clone();
@@ -1542,9 +1657,9 @@ impl Reasoner {
         &self,
     ) -> (
         HashMap<String, Vec<RhsAxiom>>,
-        Vec<(Vec<String>, Concept, String, f64)>,
+        ConjunctionIndex,
         HashMap<String, Vec<SomeRhsAxiom>>,
-        HashMap<(String, String), Vec<RhsAxiom>>,
+        SomeLhsIndex,
     ) {
         // single-conjunct sub: B -> [(C, axiom_label, conf)]
         let mut sub_index: HashMap<String, Vec<RhsAxiom>> = HashMap::new();
@@ -1553,7 +1668,7 @@ impl Reasoner {
         // existential RHS: B -> [(r, D, label, conf)]  (B ⊑ ∃r.D)
         let mut some_rhs: HashMap<String, Vec<SomeRhsAxiom>> = HashMap::new();
         // existential LHS: (r, D) -> [(E, label, conf)]  (∃r.D ⊑ E)
-        let mut some_lhs: HashMap<(String, String), Vec<RhsAxiom>> = HashMap::new();
+        let mut some_lhs = SomeLhsIndex::new();
 
         for g in &self.ont.gcis {
             index_one_gci(
@@ -1565,7 +1680,15 @@ impl Reasoner {
             );
         }
 
-        (sub_index, conj_axioms, some_rhs, some_lhs)
+        let mut conjunctions = ConjunctionIndex::default();
+        for (at, (conjuncts, ..)) in conj_axioms.iter().enumerate() {
+            if let Some(first) = conjuncts.first() {
+                let axioms = conjunctions.by_first.entry(first.clone()).or_default();
+                axioms.push(at);
+            }
+        }
+        conjunctions.axioms = conj_axioms;
+        (sub_index, conjunctions, some_rhs, some_lhs)
     }
 
     /// CR-sub (`B ⊑ C`) and CR-some⁺ (`B ⊑ ∃r.D`) for class `a`, over its fresh `S(a)`.
@@ -1597,6 +1720,9 @@ impl Reasoner {
         let mut changed = false;
         for (c, label, axiom_conf) in rules {
             let Concept::Named(cn) = c else { continue };
+            if self.is_known(a, cn) {
+                continue;
+            }
             // conjunctive rule: conf(a⊑c) = conf(a⊑b) × conf(b⊑c).
             let conf = self.cur_conf(a, b) * axiom_conf;
             if self.add_sub(
@@ -1644,20 +1770,20 @@ impl Reasoner {
     }
 
     /// CR-conj⁻: if every conjunct of a conjunctive LHS is in `S(a)`, add the RHS.
-    fn apply_cr_conj_minus(
-        &mut self,
-        a: &str,
-        conj_axioms: &[(Vec<String>, Concept, String, f64)],
-    ) -> bool {
+    fn apply_cr_conj_minus(&mut self, a: &str, conjunctions: &ConjunctionIndex) -> bool {
         let mut changed = false;
-        for (conjuncts, c, label, axiom_conf) in conj_axioms {
-            let holds = conjuncts
-                .iter()
-                .all(|b| self.s.get(a).map(|s| s.contains(b)).unwrap_or(false));
-            if !holds {
+        let mut from = 0;
+        while let Some(at) = self
+            .s
+            .get(a)
+            .and_then(|subsumers| conjunctions.next_holding(subsumers, from))
+        {
+            from = at + 1;
+            let (conjuncts, c, label, axiom_conf) = &conjunctions.axioms[at];
+            let Concept::Named(cn) = c else { continue };
+            if self.is_known(a, cn) {
                 continue;
             }
-            let Concept::Named(cn) = c else { continue };
             let premises: Vec<(String, String)> = conjuncts
                 .iter()
                 .map(|b| (a.to_string(), b.clone()))
@@ -1673,23 +1799,29 @@ impl Reasoner {
         changed
     }
 
+    /// Is this subsumption recorded, with nothing left to learn about it? A weighted run
+    /// may still raise its confidence.
+    fn is_known(&self, a: &str, b: &str) -> bool {
+        !self.weighted && self.s.get(a).is_some_and(|s| s.contains(b))
+    }
+
+    /// [`Reasoner::is_known`] for a role pair.
+    fn is_known_pair(&self, r: &str, pair: &(String, String)) -> bool {
+        !self.weighted && self.r.get(r).is_some_and(|pairs| pairs.contains(pair))
+    }
+
     /// CR-disjoint: `D1, D2 ∈ S(a)` and `D1 ⊓ D2 ⊑ ⊥` ⇒ `⊥ ∈ S(a)`.
-    fn apply_cr_disjoint(
-        &mut self,
-        a: &str,
-        disjoint: &[(String, String, String)],
-        nothing: &str,
-    ) -> bool {
+    fn apply_cr_disjoint(&mut self, a: &str, disjoint: &DisjointIndex<'_>, nothing: &str) -> bool {
+        if self.is_known(a, nothing) {
+            return false;
+        }
+        let holding = self
+            .s
+            .get(a)
+            .map(|s| disjoint.holding(s))
+            .unwrap_or_default();
         let mut changed = false;
-        for (d1, d2, label) in disjoint {
-            let has = self
-                .s
-                .get(a)
-                .map(|s| s.contains(d1) && s.contains(d2))
-                .unwrap_or(false);
-            if !has {
-                continue;
-            }
+        for (d1, d2, label) in holding {
             let conf = self.cur_conf(a, d1) * self.cur_conf(a, d2);
             if self.add_sub(
                 a,
@@ -1707,11 +1839,7 @@ impl Reasoner {
 
     /// CR-some⁻ (`∃r.D ⊑ E`) and CR-bot (`⊥` propagates up an existential) over the
     /// current `R`.
-    fn apply_cr_some_minus_and_bot(
-        &mut self,
-        some_lhs: &HashMap<(String, String), Vec<RhsAxiom>>,
-        nothing: &str,
-    ) -> bool {
+    fn apply_cr_some_minus_and_bot(&mut self, some_lhs: &SomeLhsIndex, nothing: &str) -> bool {
         let roles_snapshot: Vec<(String, Vec<(String, String)>)> = self
             .r
             .iter()
@@ -1719,8 +1847,11 @@ impl Reasoner {
             .collect();
         let mut changed = false;
         for (r, pairs) in &roles_snapshot {
+            let by_filler = some_lhs.get(r);
             for (a, b) in pairs {
-                changed |= self.apply_cr_some_minus_for(r, a, b, some_lhs);
+                if let Some(by_filler) = by_filler {
+                    changed |= self.apply_cr_some_minus_for(r, a, b, by_filler);
+                }
                 changed |= self.apply_cr_bot_for(r, a, b, nothing);
             }
         }
@@ -1733,22 +1864,22 @@ impl Reasoner {
         r: &str,
         a: &str,
         b: &str,
-        some_lhs: &HashMap<(String, String), Vec<RhsAxiom>>,
+        by_filler: &HashMap<String, Vec<RhsAxiom>>,
     ) -> bool {
-        let s_b: Vec<String> = self
+        let read: Vec<(String, &Vec<RhsAxiom>)> = self
             .s
             .get(b)
-            .cloned()
-            .unwrap_or_default()
             .into_iter()
+            .flatten()
+            .filter_map(|d| by_filler.get(d).map(|rules| (d.clone(), rules)))
             .collect();
         let mut changed = false;
-        for d in &s_b {
-            let Some(rules) = some_lhs.get(&(r.to_string(), d.clone())) else {
-                continue;
-            };
-            for (e, label, axiom_conf) in rules {
+        for (d, rules) in &read {
+            for (e, label, axiom_conf) in rules.iter() {
                 let Concept::Named(en) = e else { continue };
+                if self.is_known(a, en) {
+                    continue;
+                }
                 let conf = self.cur_rconf(r, a, b) * self.cur_conf(b, d) * axiom_conf;
                 let derivation = Derivation {
                     rule: "CR-some⁻",
@@ -1767,7 +1898,8 @@ impl Reasoner {
     /// CR-bot: `⊥ ∈ S(b)`, `(a,b) ∈ R(r)` ⇒ `⊥ ∈ S(a)` — the empty filler propagates
     /// unsatisfiability up an existential.
     fn apply_cr_bot_for(&mut self, r: &str, a: &str, b: &str, nothing: &str) -> bool {
-        if !self.s.get(b).map(|s| s.contains(nothing)).unwrap_or(false) {
+        if !self.s.get(b).map(|s| s.contains(nothing)).unwrap_or(false) || self.is_known(a, nothing)
+        {
             return false;
         }
         let conf = self.cur_rconf(r, a, b) * self.cur_conf(b, nothing);
@@ -1784,9 +1916,14 @@ impl Reasoner {
     fn apply_cr_subrole(&mut self, sub_roles: &[(String, String, String, f64)]) -> bool {
         let mut changed = false;
         for (r, sup, label, axiom_conf) in sub_roles {
-            let Some(pairs) = self.r.get(r).cloned() else {
+            let Some(pairs) = self.r.get(r) else {
                 continue;
             };
+            let pairs: Vec<(String, String)> = pairs
+                .iter()
+                .filter(|pair| !self.is_known_pair(sup, pair))
+                .cloned()
+                .collect();
             for (a, b) in pairs {
                 let conf = self.cur_rconf(r, &a, &b) * axiom_conf;
                 if self.add_role_weighted(sup, &a, &b, conf) {
@@ -1818,6 +1955,9 @@ impl Reasoner {
 
     fn apply_one_cr_chain(&mut self, ch: &RoleChain) -> bool {
         let (r1, r2) = (&ch.chain[0], &ch.chain[1]);
+        if !self.r.contains_key(r1) || !self.r.contains_key(r2) {
+            return false;
+        }
         let left = self.r.get(r1).cloned().unwrap_or_default();
         let right = self.r.get(r2).cloned().unwrap_or_default();
         // index right by its source
@@ -1857,11 +1997,17 @@ impl Reasoner {
 
     /// Current confidence of a subsumption `(a,b)`.
     fn cur_conf(&self, a: &str, b: &str) -> f64 {
+        if !self.weighted {
+            return 1.0;
+        }
         self.confidence_of(self.conf.get(&(a.to_string(), b.to_string())))
     }
 
     /// Current confidence of a role pair `(r,(a,b))`.
     fn cur_rconf(&self, r: &str, a: &str, b: &str) -> f64 {
+        if !self.weighted {
+            return 1.0;
+        }
         self.confidence_of(
             self.rconf
                 .get(&(r.to_string(), a.to_string(), b.to_string())),

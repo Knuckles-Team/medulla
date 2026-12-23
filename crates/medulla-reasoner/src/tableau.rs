@@ -65,6 +65,7 @@ mod abox;
 mod absorption;
 mod decision_cache;
 mod engine;
+mod kept_core;
 mod module;
 mod search;
 mod store;
@@ -76,6 +77,7 @@ pub use engine::{
     abox_consistency_within, check_pack_ontology, inconsistency_witness_within,
     is_consistent_within, CoreBuilds, ReasonerConfig, TableauReasoner,
 };
+pub use kept_core::{CoreExtension, KeptCore};
 pub use terminology::reason_dl_terminology;
 
 // ── OWL / RDF(S) vocabulary IRIs used by the DL parser ───────────────────────
@@ -448,41 +450,44 @@ fn apply_role_edge_triple(ont: &mut DlOntology, s: &str, p: &str, o: &Term) {
     }
 }
 
+/// What one triple states: an axiom, an assertion, or nothing of its own. Apart from the
+/// triple it reads only the class expressions rooted at its subject and object.
+fn apply_dl_triple(idx: &TripleIndex, ont: &mut DlOntology, t: &Triple) {
+    let s = term_key(&t.subject.clone().into());
+    let p = t.predicate.as_str();
+    let o = &t.object;
+    let ok = term_key(o);
+    match p {
+        RDFS_SUBCLASS_OF => apply_subclass_of_triple(idx, ont, &s, &ok),
+        OWL_EQUIVALENT_CLASS => apply_equivalent_class_triple(idx, ont, &s, &ok),
+        OWL_DISJOINT_WITH => apply_disjoint_with_triple(idx, ont, &s, &ok),
+        RDFS_DOMAIN => push_role_class(idx, &mut ont.domains, &s, &ok),
+        RDFS_RANGE => push_role_class(idx, &mut ont.ranges, &s, &ok),
+        RDFS_SUBPROPERTY_OF => {
+            if let Term::NamedNode(sup) = o {
+                ont.sub_roles.push((s.clone(), iri(sup.as_str())));
+            }
+        }
+        OWL_SAME_AS => {
+            apply_individual_identity_triple(&mut ont.same_as, &mut ont.individuals, &s, o)
+        }
+        OWL_DIFFERENT_FROM => {
+            apply_individual_identity_triple(&mut ont.different_from, &mut ont.individuals, &s, o)
+        }
+        RDF_TYPE => apply_rdf_type_triple(idx, ont, &s, &ok, o),
+        // Structurally-consumed predicates carry no direct axiom here.
+        _ if STRUCTURAL_PREDICATES.contains(&p) => {}
+        // Anything else with an IRI object between two individuals is a role edge.
+        _ => apply_role_edge_triple(ont, &s, p, o),
+    }
+}
+
 pub fn parse_dl_ontology(triples: &[Triple]) -> DlOntology {
     let idx = TripleIndex::build(triples);
     let mut ont = DlOntology::default();
 
     for t in triples {
-        let s = term_key(&t.subject.clone().into());
-        let p = t.predicate.as_str();
-        let o = &t.object;
-        let ok = term_key(o);
-        match p {
-            RDFS_SUBCLASS_OF => apply_subclass_of_triple(&idx, &mut ont, &s, &ok),
-            OWL_EQUIVALENT_CLASS => apply_equivalent_class_triple(&idx, &mut ont, &s, &ok),
-            OWL_DISJOINT_WITH => apply_disjoint_with_triple(&idx, &mut ont, &s, &ok),
-            RDFS_DOMAIN => push_role_class(&idx, &mut ont.domains, &s, &ok),
-            RDFS_RANGE => push_role_class(&idx, &mut ont.ranges, &s, &ok),
-            RDFS_SUBPROPERTY_OF => {
-                if let Term::NamedNode(sup) = o {
-                    ont.sub_roles.push((s.clone(), iri(sup.as_str())));
-                }
-            }
-            OWL_SAME_AS => {
-                apply_individual_identity_triple(&mut ont.same_as, &mut ont.individuals, &s, o)
-            }
-            OWL_DIFFERENT_FROM => apply_individual_identity_triple(
-                &mut ont.different_from,
-                &mut ont.individuals,
-                &s,
-                o,
-            ),
-            RDF_TYPE => apply_rdf_type_triple(&idx, &mut ont, &s, &ok, o),
-            // Structurally-consumed predicates carry no direct axiom here.
-            _ if STRUCTURAL_PREDICATES.contains(&p) => {}
-            // Anything else with an IRI object between two individuals is a role edge.
-            _ => apply_role_edge_triple(&mut ont, &s, p, o),
-        }
+        apply_dl_triple(&idx, &mut ont, t);
     }
 
     // Build the class signature from every concept mentioned.
