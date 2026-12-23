@@ -25,6 +25,7 @@ Prefers the shared ``MEDULLA_TEST_BINARY`` (conftest.py's
 import os
 import signal
 import subprocess
+import threading
 import time
 
 import pytest
@@ -38,7 +39,7 @@ from conftest import (
     strict_server_env,
 )
 
-from medulla.client import SyncMedullaClient
+from medulla.client import EngineResponseError, SyncMedullaClient
 
 RUST_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 AUTH_SECRET = "test-graceful-shutdown-secret"
@@ -323,6 +324,73 @@ def test_sigterm_with_the_background_sweeps_running_stops_them_before_the_flush(
             f"a background loop reached the closed writer ({closed}):\n"
             + after_signal[:2000]
         )
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R006.10")
+def test_clients_that_keep_sending_during_a_stop_are_told_to_retry(tmp_path):
+    """Verifies MEDULLA-DURABLE-KERNEL-R006.10: at a stop a request is answered or told
+    to retry, never refused for another reason, and no answered write is lost."""
+    graph = "stop:clients"
+    binary, socket_path, persist_dir, proc = _written_engine(tmp_path, graph)
+    answered: list[str] = []
+    refused: list[str] = []
+
+    def send(number: int) -> None:
+        client = _client(socket_path, graph)
+        turn = 0
+        while proc.poll() is None:
+            node = f"c{number}-{turn}"
+            turn += 1
+            try:
+                if number % 2:
+                    client.nodes.add(node, {"type": "Node"})
+                    answered.append(node)
+                else:
+                    client.query.sql("SELECT * FROM kept")
+            except EngineResponseError as error:
+                refused.append(str(error))
+                time.sleep(0.01)
+            except (OSError, RuntimeError):
+                return  # the engine is gone
+
+    threads = [threading.Thread(target=send, args=(n,), daemon=True) for n in range(6)]
+    try:
+        for thread in threads:
+            thread.start()
+        time.sleep(2.0)
+        assert refused == [], "a request was refused before the stop"
+        proc.send_signal(signal.SIGTERM)
+        output, error = proc.communicate(timeout=60)
+        for thread in threads:
+            thread.join(30)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+    log = (output + error).decode(errors="replace")
+    assert proc.returncode == 0, log[-3000:]
+    assert [r for r in refused if not r.startswith("BUSY")] == []
+    assert "writer thread is gone" not in log
+
+    proc2 = _launch(binary, socket_path, str(persist_dir), {})
+    try:
+        client = _client(socket_path, graph)
+        assert answered, "no write was answered before the stop"
+        lost = [node for node in answered if client.nodes.properties(node) is None]
+        client.close()
+        assert lost == []
+    finally:
+        proc2.kill()
+        proc2.communicate()
+
+
+def _client(socket_path: str, graph: str) -> SyncMedullaClient:
+    return SyncMedullaClient.connect(
+        socket_path=socket_path,
+        graph_name=graph,
+        auth_secret=AUTH_SECRET,
+        verified_context=request_context(),
+    )
 
 
 def _written_engine(tmp_path, graph: str):

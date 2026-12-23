@@ -66,3 +66,23 @@ async fn quiesce_gives_up_at_its_limit_while_a_loop_still_runs() {
     drop(claim);
     assert!(lifecycle.quiesce(Duration::from_millis(50)).await);
 }
+
+// spec: MEDULLA-DURABLE-KERNEL-R006.10
+#[tokio::test]
+async fn a_stopped_token_lets_no_work_in_and_waits_for_the_work_it_let_in() {
+    let lifecycle = Lifecycle::new();
+    let running = lifecycle.admit().expect("work before the stop is let in");
+    lifecycle.stop();
+    assert!(
+        lifecycle.admit().is_none(),
+        "work after the stop is refused"
+    );
+    assert_eq!(
+        lifecycle.live(),
+        1,
+        "a refused piece of work is not counted"
+    );
+    assert!(!lifecycle.quiesce(Duration::from_millis(50)).await);
+    drop(running);
+    assert!(lifecycle.quiesce(Duration::from_millis(50)).await);
+}

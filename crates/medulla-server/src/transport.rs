@@ -511,6 +511,8 @@ async fn dispatch_reserved_request(
     limits: ConnectionLimits,
     peer_gone: RequestCancel,
     waiting_places: Arc<Semaphore>,
+    running: medulla_observe::lifecycle::LiveLoop,
+    requests: medulla_observe::lifecycle::Lifecycle,
 ) {
     let dispatch_start = std::time::Instant::now();
     let qos_class = reservation.qos.permit.as_ref().map(|permit| permit.class());
@@ -524,13 +526,10 @@ async fn dispatch_reserved_request(
         )),
     };
     // A call on the reserved read lane never waits for its graph: the lane is small.
-    let wait = reservation.global.as_ref().map(|_| {
-        OpeningWait::new(
-            limits.dispatch_deadline,
-            waiting_places,
-            medulla_observe::lifecycle::global().clone(),
-        )
-    });
+    let wait = reservation
+        .global
+        .as_ref()
+        .map(|_| OpeningWait::new(limits.dispatch_deadline, waiting_places, requests));
     let response = dispatch_within_deadline(
         opening_wait::scope(wait, boxed),
         limits.dispatch_deadline,
@@ -545,6 +544,7 @@ async fn dispatch_reserved_request(
     let _ = tx
         .send(encode_bounded_frame(&response, limits.response_bytes))
         .await;
+    drop(running);
     drop(reservation.read);
     drop(reservation.per_graph);
     drop(reservation.global);
@@ -583,6 +583,22 @@ pub async fn handle_connection<S>(stream: S, state: Arc<RwLock<ServerState>>)
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
 {
+    serve_connection(stream, state, medulla_observe::lifecycle::requests()).await;
+}
+
+/// The answer to a request that arrives after the stop signal (MEDULLA-DURABLE-KERNEL-R006.10).
+/// Nothing of the request has run, so the caller may send it again.
+const STOPPING: &str = "BUSY: the engine is stopping, retry with backoff";
+
+/// [`handle_connection`] under the token `requests`. Once it has stopped, the connection stays
+/// open and answers every further request with [`STOPPING`]; requests that run end as usual.
+async fn serve_connection<S>(
+    stream: S,
+    state: Arc<RwLock<ServerState>>,
+    requests: &medulla_observe::lifecycle::Lifecycle,
+) where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
     let pools = AdmissionPools::snapshot(&state).await;
     let qos = medulla_server_obs::qos::configured();
     let limits = ConnectionLimits::configured();
@@ -604,6 +620,16 @@ where
             }
             Err(IngressEnd::Stopped) => break,
         };
+        let Some(running) = requests.admit() else {
+            if tx
+                .send(encode_frame(&Response::err(req.id, STOPPING)))
+                .await
+                .is_err()
+            {
+                break;
+            }
+            continue;
+        };
         let is_shutdown = matches!(req.method, Method::Shutdown);
         let reservation =
             match reserve_request(&req, &state, work.permits(), &pools, qos.as_ref(), &tx).await {
@@ -622,6 +648,8 @@ where
             limits,
             peer_gone.clone(),
             waiting_places.clone(),
+            running,
+            requests.clone(),
         ));
         if is_shutdown {
             break;

@@ -617,7 +617,20 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
     };
     server_startup::serve_transports(transports, &state, &shutdown).await?;
 
-    // The accept loop has exited: stop every background loop and wait for them to end before
+    // The accept loop has exited, but clients still hold open connections. From here they are told
+    // to retry, and the requests that run are answered while every store is still open
+    // (MEDULLA-DURABLE-KERNEL-R006.10).
+    let requests = medulla_observe::lifecycle::requests();
+    requests.stop();
+    if !requests.quiesce(std::time::Duration::from_secs(10)).await {
+        tracing::warn!(
+            code = "REQUESTS_NOT_ENDED",
+            running = requests.live(),
+            "requests still run after the stop; the stores close without them"
+        );
+    }
+
+    // Now stop every background loop and wait for them to end before
     // the durable writer is flushed, so none enqueues work behind its shutdown or fails against
     // it (MEDULLA-DURABLE-KERNEL-R006.7).
     medulla_observe::lifecycle::stop();

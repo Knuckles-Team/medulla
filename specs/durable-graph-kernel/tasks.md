@@ -1504,3 +1504,9 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: WORKFLOW_VERSION_CONFLICT, RECORD_HEAD_CONFLICT.
   - Release: 3.3.6.
   - Accept: `pytest tests/durable/test_competing_writes_served.py`.
+- [ ] T3347 [US1] MEDULLA-DURABLE-KERNEL-R006.10 Answer running requests at a stop and tell later ones to retry
+  - Files: `crates/medulla-observe/src/lifecycle.rs`, `crates/medulla-server/src/transport.rs`, `src/main.rs`.
+  - Outcome: A client that keeps sending during a stop sees answers and BUSY, and no answered write is lost.
+  - Refusal triggers: BUSY.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/test_graceful_shutdown.py`.
