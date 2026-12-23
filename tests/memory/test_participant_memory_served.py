@@ -15,6 +15,7 @@ import sys
 import uuid
 from pathlib import Path
 
+import msgpack
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -35,6 +36,7 @@ from ingest.test_source_stream_versions_served import (
     connect,
     import_entries,
 )
+from packs.test_domain_pack_run_served import _input, _integrity, _manifest
 
 from medulla import decision_client as dc
 from medulla.client import EngineResponseError, MedullaClient
@@ -593,6 +595,29 @@ class _Account:
             return ""
 
 
+def _thread_pack(connector: str) -> dict:
+    """The run of a domain pack whose one row would be a thread of the session."""
+    names = ("session_id", "connector")
+    manifest = {
+        **_manifest("transcript-thread"),
+        "classes": [{"name": "Transcript", "properties": [*names], "relations": []}],
+        "mappings": [
+            {
+                "source_kind": "column",
+                "selector": name,
+                "target_class": "Transcript",
+                "target_property_or_relation": name,
+            }
+            for name in names
+        ],
+    }
+    manifest["integrity_sha256"] = _integrity({**manifest, "integrity_sha256": ""})
+    pack = _input(manifest)
+    pack["rows"][0]["fields"] = {"session_id": SESSION, "connector": connector}
+    return {"op": "run", "input": pack}
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R760.18")
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R617.10")
 @pytest.mark.asyncio
 async def test_a_stranger_who_knows_the_session_id_becomes_no_member() -> None:
@@ -684,13 +709,47 @@ async def test_a_stranger_who_knows_the_session_id_becomes_no_member() -> None:
         }
         thread = f"transcript-thread:{uuid.uuid4().hex}"
         iri = f"urn:medulla:participant:{elsewhere}:bo-2"
-        await second.client.nodes.add(
-            thread,
-            {"type": "Transcript", "connector": elsewhere, "session_id": SESSION},
-        )
-        await second.client.nodes.add(iri, planted)
-        await second.client.edges.add(thread, iri, {"relationship": "hasParticipant"})
+        opened = {
+            "type": "Transcript",
+            "connector": elsewhere,
+            "session_id": SESSION,
+            "tenant": own["tenant"],
+        }
         await second.put("bo-3", elsewhere)
+        mine = f"urn:medulla:participant:{elsewhere}:bo-3"
+        values = ", ".join(f"{key}: '{value}'" for key, value in opened.items())
+        for way in (
+            second.client.nodes.add(thread, opened),
+            second.client.nodes.add(iri, {**planted, "_engine_record": True}),
+            second.client.nodes.create_if_absent(thread, opened),
+            second.client.nodes.batch(
+                [{"op": "CreateNodeIfAbsent", "node_id": thread, "properties": opened}]
+            ),
+            second.client._send(
+                "StartTrajectory",
+                {"props_msgpack": msgpack.packb({**opened, "id": thread})},
+                graph,
+            ),
+            second.client.query.cypher_write(
+                f"CREATE (n:Transcript {{id: '{thread}', {values}}})"
+            ),
+            second.client._send(
+                "DomainPack", {"op": _thread_pack(connector=elsewhere)}, graph
+            ),
+        ):
+            await _refusal(way)
+        for member in (iri, mine):
+            await _refusal(
+                second.client.edges.add(
+                    thread, member, {"relationship": "hasParticipant"}
+                )
+            )
+        rows = dict(await client.nodes.list())
+        assert not [
+            name
+            for name, row in rows.items()
+            if row.get("type") == "Transcript" and row.get("connector") == elsewhere
+        ]
         assert "MEMBERSHIP" in await _refusal(second.join(SESSION, "bo-3"))
 
         # Nor does an import of its own with the same session id. It keeps its own

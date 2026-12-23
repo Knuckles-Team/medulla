@@ -80,6 +80,7 @@ pub fn admit_boundary(
     let props = serde_json::json!({
         "type": SCHEMA_BOUNDARY_LABEL,
         SCHEMA_BOUNDARY_TENANT_KEY: tenant_scope,
+        medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant_scope,
         "boundary": boundary,
     });
     let properties_msgpack = rmp_serde::to_vec_named(&props)

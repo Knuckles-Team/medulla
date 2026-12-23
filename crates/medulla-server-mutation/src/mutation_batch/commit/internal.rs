@@ -567,7 +567,7 @@ async fn prepare_fresh_internal_graph(
     use medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp;
     let writer = match row_owner {
         RowOwner::Principal => Some((principal, OwnerStamp::Never)),
-        RowOwner::Agent(agent) => Some((agent, OwnerStamp::WithTenant)),
+        RowOwner::Agent(agent) => Some((agent, OwnerStamp::Always)),
         RowOwner::Stamped => None,
     };
     let staged_writer = writer

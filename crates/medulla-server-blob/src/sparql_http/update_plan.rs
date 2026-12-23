@@ -254,7 +254,7 @@ fn settle_graph(
             owner: if writer.system {
                 OwnerStamp::Never
             } else {
-                OwnerStamp::WithTenant
+                OwnerStamp::Always
             },
         },
     )?;

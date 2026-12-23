@@ -6,10 +6,10 @@
 //! derivation key. This file holds exactly those, so the queue side never decodes a stored node
 //! itself.
 
+use super::participant_surface::read_stored;
 use super::*;
 use medulla_decision_run_types::participant_memory::{DeriveInput, DeriveTurn};
 use medulla_h_graph_ops::graph_ops::assistant_profile::node_blob;
-use medulla_isolation::profile_access::read_stored;
 use medulla_work_types::memory_scope::ObservationConfig;
 use medulla_work_types::memory_scope::{scope_node_id, MemoryScope};
 use medulla_work_types::participant::ParticipantId;
@@ -54,9 +54,11 @@ pub fn payload_node_id(tenant: &str, key: &DeriveKey) -> String {
     format!("derive_payload:{tenant}:{}", key_node_digest(key))
 }
 
-/// The stored payload at `node_id`, or `None` when the tenant has none there.
+/// The stored payload at `node_id`, or `None` when the tenant has none there. Only the id of its
+/// own key holds one, and no other write creates a row under it (MEDULLA-IDENTITY-R760.18).
 pub fn read_payload(core: &GraphCore, tenant: &str, node_id: &str) -> Option<DerivePayload> {
-    read_stored(core, node_id, PAYLOAD_LABEL, tenant)
+    medulla_isolation::profile_access::read_stored(core, node_id, PAYLOAD_LABEL, tenant)
+        .filter(|payload: &DerivePayload| payload_node_id(tenant, &payload.key) == node_id)
 }
 
 /// The node upsert that stores `payload` at `node_id`; it commits through the same durable write
@@ -269,7 +271,12 @@ pub fn advance_checkpoint(
         serde_json::json!({
             "op": "upsert_node",
             "id": checkpoint_node_id(tenant, key),
-            "properties": { "type": CHECKPOINT_LABEL, "tenant_scope": tenant, "json": json },
+            "properties": {
+                "type": CHECKPOINT_LABEL,
+                "tenant_scope": tenant,
+                "json": json,
+                (medulla_kernel::authority_guard::ENGINE_RECORD_KEY): true,
+            },
         }),
         MemoryEvent::DerivationCompleted(completed.clone()).node_operation(tenant, at_ms)?,
     ];

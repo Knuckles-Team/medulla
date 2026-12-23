@@ -658,6 +658,7 @@ async fn seed_participants(h: &Harness, tenant: &str, members: &[(&str, &str, &s
                 "type": "Participant",
                 "tenant_scope": tenant,
                 "json": serde_json::to_string(&participant).unwrap(),
+                "_engine_record": true,
             }))
             .unwrap(),
         );
@@ -668,14 +669,18 @@ async fn seed_participants(h: &Harness, tenant: &str, members: &[(&str, &str, &s
                 "type": "Transcript",
                 "connector": "ws-main",
                 "session_id": session,
+                "_brought_in_by": "importer",
             }))
             .unwrap(),
         );
         core.add_edge(
             thread,
             participant.iri(),
-            rmp_serde::to_vec_named(&serde_json::json!({"relationship": "hasParticipant"}))
-                .unwrap(),
+            rmp_serde::to_vec_named(&serde_json::json!({
+                "relationship": "hasParticipant",
+                "_engine_record": true,
+            }))
+            .unwrap(),
         )
         .unwrap();
     }

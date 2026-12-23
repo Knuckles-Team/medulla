@@ -606,6 +606,12 @@ pub struct SourceAccess {
 /// the ingest writes it, and it opens the row to no reader (MEDULLA-IDENTITY-R944).
 pub const BROUGHT_IN_BY_KEY: &str = "_brought_in_by";
 
+/// The property of a record the engine keeps for a conversation: a participant, the membership edge
+/// to it, a memory scope, an observation setting, a derivation checkpoint. Only the operation that
+/// keeps the record writes it, and a record without it counts for nothing
+/// (MEDULLA-IDENTITY-R760.18).
+pub const ENGINE_RECORD_KEY: &str = "_engine_record";
+
 /// The identity that first brought a row in, read through `get`. A row with an owner was written
 /// by somebody else than an ingest, so a name in it counts for nothing.
 pub fn bringer<'a>(get: impl Fn(&str) -> Option<&'a serde_json::Value>) -> Option<&'a str> {

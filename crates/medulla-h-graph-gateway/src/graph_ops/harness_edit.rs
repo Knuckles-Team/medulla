@@ -142,6 +142,7 @@ pub fn create_batch(
         "editStatus": EDIT_MACHINE.initial.stored(),
         "editRound": round,
         "tenant_id": tenant,
+        medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant,
     });
     if let Some(revision) = policy_revision {
         properties["policyRevision"] = serde_json::json!(revision);

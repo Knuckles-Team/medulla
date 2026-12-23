@@ -119,14 +119,18 @@ mod served {
                     "type": "Transcript",
                     "connector": "ws-main",
                     "session_id": SESSION,
+                    "_brought_in_by": OWNER,
                 }))
                 .unwrap(),
             );
             core.add_edge(
                 thread,
                 ada.iri(),
-                rmp_serde::to_vec_named(&serde_json::json!({"relationship": "hasParticipant"}))
-                    .unwrap(),
+                rmp_serde::to_vec_named(&serde_json::json!({
+                    "relationship": "hasParticipant",
+                    "_engine_record": true,
+                }))
+                .unwrap(),
             )
             .unwrap();
         }

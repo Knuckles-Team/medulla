@@ -22,6 +22,8 @@ from medulla.generated import models
 pytestmark = pytest.mark.spec("MEDULLA-IDENTITY-R779.2")
 
 WAIT_S = 20.0
+#: The walk in parts, each within the time limit of one test.
+PARTS = 8
 
 
 @pytest.fixture(scope="module")
@@ -106,23 +108,28 @@ def _refusal(
         asyncio.run_coroutine_threadsafe(send(), client._loop).result()
     except EngineResponseError as refused:
         return str(refused)
-    except (ValueError, TypeError, TimeoutError):
-        # The client did not send it, could not read a good answer, or the method waits.
+    except TimeoutError:
+        return "INTERNAL: no answer"
+    except (ValueError, TypeError):
+        # The client did not send the request, or could not read a good answer.
         return ""
     return ""
 
 
-def test_no_malformed_request_answers_internal(client: SyncMedullaClient) -> None:
+@pytest.mark.parametrize("part", range(PARTS))
+def test_no_malformed_request_answers_internal(
+    client: SyncMedullaClient, part: int
+) -> None:
     graph = f"refusal-walk-{uuid.uuid4().hex[:8]}"
     client.tenants.create(graph)
-    methods = _methods()
+    methods = sorted(_methods().items())
     assert len(methods) > 700
     hidden, refused = [], 0
-    for method, model in sorted(methods.items()):
+    for method, model in methods[part::PARTS]:
         for params in _requests(model):
             answer = _refusal(client, method, params, graph)
             refused += bool(answer)
             if answer.startswith("INTERNAL"):
-                hidden.append(f"{method} {params}: {answer}"[:300])
-    assert refused > 700
+                hidden.append(f"{answer} | {method} {params}"[:300])
+    assert refused > len(methods) // PARTS
     assert not hidden, "\n".join(hidden)

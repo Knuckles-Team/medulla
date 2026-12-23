@@ -20,6 +20,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
@@ -287,14 +288,17 @@ async fn write_payload(
     let own = request
         .verified_context
         .with_derived_attempt(&format!("derive-payload:{node_id}"));
-    let response = Box::pin(super::dispatch_graph_op(
-        request.state,
-        request.graph_name,
-        request.req_id,
-        request.caller,
-        &own,
-        method,
-    ))
+    let response = with_marked_row_work(
+        MarkedRowWork::ParticipantRecord,
+        Box::pin(super::dispatch_graph_op(
+            request.state,
+            request.graph_name,
+            request.req_id,
+            request.caller,
+            &own,
+            method,
+        )),
+    )
     .await;
     response.refusal_text().map_or(Ok(()), Err)
 }

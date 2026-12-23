@@ -25,8 +25,9 @@ use medulla_isolation::isolation::row_write::WriteShape;
 use medulla_isolation::isolation::steward_rows::{stewarded_assets, writes_only_approval_fields};
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_kernel::authority_guard::{
-    keep_stored_access, refuse_authority_forgery, refuse_forged_schedule, refuse_forged_stamps,
-    refuse_server_registration, WriteCaller,
+    forges_the_engine_mark, is_conversation_of_others, keep_stored_access,
+    refuse_authority_forgery, refuse_forged_schedule, refuse_forged_stamps,
+    refuse_server_registration, WriteCaller, ENGINE_RECORD_KEY, THREAD_ID_PREFIX,
 };
 use medulla_kernel::governance_guard::{refuse_changed_markings, refuse_unregistered_markings};
 use medulla_kernel::graph_delta::GraphRowDelta;
@@ -57,6 +58,8 @@ pub enum EngineRows {
     UsageCounter,
     /// The records of the writer's tenant that name no owner.
     TenantRecords,
+    /// The rows of the domain packs of the writer's tenant.
+    PackRecords,
     /// As [`Self::TenantRecords`], and those under a reserved finance id.
     FinanceRecords,
     /// As [`Self::Records`], and the rows of the queues and streams.
@@ -224,6 +227,7 @@ impl RowWriter<'_> {
         if let Some(id) = edge_ends(reader, method)?.first() {
             return Err(absent(id));
         }
+        refuse_marked_edge(method)?;
         // `written_nodes` leaves out a create that replaces no stored row.
         if let Method::CreateNodeIfAbsent { node_id, .. } = method {
             refuse_reserved_id(node_id, reader.kept)?;
@@ -495,6 +499,12 @@ impl RowWriter<'_> {
                 continue;
             }
             refuse_reserved_id(id, kept)?;
+            if written.is_some_and(|row| forges_the_engine_mark(before.as_deref(), row)) {
+                return Err(format!(
+                    "ACCESS_DENIED: only the operation that keeps the row '{id}' marks it as a \
+                     record of the engine"
+                ));
+            }
             if let Some(tenant) = id.strip_prefix(USAGE_COUNTER_PREFIX) {
                 let counted = moves_memory_of(tenant, operations)
                     && match (&before, written) {
@@ -520,9 +530,14 @@ impl RowWriter<'_> {
                 refuse_server_registration(operation, stored, self.agent)?;
                 continue;
             }
-            // An operation that keeps the records of a tenant changes one into one of its kind.
+            // An operation that keeps the records of a tenant changes one into one of its kind: a
+            // pack a row of the same pack, the edit machine an edit.
             let keeps = |before: &[u8]| {
-                let kind = |row: &[u8]| decode(row)?.get("type").cloned();
+                let kind = |row: &[u8]| {
+                    let row = decode(row)?;
+                    let kind = KIND_KEYS.map(|key| row.get(key).cloned());
+                    kind.iter().any(Option::is_some).then_some(kind)
+                };
                 reader.keeps_tenant_record(before)
                     && written.is_some_and(|row| kind(row).is_some() && kind(row) == kind(before))
             };
@@ -769,7 +784,7 @@ impl<'a> RowReader<'a> {
             || engine
             || self.synchronizes(id, stored)
             || self.counts(id, stored)
-            || self.keeps_tenant_record(stored)
+            || self.links_to_tenant_record(stored)
             || self.keeps_participants(stored)
             || self.joins_a_thread(id, stored)
         {
@@ -843,7 +858,7 @@ impl<'a> RowReader<'a> {
     /// closed: the thread is an end of the edge and is not written.
     fn joins_a_thread(&self, id: &str, stored: &[u8]) -> bool {
         marked_row_work() == Some(MarkedRowWork::ParticipantRecord)
-            && id.starts_with("transcript-thread:")
+            && id.starts_with(THREAD_ID_PREFIX)
             && !names_an_owner(stored)
             && self.tenant_admits(stored)
     }
@@ -861,15 +876,27 @@ impl<'a> RowReader<'a> {
     fn keeps_tenant_record(&self, stored: &[u8]) -> bool {
         matches!(
             self.kept,
-            EngineRows::TenantRecords | EngineRows::FinanceRecords
+            EngineRows::TenantRecords | EngineRows::FinanceRecords | EngineRows::PackRecords
         ) && self.is_of_the_engine(stored)
             && decode(stored).is_some_and(|row| {
-                row.get(NODE_TENANT_PROPERTY)
-                    .and_then(Value::as_str)
-                    .is_some_and(|stamp| {
-                        medulla_types::tenant_identity::same_tenant(stamp, self.writer.tenant)
-                    })
+                (self.kept != EngineRows::PackRecords || row.contains_key(PACK_KEY))
+                    && row
+                        .get(NODE_TENANT_PROPERTY)
+                        .and_then(Value::as_str)
+                        .is_some_and(|stamp| {
+                            medulla_types::tenant_identity::same_tenant(stamp, self.writer.tenant)
+                        })
             })
+    }
+
+    /// Whether an edge of the judged operation may end at the tenant record `stored`: a finance
+    /// record at a finance record, a row of a pack at a row of a pack. The caller of any other
+    /// operation names only ends it can read.
+    fn links_to_tenant_record(&self, stored: &[u8]) -> bool {
+        matches!(
+            self.kept,
+            EngineRows::FinanceRecords | EngineRows::PackRecords
+        ) && self.keeps_tenant_record(stored)
     }
 
     fn owns(&self, stored: &[u8]) -> bool {
@@ -925,7 +952,14 @@ impl<'a> RowReader<'a> {
     }
 }
 
-/// Refuse a row under an id that only the queue operations or the finance operations write,
+/// The property of a row of a domain pack that names the pack.
+const PACK_KEY: &str = "domain_pack";
+
+/// The properties that say of which kind a tenant record is: its type, the mark of a harness edit
+/// and the pack it comes from.
+const KIND_KEYS: [&str; 3] = ["type", "_harness_edit", PACK_KEY];
+
+/// Refuse a row under an id that only the queue, the finance or the conversation operations write,
 /// unless `kept` says the judged operation is one (MEDULLA-IDENTITY-R760.17).
 fn refuse_reserved_id(id: &str, kept: EngineRows) -> Result<(), String> {
     let writer = if medulla_graph_core::broker_keys::is_queue_row(id) {
@@ -933,7 +967,7 @@ fn refuse_reserved_id(id: &str, kept: EngineRows) -> Result<(), String> {
     } else if medulla_finance_types::wire_finance::is_finance_record_id(id) {
         (kept != EngineRows::FinanceRecords).then_some("finance")
     } else {
-        None
+        is_conversation_of_others(id).then_some("participant and ingest")
     };
     match writer {
         Some(writer) => Err(format!(
@@ -941,6 +975,39 @@ fn refuse_reserved_id(id: &str, kept: EngineRows) -> Result<(), String> {
         )),
         None => Ok(()),
     }
+}
+
+/// Refuse an edge that carries the mark of a membership, which only the operations on participants
+/// write (MEDULLA-IDENTITY-R760.18). The edges of a `Batch` are judged one by one.
+fn refuse_marked_edge(method: &Method) -> Result<(), String> {
+    if marked_row_work() == Some(MarkedRowWork::ParticipantRecord) {
+        return Ok(());
+    }
+    let marked = match method {
+        Method::AddEdge {
+            properties_msgpack, ..
+        }
+        | Method::SupersedeEdge {
+            properties_msgpack, ..
+        } => decode(properties_msgpack).is_some_and(|row| row.contains_key(ENGINE_RECORD_KEY)),
+        // The apply refuses a batch that does not decode.
+        Method::BatchUpdate { operations_msgpack } => batch_operations(operations_msgpack)
+            .unwrap_or_default()
+            .iter()
+            .filter(|row| is_edge_operation(row))
+            .any(|row| {
+                row.get("properties")
+                    .is_some_and(|properties| properties.get(ENGINE_RECORD_KEY).is_some())
+            }),
+        _ => false,
+    };
+    if marked {
+        return Err(
+            "ACCESS_DENIED: only the participant operations mark an edge as a membership"
+                .to_string(),
+        );
+    }
+    Ok(())
 }
 
 /// Refuse a write that names a row only the engine writes: a record of the violation log, or the
@@ -1737,7 +1804,7 @@ pub const RESULT_ID_PREFIX: &str = "stored_query_result:";
 
 /// Whether the row is a result the engine keeps for `reader`. Whoever else writes a row is named
 /// in it as its owner, so a row with an owner is none, whatever its id says.
-fn is_result_of(reader: &str, id: &str, stored: &[u8]) -> bool {
+pub(crate) fn is_result_of(reader: &str, id: &str, stored: &[u8]) -> bool {
     id.starts_with(RESULT_ID_PREFIX)
         && id.rsplit(':').nth(1) == Some(reader)
         && !names_an_owner(stored)
@@ -3024,6 +3091,7 @@ mod tests {
                 EngineRows::Records,
                 EngineRows::UsageCounter,
                 EngineRows::TenantRecords,
+                EngineRows::PackRecords,
                 EngineRows::FinanceRecords,
                 EngineRows::QueueRows,
             ] {
@@ -3039,6 +3107,133 @@ mod tests {
             };
             bob.refuse(&core, &put).unwrap();
         }
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.18
+    #[tokio::test]
+    async fn only_the_operations_on_conversations_write_their_ids_and_their_mark() {
+        use medulla_kernel::kernel::dispatch_support::with_marked_row_work;
+        let core = image();
+        core.add_node("bobs".into(), blob(json!({"_owner_id": "bob"})));
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        let put = |id: &str, row: Value| Method::AddNode {
+            node_id: id.into(),
+            properties_msgpack: blob(row),
+        };
+        // A row is judged as it is sent, and again as it is staged.
+        let admits = |method: &Method| {
+            let staged = std::slice::from_ref(method);
+            let judged = [
+                bob.refuse(&core, method),
+                bob.refuse_changed_rows(&core, staged, EngineRows::Nothing),
+                bob.refuse_changed_rows(&core, staged, EngineRows::Records),
+            ];
+            for refused in judged.iter().filter_map(|judged| judged.as_ref().err()) {
+                assert!(refused.starts_with("ACCESS_DENIED"), "{refused}");
+            }
+            judged.iter().all(Result::is_ok)
+        };
+        let ids = [
+            "transcript-thread:t",
+            "urn:medulla:participant:ws:ada",
+            "memory_scope:t:s",
+            "observation_config:t:s:ada",
+            "derive_payload:t:d",
+            "derive_checkpoint:t:d",
+        ];
+        let plain = |id: &str| put(id, json!({"type": "Row"}));
+        let marked = [
+            put("new", json!({"_engine_record": true})),
+            put("bobs", json!({"_owner_id": "bob", "_engine_record": true})),
+        ];
+        let edge = json!({"relationship": "hasParticipant", "_engine_record": true});
+        let edges = [
+            Method::AddEdge {
+                source_id: "bobs".into(),
+                target_id: "bobs".into(),
+                properties_msgpack: blob(edge.clone()),
+            },
+            Method::BatchUpdate {
+                operations_msgpack: rmp_serde::to_vec_named(&json!([{
+                    "op": "upsert_edge", "source": "bobs", "target": "bobs", "properties": edge,
+                }]))
+                .unwrap(),
+            },
+        ];
+        for method in ids.map(plain).iter().chain(&marked) {
+            assert!(!admits(method), "{method:?}");
+        }
+        for method in &edges {
+            assert!(bob.refuse(&core, method).is_err(), "{method:?}");
+        }
+        with_marked_row_work(MarkedRowWork::SourceSync, async {
+            for id in ids {
+                assert_eq!(admits(&plain(id)), id == ids[0], "{id}");
+            }
+            assert!(marked.iter().all(|method| !admits(method)));
+            assert!(edges.iter().all(|edge| bob.refuse(&core, edge).is_err()));
+        })
+        .await;
+        with_marked_row_work(MarkedRowWork::ParticipantRecord, async {
+            assert!(ids.iter().all(|id| admits(&plain(id))));
+            assert!(marked.iter().all(&admits));
+            assert!(edges.iter().all(|edge| bob.refuse(&core, edge).is_ok()));
+        })
+        .await;
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.18
+    #[test]
+    fn a_pack_changes_its_own_rows_and_links_to_rows_of_packs_only() {
+        let core = image();
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        let row = |more: Value| {
+            let mut row = json!({"tenant": bob.tenant});
+            for (key, value) in more.as_object().unwrap() {
+                row[key] = value.clone();
+            }
+            row
+        };
+        let pack = |name: &str| row(json!({"type": "Person", "domain_pack": name}));
+        for (id, stored) in [
+            ("hr:1", pack("hr")),
+            ("it:1", pack("it")),
+            ("workflow:1", row(json!({"type": "WorkflowRegistration"}))),
+            ("edit:1", row(json!({"_harness_edit": true}))),
+        ] {
+            core.add_node(id.into(), blob(stored));
+        }
+        let judge = |id: &str, written: Value, kept: EngineRows| {
+            let put = Method::AddNode {
+                node_id: id.into(),
+                properties_msgpack: blob(written),
+            };
+            bob.refuse_changed_rows(&core, &[put], kept).is_ok()
+        };
+        assert!(judge("hr:1", pack("hr"), EngineRows::PackRecords));
+        for id in ["it:1", "workflow:1", "edit:1"] {
+            assert!(!judge(id, pack("hr"), EngineRows::PackRecords), "{id}");
+        }
+        assert!(judge(
+            "edit:1",
+            row(json!({"_harness_edit": true, "editStatus": "shipped"})),
+            EngineRows::TenantRecords
+        ));
+        let ends = |target: &str, kept: EngineRows| {
+            let link = Method::AddEdge {
+                source_id: "hr:1".into(),
+                target_id: target.into(),
+                properties_msgpack: blob(json!({"relationship": "knows"})),
+            };
+            bob.refuse_keeping(&core, &link, kept).is_ok()
+        };
+        assert!(ends("it:1", EngineRows::PackRecords));
+        for target in ["workflow:1", "edit:1", "private"] {
+            assert!(!ends(target, EngineRows::PackRecords), "{target}");
+        }
+        assert!(!ends("it:1", EngineRows::TenantRecords));
     }
 
     // spec: MEDULLA-IDENTITY-R760.5

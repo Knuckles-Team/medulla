@@ -459,7 +459,24 @@ mod participant_surface_proofs {
             serde_json::json!({"type": "Participant", "tenant_scope": SCOPE_A,
                 "json": serde_json::to_string(&bobs).unwrap()}),
         );
+        // Nor do rows without an owner that lack what the engine writes into its own.
+        let nobodys = |id: &str, row: serde_json::Value| {
+            core.add_node(id.into(), rmp_serde::to_vec_named(&row).unwrap());
+        };
+        let stray = participant("bob-4", "urn:person:bob-4", &["bob"], "bob-4").iri();
+        nobodys(
+            "transcript-thread:nobodys",
+            serde_json::json!({"type": "Transcript", "connector": "ws-main",
+                "session_id": "chat-9", "tenant": SCOPE_A}),
+        );
+        nobodys(
+            &stray,
+            serde_json::json!({"type": "Participant", "tenant_scope": SCOPE_A, "tenant": SCOPE_A,
+                "json": serde_json::to_string(&bobs).unwrap()}),
+        );
         for (from, to) in [
+            ("transcript-thread:nobodys", real.as_str()),
+            ("transcript-thread:chat-9", stray.as_str()),
             ("transcript-thread:planted", real.as_str()),
             ("transcript-thread:planted", bobs.iri().as_str()),
             ("transcript-thread:chat-9", bobs.iri().as_str()),
@@ -486,15 +503,21 @@ mod participant_surface_proofs {
         };
         serve(&core, SCOPE_A, "bob", op).unwrap();
         assert!(join("chat-9", "bob-3", "carol").is_err());
+        // An edge without the mark of a membership is none.
         let iri = shared.iri();
-        let edge = serde_json::json!({"relationship": "hasParticipant"});
-        core.add_edge(
-            "transcript-thread:chat-9".into(),
-            iri,
-            rmp_serde::to_vec_named(&edge).unwrap(),
-        )
-        .unwrap();
-        assert!(sees("carol"));
+        for (marked, member) in [(false, false), (true, true)] {
+            let mut edge = serde_json::json!({"relationship": "hasParticipant"});
+            if marked {
+                edge["_engine_record"] = true.into();
+            }
+            core.add_edge(
+                "transcript-thread:chat-9".into(),
+                iri.clone(),
+                rmp_serde::to_vec_named(&edge).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(sees("carol"), member);
+        }
         assert_eq!(join("chat-9", "bob-1", "bob"), Ok(true));
 
         // A thread of one's own with the same session id opens no thread of another.
@@ -985,6 +1008,7 @@ mod scoped_recall_proofs {
                 "type": "MemoryScope",
                 "tenant_scope": SCOPE_A,
                 "json": serde_json::to_string(&huge).unwrap(),
+                "_engine_record": true,
             }))
             .unwrap(),
         );
@@ -1109,6 +1133,7 @@ mod observation_flag_proofs {
             "transcript-thread:chat-9".into(),
             rmp_serde::to_vec_named(&serde_json::json!({
                 "type": "Transcript", "connector": "ws-main", "session_id": "chat-9",
+                "_brought_in_by": "alice",
             }))
             .unwrap(),
         );

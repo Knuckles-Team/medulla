@@ -56,6 +56,7 @@ pub fn node_blob<T: serde::Serialize>(
     rmp_serde::to_vec_named(&serde_json::json!({
         "type": label,
         "tenant_scope": tenant_scope,
+        medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant_scope,
         "json": json,
     }))
     .map_err(|error| format!("INVALID_ARGUMENT: assistant profile encoding failed: {error}"))

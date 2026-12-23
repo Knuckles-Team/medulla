@@ -63,6 +63,7 @@ fn kept_rows(ctx: &MutationCtx<'_>) -> EngineRows {
         StatusWriter::MemoryUsage => EngineRows::UsageCounter,
         StatusWriter::TenantRecords | StatusWriter::EditMachine => EngineRows::TenantRecords,
         StatusWriter::FinanceRecords => EngineRows::FinanceRecords,
+        StatusWriter::PackRecords => EngineRows::PackRecords,
         StatusWriter::Caller | StatusWriter::Replicated => EngineRows::Nothing,
     }
 }
@@ -259,7 +260,7 @@ pub(super) fn statement_rows<'a>(
 }
 
 /// The reader whose kept results a stored-query call answers from and replaces.
-fn results_of(ctx: &MutationCtx<'_>, method: &Method) -> Option<String> {
+pub(super) fn results_of(ctx: &MutationCtx<'_>, method: &Method) -> Option<String> {
     #[cfg(all(feature = "query", feature = "security"))]
     if matches!(method, Method::StoredQueryCall { .. }) {
         return ctx.read_authority.map(GraphReadAuthority::result_reader);
@@ -291,18 +292,45 @@ pub(super) fn refuse_staged_governance_writes(
 /// Who owns the nodes a statement creates: its caller, unless that is a System writer
 /// (MEDULLA-IDENTITY-R760.6). The queues and streams of a graph belong to all who may write to
 /// it: a counter that names its first writer, or a message that names its sender, would shut out
-/// everybody else (MEDULLA-IDENTITY-R760.17).
+/// everybody else (MEDULLA-IDENTITY-R760.17), and so do the records an operation says it keeps.
+///
+/// What a caller writes itself always names it, also a row that carries a tenant
+/// (MEDULLA-IDENTITY-R760.18). The gateway has stamped every method that states its rows, so such
+/// a row arrives here without an owner only from an operation of the engine that built it.
 pub(super) fn staged_owner(
     ctx: &MutationCtx<'_>,
     method: &Method,
 ) -> medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp {
+    use medulla_kernel::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
     use medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp;
+    use medulla_types::edit_machine::StatusWriter;
+    let keeps_records = matches!(
+        ctx.status_writer,
+        StatusWriter::TenantRecords
+            | StatusWriter::PackRecords
+            | StatusWriter::FinanceRecords
+            | StatusWriter::EditMachine
+    ) || marked_row_work() == Some(MarkedRowWork::ParticipantRecord);
     if writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous)
         || method.write_family() == Some(MethodWriteFamily::Broker)
+        || keeps_records
     {
-        OwnerStamp::Never
-    } else {
+        return OwnerStamp::Never;
+    }
+    // An image an administrator restores may hold records of the engine.
+    let restores = matches!(
+        method,
+        Method::FromMsgpack { .. } | Method::ApplyLedger { .. } | Method::Reconcile { .. }
+    ) && ctx
+        .caller
+        .is_some_and(|caller| ctx.isolation.has_admin_capability(caller));
+    let of_the_engine = ctx.status_writer != StatusWriter::Caller
+        || restores
+        || matches!(method.rows(), Ok(RowsOf::EngineRecords | RowsOf::Known(_)));
+    if of_the_engine {
         OwnerStamp::WithTenant
+    } else {
+        OwnerStamp::Always
     }
 }
 

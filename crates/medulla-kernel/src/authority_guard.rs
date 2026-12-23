@@ -96,7 +96,7 @@ const ACTED_FROM_LABELS: [&str; 38] = [
 const SCHEDULE_LABEL: &str = "Schedule";
 const SCHEDULE_BODY: &str = "schedule_body";
 
-pub use medulla_graph_core::rls::BROUGHT_IN_BY_KEY;
+pub use medulla_graph_core::rls::{BROUGHT_IN_BY_KEY, ENGINE_RECORD_KEY};
 
 /// The first key of `row` that decides who sees or owns a row: its owner, sharing, tenant of
 /// the owner, markings and source access, and the notices the read rules themselves write. A
@@ -118,6 +118,7 @@ pub fn row_rule_key(row: &serde_json::Map<String, serde_json::Value>) -> Option<
         "owner_tenant",
         "share_scope",
         BROUGHT_IN_BY_KEY,
+        ENGINE_RECORD_KEY,
         rls::RLS_SCHEMA_KEY,
         rls::MARKINGS_KEY,
         rls::SOURCE_ACCESS_MARKINGS_KEY,
@@ -262,6 +263,9 @@ pub fn refuse_authority_forgery(
         }
         if names_another_bringer(current.as_ref(), after.as_ref(), caller.agent_id) {
             return denied("only the ingest of a source names who brought a record in");
+        }
+        if changes_the_engine_mark(current.as_ref(), after.as_ref()) {
+            return denied("only the operation that keeps a record marks it as the engine's");
         }
         let assets = assignment_assets([current.as_ref(), after.as_ref()]);
         if !assets.is_empty() {
@@ -625,6 +629,51 @@ fn names_another_bringer(current: Option<&Row>, after: Option<&Row>, agent_id: &
         && named.is_none()
         && written.and_then(|by| by.as_str()) == Some(agent_id);
     named != written && !ingest
+}
+
+/// Whether a write gives a row the mark of a record of the engine, changes it or takes it away
+/// (MEDULLA-IDENTITY-R760.18). A removal of the whole row changes nothing here.
+fn changes_the_engine_mark(current: Option<&Row>, after: Option<&Row>) -> bool {
+    after.is_some_and(|after| {
+        current.and_then(|row| row.get(ENGINE_RECORD_KEY)) != after.get(ENGINE_RECORD_KEY)
+    }) && marked_row_work() != Some(MarkedRowWork::ParticipantRecord)
+}
+
+/// How the ids of the records start that the engine keeps for conversations, beside the threads.
+const CONVERSATION_ID_PREFIXES: [&str; 5] = [
+    "urn:medulla:participant:",
+    "memory_scope:",
+    "observation_config:",
+    "derive_payload:",
+    "derive_checkpoint:",
+];
+
+/// The id prefix of the thread of a conversation, which the ingest of its transcript writes.
+pub const THREAD_ID_PREFIX: &str = "transcript-thread:";
+
+/// Whether `node_id` is the id of a conversation or of a record the engine keeps for one, and the
+/// current work is not the one that writes it (MEDULLA-IDENTITY-R760.18).
+pub fn is_conversation_of_others(node_id: &str) -> bool {
+    let work = marked_row_work();
+    if node_id.starts_with(THREAD_ID_PREFIX) {
+        !matches!(
+            work,
+            Some(MarkedRowWork::SourceSync | MarkedRowWork::ParticipantRecord)
+        )
+    } else {
+        work != Some(MarkedRowWork::ParticipantRecord)
+            && CONVERSATION_ID_PREFIXES
+                .iter()
+                .any(|prefix| node_id.starts_with(prefix))
+    }
+}
+
+/// The rule of [`changes_the_engine_mark`] for the encoded row `written` over the row `stored`.
+pub fn forges_the_engine_mark(stored: Option<&[u8]>, written: &[u8]) -> bool {
+    changes_the_engine_mark(
+        stored.and_then(decode_row).as_ref(),
+        decode_row(written).as_ref(),
+    )
 }
 
 /// The asset ids named by the assignment rows among `rows`, empty when none is an assignment.

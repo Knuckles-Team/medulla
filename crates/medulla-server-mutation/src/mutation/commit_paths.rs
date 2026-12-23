@@ -300,7 +300,7 @@ where
         .iter()
         .map(|(node_id, _)| node_id.clone())
         .collect();
-    medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_staged_nodes(
+    medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_staged_nodes_keeping(
         &staged,
         &base_ids,
         &medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
@@ -308,6 +308,7 @@ where
             tenant: ctx.tenant_scope,
             owner: super::row_write_guard::staged_owner(ctx, method),
         },
+        super::row_write_guard::results_of(ctx, method).as_deref(),
     )
     .map_err(|error| Response::err(ctx.req_id, error))?;
     let staged_snapshot = staged.snapshot();

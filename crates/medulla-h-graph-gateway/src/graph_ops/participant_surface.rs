@@ -21,8 +21,10 @@
 //! - `SetObservation`: only a principal in the participant's `acts_as`, or the owner of a scope
 //!   that names the session, may set it (`OBSERVER_NOT_PERMITTED`).
 //!
-//! Every record of this surface and every thread is a row of the engine and names no owner. A row
-//! an account wrote itself names one, so it is neither a participant nor a conversation here.
+//! A record of this surface, and the edge of a membership, count only with the mark
+//! `ENGINE_RECORD_KEY`, which this surface alone writes; a thread counts only when it names the
+//! identity whose ingest brought it in. No other write creates a row under these ids
+//! (MEDULLA-IDENTITY-R760.18), so nobody plants a participant, a membership or a conversation.
 //!
 //! Ingest writes its speakers' memberships through [`commit_memberships`], the same edge shape and
 //! the same gateway commit (MEDULLA-DECISION-ENGINE-R617.8).
@@ -35,6 +37,7 @@ use medulla_decision_statistical_types::claims::ObserverRef;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_h_graph_ops::graph_ops::assistant_profile::node_blob;
 use medulla_isolation::profile_access;
+use medulla_kernel::authority_guard::{ENGINE_RECORD_KEY, THREAD_ID_PREFIX};
 use medulla_kernel::kernel::dispatch_support::{
     authoritative_now_ms, with_marked_row_work, MarkedRowWork,
 };
@@ -60,8 +63,6 @@ const SCOPE_LIMIT_KNOB: &str = "participant.scope_max_sessions";
 /// The property of a participant row that names the verified agent which registered it. The
 /// surface alone writes it, once; no request carries it (MEDULLA-DECISION-ENGINE-R617.10).
 const REGISTERED_BY: &str = "registered_by";
-/// The node id prefix of a committed transcript thread.
-pub const THREAD_NODE_PREFIX: &str = "transcript-thread:";
 /// The `type` property of a committed transcript thread node.
 const THREAD_NODE_TYPE: &str = "Transcript";
 
@@ -69,21 +70,35 @@ fn refuse(code: &str, detail: impl std::fmt::Display) -> String {
     format!("{code}: {detail}")
 }
 
-/// Whether the engine wrote the row, not an account: it names no owner. No ordinary write creates
-/// such a row, and none takes the owner from a row that has one (MEDULLA-IDENTITY-R760.4).
-fn is_of_the_engine(props: &serde_json::Map<String, serde_json::Value>) -> bool {
-    !props.contains_key("_owner_id") && !props.contains_key("_owner")
+/// Whether the row or the edge carries the mark of a record of this surface.
+fn is_marked(props: &serde_json::Map<String, serde_json::Value>) -> bool {
+    props.get(ENGINE_RECORD_KEY) == Some(&true.into())
 }
 
-/// The stored record of this surface under `node_id`. A row an account planted under the id is
-/// none.
-fn read_stored<T: serde::de::DeserializeOwned>(
+/// Whether the row is the thread of a conversation: an ingest names who brought it in, and a row
+/// of an account has an owner instead.
+fn is_thread(props: &serde_json::Map<String, serde_json::Value>) -> bool {
+    props.get("type").and_then(serde_json::Value::as_str) == Some(THREAD_NODE_TYPE)
+        && medulla_graph_core::rls::bringer(|key| props.get(key)).is_some()
+}
+
+/// Whether the thread `thread_id` holds the participant `iri`: the edge of a membership joins
+/// them. Any other edge between the two is none.
+fn is_member(core: &GraphCore, thread_id: &str, iri: &str) -> bool {
+    core.get_edge_properties(thread_id, iri)
+        .iter()
+        .filter_map(|edge| medulla_types::msgpack::decode_property_object(edge).ok())
+        .any(|edge| is_marked(&edge.into_iter().collect()))
+}
+
+/// The stored record of this surface under `node_id`; a row without the mark is none.
+pub(super) fn read_stored<T: serde::de::DeserializeOwned>(
     core: &GraphCore,
     node_id: &str,
     label: &str,
     tenant_scope: &str,
 ) -> Option<T> {
-    node_properties(core, node_id).filter(is_of_the_engine)?;
+    node_properties(core, node_id).filter(is_marked)?;
     profile_access::read_stored(core, node_id, label, tenant_scope)
 }
 
@@ -136,8 +151,22 @@ fn upsert(
 ) -> Result<Method, String> {
     Ok(Method::AddNode {
         node_id,
-        properties_msgpack: node_blob(label, scope, object)?,
+        properties_msgpack: rmp_serde::to_vec_named(&marked_row(label, scope, object)?)
+            .map_err(invalid)?,
     })
+}
+
+/// The properties of a record of this surface, with its mark.
+fn marked_row(
+    label: &str,
+    scope: &str,
+    object: &impl serde::Serialize,
+) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+    let blob = node_blob(label, scope, object)?;
+    let mut row = medulla_types::msgpack::decode_property_object(&blob)
+        .map_err(|_| invalid("the record is no property map"))?;
+    row.insert(ENGINE_RECORD_KEY.into(), true.into());
+    Ok(row)
 }
 
 /// The decoded properties of one node, when it is stored.
@@ -158,14 +187,13 @@ fn threads_of(core: &GraphCore, session_id: &str) -> Vec<(String, ResourceId)> {
     let mut ids: Vec<String> = core
         .node_ids()
         .into_iter()
-        .filter(|id| id.starts_with(THREAD_NODE_PREFIX))
+        .filter(|id| id.starts_with(THREAD_ID_PREFIX))
         .collect();
     ids.sort();
     ids.into_iter()
         .filter_map(|id| node_properties(core, &id).map(|props| (id, props)))
         .filter(|(_, props)| {
-            is_of_the_engine(props)
-                && props.get("type").and_then(serde_json::Value::as_str) == Some(THREAD_NODE_TYPE)
+            is_thread(props)
                 && props.get("session_id").and_then(serde_json::Value::as_str) == Some(session_id)
         })
         .filter_map(|(id, props)| {
@@ -230,6 +258,7 @@ pub fn adds_members(
                 .get_successors(thread_id)
                 .unwrap_or_default()
                 .iter()
+                .filter(|id| is_member(core, thread_id, id))
                 .filter_map(|id| read_participant(core, id, tenant_scope))
                 .any(|member| member.acts_as.iter().any(|name| name == agent_id))
     })
@@ -287,7 +316,7 @@ fn registered_participant(
     iri: &str,
     tenant_scope: &str,
 ) -> Option<(Participant, Option<String>)> {
-    let props = node_properties(core, iri).filter(is_of_the_engine)?;
+    let props = node_properties(core, iri).filter(is_marked)?;
     let text = |key: &str| props.get(key).and_then(serde_json::Value::as_str);
     if text("type") != Some(PARTICIPANT_NODE_TYPE) || text("tenant_scope") != Some(tenant_scope) {
         return None;
@@ -303,9 +332,7 @@ fn upsert_participant(
     participant: &Participant,
     registrar: Option<&str>,
 ) -> Result<Method, String> {
-    let blob = node_blob(PARTICIPANT_NODE_TYPE, scope, participant)?;
-    let mut row = medulla_types::msgpack::decode_property_object(&blob)
-        .map_err(|_| invalid("the participant row is no property map"))?;
+    let mut row = marked_row(PARTICIPANT_NODE_TYPE, scope, participant)?;
     if let Some(registrar) = registrar {
         row.insert(REGISTERED_BY.into(), registrar.into());
     }
@@ -373,6 +400,7 @@ fn membership_edge(thread_id: String, iri: String, added_at_ms: i64) -> Result<M
         properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({
             "relationship": HAS_PARTICIPANT_EDGE,
             ADDED_AT_PROPERTY: added_at_ms,
+            ENGINE_RECORD_KEY: true,
         }))
         .map_err(|error| invalid(format!("membership encoding failed: {error}")))?,
     })
@@ -394,7 +422,7 @@ fn admit_member(
         added_at_ms,
     };
     // The pair is idempotent: an existing edge is the answer and commits nothing.
-    if core.has_edge(&thread_id, &iri) {
+    if is_member(core, &thread_id, &iri) {
         return Ok(Admitted {
             write: None,
             out: Out::Member(membership),
@@ -617,7 +645,7 @@ fn stored_participants(core: &GraphCore, tenant_scope: &str) -> Vec<(String, Par
 /// spelling its caller holds. A node of another tenant never decodes.
 fn read_participant(core: &GraphCore, node_id: &str, tenant_scope: &str) -> Option<Participant> {
     let props = node_properties(core, node_id)?;
-    if !is_of_the_engine(&props)
+    if !is_marked(&props)
         || props.get("type").and_then(serde_json::Value::as_str) != Some(PARTICIPANT_NODE_TYPE)
     {
         return None;
@@ -697,12 +725,9 @@ fn sessions_of(core: &GraphCore, iri: &str) -> BTreeSet<String> {
     core.get_predecessors(iri)
         .unwrap_or_default()
         .into_iter()
-        .filter(|id| id.starts_with(THREAD_NODE_PREFIX))
+        .filter(|id| id.starts_with(THREAD_ID_PREFIX) && is_member(core, id, iri))
         .filter_map(|id| node_properties(core, &id))
-        .filter(|props| {
-            is_of_the_engine(props)
-                && props.get("type").and_then(serde_json::Value::as_str) == Some(THREAD_NODE_TYPE)
-        })
+        .filter(is_thread)
         .filter_map(|props| {
             props
                 .get("session_id")
@@ -846,7 +871,7 @@ pub fn plan_memberships(
             return Err(participant_unavailable(membership.participant_id.as_str()));
         };
         let vouched = registrar.is_some_and(|registrar| vouches(&registrar));
-        if !vouched || core.has_edge(&anchor.thread_node_id, &iri) {
+        if !vouched || is_member(core, &anchor.thread_node_id, &iri) {
             continue;
         }
         operations.push(serde_json::json!({
@@ -856,6 +881,7 @@ pub fn plan_memberships(
             "properties": {
                 "relationship": HAS_PARTICIPANT_EDGE,
                 ADDED_AT_PROPERTY: membership.added_at_ms,
+                ENGINE_RECORD_KEY: true,
             },
         }));
         first.get_or_insert(membership);
@@ -888,11 +914,11 @@ pub async fn commit_memberships(
     }
     let members = || {
         let speakers = membership_edges(conversation);
-        let is_member = |speaker: &&Membership| {
+        let holds = |speaker: &&Membership| {
             let iri = participant_iri(&anchor.workspace, &speaker.participant_id);
-            ctx.core.has_edge(&anchor.thread_node_id, &iri)
+            is_member(ctx.core, &anchor.thread_node_id, &iri)
         };
-        speakers.iter().filter(is_member).count()
+        speakers.iter().filter(holds).count()
     };
     let Some((write, first)) = planned else {
         return Ok(members());
