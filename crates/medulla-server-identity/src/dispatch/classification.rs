@@ -11,9 +11,9 @@
 //!   `marking:<name>` in the request graph.
 //! * `Promote` needs the steward or owner role and at least one evidence item
 //!   (the claim's own plus the request's), moves the claim `proposed` to
-//!   `promoted`, stamps the categories on the asset's `_markings` property, and
-//!   proposes them downstream along `cat:lineageTo` edges with provenance
-//!   `propagated` (`marking_propagation::propagate`).
+//!   `promoted` and stamps the categories on the asset's `_markings` property in
+//!   one commit, both or neither, and proposes them downstream along
+//!   `cat:lineageTo` edges with provenance `propagated` (`marking_propagation::propagate`).
 //! * `Reject` moves a proposed claim to `rejected`; the same role is required.
 //!
 //! Each claim node records the marking set before and after the transition, the
@@ -36,6 +36,7 @@ use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWo
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::result_contract::ingestion::ClassificationClaim as ClassificationClaimResultContract;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_query_types::wire::BatchOperation;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
@@ -416,51 +417,57 @@ async fn review(
     record.after_markings = after.clone();
     record.promoted_by = (next == ClaimState::Promoted).then_some(principal);
 
-    // Everything that can refuse has been decided. The claim node moves first:
-    // its compare-and-set on the state is what makes a second reviewer lose.
+    // The compare-and-set on the state is what makes a second reviewer lose.
     let mut conditions = Properties::new();
     conditions.insert("state".to_string(), ClaimState::Proposed.as_str().into());
     let updates = record.node_properties(target.verified.tenant())?;
-    let committed = write(
-        state,
-        target,
-        Method::CompareAndSetNodeFields {
-            node_id: claim_id.to_string(),
-            conditions_msgpack: encode(&conditions)?,
-            updates_msgpack: encode(&updates)?,
-        },
-    )
-    .await?;
-    if !took_effect(&committed) {
-        return Err(state_illegal("decided", next.as_str()));
-    }
+    let (conditions_msgpack, updates_msgpack) = (encode(&conditions)?, encode(&updates)?);
     if next != ClaimState::Promoted {
+        let moved = Method::CompareAndSetNodeFields {
+            node_id: claim_id.to_string(),
+            conditions_msgpack,
+            updates_msgpack,
+        };
+        if !took_effect(&write(state, target, moved).await?) {
+            return Err(state_illegal("decided", next.as_str()));
+        }
         return Ok(ClassificationClaimResult {
             record,
             propagated: Vec::new(),
         });
     }
 
-    stamp_asset(
-        state,
-        target,
-        &record.claim.asset,
-        asset_properties.as_ref(),
-        &after,
-    )
-    .await?;
+    // One commit, so no claim says `promoted` whose asset is not marked. The commit is refused
+    // as a whole when one of the two conditions no longer holds.
+    let promotion = Method::Batch {
+        operations: vec![
+            BatchOperation::CompareAndSetNodeFields {
+                node_id: claim_id.to_string(),
+                conditions_msgpack,
+                updates_msgpack,
+            },
+            asset_stamp(&record.claim.asset, asset_properties.as_ref(), &after)?,
+        ],
+    };
+    let committed =
+        with_marked_row_work(MarkedRowWork::ClaimStamp, write(state, target, promotion)).await;
+    if let Err(refusal) = committed {
+        let stored = stored_record(state, target, claim_id).await?;
+        return Err(match stored.map(|stored| stored.claim.state) {
+            Some(ClaimState::Proposed) | None => refusal,
+            Some(_) => state_illegal("decided", next.as_str()),
+        });
+    }
     let propagated = propagate_downstream(state, target, &record).await?;
     Ok(ClassificationClaimResult { record, propagated })
 }
 
-/// Stamp `markings` on the asset, conditioned on the markings read.
-async fn stamp_asset(
-    state: &Arc<RwLock<ServerState>>,
-    target: &ClassificationTarget<'_>,
+/// The write that stamps `markings` on the asset, conditioned on the markings read.
+fn asset_stamp(
     asset: &str,
     current: Option<&Properties>,
     markings: &[Marking],
-) -> Result<(), String> {
+) -> Result<BatchOperation, String> {
     let mut conditions = Properties::new();
     conditions.insert(
         MARKINGS_PROPERTY.to_string(),
@@ -474,26 +481,11 @@ async fn stamp_asset(
         MARKINGS_PROPERTY.to_string(),
         serde_json::json!(names(markings)),
     );
-    let response = with_marked_row_work(
-        MarkedRowWork::ClaimStamp,
-        write(
-            state,
-            target,
-            Method::CompareAndSetNodeFields {
-                node_id: asset.to_string(),
-                conditions_msgpack: encode(&conditions)?,
-                updates_msgpack: encode(&updates)?,
-            },
-        ),
-    )
-    .await?;
-    if took_effect(&response) {
-        Ok(())
-    } else {
-        Err(format!(
-            "INVALID_ARGUMENT: the markings of '{asset}' changed since they were read"
-        ))
-    }
+    Ok(BatchOperation::CompareAndSetNodeFields {
+        node_id: asset.to_string(),
+        conditions_msgpack: encode(&conditions)?,
+        updates_msgpack: encode(&updates)?,
+    })
 }
 
 // ── Propagation ────────────────────────────────────────────────────────────

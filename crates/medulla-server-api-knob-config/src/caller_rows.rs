@@ -206,7 +206,10 @@ impl RowWriter<'_> {
                     .writer_sees_row(caller, &node_id, &stored, shape, assignments);
             // Judged here too, before a later rule can tell what the row holds.
             let sees = sees || reader.synchronizes(&node_id, &stored);
-            let withheld = reader.withholds(&stored) && !stamps_a_claim(method);
+            // The review of a claim is the work of the asset's steward, whoever owns the asset.
+            let stamps = stamps_a_claim(method);
+            let sees = sees || (stamps && reader.stewards(&node_id));
+            let withheld = reader.withholds(&stored) && !stamps;
             let refused_by_source = reader.source_verdict(&stored) == Some(false);
             if !sees || withheld || refused_by_source || !reader.tenant_admits(&stored) {
                 // MEDULLA-IDENTITY-R760.3: the maintenance principal's writes outside its own
@@ -286,8 +289,10 @@ impl RowWriter<'_> {
                 id
             }
         })?;
+        // A steward decides about markings it may not hold, so the asset it stamps stays named.
+        let stamped = stamped_asset(&method);
         let method = replace_rows(method, |id| {
-            if reader.hides(&id) {
+            if stamped.as_ref() != Some(&id) && reader.hides(&id) {
                 missing_id(core, &id)
             } else {
                 id
@@ -402,7 +407,9 @@ impl RowWriter<'_> {
                 ));
             }
             let before = stored.stored(id)?;
-            if before.is_some() {
+            // The stamp of a promoted claim arrives here as the whole row.
+            let stamp = |before: &Vec<u8>| is_a_claim_stamp(before, written);
+            if before.is_some() && !before.as_ref().is_some_and(stamp) {
                 self.refuse_marked(&reader, operation)?;
             }
             // A record is judged above, as one change of the log.
@@ -454,12 +461,13 @@ impl RowWriter<'_> {
             Some(names) => WriteShape::Fields(names),
             None => WriteShape::Whole,
         };
-        self.isolation
+        let sees = self
+            .isolation
             .writer_sees_row(self.agent, id, before, shape, || {
                 stored_assignments(reader.core)
             })
-            && reader.source_verdict(before) != Some(false)
-            && reader.tenant_admits(before)
+            || (is_a_claim_stamp(before, written) && reader.stewards(id));
+        sees && reader.source_verdict(before) != Some(false) && reader.tenant_admits(before)
     }
 
     /// Refuse the removal of the whole content of a graph that holds a row whose markings the
@@ -857,6 +865,42 @@ fn stamps_a_claim(method: &Method) -> bool {
         && matches!(method, Method::CompareAndSetNodeFields { updates_msgpack, .. }
             if decode(updates_msgpack)
                 .is_some_and(|row| row.len() == 1 && row.contains_key(MARKINGS_KEY)))
+}
+
+/// The asset the promotion of a classification claim stamps, if `method` is one.
+fn stamped_asset(method: &Method) -> Option<String> {
+    let Method::Batch { operations } = method else {
+        return None;
+    };
+    operations.iter().find_map(|operation| match operation {
+        BatchOperation::CompareAndSetNodeFields { node_id, .. }
+            if stamps_a_claim(&Method::from(operation)) =>
+        {
+            Some(node_id.clone())
+        }
+        _ => None,
+    })
+}
+
+/// Whether the stored row `before` becomes `written` by the stamp of a promoted claim alone: its
+/// markings and no other field change, and it keeps every marking it has.
+fn is_a_claim_stamp(before: &[u8], written: Option<&[u8]>) -> bool {
+    let Some(written) = written else {
+        return false;
+    };
+    if marked_row_work() != Some(MarkedRowWork::ClaimStamp)
+        || changed_fields(before, written) != [MARKINGS_KEY]
+    {
+        return false;
+    }
+    let markings = |row: &[u8]| decode(row).and_then(|mut row| row.remove(MARKINGS_KEY));
+    let stored = match markings(before) {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(names)) => names,
+        Some(_) => return false,
+    };
+    matches!(markings(written), Some(Value::Array(names))
+        if stored.iter().all(|name| names.contains(name)))
 }
 
 /// The markings keys a write keeps. One that `follows_the_source` may take back a marking the
@@ -2151,6 +2195,75 @@ mod tests {
         };
         assert!(root.admit_clear(&core, "g", None).is_err());
         assert_eq!(root.admit_delete(&core), Ok(()));
+    }
+
+    // spec: MEDULLA-IDENTITY-R944
+    #[tokio::test]
+    async fn the_stamp_of_a_promoted_claim_adds_markings_and_changes_nothing_else() {
+        use medulla_kernel::kernel::dispatch_support::with_marked_row_work;
+        let core = image();
+        let stored = json!({
+            "_owner_id": "alice", "_shared_scope": "private", "text": "one", "_markings": ["a"],
+        });
+        core.add_node("private".into(), blob(stored.clone()));
+        core.add_node(
+            "assignment".into(),
+            blob(json!({
+                "type": ASSIGNMENT_LABEL, "scope_kind": "asset", "scope_id": "private",
+                "role": "steward", "principal": "bob",
+            })),
+        );
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        let judge = |id: &str, stored: &Value, changes: Value| {
+            let mut row = stored.clone();
+            for (key, value) in changes.as_object().unwrap() {
+                row[key] = value.clone();
+            }
+            let staged = Method::AddNode {
+                node_id: id.into(),
+                properties_msgpack: blob(row),
+            };
+            bob.refuse_changed_rows(&core, &[staged], EngineRows::Nothing)
+        };
+        let marked = json!({"_markings": ["a", "b"]});
+        let stamp = || Method::Batch {
+            operations: vec![BatchOperation::CompareAndSetNodeFields {
+                node_id: "private".into(),
+                conditions_msgpack: blob(json!({"_markings": ["a"]})),
+                updates_msgpack: blob(marked.clone()),
+            }],
+        };
+        with_marked_row_work(MarkedRowWork::ClaimStamp, async {
+            assert_eq!(judge("private", &stored, marked.clone()), Ok(()));
+            assert_eq!(bob.refuse(&core, &stamp()), Ok(()));
+            let named = bob.with_readable_ends(&core, stamp()).unwrap();
+            assert_eq!(format!("{named:?}"), format!("{:?}", stamp()));
+            for more in [
+                json!({"_markings": ["a", "b"], "text": "changed"}),
+                json!({"_markings": ["a", "b"], "_owner_id": "bob"}),
+                json!({"_markings": ["a", "b"], "_shared_scope": "org"}),
+                json!({"_markings": ["b"]}),
+                json!({"_markings": []}),
+                json!({"_markings": null}),
+                json!({"text": "changed"}),
+            ] {
+                assert!(judge("private", &stored, more.clone()).is_err(), "{more}");
+            }
+            // Of an asset it is no steward of and does not see, not even the markings.
+            let other = json!({"_owner_id": "alice", "_shared_scope": "private"});
+            core.add_node("other".into(), blob(other.clone()));
+            assert!(judge("other", &other, json!({"_markings": ["b"]})).is_err());
+        })
+        .await;
+        for work in [MarkedRowWork::SourceSync, MarkedRowWork::OwnerAssignment] {
+            with_marked_row_work(work, async {
+                assert!(judge("private", &stored, marked.clone()).is_err());
+            })
+            .await;
+        }
+        assert!(judge("private", &stored, marked.clone()).is_err());
+        assert!(bob.refuse(&core, &stamp()).is_err());
     }
 
     // spec: MEDULLA-IDENTITY-R760.5

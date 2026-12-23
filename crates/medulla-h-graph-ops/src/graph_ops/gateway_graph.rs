@@ -1167,13 +1167,28 @@ pub fn apply_claim_next(
 }
 
 /// `Batch`: the shared `medulla-core` application; a read fault aborts the staged commit, so
-/// nothing the batch wrote is committed.
+/// nothing the batch wrote is committed. The promotion of a classification claim commits both of
+/// its writes or none (MEDULLA-TYPED-PACKS-R652.3): a condition that no longer holds aborts it.
 pub fn apply_batch(
     core: &GraphCore,
     operations: &[medulla_query_types::wire::BatchOperation],
 ) -> Result<ResultPayload, String> {
+    use medulla_kernel::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
+    use medulla_query_types::wire::BatchOpResult;
     let results = medulla_core::batch_apply::apply_batch_operations(core, operations)
         .map_err(|error| error.message())?;
+    let failed = |result: &BatchOpResult| {
+        matches!(
+            result,
+            BatchOpResult::CompareAndSetNodeFields { applied: false }
+        )
+    };
+    if marked_row_work() == Some(MarkedRowWork::ClaimStamp) && results.iter().any(failed) {
+        return Err(
+            "INVALID_ARGUMENT: the claim or the markings of its asset changed since they were read"
+                .to_string(),
+        );
+    }
     ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::coordination::Batch>(
         medulla_query_types::wire::BatchResult { results },
     )
@@ -1833,6 +1848,61 @@ mod tests {
             panic!("AddNode came back");
         };
         assert_eq!(properties_msgpack, blob(forged));
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R652.3
+    #[cfg(feature = "security")]
+    #[tokio::test]
+    async fn the_promotion_of_a_claim_is_refused_when_one_of_its_conditions_fails() {
+        use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
+        use medulla_query_types::wire::BatchOperation;
+        let set = |node: &str, read: serde_json::Value, updates: serde_json::Value| {
+            BatchOperation::CompareAndSetNodeFields {
+                node_id: node.into(),
+                conditions_msgpack: blob(read),
+                updates_msgpack: blob(updates),
+            }
+        };
+        let promotion = |state: &str, markings: serde_json::Value| {
+            [
+                set(
+                    "claim",
+                    serde_json::json!({"state": state}),
+                    serde_json::json!({"state": "promoted"}),
+                ),
+                set(
+                    "asset",
+                    serde_json::json!({"_markings": markings}),
+                    serde_json::json!({"_markings": ["pii"]}),
+                ),
+            ]
+        };
+        let none = serde_json::Value::Null;
+        let apply = |operations: &[BatchOperation]| {
+            let core = GraphCore::new();
+            core.add_node(
+                "claim".into(),
+                blob(serde_json::json!({"state": "proposed"})),
+            );
+            core.add_node("asset".into(), blob(serde_json::json!({"type": "Column"})));
+            super::apply_batch(&core, operations).map(|_| ())
+        };
+        let changed = [
+            promotion("rejected", none.clone()),
+            promotion("proposed", serde_json::json!(["secret"])),
+        ];
+        with_marked_row_work(MarkedRowWork::ClaimStamp, async {
+            assert_eq!(apply(&promotion("proposed", none.clone())), Ok(()));
+            for operations in &changed {
+                let refusal = apply(operations).unwrap_err();
+                assert!(refusal.starts_with("INVALID_ARGUMENT"), "{refusal}");
+            }
+        })
+        .await;
+        // The batch of a caller reports a condition that failed and commits the rest.
+        for operations in &changed {
+            assert_eq!(apply(operations), Ok(()));
+        }
     }
 
     // spec: MEDULLA-SRC-AUTH-R011.3
