@@ -23,12 +23,17 @@ that already acts as a member, or an administrator; anybody else gets `MEMBERSHI
 for a session that does not exist. A participant, thread or membership edge written with an ordinary
 write makes nobody a member.
 
-An import adds only the speakers whose participants its account acts as; an administrator's import adds
-all. A person who registered itself is therefore no longer added by the import of somebody else: its
-name stays in the text, and the import reports no error. To let an account add you, name it in the
-`acts_as` of your participant. When the session id also has a thread that somebody else imported, the
-import keeps its own thread and adds nobody. A conversation that 3.3.5 imported does
-not name its importer, so let an administrator add its first member
+An import, also one of an administrator, adds only the speakers whose participants the importing
+account, the system identity or an administrator registered. The engine records who registers a
+participant. A person who registered itself is therefore no longer added by the import of somebody
+else: the name stays in the text, and the import reports no error. Let the importing account or an
+administrator register the speakers. Whoever is named in the `acts_as` of a participant acts as it
+everywhere, so name only accounts you trust there. When the session id also has a thread that somebody
+else imported, the import keeps its own thread and adds nobody.
+
+Participants that 3.3.5 stored do not name who registered them, and conversations that 3.3.5 imported
+do not name their importer. No import adds such a participant, and only a member adds to such a
+conversation; an administrator adds any participant to any conversation with `AddMember`
 (MEDULLA-DECISION-ENGINE-R617.10).
 
 ---

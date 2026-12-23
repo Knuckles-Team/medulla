@@ -569,14 +569,16 @@ class _Account:
         )
         return cls(client, graph, name)
 
-    async def put(self, slug: str, workspace: str, name: str = "") -> dict:
+    async def put(
+        self, slug: str, workspace: str, name: str = "", also: tuple[str, ...] = ()
+    ) -> dict:
         wire = dc.participant_wire(
             participant_id=slug,
             workspace=workspace,
             kind="person",
             display_name=name or slug,
             represents=f"urn:person:{slug}",
-            acts_as=[self.name],
+            acts_as=[self.name, *also],
         )
         return await self.api.participant(dc.put_participant_op(wire))
 
@@ -612,18 +614,36 @@ async def test_a_stranger_who_knows_the_session_id_becomes_no_member() -> None:
     try:
         concept = f"concept-{uuid.uuid4().hex[:8]}"
         await first.client.nodes.add(concept, {"type": "Concept"})
-        # The stranger registers a speaker of the connector before the import names it.
+        # The stranger registers two speakers of the connector before an import names
+        # them, one also for the importer and the administrator, and updates it.
         await second.put("early-1", connector)
+        both = (importer, TEST_AGENT_ID)
+        await second.put("early-2", connector, also=both)
+        await second.put("early-2", connector, "Early", also=both)
         await first.put("ada-1", connector)
-        batch = _transcript_batch(connector, 1, None, concept, "claude")
-        for entry, speaker in zip(
-            batch["extension"]["transcripts"][1:], ("early-1", "ada-1"), strict=True
-        ):
-            entry["message"]["speaker"] = speaker
-        await _submit(first.client, batch, "membership")
-        joined = {target for _, target, _ in await client.edges.list()}
-        assert f"urn:medulla:participant:{connector}:ada-1" in joined
-        assert f"urn:medulla:participant:{connector}:early-1" not in joined
+
+        def speaking(page: int, *speakers: str) -> dict:
+            previous = None if page == 1 else page - 1
+            batch = _transcript_batch(connector, page, previous, concept, "claude")
+            for entry, speaker in zip(
+                batch["extension"]["transcripts"][1:], speakers, strict=True
+            ):
+                entry["message"]["speaker"] = speaker
+            return batch
+
+        async def joined() -> set[str]:
+            prefix = f"urn:medulla:participant:{connector}:"
+            targets = {target for _, target, _ in await client.edges.list()}
+            return {t.removeprefix(prefix) for t in targets if t.startswith(prefix)}
+
+        # Neither the import of the account nor one of the administrator adds them.
+        await _submit(first.client, speaking(1, "early-1", "ada-1"), "membership")
+        assert await joined() == {"ada-1"}
+        await _submit(first.client, speaking(2, "early-2", "ada-1"), "membership")
+        assert await joined() == {"ada-1"}
+        for page, speaker in ((3, "early-1"), (4, "early-2")):
+            await _submit(client, speaking(page, speaker, "ada-1"), "administrator")
+            assert await joined() == {"ada-1"}
         await first.put("ada-2", connector)
         assert (await first.join(SESSION, "ada-2"))["participant_id"] == "ada-2"
         renamed = await first.put("ada-1", connector, "Ada")
@@ -694,7 +714,7 @@ async def test_a_stranger_who_knows_the_session_id_becomes_no_member() -> None:
         assert sorted(row["connector"] for row in threads) == sorted(
             (connector, elsewhere)
         )
-        for slug in ("early-1", "bo-1", "bo-2", "bo-3"):
+        for slug in ("early-1", "early-2", "bo-1", "bo-2", "bo-3"):
             assert await second.reads(claim_id, slug) == "", slug
         answer = await second.api.participant_read(
             dc.ask_op("ada-1", "what tea does she prefer")

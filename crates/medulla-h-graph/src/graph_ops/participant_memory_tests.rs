@@ -515,6 +515,16 @@ mod participant_surface_proofs {
             )
         };
         assert!(!adds("dan") && !adds("carol"));
+        // An administrator adds a participant it does not act as, and no unknown one.
+        let by_administrator = |slug: &str| {
+            let op = ParticipantOp::AddMember {
+                session_id: "chat-9".into(),
+                participant_id: ParticipantId::new(slug).unwrap(),
+            };
+            admit(&core, SCOPE_A, "root", true, &op).map(|admitted| admitted.write.is_some())
+        };
+        assert_eq!(by_administrator("dan-1"), Ok(true));
+        assert!(by_administrator("nobody").is_err());
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R617.9
@@ -742,16 +752,27 @@ mod participant_surface_proofs {
         }
         let conversation = two_speaker_thread(SCOPE_A);
         let anchor = conversation.thread_anchor.clone().unwrap();
-        // Another importer acts as neither speaker, so both stay names in the text.
-        let foreign = plan_memberships(&core, SCOPE_A, &anchor, Some("bob"), &conversation);
+        // Alice registered both speakers. Nobody else's import adds them, though they act as bob
+        // too, and an update by bob leaves the registrar as it is.
+        for (slug, name) in [("ada-1", "Ada"), ("bo-2", "Bo")] {
+            for (agent, name) in [("alice", name.to_string()), ("bob", format!("{name}!"))] {
+                let represents = format!("urn:person:{slug}");
+                let participant = participant(slug, &represents, &["alice", "bob"], &name);
+                serve(&core, SCOPE_A, agent, ParticipantOp::Put { participant }).unwrap();
+            }
+        }
+        let foreign = plan_memberships(&core, SCOPE_A, &anchor, &|who| who == "bob", &conversation);
         assert!(foreign.unwrap().is_none());
-        // A privileged importer adds both.
-        let all = plan_memberships(&core, SCOPE_A, &anchor, None, &conversation);
-        assert!(all.unwrap().is_some());
         // Two distinct speakers write two edges in one batch.
-        let (write, _) = plan_memberships(&core, SCOPE_A, &anchor, Some("alice"), &conversation)
-            .unwrap()
-            .unwrap();
+        let (write, _) = plan_memberships(
+            &core,
+            SCOPE_A,
+            &anchor,
+            &|who| who == "alice",
+            &conversation,
+        )
+        .unwrap()
+        .unwrap();
         let Method::BatchUpdate { operations_msgpack } = &write else {
             panic!("memberships are one batch")
         };
@@ -761,11 +782,15 @@ mod participant_surface_proofs {
             assert!(core.has_edge(&thread_id, &iri), "{slug}");
         }
         // A replay writes nothing: every speaker is already a member.
-        assert!(
-            plan_memberships(&core, SCOPE_A, &anchor, Some("alice"), &conversation)
-                .unwrap()
-                .is_none()
-        );
+        assert!(plan_memberships(
+            &core,
+            SCOPE_A,
+            &anchor,
+            &|who| who == "alice",
+            &conversation
+        )
+        .unwrap()
+        .is_none());
 
         // Each record carries its speaker.
         let embeddings = vec![vec![0.0f32]; conversation.messages.len()];
@@ -782,12 +807,12 @@ mod participant_surface_proofs {
         // and the refusal is the one an absent speaker gets.
         let other = two_speaker_thread(SCOPE_B);
         let refused =
-            plan_memberships(&GraphCore::new(), SCOPE_B, &anchor, None, &other).unwrap_err();
+            plan_memberships(&GraphCore::new(), SCOPE_B, &anchor, &|_| true, &other).unwrap_err();
         assert!(
             refused.starts_with("PARTICIPANT_NOT_VISIBLE: "),
             "{refused}"
         );
-        let foreign = plan_memberships(&core, SCOPE_B, &anchor, None, &other).unwrap_err();
+        let foreign = plan_memberships(&core, SCOPE_B, &anchor, &|_| true, &other).unwrap_err();
         assert_eq!(foreign, refused);
     }
 }
