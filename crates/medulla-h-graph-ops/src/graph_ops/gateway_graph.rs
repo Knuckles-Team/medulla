@@ -546,10 +546,10 @@ pub fn apply_apply_mutation(
         #[cfg(feature = "shacl")]
         {
             let update = medulla_rdf::update::parse_update(&query)
-                .map_err(|error| format!("ApplyMutation: {error}"))?;
+                .map_err(|error| format!("INVALID_ARGUMENT: ApplyMutation: {error}"))?;
             if !medulla_rdf::update::referenced_named_graphs(&update).is_empty() {
                 return Err(
-                    "ApplyMutation: graph-scoped updates cannot address a named RDF graph"
+                    "INVALID_ARGUMENT: ApplyMutation: graph-scoped updates cannot address a named RDF graph"
                         .to_string(),
                 );
             }
@@ -1202,7 +1202,7 @@ pub fn apply_add_scene_object(
     parent: Option<&str>,
 ) -> Result<ResultPayload, String> {
     let Some(pose) = decode_pose(pose_msgpack) else {
-        return Err("AddSceneObject: undecodable pose_msgpack".to_string());
+        return Err("INVALID_ARGUMENT: AddSceneObject: undecodable pose_msgpack".to_string());
     };
     let id = core.add_scene_object(&pose, parent);
     Ok(ResultPayload::scalar::<
@@ -1218,7 +1218,7 @@ pub fn apply_set_pose(
     pose_msgpack: &[u8],
 ) -> Result<ResultPayload, String> {
     let Some(pose) = decode_pose(pose_msgpack) else {
-        return Err("SetPose: undecodable pose_msgpack".to_string());
+        return Err("INVALID_ARGUMENT: SetPose: undecodable pose_msgpack".to_string());
     };
     let ok = core.set_pose(node_id, &pose);
     Ok(ResultPayload::scalar::<

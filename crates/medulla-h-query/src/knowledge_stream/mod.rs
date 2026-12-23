@@ -469,10 +469,10 @@ fn validate_stream_preflight(
         return Err(error);
     }
     if request.schema_version != KNOWLEDGE_STREAM_SCHEMA_VERSION {
-        return Err("unsupported KnowledgeStream schema version".to_string());
+        return Err("INVALID_ARGUMENT: unsupported KnowledgeStream schema version".to_string());
     }
     if request.batch_size == 0 {
-        return Err("KnowledgeStream batch_size must be non-zero".to_string());
+        return Err("INVALID_ARGUMENT: KnowledgeStream batch_size must be non-zero".to_string());
     }
     if let Err(error) = authority.validate_before() {
         medulla_kernel::metrics::process().access_denied();

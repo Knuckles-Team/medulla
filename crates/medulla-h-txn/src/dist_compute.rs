@@ -425,7 +425,7 @@ async fn materialize_and_cache(
 ) -> Result<(Vec<u8>, usize), String> {
     let core = resolve_core(state, &def.graph).await?.ok_or_else(|| {
         format!(
-            "plan matview '{}': graph '{}' not found",
+            "GRAPH_NOT_FOUND: plan matview '{}': graph '{}' not found",
             def.name, def.graph
         )
     })?;

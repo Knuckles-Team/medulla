@@ -31,7 +31,7 @@ pub fn throttle_cell(
         .get((graph, request.cell_id.as_str()))?
         .map(|value| decode_durable::<CapacityCell>(&crypto.unseal(value.value())?))
         .transpose()?
-        .ok_or_else(|| "capacity cell was not found".to_string())?;
+        .ok_or_else(|| "INVALID_ARGUMENT: capacity cell was not found".to_string())?;
     let action = apply_error_budget(
         cell.throttle.as_mut(),
         cell.capacity,

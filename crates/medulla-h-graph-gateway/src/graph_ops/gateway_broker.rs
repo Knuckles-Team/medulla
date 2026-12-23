@@ -14,7 +14,7 @@ fn apply_declare_exchange(
 ) -> Result<ResultPayload, String> {
     let Some(k) = medulla_core::broker::ExchangeKind::parse(kind) else {
         return Err(format!(
-            "unknown exchange kind '{kind}' (want direct/topic/fanout)"
+            "INVALID_ARGUMENT: unknown exchange kind '{kind}' (want direct/topic/fanout)"
         ));
     };
     medulla_core::broker::declare_exchange(core, exchange, k)

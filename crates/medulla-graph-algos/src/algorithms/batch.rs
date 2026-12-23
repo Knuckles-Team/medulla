@@ -69,10 +69,12 @@ fn required_batch_id(
         .get(key)
         .and_then(serde_json::Value::as_str)
         .filter(|value| !value.trim().is_empty())
-        .ok_or_else(|| format!("BatchUpdate op[{index}] requires a non-empty string '{key}'"))?;
+        .ok_or_else(|| {
+            format!("INVALID_ARGUMENT: BatchUpdate op[{index}] requires a non-empty string '{key}'")
+        })?;
     if value.len() > MAX_BATCH_ID_BYTES || value.chars().any(char::is_control) {
         return Err(format!(
-            "BatchUpdate op[{index}] '{key}' exceeds the identifier policy"
+            "INVALID_ARGUMENT: BatchUpdate op[{index}] '{key}' exceeds the identifier policy"
         ));
     }
     Ok(value.to_owned())
@@ -85,14 +87,15 @@ fn batch_properties(operation: &serde_json::Value, index: usize) -> Result<Vec<u
         .unwrap_or_else(|| serde_json::Value::Object(serde_json::Map::new()));
     if !value.is_object() {
         return Err(format!(
-            "BatchUpdate op[{index}] 'properties' must be an object"
+            "INVALID_ARGUMENT: BatchUpdate op[{index}] 'properties' must be an object"
         ));
     }
-    let encoded = rmp_serde::to_vec_named(&value)
-        .map_err(|_| format!("BatchUpdate op[{index}] properties encode failed"))?;
+    let encoded = rmp_serde::to_vec_named(&value).map_err(|_| {
+        format!("INVALID_ARGUMENT: BatchUpdate op[{index}] properties encode failed")
+    })?;
     if encoded.len() > MAX_BATCH_PROPERTIES_BYTES {
         return Err(format!(
-            "BatchUpdate op[{index}] properties exceed the resource limit"
+            "INVALID_ARGUMENT: BatchUpdate op[{index}] properties exceed the resource limit"
         ));
     }
     Ok(encoded)
@@ -137,22 +140,22 @@ fn decode_batch_embedding_op(
         .and_then(serde_json::Value::as_array)
         .filter(|values| !values.is_empty())
         .ok_or_else(|| {
-            format!("BatchUpdate op[{index}] 'embedding' must be a non-empty number array")
+            format!("INVALID_ARGUMENT: BatchUpdate op[{index}] 'embedding' must be a non-empty number array")
         })?;
     if values.len() > MAX_EMBEDDING_DIMENSION {
         return Err(format!(
-            "BatchUpdate op[{index}] embedding exceeds the dimension limit"
+            "INVALID_ARGUMENT: BatchUpdate op[{index}] embedding exceeds the dimension limit"
         ));
     }
     let mut embedding = Vec::with_capacity(values.len());
     for value in values {
-        let number = value
-            .as_f64()
-            .ok_or_else(|| format!("BatchUpdate op[{index}] embedding contains a non-number"))?;
+        let number = value.as_f64().ok_or_else(|| {
+            format!("INVALID_ARGUMENT: BatchUpdate op[{index}] embedding contains a non-number")
+        })?;
         let component = number as f32;
         if !number.is_finite() || !component.is_finite() {
             return Err(format!(
-                "BatchUpdate op[{index}] embedding contains a non-finite component"
+                "INVALID_ARGUMENT: BatchUpdate op[{index}] embedding contains a non-finite component"
             ));
         }
         embedding.push(component);
@@ -169,14 +172,15 @@ fn decode_batch_space_op(
     let space: medulla_index_types::embedding::EmbeddingSpaceRef = operation
         .get("space")
         .cloned()
-        .ok_or_else(|| format!("BatchUpdate op[{index}] requires 'space'"))
+        .ok_or_else(|| format!("INVALID_ARGUMENT: BatchUpdate op[{index}] requires 'space'"))
         .and_then(|value| {
-            serde_json::from_value(value)
-                .map_err(|error| format!("BatchUpdate op[{index}] 'space' is invalid: {error}"))
+            serde_json::from_value(value).map_err(|error| {
+                format!("INVALID_ARGUMENT: BatchUpdate op[{index}] 'space' is invalid: {error}")
+            })
         })?;
     space
         .validate()
-        .map_err(|error| format!("BatchUpdate op[{index}] {error}"))?;
+        .map_err(|error| format!("INVALID_ARGUMENT: BatchUpdate op[{index}] {error}"))?;
     Ok(BatchOperation::DeclareEmbeddingSpace { space })
 }
 
@@ -189,16 +193,22 @@ pub fn decode_batch_operations(operations_msgpack: &[u8]) -> Result<Vec<BatchOpe
             64,
         ),
     )
-    .map_err(|_| "[Medulla::batch_update] invalid or over-complex MsgPack".to_string())?;
+    .map_err(|_| {
+        "INVALID_ARGUMENT: [Medulla::batch_update] invalid or over-complex MsgPack".to_string()
+    })?;
     if operations.len() > MAX_BATCH_OPERATIONS {
-        return Err("BatchUpdate operation count exceeds the resource limit".to_string());
+        return Err(
+            "INVALID_ARGUMENT: BatchUpdate operation count exceeds the resource limit".to_string(),
+        );
     }
     let mut decoded = Vec::with_capacity(operations.len());
     for (index, operation) in operations.iter().enumerate() {
         let kind = operation
             .get("op")
             .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| format!("BatchUpdate op[{index}] requires string 'op'"))?;
+            .ok_or_else(|| {
+                format!("INVALID_ARGUMENT: BatchUpdate op[{index}] requires string 'op'")
+            })?;
         let decoded_operation = match kind {
             "add_node" | "upsert_node" => BatchOperation::AddNode {
                 id: required_batch_id(operation, index, "id")?,
@@ -225,7 +235,7 @@ pub fn decode_batch_operations(operations_msgpack: &[u8]) -> Result<Vec<BatchOpe
                             .filter(|value| !value.trim().is_empty())
                             .ok_or_else(|| {
                                 format!(
-                                    "BatchUpdate op[{index}] requires a non-empty string 'relationship'"
+                                    "INVALID_ARGUMENT: BatchUpdate op[{index}] requires a non-empty string 'relationship'"
                                 )
                             })?
                             .to_string(),
@@ -234,7 +244,7 @@ pub fn decode_batch_operations(operations_msgpack: &[u8]) -> Result<Vec<BatchOpe
             },
             "add_embedding" => decode_batch_embedding_op(operation, index)?,
             "declare_embedding_space" => decode_batch_space_op(operation, index)?,
-            _ => return Err(format!("BatchUpdate op[{index}] has an unknown operation")),
+            _ => return Err(format!("INVALID_ARGUMENT: BatchUpdate op[{index}] has an unknown operation")),
         };
         decoded.push(decoded_operation);
     }
@@ -260,7 +270,7 @@ fn prepare_add_node_op(
                 Some(properties) => Some(properties),
                 None if node_exists(id) => {
                     return Err(format!(
-                        "BatchUpdate op[{index}] node '{id}' has no property document"
+                        "INVALID_ARGUMENT: BatchUpdate op[{index}] node '{id}' has no property document"
                     ));
                 }
                 None => None,
@@ -269,7 +279,7 @@ fn prepare_add_node_op(
         if let Some(current) = current {
             *properties_msgpack = merge_batch_node_properties(&current, properties_msgpack)
                 .map_err(|reason| {
-                    format!("BatchUpdate op[{index}] cannot upsert node '{id}': {reason}")
+                    format!("INVALID_ARGUMENT: BatchUpdate op[{index}] cannot upsert node '{id}': {reason}")
                 })?;
         }
     }
@@ -297,7 +307,7 @@ fn prepare_add_edge_op(
         .unwrap_or_else(|| node_exists(target));
     if !source_exists || !target_exists {
         return Err(format!(
-            "BatchUpdate op[{index}] edge endpoints must exist at that point in the batch"
+            "INVALID_ARGUMENT: BatchUpdate op[{index}] edge endpoints must exist at that point in the batch"
         ));
     }
     Ok(())
@@ -322,7 +332,7 @@ fn prepare_add_embedding_op(
         .unwrap_or_else(|| node_exists(id));
     if !exists {
         return Err(format!(
-            "BatchUpdate op[{index}] embedding node '{id}' does not exist"
+            "INVALID_ARGUMENT: BatchUpdate op[{index}] embedding node '{id}' does not exist"
         ));
     }
     // Same guard as the arena/map chokepoint (`SemanticStore::add_embedding`),
@@ -331,7 +341,7 @@ fn prepare_add_embedding_op(
     // the store, op[5] doesn't, or op[5] contains a NaN) is rejected as a
     // whole, before `batch_update` applies op[0]/op[1] to the live store.
     medulla_semantic_index::semantic::check_embedding_dimension(embedding, expected_embedding_dim)
-        .map_err(|error| format!("BatchUpdate op[{index}] {error}"))
+        .map_err(|error| format!("INVALID_ARGUMENT: BatchUpdate op[{index}] {error}"))
 }
 
 fn prepare_batch_operations_with(
@@ -389,7 +399,7 @@ fn prepare_batch_operations_with(
                 // The stored-row width rule, run up front like every embedding op.
                 if expected_embedding_dim != 0 && expected_embedding_dim != space.dimensions {
                     return Err(format!(
-                        "BatchUpdate op[{index}] semantic store rows carry {expected_embedding_dim} dimensions; declared space `{}` requires {}",
+                        "INVALID_ARGUMENT: BatchUpdate op[{index}] semantic store rows carry {expected_embedding_dim} dimensions; declared space `{}` requires {}",
                         space.digest, space.dimensions
                     ));
                 }

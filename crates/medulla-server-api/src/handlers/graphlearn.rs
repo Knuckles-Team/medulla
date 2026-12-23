@@ -164,13 +164,14 @@ pub fn handle_fit(
     if graph.node_count() < 2 {
         return Response::err(
             req_id,
-            "graphlearn: subgraph has < 2 nodes (nothing to learn)".to_string(),
+            "INVALID_ARGUMENT: graphlearn: subgraph has < 2 nodes (nothing to learn)".to_string(),
         );
     }
     if positives.is_empty() {
         return Response::err(
             req_id,
-            "graphlearn: subgraph has no observed edges (no positives to fit)".to_string(),
+            "INVALID_ARGUMENT: graphlearn: subgraph has no observed edges (no positives to fit)"
+                .to_string(),
         );
     }
     let config = to_config(&params);
@@ -288,11 +289,19 @@ pub fn handle_predict(
 ) -> Response {
     let model: KanLinkModel = match serde_json::from_value(model_json) {
         Ok(m) => m,
-        Err(e) => return Response::err(req_id, format!("graphlearn: invalid model blob: {e}")),
+        Err(e) => {
+            return Response::err(
+                req_id,
+                format!("INVALID_ARGUMENT: graphlearn: invalid model blob: {e}"),
+            )
+        }
     };
     let (graph, existing) = build_graph_with_set(core, &source);
     if graph.node_count() < 2 {
-        return Response::err(req_id, "graphlearn: subgraph has < 2 nodes".to_string());
+        return Response::err(
+            req_id,
+            "INVALID_ARGUMENT: graphlearn: subgraph has < 2 nodes".to_string(),
+        );
     }
     let ctx = FeatureCtx::build(&graph, model.alpha);
 

@@ -1027,14 +1027,18 @@ fn validate_text(field: &str, value: &str) -> Result<(), String> {
         || value.trim() != value
         || value.chars().any(char::is_control)
     {
-        return Err(format!("agent library {field} is invalid"));
+        return Err(format!(
+            "INVALID_ARGUMENT: agent library {field} is invalid"
+        ));
     }
     Ok(())
 }
 
 fn validate_digest(field: &str, value: &str) -> Result<(), String> {
     if !is_digest(value) {
-        return Err(format!("agent library {field} is not a sha256 digest"));
+        return Err(format!(
+            "INVALID_ARGUMENT: agent library {field} is not a sha256 digest"
+        ));
     }
     Ok(())
 }

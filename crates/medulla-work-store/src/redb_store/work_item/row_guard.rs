@@ -30,7 +30,7 @@ type NodeRows<'a> = ScopedOwnerTableMut<'a, (&'static str, &'static str), &'stat
 type NodeMap = serde_json::Map<String, serde_json::Value>;
 
 const LEASE_AUTHORITY: &str =
-    "native record authority required for a ControlLease, ActionApproval or Gap row";
+    "ACCESS_DENIED: native record authority required for a ControlLease, ActionApproval or Gap row";
 
 /// Node labels whose rows only a native authority writes: `ControlLease`
 /// (graph-os MEDULLA-2), `ActionApproval` (graph-os MEDULLA-5 -- approvals are filed

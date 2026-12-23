@@ -65,7 +65,7 @@ pub fn fit_estimator(
         "gradientboosting" | "gradientboostingregressor" => Ok(fit_gradient_boosting(x, y, params)),
         "adaboost" | "adaboostregressor" => Ok(fit_adaboost(x, y, params)),
         "svr" => Ok(fit_svr(x, y, params)),
-        other => Err(format!("Unknown estimator '{}'", other)),
+        other => Err(format!("INVALID_ARGUMENT: Unknown estimator '{}'", other)),
     }
 }
 

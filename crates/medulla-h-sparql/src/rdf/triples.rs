@@ -337,8 +337,10 @@ pub(super) fn parse_either(
     match (turtle.trim().is_empty(), ntriples.trim().is_empty()) {
         (false, true) => medulla_rdf::mapping::parse_turtle(turtle).map_err(parse_failed),
         (true, false) => medulla_rdf::mapping::parse_ntriples(ntriples).map_err(parse_failed),
-        (true, true) => Err("AddTriples: both `turtle` and `ntriples` are empty".into()),
-        (false, false) => Err("AddTriples: provide exactly one of `turtle` or `ntriples`".into()),
+        (true, true) => Err("INVALID_ARGUMENT: both `turtle` and `ntriples` are empty".into()),
+        (false, false) => {
+            Err("INVALID_ARGUMENT: provide exactly one of `turtle` or `ntriples`".into())
+        }
     }
 }
 

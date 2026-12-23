@@ -131,6 +131,12 @@ pub(super) fn handle_risk(req_id: u64, method: Method) -> Result<Response, Metho
             n_simulations,
             confidence,
         } => {
+            if n_simulations == 0 {
+                return Ok(Response::err(
+                    req_id,
+                    "INVALID_ARGUMENT: n_simulations must be at least 1",
+                ));
+            }
             let v = medulla_finance_quant::risk::monte_carlo_var(
                 mean,
                 std_dev,

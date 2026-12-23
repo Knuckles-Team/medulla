@@ -123,7 +123,7 @@ pub async fn try_handle(
     match method {
         Method::RaftAddLearner { .. } | Method::RaftChangeMembership { .. } => Ok(Response::err(
             req_id,
-            "raft cluster membership admin requires the raft feature",
+            "ENGINE_UNAVAILABLE: raft cluster membership admin requires the raft feature",
         )),
         other => Err(other),
     }

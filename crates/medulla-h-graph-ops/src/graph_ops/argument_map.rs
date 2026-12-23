@@ -61,11 +61,19 @@ pub async fn handle_put(
     };
     let _ = tenant_id;
     if map_id.trim().is_empty() {
-        return Some(Response::err(ctx.req_id, "AIF_MALFORMED: empty map_id"));
+        return Some(Response::err(
+            ctx.req_id,
+            "INVALID_ARGUMENT: AIF_MALFORMED: empty map_id",
+        ));
     }
     let map = match map.clone().checked() {
         Ok(map) => map,
-        Err(refusal) => return Some(Response::err(ctx.req_id, refusal.to_string())),
+        Err(refusal) => {
+            return Some(Response::err(
+                ctx.req_id,
+                format!("INVALID_ARGUMENT: {refusal}"),
+            ))
+        }
     };
     let json = match serde_json::to_string(&map) {
         Ok(json) => json,

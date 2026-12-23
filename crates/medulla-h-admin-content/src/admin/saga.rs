@@ -151,7 +151,7 @@ pub fn rebalance_plan_report(
 pub fn no_catalog(req_id: u64) -> Response {
     Response::err(
         req_id,
-        "no tenant catalog attached (set MEDULLA_TENANT_CATALOG=1 and restart)",
+        "ENGINE_UNAVAILABLE: no tenant catalog attached (set MEDULLA_TENANT_CATALOG=1 and restart)",
     )
 }
 

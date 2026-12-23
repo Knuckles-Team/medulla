@@ -1566,7 +1566,7 @@ fn malformed_snapshot_restore_is_bounded_and_leaves_live_graph_unchanged() {
     .unwrap();
     assert_eq!(
         g.from_msgpack(&malformed).unwrap_err(),
-        "graph snapshot is invalid or exceeds resource limits"
+        "INVALID_ARGUMENT: graph snapshot is invalid or exceeds resource limits"
     );
     assert_eq!(g.get_node_properties("live"), Some(original.clone()));
     assert_eq!(g.node_count(), 1);
@@ -1578,7 +1578,7 @@ fn malformed_snapshot_restore_is_bounded_and_leaves_live_graph_unchanged() {
     ];
     assert_eq!(
         g.from_msgpack(&allocation_bomb).unwrap_err(),
-        "graph snapshot is invalid or exceeds resource limits"
+        "INVALID_ARGUMENT: graph snapshot is invalid or exceeds resource limits"
     );
     assert_eq!(g.get_node_properties("live"), Some(original));
     assert_eq!(g.node_count(), 1);
@@ -1594,7 +1594,7 @@ fn snapshot_schema_version_and_shape_are_mandatory() {
     let missing = rmp_serde::to_vec_named(&missing).unwrap();
     assert_eq!(
         g.from_msgpack(&missing).unwrap_err(),
-        "graph snapshot is invalid or exceeds resource limits"
+        "INVALID_ARGUMENT: graph snapshot is invalid or exceeds resource limits"
     );
 
     let mut unknown: serde_json::Value = rmp_serde::from_slice(&valid).unwrap();
@@ -1605,7 +1605,7 @@ fn snapshot_schema_version_and_shape_are_mandatory() {
     let unknown = rmp_serde::to_vec_named(&unknown).unwrap();
     assert_eq!(
         g.from_msgpack(&unknown).unwrap_err(),
-        "graph snapshot is invalid or exceeds resource limits"
+        "INVALID_ARGUMENT: graph snapshot is invalid or exceeds resource limits"
     );
 
     let mut wrong = g.snapshot();

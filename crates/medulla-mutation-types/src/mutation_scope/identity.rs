@@ -51,9 +51,11 @@ impl LogicalName {
     pub fn new(value: impl Into<String>) -> Result<Self, String> {
         let value = value.into();
         if is_absolute_iri(&value) {
-            validate_iri_name(&value, MAX_LOGICAL_NAME_BYTES, "mutation logical name")?;
+            validate_iri_name(&value, MAX_LOGICAL_NAME_BYTES, "mutation logical name")
+                .map_err(|error| format!("INVALID_ARGUMENT: {error}"))?;
         } else {
-            validate_identifier(&value, MAX_LOGICAL_NAME_BYTES, "mutation logical name")?;
+            validate_identifier(&value, MAX_LOGICAL_NAME_BYTES, "mutation logical name")
+                .map_err(|error| format!("INVALID_ARGUMENT: {error}"))?;
         }
         Ok(Self(value))
     }

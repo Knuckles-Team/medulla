@@ -26,9 +26,9 @@ pub fn build_features(
         let ids: Vec<String> = (0..rows.len()).map(|i| i.to_string()).collect();
         return Ok((ids, rows));
     }
-    let source = source
-        .as_ref()
-        .ok_or_else(|| "pipeline: no explicit `x` and no `source` to build features".to_string())?;
+    let source = source.as_ref().ok_or_else(|| {
+        "INVALID_ARGUMENT: pipeline: no explicit `x` and no `source` to build features".to_string()
+    })?;
     build_source_features(core, source, steps)
 }
 
@@ -46,7 +46,7 @@ fn build_source_features(
                 let (graph, _) =
                     medulla_server_api::handlers::graphlearn::build_graph_with_set(core, source);
                 if graph.node_count() == 0 {
-                    return Err("pipeline: source subgraph is empty".to_string());
+                    return Err("INVALID_ARGUMENT: pipeline: source subgraph is empty".to_string());
                 }
                 rows = compute_embedding_rows(&graph, step);
                 ids = graph.nodes().iter().map(|n| n.to_string()).collect();
@@ -61,7 +61,8 @@ fn build_source_features(
             FeatureStep::Normalize {} => {
                 if !produced {
                     return Err(
-                        "pipeline: `normalize` before any producing feature step".to_string()
+                        "INVALID_ARGUMENT: pipeline: `normalize` before any producing feature step"
+                            .to_string(),
                     );
                 }
                 l2_normalize_rows(&mut rows);
@@ -70,7 +71,7 @@ fn build_source_features(
     }
     if !produced {
         return Err(
-            "pipeline: no producing feature step (embedding | node_vector) and no explicit `x`"
+            "INVALID_ARGUMENT: pipeline: no producing feature step (embedding | node_vector) and no explicit `x`"
                 .to_string(),
         );
     }

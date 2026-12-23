@@ -446,7 +446,7 @@ fn validate_storage_key(key: &str) -> Result<()> {
         || key.len() > MAX_TS_SERIES_KEY_BYTES
         || (key.starts_with(SCOPED_KEY_PREFIX) && SeriesKey::decode(key).is_none())
     {
-        return Err(codec_err("time-series key is invalid"));
+        return Err(codec_err("INVALID_ARGUMENT: time-series key is invalid"));
     }
     Ok(())
 }
