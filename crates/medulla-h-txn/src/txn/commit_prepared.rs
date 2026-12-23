@@ -89,6 +89,23 @@ pub(super) async fn commit_prepared(
     if let Err(error) = super::receipts::bind_txn_rows(state, caller, &mut txn).await {
         return Response::err(req_id, error);
     }
+    // A refusal names the ids the caller sent, for every row bound up to here.
+    let replaced = txn.replaced.clone();
+    let mut response = commit_bound_plan(state, req_id, caller, txn, receipt, attempt_nonce).await;
+    response.error = response.error.map(|text| replaced.restore(&text));
+    response.error_detail = response.error_detail.map(|text| replaced.restore(&text));
+    response
+}
+
+/// [`commit_prepared`] for a plan whose rows are bound to its caller.
+async fn commit_bound_plan(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    caller: Option<&str>,
+    mut txn: GraphTxnState,
+    receipt: TxnReceipt,
+    attempt_nonce: Option<Nonce>,
+) -> Response {
     // The other routes admit the plan themselves: the cross-modal one after its own judgement,
     // the one-graph one as it compiles the batch it stores and serves.
     if txn.is_multi_graph() {
