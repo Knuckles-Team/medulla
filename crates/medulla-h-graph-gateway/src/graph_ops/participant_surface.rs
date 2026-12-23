@@ -57,6 +57,9 @@ use medulla_work_types::participant::{
 const SCOPE_LABEL: &str = "MemoryScope";
 const OBSERVATION_LABEL: &str = "ObservationConfig";
 const SCOPE_LIMIT_KNOB: &str = "participant.scope_max_sessions";
+/// The property of a participant row that names the verified agent which registered it. The
+/// surface alone writes it, once; no request carries it (MEDULLA-DECISION-ENGINE-R617.10).
+const REGISTERED_BY: &str = "registered_by";
 /// The node id prefix of a committed transcript thread.
 pub const THREAD_NODE_PREFIX: &str = "transcript-thread:";
 /// The `type` property of a committed transcript thread node.
@@ -173,13 +176,13 @@ fn threads_of(core: &GraphCore, session_id: &str) -> Vec<(String, ResourceId)> {
 }
 
 /// The thread of `session_id` that holds `participant_id` as a stored participant of its workspace
-/// the caller acts as: the thread node id, the participant's IRI and the stored participant. A
+/// the caller acts as, or any stored one for a caller without `agent_id`: the thread node id, the participant's IRI and the stored participant. A
 /// session with no thread is `MEMBERSHIP_SESSION_UNKNOWN`; a participant the caller cannot read is
 /// `PARTICIPANT_NOT_VISIBLE`.
 fn participant_in_session(
     core: &GraphCore,
     tenant_scope: &str,
-    agent_id: &str,
+    agent_id: Option<&str>,
     session_id: &str,
     participant_id: &ParticipantId,
 ) -> Result<(String, String, Participant), String> {
@@ -191,7 +194,10 @@ fn participant_in_session(
         let iri = participant_iri(&workspace, participant_id);
         let stored: Option<Participant> =
             read_stored(core, &iri, PARTICIPANT_NODE_TYPE, tenant_scope);
-        if let Some(stored) = stored.filter(|p| p.acts_as.iter().any(|a| a == agent_id)) {
+        let may_name = |p: &Participant| {
+            agent_id.is_none_or(|agent_id| p.acts_as.iter().any(|name| name == agent_id))
+        };
+        if let Some(stored) = stored.filter(may_name) {
             return Ok((thread_id, iri, stored));
         }
     }
@@ -230,7 +236,7 @@ pub fn adds_members(
 }
 
 /// Admit one operation against the stored graph, writing nothing. A `privileged` caller, `System`
-/// or an administrator, adds members to every session of the tenant.
+/// or an administrator, adds every stored participant to every session of the tenant.
 pub fn admit(
     core: &GraphCore,
     tenant_scope: &str,
@@ -247,7 +253,8 @@ pub fn admit(
             if !privileged && !adds_members(core, tenant_scope, agent_id, session_id) {
                 return Err(session_unknown(session_id));
             }
-            admit_member(core, tenant_scope, agent_id, session_id, participant_id)
+            let names_as = Some(agent_id).filter(|_| !privileged);
+            admit_member(core, tenant_scope, names_as, session_id, participant_id)
         }
         ParticipantOp::PutScope { scope } => admit_scope(core, tenant_scope, agent_id, scope),
         ParticipantOp::SetObservation { config } => {
@@ -271,6 +278,30 @@ pub fn admit(
             })
         }
     }
+}
+
+/// The agent that registered the stored participant `iri`; `None` for a row of an older store.
+fn registrar_of(core: &GraphCore, iri: &str) -> Option<String> {
+    let props = node_properties(core, iri)?;
+    Some(props.get(REGISTERED_BY)?.as_str()?.to_string())
+}
+
+/// The upsert of a participant, with who registered it.
+fn upsert_participant(
+    iri: String,
+    scope: &str,
+    participant: &Participant,
+    registrar: Option<&str>,
+) -> Result<Method, String> {
+    let blob = node_blob(PARTICIPANT_NODE_TYPE, scope, participant)?;
+    let mut row = medulla_types::msgpack::decode_property_object(&blob).map_err(invalid)?;
+    if let Some(registrar) = registrar {
+        row.insert(REGISTERED_BY.into(), registrar.into());
+    }
+    Ok(Method::AddNode {
+        node_id: iri,
+        properties_msgpack: rmp_serde::to_vec_named(&row).map_err(invalid)?,
+    })
 }
 
 fn admit_put(
@@ -309,13 +340,15 @@ fn admit_put(
                 out: Out::Participant(stored),
             });
         }
-        let write = upsert(iri, PARTICIPANT_NODE_TYPE, tenant_scope, &updated)?;
+        // Who registered the participant stays with it, whoever updates it.
+        let registrar = registrar_of(core, &iri);
+        let write = upsert_participant(iri, tenant_scope, &updated, registrar.as_deref())?;
         return Ok(Admitted {
             write: Some(write),
             out: Out::Participant(updated),
         });
     }
-    let write = upsert(iri, PARTICIPANT_NODE_TYPE, tenant_scope, &saved)?;
+    let write = upsert_participant(iri, tenant_scope, &saved, Some(agent_id))?;
     Ok(Admitted {
         write: Some(write),
         out: Out::Participant(saved),
@@ -338,7 +371,7 @@ fn membership_edge(thread_id: String, iri: String, added_at_ms: i64) -> Result<M
 fn admit_member(
     core: &GraphCore,
     tenant_scope: &str,
-    agent_id: &str,
+    agent_id: Option<&str>,
     session_id: &str,
     participant_id: &ParticipantId,
 ) -> Result<Admitted, String> {
@@ -786,28 +819,24 @@ pub async fn handle(ctx: &MutationCtx<'_>, _tenant_id: &str, method: &Method) ->
 /// workspace under the caller's tenant; one that is not is `PARTICIPANT_NOT_VISIBLE`, the envelope
 /// of an absent participant, and nothing is written. A speaker already on the thread is not
 /// written again, so a replay of the thread writes nothing. Anybody may register a participant under
-/// any name, so an `importer` makes members only of speakers it acts as; another speaker stays a
-/// name in the text (MEDULLA-DECISION-ENGINE-R617.10). `None` is a privileged caller, whose
-/// speakers all join.
+/// any name and with any `acts_as`, so a speaker joins only when `vouches` holds for the agent that
+/// registered it; another speaker stays a name in the text (MEDULLA-DECISION-ENGINE-R617.10).
 pub fn plan_memberships(
     core: &GraphCore,
     tenant_scope: &str,
     anchor: &ThreadAnchor,
-    importer: Option<&str>,
+    vouches: &dyn Fn(&str) -> bool,
     conversation: &medulla_work_types::memory::ConversationRecord,
 ) -> Result<Option<(Method, Membership)>, String> {
     let mut operations = Vec::new();
     let mut first = None;
     for membership in membership_edges(conversation) {
         let iri = participant_iri(&anchor.workspace, &membership.participant_id);
-        let stored: Option<Participant> =
-            read_stored(core, &iri, PARTICIPANT_NODE_TYPE, tenant_scope);
-        let Some(speaker) = stored else {
+        if read_stored::<Participant>(core, &iri, PARTICIPANT_NODE_TYPE, tenant_scope).is_none() {
             return Err(participant_unavailable(membership.participant_id.as_str()));
-        };
-        let acts_for =
-            importer.is_none_or(|agent| speaker.acts_as.iter().any(|name| name == agent));
-        if !acts_for || core.has_edge(&anchor.thread_node_id, &iri) {
+        }
+        let vouched = registrar_of(core, &iri).is_some_and(|registrar| vouches(&registrar));
+        if !vouched || core.has_edge(&anchor.thread_node_id, &iri) {
             continue;
         }
         operations.push(serde_json::json!({
@@ -840,7 +869,9 @@ pub async fn commit_memberships(
     conversation: &medulla_work_types::memory::ConversationRecord,
 ) -> Result<usize, String> {
     let importer = ctx.caller.filter(|agent| !is_privileged(ctx, agent));
-    let planned = plan_memberships(ctx.core, ctx.tenant_scope, anchor, importer, conversation)?;
+    // Who registered a speaker vouches for it: the importer itself, System or an administrator.
+    let vouches = |registrar: &str| ctx.caller == Some(registrar) || is_privileged(ctx, registrar);
+    let planned = plan_memberships(ctx.core, ctx.tenant_scope, anchor, &vouches, conversation)?;
     let session_id = conversation.conversation_id.as_str();
     if importer.is_some_and(|agent| !adds_members(ctx.core, ctx.tenant_scope, agent, session_id)) {
         return Ok(0);
