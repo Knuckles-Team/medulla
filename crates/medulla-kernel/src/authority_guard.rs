@@ -17,8 +17,8 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
-use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
-use medulla_graph_core::graph::props_carry_label;
+use medulla_catalog_source_types::stewardship::{ASSIGNMENT_LABEL, DATA_ASSET_LABELS};
+use medulla_graph_core::graph::{props_carry_label, NODE_LABEL_KEYS};
 
 use crate::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
 use crate::protocol::Method;
@@ -186,17 +186,44 @@ pub fn refuse_authority_forgery(
         {
             return denied("only its owner may change its access keys");
         }
-        if changes_the_owner(&changed, after.as_ref(), caller.agent_id) {
+        if changes_the_owner(&changed, current.as_ref(), after.as_ref(), caller.agent_id) {
             return denied("only an administrator changes its owner");
         }
     }
     Ok(())
 }
 
+/// Whether `row` is a governed data asset: it has a label, and every label it has is one of
+/// [`DATA_ASSET_LABELS`]. One such label beside another does not make a run or a schedule one.
+pub fn is_data_asset(row: &Row) -> bool {
+    let mut labels = NODE_LABEL_KEYS
+        .iter()
+        .filter_map(|key| row.get(*key))
+        .chain(
+            row.get("labels")
+                .and_then(|v| v.as_array())
+                .into_iter()
+                .flatten(),
+        )
+        .peekable();
+    labels.peek().is_some()
+        && labels.all(|label| {
+            label
+                .as_str()
+                .is_some_and(|label| DATA_ASSET_LABELS.contains(&label))
+        })
+}
+
 /// Whether a write that `changed` these access keys of a row its owner `agent_id` holds leaves
 /// the row with another owner or with none. A removal of the whole row changes no owner, and one
 /// of the two owner keys may go as long as the other one still names the owner.
-fn changes_the_owner(changed: &[&str], after: Option<&Row>, agent_id: &str) -> bool {
+/// The recorded assignment of the owner role names a new owner on a data asset only.
+fn changes_the_owner(
+    changed: &[&str],
+    current: Option<&Row>,
+    after: Option<&Row>,
+    agent_id: &str,
+) -> bool {
     let Some(after) = after else {
         return false;
     };
@@ -217,6 +244,7 @@ fn changes_the_owner(changed: &[&str], after: Option<&Row>, agent_id: &str) -> b
     };
     let assigned = marked_row_work() == Some(MarkedRowWork::OwnerAssignment)
         && written == ["_owner_id"]
+        && current.is_some_and(is_data_asset)
         && owner_of(Some(after)).is_some_and(|name| !name.trim().is_empty());
     !assigned && (!owned_by(Some(after), agent_id) || written.iter().any(names_another))
 }
@@ -353,7 +381,8 @@ fn schedule_authority(row: &Row) -> Option<ScheduleAuthority> {
         .flatten()
 }
 
-type Row = serde_json::Map<String, serde_json::Value>;
+/// The properties of a node row.
+pub type Row = serde_json::Map<String, serde_json::Value>;
 
 /// Whether a write changes who brought a record in. The ingest alone names it, itself and only
 /// on a record that names nobody yet. A removal of the row changes nothing here.
@@ -747,10 +776,45 @@ mod tests {
         ] {
             judge(stored, method, false).unwrap();
         }
-        // The recorded assignment of a new owner names one; it removes none and writes no
-        // other key.
+        // The recorded assignment of a new owner names one on a data asset; it removes none
+        // and writes no other key.
+        let with_label = |label: serde_json::Value| {
+            let mut row = label;
+            row["_owner_id"] = serde_json::json!("owner");
+            row
+        };
         with_marked_row_work(MarkedRowWork::OwnerAssignment, async {
-            judge(&own, set(serde_json::json!({"_owner_id": "sam"})), false).unwrap();
+            let give = || set(serde_json::json!({"_owner_id": "sam"}));
+            for label in DATA_ASSET_LABELS {
+                let asset = with_label(serde_json::json!({"type": label}));
+                judge(&asset, give(), false).unwrap();
+            }
+            for other in [
+                "RunEvent",
+                "RunTrace",
+                "WorkItem",
+                "Schedule",
+                "Trigger",
+                "AccessGrant",
+                "ApprovalReceipt",
+                "Session",
+                "Credential",
+                "Memory",
+                "Message",
+                "SomethingNew",
+            ] {
+                for label in [
+                    serde_json::json!({"type": other}),
+                    serde_json::json!({"type": other, "label": "Dataset"}),
+                    serde_json::json!({"type": "Dataset", "labels": ["Dataset", other]}),
+                ] {
+                    let row = with_label(label);
+                    assert!(judge(&row, give(), false).is_err(), "{row}");
+                    judge(&row, give(), true).unwrap();
+                }
+            }
+            assert!(judge(&own, give(), false).is_err(), "a row without a label");
+            let own = with_label(serde_json::json!({"type": "Dataset"}));
             for fields in [
                 serde_json::json!({"_owner_id": null}),
                 serde_json::json!({"_owner_id": ""}),

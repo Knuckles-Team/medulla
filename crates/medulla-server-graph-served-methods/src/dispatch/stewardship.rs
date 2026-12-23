@@ -24,6 +24,7 @@ use medulla_core::stewardship::{
     authorize_review, certify, governing, open_change_request, reviewers, transition,
     ReviewRefusal, TargetScopes, CERTIFICATION_TTL_DAYS_DEFAULT,
 };
+use medulla_kernel::authority_guard::is_data_asset;
 use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::result_contract::ingestion::{
@@ -263,6 +264,11 @@ async fn assign(
     assignment.validate().map_err(invalid)?;
     let tenant = target.verified.tenant();
     let id = assignment_id(tenant, assignment);
+    if assignment.role == StewardRole::Owner {
+        if let StewardshipScope::Asset(asset) = &assignment.scope {
+            refuse_owner_of_other_rows(state, target, asset).await?;
+        }
+    }
     let (scope_kind, scope_id) = scope_parts(&assignment.scope);
     let mut properties = Properties::new();
     properties.insert("type".into(), ASSIGNMENT_LABEL.into());
@@ -301,6 +307,38 @@ async fn assign(
     .await
 }
 
+/// Refuse to name another owner on a row that is no data asset (MEDULLA-IDENTITY-R760.4), before
+/// anything of the assignment is stored. The system acts from a run, a schedule, a grant or a
+/// message in the name of its owner. An administrator names an owner on any row; the write
+/// chokepoint judges the stamp by the same rule.
+async fn refuse_owner_of_other_rows(
+    state: &Arc<RwLock<ServerState>>,
+    target: &GraphTarget<'_>,
+    asset: &str,
+) -> Result<(), String> {
+    let administers = {
+        let state = state.read().await;
+        let agent = target.verified.agent_id();
+        state.local_anonymous
+            || state.isolation.is_system(agent)
+            || state.isolation.has_admin_capability(agent)
+    };
+    if administers {
+        return Ok(());
+    }
+    for key in [asset.to_string(), format!("<{asset}>")] {
+        if let Some(row) = read_node(state, target, &key).await? {
+            if is_data_asset(&row) {
+                return Ok(());
+            }
+            return Err(format!(
+                "ACCESS_DENIED: node '{asset}' is no data asset: only an administrator changes its owner"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Stamp the stored `_owner_id` of the asset an Owner-role assignment names with the
 /// assignee (MEDULLA-IDENTITY-R760.4 owner ruling: an Owner assignment confers
 /// asset-owner rights). The stamp is a merge-only CAS that changes `_owner_id` alone, so
@@ -325,7 +363,8 @@ async fn stamp_asset_owner(
             conditions_msgpack: encode(&Properties::new())?,
             updates_msgpack: encode(&updates)?,
         };
-        // The one way in which an owner names another one; the write is judged in this task.
+        // The one way in which the owner of a data asset names another one; the write is judged
+        // in this task.
         let committed =
             with_marked_row_work(MarkedRowWork::OwnerAssignment, write(state, target, stamp))
                 .await?;
