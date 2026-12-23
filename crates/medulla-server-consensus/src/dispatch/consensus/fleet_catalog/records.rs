@@ -7,14 +7,14 @@
 use medulla_catalog_types::{
     fleet_catalog::DiscoveryCounts, fleet_catalog::DiscoveryOutcome, fleet_catalog::DiscoveryScope,
     fleet_catalog::FleetOverride, fleet_catalog::FleetOverrideField,
-    fleet_catalog::FleetVisibility, fleet_catalog::SkillType,
+    fleet_catalog::FleetVisibility, fleet_catalog::SkillType, fleet_catalog::DISCOVERY_ID_PREFIX,
 };
 use medulla_types_contract::contract::{Digest256, ResourceId};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 /// `node_type` of one discovery observation.
-pub const DISCOVERY_NODE_TYPE: &str = "ServerDiscovery";
+pub use medulla_catalog_types::fleet_catalog::DISCOVERY_NODE_TYPE;
 /// `node_type` of one operator override.
 pub const OVERRIDE_NODE_TYPE: &str = "FleetOverride";
 const RECORD_CONTENT_DOMAIN: &[u8] = b"eg/fleet-catalog-record/v1";
@@ -99,7 +99,7 @@ fn tenant_key(tenant_id: &str) -> String {
 /// is digested into the id, so two tenants' records can never collide.
 pub fn discovery_node_id(tenant_id: &str, server_name: &str, scope: &DiscoveryScope) -> String {
     format!(
-        "fleetobs:{}:{server_name}:{}",
+        "{DISCOVERY_ID_PREFIX}{}:{server_name}:{}",
         tenant_key(tenant_id),
         scope.key()
     )
@@ -179,6 +179,22 @@ pub fn record_properties<B: Serialize>(
     });
     rmp_serde::to_vec_named(&properties)
         .map_err(|error| format!("fleet catalog record encoding failed: {error}"))
+}
+
+/// The fields a later revision changes. The row keeps its owner and its visibility: the record is
+/// the tenant's, whoever observes next (MEDULLA-TYPED-PACKS-R072.102).
+pub fn revision_properties<B: Serialize>(
+    meta: &RecordMeta,
+    body: &B,
+    written_at_ms: u64,
+) -> Result<Vec<u8>, String> {
+    rmp_serde::to_vec_named(&serde_json::json!({
+        "revision": meta.revision,
+        "content_digest": meta.content_digest,
+        "written_at_ms": written_at_ms,
+        "body": body,
+    }))
+    .map_err(|error| format!("fleet catalog record encoding failed: {error}"))
 }
 
 /// The compare-and-set precondition for replacing revision `from`.

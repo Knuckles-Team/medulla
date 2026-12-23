@@ -55,6 +55,37 @@ pub fn is_valid_server_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
 }
 
+/// The id prefix of the row that holds the registration of a server.
+pub const REGISTRATION_ID_PREFIX: &str = "srv:";
+/// The `node_type` of a server registration.
+pub const REGISTRATION_NODE_TYPE: &str = "Server";
+/// The id prefix of a stored discovery.
+pub const DISCOVERY_ID_PREFIX: &str = "fleetobs:";
+/// The `node_type` of a stored discovery.
+pub const DISCOVERY_NODE_TYPE: &str = "ServerDiscovery";
+
+/// The fields an operation of the server registry writes on a stored record, by the id and the
+/// `node_type` of the row; `None` for any other row. No field here says whose the row is or who
+/// reads it (MEDULLA-TYPED-PACKS-R072).
+pub fn registry_record_fields(node_id: &str, node_type: &str) -> Option<&'static [&'static str]> {
+    match node_type {
+        REGISTRATION_NODE_TYPE if node_id.starts_with(REGISTRATION_ID_PREFIX) => Some(&[
+            "url",
+            "transport",
+            "desired",
+            "resources",
+            "timestamp",
+            "ttl_secs",
+            "last_heartbeat_ms",
+            "lease_expires_at_ms",
+        ]),
+        DISCOVERY_NODE_TYPE if node_id.starts_with(DISCOVERY_ID_PREFIX) => {
+            Some(&["revision", "content_digest", "written_at_ms", "body"])
+        }
+        _ => None,
+    }
+}
+
 /// Format identity (RF-ADR-006) of every fleet catalog page and record.
 pub const FLEET_CATALOG_SCHEMA_VERSION: u16 = 1;
 /// Most rows one [`FleetCatalogPage`] may carry, and the default page size.

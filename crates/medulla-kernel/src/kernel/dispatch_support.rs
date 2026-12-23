@@ -38,6 +38,9 @@ pub enum MarkedRowWork {
     SourceSync,
     /// The assignment of the owner role over an asset names the new owner on it.
     OwnerAssignment,
+    /// An operation of the server registry writes the record of somebody else, after its own
+    /// check: a discovery, or the registration of a server (MEDULLA-TYPED-PACKS-R072).
+    RegistryRecord,
 }
 
 tokio::task_local! {

@@ -5,7 +5,8 @@ use medulla_server_graph_request_boundary::dispatch::shared::MAX_REGISTER_SERVER
 use medulla_server_graph_request_boundary::dispatch::shared::MAX_REGISTER_SERVER_URL_BYTES;
 use medulla_server_graph_request_boundary::dispatch::shared::MIN_REGISTER_SERVER_TTL_SECS;
 
-use medulla_catalog_types::fleet_catalog::is_valid_server_name;
+use medulla_catalog_types::fleet_catalog::{is_valid_server_name, REGISTRATION_ID_PREFIX};
+use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
 use medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerCursor;
 use medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerListPage;
 use medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerListRequest;
@@ -386,13 +387,158 @@ fn validated_resources(registration: &ServerRegistration) -> Result<serde_json::
     }
 }
 
+/// The fields whose change leads the callers of a server elsewhere, or switches it on or off.
+const CLAIMED_FIELDS: [&str; 4] = ["url", "transport", "desired", "resources"];
+
+/// The right to change the registration of a server somebody else registered. It is the right the
+/// overrides of the fleet catalog ask for.
+const CHANGE_REGISTRATION: &str = "admin:fleet-catalog";
+
+/// A stored registration that can be read, and what its caller may do to it.
+struct StoredRegistration {
+    row: serde_json::Value,
+    view: RegisteredServerView,
+    /// Whether the caller owns the row, administers the engine or holds [`CHANGE_REGISTRATION`].
+    may_change: bool,
+    /// Whether the caller reads the row.
+    seen: bool,
+}
+
+/// The stored registration `node_id`, or `None` when there is none that can be read: then the
+/// write is one of an ordinary row, and the row rules decide.
+async fn stored_registration(
+    state: &Arc<RwLock<ServerState>>,
+    verified: &VerifiedRequestContext,
+    node_id: &str,
+) -> Option<StoredRegistration> {
+    let current = timed_read(state).await;
+    let core = &current.registry.get(REGISTRY_GRAPH)?.core;
+    let blob = core.get_node_properties(node_id)?;
+    if registration_is_damaged(node_id, &blob) {
+        tracing::warn!(
+            server = %node_id,
+            "a new registration replaces the stored one, which could not be read"
+        );
+    }
+    // An expired lease is no reason to forget whose the registration is.
+    let view = registered_server_view(node_id, &blob, 0)?;
+    let agent = verified.agent_id();
+    let isolation = &current.isolation;
+    // Without `security` no row has an owner, and the local owner is nobody's guest.
+    let may_change = !cfg!(feature = "security")
+        || current.local_anonymous
+        || verified.allows_action(CHANGE_REGISTRATION)
+        || isolation.is_system(agent)
+        || isolation.has_admin_capability(agent)
+        || medulla_server_api_knob_config::mutation_batch::node_stamp::row_owned_by(&blob, agent);
+    let seen = GraphReadAuthority::from_verified(verified, isolation)
+        .is_ok_and(|authority| authority.can_see_node(&blob, core.is_schema_node(node_id)));
+    Some(StoredRegistration {
+        row: medulla_types::msgpack::decode_property_value(&blob).ok()?,
+        view,
+        may_change,
+        seen,
+    })
+}
+
+/// The write that renews or changes `stored` (MEDULLA-TYPED-PACKS-R072.102). Whoever may register
+/// servers renews a registration as it stands. Its address, transport, resources and state change
+/// only for a caller who `may_change` them. The row keeps its owner.
+fn registration_update(
+    node_id: &str,
+    stored: &StoredRegistration,
+    registration: &ServerRegistration,
+    resources: serde_json::Value,
+    now_ms: u64,
+) -> Result<Method, String> {
+    let view = &stored.view;
+    let unchanged = view.url == registration.url
+        && view.transport == registration.transport
+        && view.desired == registration.desired
+        && view.resources == canonical_json(resources.clone());
+    if !unchanged && !stored.may_change {
+        // A row the caller cannot read answers like a missing one.
+        return Err(if stored.seen {
+            format!(
+                "ACCESS_DENIED: the server '{}' is registered by somebody else. Its address, \
+                 transport, resources and state are changed by the agent that registered it, by \
+                 an administrator, or with the right '{CHANGE_REGISTRATION}'",
+                registration.name
+            )
+        } else {
+            format!("INVALID_ARGUMENT: node '{node_id}' does not exist")
+        });
+    }
+    let mut lease = (
+        registration.ttl_secs,
+        now_ms.saturating_add(registration.ttl_secs.saturating_mul(1_000)),
+    );
+    // A shorter lease would remove the server, so a renewal by somebody else does not shorten it.
+    if !stored.may_change && lease.1 < view.lease_expires_at_ms {
+        lease = (view.ttl_secs, view.lease_expires_at_ms);
+    }
+    let judged = CLAIMED_FIELDS
+        .iter()
+        .chain((!stored.may_change).then_some(&"lease_expires_at_ms"));
+    let conditions: serde_json::Map<_, _> = judged
+        .map(|field| {
+            let value = stored.row.get(*field).cloned().unwrap_or_default();
+            ((*field).to_string(), value)
+        })
+        .collect();
+    let updates = serde_json::json!({
+        "url": registration.url,
+        "transport": registration.transport,
+        "desired": registration.desired,
+        "resources": resources,
+        "timestamp": format_iso8601_seconds(now_ms / 1_000),
+        "ttl_secs": lease.0,
+        "last_heartbeat_ms": now_ms,
+        "lease_expires_at_ms": lease.1,
+    });
+    let encoded =
+        |error: rmp_serde::encode::Error| format!("RegisterServer payload encode failed: {error}");
+    Ok(Method::CompareAndSetNodeFields {
+        node_id: node_id.to_string(),
+        conditions_msgpack: rmp_serde::to_vec_named(&conditions).map_err(encoded)?,
+        updates_msgpack: rmp_serde::to_vec_named(&updates).map_err(encoded)?,
+    })
+}
+
+/// The write of a server nobody registered, or whose stored registration cannot be read.
+fn first_registration(
+    node_id: String,
+    registration: &ServerRegistration,
+    resources: serde_json::Value,
+    now_ms: u64,
+) -> Result<Method, String> {
+    let lease_expires_at_ms = now_ms.saturating_add(registration.ttl_secs.saturating_mul(1_000));
+    let properties = serde_json::json!({
+        "node_type": "Server",
+        "name": registration.name,
+        "url": registration.url,
+        "transport": registration.transport,
+        "desired": registration.desired,
+        "resources": resources,
+        "timestamp": format_iso8601_seconds(now_ms / 1_000),
+        "ttl_secs": registration.ttl_secs,
+        "registered_at_ms": now_ms,
+        "last_heartbeat_ms": now_ms,
+        "lease_expires_at_ms": lease_expires_at_ms,
+    });
+    Ok(Method::AddNode {
+        node_id,
+        properties_msgpack: rmp_serde::to_vec_named(&properties)
+            .map_err(|error| format!("RegisterServer payload encode failed: {error}"))?,
+    })
+}
+
 /// `Method::RegisterServer`'s handler (CONCEPT:MEDULLA-KG.sharding.server-registry, W2.5):
-/// validate, compute the server-authoritative lease fields, build the `:Server`
-/// property blob (preserving `registered_at_ms` across a renewal -- a heartbeat
-/// is just a repeat call with the same `name`), and delegate to the ordinary
-/// graph gateway via a translated `Method::AddNode` against `__commons__` --
-/// see the `Method::RegisterServer` doc comment in `protocol.rs` and
-/// `server::mutation::NON_GATEWAY_COORDINATED`'s `RegisterServer` entry. Never
+/// validate, compute the server-authoritative lease fields, and delegate to the ordinary graph
+/// gateway against `__commons__`: a first registration as a `Method::AddNode`, a repeat call with
+/// the same `name` (a heartbeat, or a change) as a `Method::CompareAndSetNodeFields` that leaves
+/// `registered_at_ms` and the owner of the row alone. See the `Method::RegisterServer` doc comment
+/// in `protocol.rs` and `server::mutation::NON_GATEWAY_COORDINATED`'s `RegisterServer` entry. Never
 /// trusts a caller-supplied timestamp: every lease field is derived from
 /// [`crate::kernel::dispatch_support::authoritative_now_ms`].
 pub async fn handle_register_server(
@@ -406,98 +552,66 @@ pub async fn handle_register_server(
         Ok(resources) => resources,
         Err(error) => return Response::err(req_id, error),
     };
-    let node_id = format!("srv:{}", registration.name);
+    let node_id = format!("{REGISTRATION_ID_PREFIX}{}", registration.name);
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-    let lease_expires_at_ms = now_ms.saturating_add(registration.ttl_secs.saturating_mul(1_000));
-
-    // Preserve `registered_at_ms` across a renewal by peeking at any existing row
-    // -- read-only, off the always-resident `__commons__` core, never a
-    // durability-relevant read (a race with a concurrent first-registration at
-    // worst repeats `now_ms`, never loses data).
-    let registered_at_ms = {
-        let s = timed_read(state).await;
-        let stored = s
-            .registry
-            .get(REGISTRY_GRAPH)
-            .and_then(|entry| entry.core.get_node_properties(&node_id));
-        if stored
-            .as_ref()
-            .is_some_and(|blob| registration_is_damaged(&node_id, blob))
-        {
-            tracing::warn!(
-                server = %registration.name,
-                "a new registration replaces the stored one, which could not be read"
-            );
-        }
-        stored
-            .and_then(|blob| medulla_types::msgpack::decode_property_value(&blob).ok())
-            .and_then(|value| value.get("registered_at_ms").and_then(|v| v.as_u64()))
-            .unwrap_or(now_ms)
+    let stored = stored_registration(state, verified_context, &node_id).await;
+    let method = match &stored {
+        Some(stored) => registration_update(&node_id, stored, &registration, resources, now_ms),
+        None => first_registration(node_id, &registration, resources, now_ms),
     };
+    let method = match method {
+        Ok(method) => method,
+        Err(error) => return Response::err(req_id, error),
+    };
+    // The caller was judged above, so the write is the registry's own.
+    let commit = dispatch_graph_op(
+        state,
+        REGISTRY_GRAPH,
+        req_id,
+        caller,
+        verified_context,
+        method,
+    );
+    let response = if stored.is_some() {
+        with_marked_row_work(MarkedRowWork::RegistryRecord, commit).await
+    } else {
+        commit.await
+    };
+    register_server_response(&registration.name, response)
+}
 
-    let properties = serde_json::json!({
-        "node_type": "Server",
-        "name": registration.name,
-        "url": registration.url,
-        "transport": registration.transport,
-        "desired": registration.desired,
-        "resources": resources,
-        "timestamp": format_iso8601_seconds(now_ms / 1_000),
-        "ttl_secs": registration.ttl_secs,
-        "registered_at_ms": registered_at_ms,
-        "last_heartbeat_ms": now_ms,
-        "lease_expires_at_ms": lease_expires_at_ms,
-    });
-    let properties_msgpack = match rmp_serde::to_vec_named(&properties) {
-        Ok(bytes) => bytes,
-        Err(error) => {
+/// `RegisterServer` answers with the acknowledgement of the server-row write it performs, declared
+/// under its own marker. A refusal keeps its reason.
+fn register_server_response(name: &str, response: Response) -> Response {
+    let id = response.id;
+    if let Some(refusal) = response.refusal_text() {
+        return Response::err(id, refusal);
+    }
+    let acknowledgement = match response.result {
+        Some(ResultPayload::String(acknowledgement)) => acknowledgement,
+        Some(ResultPayload::Bool(true)) => "ok".to_string(),
+        Some(ResultPayload::Bool(false)) => {
             return Response::err(
-                req_id,
-                format!("RegisterServer payload encode failed: {error}"),
+                id,
+                format!(
+                    "FLEET_REVISION_CONFLICT: the registration of '{name}' changed concurrently; \
+                     re-read and retry"
+                ),
+            )
+        }
+        _ => {
+            return Response::err(
+                id,
+                "RegisterServer: the server-row write answered no acknowledgement",
             )
         }
     };
-
-    register_server_response(
-        dispatch_graph_op(
-            state,
-            REGISTRY_GRAPH,
-            req_id,
-            caller,
-            verified_context,
-            Method::AddNode {
-                node_id,
-                properties_msgpack,
-            },
-        )
-        .await,
+    Response::ok(
+        id,
+        ResultPayload::scalar::<
+            medulla_protocol_types_result_contract::result_contract::cluster::RegisterServer,
+        >(acknowledgement),
     )
-}
-
-/// `RegisterServer` answers with the acknowledgement of the `AddNode` server-row
-/// write it performs, declared under its own marker.
-fn register_server_response(response: Response) -> Response {
-    match response {
-        Response {
-            id,
-            error: Some(error),
-            ..
-        } => Response::err(id, error),
-        Response {
-            id,
-            result: Some(ResultPayload::String(acknowledgement)),
-            ..
-        } => Response::ok(
-            id,
-            ResultPayload::scalar::<
-                medulla_protocol_types_result_contract::result_contract::cluster::RegisterServer,
-            >(acknowledgement),
-        ),
-        Response { id, .. } => Response::err(
-            id,
-            "RegisterServer: the server-row write answered no acknowledgement",
-        ),
-    }
 }
 
 #[cfg(test)]
@@ -595,6 +709,76 @@ mod list_registered_servers_tests {
         core.add_node("srv:alpha".to_string(), row("alpha", 100_000));
         let desired = live_desired_states(&core, 50_000, |_, _| true);
         assert_eq!(desired.get("alpha"), Some(&ServerDesiredState::Disabled));
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R072.102
+    #[test]
+    fn a_renewal_by_somebody_else_changes_and_shortens_nothing() {
+        let stored = |may_change, seen| {
+            let blob = row("alpha", 100_000);
+            StoredRegistration {
+                row: medulla_types::msgpack::decode_property_value(&blob).unwrap(),
+                view: registered_server_view("srv:alpha", &blob, 0).unwrap(),
+                may_change,
+                seen,
+            }
+        };
+        let write = |stored: &StoredRegistration, url: &str, desired, resources: &str, ttl_secs| {
+            let registration = ServerRegistration {
+                name: "alpha".into(),
+                url: url.into(),
+                resources_json: resources.into(),
+                ttl_secs,
+                transport: ServerTransport::StreamableHttp,
+                desired,
+            };
+            let resources = validated_resources(&registration).unwrap();
+            let method = registration_update("srv:alpha", stored, &registration, resources, 1_000);
+            method.map(|method| {
+                let Method::CompareAndSetNodeFields {
+                    conditions_msgpack,
+                    updates_msgpack,
+                    ..
+                } = method
+                else {
+                    panic!("a repeated registration is a compare-and-set");
+                };
+                [conditions_msgpack, updates_msgpack]
+                    .map(|blob| medulla_types::msgpack::decode_property_value(&blob).unwrap())
+            })
+        };
+        let same = r#"{"a": {"b": 3, "y": 2}, "z": 1}"#;
+        let off = ServerDesiredState::Disabled;
+        let guest = stored(false, true);
+        // A shorter lease leaves the stored one, a longer one extends it.
+        let [conditions, updates] = write(&guest, "http://alpha", off, same, 60).unwrap();
+        assert_eq!(updates["lease_expires_at_ms"], 100_000);
+        assert_eq!(conditions["lease_expires_at_ms"], 100_000);
+        let [_, updates] = write(&guest, "http://alpha", off, same, 600).unwrap();
+        assert_eq!(updates["lease_expires_at_ms"], 601_000);
+        assert_eq!(updates["ttl_secs"], 600);
+        let on = ServerDesiredState::Enabled;
+        for (url, desired, resources) in [
+            ("http://elsewhere", off, same),
+            ("http://alpha", on, same),
+            ("http://alpha", off, "{}"),
+        ] {
+            let refused = write(&guest, url, desired, resources, 600).unwrap_err();
+            assert!(refused.starts_with("ACCESS_DENIED"), "{refused}");
+            assert!(refused.contains(CHANGE_REGISTRATION), "{refused}");
+            let hidden = write(&stored(false, false), url, desired, resources, 600);
+            assert_eq!(
+                hidden.unwrap_err(),
+                "INVALID_ARGUMENT: node 'srv:alpha' does not exist"
+            );
+            let [conditions, updates] =
+                write(&stored(true, false), url, desired, resources, 60).unwrap();
+            assert_eq!(updates["url"], url);
+            assert_eq!(updates["lease_expires_at_ms"], 61_000);
+            // The change holds only while the row is the one that was judged.
+            assert_eq!(conditions["url"], "http://alpha");
+            assert!(conditions.get("lease_expires_at_ms").is_none());
+        }
     }
 
     #[test]
