@@ -45,6 +45,16 @@ NOTHING = {
     "read mine of agent:proposer",
     "read graph as agent:stranger",
     "read workflow 2",
+    "read papers-mine 2 of usr:member",
+    "read papers-ours 2 of usr:member",
+    # A memory document of 3.3.5 has no owner until its writer saves it again.
+    "read diary of usr:member",
+    "read paper private of usr:second",
+    "read papers-mine 1 of usr:second",
+    "read papers-mine 2 of usr:second",
+    "read papers-ours 2 of usr:second",
+    "read diary of usr:second",
+    "read colour of usr:second",
 }
 # The reads that the change stage changes.
 CHANGED = {
@@ -79,6 +89,17 @@ CHANGED = {
     "read branch",
     "read claim",
     "read workflow 2",
+    "read paper open of usr:member",
+    "read paper private of usr:member",
+    "read papers-mine 2 of usr:member",
+    "read papers-ours 2 of usr:member",
+    "read weekly of usr:member",
+    "read diary of usr:member",
+    "read colour of usr:member",
+    # What the second person sees of these changes.
+    "read paper open of usr:second",
+    "read papers-ours 2 of usr:second",
+    "read weekly of usr:second",
 }
 # The documented differences per release, as `read name: path`.
 DIFFERENCES: dict[str, set[str]] = {
@@ -91,6 +112,10 @@ DIFFERENCES: dict[str, set[str]] = {
         # An enabled schedule of 3.3.5 names no agent and waits, paused, for its owner.
         "read schedule nightly: ok.state",
         "read schedules: ok.schedules.0.state",
+        "read schedules: ok.schedules.2.state",
+        "read weekly of usr:member: ok.state",
+        "read weekly of usr:second: ok.state",
+        "read papers-mine 1 of usr:second: error",
     }
 }
 
