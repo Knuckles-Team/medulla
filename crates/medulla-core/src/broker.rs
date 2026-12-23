@@ -741,8 +741,21 @@ pub fn stream_read(
     from: ReadFrom,
     max: usize,
 ) -> Vec<(i64, Vec<u8>)> {
+    stream_read_admitted(core, stream, from, max, &|_| true)
+}
+
+/// [`stream_read`] over the rows whose id `admits` accepts, for a caller that does not read every
+/// row of the graph.
+pub fn stream_read_admitted(
+    core: &GraphCore,
+    stream: &str,
+    from: ReadFrom,
+    max: usize,
+    admits: &dyn Fn(&str) -> bool,
+) -> Vec<(i64, Vec<u8>)> {
     let start = match from {
         ReadFrom::Earliest => 0,
+        ReadFrom::Latest if !admits(&stream_offset_node_id(stream)) => return Vec::new(),
         ReadFrom::Latest => stream_end_offset(core, stream),
         ReadFrom::Offset(o) => o.max(0),
     };
@@ -750,6 +763,7 @@ pub fn stream_read(
     let mut out: Vec<(i64, Vec<u8>)> = core
         .queue_rows(&label)
         .into_iter()
+        .filter(|(id, _)| admits(id))
         .filter_map(|(_, blob)| {
             let v = decode_property(&blob).ok()?;
             let o = v.as_object()?;

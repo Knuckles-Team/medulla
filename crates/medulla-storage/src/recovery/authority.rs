@@ -129,8 +129,11 @@ fn rebind_serving_scopes(wtx: &WriteTransaction, adopted: &StoreIncarnation) -> 
 /// Whether the store file at `path` was closed cleanly. A file that was not needs the recovery
 /// of a writable open first. It opens the file read-only and writes nothing.
 pub fn store_closed_cleanly(path: &Path) -> Result<bool, String> {
-    match redb::ReadOnlyDatabase::open(path) {
-        Ok(_) => Ok(true),
+    // The library ends with a panic on a file that is shorter than its own layout.
+    let opened = std::panic::catch_unwind(|| redb::ReadOnlyDatabase::open(path).map(drop))
+        .map_err(|_| "the file is cut off or damaged".to_string())?;
+    match opened {
+        Ok(()) => Ok(true),
         Err(redb::DatabaseError::RepairAborted) => Ok(false),
         Err(error) => Err(error.to_string()),
     }

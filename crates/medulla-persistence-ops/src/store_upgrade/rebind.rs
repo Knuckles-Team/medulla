@@ -78,7 +78,8 @@ fn rebind_stores(data_dir: &Path, options: &RebindOptions) -> Result<Vec<StoreRe
     let mut pairs = Vec::new();
     for store in &stores {
         let named = |error: String| format!("store {}: {error}", store.name);
-        let clean = store_closed_cleanly(&store.path).map_err(named)?;
+        let clean = store_closed_cleanly(&store.path)
+            .map_err(|error| format!("STORE_COPY_NOT_PROVEN: {}: {error}", store.name))?;
         if clean && store_root_is_current(&store.path).map_err(named)? {
             reports.push(StoreReport::new(
                 &store.name,

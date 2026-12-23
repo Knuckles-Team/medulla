@@ -146,6 +146,17 @@ def test_an_agent_creates_no_record(scene: Scene, write: str, label: str) -> Non
         assert not scene.system.nodes.has(target.node)
 
 
+#: An agent reads no record, and these writes do nothing to a row their caller does not read.
+ANSWER_LIKE_AN_ABSENT_ROW = frozenset(
+    {"evict-below", "reinforce", "served-batch-reinforce"}
+)
+
+
+def _told(answer: object) -> str:
+    """What the caller learns, without digests, versions and receipts of the call."""
+    return re.sub(r"[0-9a-f]{16,}|b'[^']*'|\d+", "#", str(answer))
+
+
 @pytest.mark.parametrize("label", sorted(KINDS))
 @pytest.mark.parametrize("write", sorted(CREATES | CHANGES | MERGES | REMOVALS))
 def test_an_agent_changes_and_removes_no_record(
@@ -154,6 +165,12 @@ def test_an_agent_changes_and_removes_no_record(
     run = (CREATES | CHANGES | MERGES | REMOVALS)[write]
     target = scene.record(label)
     before = scene.system.nodes.properties(target.node)
+    if write in ANSWER_LIKE_AN_ABSENT_ROW:
+        absent = Target(target.graph, f"<urn:absent:{uuid.uuid4().hex}>", uuid.uuid4().hex)
+        assert _told(run(scene.agent, target)) == _told(run(scene.agent, absent))
+        assert scene.system.nodes.has(target.node)
+        assert scene.system.nodes.properties(target.node) == before
+        return
     refusal = _refusal(lambda: run(scene.agent, target))
     # The System owns a record, so the access key rule (R760.4) may speak first.
     assert "POLICY_DENIED" in refusal or (

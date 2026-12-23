@@ -25,9 +25,9 @@ use medulla_isolation::isolation::row_write::WriteShape;
 use medulla_isolation::isolation::steward_rows::{stewarded_assets, writes_only_approval_fields};
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_kernel::authority_guard::{
-    forges_the_engine_mark, is_conversation_of_others, keep_stored_access,
+    carry_access, forges_the_engine_mark, is_conversation_of_others, keep_stored_access,
     refuse_authority_forgery, refuse_forged_schedule, refuse_forged_stamps,
-    refuse_server_registration, WriteCaller, ENGINE_RECORD_KEY, THREAD_ID_PREFIX,
+    refuse_server_registration, WriteCaller, ACCESS_KEYS, ENGINE_RECORD_KEY, THREAD_ID_PREFIX,
 };
 use medulla_kernel::governance_guard::{refuse_changed_markings, refuse_unregistered_markings};
 use medulla_kernel::graph_delta::GraphRowDelta;
@@ -952,6 +952,17 @@ impl<'a> RowReader<'a> {
             && self.tenant_admits(stored)
     }
 
+    /// Whether the caller reads the row `id` of a queue or a stream through the operation that
+    /// serves it. These rows name no owner, so no person reads them as rows of the graph.
+    fn admits_queue_row(&self, id: &str) -> bool {
+        if self.privileged {
+            return !self.hides(id);
+        }
+        let stored = self.core.get_node_properties(id);
+        medulla_graph_core::broker_keys::is_queue_row(id)
+            && stored.is_some_and(|row| self.is_of_the_engine(&row) || self.reads(id, &row))
+    }
+
     /// Whether `id` is a message of `queue` the writer may settle. A queue keeps its messages
     /// without an owner; a message of somebody is judged by the read rule.
     fn admits_message(&self, queue: &str, id: &str) -> bool {
@@ -966,6 +977,21 @@ impl<'a> RowReader<'a> {
             });
         of_the_queue && (self.is_of_the_engine(&stored) || self.reads(id, &stored))
     }
+}
+
+/// Run `read` with the rule for the queue and stream rows of `core`, the complete graph: a read of
+/// a stream answers with the rows of the engine in the tenant of the caller and with no planted one
+/// (MEDULLA-IDENTITY-R760.17). A read without a verified caller is refused.
+pub fn with_queue_rows<T>(
+    authority: &GraphReadAuthority,
+    core: &GraphCore,
+    read: impl FnOnce(&dyn Fn(&str) -> bool) -> T,
+) -> Result<T, String> {
+    let writer = authority.row_writer().ok_or_else(|| {
+        "ACCESS_DENIED: a read of a stream requires a verified caller".to_string()
+    })?;
+    let reader = RowReader::new(&writer, core);
+    Ok(read(&|id| reader.admits_queue_row(id)))
 }
 
 /// The property of a row of a domain pack that names the pack.
@@ -1837,7 +1863,7 @@ impl<'a> CallerRows<'a> {
 
 /// Take the rows `hidden` out of `seen`. The mutation ledger stays the one of the image, so the
 /// statement's own entries are the only ones it adds.
-fn hide(seen: &GraphCore, hidden: &HashSet<String>) -> Result<(), String> {
+pub(crate) fn hide(seen: &GraphCore, hidden: &HashSet<String>) -> Result<(), String> {
     if hidden.is_empty() {
         return Ok(());
     }
@@ -1895,8 +1921,10 @@ const OWN_STAMPS: [&str; 3] = [
 ];
 
 /// `blob` with the owner and the tenant of the `stored` row, when `agent` owns that row and wrote
-/// it anew, as an insert does: such a row carries none of the stamps. A statement that takes the
-/// owner away from the stored row leaves its tenant there; it stays as written and is refused.
+/// it anew, as an insert does: such a row carries none of the stamps. When it says nothing about
+/// its readers either, it keeps the stored ones, so a private row is not opened by leaving that
+/// out. A statement that takes the owner away from the stored row leaves its tenant there; it
+/// stays as written and is refused.
 fn keep_own_stamps(stored: &[u8], blob: Vec<u8>, agent: &str) -> Result<Vec<u8>, String> {
     let (Some(held), Some(mut row)) = (decode(stored), decode(&blob)) else {
         return Ok(blob);
@@ -1905,6 +1933,9 @@ fn keep_own_stamps(stored: &[u8], blob: Vec<u8>, agent: &str) -> Result<Vec<u8>,
         && OWN_STAMPS.iter().all(|stamp| !row.contains_key(*stamp));
     if !anew || !medulla_kernel::authority_guard::row_owned_by(stored, agent) {
         return Ok(blob);
+    }
+    if ACCESS_KEYS.iter().all(|key| !row.contains_key(*key)) {
+        carry_access(Some(stored), &mut row);
     }
     for stamp in OWN_STAMPS {
         if let Some(value) = held.get(stamp) {
@@ -2184,7 +2215,7 @@ mod tests {
     /// takes only the owner away, gets the row as written, and the row rule judges that.
     // spec: MEDULLA-IDENTITY-R760.4
     #[test]
-    fn a_row_written_anew_by_its_owner_keeps_its_owner_and_nothing_else_is_filled_in() {
+    fn a_row_written_anew_by_its_owner_keeps_its_owner_and_its_readers() {
         let stored = blob(
             json!({"_owner_id": "alice", "tenant": "acme", "text": "old",
             "_shared_scope": "private"}),
@@ -2195,7 +2226,14 @@ mod tests {
         };
         assert_eq!(
             written(json!({"text": "new"}), "alice"),
-            json!({"_owner_id": "alice", "tenant": "acme", "text": "new"})
+            json!({"_owner_id": "alice", "tenant": "acme", "text": "new",
+                "_shared_scope": "private"})
+        );
+        // What the owner says about the readers counts as it says it.
+        assert_eq!(
+            written(json!({"text": "new", "_shared_scope": "commons"}), "alice"),
+            json!({"_owner_id": "alice", "tenant": "acme", "text": "new",
+                "_shared_scope": "commons"})
         );
         for (row, agent) in [
             (json!({"text": "new"}), "bob"),
