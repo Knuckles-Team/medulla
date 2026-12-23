@@ -101,6 +101,8 @@ pub async fn publish_unnamed_write(
         core.mark_dirty();
         return;
     };
+    // The write is stored. A request that ends while it waits for the lane keeps no old answer.
+    core.note_unversioned_change();
     let _lane = if medulla_kernel::kernel::dispatch_support::is_replicated_apply() {
         None
     } else {
