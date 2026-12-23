@@ -641,7 +641,7 @@ async fn who_queued_a_task_cancels_it_and_nobody_else_sees_it() {
     let state_of = |response: &Response| {
         assert!(response.error.is_none(), "{:?}", response.error_detail);
         match &response.result {
-            Some(ResultPayload::Json(job)) => job["state"].to_string(),
+            Some(ResultPayload::Json(job)) => job["state"].to_string().to_lowercase(),
             other => panic!("unexpected payload: {other:?}"),
         }
     };
