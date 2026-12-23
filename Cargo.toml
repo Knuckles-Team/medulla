@@ -2748,7 +2748,9 @@ strip = "none"
 inherits = "release"
 lto = "thin"
 codegen-units = 16
-opt-level = 3
+# As the shipped server: at level 3 every crate keeps its own copy of the `Method` codec, the text
+# grows past 2 GiB and the server does not link (relocation out of range).
+opt-level = "s"
 panic = "unwind"
 
 [profile.release-tiny]

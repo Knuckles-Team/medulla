@@ -1,6 +1,6 @@
 """MEDULLA-CONTRACT-R068: internal deploys build with the `release-internal` profile.
 
-The profile is thin LTO, 16 codegen units, opt-level 3 and unwinding panics. The
+The profile is thin LTO, 16 codegen units, opt-level "s" and unwinding panics. The
 published-wheel profiles keep their recorded values, and no workflow publishes with
 the internal profile.
 """
@@ -39,13 +39,13 @@ def _profiles() -> dict:
 
 
 # spec: MEDULLA-CONTRACT-R068.1
-def test_profile_is_thin_lto_16_units_opt3_unwind() -> None:
+def test_profile_is_thin_lto_16_units_opt_s_unwind() -> None:
     profiles = _profiles()
     assert profiles["release-internal"] == {
         "inherits": "release",
         "lto": "thin",
         "codegen-units": 16,
-        "opt-level": 3,
+        "opt-level": "s",
         "panic": "unwind",
     }
     for key, value in RELEASE.items():
