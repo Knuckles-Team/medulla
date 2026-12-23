@@ -612,10 +612,20 @@ async def test_a_stranger_who_knows_the_session_id_becomes_no_member() -> None:
     try:
         concept = f"concept-{uuid.uuid4().hex[:8]}"
         await first.client.nodes.add(concept, {"type": "Concept"})
-        batch = _transcript_batch(connector, 1, None, concept, "claude")
-        await _submit(first.client, batch, "membership")
+        # The stranger registers a speaker of the connector before the import names it.
+        await second.put("early-1", connector)
         await first.put("ada-1", connector)
-        assert (await first.join(SESSION, "ada-1"))["participant_id"] == "ada-1"
+        batch = _transcript_batch(connector, 1, None, concept, "claude")
+        for entry, speaker in zip(
+            batch["extension"]["transcripts"][1:], ("early-1", "ada-1"), strict=True
+        ):
+            entry["message"]["speaker"] = speaker
+        await _submit(first.client, batch, "membership")
+        joined = {target for _, target, _ in await client.edges.list()}
+        assert f"urn:medulla:participant:{connector}:ada-1" in joined
+        assert f"urn:medulla:participant:{connector}:early-1" not in joined
+        await first.put("ada-2", connector)
+        assert (await first.join(SESSION, "ada-2"))["participant_id"] == "ada-2"
         renamed = await first.put("ada-1", connector, "Ada")
         assert renamed["display_name"] == "Ada"
 
@@ -684,7 +694,7 @@ async def test_a_stranger_who_knows_the_session_id_becomes_no_member() -> None:
         assert sorted(row["connector"] for row in threads) == sorted(
             (connector, elsewhere)
         )
-        for slug in ("bo-1", "bo-2", "bo-3"):
+        for slug in ("early-1", "bo-1", "bo-2", "bo-3"):
             assert await second.reads(claim_id, slug) == "", slug
         answer = await second.api.participant_read(
             dc.ask_op("ada-1", "what tea does she prefer")

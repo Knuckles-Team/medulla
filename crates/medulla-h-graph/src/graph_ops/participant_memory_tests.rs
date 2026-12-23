@@ -742,8 +742,14 @@ mod participant_surface_proofs {
         }
         let conversation = two_speaker_thread(SCOPE_A);
         let anchor = conversation.thread_anchor.clone().unwrap();
+        // Another importer acts as neither speaker, so both stay names in the text.
+        let foreign = plan_memberships(&core, SCOPE_A, &anchor, Some("bob"), &conversation);
+        assert!(foreign.unwrap().is_none());
+        // A privileged importer adds both.
+        let all = plan_memberships(&core, SCOPE_A, &anchor, None, &conversation);
+        assert!(all.unwrap().is_some());
         // Two distinct speakers write two edges in one batch.
-        let (write, _) = plan_memberships(&core, SCOPE_A, &anchor, &conversation)
+        let (write, _) = plan_memberships(&core, SCOPE_A, &anchor, Some("alice"), &conversation)
             .unwrap()
             .unwrap();
         let Method::BatchUpdate { operations_msgpack } = &write else {
@@ -755,9 +761,11 @@ mod participant_surface_proofs {
             assert!(core.has_edge(&thread_id, &iri), "{slug}");
         }
         // A replay writes nothing: every speaker is already a member.
-        assert!(plan_memberships(&core, SCOPE_A, &anchor, &conversation)
-            .unwrap()
-            .is_none());
+        assert!(
+            plan_memberships(&core, SCOPE_A, &anchor, Some("alice"), &conversation)
+                .unwrap()
+                .is_none()
+        );
 
         // Each record carries its speaker.
         let embeddings = vec![vec![0.0f32]; conversation.messages.len()];
@@ -773,12 +781,13 @@ mod participant_surface_proofs {
         // Cross-tenant negative: another tenant finds neither participant, so no edge is planned
         // and the refusal is the one an absent speaker gets.
         let other = two_speaker_thread(SCOPE_B);
-        let refused = plan_memberships(&GraphCore::new(), SCOPE_B, &anchor, &other).unwrap_err();
+        let refused =
+            plan_memberships(&GraphCore::new(), SCOPE_B, &anchor, None, &other).unwrap_err();
         assert!(
             refused.starts_with("PARTICIPANT_NOT_VISIBLE: "),
             "{refused}"
         );
-        let foreign = plan_memberships(&core, SCOPE_B, &anchor, &other).unwrap_err();
+        let foreign = plan_memberships(&core, SCOPE_B, &anchor, None, &other).unwrap_err();
         assert_eq!(foreign, refused);
     }
 }
