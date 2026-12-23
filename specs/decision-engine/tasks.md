@@ -1617,7 +1617,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Accept: `pytest tests/formal/test_alert_case_theorems.py -k test_alert_case_laws_check_and_a_planted_edge_fails`.
 - [ ] T1073 MEDULLA-DECISION-ENGINE-R704.13 Playbook effect class and low-risk auto-approve declaration.
   - Files: `crates/medulla-decision-policy-types/src/decision/playbook.rs`; `crates/medulla-decision-stats-records/src/decision/playbook.rs`; `crates/medulla-agent-types/src/agent_component.rs`; `crates/medulla-agent-types/src/agent_component/validation.rs`; `crates/medulla-h-decide-runlog/src/decide/family/playbook_triage.rs`; `crates/medulla-h-decide-served-stat-tests/src/decide/stat_tests/playbook_triage_tests.rs`.
-  - Types: in `crates/medulla-decision-policy-types/src/decision/playbook.rs`: `pub enum EffectClass { RestartSameDigest, ClearTmpOlderThan24h, RerunFailedCronjob, DefectFile, Other }` with serde names `restart_same_digest`, `clear_tmp_older_than_24h`, `rerun_failed_cronjob`, `defect_file`, `other`; `impl EffectClass { pub const fn destructive(self) -> bool }` true only for `Other`; `pub const fn auto_eligible(self) -> bool` false only for `Other`; `Playbook` gains `pub effect_class: EffectClass`, `pub auto_approve: bool`, `pub reversible: bool`, `pub verify: Option<VerifyClause>`, `pub revert: Option<RevertPlan>`, `pub targets: BoundedVec<String, 16>`, `pub temp_roots: BoundedVec<String, 8>`, `pub min_age_secs: u64` (default 86400) and `pub root_cause_map: BTreeMap<String, String>`; the component attributes are new constants `PLAYBOOK_EFFECT_CLASS_ATTRIBUTE` (`effect_class`), `PLAYBOOK_AUTO_APPROVE_ATTRIBUTE`, `PLAYBOOK_REVERSIBLE_ATTRIBUTE`, `PLAYBOOK_VERIFY_ATTRIBUTE`, `PLAYBOOK_REVERT_ATTRIBUTE`, `PLAYBOOK_TARGETS_ATTRIBUTE`, `PLAYBOOK_TEMP_ROOTS_ATTRIBUTE`, `PLAYBOOK_MIN_AGE_ATTRIBUTE` and `PLAYBOOK_ROOT_CAUSE_MAP_ATTRIBUTE` in `crates/medulla-agent-types/src/agent_component.rs`; `pub fn heal_digest_matches(recorded: &str, observed: &str) -> bool`; `pub fn path_is_declared(temp_roots: &[String], path: &str) -> bool`.
+  - Types: in `crates/medulla-decision-policy-types/src/decision/playbook.rs`: `pub enum EffectClass { RestartSameDigest, ClearTmpOlderThan24h, RerunFailedCronjob, DefectFile, Other }` with serde names `restart_same_digest`, `clear_tmp_older_than_24h`, `rerun_failed_cronjob`, `defect_file`, `other`; `impl EffectClass { pub const fn destructive(self) -> bool }` true only for `Other`; `pub const fn auto_eligible(self) -> bool` false for `Other` and `ClearTmpOlderThan24h`; `Playbook` gains `pub effect_class: EffectClass`, `pub auto_approve: bool`, `pub reversible: bool`, `pub verify: Option<VerifyClause>`, `pub revert: Option<RevertPlan>`, `pub targets: BoundedVec<String, 16>`, `pub temp_roots: BoundedVec<String, 8>`, `pub min_age_secs: u64` (default 86400) and `pub root_cause_map: BTreeMap<String, String>`; the component attributes are new constants `PLAYBOOK_EFFECT_CLASS_ATTRIBUTE` (`effect_class`), `PLAYBOOK_AUTO_APPROVE_ATTRIBUTE`, `PLAYBOOK_REVERSIBLE_ATTRIBUTE`, `PLAYBOOK_VERIFY_ATTRIBUTE`, `PLAYBOOK_REVERT_ATTRIBUTE`, `PLAYBOOK_TARGETS_ATTRIBUTE`, `PLAYBOOK_TEMP_ROOTS_ATTRIBUTE`, `PLAYBOOK_MIN_AGE_ATTRIBUTE` and `PLAYBOOK_ROOT_CAUSE_MAP_ATTRIBUTE` in `crates/medulla-agent-types/src/agent_component.rs`; `pub fn heal_digest_matches(recorded: &str, observed: &str) -> bool`; `pub fn path_is_declared(temp_roots: &[String], path: &str) -> bool`.
   - Wire: method `AgentLibrary` publish of a `Playbook` component carries the new attributes as strings (JSON for the list and object attributes); the `playbook_triage` answer repeats `effect_class` in the premise of each proposed step. Wire change: yes (additive attributes).
   - Refusal triggers: PLAYBOOK_EFFECT_CLASS_UNKNOWN: `effect_class` is not one of the five names (declared in `crates/medulla-agent-types/src/agent_component/validation.rs`; new message prefix); PLAYBOOK_DATA_BEARING_AUTO: a declaration sets `auto_approve` while a target record sets `data_bearing` (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`; new variant); PLAYBOOK_ROOT_NOT_TEMP: a `temp_roots` entry does not start with `/tmp`, the persistent temporary directory under `/var`, `/run` or `/dev/shm` (the path equals the prefix or continues it after a slash) or holds `..` (declared in `crates/medulla-agent-types/src/agent_component/validation.rs`; new message prefix); PLAYBOOK_MIN_AGE_BELOW_FLOOR: `min_age_secs` is below 3600 (declared in `crates/medulla-agent-types/src/agent_component/validation.rs`; new message prefix); HEAL_PATH_NOT_DECLARED: a path of a clear step is outside every `temp_roots` entry (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`; new variant); HEAL_DIGEST_CHANGED: the image digest at `begin` differs from the digest recorded at preview (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`; new variant); CASE_NOT_AUTO_APPROVABLE: `low_risk_declared` is false (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`; new variant of `MEDULLA-DECISION-ENGINE-R911.3`).
   - Machine: n/a: the declaration is data and the guard `low_risk_declared` is a pure predicate over it; the lifecycle is the case machine of `MEDULLA-DECISION-ENGINE-R911.1`.
@@ -2465,3 +2465,103 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Security: the read runs over the caller's graph view; an invisible document answers DOCUMENT_NOT_FOUND and not the stale code.
   - Out of scope: the listing that returns the digest (`ARBORA-OPS-R868`).
   - Accept: `cargo test -p medulla-h-graph --locked read_span`.
+- [ ] T1151 [US1] MEDULLA-DECISION-ENGINE-R912 Join the facts of an evaluation.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/eval_facts.rs`, new: `tests/test_eval_facts.py`.
+  - Outcome: The five children must pass together.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_eval_facts.py::test_a_verdict_is_read_with_its_set_graders_and_cost -q`.
+- [ ] T1152 [US1] MEDULLA-DECISION-ENGINE-R912.1 Make a test set from runs.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/eval_facts.rs`, new: `tests/test_eval_facts.py`.
+  - Outcome: The test must plant a secret, a double case and an overlap.
+  - Refusal triggers: EVAL_DATASET_PII_REFUSED, EVAL_DATASET_CONTAMINATED.
+  - Accept: `pytest tests/test_eval_facts.py::test_a_set_refuses_secrets_doubles_and_overlap -q`.
+- [ ] T1153 [US1] MEDULLA-DECISION-ENGINE-R912.2 Record the differences of graders.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/eval_facts.rs`, new: `tests/test_eval_facts.py`.
+  - Outcome: The test must store two verdicts, settle the difference, settle it again and let an agent try.
+  - Refusal triggers: DISAGREEMENT_UNKNOWN, DISAGREEMENT_ALREADY_RESOLVED.
+  - Accept: `pytest tests/test_eval_facts.py::test_a_difference_is_settled_once_by_a_person -q`.
+- [ ] T1154 [US1] MEDULLA-DECISION-ENGINE-R912.3 Answer the cost of a solved task.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/eval_facts.rs`, new: `tests/test_eval_facts.py`.
+  - Outcome: The test must grade three runs, one of them without usage records.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_eval_facts.py::test_a_run_without_usage_is_named -q`.
+- [ ] T1155 [US1] MEDULLA-DECISION-ENGINE-R912.4 Store a drift alert.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/eval_facts.rs`, new: `tests/test_eval_facts.py`.
+  - Outcome: The test must run the check twice above the limit and once below.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_eval_facts.py::test_a_drift_gives_one_alert_and_one_event -q`.
+- [ ] T1156 [US1] MEDULLA-DECISION-ENGINE-R912.5 Judge an utterance.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/eval_facts.rs`, new: `tests/test_eval_facts.py`.
+  - Outcome: The test must ask for a named, an overlapping and an unnamed utterance with the model registry switched off.
+  - Refusal triggers: PARAMETER_INVALID.
+  - Accept: `pytest tests/test_eval_facts.py::test_an_utterance_is_judged_without_a_model -q`.
+- [ ] T1157 [US1] MEDULLA-DECISION-ENGINE-R815.1 Store the controls.
+  - Files: new: `crates/medulla-decision-policy-types/src/decision/reasoning_choice.rs`, new: `tests/decide/test_reasoning_choice_served.py`.
+  - Outcome: The test must store each of the four forms, one without an order, one with an empty list and one without the part.
+  - Refusal triggers: REASONING_CONTROLS_INVALID.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_each_form_of_control_is_stored_and_read -q`.
+- [ ] T1158 [US1] MEDULLA-DECISION-ENGINE-R039.4 Choose the pair.
+  - Files: new: `crates/medulla-decision-policy-types/src/decision/reasoning_choice.rs`, new: `tests/decide/test_reasoning_choice_served.py`.
+  - Outcome: The test must ask with each loose wish, an exact value, an unknown one, a forbidden one, and off for a model without this choice.
+  - Refusal triggers: REASONING_VALUE_UNKNOWN, REASONING_VALUE_FORBIDDEN.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_a_wish_gives_one_pair_or_one_named_refusal -q`.
+- [ ] T1159 [US1] MEDULLA-DECISION-ENGINE-R039.5 Rank by record and results.
+  - Files: new: `crates/medulla-decision-policy-types/src/decision/reasoning_choice.rs`, new: `tests/decide/test_reasoning_choice_served.py`.
+  - Outcome: The test must ask without results, with too few and with enough, and find the easy kind without reasoning and the hard kind with it.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_the_ground_changes_from_the_record_to_the_results -q`.
+- [ ] T1160 [US1] MEDULLA-DECISION-ENGINE-R039.6 Limit the trials.
+  - Files: new: `crates/medulla-decision-policy-types/src/decision/reasoning_choice.rs`, new: `tests/decide/test_reasoning_choice_served.py`.
+  - Outcome: The test must ask for reads and actions with trials on, off and above the limit.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_only_an_allowed_read_gets_a_trial_pair -q`.
+- [ ] T1161 [US1] MEDULLA-DECISION-ENGINE-R158.8 Choose the next knob.
+  - Files: new: `crates/medulla-decision-policy-types/src/decision/reasoning_choice.rs`, new: `tests/decide/test_reasoning_choice_served.py`.
+  - Outcome: The test must end an attempt in each bad way, reach the limit of number, of cost and of time, and send the word of a person.
+  - Refusal triggers: ATTEMPTS_EXHAUSTED.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_each_bad_end_changes_one_knob_until_the_limit -q`.
+- [ ] T1162 [US1] MEDULLA-DECISION-ENGINE-R158.9 Name the best attempt.
+  - Files: new: `crates/medulla-decision-policy-types/src/decision/reasoning_choice.rs`, new: `tests/decide/test_reasoning_choice_served.py`.
+  - Outcome: The test must grade a better, an equal and a worse second attempt.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_a_worse_second_attempt_does_not_win -q`.
+- [ ] T1163 [US1] MEDULLA-DECISION-ENGINE-R711.8 Mark the grader.
+  - Files: new: `crates/medulla-decision-policy-types/src/decision/reasoning_choice.rs`, new: `tests/decide/test_reasoning_choice_served.py`.
+  - Outcome: The test must grade with a second model, with the same model and with a check.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_a_grade_by_the_same_model_is_marked_and_weighs_less -q`.
+- [ ] T1164 [US1] MEDULLA-DECISION-ENGINE-R801.10 Extend the usage record.
+  - Files: new: `crates/medulla-decision-policy-types/src/decision/reasoning_choice.rs`, new: `tests/decide/test_reasoning_choice_served.py`.
+  - Outcome: The test must store an attempt with all values, one without reported tokens and one with a negative number.
+  - Refusal triggers: USAGE_NEGATIVE_COUNT.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_the_ledger_keeps_the_three_settings -q`.
+- [ ] T1165 [US1] MEDULLA-DECISION-ENGINE-R700.10 Name what would refute it.
+  - Files: new: `tests/test_belief_refutation.py`.
+  - Outcome: The test must take away each named set in a copy and recompute, and ask for a claim with one premise, with two independent ones and with none.
+  - Refusal triggers: BELIEF_UNKNOWN.
+  - Accept: `pytest tests/test_belief_refutation.py::test_a_named_set_brings_the_claim_down -q`.
+- [ ] T1166 [US1] MEDULLA-DECISION-ENGINE-R016.1 Export the examples.
+  - Files: new: `tests/test_training_export.py`.
+  - Outcome: The test must export admitted, not evaluated, personal and excluded records and read the counts and the digest.
+  - Refusal triggers: EXPORT_RIGHT_MISSING.
+  - Accept: `pytest tests/test_training_export.py::test_only_proven_records_are_exported -q`.
+- [ ] T1167 [US1] MEDULLA-DECISION-ENGINE-R914 Run the model forward.
+  - Files: new: `tests/test_forward_run.py`.
+  - Outcome: The test must recover a known process from its records, compare the interval with fresh runs, and ask for an action that was never recorded.
+  - Refusal triggers: INSUFFICIENT_SUPPORT.
+  - Accept: `pytest tests/test_forward_run.py::test_a_step_without_support_ends_the_run -q`.
+- [ ] T1190 [US1] MEDULLA-DECISION-ENGINE-R154.7 Store the usage counter in the commit of each removal
+  - Files: new: `tests/test_memory_usage_counter.py`.
+  - Outcome: after a removal, a restart and a further write without opening the graph anew, the stored counter equals the sum of the records, a tenant at its limit can write again directly after a removal, and a cut commit leaves record and counter as they were
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_memory_usage_counter.py::test_the_counter_equals_the_stored_records_after_each_removal -q`.
+- [ ] T1192 [US1] MEDULLA-DECISION-ENGINE-R801.11 Keep a limit of model time in a role and serve the time used
+  - Files: `crates/medulla-identity-core-types/src/identity/access.rs`, `crates/medulla-h-decide/src/usage.rs`, `crates/medulla-persistence-catalog-ledgers/src/usage_ledger.rs`, new: `tests/test_model_time_limit.py`.
+  - Outcome: two people with several roles write records, and the state of each equals the sum of the own records in the window, a record that leaves the window no longer counts, a person without a limit is told so, and a read of another person without `usage:read` is refused
+  - Refusal triggers: ACCESS_DENIED.
+  - Accept: `pytest tests/test_model_time_limit.py::test_the_time_used_of_a_person_equals_the_records_of_the_window -q`.
+- [ ] T1193 [US1] MEDULLA-DECISION-ENGINE-R811.9 Give policy records of an earlier form a code of their own
+  - Files: `crates/medulla-server-graph-served-methods/src/dispatch/policy_evolution/store.rs`, `crates/medulla-decision-outcome-types/src/policy_evolution/records.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, new: `tests/test_policy_record_forms.py`.
+  - Outcome: a store with a policy evaluation of the release before gives the new code, the same record with one changed field gives `POLICY_RECORD_TAMPERED`, and a new evaluation of the same policy is accepted
+  - Refusal triggers: POLICY_RECORD_EARLIER_FORM, POLICY_RECORD_TAMPERED.
+  - Accept: `pytest tests/test_policy_record_forms.py::test_an_unchanged_record_of_an_earlier_release_is_not_called_changed -q`.

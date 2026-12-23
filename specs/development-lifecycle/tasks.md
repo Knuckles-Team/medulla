@@ -426,3 +426,33 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
   - Security: scope `kg:read` for a question and `kg:write` for a write; the tenant comes from the verified request; a record the caller may not read is left out and counted.
   - Out of scope: publishing to a package index.
   - Accept: `pytest tests/sdlc/test_release_plan_served.py`.
+- [ ] T168 [US1] MEDULLA-SDLC-R033 Share one build between the long jobs.
+  - Files: `.github/workflows/ci.yml`, new: `tests/test_ci_shared_build.py`.
+  - Outcome: The test must read all workflows and find no compile command in a part.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_ci_shared_build.py::test_no_measuring_job_compiles -q`.
+- [ ] T169 [US1] MEDULLA-SDLC-R033.1 Build the budget programs once.
+  - Files: `.github/workflows/nightly-decide-budgets.yml`, `.github/workflows/nightly-work-item-budgets.yml`, `.github/workflows/nightly-finance-budgets.yml`, new: `tests/test_ci_shared_build.py`.
+  - Outcome: The test must read the order of build and measuring jobs from the workflows.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_ci_shared_build.py::test_the_budget_jobs_share_one_build -q`.
+- [ ] T170 [US1] MEDULLA-SDLC-R033.2 Split the cache benches and explain the slow one.
+  - Files: `.github/workflows/ci.yml`, `benches/kvcache_rendition.rs`, new: `tests/test_ci_shared_build.py`.
+  - Outcome: The first step is a measurement of each case; the change of the set follows from it.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_ci_shared_build.py::test_each_cache_bench_is_a_part_of_its_own -q`.
+- [ ] T171 [US1] MEDULLA-SDLC-R033.3 Split the tests of the binding crates.
+  - Files: `.github/workflows/ci.yml`, new: `tests/test_ci_shared_build.py`.
+  - Outcome: The test must compare the parts with the workspace metadata.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_ci_shared_build.py::test_every_binding_crate_has_a_part -q`.
+- [ ] T172 [US1] MEDULLA-SDLC-R033.4 Cut the Python suite into shards.
+  - Files: `.github/workflows/ci.yml`, new: `tests/test_ci_shared_build.py`.
+  - Outcome: The test must cut a fixture suite and find each test in exactly one shard.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_ci_shared_build.py::test_the_shards_cover_each_test_once -q`.
+- [ ] T173 [US1] MEDULLA-SDLC-R033.5 Cut the full test of the facade into parts.
+  - Files: `.github/workflows/ci.yml`, new: `tests/test_ci_shared_build.py`.
+  - Outcome: The test must cut a fixture list and find each test in exactly one part.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_ci_shared_build.py::test_the_facade_parts_cover_each_test_once -q`.
