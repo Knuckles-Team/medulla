@@ -4,6 +4,9 @@ use super::*;
 
 use medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST as ADMISSION_REQUEST;
 
+/// The start of the id of every WorkItem that was admitted as a run.
+pub const RUN_ID_PREFIX: &str = "work-item:";
+
 pub fn work_item_id(graph: &str, tenant: &str, run_id: &str) -> Result<String, String> {
     use sha2::{Digest, Sha256};
     if run_id.trim().is_empty() || run_id.len() > 512 {
@@ -14,7 +17,7 @@ pub fn work_item_id(graph: &str, tenant: &str, run_id: &str) -> Result<String, S
         digest.update((field.len() as u64).to_be_bytes());
         digest.update(field.as_bytes());
     }
-    Ok(format!("work-item:{}", hex::encode(digest.finalize())))
+    Ok(format!("{RUN_ID_PREFIX}{}", hex::encode(digest.finalize())))
 }
 
 pub fn admit_owner(

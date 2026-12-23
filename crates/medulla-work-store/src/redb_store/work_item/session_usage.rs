@@ -6,8 +6,12 @@ use medulla_work_types::{
 };
 use medulla_work_types_orchestration::native_control::SubmitWorkItemRequest;
 
+/// The stored bytes of the runs one answer covers.
+const MAX_SESSION_USAGE_BYTES: usize = 32 * 1024 * 1024;
+
 /// One graph snapshot supplies inventory, immutable admission, ledger and outbox.
-/// Bounds apply to examined node rows, not just matching or measured runs.
+/// The bounds hold for the finished runs of `principal` in this session, so no other row of the
+/// graph takes their place. Where a bound is reached, `inventory_complete` is false.
 pub fn read_session_usage(
     shard: &Shard,
     graph: &str,
@@ -28,20 +32,19 @@ pub fn read_session_usage(
     let mut timings = Vec::new();
     let mut complete = true;
     let mut bytes = 0usize;
-    for (examined, item) in nodes.scope_rows_from((graph, ""))?.enumerate() {
-        if examined >= MAX_SESSION_USAGE_RUNS {
-            complete = false;
-            break;
-        }
+    for item in nodes.scope_rows_from((graph, run_owner::RUN_ID_PREFIX))? {
         let (key, value) = item?;
-        bytes = bytes.saturating_add(value.value().len());
-        if bytes > 32 * 1024 * 1024 {
-            complete = false;
+        let id = key.value().1;
+        if !id.starts_with(run_owner::RUN_ID_PREFIX) {
             break;
         }
-        let row: serde_json::Map<String, serde_json::Value> =
-            decode_durable(&crypto.unseal(value.value())?)?;
-        let id = key.value().1;
+        let plain = crypto.unseal(value.value())?;
+        // The binding of an own run holds the name of its owner as it is, so the row of
+        // somebody else is passed over without decoding it.
+        if !names(&plain, principal) {
+            continue;
+        }
+        let row: serde_json::Map<String, serde_json::Value> = decode_durable(&plain)?;
         let run = match session_membership(&row, graph, tenant, principal, id, context_id)? {
             SessionMembership::Other => continue,
             SessionMembership::Unavailable => {
@@ -50,6 +53,11 @@ pub fn read_session_usage(
             }
             SessionMembership::Owned(run) => run,
         };
+        bytes = bytes.saturating_add(plain.len());
+        if expected.len() >= MAX_SESSION_USAGE_RUNS || bytes > MAX_SESSION_USAGE_BYTES {
+            complete = false;
+            break;
+        }
         expected.push(run.clone());
         let Some(completion) =
             run_owner::completion_from_snapshot(&snapshot, &row, tenant, &run, id)?
@@ -79,6 +87,11 @@ pub fn read_session_usage(
         aggregate_session_usage(tenant, principal, context_id, &expected, &records, &timings)?;
     result.inventory_complete = complete;
     Ok(result)
+}
+
+/// Whether the stored row `blob` holds the text `name`.
+fn names(blob: &[u8], name: &str) -> bool {
+    blob.windows(name.len()).any(|part| part == name.as_bytes())
 }
 
 enum SessionMembership {
