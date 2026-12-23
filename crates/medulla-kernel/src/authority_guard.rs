@@ -238,6 +238,10 @@ pub fn refuse_authority_forgery(
         };
         // Judged first, so no other kind the row also claims to be takes it past this rule.
         judge_registration(&write, current.as_ref(), after.as_ref(), caller.agent_id)?;
+        // The counters, bindings and messages of a queue belong to all its users.
+        if medulla_graph_core::broker_keys::is_queue_row(write.node_id()) {
+            return denied("only the queue and stream operations write it");
+        }
         if after.as_ref().is_some_and(|row| {
             changes_metadata(current.as_ref(), row) && !(caller.own_metadata)(row)
         }) {
@@ -670,7 +674,7 @@ pub fn names_agent(owner: &str, agent_id: &str) -> bool {
 ///
 /// A method of the engine that keeps a shared record names its caller as the `_owner`; the
 /// stored `_owner` stays, and a row that has none gets none. A write that `replaces` the row and
-/// leaves out `_owner` or `_visibility` keeps the stored one. Any other value stays as written,
+/// leaves out one of the [`ACCESS_KEYS`] keeps the stored one. Any other value stays as written,
 /// and [`refuse_authority_forgery`] judges it.
 pub fn keep_stored_access(
     stored: &[u8],
@@ -689,16 +693,27 @@ pub fn keep_stored_access(
         written.remove("_owner");
     }
     let mut changed = names_itself;
-    for (key, keeps) in [
-        ("_owner", replaces || names_itself),
-        ("_visibility", replaces),
-    ] {
+    for key in ACCESS_KEYS {
+        let keeps = replaces || (names_itself && key == "_owner");
         if let Some(value) = row.get(key).filter(|_| keeps && !written.contains_key(key)) {
             written.insert(key.to_string(), value.clone());
             changed = true;
         }
     }
     changed
+}
+
+/// Give `written` the access keys of the row `stored` that it replaces, for an operation of the
+/// engine that builds a stored record anew. A key it names itself stays as written.
+pub fn carry_access(stored: Option<&[u8]>, written: &mut Row) {
+    let Some(row) = stored.and_then(decode_row) else {
+        return;
+    };
+    for key in ACCESS_KEYS {
+        if let Some(value) = row.get(key) {
+            written.entry(key).or_insert_with(|| value.clone());
+        }
+    }
 }
 
 fn owns(rows: &dyn StoredNodeRows, asset: &str, agent_id: &str) -> Result<bool, String> {
@@ -1346,6 +1361,36 @@ mod tests {
         }
     }
 
+    // spec: MEDULLA-IDENTITY-R760.17
+    #[test]
+    fn only_the_queue_operations_write_the_rows_of_a_queue() {
+        use medulla_graph_core::broker_keys as keys;
+        for id in [
+            keys::queue_policy_node_id("q"),
+            keys::queue_seq_node_id("q"),
+            keys::message_node_id("q", 0),
+            keys::stream_offset_node_id("s"),
+            keys::stream_msg_node_id("s", 0),
+            keys::dtag_seq_node_id(),
+            keys::dtag_lookup_node_id(1),
+        ] {
+            let put = Method::AddNode {
+                node_id: id.clone(),
+                properties_msgpack: blob(serde_json::json!({"type": "qmsg:q"})),
+            };
+            let judge = |privileged| {
+                refuse_authority_forgery(&put, &Rows(vec![]), caller("mallory", privileged))
+            };
+            assert!(
+                judge(false).unwrap_err().starts_with("ACCESS_DENIED"),
+                "{id}"
+            );
+            judge(true).unwrap();
+        }
+        // An id of a caller that only looks similar is an ordinary one.
+        assert!(!keys::is_queue_row("broker:interactive"));
+    }
+
     // spec: MEDULLA-IDENTITY-R760.4
     #[test]
     fn a_write_over_a_foreign_row_keeps_its_owner_and_visibility() {
@@ -1369,9 +1414,12 @@ mod tests {
             serde_json::json!({"_owner_id": "alice"}),
             serde_json::json!({"_shared_scope": "org"}),
         ] {
-            for replaces in [false, true] {
-                assert_eq!(kept(&unnamed, named("bob"), replaces), plain);
-            }
+            assert_eq!(kept(&unnamed, named("bob"), false), plain);
+            // A replacement keeps what the row says about its access.
+            let mut whole = unnamed.clone();
+            whole["text"] = serde_json::json!("new");
+            assert_eq!(kept(&unnamed, named("bob"), true), whole);
+            assert_eq!(kept(&unnamed, plain.clone(), true), whole);
         }
         // Any other name stays as written, and so does the writer's own row.
         assert_eq!(kept(&alices, named("carol"), false), named("carol"));

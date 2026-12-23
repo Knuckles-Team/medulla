@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_mutation_types::governance_record::RecordWrites;
-use medulla_protocol_types::protocol::{Method, RowsOf};
+use medulla_protocol_types::protocol::{Method, MethodWriteFamily, RowsOf};
 use medulla_query_types::wire::BatchOperation;
 use medulla_server_api_knob_config::caller_rows::{
     AccessKeys, CallerRows, EngineRows, RowWriter, StatementCaller,
@@ -41,7 +41,7 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
     if !system && matches!(method, Method::ClearGraph) {
         writer.admit_clear(ctx.core, ctx.graph_name, ctx.owner)?;
     }
-    let (core, kept) = (ctx.core.as_ref(), counts_memory(ctx));
+    let (core, kept) = (ctx.core.as_ref(), kept_rows(ctx));
     // MEDULLA-IDENTITY-R023.18: the gateway has admitted the typed records of a verified carrier,
     // and the serving graph takes the method as it is. Without a carrier only the compile admits.
     if ctx
@@ -54,12 +54,16 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
     }
 }
 
-/// The usage counter when `MemoryRemember` commits, else no row of the engine.
-fn counts_memory(ctx: &MutationCtx<'_>) -> EngineRows {
-    if ctx.status_writer == medulla_types::edit_machine::StatusWriter::MemoryUsage {
-        EngineRows::UsageCounter
-    } else {
-        EngineRows::Nothing
+/// The rows of the engine the operation of `ctx` says it keeps: the usage counter for
+/// `MemoryRemember`, the finance records for a finance operation.
+fn kept_rows(ctx: &MutationCtx<'_>) -> EngineRows {
+    use medulla_types::edit_machine::StatusWriter;
+    match ctx.status_writer {
+        StatusWriter::MemoryUsage => EngineRows::UsageCounter,
+        StatusWriter::FinanceRecords => EngineRows::FinanceRecords,
+        StatusWriter::Caller | StatusWriter::EditMachine | StatusWriter::Replicated => {
+            EngineRows::Nothing
+        }
     }
 }
 
@@ -186,7 +190,7 @@ pub(super) fn refuse_staged_row_writes(
     let kept = if method.rows()? == RowsOf::EngineRecords {
         EngineRows::Records
     } else {
-        counts_memory(ctx)
+        kept_rows(ctx)
     };
     writer.refuse_changed_rows(ctx.core, operations, kept)
 }
@@ -283,12 +287,17 @@ pub(super) fn refuse_staged_governance_writes(
 }
 
 /// Who owns the nodes a statement creates: its caller, unless that is a System writer
-/// (MEDULLA-IDENTITY-R760.6).
+/// (MEDULLA-IDENTITY-R760.6). The queues and streams of a graph belong to all who may write to
+/// it: a counter that names its first writer, or a message that names its sender, would shut out
+/// everybody else (MEDULLA-IDENTITY-R760.17).
 pub(super) fn staged_owner(
     ctx: &MutationCtx<'_>,
+    method: &Method,
 ) -> medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp {
     use medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp;
-    if writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous) {
+    if writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous)
+        || method.write_family() == Some(MethodWriteFamily::Broker)
+    {
         OwnerStamp::Never
     } else {
         OwnerStamp::WithTenant

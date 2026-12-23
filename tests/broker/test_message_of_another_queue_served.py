@@ -23,12 +23,13 @@ async def test_a_settle_that_names_another_queue_reaches_no_message(
     register_commons_agents(owner, other)
     clients = []
     try:
-        # The system identity publishes a message without an owner, a person one with.
+        # Whoever publishes it, a message names no owner (MEDULLA-IDENTITY-R760.17).
         for context in (
             request_context()
             if publisher == "system"
             else request_context(agent_id=owner),
             request_context(agent_id=other),
+            request_context(),
         ):
             clients.append(
                 await MedullaClient.connect(
@@ -37,7 +38,7 @@ async def test_a_settle_that_names_another_queue_reaches_no_message(
                     verified_context=context,
                 )
             )
-        mine, theirs = clients
+        mine, theirs, system = clients
         exchange, queue, elsewhere = f"x-{suffix}", f"q-{suffix}", f"e-{suffix}"
         now = 1_000_000
         await mine.broker.declare_exchange(exchange, "direct")
@@ -50,9 +51,9 @@ async def test_a_settle_that_names_another_queue_reaches_no_message(
         )
         assert claimed is not None
         node_id, _ = claimed
-        before = await mine.nodes.properties(node_id)
+        before = await system.nodes.properties(node_id)
         assert before is not None
-        assert before.get("_owner_id") == (owner if publisher == "person" else None)
+        assert "_owner_id" not in before and "_owner" not in before
 
         missing = await theirs.broker.reject(
             elsewhere, f"missing-{suffix}", requeue=False, now_ms=now + 10
@@ -61,12 +62,12 @@ async def test_a_settle_that_names_another_queue_reaches_no_message(
             elsewhere, node_id, requeue=False, now_ms=now + 10
         )
         assert refused == missing == "absent"
-        assert await mine.nodes.properties(node_id) == before
+        assert await system.nodes.properties(node_id) == before
 
         assert not await theirs.broker.ack(
             elsewhere, node_id, consumer="c1", now_ms=now + 20
         )
-        assert await mine.nodes.properties(node_id) == before
+        assert await system.nodes.properties(node_id) == before
 
         # Its own queue still delivers it once the lease has lapsed.
         again = await mine.broker.consume(

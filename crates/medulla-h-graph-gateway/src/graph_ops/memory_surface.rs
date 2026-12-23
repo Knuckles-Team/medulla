@@ -70,7 +70,7 @@ pub struct Rememberer<'a> {
     /// The agent that owns the stored rows; `None` for the engine, whose rows name no owner.
     pub owner: Option<&'a str>,
     /// Whether it may read the stored row of this id; an absent row hides nothing.
-    pub reads: &'a dyn Fn(&str) -> bool,
+    pub reads: &'a (dyn Fn(&str) -> bool + Sync),
 }
 
 impl<'a> Rememberer<'a> {

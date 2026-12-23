@@ -82,6 +82,9 @@ pub async fn handle_put(
     let owned_map = map;
     Some(
         commit_gateway(ctx, &plan, method, move |core| {
+            // The map stays whose it is: a row built anew keeps what the stored one says about
+            // its access.
+            let access = core.get_node_properties(&map_node(&owned_id));
             // Replace: drop the prior projection (node removal clears its
             // `AIF_EDGE` relationships), then write the new batch.
             if let Some(previous) = previous {
@@ -95,7 +98,13 @@ pub async fn handle_put(
                 "map_id": owned_id,
                 "json": json,
             });
-            core.add_node(map_node(&owned_id), msgpack(&map_props)?);
+            let row = |mut props: serde_json::Value| {
+                if let Some(props) = props.as_object_mut() {
+                    medulla_kernel::authority_guard::carry_access(access.as_deref(), props);
+                }
+                msgpack(&props)
+            };
+            core.add_node(map_node(&owned_id), row(map_props)?);
             for node in &owned_map.nodes {
                 let props = json!({
                     "type": NODE_LABEL,
@@ -103,7 +112,7 @@ pub async fn handle_put(
                     "kind": node.kind,
                     "text": node.text,
                 });
-                core.add_node(aif_node(&owned_id, &node.node_id), msgpack(&props)?);
+                core.add_node(aif_node(&owned_id, &node.node_id), row(props)?);
             }
             for edge in &owned_map.edges {
                 let props = json!({

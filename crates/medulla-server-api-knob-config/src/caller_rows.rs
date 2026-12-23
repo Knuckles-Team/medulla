@@ -43,6 +43,9 @@ use crate::carrier::GraphReadAuthority;
 /// The id prefix of the row that counts the memory a tenant uses.
 pub(crate) const USAGE_COUNTER_PREFIX: &str = "memory-quota:";
 
+/// How the id of a finance record starts.
+const FINANCE_RECORD_PREFIX: &str = "finance:";
+
 /// The id prefix of the marker node every RDF load writes; the graph name follows it.
 const GRAPH_MARKER_PREFIX: &str = "__named_graph__:";
 
@@ -55,6 +58,8 @@ pub enum EngineRows {
     Records,
     /// The row that counts the memory the writer's tenant uses.
     UsageCounter,
+    /// The finance records of the writer's tenant, which name no owner.
+    FinanceRecords,
 }
 
 /// The stewardship assignments of the graph, as stored.
@@ -237,6 +242,7 @@ impl RowWriter<'_> {
             let sees = sees
                 || reader.synchronizes(&node_id, &stored)
                 || reader.counts(&node_id, &stored)
+                || reader.keeps_finance(&node_id, &stored)
                 || reader.keeps_participants(&stored);
             // The review of a claim is the work of the asset's steward, whoever owns the asset.
             let stamps = stamps_a_claim(method);
@@ -498,10 +504,14 @@ impl RowWriter<'_> {
                 }
                 continue;
             }
-            if kept == EngineRows::Records
-                && before
-                    .as_deref()
-                    .is_none_or(|row| reader.is_of_the_engine(row))
+            let finance = before
+                .as_deref()
+                .is_some_and(|row| reader.keeps_finance(id, row));
+            if finance
+                || kept == EngineRows::Records
+                    && before
+                        .as_deref()
+                        .is_none_or(|row| reader.is_of_the_engine(row))
             {
                 // No record of the engine is the registration of a server, whoever chose its id.
                 refuse_server_registration(operation, stored, self.agent)?;
@@ -748,6 +758,7 @@ impl<'a> RowReader<'a> {
             || engine
             || self.synchronizes(id, stored)
             || self.counts(id, stored)
+            || self.keeps_finance(id, stored)
             || self.keeps_participants(stored)
             || self.joins_a_thread(id, stored)
         {
@@ -831,6 +842,14 @@ impl<'a> RowReader<'a> {
     fn counts(&self, id: &str, stored: &[u8]) -> bool {
         self.kept == EngineRows::UsageCounter
             && id.strip_prefix(USAGE_COUNTER_PREFIX) == Some(self.writer.tenant)
+            && self.is_of_the_engine(stored)
+    }
+
+    /// Whether a finance operation writes the stored row `id`, a finance record of the writer's
+    /// tenant (MEDULLA-IDENTITY-R760.17).
+    fn keeps_finance(&self, id: &str, stored: &[u8]) -> bool {
+        self.kept == EngineRows::FinanceRecords
+            && id.starts_with(FINANCE_RECORD_PREFIX)
             && self.is_of_the_engine(stored)
     }
 

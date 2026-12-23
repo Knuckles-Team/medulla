@@ -34,6 +34,9 @@ pub enum StatusWriter {
     /// `MemoryRemember`: the one writer of the row that counts the memory a tenant uses. For
     /// `editStatus` it is a caller.
     MemoryUsage,
+    /// A finance operation: the one writer of the finance records of a tenant, which name no
+    /// owner (MEDULLA-IDENTITY-R760.17). For `editStatus` it is a caller.
+    FinanceRecords,
     /// A replica re-compiling a batch the leader already admitted.
     Replicated,
 }

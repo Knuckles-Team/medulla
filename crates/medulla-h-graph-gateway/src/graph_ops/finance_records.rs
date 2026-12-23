@@ -246,6 +246,10 @@ pub async fn handle_record(
     tenant_id: &str,
     method: &Method,
 ) -> Option<Response> {
+    let ctx = &MutationCtx {
+        status_writer: medulla_types::edit_machine::StatusWriter::FinanceRecords,
+        ..*ctx
+    };
     if matches!(method, Method::FinanceAlertRaise { .. }) {
         return medulla_h_graph_ops::graph_ops::finance_alerts::raise(ctx, tenant_id, method).await;
     }
