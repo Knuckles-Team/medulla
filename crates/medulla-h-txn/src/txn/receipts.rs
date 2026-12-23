@@ -712,7 +712,7 @@ pub(super) async fn authorize_txn_plan(
             AccessLevel::Write,
         )?;
     }
-    refuse_txn_rows(&s, caller, txn)
+    refuse_txn_rows(&s, caller, txn, true)
 }
 
 /// Bind the rows of a staged transaction to its verified caller, before the plan is sealed.
@@ -791,7 +791,7 @@ pub(super) fn judge_clustered_plan(
     if let Some(id) = bind_plan(s, agent, &mut bound)?.first() {
         return Err(format!("INVALID_ARGUMENT: node '{id}' does not exist"));
     }
-    refuse_txn_rows(s, Some(agent), &bound)
+    refuse_txn_rows(s, Some(agent), &bound, true)
 }
 
 /// The agent that owns the nodes `agent` creates: none for a `System` writer.
@@ -903,11 +903,14 @@ pub(super) fn as_sent(error: String) -> String {
 }
 
 /// Refuse a transaction that writes a governance record, or a row its caller may not write by the
-/// rule of a write outside a transaction (MEDULLA-IDENTITY-R760.4, R760.5).
+/// rule of a write outside a transaction (MEDULLA-IDENTITY-R760.4, R760.5). `admission_follows`
+/// says that the buffered methods are compiled after this judgement, which admits and stamps
+/// their typed records; the cross-modal commit stores them as they are (MEDULLA-IDENTITY-R023.18).
 pub(super) fn refuse_txn_rows(
     s: &ServerState,
     caller: Option<&str>,
     txn: &GraphTxnState,
+    admission_follows: bool,
 ) -> Result<(), String> {
     refuse_governance_txn(s, caller, txn)?;
     let own = [
@@ -944,12 +947,16 @@ pub(super) fn refuse_txn_rows(
             continue;
         };
         for method in methods {
-            // The commit compiles the buffered methods, which stamps their typed records.
-            writer.refuse_before_admission(
-                entry.core.as_ref(),
-                method,
-                medulla_server_api_knob_config::caller_rows::EngineRows::Nothing,
-            )?;
+            let core = entry.core.as_ref();
+            if admission_follows {
+                writer.refuse_before_admission(
+                    core,
+                    method,
+                    medulla_server_api_knob_config::caller_rows::EngineRows::Nothing,
+                )?;
+            } else {
+                writer.refuse(core, method)?;
+            }
         }
     }
     Ok(())
