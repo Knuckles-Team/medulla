@@ -104,6 +104,12 @@ medulla_build_release_server() {
     esac
     bash "$(dirname "${BASH_SOURCE[0]}")/split_release_symbols.sh" "$out/$exe" dist-server-symbols || return 1
     rm -f "$out/medulla-server.pdb"
+    # The finished file starts, and a crash of it resolves (MEDULLA-CONTRACT-R060.6).
+    case "$target" in
+        *-unknown-linux-*)
+            python3 "$(dirname "${BASH_SOURCE[0]}")/check_shipped_server.py" "$out/$exe" dist-server-symbols || return 1
+            ;;
+    esac
     ls -l "$out/$exe"
 }
 medulla_build_release_server || { return 1 2>/dev/null || exit 1; }

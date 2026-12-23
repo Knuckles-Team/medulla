@@ -6,11 +6,11 @@ Consumer: medulla MEDULLA-CONTRACT-R070.15
 
 ## Wire shape
 
-`scripts/release_candidate_set.py` writes `candidate.json` and `SHA256SUMS` beside the wheels, the source archive and the OCI archive of the server images. The provider's contract `release-publish.md` states both shapes. `candidate.json` holds `commit`, `version`, `latest`, `images`, `github_release` and `starts`; a start proof holds `name`, `digest`, `by` and `steps`; an entry of `follows` holds `name`, `decided` and `reason`.
+`scripts/release_candidate_set.py` writes `candidate.json` and `SHA256SUMS` beside the wheels, the source archive and the OCI archive of the server images. The provider's contract `release-publish.md` states both shapes. `candidate.json` holds `commit`, `version`, `latest`, `images`, `github_release`, `starts` and `symbols`; an entry of `symbols` holds `name` (the wheel), `file` (the archive) and `build_id`; a start proof holds `name`, `digest`, `by` and `steps`; an entry of `follows` holds `name`, `decided` and `reason`.
 
 ## Refusal codes
 
-`START_PROOF_MISSING`, `START_PROOF_FOREIGN`, `RELEASE_FOLLOWS_INVALID` and `RELEASE_FOLLOWS_DIFFER` refuse the set here. `pipelines-hook release-publish` refuses a set or a proof of another shape with `CANDIDATE_SET_INVALID`, a program without a proof with `NOT_STARTED`, and an announced file that nobody named by hand with `FOLLOWS_NOT_ACCEPTED`.
+`START_PROOF_MISSING`, `START_PROOF_FOREIGN`, `RELEASE_FOLLOWS_INVALID`, `RELEASE_FOLLOWS_DIFFER`, `SYMBOL_ARTIFACT_MISSING`, `SYMBOL_ARTIFACT_DIGEST_MISMATCH` and `SHIPPED_SERVER_REFUSED` refuse the set here. `pipelines-hook release-publish` refuses a set or a proof of another shape with `CANDIDATE_SET_INVALID`, a program without a proof with `NOT_STARTED`, a platform wheel without its symbol file with `SYMBOLS_MISSING`, and an announced file that nobody named by hand with `FOLLOWS_NOT_ACCEPTED`.
 
 ## Authoritative types
 

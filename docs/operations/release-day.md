@@ -54,6 +54,16 @@ python3 -c 'import json; c = json.load(open("set/candidate.json")); print(c["com
 
 The commit and the version must be those of this release. Do not change, add or rename a file in `set`.
 
+The set holds one symbol file for each wheel, `symbols-<platform>-<build-id>.tar.zst`. The servers carry no symbols, so without this file nobody can read a crash of this release. `candidate.json` names wheel, symbol file and build-id under `symbols`, and `publish record` refuses a set without them (`SYMBOLS_MISSING`). Keep the symbol files with the release records under their names, and check that the copy is whole:
+
+```bash
+KEEP=...                                 # the folder of this release in the release records
+cp set/symbols-*.tar.zst set/candidate.json set/SHA256SUMS "$KEEP/"
+(cd "$KEEP" && grep symbols- SHA256SUMS | sha256sum -c -)
+```
+
+The version tag also attaches them to the GitHub release (step 7). Our own copy stays, because the artifacts of the run end after 90 days.
+
 ## 4. Smoke test
 
 Run the smoke test in the cluster with exactly these files: the x86_64 wheel from `set`, and the image from `set/medulla-server.oci.tar`.
@@ -97,7 +107,7 @@ gh run list -R "$REPO" --workflow release.yml --branch "v$VERSION" --event push
 gh release view "v$VERSION" -R "$REPO" --json isDraft,assets --jq '.isDraft, .assets[].name'
 ```
 
-This run builds nothing. Only the first job and `GitHub release of the finished candidate set` run. Go on when the draft exists. A refusal names its reason, for example `CANDIDATE_SET_MISSING`. The tag also starts CI and the documentation site, so the site can name the new version before the package index has it. Do the next two steps without a long pause.
+This run builds nothing. Only the first job and `GitHub release of the finished candidate set` run. Go on when the draft exists and lists the symbol files of Linux and Windows. A refusal names its reason, for example `CANDIDATE_SET_MISSING`. The tag also starts CI and the documentation site, so the site can name the new version before the package index has it. Do the next two steps without a long pause.
 
 ## 8. Look, then publish
 
@@ -129,4 +139,4 @@ gh run download "$RUN" -R "$REPO" -n follow-set -D follow
 (cd follow && sha256sum -c SHA256SUMS)
 ```
 
-This set has a smoke test, a record and a sign-off of its own. Its build job proves the macOS wheel. The smoke test installs the source archive and names it under `tested`. Then use the commands of steps 5, 6 and 8 with `--set follow`, a file `evidence-follow.json` and no `--follows`. There is no new tag, no image and no GitHub release, so only `PYPI_API_TOKEN` is needed.
+This set has a smoke test, a record and a sign-off of its own. Its build job proves the macOS wheel. The smoke test installs the source archive and names it under `tested`. The set holds the symbol file of the macOS wheel; keep it as in step 3. Then use the commands of steps 5, 6 and 8 with `--set follow`, a file `evidence-follow.json` and no `--follows`. There is no new tag, no image and no GitHub release, so only `PYPI_API_TOKEN` is needed.

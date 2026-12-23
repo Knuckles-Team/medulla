@@ -13,6 +13,7 @@
 #![deny(missing_docs)]
 
 pub mod chaos;
+pub mod crash_trace;
 pub mod events;
 pub mod lifecycle;
 pub mod machine;

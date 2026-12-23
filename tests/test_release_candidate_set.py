@@ -6,8 +6,10 @@ import hashlib
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -18,10 +20,37 @@ pytestmark = [pytest.mark.no_engine, pytest.mark.spec("MEDULLA-CONTRACT-R070.13"
 
 ROOT = Path(__file__).resolve().parents[1]
 WHEELS = ("medulla-1.2.3-win_amd64.whl", "medulla-1.2.3-macosx_11_0_arm64.whl")
+BUILD_IDS = (b"\xaa" * 20, b"\xbb" * 16)
 
 
 def _digest(content: bytes) -> str:
     return f"sha256:{hashlib.sha256(content).hexdigest()}"
+
+
+def _server(build_id: bytes, sections: tuple[int, ...] = ()) -> bytes:
+    """An ELF file with a build-id note and one section header for each given type."""
+    note = struct.pack("<III", 4, len(build_id), 3) + b"GNU\x00" + build_id
+    end = 64 + 56 + len(note)
+    head = bytearray(b"\x7fELF\x02\x01\x01".ljust(64, b"\x00"))
+    struct.pack_into("<QQ", head, 32, 64, end)
+    struct.pack_into("<HHHH", head, 54, 56, 1, 64, len(sections))
+    load = struct.pack("<IIQQQQQQ", 4, 4, 120, 0, 0, len(note), len(note), 4)
+    table = b"".join(struct.pack("<II56x", 0, kind) for kind in sections)
+    return bytes(head) + load + note + table
+
+
+def _wheel(path: Path, server: bytes) -> bytes:
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("medulla/_bin/medulla-server", server)
+    return path.read_bytes()
+
+
+def _symbols(folder: Path, platform: str, build_id: bytes) -> str:
+    path = folder / f"symbols-{platform}-{build_id.hex()}.tar.zst"
+    path.write_bytes(platform.encode())
+    line = f"{_digest(platform.encode())[7:]}  {path.name}\n"
+    path.with_name(f"{path.name}.sha256").write_text(line)
+    return path.name
 
 
 PLATFORMS = {"linux/amd64": _digest(b"amd64"), "linux/arm64": _digest(b"arm64")}
@@ -32,11 +61,13 @@ def _run(folder: Path, *arguments: object) -> subprocess.CompletedProcess[str]:
     (root / "scripts").mkdir(parents=True, exist_ok=True)
     (root / "Cargo.toml").write_text('[package]\nversion = "1.2.3"\n')
     script = root / "scripts/release_candidate_set.py"
-    shutil.copy(ROOT / "scripts/release_candidate_set.py", script)
+    for name in ("release_candidate_set", "check_shipped_server", "read_build_id"):
+        shutil.copy(ROOT / f"scripts/{name}.py", script.with_name(f"{name}.py"))
     arguments = arguments or (
         folder / "dist",
         folder / "images.json",
         folder / "proofs",
+        folder / "symbols",
     )
     context = {
         "GITHUB_REF_NAME": "v1.2.3",
@@ -54,12 +85,13 @@ def _run(folder: Path, *arguments: object) -> subprocess.CompletedProcess[str]:
 
 @pytest.fixture
 def staged(tmp_path: Path) -> Path:
-    for name in ("dist", "proofs"):
+    for name in ("dist", "proofs", "symbols"):
         (tmp_path / name).mkdir()
     programs = dict(PLATFORMS)
-    for name in WHEELS:
-        (tmp_path / "dist" / name).write_bytes(name.encode())
-        programs[name] = _digest(name.encode())
+    for name, build_id in zip(WHEELS, BUILD_IDS, strict=True):
+        content = _wheel(tmp_path / "dist" / name, _server(build_id))
+        programs[name] = _digest(content)
+        _symbols(tmp_path / "symbols", name.split("-")[2], build_id)
     (tmp_path / "dist/medulla-1.2.3.tar.gz").write_bytes(b"source")
     images = {"image": "team/server", "file": "server.oci.tar", "index": "x"}
     (tmp_path / "images.json").write_text(
@@ -82,7 +114,13 @@ def test_the_set_freezes_every_file_and_the_proof_of_every_program(
     assert {item["name"] for item in candidate["starts"]} == {*WHEELS, *PLATFORMS}
     sums = (staged / "dist/SHA256SUMS").read_text().splitlines()
     listed = {line.split("  ")[1]: line.split("  ")[0] for line in sums}
-    assert set(listed) == {*WHEELS, "medulla-1.2.3.tar.gz", "candidate.json"}
+    archives = {item["name"]: item["file"] for item in candidate["symbols"]}
+    assert archives == {
+        WHEELS[0]: f"symbols-win_amd64.whl-{'aa' * 20}.tar.zst",
+        WHEELS[1]: f"symbols-macosx_11_0_arm64.whl-{'bb' * 16}.tar.zst",
+    }
+    others = {"medulla-1.2.3.tar.gz", "candidate.json"}
+    assert set(listed) == {*WHEELS, *archives.values(), *others}
     for name, digest in listed.items():
         assert _digest((staged / "dist" / name).read_bytes()) == f"sha256:{digest}"
 
@@ -99,6 +137,37 @@ def test_a_proof_of_other_bytes_refuses_the_set(staged: Path) -> None:
     (staged / "dist" / WHEELS[0]).write_bytes(b"rebuilt")
     done = _run(staged)
     assert done.returncode != 0 and "START_PROOF_FOREIGN" in done.stderr
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R060.7")
+@pytest.mark.parametrize(
+    ("fault", "code"),
+    [
+        ("absent", "SYMBOL_ARTIFACT_MISSING"),
+        ("other build", "SYMBOL_ARTIFACT_MISSING"),
+        ("changed", "SYMBOL_ARTIFACT_DIGEST_MISMATCH"),
+        ("symbol table", "SHIPPED_SERVER_REFUSED"),
+    ],
+)
+def test_a_server_without_its_symbol_file_refuses_the_set(
+    staged: Path, fault: str, code: str
+) -> None:
+    archive = staged / f"symbols/symbols-win_amd64.whl-{'aa' * 20}.tar.zst"
+    if fault == "symbol table":
+        content = _wheel(staged / "dist" / WHEELS[0], _server(BUILD_IDS[0], (0, 2)))
+        proof = json.loads((staged / "proofs/2.json").read_text())
+        assert proof["name"] == WHEELS[0]
+        proof["digest"] = _digest(content)
+        (staged / "proofs/2.json").write_text(json.dumps(proof))
+    elif fault == "changed":
+        archive.write_bytes(b"other")
+    else:
+        archive.unlink()
+        if fault == "other build":
+            _symbols(staged / "symbols", "win_amd64.whl", b"\xcc" * 20)
+    done = _run(staged)
+    assert done.returncode != 0 and code in done.stderr, done.stderr
+    assert not (staged / "dist/SHA256SUMS").exists()
 
 
 ARCHIVE = "medulla-1.2.3.tar.gz"
@@ -136,7 +205,7 @@ def test_the_set_names_what_follows_and_a_second_set_holds_exactly_that(
     assert [item["name"] for item in first["follows"]] == [WHEELS[1], ARCHIVE]
     assert {item["decided"] for item in first["follows"]} == {"2026-01-02"}
 
-    done = _run(staged, "--follow", later, proofs)
+    done = _run(staged, "--follow", later, proofs, staged / "symbols")
     assert done.returncode == 0, done.stderr
     second = json.loads((later / "candidate.json").read_text())
     assert [item["name"] for item in second["starts"]] == [WHEELS[1]]
@@ -146,7 +215,7 @@ def test_the_set_names_what_follows_and_a_second_set_holds_exactly_that(
     assert WHEELS[1] in notes and ARCHIVE in notes and "too small" in notes
 
     (later / "extra.whl").write_bytes(b"not announced")
-    done = _run(staged, "--follow", later, proofs)
+    done = _run(staged, "--follow", later, proofs, staged / "symbols")
     assert done.returncode != 0 and "RELEASE_FOLLOWS_DIFFER" in done.stderr
 
 
@@ -271,7 +340,10 @@ def test_every_native_job_starts_what_it_built_and_hands_on_the_proof() -> None:
     assert "start-proof-image-${{ matrix.arch }}" in uploads("server-image")
     staged = [s.get("with", {}).get("pattern") for s in jobs["candidate-set"]["steps"]]
     assert "start-proof-{image,wheel-linux,wheel-windows}-*" in staged
-    assert "release_candidate_set.py dist" in step("candidate-set", "preflight")["run"]
+    assert "symbols-{linux,windows}-*" in staged
+    freeze = step("candidate-set", "preflight")["run"]
+    assert "release_candidate_set.py dist" in freeze and "dist-symbols" in freeze
+    assert "dist-symbols" in step("follow-set", "--follow")["run"]
 
 
 def test_a_proof_needs_a_killed_server_and_names_the_exact_file(

@@ -95,6 +95,8 @@ def test_split_keeps_build_id_and_symbolizes(tmp_path: Path) -> None:
     # The shipped binary lost its debug data and kept the build-id; the symbol file
     # holds the debug data under the same build-id.
     assert "debug_info" not in _sections(binary)
+    assert ".symtab" not in _sections(binary)
+    assert _run(str(binary)) == "41\n"
     assert "debug_info" in _sections(debug)
     assert _build_id(binary) == original_id
     assert _build_id(debug) == original_id

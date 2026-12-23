@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Write candidate.json and SHA256SUMS of the candidate set (MEDULLA-CONTRACT-R070.13).
 
-    release_candidate_set.py <dist> <images.json> <start proofs directory>
-    release_candidate_set.py --follow <dist> <start proofs directory>
+    release_candidate_set.py <dist> <images.json> <start proofs directory> <symbols>
+    release_candidate_set.py --follow <dist> <start proofs directory> <symbols>
     release_candidate_set.py --notes
     release_candidate_set.py --version
     release_candidate_set.py --check <candidate set>
@@ -10,6 +10,10 @@
 `pipelines-hook release-publish` reads both files. Every wheel and every platform of the
 server image needs a start proof for exactly its digest. A native job of the run writes
 it with `release_server_roundtrip.py --proof`. The set is refused without it.
+
+The set also holds one symbol archive for the server in each wheel, found in <symbols>
+by the build-id of that server (MEDULLA-CONTRACT-R060.7). A server without one, or a
+Linux server that still holds its symbol table, refuses the set.
 
 `.github/release-follows.json` names files that are published later for the same
 version (MEDULLA-CONTRACT-R070.15). The set names them too, `--follow` freezes exactly
@@ -25,7 +29,9 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
+import zipfile
 from pathlib import Path
 
 import tomllib
@@ -106,6 +112,39 @@ def start_proofs(dist: Path, platforms: dict, directory: Path) -> list[dict]:
     return [proofs[name] for name in sorted(proofs)]
 
 
+def add_symbols(dist: Path, directory: Path) -> list[dict]:
+    """Copy the symbol archive of the server in each wheel into the set and name it."""
+    # -I keeps the folder of this script off sys.path.
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from check_shipped_server import has_symbol_table
+    from read_build_id import read_build_id
+
+    found = []
+    for wheel in sorted(dist.glob("*.whl")):
+        with zipfile.ZipFile(wheel) as archive:
+            members = set(archive.namelist())
+            exe = "medulla/_bin/medulla-server"
+            server = archive.read(exe if exe in members else f"{exe}.exe")
+        if server[:4] == b"\x7fELF" and has_symbol_table(server):
+            raise SystemExit(f"SHIPPED_SERVER_REFUSED: {wheel.name} holds symbols")
+        build_id = read_build_id(server)
+        archives = sorted(directory.glob(f"symbols-*-{build_id}.tar.zst"))
+        if len(archives) != 1:
+            raise SystemExit(
+                f"SYMBOL_ARTIFACT_MISSING: {wheel.name} has {len(archives)} archives "
+                f"for build-id {build_id}"
+            )
+        listed = archives[0].with_name(f"{archives[0].name}.sha256").read_text("utf-8")
+        if listed.split()[0] != sha256(archives[0]):
+            raise SystemExit(f"SYMBOL_ARTIFACT_DIGEST_MISMATCH: {archives[0].name}")
+        shutil.copy(archives[0], dist)
+        print(f"{wheel.name}: server of {len(server)} bytes, build-id {build_id}")
+        found.append(
+            {"name": wheel.name, "file": archives[0].name, "build_id": build_id}
+        )
+    return found
+
+
 def main(argv: list[str]) -> int:
     if argv == ["--version"]:
         print(f"RELEASE_VERSION={package_version()}")
@@ -139,6 +178,7 @@ def main(argv: list[str]) -> int:
                 f"RELEASE_FOLLOWS_DIFFER: named {sorted(named)}, not {sorted(present)}"
             )
         candidate["starts"] = start_proofs(dist, {}, Path(argv[2]))
+        candidate["symbols"] = add_symbols(dist, Path(argv[3]))
     else:
         if present & named:
             raise SystemExit(
@@ -153,6 +193,7 @@ def main(argv: list[str]) -> int:
                 "tag": f"v{version}",
             },
             "starts": start_proofs(dist, images["platforms"], Path(argv[2])),
+            "symbols": add_symbols(dist, Path(argv[3])),
         }
         if later:
             candidate["follows"] = later
