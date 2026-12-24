@@ -193,6 +193,7 @@ fn apply_checkpoint_dump(
     clear_graph_rows(
         graph,
         &mut tables.nodes,
+        &mut tables.work_item_transitions,
         &mut tables.edges,
         &mut tables.ledger,
     )?;
@@ -447,6 +448,7 @@ pub fn restore_graph_rows(
             clear_graph_rows(
                 graph,
                 &mut tables.nodes,
+                &mut tables.work_item_transitions,
                 &mut tables.edges,
                 &mut tables.ledger,
             )?;

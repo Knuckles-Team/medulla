@@ -3199,8 +3199,17 @@ fn seed_checkpoint_image(
         let mut ledger_table = member
             .open_scoped_table(LEDGER)
             .expect("open ledger for seed");
-        clear_graph_rows(graph, &mut nodes_table, &mut edges_table, &mut ledger_table)
-            .expect("clear prior graph rows before seed");
+        let mut transitions = member
+            .open_scoped_table(medulla_store::redb_store::WORK_ITEM_TRANSITIONS)
+            .expect("open transitions for seed");
+        clear_graph_rows(
+            graph,
+            &mut nodes_table,
+            &mut transitions,
+            &mut edges_table,
+            &mut ledger_table,
+        )
+        .expect("clear prior graph rows before seed");
         for (id, bytes) in nodes {
             let sealed = DurableCrypto::none().seal(bytes);
             nodes_table
