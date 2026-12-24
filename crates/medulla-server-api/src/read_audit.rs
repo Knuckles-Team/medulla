@@ -7,9 +7,10 @@
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use medulla_types_contract::contract::ServerErrorCode;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 /// One audit write: the future appends the line to the graph audit chain.
 pub type ReadAuditWrite = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
@@ -19,7 +20,29 @@ pub struct ReadAuditSink {
     queue: mpsc::Sender<ReadAuditWrite>,
 }
 
+static SINK: OnceLock<ReadAuditSink> = OnceLock::new();
+
+/// Wait until every record queued before this call is written, at most `limit`; `false` when
+/// some are not (MEDULLA-DURABLE-KERNEL-R006.10).
+pub async fn settle(limit: Duration) -> bool {
+    match SINK.get() {
+        Some(sink) => sink.settle(limit).await,
+        None => true,
+    }
+}
+
 impl ReadAuditSink {
+    /// The queue is worked off in order, so a last entry that answers has every other behind it.
+    async fn settle(&self, limit: Duration) -> bool {
+        let (done, reached) = oneshot::channel();
+        let last: ReadAuditWrite = Box::pin(async move {
+            let _ = done.send(());
+            Ok(())
+        });
+        let settled = async { self.queue.send(last).await.is_ok() && reached.await.is_ok() };
+        tokio::time::timeout(limit, settled).await.unwrap_or(false)
+    }
+
     /// A sink with `depth` queue slots; spawns its drain task on the current runtime.
     pub fn spawn(depth: usize) -> Self {
         let (queue, mut inbox) = mpsc::channel::<ReadAuditWrite>(depth.max(1));
@@ -40,7 +63,6 @@ impl ReadAuditSink {
     /// caller's runtime dies with that runtime, after which every later read
     /// would be refused `AUDIT_UNAVAILABLE` against a closed queue.
     pub fn global() -> &'static Self {
-        static SINK: OnceLock<ReadAuditSink> = OnceLock::new();
         SINK.get_or_init(|| {
             let depth = medulla_server_api_knob_config::knob_config::knobs()
                 .identity_read_audit_queue_depth;
@@ -87,6 +109,30 @@ impl ReadAuditSink {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R006.10
+    #[tokio::test]
+    async fn settling_waits_for_the_records_before_it() {
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc,
+        };
+        let written = Arc::new(AtomicUsize::new(0));
+        let sink = ReadAuditSink::spawn(8);
+        for _ in 0..5 {
+            let written = Arc::clone(&written);
+            sink.enqueue(Box::pin(async move {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                written.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            }))
+            .unwrap();
+        }
+        assert!(sink.settle(Duration::from_secs(30)).await);
+        assert_eq!(written.load(Ordering::SeqCst), 5);
+        sink.enqueue(Box::pin(std::future::pending())).unwrap();
+        assert!(!sink.settle(Duration::from_millis(20)).await);
+    }
 
     /// Verifies MEDULLA-IDENTITY-R610.5: Evidence: read and claim audit sink
     // spec: MEDULLA-IDENTITY-R610.5
