@@ -27,6 +27,11 @@ const TABLE: &[(&str, &str)] = &[
     // MEDULLA-DURABLE-KERNEL-R035.3.2: a write naming `pg_stat_activity`, `pg_stat_database` or
     // `pg_locks` is refused as a write to a view (`wrong_object_type`).
     ("READ_ONLY_CATALOG_VIEW", "42809"),
+    // MEDULLA-FEDERATED-QUERY-R706.13: the wires apply no query policy of a graph.
+    ("POLICY_REWRITE_UNSUPPORTED_QUERY", "0A000"),
+    ("POLICY_RECORD_INVALID", "XX000"),
+    ("POLICY_SHAPE_INVALID", "XX000"),
+    ("POLICY_TAG_UNKNOWN", "XX000"),
     ("INVALID_LOGIN", "28000"),
     ("PLAN_SCOPE_UNVERIFIED", "28000"),
     ("INDEX_EXPR_NONDETERMINISTIC", "42P17"),

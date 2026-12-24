@@ -8,9 +8,8 @@
 use std::sync::Arc;
 
 use medulla_exec_incremental::exec::PlanCtx;
-use medulla_exec_incremental::policy_mask::{
-    load_policy_set, PolicyEvaluation, PolicyEvaluationLog, PolicySet, QUERY_POLICY_LABEL,
-};
+use medulla_exec_incremental::policy_doors;
+use medulla_exec_incremental::policy_mask::{PolicyEvaluation, PolicyEvaluationLog, PolicySet};
 use medulla_graph_core::graph::GraphCore;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 
@@ -39,14 +38,10 @@ impl StatementPolicies {
         graph_name: &str,
         principal: &str,
     ) -> Result<Option<Self>, String> {
-        // Reading the set decodes every row, so a graph without a policy is told by its index.
-        if core.get_nodes_by_label(QUERY_POLICY_LABEL, 1).is_empty() {
-            return Ok(None);
-        }
         let tenant = policy_tenant(authority, graph_name);
-        let set = load_policy_set(&tenant, &core.analysis_snapshot())
-            .map_err(|error| error.to_string())?;
-        Ok(Some(Self {
+        let set =
+            policy_doors::stored_policies(core, &tenant).map_err(|error| error.to_string())?;
+        Ok(set.map(|set| Self {
             set,
             principal: principal.to_owned(),
             log: Arc::default(),
@@ -70,13 +65,31 @@ impl StatementPolicies {
     }
 
     /// `query` with the masks and row filters in it, and the shape policies its result is held
-    /// to (MEDULLA-FEDERATED-QUERY-R706.3, R706.12).
+    /// to (MEDULLA-FEDERATED-QUERY-R706.3, R706.12). A statement in another form than the one the
+    /// policies can be written into is refused (MEDULLA-FEDERATED-QUERY-R706.13); `tables` tells a
+    /// view, which reads other columns than it names.
     pub fn govern_sql(
         self,
         query: &str,
+        tables: &medulla_table_store::tables::TableStore,
     ) -> Result<(String, Option<super::sql_read::SqlShapeGate>), String> {
+        if !self.set.binds(&self.principal) {
+            return Ok((query.to_owned(), None));
+        }
+        let refuse = |why: &str| format!("{}: {why}", policy_doors::UNSUPPORTED);
+        let masked = |column: &str| self.set.masks_from(column, &self.principal);
+        let read =
+            medulla_sql_lang::sql::governed_read::governed_read(query, &masked).map_err(refuse)?;
+        if tables.get_view(&read.table)?.is_some() || tables.get_matview(&read.table)?.is_some() {
+            return Err(refuse("it reads a view"));
+        }
+        if self.set.has_shapes() && !read.columns.iter().any(|column| column == "id") {
+            return Err(refuse(
+                "a shape judges a row by its id, which it does not name",
+            ));
+        }
         let (query, _applied) = medulla_exec_incremental::policy_mask::sql_read_rewrite(
-            query,
+            &read.text,
             &self.set,
             &medulla_exec_incremental::policy_mask::PrincipalRef::from(self.principal.as_str()),
         )?;

@@ -226,6 +226,10 @@ pub fn execute(plan: &Plan, ctx: &PlanCtx) -> Result<RowSet, String> {
         }
         _ => ctx,
     };
+    // MEDULLA-FEDERATED-QUERY-R706.13: a plan the rewrite below cannot keep the policies in refuses.
+    if let Some(set) = ctx.policies {
+        set.check_plan(plan, ctx.principal.map_or("", |principal| principal.0))?;
+    }
     // MEDULLA-FEDERATED-QUERY-R706.3 — tag-based column masking + row filters: the
     // ONE rewrite, at the top of execute, BEFORE pushdown (see [`mask_plan`]).
     let (plan, _applied) = mask_plan(plan, ctx);

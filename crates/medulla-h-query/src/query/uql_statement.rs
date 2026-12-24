@@ -45,7 +45,12 @@ pub(crate) async fn handle_uql(
                 "INVALID_ARGUMENT: CALL STORED carries neither prepare nor a foreign-read execution",
             ));
         }
+        let refusal = ctx
+            .read_authority
+            .and_then(|authority| authority.policy_refusal(ctx.core, ctx.graph_name));
         return Ok(match parsed {
+            // MEDULLA-FEDERATED-QUERY-R706.13: a stored query can be of a language without policies.
+            Ok(_) if refusal.is_some() => Response::err(req_id, refusal.unwrap_or_default()),
             Ok(call) => {
                 Box::pin(super::stored_query::handle_call_stored_statement(ctx, call)).await
             }
@@ -57,6 +62,13 @@ pub(crate) async fn handle_uql(
         if let Some(query) =
             medulla_mutation_types_harness_metrics::harness_metrics::harness_query(&text)
         {
+            // MEDULLA-FEDERATED-QUERY-R706.13: a named metric reads rows beside a plan.
+            let refusal = ctx
+                .read_authority
+                .and_then(|authority| authority.policy_refusal(ctx.core, ctx.graph_name));
+            if let Some(refusal) = refusal {
+                return Ok(Response::err(req_id, refusal));
+            }
             return Ok(
                 medulla_h_query_read::query::harness_metrics::handle_harness_metric(
                     ctx, query, &params,
@@ -147,13 +159,11 @@ pub(crate) async fn handle_uql(
     // the loader's owner check matches — with the graph name as the carrier-less
     // fallback, the same resolution the plan scope uses.
     let policy_tenant = policy_tenant(ctx.read_authority, ctx.graph_name);
-    let policies = match medulla_exec_incremental::policy_mask::load_policy_set(
-        &policy_tenant,
-        &ctx.core.analysis_snapshot(),
-    ) {
-        Ok(set) => set,
-        Err(error) => return Ok(Response::err(req_id, error.to_string())),
-    };
+    let policies =
+        match medulla_exec_incremental::policy_doors::stored_policies(ctx.core, &policy_tenant) {
+            Ok(set) => set.unwrap_or_default(),
+            Err(error) => return Ok(Response::err(req_id, error.to_string())),
+        };
     let policy_digest = medulla_exec_incremental::policy_mask::policy_digest(&policies);
     let principal = ctx.caller.to_string();
     let tenant = ctx.graph_name.to_string();

@@ -220,6 +220,7 @@ impl<'a> GraphTxn<'a> {
         if let Some(tenant) = super::txn_nodes::memory_tenant_of(node_id, &reenc) {
             self.move_memory_usage(&tenant, bytes.len() as u64, reenc.len() as u64);
         }
+        note_policy(self.names_policy, &reenc);
         self.node_properties
             .insert(node_id.to_string(), Arc::new(reenc));
         self.push_ledger(log);

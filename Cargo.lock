@@ -6326,6 +6326,7 @@ dependencies = [
  "medulla-types",
  "medulla-types-contract",
  "medulla-workspace-hack",
+ "memchr",
  "parking_lot",
  "petgraph",
  "redb",
@@ -10860,6 +10861,7 @@ dependencies = [
  "medulla-direct-state",
  "medulla-epistemic",
  "medulla-exec",
+ "medulla-exec-incremental",
  "medulla-federation",
  "medulla-finance-types",
  "medulla-graph-algos",
@@ -11321,8 +11323,11 @@ dependencies = [
 name = "medulla-server-graph-request-boundary"
 version = "0.1.0"
 dependencies = [
+ "medulla-capabilities",
  "medulla-compute-assemble",
  "medulla-core",
+ "medulla-exec-incremental",
+ "medulla-graph-algos",
  "medulla-graph-core",
  "medulla-ingestion-types",
  "medulla-isolation",

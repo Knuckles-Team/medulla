@@ -1,0 +1,522 @@
+"""Behind which doors a graph with query policies answers, and which doors refuse.
+
+One person asks for the same rows in every query language, by the direct reads and over
+the wire protocols. A door that applies the policies answers the rows without what they
+hold back; every other door refuses with a code while a policy binds the person
+(MEDULLA-FEDERATED-QUERY-R706.13).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import socket
+import uuid
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from typing import Any
+
+import msgpack
+import psycopg
+import pytest
+from conftest import (
+    TEST_AGENT_ID,
+    TEST_SIGNER_KEY,
+    bootstrap_context,
+    find_server_binary,
+    register_commons_agents,
+    request_context,
+    spawn_server,
+    stop_server,
+    strict_server_env,
+    wait_for_server,
+)
+from identity.row_sight_setup import _text
+from identity.test_write_statement_scope_wire_served import Bolt
+
+from medulla.client import SyncMedullaClient
+
+pytestmark = [
+    pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R706.13"),
+    pytest.mark.no_engine,
+]
+
+SECRET = "policy-doors-secret"  # sanitizer:ignore — test-only value
+#: What a door that does not apply the policies answers.
+REFUSED = "POLICY_REWRITE_UNSUPPORTED_QUERY"
+
+
+def _free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+@dataclass
+class Engine:
+    socket_path: str
+    pg: int
+    bolt: int
+
+    def client(self, graph: str, **context: Any) -> SyncMedullaClient:
+        return SyncMedullaClient.connect(
+            socket_path=self.socket_path,
+            auth_secret=SECRET,
+            graph_name=graph,
+            verified_context=request_context(**context),
+        )
+
+
+@pytest.fixture(scope="module")
+def engine(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Engine]:
+    binary = find_server_binary()
+    assert binary, "supply a prebuilt full MEDULLA_TEST_BINARY"
+    runtime = tmp_path_factory.mktemp("doors")
+    persist = runtime / "persist"
+    persist.mkdir()
+    log_path = runtime / "engine.log"
+    served = Engine(str(runtime / "engine.sock"), _free_port(), _free_port())
+    env = strict_server_env(
+        str(runtime / "security"), auth_secret=SECRET, persist_dir=str(persist)
+    )
+    env.update(
+        MEDULLA_ENCRYPTION_KEY="policy-doors-key",
+        MEDULLA_PGWIRE_ADDR=f"127.0.0.1:{served.pg}",
+        MEDULLA_BOLT_ADDR=f"127.0.0.1:{served.bolt}",
+    )
+    process = spawn_server(
+        [binary, "--socket-path", served.socket_path],
+        env={**os.environ, **env},
+        log_path=log_path,
+    )
+    try:
+        wait_for_server(
+            process, served.socket_path, name="policy doors", log_path=log_path
+        )
+        with SyncMedullaClient.connect(
+            socket_path=served.socket_path,
+            auth_secret=SECRET,
+            verified_context=bootstrap_context(),
+        ) as bootstrap:
+            bootstrap.consensus.bootstrap_system_identity(
+                agent_id=TEST_AGENT_ID,
+                signer_id=TEST_AGENT_ID,
+                signer_key=TEST_SIGNER_KEY,
+            )
+        yield served
+    finally:
+        stop_server(process, name="policy doors", log_path=log_path)
+
+
+@dataclass
+class Doors:
+    """A graph with two persons in it, and the one who asks."""
+
+    engine: Engine
+    graph: str
+    who: str
+    system: SyncMedullaClient
+    reader: SyncMedullaClient
+    label: str
+    #: The masked value and the free one of each row, by region.
+    secret: dict[str, str] = field(default_factory=dict)
+    note: dict[str, str] = field(default_factory=dict)
+
+    def native(self, method: str, **params: Any) -> Any:
+        answer = self.reader._send(method, params, self.graph)
+        if isinstance(answer, (bytes, bytearray)):
+            return msgpack.unpackb(answer, raw=False)
+        return answer
+
+    def sql(self, statement: str) -> Any:
+        return self.native("Sql", query=statement, params_msgpack=b"")
+
+    def pg(self, *statements: str, prepared: bool = False) -> Any:
+        key = hmac.new(
+            SECRET.encode(), f"pgwire:{self.who}".encode(), hashlib.sha256
+        ).hexdigest()
+        told: list[Any] = []
+        with psycopg.connect(
+            host="127.0.0.1",
+            port=self.engine.pg,
+            user=self.who,
+            password=key,
+            dbname=self.graph,
+            connect_timeout=30,
+            autocommit=True,
+        ) as link:
+            for statement in statements:
+                if statement.startswith("COPY"):
+                    with link.cursor().copy(statement) as copy:
+                        told.append(b"".join(bytes(part) for part in copy))
+                    continue
+                cursor = link.execute(statement, prepare=prepared)
+                if cursor.description:
+                    told.append(cursor.fetchall())
+        return told
+
+    def bolt(self, *statements: str, transaction: bool = False) -> Any:
+        auth = self.reader._client.fresh_bolt_auth_token(self.graph)
+        session = _BoltRows(self.engine.bolt, auth)
+        try:
+            assert session.hello[1] == 0x70, session.hello
+            asked: list[tuple[Any, ...]] = [(0x11, {})] if transaction else []
+            for statement in statements:
+                asked += [(0x10, statement, {}, {}), (0x3F, {"n": -1})]
+            for message in asked:
+                reply = session.send(*message)
+                if reply[1] == 0x7F:
+                    raise RuntimeError(reply.decode("utf-8", "replace"))
+            return [record.decode("utf-8", "replace") for record in session.records]
+        finally:
+            session.socket.close()
+
+
+class _BoltRows(Bolt):
+    """The session keeps the records it is sent."""
+
+    def __init__(self, port: int, auth: dict[str, str]) -> None:
+        self.records: list[bytes] = []
+        super().__init__(port, auth)
+
+    def _message(self) -> bytes:
+        body = super()._message()
+        if body[1] == 0x71:
+            self.records.append(body)
+        return body
+
+
+@pytest.fixture
+def doors(engine: Engine) -> Iterator[Doors]:
+    word = uuid.uuid4().hex[:10]
+    graph, who = f"doors-{word}", f"usr-reader-{word}"
+    system = engine.client(graph)
+    system.tenants.create(graph)
+    register_commons_agents(
+        who, socket_path=engine.socket_path, auth_secret=SECRET, graph=graph
+    )
+    made = Doors(
+        engine, graph, who, system, engine.client(graph, agent_id=who), f"Pers{word}"
+    )
+    for region in ("eu", "us"):
+        made.secret[region] = f"secret-{region}-{uuid.uuid4().hex}"
+        made.note[region] = f"note-{region}-{uuid.uuid4().hex}"
+        system.nodes.add(
+            f"{made.label}-{region}",
+            {
+                "type": made.label,
+                "email": made.secret[region],
+                "note": made.note[region],
+                "region": region,
+                "_shared_scope": "org",
+            },
+        )
+    copied = f"copied_{made.label.lower()}"
+    made.pg(
+        f"CREATE TABLE {copied} (id TEXT PRIMARY KEY, email TEXT)",
+        f"INSERT INTO {copied} VALUES ('eu', '{made.secret['eu']}')",
+    )
+    try:
+        yield made
+    finally:
+        made.reader.close()
+        system.close()
+
+
+def _policy(doors: Doors, column: str, **policy: Any) -> None:
+    tag = f"tag.{uuid.uuid4().hex[:8]}"
+    shared = {"_shared_scope": "org"}
+    doors.system.nodes.add(f"marking:{tag}", {"type": "Marking", **shared})
+    doors.system.nodes.add(
+        f"claim-{tag}",
+        {
+            "type": "ClassificationClaim",
+            "asset": f"col:{doors.label}.{column}",
+            "state": "promoted",
+            "categories": [tag],
+            **shared,
+        },
+    )
+    doors.system.nodes.add(
+        f"policy-{tag}", {"type": "QueryPolicy", "tag": tag, **policy}
+    )
+
+
+def _sql(columns: str = "email, note", where: str = "") -> Callable[[Doors], str]:
+    return lambda d: f"SELECT {columns} FROM nodes WHERE type = '{d.label}'{where}"
+
+
+#: The one form of a SQL read the policies are written into.
+PLAIN_SQL = _sql("id, email, note")
+#: Every other form a value can leave a SQL read in.
+OTHER_SQL: dict[str, Callable[[Doors], str]] = {
+    "star": _sql("*"),
+    "expression": _sql("note, email || '' AS other"),
+    "function": _sql("note, upper(email) AS a, lower(email) AS b"),
+    "qualified": lambda d: (
+        f"SELECT n.note, n.email AS x FROM nodes n WHERE n.type = '{d.label}'"
+    ),
+    "upper-case": _sql("NOTE, EMAIL"),
+    "whole-row": _sql("props"),
+    "either": _sql(where=" OR type = 'x' OR 1 = 1"),
+    "union": lambda d: (
+        f"SELECT note FROM nodes WHERE type = '{d.label}' "
+        f"UNION SELECT email FROM nodes WHERE type = '{d.label}'"
+    ),
+    "subquery": lambda d: (
+        "SELECT x, note FROM "
+        f"(SELECT email AS x, note FROM nodes WHERE type = '{d.label}') AS t"
+    ),
+    "with": lambda d: (
+        f"WITH t AS (SELECT note, email AS x FROM nodes WHERE type = '{d.label}') "
+        "SELECT x, note FROM t"
+    ),
+}
+CYPHER = "MATCH (n) WHERE n.type = '{label}' RETURN n.note AS note, n.email AS other"
+
+
+def _stream(d: Doors, family: str, **query: Any) -> Any:
+    request = {
+        "schema_version": 1,
+        "query": {"family": family, **query},
+        "batch_size": 100,
+    }
+    return d.native("KnowledgeStream", request=request)
+
+
+def _uql(d: Doors, text: str) -> Any:
+    return d.native("Uql", text=text, params={})
+
+
+#: The doors that apply the policies and answer.
+KEEPING: dict[str, Callable[[Doors], Any]] = {
+    "sql": lambda d: d.sql(PLAIN_SQL(d)),
+    "uql": lambda d: _uql(d, f"MATCH (:{d.label})"),
+    "plan": lambda d: d.native(
+        "UnifiedQuery",
+        plan={
+            "ops": [
+                {"Scan": {"label": d.label}},
+                {"Project": {"channels": ["id", "email", "note"]}},
+            ]
+        },
+    ),
+}
+#: The doors that apply none and refuse when one binds the person.
+REFUSING: dict[str, Callable[[Doors], Any]] = {
+    "cypher": lambda d: d.native(
+        "CypherQuery", query=CYPHER.format(label=d.label), mode="read"
+    ),
+    "graphql": lambda d: d.native(
+        "GraphQl", query=f"{{ {d.label} {{ id email note }} }}", variables=None
+    ),
+    "node": lambda d: d.native("GetNodeProperties", node_id=f"{d.label}-eu"),
+    "nodes-by-label": lambda d: d.native(
+        "GetNodesByLabel", label=d.label, after=None, limit=10
+    ),
+    "subgraph": lambda d: d.native("GetSubgraph", node_ids=[f"{d.label}-eu"]),
+    "has-node": lambda d: d.native("HasNode", node_id=f"{d.label}-eu"),
+    "stream-graph": lambda d: _stream(d, "graph", label=d.label, limit=100),
+    "uql-profile": lambda d: _uql(d, f"PROFILE MATCH (:{d.label})"),
+    "uql-group": lambda d: _uql(
+        d, f"MATCH (:{d.label}) |> GROUP BY email AGGREGATE COUNT AS n"
+    ),
+    "uql-program": lambda d: _uql(
+        d, f"LET a = MATCH (:{d.label}); FROM a |> RETURN email"
+    ),
+    "uql-knowledge": lambda d: _uql(
+        d, f"MATCH (:{d.label}) WITH KNOWLEDGE (email, note)"
+    ),
+    "explain-provenance": lambda d: d.native(
+        "ExplainPlan", plan={"ops": [{"Scan": {"label": d.label}}]}
+    ),
+    "bolt": lambda d: d.bolt(CYPHER.format(label=d.label)),
+    "bolt-transaction": lambda d: d.bolt(
+        CYPHER.format(label=d.label), transaction=True
+    ),
+    "pg-plain": lambda d: d.pg(PLAIN_SQL(d)),
+    "pg-prepared": lambda d: d.pg(PLAIN_SQL(d), prepared=True),
+    "pg-copy": lambda d: d.pg(f"COPY copied_{d.label.lower()} TO STDOUT"),
+    "pg-transaction": lambda d: d.pg("BEGIN", PLAIN_SQL(d), "COMMIT"),
+    **{
+        f"sql-{name}": lambda d, s=shape: d.sql(s(d))
+        for name, shape in OTHER_SQL.items()
+    },
+    **{
+        f"pg-{name}": lambda d, s=shape: d.pg(s(d)) for name, shape in OTHER_SQL.items()
+    },
+}
+#: The refusing doors that show the value of a column while no policy binds the person.
+SHOWING = {
+    *("cypher", "graphql", "node", "nodes-by-label", "subgraph"),
+    *("bolt", "bolt-transaction", "pg-plain", "pg-prepared", "pg-copy"),
+    *("pg-transaction", "uql-program", "uql-knowledge", "sql-star", "pg-star"),
+    *(f"{way}-{form}" for way in ("sql", "pg") for form in ("qualified", "union")),
+}
+#: One policy of each kind that binds the person.
+BINDING: dict[str, Callable[[Doors], None]] = {
+    "mask": lambda d: _policy(
+        d, "email", kind="mask", method="redact", principals_exempt=[]
+    ),
+    "row_filter": lambda d: _policy(
+        d, "region", kind="row_filter", predicate="region = 'eu'"
+    ),
+}
+
+
+def _unreadable(doors: Doors) -> None:
+    doors.system.nodes.add(
+        "policy-unreadable",
+        {
+            "type": "QueryPolicy",
+            "kind": "mask",
+            "tag": f"tag.{uuid.uuid4().hex[:8]}",
+            "method": "redact",
+            "principals_exempt": [],
+        },
+    )
+
+
+def _refusal(doors: Doors, ask: Callable[[Doors], Any], code: str) -> None:
+    """The door refuses with `code`, and the refusal tells nothing of the rows."""
+    with pytest.raises(Exception, match=code) as refused:
+        ask(doors)
+    for value in (*doors.secret.values(), *doors.note.values()):
+        assert value.upper() not in str(refused.value).upper()
+
+
+@pytest.mark.parametrize("door", list(REFUSING))
+def test_a_door_without_policies_answers_until_one_binds_the_person(
+    doors: Doors, door: str
+) -> None:
+    ask = REFUSING[door]
+    free = _text(ask(doors))
+    if door in SHOWING:
+        assert doors.secret["eu"] in free, free
+    _policy(doors, "email", kind="mask", method="redact", principals_exempt=[doors.who])
+    ask(doors)
+    BINDING["mask"](doors)
+    _refusal(doors, ask, REFUSED)
+
+
+@pytest.mark.parametrize("door", list(REFUSING))
+def test_a_door_without_policies_refuses_under_a_row_filter(
+    doors: Doors, door: str
+) -> None:
+    BINDING["row_filter"](doors)
+    _refusal(doors, REFUSING[door], REFUSED)
+
+
+@pytest.mark.parametrize("door", [*KEEPING, *REFUSING])
+def test_a_policy_nobody_can_read_closes_every_door(doors: Doors, door: str) -> None:
+    _unreadable(doors)
+    _refusal(doors, {**KEEPING, **REFUSING}[door], "POLICY_TAG_UNKNOWN")
+
+
+@pytest.mark.parametrize("door", list(KEEPING))
+def test_a_door_with_policies_answers_without_what_they_hold_back(
+    doors: Doors, door: str
+) -> None:
+    told = _text(KEEPING[door](doors))
+    assert all(f"{doors.label}-{region}" in told for region in ("eu", "us")), told
+    _policy(doors, "email", kind="mask", method="redact", principals_exempt=[doors.who])
+    exempted = _text(KEEPING[door](doors))
+    assert ("email" in told) == ("email" in exempted)
+    BINDING["mask"](doors)
+    masked = _text(KEEPING[door](doors))
+    assert all(f"{doors.label}-{region}" in masked for region in ("eu", "us")), masked
+    assert not any(value in masked for value in doors.secret.values()), masked
+    BINDING["row_filter"](doors)
+    narrowed = _text(KEEPING[door](doors))
+    assert f"{doors.label}-eu" in narrowed, narrowed
+    assert f"{doors.label}-us" not in narrowed, narrowed
+    assert doors.note["us"] not in narrowed, narrowed
+
+
+@pytest.mark.parametrize(
+    ("policy", "code"),
+    [("mask", "POLICY_SPARQL_MASK_UNSUPPORTED"), ("row_filter", REFUSED)],
+)
+def test_sparql_refuses_what_it_cannot_hold_back(
+    doors: Doors, policy: str, code: str
+) -> None:
+    def ask(d: Doors) -> Any:
+        return d.native("Sparql", query="SELECT ?other WHERE { ?row ?column ?other }")
+
+    assert doors.secret["eu"] in _text(ask(doors))
+    BINDING[policy](doors)
+    _refusal(doors, ask, code)
+
+
+def test_a_condition_on_a_masked_column_does_not_tell_its_value(doors: Doors) -> None:
+    guess = f" AND email = '{doors.secret['eu']}'"
+    assert f"{doors.label}-eu" in _text(doors.sql(_sql("id", guess)(doors)))
+    BINDING["mask"](doors)
+    _refusal(doors, lambda d: d.sql(_sql("id", guess)(d)), REFUSED)
+    _refusal(
+        doors,
+        lambda d: _uql(d, f"MATCH (:{d.label}) |> WHERE email = '{d.secret['eu']}'"),
+        REFUSED,
+    )
+
+
+def test_a_plain_write_goes_on_and_replaces_no_row_it_cannot_see(doors: Doors) -> None:
+    BINDING["mask"](doors)
+    row = {"type": doors.label, "note": "written", "_shared_scope": "org"}
+    doors.reader.nodes.add(f"{doors.label}-new", row)
+    written = doors.system.nodes.properties(f"{doors.label}-new")
+    assert written is not None and written["note"] == "written"
+    before = doors.system.nodes.properties(f"{doors.label}-eu")
+    for write in (
+        lambda d: d.reader.nodes.add(f"{d.label}-eu", row),
+        lambda d: d.native(
+            "BatchUpdate",
+            operations_msgpack=msgpack.packb(
+                [{"op": "add_node", "id": f"{d.label}-eu", "properties": row}]
+            ),
+        ),
+    ):
+        _refusal(doors, write, REFUSED)
+    assert doors.system.nodes.properties(f"{doors.label}-eu") == before
+
+
+@pytest.mark.parametrize("policy", list(BINDING))
+def test_a_write_that_reads_rows_is_refused(doors: Doors, policy: str) -> None:
+    BINDING[policy](doors)
+    label = doors.label
+    guess = f"n.email = '{doors.secret['eu']}'"
+    copy = f"MATCH (n) WHERE {guess} SET n.copy = 'found'"
+    writes: list[Callable[[Doors], Any]] = [
+        lambda d: d.native("CypherQuery", query=copy, mode="write"),
+        lambda d: d.bolt(copy),
+        lambda d: d.bolt(copy, transaction=True),
+        lambda d: d.pg(
+            f"UPDATE nodes SET seen = 1 WHERE id = '{label}-eu' RETURNING email"
+        ),
+        lambda d: d.pg(f"DELETE FROM nodes WHERE id = '{label}-eu' RETURNING email"),
+    ]
+    before = [doors.system.nodes.properties(f"{label}-{r}") for r in ("eu", "us")]
+    for write in writes:
+        _refusal(doors, write, REFUSED)
+    after = [doors.system.nodes.properties(f"{label}-{r}") for r in ("eu", "us")]
+    assert after == before
+
+
+def test_a_transaction_on_another_graph_meets_its_policies(doors: Doors) -> None:
+    BINDING["mask"](doors)
+    elsewhere = f"free-{doors.graph}"
+    doors.system.tenants.create(elsewhere)
+    for action in ("Read", "Write"):
+        doors.system.rbac.add_grant(
+            f"graph-access:{doors.graph}", {"Graph": elsewhere}, action
+        )
+    with doors.engine.client(elsewhere, agent_id=doors.who) as free:
+        with pytest.raises(Exception, match=REFUSED):
+            free._send("BeginTxn", {"graph": doors.graph, "isolation": None}, elsewhere)
+
+
+def test_the_system_reads_every_door(doors: Doors) -> None:
+    BINDING["mask"](doors)
+    row = doors.system.nodes.properties(f"{doors.label}-eu")
+    assert row is not None and row["email"] == doors.secret["eu"]

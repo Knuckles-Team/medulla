@@ -36,6 +36,7 @@ impl GraphCore {
             read_through: RwLock::new(None),
             node_bloom: RwLock::new(medulla_graph_durable_tier::bloom::NodeBloomFilter::default()),
             bloom_complete: std::sync::atomic::AtomicBool::new(false),
+            names_policy: std::sync::atomic::AtomicBool::new(false),
             index_stamps: IndexStamps::default(),
             index_rebuilds: std::sync::atomic::AtomicU64::new(0),
             #[cfg(feature = "result-cache")]

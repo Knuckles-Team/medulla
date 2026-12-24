@@ -7,6 +7,8 @@ use std::sync::OnceLock;
 
 use medulla_protocol_types::protocol::Method;
 
+/// What a query policy of a graph lets through.
+pub mod policy_door;
 /// Request decoding and preflight bounds.
 pub mod request_boundary;
 /// Helpers shared by the dispatch modules: graph residency, graph read authority, typed responses and the request limits.

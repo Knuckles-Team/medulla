@@ -595,6 +595,18 @@ impl GraphReadAuthority {
         }
     }
 
+    /// Why a way that applies no query policy refuses this caller in `core`, the complete graph
+    /// `graph`; `None` for the System identity and where no policy binds
+    /// (MEDULLA-FEDERATED-QUERY-R706.13).
+    pub fn policy_refusal(&self, core: &GraphCore, graph: &str) -> Option<String> {
+        use medulla_exec_incremental::policy_doors;
+        if !core.names_policy() || !self.row_level_security_active() {
+            return None;
+        }
+        let tenant = self.carrier().map_or(graph, CarrierAuthority::tenant_scope);
+        policy_doors::refusal(core, tenant, self.actor().unwrap_or_default())
+    }
+
     /// The verified caller as a writer of node rows; `None` when it carries no tenant.
     pub fn row_writer(&self) -> Option<crate::caller_rows::RowWriter<'_>> {
         #[cfg(feature = "security")]

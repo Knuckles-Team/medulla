@@ -58,6 +58,7 @@ pub fn run_statement(stmt: &Statement, ctx: &PlanCtx) -> Result<UqlResult, Strin
         .iter()
         .map(|w| format!("{}: {}", w.code.as_str(), w.msg))
         .collect();
+    check_policies(stmt, ctx)?;
     let mut result = match (&stmt.body, stmt.mode) {
         (Body::Pipeline(plan), Mode::Run) => run(plan, ctx, warnings),
         (Body::Pipeline(plan), Mode::Explain) => explain(plan, ctx, warnings),
@@ -70,6 +71,30 @@ pub fn run_statement(stmt: &Statement, ctx: &PlanCtx) -> Result<UqlResult, Strin
     attach_federation_report(&mut result, stmt, ctx);
     annotate::annotate(&mut result, stmt, ctx)?;
     Ok(result)
+}
+
+/// MEDULLA-FEDERATED-QUERY-R706.13: only the plain run of one pipeline applies the policies of the
+/// graph; a statement that runs its stages one by one, or reads knowledge beside its rows, refuses.
+fn check_policies(stmt: &Statement, ctx: &PlanCtx) -> Result<(), String> {
+    let principal = ctx.principal.map_or("", |principal| principal.0);
+    let bound = ctx.policies.is_some_and(|set| set.binds(principal));
+    let plain = match (&stmt.body, stmt.mode) {
+        (Body::Pipeline(_), Mode::Explain) => true,
+        (Body::Pipeline(plan), Mode::Run) => {
+            returned_channels(&plan.ops).is_empty()
+                && !groups(&plan.ops)
+                && !has_risk_history(&plan.ops)
+                && !stmt.annotations.any()
+        }
+        _ => false,
+    };
+    if bound && !plain {
+        return Err(format!(
+            "{}: the statement does not apply the policies of the graph",
+            medulla_exec_incremental::policy_doors::UNSUPPORTED
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(feature = "federation")]

@@ -153,3 +153,23 @@ mod tests {
         );
     }
 }
+
+// spec: MEDULLA-FEDERATED-QUERY-R706.13
+#[test]
+fn a_graph_knows_whether_it_stored_a_policy_however_the_row_arrived() {
+    let policy = rmp_serde::to_vec_named(&serde_json::json!({"type": "QueryPolicy"})).unwrap();
+    let other = rmp_serde::to_vec_named(&serde_json::json!({"type": "Person"})).unwrap();
+    let written = GraphCore::new();
+    written.add_node("person".to_owned(), other.clone());
+    assert!(!written.names_policy());
+    written.add_node("policy".to_owned(), policy.clone());
+    assert!(written.names_policy());
+
+    let loaded = GraphCore::new();
+    loaded.add_node_no_ledger("policy".to_owned(), policy);
+    assert!(loaded.names_policy());
+
+    let restored = GraphCore::new();
+    restored.replace_snapshot(written.snapshot()).unwrap();
+    assert!(restored.names_policy());
+}

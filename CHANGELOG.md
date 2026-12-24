@@ -19,14 +19,23 @@ marked row enters a decision (MEDULLA-IDENTITY-R944).
 The source of a record decides first who reads it, before the scope the record names. An ingest
 compares a document only with documents its sender may read (MEDULLA-IDENTITY-R944).
 
-The query policies of a graph bind every plan of it, `UnifiedQuery`, `RetrievalRound`, `NlQuery` and
-the streams of `KnowledgeStream` included, also for a caller who does not see the row of the policy
-(MEDULLA-FEDERATED-QUERY-R706). Only the System identity writes a query policy, and only the review of
-a classification claim or the System identity writes a promoted one (MEDULLA-IDENTITY-R760.8).
-`KnowledgeStream` gives the result of a job to those who may read the
-job. A shared key-value entry needs the right to the graph it is shared in, and a schedule whose row
-its owner closes is listed to nobody else. The tile routes of the development viewer bind to a
-loopback address only.
+A graph with a query policy answers a caller the policy binds only in ways that apply it: `Uql` as
+`EXPLAIN` or the plain run of one pipeline, `UnifiedQuery`, `NlQuery`, `Sql` as one plain `SELECT` from
+one table, `KnowledgeStream` of the families `sql` and `cross_modal`, and `Sparql` where only shapes
+bind. Of several masks on a column the one that shows least counts. Every other method that uses rows
+refuses with `POLICY_REWRITE_UNSUPPORTED_QUERY`: Cypher, GraphQL, the PostgreSQL, MySQL, TDS and Bolt
+protocols, SPARQL over HTTP, `RetrievalRound`, `BookmarkRelations`, the reads of single rows, mining,
+exports and transactions among them. A row filter exempts nobody yet, and a policy that cannot be read
+refuses everybody. The `System` identity passes that refusal; a graph without a policy is not concerned
+(MEDULLA-FEDERATED-QUERY-R706.13).
+
+Only the System identity writes a query policy, and only the review of a classification claim or the
+System identity writes a promoted one (MEDULLA-IDENTITY-R760.8). `KnowledgeStream` gives the result of a
+job to those who may read the job. A shared key-value entry needs the right to the graph it is shared
+in, and a schedule whose row its owner closes is not found by anybody else. The tile routes of the
+development viewer bind to a loopback address only. An override of the fleet catalog from 3.3.5 or
+earlier keeps a component off; to turn one on or to change its type, set it again
+(MEDULLA-TYPED-PACKS-R072.101).
 
 ---
 

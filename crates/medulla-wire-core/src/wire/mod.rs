@@ -2325,10 +2325,26 @@ impl WireSession {
         graph: &str,
     ) -> WireResult<Arc<medulla_graph_core::graph::GraphCore>> {
         let s = self.state.read().await;
-        match s.registry.loaded(graph).map_err(user_err)? {
-            Some(entry) => Ok(entry.core.clone()),
-            None => Err(user_err(format!("graph '{graph}' not found"))),
+        let Some(entry) = s.registry.loaded(graph).map_err(user_err)? else {
+            return Err(user_err(format!("graph '{graph}' not found")));
+        };
+        // MEDULLA-FEDERATED-QUERY-R706.13: no statement of a wire applies the query policies of
+        // the graph, and every one that reaches its rows takes them from here.
+        #[cfg(feature = "security")]
+        if entry.core.names_policy() {
+            let (carrier, actor) = (self.carrier_authority()?, self.verified_actor()?);
+            let refusal = (!s.isolation.is_system(&actor)).then(|| {
+                medulla_exec_incremental::policy_doors::refusal(
+                    &entry.core,
+                    carrier.tenant_scope(),
+                    &actor,
+                )
+            });
+            if let Some(refusal) = refusal.flatten() {
+                return Err(user_err(refusal));
+            }
         }
+        Ok(entry.core.clone())
     }
 
     /// Open `graph` when the catalog knows it and the process has not opened it yet, as every

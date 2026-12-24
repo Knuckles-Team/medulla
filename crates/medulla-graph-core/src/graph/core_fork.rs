@@ -19,6 +19,7 @@ impl GraphCore {
 
     fn copy_fork_payload(&self, fork: &mut GraphCore, topo: &Topology) {
         fork.topo = RwLock::new(topo.clone());
+        fork.names_policy = self.names_policy().into();
         fork.node_properties = self
             .node_properties
             .iter()

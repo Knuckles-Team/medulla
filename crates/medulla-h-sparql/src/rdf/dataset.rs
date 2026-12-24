@@ -12,6 +12,9 @@ use medulla_rdf::sparql::{query_graph_names, QueryGraphNames};
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
 
+#[cfg(feature = "security")]
+use medulla_exec_incremental::{policy_doors::UNSUPPORTED, policy_mask::QUERY_POLICY_LABEL};
+
 /// How many times the snapshot of a dataset is retaken when a graph commits while it is read.
 const SNAPSHOT_ATTEMPTS: usize = 16;
 
@@ -176,6 +179,19 @@ async fn snapshot_once(
             medulla_isolation::isolation::AccessLevel::Read,
         )
         .map_err(|_| denied())?;
+        // MEDULLA-FEDERATED-QUERY-R706.13: only the policies of the request graph are applied.
+        #[cfg(feature = "security")]
+        if entry.core.names_policy()
+            && !registry.isolation.is_system(caller)
+            && !entry
+                .core
+                .get_nodes_by_label(QUERY_POLICY_LABEL, 1)
+                .is_empty()
+        {
+            return Err(format!(
+                "{UNSUPPORTED}: a graph of the dataset holds query policies"
+            ));
+        }
         cores.push((name.clone(), entry.core.clone(), entry.core.version()));
     }
     let views: Vec<(String, GraphView)> = cores
