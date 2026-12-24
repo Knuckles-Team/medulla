@@ -298,7 +298,8 @@ def test_no_way_gives_the_answer_kept_for_another_principal() -> None:
                 try:
                     answer = _text(read(other))
                 except EngineResponseError as refused:
-                    # SQL knows no column, and GraphQL no type, that no row of the reader has.
+                    # SQL knows no column, and GraphQL no type, that no row of the
+                    # reader has.
                     unknown = {"sql": "No field named", "graphql": "no node type"}
                     assert unknown[way] in str(refused), way
                     continue

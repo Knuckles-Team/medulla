@@ -307,7 +307,8 @@ def test_only_the_system_removes_a_graph_that_holds_a_record() -> None:
             assert "POLICY_DENIED" in refusal or "holds rows of others" in refusal, name
             assert system.nodes.has(record), name
             assert agent.nodes.has("note"), name
-        # An import replaces the rows its caller reads and leaves every other one (R760.9).
+        # An import replaces the rows its caller reads and leaves every other one
+        # (R760.9).
         kept = system.nodes.properties(record)
         agent.lifecycle.from_msgpack(without_the_record)
         assert system.nodes.properties(record) == kept

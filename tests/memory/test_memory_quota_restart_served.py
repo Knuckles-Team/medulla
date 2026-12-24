@@ -134,7 +134,8 @@ def test_agents_without_rights_over_others_fill_one_counter(tmp_path: Path) -> N
     server = _Server(tmp_path, 0)
     try:
         server.bootstrap()
-        agents = ("svc:first", "svc:second")
+        # A memory names its agent, so names of one length make rows of one size.
+        agents = ("svc:first", "svc:other")
         register_commons_agents(*agents, socket_path=server.socket, auth_secret=SECRET)
         first, second = (
             request_context(agent_id=agent, roles=["commons-access"])

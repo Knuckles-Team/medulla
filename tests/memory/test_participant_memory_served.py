@@ -468,11 +468,14 @@ async def test_events_pull_and_ack() -> None:
     participants = dc.DecisionClient(client=client, graph=graph)
     target = {"target": "graph", "graph": graph}
     topic = "memory.claim.changed"
+    # A claim without a session is shared by the tenant, so no other test may ask for
+    # it.
+    subject = f"ada-{uuid.uuid4().hex[:8]}"
     try:
         await participants.participant(
             dc.put_participant_op(
                 dc.participant_wire(
-                    participant_id="ada-1",
+                    participant_id=subject,
                     workspace=connector,
                     kind="person",
                     display_name="Ada",
@@ -504,7 +507,7 @@ async def test_events_pull_and_ack() -> None:
         claim_id = f"claim-{uuid.uuid4().hex[:8]}"
         await participants.claims(
             dc.claim_propose_op(
-                claim_id, subject="ada-1", observer="system", statement="Prefers tea"
+                claim_id, subject=subject, observer="system", statement="Prefers tea"
             )
         )
         for index, channel in enumerate(
@@ -526,7 +529,7 @@ async def test_events_pull_and_ack() -> None:
         assert len(pulled["leases"]) == 1
         lease = pulled["leases"][0]
         assert lease["record"]["intent"]["topic"] == topic
-        assert lease["record"]["intent"]["key"] == "ada-1"
+        assert lease["record"]["intent"]["key"] == subject
         acked = await client._send(
             "MutationOutbox",
             {
@@ -691,10 +694,20 @@ async def test_a_stranger_who_knows_the_session_id_becomes_no_member() -> None:
         def speaking(page: int, *speakers: str) -> dict:
             previous = None if page == 1 else page - 1
             batch = _transcript_batch(connector, page, previous, concept, "claude")
-            for entry, speaker in zip(
-                batch["extension"]["transcripts"][1:], speakers, strict=True
-            ):
-                entry["message"]["speaker"] = speaker
+            thread, *entries = batch["extension"]["transcripts"]
+            for entry, speaker in zip(entries, speakers, strict=True):
+                message = entry["message"]
+                message["speaker"] = speaker
+                # A message that is remembered keeps its speaker, so each page has its
+                # own.
+                if page > 1:
+                    later = page * 100_000
+                    message["message_id"] += f"-{page}"
+                    message["event_time_ms"] += later
+                    message["storage_time_ms"] += later
+            thread["thread"]["thread"]["message_ids"] = [
+                entry["message"]["message_id"] for entry in entries
+            ]
             return batch
 
         async def joined() -> set[str]:

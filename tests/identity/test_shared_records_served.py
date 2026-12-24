@@ -130,7 +130,7 @@ def test_two_persons_keep_a_workflow_and_a_pack(
         (first, "active"),
         (first, "active"),
         (second, "stale"),
-        (first, "active"),
+        (first, None),
         (second, "withdrawn"),
     ):
         registration = {
@@ -140,9 +140,15 @@ def test_two_persons_keep_a_workflow_and_a_pack(
                 "content_digest": "sha256:" + "a" * 64,
             },
             "owner_scope": "",
-            "lifecycle": lifecycle,
+            "lifecycle": lifecycle or "active",
         }
         op = {"op": "register", "registration": registration}
+        if lifecycle is None:
+            # A stale registration never becomes active again (MEDULLA-ORCH-
+            # VOCAB-R815.9).
+            with pytest.raises(EngineResponseError, match="TRANSITION_REFUSED"):
+                _send(client, "WorkflowRegistry", {"op": op})
+            continue
         assert lifecycle in str(_send(client, "WorkflowRegistry", {"op": op}))
 
     for client in (first, first, second):
@@ -188,7 +194,8 @@ def test_whatever_a_person_writes_names_that_person(
     first.nodes.add(f"probe-{name}", {"type": "Note"})
     probe = system.nodes.properties(f"probe-{name}")
     owner, tenant = probe["_owner_id"], probe["tenant"]
-    row = {"type": "Note", "tenant": tenant}
+    # A row that says nothing about readers is read by everybody who reads the graph.
+    row = {"type": "Note", "tenant": tenant, "_shared_scope": "private"}
 
     def packed(row_id: str) -> bytes:
         return msgpack.packb({**row, "id": row_id}, use_bin_type=True)
@@ -203,7 +210,8 @@ def test_whatever_a_person_writes_names_that_person(
             first, "StartTrajectory", {"props_msgpack": packed(row_id)}
         ),
         "cypher": lambda row_id: first.query.cypher_write(
-            f"CREATE (n:Note {{id: '{row_id}', tenant: '{tenant}'}})"
+            f"CREATE (n:Note {{id: '{row_id}', tenant: '{tenant}', "
+            "_shared_scope: 'private'})"
         ),
     }
     before = {node for node, _ in system.nodes.list()}
@@ -226,14 +234,17 @@ def test_whatever_a_person_writes_names_that_person(
         )
     for relation in ("KNOWS {_engine_record: true}", "KNOWS"):
         statement = (
-            f"MATCH (a {{id: 'probe-{name}'}}), (b {{id: 'add-{name}'}}) "
-            f"CREATE (a)-[:{relation}]->(b)"
+            f"CREATE (a:Note {{id: 'from-{name}'}})-[:{relation}]->"
+            f"(b:Note {{id: 'to-{name}'}})"
         )
+        rows = {node for node, _ in system.nodes.list()}
         if "_engine" not in relation:
             first.query.cypher_write(statement)
+            assert len({node for node, _ in system.nodes.list()} - rows) == 2
             continue
         with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
             first.query.cypher_write(statement)
+        assert {node for node, _ in system.nodes.list()} == rows
     assert "_engine_record" not in system.nodes.properties(f"probe-{name}")
 
 
@@ -250,7 +261,9 @@ def test_the_pieces_of_a_private_document_stay_closed(
     before = {node for node, _ in system.nodes.list()}
     _send(first, "EnrichDocument", {"request": {"document_id": document}})
     pieces = {node for node, _ in system.nodes.list()} - before
-    assert any(node.startswith(f"chunk:{document}") for node in pieces)
+    # This engine has no embedder, so the pieces are the sections and the read document.
+    for kind in ("section", "processed-document", "enrichment"):
+        assert any(node.startswith(f"{kind}:{document}:") for node in pieces), kind
     assert not pieces & {node for node, _ in second.nodes.list()}
     for piece in pieces:
         assert second.nodes.properties(piece) is None, piece

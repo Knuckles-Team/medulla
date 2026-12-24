@@ -16,9 +16,13 @@ import uuid
 from typing import Any
 
 import pytest
-from conftest import tenant_request_context
+from conftest import (
+    register_commons_agents,
+    request_context,
+    tenant_request_context,
+)
 
-from medulla.client import SyncMedullaClient
+from medulla.client import EngineResponseError, SyncMedullaClient
 
 # The knobs resolve from the environment of the engine this module starts
 # (`engine_env`, see `dedicated_engine`); they are not set on this process.
@@ -202,15 +206,22 @@ def test_explain_names_kept_plan_and_receipt(clean_graph, pg_source):
     for field in ("p50_before_us", "p50_after_us", "bytes_before", "bytes_after"):
         assert isinstance(report[field], int) and report[field] >= 0
 
-    # The evidence is kept with the plan under the owner: another tenant lists none,
-    # even over a source registered under the same name.
-    other = SyncMedullaClient.connect(
+    # The evidence is kept with the plan under the owner: another account lists none,
+    # even over a source registered under the same name. Another tenant does not get in
+    # at all.
+    foreign = SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
-        graph_name=f"plan-evolution-other-{uuid.uuid4().hex[:8]}",
         verified_context=tenant_request_context("tenant:plan-evolution-other"),
     )
+    account = f"usr:plan-evolution-{uuid.uuid4().hex}"
+    register_commons_agents(account)
+    other = SyncMedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(agent_id=account),
+    )
     try:
-        other.tenants.create(other._client._graph_name)
+        with pytest.raises(EngineResponseError, match="AUTH_TENANT_MISMATCH"):
+            _explain(foreign, name)
         other.query.register_foreign_source(
             name,
             {
@@ -222,7 +233,9 @@ def test_explain_names_kept_plan_and_receipt(clean_graph, pg_source):
             },
         )
         assert _explain_kept(other, name) == []
+        assert _explain_kept(clean_graph, name)[0]["plan_digest"] == kept
     finally:
+        foreign.close()
         other.close()
 
 

@@ -18,8 +18,8 @@ from typing import Any
 import pytest
 from _decision_resident_fixture import publication
 from conftest import TEST_TENANT, request_context
-from test_ranked_decide_served import _options, _publish_head
 
+from decide.test_ranked_decide_served import _options, _publish_head
 from medulla import decision_client as dc
 from medulla.client import MedullaClient
 from medulla.decision import policy_digest

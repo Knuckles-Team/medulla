@@ -853,7 +853,8 @@ def spawn_one_engine(shared_dir, extra_env: dict[str, str] | None = None):
     client = None
     try:
         wait_for_server(process, socket_path, name="engine solo", log_path=log_path)
-        # The secret this engine was started with; without the session engine none is set.
+        # The secret this engine was started with; without the session engine none is
+        # set.
         client = SyncMedullaClient.connect(
             socket_path=socket_path,
             auth_secret="test-medulla-secret",
