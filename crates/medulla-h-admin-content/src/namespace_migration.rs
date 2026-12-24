@@ -458,6 +458,7 @@ pub async fn run(state: &Arc<RwLock<ServerState>>) -> MigrationReport {
                 });
             }
         }
+        state.read().await.registry.migration_left(&graph);
     }
     report
 }

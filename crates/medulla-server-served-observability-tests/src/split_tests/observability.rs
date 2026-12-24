@@ -1220,6 +1220,13 @@ async fn refused_commons_migration_is_recorded_and_degrades_readiness() {
     );
     let reason = readiness.reason.expect("a degraded graph has a reason");
     assert_eq!(reason.code, "MIGRATION_REFUSED");
+    // `__commons__` was in memory before the pass and nothing opens it again: the pass itself
+    // leaves it ready.
+    let commons = medulla_observe::readiness().get("__commons__").unwrap();
+    assert_eq!(
+        commons.state,
+        medulla_observe::machine::readiness::ReadinessState::Ready
+    );
     assert_eq!(
         reason.task.as_deref(),
         Some(medulla_h_admin_content::namespace_migration::TASK_NAME)
