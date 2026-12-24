@@ -2668,9 +2668,15 @@ mod readiness_events {
         }
     }
 
-    /// The manifest is complete.
+    /// The manifest is complete. A graph the namespace migration came to while it was opening
+    /// is `Migrating`, a state that `Materialized` does not leave: it passes `Materializing`.
+    /// Without that step the graph, and with it the engine, would never be ready again.
     pub(super) fn ready(name: &str) {
         apply(name, ReadinessEvent::Materialized);
+        if state(name) == Some(ReadinessState::Migrating) {
+            materializing(name);
+            apply(name, ReadinessEvent::Materialized);
+        }
     }
 
     /// The manifest failed: the graph cannot serve complete reads.

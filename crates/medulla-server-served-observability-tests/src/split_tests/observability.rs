@@ -403,6 +403,24 @@ async fn graph_readiness_follows_open_migrate_materialize() {
         .find(|row| row["graph"] == "observe:ready")
         .unwrap();
     assert_eq!(row["state"], "opening");
+
+    // The namespace migration comes to a graph that is not open yet: the open that follows
+    // makes the graph ready, whether it reads all at once or by pages.
+    use medulla_observe::machine::readiness::{ReadinessEvent, ReadinessState};
+    let readiness = medulla_observe::readiness();
+    readiness
+        .apply("observe:ready", ReadinessEvent::BeginMigrate, None)
+        .expect("an opening graph can be migrated");
+    assert!(served
+        .state
+        .write()
+        .await
+        .registry
+        .open_lazy("observe:ready"));
+    assert_eq!(
+        readiness.get("observe:ready").expect("a row").state,
+        ReadinessState::Ready
+    );
 }
 
 // spec: MEDULLA-OBSERVE-R006.2

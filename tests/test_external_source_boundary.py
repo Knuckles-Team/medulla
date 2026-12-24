@@ -76,9 +76,9 @@ def test_federated_join_pushes_down(clean_graph, outside_postgres_dsn):
     )
 
     rows = report["rows"]
-    assert sorted(row["id"] for row in rows) == [
+    assert sorted(row["id"] for row in rows) == sorted(
         f"row:{i}" for i in range(SELECTED_ROWS)
-    ]
+    )
     remote = [
         clause for clause in _stage_clauses(report) if clause.startswith("REMOTE ")
     ]

@@ -393,7 +393,11 @@ def test_exact_binary_probe_entrypoint_uses_declared_contract_owner(
     main_source = (ROOT / "src" / "main.rs").read_text(encoding="utf-8")
     assert "mod performance_probe;" in main_source
     assert "if args.exact_performance_probe {" in main_source
-    assert "return run_exact_performance_probe(" in main_source
+    # The probe runs, and the program ends there without starting an engine.
+    branch = main_source.split("if args.exact_performance_probe {", 1)[1]
+    branch = branch.split("}", 1)[0]
+    assert "run_exact_performance_probe(" in branch
+    assert branch.rstrip().endswith("return Ok(None);")
     assert "performance_probe::run_stdio(root)?" in main_source
     assert "contract::scenario_contract(&request.scenario_id)" in probe_source
     assert "contract::probe_row(" in probe_source

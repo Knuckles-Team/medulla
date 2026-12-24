@@ -722,6 +722,9 @@ The state ends when the engine starts again after the repair. The outcome of the
 error is not known until then: read before you send it again. See
 [engine observability](docs/interfaces/engine-observability.md#a-store-that-takes-no-more-writes).
 
+A graph that the namespace migration visits while it is being opened becomes ready when it is open,
+and with it the engine: `/readyz` answers 200.
+
 ## Behaviour changes (3.3.6): a transaction over several graphs
 
 - `Commit` answers `false` and writes nothing when a node that the transaction read has changed
