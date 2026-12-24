@@ -5022,9 +5022,11 @@ dependencies = [
  "medulla-identity-core-types",
  "medulla-identity-core-types-relations",
  "medulla-source-types",
+ "medulla-types-contract",
  "medulla-work-types",
  "medulla-work-types-orchestration",
  "medulla-workspace-hack",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
@@ -6436,6 +6438,7 @@ version = "0.1.0"
 dependencies = [
  "criterion",
  "medulla-agent-types",
+ "medulla-catalog",
  "medulla-catalog-source-types",
  "medulla-catalog-types",
  "medulla-graph-core",
@@ -8321,6 +8324,7 @@ dependencies = [
  "hex",
  "hmac 0.12.1",
  "medulla-agent-types",
+ "medulla-catalog",
  "medulla-catalog-source-types",
  "medulla-catalog-types",
  "medulla-core",
@@ -9380,6 +9384,7 @@ dependencies = [
  "medulla-decision-statistical-types",
  "medulla-decision-types",
  "medulla-identity-core-types",
+ "medulla-kernel",
  "medulla-mutation-types",
  "medulla-persistence-records",
  "medulla-protocol-types",

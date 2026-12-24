@@ -35,8 +35,10 @@ pub mod catalog_authority;
 pub mod commit;
 pub mod conformance;
 mod declaration;
+pub mod describe;
 #[cfg(feature = "rdf")]
 pub mod descriptor;
+pub mod importer;
 pub mod importer_migration;
 #[cfg(test)]
 mod open_tests;
@@ -46,6 +48,7 @@ pub mod release;
 #[cfg(feature = "rdf")]
 pub mod surface_stamp;
 pub mod undecodable;
+pub mod withdrawn;
 
 pub use declaration::{
     decode_relationship_mappings, decode_schema_mappings, CONNECTOR_DECLARATION_URI,

@@ -133,6 +133,7 @@ impl ConnectorPackImporterMigrationExt for AgentLibraryStore {
             let resolved = matches!(importer, ConnectorPackImporter::Agent(_));
             let context = context_for(&binding)?;
             rewrite_binding(self, &context, &binding, importer)?;
+            super::withdrawn::changed(self);
             if resolved {
                 report.rewritten += 1;
             } else {

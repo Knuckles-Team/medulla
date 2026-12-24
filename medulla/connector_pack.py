@@ -23,6 +23,8 @@ from .generated.connector_pack import (
     AgentLibraryMutationContext,
     ConformanceEvidence,
     ConnectorPackConformanceEvidenceRequest,
+    ConnectorPackDescribeRequest,
+    ConnectorPackDescribeResult,
     ConnectorPackImportRequest,
     ConnectorPackIndex,
     ConnectorPackStatus,
@@ -55,6 +57,7 @@ from .generated.storage import (
     send_blob_commit,
     send_connector_pack_catalog_reconciliation_receipt,
     send_connector_pack_conformance_evidence,
+    send_connector_pack_describe,
     send_connector_pack_import,
     send_connector_pack_status,
 )
@@ -566,6 +569,22 @@ class ConnectorPackClient:
             self._client,
             McpCatalogReconciliationReceiptRequest(tenant_id=tenant_id),
             graph,
+        )
+
+    async def describe(
+        self,
+        request: ConnectorPackDescribeRequest,
+        *,
+        idempotency_key: str,
+        graph: str | None = None,
+    ) -> ConnectorPackDescribeResult:
+        """State what the packs of any number of connectors cannot know (R106.10).
+
+        The engine derives the catalog of each connector from the pack it holds.
+        Every statement has its own outcome, in the order of the request.
+        """
+        return await send_connector_pack_describe(
+            self._client, request, graph, idempotency_key=idempotency_key
         )
 
     async def conformance_evidence(

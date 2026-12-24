@@ -31,6 +31,11 @@ const CRITICAL_GAPS_TEXT: &str = "MATCH (:CriticalElement) WHERE gaps != '' \
 const CAT: &str = "https://knuckles-team.github.io/ontology/catalog#";
 const CORE: &str = "https://knuckles-team.github.io/ontology/core#";
 
+/// The node of an asset of a connector starts with this and the connector's name.
+pub const CONNECTOR_ASSET: &str = "urn:arbora:asset:";
+/// The parameter the engine binds in every catalog read of assets.
+pub const HIDDEN_PARAM: &str = "hidden";
+
 /// The closed list of asset kinds as a SPARQL `IN` list.
 fn kinds_in_list() -> String {
     CATALOG_ASSET_KINDS
@@ -40,17 +45,28 @@ fn kinds_in_list() -> String {
         .join(", ")
 }
 
+/// Leaves out the withdrawn packs (MEDULLA-TYPED-PACKS-R106.9). `$hidden` is bound by the engine:
+/// the connectors and the asset nodes to leave out, each between two spaces.
+fn standing(asset: &str) -> String {
+    format!(
+        "FILTER($hidden = \"\" || (!CONTAINS($hidden, CONCAT(\" \", STR(?{asset}), \" \")) && \
+!CONTAINS($hidden, CONCAT(\" \", STRBEFORE(STRAFTER(STR(?{asset}), \"{CONNECTOR_ASSET}\"), \":\"), \" \"))))"
+    )
+}
+
 /// `catalog.assets_by_kind` (R108.17): params `kind` and `owner` (empty for any), `limit` and
 /// `offset`. One result carries the kind counts (the rows with `count` bound) and the page of
 /// asset rows (the rows with `asset` bound).
 fn assets_by_kind_text() -> String {
     let kinds = kinds_in_list();
+    let (counted, listed) = (standing("a"), standing("asset"));
     format!(
         "PREFIX cat: <{CAT}>\n\
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>\n\
 SELECT ?asset ?kind ?name ?owner ?count WHERE {{\n\
   {{ SELECT ?kind (COUNT(DISTINCT ?a) AS ?count) WHERE {{\n\
       ?a a ?t .\n\
+      {counted}\n\
       BIND(STRAFTER(STR(?t), \"{CAT}\") AS ?kind)\n\
       FILTER(?kind IN ({kinds}))\n\
       OPTIONAL {{ ?a cat:hasOwner ?o }}\n\
@@ -59,6 +75,7 @@ SELECT ?asset ?kind ?name ?owner ?count WHERE {{\n\
   UNION\n\
   {{ SELECT ?asset ?kind ?name ?owner WHERE {{\n\
       ?asset a ?t .\n\
+      {listed}\n\
       BIND(STRAFTER(STR(?t), \"{CAT}\") AS ?kind)\n\
       FILTER(?kind IN ({kinds}))\n\
       FILTER($kind = \"\" || ?kind = $kind)\n\
@@ -73,12 +90,13 @@ SELECT ?asset ?kind ?name ?owner ?count WHERE {{\n\
 /// `catalog.assets_search` (R108.17): params `text`, `kinds` (space-separated, empty for every
 /// kind), `limit` and `offset`; ranked by `cat:relevance` of R108.16.
 fn assets_search_text() -> String {
-    let kinds = kinds_in_list();
+    let (kinds, listed) = (kinds_in_list(), standing("asset"));
     format!(
         "PREFIX cat: <{CAT}>\n\
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>\n\
 SELECT ?asset ?kind ?name ?score WHERE {{\n\
   ?asset a ?t .\n\
+  {listed}\n\
   BIND(STRAFTER(STR(?t), \"{CAT}\") AS ?kind)\n\
   FILTER(?kind IN ({kinds}))\n\
   FILTER($kinds = \"\" || CONTAINS(CONCAT(\" \", $kinds, \" \"), CONCAT(\" \", ?kind, \" \")))\n\
@@ -94,7 +112,8 @@ SELECT ?asset ?kind ?name ?score WHERE {{\n\
 /// bound once however many `cat:` classes it carries: an entailed parent class must not repeat
 /// each rating and comment.
 fn asset_detail_text() -> String {
-    let kinds = kinds_in_list();
+    let (kinds, read) = (kinds_in_list(), standing("asset"));
+    let (from, to) = (standing("up"), standing("down"));
     format!(
         "PREFIX cat: <{CAT}>\n\
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>\n\
@@ -102,6 +121,7 @@ SELECT ?facet ?value ?extra ?at ?who WHERE {{\n\
   {{ SELECT DISTINCT ?asset WHERE {{\n\
       ?asset a ?c .\n\
       FILTER(STR(?asset) = $asset_id)\n\
+      {read}\n\
       FILTER(STRSTARTS(STR(?c), \"{CAT}\"))\n\
     }} }}\n\
   {{ ?asset a ?t . BIND(STRAFTER(STR(?t), \"{CAT}\") AS ?value) FILTER(?value IN ({kinds})) BIND(\"kind\" AS ?facet) }}\n\
@@ -109,8 +129,8 @@ SELECT ?facet ?value ?extra ?at ?who WHERE {{\n\
   UNION {{ ?asset skos:prefLabel ?n . BIND(\"name\" AS ?facet) BIND(STR(?n) AS ?value) }}\n\
   UNION {{ ?term <{CORE}definesAsset> ?asset . OPTIONAL {{ ?term skos:prefLabel ?tl }}\n\
     BIND(\"term\" AS ?facet) BIND(COALESCE(STR(?tl), STR(?term)) AS ?value) }}\n\
-  UNION {{ ?up cat:lineageTo ?asset . BIND(\"upstream\" AS ?facet) BIND(STR(?up) AS ?value) }}\n\
-  UNION {{ ?asset cat:lineageTo ?down . BIND(\"downstream\" AS ?facet) BIND(STR(?down) AS ?value) }}\n\
+  UNION {{ ?up cat:lineageTo ?asset . {from} BIND(\"upstream\" AS ?facet) BIND(STR(?up) AS ?value) }}\n\
+  UNION {{ ?asset cat:lineageTo ?down . {to} BIND(\"downstream\" AS ?facet) BIND(STR(?down) AS ?value) }}\n\
   UNION {{ ?ann cat:annotates ?asset ; cat:annotationKind \"rating\" ; cat:rating ?r .\n\
     BIND(\"rating\" AS ?facet) BIND(STR(?r) AS ?value) }}\n\
   UNION {{ ?ann cat:annotates ?asset ; cat:annotationKind \"comment\" ; cat:annotationText ?c .\n\
@@ -128,6 +148,7 @@ fn sparql_query(name: &str, text: String, params: &[(&str, StoredParamType)]) ->
         text,
         params: params
             .iter()
+            .chain(&[(HIDDEN_PARAM, StoredParamType::String)])
             .map(|(param, kind)| (param.to_string(), *kind))
             .collect(),
         materialize: false,

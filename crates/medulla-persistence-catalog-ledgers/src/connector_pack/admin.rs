@@ -132,7 +132,8 @@ impl ConnectorPackAdminExt for AgentLibraryStore {
         };
         let effects = PackWriteEffects {
             operations: admin_operation(kind, connector, importer.unwrap_or("")),
-            outbox: Vec::new(),
+            // Who may import the pack decides whether its catalog stands.
+            outbox: super::describe::catalog_event(self, &context.tenant_id, connector)?,
         };
         self.commit_pack_write(&context, identity, effects, |write, staged| {
             apply_binding(write, &context, connector, importer)?;
@@ -148,6 +149,7 @@ impl ConnectorPackAdminExt for AgentLibraryStore {
                 committed_version: staged.committed_version,
             })
         })
+        .inspect(|_| super::withdrawn::changed(self))
     }
 
     fn retire_connector_pack_entries(
@@ -169,7 +171,12 @@ impl ConnectorPackAdminExt for AgentLibraryStore {
             result_schema: CONNECTOR_PACK_RETIRE_RESULT_SCHEMA_ID,
             noun: "connector pack retirement",
         };
-        let effects = component_effects(&plan.components, &context)?;
+        let mut effects = component_effects(&plan.components, &context)?;
+        effects.outbox.extend(super::describe::catalog_event(
+            self,
+            &context.tenant_id,
+            connector,
+        )?);
         let retired = plan
             .components
             .iter()
@@ -202,6 +209,7 @@ impl ConnectorPackAdminExt for AgentLibraryStore {
                 committed_version: staged.committed_version,
             })
         })
+        .inspect(|_| super::withdrawn::changed(self))
     }
 
     fn connector_pack_held_bodies(&self, tenant_id: &str) -> Result<BTreeSet<Digest256>, String> {

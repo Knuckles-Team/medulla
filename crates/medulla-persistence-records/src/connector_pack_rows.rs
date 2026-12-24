@@ -20,6 +20,8 @@ use medulla_catalog_types::{
 use medulla_types_contract::contract::Digest256;
 
 pub mod admitted;
+/// What the head row knows about the catalog of its connector.
+pub mod catalog_state;
 pub mod content_pointer;
 pub(crate) mod joined;
 /// The per-pack projection retry state the head row carries.
@@ -61,6 +63,11 @@ pub struct ConnectorPackHeadRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_release:
         Option<medulla_catalog_types::connector_pack::contract_version::PendingPackRelease>,
+    /// What the host stated for the catalog and what was written of it
+    /// (MEDULLA-TYPED-PACKS-R106.10). An import keeps it: the assets of the replaced pack stay
+    /// until those of the new one are written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog: Option<catalog_state::PackCatalogState>,
 }
 
 /// One stored member of a connector's pack, keyed `(tenant, connector, uri)`.
