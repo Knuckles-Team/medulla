@@ -1911,17 +1911,16 @@ async fn a_snapshot_installs_the_recorded_owner_of_a_tenant_graph() {
     let _ = std::fs::remove_dir_all(&sender_dir);
 }
 
-/// A process that never held a tenant graph takes its owner from the stored row when it loads
-/// the graph.
-// spec: MEDULLA-IDENTITY-R765.9
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_rehydrated_tenant_graph_keeps_its_recorded_owner() {
-    const OWNED: &str = "tenant__owned____commons__";
-    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    let dir = fresh_dir("rehydrated-owner");
-    let backend = fixture::open_backend(&dir).expect("open redb");
+/// A tenant graph that an earlier process left in the store.
+const STORED_GRAPH: &str = "tenant__owned____commons__";
+
+/// A member whose store holds [`STORED_GRAPH`] and which has not loaded it.
+async fn member_with_a_stored_graph(
+    dir: &str,
+    backend: &Arc<dyn PersistenceBackend>,
+) -> (Arc<MultiRaft>, Arc<RwLock<ServerState>>) {
     let (multi, state) = fixture::start_single_node_groups(
-        &dir,
+        dir,
         backend.clone(),
         medulla_isolation::isolation::IsolationLayer::new(),
         "raft-test",
@@ -1929,7 +1928,7 @@ async fn a_rehydrated_tenant_graph_keeps_its_recorded_owner() {
     )
     .await;
     let row = medulla_store::redb_store::store_read::encode_meta_record(
-        OWNED,
+        STORED_GRAPH,
         GraphType::Tenant,
         "incarnation:owned",
         &Default::default(),
@@ -1941,7 +1940,7 @@ async fn a_rehydrated_tenant_graph_keeps_its_recorded_owner() {
         .as_redb()
         .expect("a redb backend")
         .import_graph_raw_from_snapshot(
-            &medulla_kernel::persist::sanitize(OWNED),
+            &medulla_kernel::persist::sanitize(STORED_GRAPH),
             medulla_persistence_shardops::online_reshard::RawGraphRows {
                 meta: Some(row),
                 ..Default::default()
@@ -1949,15 +1948,68 @@ async fn a_rehydrated_tenant_graph_keeps_its_recorded_owner() {
         )
         .await
         .expect("store the graph");
+    (multi, state)
+}
+
+/// A process that never held a tenant graph takes its owner from the stored row when it loads
+/// the graph.
+// spec: MEDULLA-IDENTITY-R765.9
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_rehydrated_tenant_graph_keeps_its_recorded_owner() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let dir = fresh_dir("rehydrated-owner");
+    let backend = fixture::open_backend(&dir).expect("open redb");
+    let (multi, state) = member_with_a_stored_graph(&dir, &backend).await;
 
     medulla_raft::raft::reshard::TenantManager::new(multi.clone(), backend.clone())
-        .rehydrate_graph(OWNED)
+        .rehydrate_graph(STORED_GRAPH)
         .await
         .expect("rehydrate");
 
-    let record = state.read().await.registry.catalog_record(OWNED);
+    let record = state.read().await.registry.catalog_record(STORED_GRAPH);
     assert_eq!(
         record.and_then(|record| record.owner).as_deref(),
+        Some("owned")
+    );
+    multi.stop_listener();
+    backend.shutdown();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A replicated entry reaches a member that stores the graph and has not loaded it. The
+/// proposer of the entry is another principal than the owner, and stays only a writer.
+// spec: MEDULLA-IDENTITY-R765.9
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_replicated_entry_on_a_stored_graph_keeps_its_recorded_owner() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let dir = fresh_dir("replicated-owner");
+    let backend = fixture::open_backend(&dir).expect("open redb");
+    let (multi, state) = member_with_a_stored_graph(&dir, &backend).await;
+    let group = multi.group(100).await.expect("the group");
+    wait_until(Duration::from_secs(15), || {
+        let group = group.clone();
+        async move { group.current_leader().await.is_some() }
+    })
+    .await
+    .expect("the group elects a leader");
+    assert!(!state.read().await.registry.exists(STORED_GRAPH));
+
+    let mut entry = scale_add_node_req(STORED_GRAPH, "written", 1);
+    entry.graph_type = GraphType::Tenant;
+    let answer = group.client_write(entry).await.expect("the entry applies");
+    assert_eq!(answer.native_error, None);
+
+    let record = state.read().await.registry.catalog_record(STORED_GRAPH);
+    assert_eq!(
+        record.and_then(|record| record.owner).as_deref(),
+        Some("owned")
+    );
+    let stored = backend.as_redb().expect("a redb backend");
+    assert_eq!(
+        stored
+            .graph_owner(&medulla_kernel::persist::sanitize(STORED_GRAPH))
+            .expect("the stored row")
+            .as_deref(),
         Some("owned")
     );
     multi.stop_listener();

@@ -23,21 +23,40 @@ use medulla_protocol_types_result_contract::support_04::GraphType;
 
 use super::fetch::{ObjectHead, SegmentHeader, VersionManifest};
 
-/// What version zero of a graph is made of: the graph's identity, its
-/// authoritative version at bootstrap and the row pages of that one graph
-/// (the origin object module's `rows`) when it already holds data (empty
-/// otherwise).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GraphBootstrap {
+/// The graph a publish names, as the store that commits records it: its identity,
+/// its authoritative version before the commit and the row pages of that one graph
+/// (the origin object module's `rows`), which are read only when a root starts.
+#[derive(Clone)]
+pub struct GraphBootstrap<'a> {
     pub graph_name: String,
     pub graph_type: GraphType,
     /// The tenant the graph's catalog row records as its owner.
     pub owner: Option<String>,
+    /// The incarnation the graph's catalog row records.
+    pub incarnation_id: Option<String>,
+    /// The commit deletes the graph.
+    pub retired: bool,
     pub graph_version: u64,
     /// The id of the key that seals the stored values of the graph's table
     /// pages; `None` when at-rest encryption is off.
     pub seal_key_id: Option<String>,
-    pub snapshot: Vec<u8>,
+    /// The row pages of a graph that already holds data, empty for one without.
+    pub snapshot: &'a (dyn Fn() -> Result<Vec<u8>, CommitRefusal> + Sync),
+}
+
+impl GraphBootstrap<'_> {
+    /// Whether the graph is the one `prior` stands for, so that its batches go on.
+    /// An identity a root does not record is no difference.
+    fn continues(&self, prior: &VersionManifest) -> bool {
+        fn same(root: &Option<String>, graph: &Option<String>) -> bool {
+            root.is_none() || root == graph
+        }
+        !prior.retired
+            && prior.graph_name == self.graph_name
+            && prior.graph_type == self.graph_type
+            && same(&prior.owner, &self.owner)
+            && same(&prior.incarnation_id, &self.incarnation_id)
+    }
 }
 
 fn hex_digest(bytes: &[u8]) -> String {
@@ -234,6 +253,31 @@ impl ObjectPublisher {
         Ok(manifest)
     }
 
+    /// Upload the snapshot a root of `root`'s graph starts from; a graph with no
+    /// data has the implicit empty one.
+    async fn put_snapshot(
+        &self,
+        tenant: &str,
+        graph: &str,
+        root: &GraphBootstrap<'_>,
+    ) -> Result<SegmentHeader, CommitRefusal> {
+        let snapshot = (root.snapshot)()?;
+        if snapshot.is_empty() {
+            return Ok(SegmentHeader::empty());
+        }
+        let key = hex_digest(&snapshot);
+        self.store
+            .put(&self.segment_path(tenant, graph, &key), snapshot.into())
+            .await
+            .map_err(|e| CommitRefusal::Remote {
+                detail: e.to_string(),
+            })?;
+        Ok(SegmentHeader {
+            key: key.clone(),
+            sha256: key,
+        })
+    }
+
     /// Bootstrap version zero of a graph that has no `HEAD`: its snapshot (empty
     /// for a graph with no data, its row pages otherwise), the manifest of
     /// version zero (create-only) and `HEAD` (create-only). The manifest records
@@ -243,23 +287,9 @@ impl ObjectPublisher {
         &self,
         tenant: &str,
         graph: &str,
-        bootstrap: &GraphBootstrap,
+        bootstrap: &GraphBootstrap<'_>,
     ) -> Result<(), CommitRefusal> {
-        let snapshot_key = if bootstrap.snapshot.is_empty() {
-            super::fetch::EMPTY_SEGMENT_SHA256.to_string()
-        } else {
-            let key = hex_digest(&bootstrap.snapshot);
-            self.store
-                .put(
-                    &self.segment_path(tenant, graph, &key),
-                    bootstrap.snapshot.clone().into(),
-                )
-                .await
-                .map_err(|e| CommitRefusal::Remote {
-                    detail: e.to_string(),
-                })?;
-            key
-        };
+        let snapshot = self.put_snapshot(tenant, graph, bootstrap).await?;
         let mut manifest = VersionManifest {
             schema_version: self.schema_version,
             tenant: tenant.to_string(),
@@ -269,12 +299,11 @@ impl ObjectPublisher {
             graph_name: bootstrap.graph_name.clone(),
             graph_type: bootstrap.graph_type,
             owner: bootstrap.owner.clone(),
+            incarnation_id: bootstrap.incarnation_id.clone(),
+            retired: false,
             graph_version: bootstrap.graph_version,
             seal_key_id: bootstrap.seal_key_id.clone(),
-            snapshot: SegmentHeader {
-                key: snapshot_key.clone(),
-                sha256: snapshot_key,
-            },
+            snapshot,
             batches: Vec::new(),
             digest: String::new(),
         };
@@ -324,12 +353,19 @@ impl ObjectPublisher {
     /// carries the prior manifest's. The
     /// `batch_segment` bytes are the encoded segment payload verified in
     /// place; the caller holds the already-durable local copy.
+    ///
+    /// The manifest names the graph as `root` does, never as the prior manifest
+    /// does: a graph that was deleted and created again under one name is another
+    /// graph, with an owner of its own. Its first commit starts a new root, from
+    /// its own snapshot and without the batches of the graph before it. A commit
+    /// that deletes the graph leaves a retired root, which holds no data.
     pub async fn publish(
         &self,
         tenant: &str,
         graph: &str,
         batch_segment: &[u8],
         graph_version: Option<u64>,
+        root: &GraphBootstrap<'_>,
     ) -> Result<ObjectHead, CommitRefusal> {
         let (prior_head, fence) = match self.fence_head(tenant, graph).await? {
             Some(pair) => pair,
@@ -353,6 +389,30 @@ impl ObjectPublisher {
                 detail: e.to_string(),
             })?;
 
+        let segment = SegmentHeader {
+            key: segment_key.clone(),
+            sha256: segment_key,
+        };
+        let (snapshot, batches, seal_key_id, base_version) = if root.retired {
+            (SegmentHeader::empty(), Vec::new(), None, root.graph_version)
+        } else if root.continues(&prior) {
+            let mut batches = prior.batches;
+            batches.push(segment);
+            (
+                prior.snapshot,
+                batches,
+                prior.seal_key_id,
+                prior.graph_version,
+            )
+        } else {
+            (
+                self.put_snapshot(tenant, graph, root).await?,
+                vec![segment],
+                root.seal_key_id.clone(),
+                root.graph_version,
+            )
+        };
+
         // Step 3: the next manifest, create-only. Losing this put before the
         // `HEAD` fence still leaves `HEAD` unchanged — the unacked commit
         // stays absent from the root.
@@ -362,20 +422,15 @@ impl ObjectPublisher {
             graph: graph.to_string(),
             version: prior_version + 1,
             parent_version: Some(prior_version),
-            graph_name: prior.graph_name,
-            graph_type: prior.graph_type,
-            owner: prior.owner,
-            graph_version: graph_version.unwrap_or(prior.graph_version),
-            seal_key_id: prior.seal_key_id,
-            snapshot: prior.snapshot,
-            batches: {
-                let mut batches = prior.batches;
-                batches.push(SegmentHeader {
-                    key: segment_key.clone(),
-                    sha256: segment_key.clone(),
-                });
-                batches
-            },
+            graph_name: root.graph_name.clone(),
+            graph_type: root.graph_type,
+            owner: root.owner.clone(),
+            incarnation_id: root.incarnation_id.clone(),
+            retired: root.retired,
+            graph_version: graph_version.unwrap_or(base_version),
+            seal_key_id,
+            snapshot,
+            batches,
             digest: String::new(),
         };
         manifest.digest = manifest

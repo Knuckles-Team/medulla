@@ -13,9 +13,9 @@
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
 use medulla_protocol_types::mutation_batch::{MutationBatch, MutationBatchRecord};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use serde::{Deserialize, Serialize};
 
+use crate::redb_store::store_read::GraphMetaRecord;
 use crate::MeasurementBatch;
 
 /// The out-of-line material a commit carries beside its batch, so a replay
@@ -88,11 +88,11 @@ pub struct CommitPublication<'a> {
 /// One commit as the publisher sees it, in the open transaction.
 pub struct PublishedCommit<'a> {
     pub graph_fname: &'a str,
-    /// The graph's durable name and type, read from its graph catalog row.
-    pub graph_name: &'a str,
-    pub graph_type: GraphType,
-    /// The tenant that row records as the owner.
-    pub owner: Option<&'a str>,
+    /// The graph's catalog row as this commit leaves it; for a commit that deletes
+    /// the graph, the row it removes.
+    pub catalog: &'a GraphMetaRecord,
+    /// This commit deletes the graph.
+    pub retired: bool,
     /// The graph version this commit leaves (`None` when the commit moves no
     /// graph version).
     pub graph_version: Option<u64>,

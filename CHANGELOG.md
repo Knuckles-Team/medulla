@@ -53,6 +53,10 @@ loopback address only.
 - The lease under which a schedule fired is stored with its tick (MEDULLA-PLACEMENT-R751.753).
 - A tenant graph names the same owner after a restore from an object-store root, after a snapshot of the
   cluster and after a member loads it again (MEDULLA-IDENTITY-R765.9).
+- A graph that was deleted and created again by another tenant is restored from an object-store root for
+  its new owner, and a root never replaces a local graph of another owner (MEDULLA-IDENTITY-R765.9).
+- The server does not start with a tenant name that the engine keeps for itself, such as `__shard__`,
+  and refuses it in a request (MEDULLA-IDENTITY-R777).
 - A one-shot schedule whose time is over is refused with `INVALID_SCHEDULE`, and one whose time passes
   while it is stored fires once (MEDULLA-PLACEMENT-R751.754, MEDULLA-PLACEMENT-R751.757).
 - `ClusterMembers` answers on a single engine with `--auth-mode none` (MEDULLA-IDENTITY-R003.10).

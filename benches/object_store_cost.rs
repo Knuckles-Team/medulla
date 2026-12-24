@@ -15,7 +15,7 @@ use std::time::Instant;
 
 use medulla_persistence::object_store_backend::ObjectStoreBackend;
 use medulla_storage_backend_spec::{DurabilityClass, StorageBackendSpec};
-use medulla_storage_recovery::object::commit::{CommitRefusal, GraphBootstrap};
+use medulla_storage_recovery::object::commit::GraphBootstrap;
 use medulla_storage_recovery::object::counting::CountingObjectStore;
 use medulla_storage_recovery::object::fetch::{ObjectFetcher, SegmentHeader, VersionManifest};
 use object_store::memory::InMemory;
@@ -35,15 +35,17 @@ fn base() -> String {
     format!("{ROOT}/{TENANT}/{GRAPH}")
 }
 
-fn bootstrap() -> Result<GraphBootstrap, CommitRefusal> {
-    Ok(GraphBootstrap {
+fn bootstrap() -> GraphBootstrap<'static> {
+    GraphBootstrap {
         graph_name: GRAPH.into(),
         graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         owner: None,
+        incarnation_id: None,
+        retired: false,
         graph_version: 0,
-        snapshot: Vec::new(),
+        snapshot: &|| Ok(Vec::new()),
         seal_key_id: None,
-    })
+    }
 }
 
 async fn seed(store: &dyn ObjectStore) {
@@ -56,6 +58,8 @@ async fn seed(store: &dyn ObjectStore) {
         graph_name: GRAPH.into(),
         graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         owner: None,
+        incarnation_id: None,
+        retired: false,
         graph_version: 0,
         snapshot: SegmentHeader {
             key: EMPTY_SHA256.into(),
@@ -123,12 +127,18 @@ async fn lifecycle(store: Arc<dyn ObjectStore>) -> usize {
     .unwrap();
     for n in 0..BATCHES {
         backend
-            .commit_mutation_batch(TENANT, GRAPH, &batch(n, NODES / BATCHES), None, &bootstrap)
+            .commit_mutation_batch(
+                TENANT,
+                GRAPH,
+                &batch(n, NODES / BATCHES),
+                None,
+                &bootstrap(),
+            )
             .await
             .unwrap();
     }
     backend
-        .commit_mutation_batch(TENANT, GRAPH, &batch(BATCHES, 2), None, &bootstrap)
+        .commit_mutation_batch(TENANT, GRAPH, &batch(BATCHES, 2), None, &bootstrap())
         .await
         .unwrap();
     let fetcher = ObjectFetcher::new(store, ROOT);

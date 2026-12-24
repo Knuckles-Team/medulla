@@ -41,7 +41,8 @@ use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 /// durable chokepoints (`redb_store::SHARD_CONTROL_GRAPH`); the kernel guard
 /// and the durable guard have to agree, and two copies of a string that must
 /// agree is one copy too many. Every other layer references this constant.
-pub const GRAPH_SHARD_CONTROL_GRAPH: &str = "__shard_control__";
+pub const GRAPH_SHARD_CONTROL_GRAPH: &str =
+    medulla_types::tenant_identity::GRAPH_SHARD_CONTROL_GRAPH;
 
 /// The tenant component of every graph-shard mutation scope.
 ///
@@ -61,7 +62,7 @@ pub const GRAPH_SHARD_CONTROL_GRAPH: &str = "__shard_control__";
 /// Reserved, and refused as a caller tenant at the request boundary: a caller
 /// able to name it could compile a batch whose scope identity collides with the
 /// shard's own.
-pub const GRAPH_SHARD_TENANT: &str = "__shard__";
+pub const GRAPH_SHARD_TENANT: &str = medulla_types::tenant_identity::GRAPH_SHARD_TENANT;
 
 /// What one owner table's key says about scope.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

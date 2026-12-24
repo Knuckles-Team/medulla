@@ -95,7 +95,7 @@ mod submit;
 mod worker_publish;
 mod worker_requests;
 /// The tenant and actor of every downtime job.
-const DOWNTIME_TENANT: &str = "__engine__";
+const DOWNTIME_TENANT: &str = medulla_types::tenant_identity::ENGINE_TENANT;
 const DOWNTIME_ACTOR: &str = "engine:downtime";
 /// The capability a worker names to lease downtime work.
 const DOWNTIME_CAPABILITY: &str = "downtime";

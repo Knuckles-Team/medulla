@@ -75,13 +75,15 @@ impl RedbBackend {
     }
 
     /// Record a graph under its name, type and owning tenant, as the root names them. A graph that
-    /// already has a catalog row of the same name and type keeps it.
+    /// already has a catalog row of the same name and type keeps it, and takes `incarnation` when
+    /// the root names one; a graph of another recorded owner is refused.
     pub async fn register_owned_graph(
         &self,
         graph_fname: &str,
         name: &str,
         graph_type: GraphType,
         owner: Option<String>,
+        incarnation: Option<String>,
     ) -> Result<(), String> {
         let (done, rx) = oneshot::channel();
         let cmd = Cmd::RegisterGraph {
@@ -89,6 +91,7 @@ impl RedbBackend {
             name: name.to_string(),
             graph_type,
             owner,
+            incarnation,
             done,
         };
         let tx = self.shard_for(graph_fname).tx.clone();
@@ -105,15 +108,28 @@ impl RedbBackend {
     /// The tenant a graph's catalog row records as its owner; `None` when the graph has no row
     /// or its type records no owner.
     pub fn graph_owner(&self, graph_fname: &str) -> Result<Option<String>, String> {
+        Ok(self
+            .graph_catalog(graph_fname)?
+            .and_then(|record| record.owner))
+    }
+
+    /// The incarnation a graph's catalog row records; `None` when the graph has no row.
+    pub fn graph_incarnation(&self, graph_fname: &str) -> Result<Option<String>, String> {
+        Ok(self
+            .graph_catalog(graph_fname)?
+            .map(|record| record.incarnation_id))
+    }
+
+    fn graph_catalog(
+        &self,
+        graph_fname: &str,
+    ) -> Result<Option<medulla_store::redb_store::store_read::GraphMetaRecord>, String> {
         let shard = self
             .shard_for(graph_fname)
             .shard
             .upgrade()
             .ok_or_else(|| "redb writer thread is gone".to_string())?;
-        Ok(
-            medulla_store::redb_store::store_read::read_graph_meta_record(&shard, graph_fname)?
-                .and_then(|record| record.owner),
-        )
+        medulla_store::redb_store::store_read::read_graph_meta_record(&shard, graph_fname)
     }
 
     /// Restore one graph's rows from the root's row pages and install the graph

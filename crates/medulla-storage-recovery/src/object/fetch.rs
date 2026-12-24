@@ -75,6 +75,16 @@ pub struct SegmentHeader {
     pub sha256: String,
 }
 
+impl SegmentHeader {
+    /// The implicit empty segment: no object holds it.
+    pub fn empty() -> Self {
+        Self {
+            key: EMPTY_SEGMENT_SHA256.to_string(),
+            sha256: EMPTY_SEGMENT_SHA256.to_string(),
+        }
+    }
+}
+
 /// An immutable manifest of one graph version.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VersionManifest {
@@ -92,6 +102,14 @@ pub struct VersionManifest {
     /// Absent for a graph type without an owner.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
+    /// The incarnation the graph's catalog row records: a graph that is deleted
+    /// and created again under one name is another incarnation, with a root of
+    /// its own. Absent in a root written before it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub incarnation_id: Option<String>,
+    /// The graph was deleted at this version: the root holds no data of it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retired: bool,
     /// The graph's authoritative version at this manifest's version. A local
     /// store whose graph version is past the head's is ahead of the root.
     pub graph_version: u64,
@@ -146,6 +164,8 @@ pub struct MaterializedVersion {
     pub graph_name: String,
     pub graph_type: GraphType,
     pub owner: Option<String>,
+    pub incarnation_id: Option<String>,
+    pub retired: bool,
     pub graph_version: u64,
     pub seal_key_id: Option<String>,
     pub snapshot: SegmentRef,
@@ -356,6 +376,8 @@ impl ObjectFetcher {
             graph_name: manifest.graph_name,
             graph_type: manifest.graph_type,
             owner: manifest.owner,
+            incarnation_id: manifest.incarnation_id,
+            retired: manifest.retired,
             graph_version: manifest.graph_version,
             seal_key_id: manifest.seal_key_id,
             snapshot,
