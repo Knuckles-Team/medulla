@@ -13,13 +13,6 @@ pub(super) struct AnalyticsWorkerTiming {
     pub(super) poll_ms: u64,
 }
 
-static POOL_STARTED: OnceLock<()> = OnceLock::new();
-
-/// Whether the colocated pool has already been started by this process.
-pub(super) fn job_workers_started() -> bool {
-    POOL_STARTED.get().is_some()
-}
-
 /// The scheduler policy in force, read the way `worker_ttl_ms` reads it: the stored
 /// setting, else the policy built from the startup knobs. It sizes the colocated pool
 /// and sets its lease and poll timing (MEDULLA-DURABLE-KERNEL-R082.9). An error already
@@ -37,8 +30,10 @@ pub(super) async fn analytics_pool_config(
 
 /// Start the optional bounded colocated executor pool. Setting the count to zero
 /// leaves execution to authenticated remote workers using the coordinator ops. The pool
-/// keeps the timing it starts with; the next process start reads the policy in force.
+/// keeps the timing it starts with; the next process start reads the policy in force. `started`
+/// is the mark of the state the workers serve, so each state starts its own pool once.
 pub(super) fn ensure_job_workers(
+    started: &OnceLock<()>,
     state: Arc<RwLock<ServerState>>,
     store: Arc<JobStore>,
     config: &medulla_work_types::scheduler_config::SchedulerConfig,
@@ -48,7 +43,7 @@ pub(super) fn ensure_job_workers(
         poll_ms: config.analytics_poll_ms,
     };
     let workers = config.analytics_workers as usize;
-    POOL_STARTED.get_or_init(|| {
+    started.get_or_init(|| {
         // Gauge state must advance when leases expire even if no worker or
         // client RPC arrives. This coordinator task is deliberately independent
         // of the pool size so remote-only deployments remain autoscalable.

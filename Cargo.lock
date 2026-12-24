@@ -8890,6 +8890,7 @@ dependencies = [
  "medulla-types",
  "medulla-types-contract",
  "medulla-workspace-hack",
+ "parking_lot",
  "proptest",
  "redb",
  "rmp-serde",
