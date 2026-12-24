@@ -37,6 +37,8 @@ pub mod catalog;
 mod descriptor;
 mod domains;
 pub mod error_routing;
+/// The graph rows a method names (MEDULLA-IDENTITY-R760.5).
+pub mod rows;
 pub mod scopes;
 #[cfg(feature = "contract-schema")]
 pub mod wire_vectors;

@@ -69,7 +69,7 @@ pub(super) async fn stored_head_revision(
         medulla_h_decide_base::decide::topology_read::graph_core(state, &proposal.graph, verified)
             .await
             .ok()?;
-    medulla_graph_core::memory_snapshot::load_head(&core, &doc).map(|head| head.revision)
+    medulla_core::memory_snapshot::load_head(&core, &doc).map(|head| head.revision)
 }
 
 fn hex_digest(digest: &str) -> &str {
@@ -243,7 +243,7 @@ pub async fn consolidate_candidate(
     let created = core.get_node_properties(&record_id).is_some();
     let head_revision = DocId::new(record_id.clone())
         .ok()
-        .and_then(|doc| medulla_graph_core::memory_snapshot::load_head(&core, &doc))
+        .and_then(|doc| medulla_core::memory_snapshot::load_head(&core, &doc))
         .map_or(u64::from(created), |head| head.revision);
     Ok(MemoryChangeCandidate {
         record_id,
@@ -266,7 +266,7 @@ pub async fn sync_candidate(
         medulla_h_decide_base::decide::topology_read::graph_core(state, graph, verified).await?;
     let head_revision = DocId::new(record_id.to_string())
         .ok()
-        .and_then(|doc| medulla_graph_core::memory_snapshot::load_head(&core, &doc))
+        .and_then(|doc| medulla_core::memory_snapshot::load_head(&core, &doc))
         .map_or(0, |head| head.revision);
     Ok(MemoryChangeCandidate {
         record_id: record_id.to_string(),

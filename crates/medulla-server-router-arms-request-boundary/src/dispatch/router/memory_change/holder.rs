@@ -24,7 +24,7 @@ pub(super) const HOLDER_PENDING: &str = "MEMSYNC_HOLDER_PENDING";
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub(super) struct StagedContent {
     digest: String,
-    slot: medulla_graph_core::memory_snapshot::SnapshotSlot,
+    slot: medulla_core::memory_snapshot::SnapshotSlot,
 }
 
 /// A build without the blob substrate stages nothing, so no content is ever staged.

@@ -10,6 +10,7 @@
 #![cfg(test)]
 
 mod canonical_frame_tests;
+mod canonical_msgpack_tests;
 mod carrier_tests;
 mod change_envelope_tests;
 mod commit_tests;
@@ -17,6 +18,7 @@ mod governed_wire_codes;
 mod identity_tests;
 mod mutation_batch_machine_tests;
 mod mutation_batch_tests;
+mod node_transaction_time_tests;
 mod protocol_tests;
 mod source_batch_tests;
 #[cfg(feature = "sparql")]

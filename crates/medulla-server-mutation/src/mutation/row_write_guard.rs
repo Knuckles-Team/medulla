@@ -8,9 +8,10 @@
 
 use std::sync::Arc;
 
+use medulla_capabilities::rows::{method_rows, RowsOf};
 use medulla_graph_core::graph::GraphCore;
 use medulla_mutation_types::governance_record::RecordWrites;
-use medulla_protocol_types::protocol::{Method, MethodWriteFamily, RowsOf};
+use medulla_protocol_types::protocol::{Method, MethodWriteFamily};
 use medulla_query_types::wire::BatchOperation;
 use medulla_server_api_knob_config::caller_rows::{
     AccessKeys, CallerRows, EngineRows, RowWriter, StatementCaller,
@@ -119,7 +120,7 @@ fn runs_on_a_copy(method: &Method) -> Result<bool, String> {
             | Method::StartTrajectory { .. }
             | Method::AppendStep { .. }
     );
-    Ok(!named_or_claimed && method.rows()? == RowsOf::NotKnownBeforehand)
+    Ok(!named_or_claimed && method_rows(method)? == RowsOf::NotKnownBeforehand)
 }
 
 /// The labels `method` claims a row of, and whether it claims one row only.
@@ -190,7 +191,7 @@ pub(super) fn refuse_staged_row_writes(
     }
     let kept = if method.write_family() == Some(MethodWriteFamily::Broker) {
         EngineRows::QueueRows
-    } else if method.rows()? == RowsOf::EngineRecords {
+    } else if method_rows(method)? == RowsOf::EngineRecords {
         EngineRows::Records
     } else {
         kept_rows(ctx)
@@ -360,7 +361,10 @@ pub(super) fn staged_owner(
     let restores = restores_an_image(ctx, method);
     let of_the_engine = ctx.status_writer != StatusWriter::Caller
         || restores
-        || matches!(method.rows(), Ok(RowsOf::EngineRecords | RowsOf::Known(_)));
+        || matches!(
+            method_rows(method),
+            Ok(RowsOf::EngineRecords | RowsOf::Known(_))
+        );
     if of_the_engine {
         OwnerStamp::WithTenant
     } else {

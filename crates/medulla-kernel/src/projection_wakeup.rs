@@ -6,9 +6,10 @@
 
 use std::borrow::Cow;
 
-use crate::mutation_batch::{canonical_msgpack, without_node_transaction_time, MutationOperation};
+use crate::mutation_batch::{without_node_transaction_time, MutationOperation};
 use crate::protocol::Method;
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
+use medulla_protocol_types_result_contract::canonical_msgpack::canonical_msgpack;
 use sha2::{Digest, Sha256};
 
 /// The bytes `operations_sha256` covers: the operations as MessagePack of their canonical value

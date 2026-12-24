@@ -1,7 +1,7 @@
-//! White-box tests of `medulla_graph_core::memory_snapshot`.
+//! White-box tests of `medulla_core::memory_snapshot`.
 
+use medulla_core::memory_snapshot::*;
 use medulla_graph_core::graph::GraphCore;
-use medulla_graph_core::memory_snapshot::*;
 use medulla_mutation_types::memory_sync::{revision_node_id, DocId, MemorySnapshotHead};
 use medulla_types_contract::contract::Digest256;
 

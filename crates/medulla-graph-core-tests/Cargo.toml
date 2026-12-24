@@ -12,6 +12,7 @@ name = "medulla_graph_core_tests"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-core = { path = "../medulla-core" }
 medulla-graph-core = { path = "../medulla-graph-core", features = ["test-support"] }
 medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
 medulla-graph-durable-tier = { path = "../medulla-graph-durable-tier" }

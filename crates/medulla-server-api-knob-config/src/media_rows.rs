@@ -5,8 +5,9 @@
 //! other writer can make such a payload, so a row written over it would take the records of a whole
 //! partition away. That holds for `System` and administrators too.
 
+use medulla_capabilities::rows::{method_rows, RowsOf};
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::{Method, RowsOf};
+use medulla_protocol_types::protocol::Method;
 
 /// The start of the id of every media row.
 #[cfg(feature = "security")]
@@ -68,7 +69,7 @@ pub fn refuse_named_media_rows(method: &Method) -> Result<(), String> {
         }
     }
     // A payload that does not decode is refused by the write itself.
-    let Ok(RowsOf::Known(rows)) = method.rows() else {
+    let Ok(RowsOf::Known(rows)) = method_rows(method) else {
         return Ok(());
     };
     let named = [

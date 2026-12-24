@@ -9,8 +9,8 @@
 //! [`SnapshotPlan`](medulla_mutation_types::memory_sync::SnapshotPlan) and
 //! applied by [`apply_plan`], which the commit and durable replay share.
 
-use crate::graph::GraphCore;
-use crate::rls::HELD_KEYS;
+use medulla_graph_core::graph::GraphCore;
+use medulla_graph_core::rls::HELD_KEYS;
 use medulla_mutation_types::memory_sync::{
     revision_node_id, DocId, MemorySnapshotHead, MemorySnapshotRead, SnapshotPlan, SnapshotRowWrite,
 };

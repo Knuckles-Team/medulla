@@ -36,6 +36,8 @@ pub mod fs;
 pub mod materialization_machine;
 /// MEDULLA-MEDIA-VOCAB-R001.101.2 — the pure meeting transcript revision function.
 pub mod meeting_transcript;
+/// Memory snapshot rows on the request graph (MEDULLA-DURABLE-KERNEL-R085.3).
+pub mod memory_snapshot;
 pub mod ontology_codegen;
 
 /// Quality rule compilation, scoring and failure tracking (MEDULLA-UNIFIED-DATA-PLANE-R762.2).

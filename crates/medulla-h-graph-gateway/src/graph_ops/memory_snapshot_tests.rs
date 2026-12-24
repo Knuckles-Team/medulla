@@ -3,9 +3,9 @@
 //! stores, read from the plan alone.
 
 use super::memory_snapshot::{decide_sync, planned_content};
+use medulla_core::memory_snapshot as store;
+use medulla_core::memory_snapshot::SnapshotSlot;
 use medulla_graph_core::graph::GraphCore;
-use medulla_graph_core::memory_snapshot as store;
-use medulla_graph_core::memory_snapshot::SnapshotSlot;
 use medulla_mutation_types::memory_sync::{
     DocId, RequestId, SyncAction, SyncOutcome, SyncRequest, SyncStamp,
 };

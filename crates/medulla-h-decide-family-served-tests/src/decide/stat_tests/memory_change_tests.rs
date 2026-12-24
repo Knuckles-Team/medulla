@@ -67,10 +67,10 @@ async fn seed_head(h: &Harness) -> u64 {
             true,
             &Default::default(),
         );
-        medulla_graph_core::memory_snapshot::apply_plan(&core, &plan);
+        medulla_core::memory_snapshot::apply_plan(&core, &plan);
         expected = Some(index as u64 + 1);
     }
-    medulla_graph_core::memory_snapshot::load_head(&core, &DocId::new(DOC).unwrap())
+    medulla_core::memory_snapshot::load_head(&core, &DocId::new(DOC).unwrap())
         .expect("the seeded head")
         .revision
 }
@@ -78,7 +78,7 @@ async fn seed_head(h: &Harness) -> u64 {
 async fn head_digest(h: &Harness) -> Digest256 {
     let state = h.state.read().await;
     let core = state.registry.get(GRAPH).unwrap().core.clone();
-    medulla_graph_core::memory_snapshot::load_head(&core, &DocId::new(DOC).unwrap())
+    medulla_core::memory_snapshot::load_head(&core, &DocId::new(DOC).unwrap())
         .expect("the head")
         .content_digest
 }
