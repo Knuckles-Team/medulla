@@ -351,7 +351,9 @@ async fn unless_cancelled<T>(wait: impl std::future::Future<Output = T>) -> Resu
 /// The order of the locks of a pack write is connector, tenant, then the write transaction of
 /// the library. A write that holds the tenant alone takes no connector.
 #[cfg(all(feature = "redb", feature = "blob"))]
-struct ConnectorLock(tokio::sync::OwnedMutexGuard<()>);
+struct ConnectorLock {
+    _guard: tokio::sync::OwnedMutexGuard<()>,
+}
 
 /// The locks one import holds from its first read of stored state until its commit is durable.
 #[cfg(all(feature = "redb", feature = "blob"))]
@@ -375,7 +377,8 @@ impl ConnectorLock {
 
     async fn take(tenant_id: &str, connector: &str) -> Result<Self, String> {
         let stripe = Self::stripe(tenant_id, connector);
-        unless_cancelled(stripe.lock_owned()).await.map(Self)
+        let _guard = unless_cancelled(stripe.lock_owned()).await?;
+        Ok(Self { _guard })
     }
 
     /// Share the tenant with other imports. The lock is fair: a write that waits for the tenant
@@ -425,26 +428,34 @@ struct ImportPlace {
     _archive: tokio::sync::SemaphorePermit<'static>,
 }
 
+/// The free places of the imports of one tenant stripe.
+#[cfg(all(feature = "redb", feature = "blob"))]
+fn tenant_places(tenant_id: &str) -> &'static Arc<tokio::sync::Semaphore> {
+    static TENANTS: OnceLock<Vec<Arc<tokio::sync::Semaphore>>> = OnceLock::new();
+    let tenants = TENANTS.get_or_init(|| {
+        let cores = medulla_resource::detect_capacity().reserved_cpus();
+        let places = (cores / 4).clamp(2, IMPORTS_AT_ONCE);
+        (0..PACK_STRIPES)
+            .map(|_| Arc::new(tokio::sync::Semaphore::new(places)))
+            .collect()
+    });
+    &tenants[tenant_stripe(tenant_id)]
+}
+
 #[cfg(all(feature = "redb", feature = "blob"))]
 async fn import_place(tenant_id: &str, archive_bytes: u64) -> Result<ImportPlace, String> {
     use tokio::sync::Semaphore;
 
-    static TENANTS: OnceLock<Vec<Arc<Semaphore>>> = OnceLock::new();
     static PROCESS: OnceLock<Semaphore> = OnceLock::new();
     static ARCHIVES: Semaphore = Semaphore::const_new(ARCHIVE_BUDGET_MIB as usize);
     let cores = medulla_resource::detect_capacity().reserved_cpus();
-    let tenants = TENANTS.get_or_init(|| {
-        (0..PACK_STRIPES)
-            .map(|_| Arc::new(Semaphore::new((cores / 4).clamp(2, IMPORTS_AT_ONCE))))
-            .collect()
-    });
     let process = PROCESS.get_or_init(|| Semaphore::new((cores / 2).max(2)));
     let closed = |error: tokio::sync::AcquireError| error.to_string();
     // The length is what the request says; a larger archive than that is refused when it is read.
     let archive = u32::try_from(archive_bytes.div_ceil(1 << 20))
         .unwrap_or(ARCHIVE_BUDGET_MIB)
         .clamp(1, ARCHIVE_BUDGET_MIB);
-    let tenant = Arc::clone(&tenants[tenant_stripe(tenant_id)]);
+    let tenant = Arc::clone(tenant_places(tenant_id));
     Ok(ImportPlace {
         _tenant: unless_cancelled(tenant.acquire_owned())
             .await?
@@ -839,6 +850,12 @@ pub mod test_access {
         super::ConnectorLock::stripe(tenant_id, connector)
             .try_lock()
             .is_err()
+    }
+
+    /// How many more imports of this tenant may be checked now.
+    #[cfg(feature = "blob")]
+    pub fn free_places(tenant_id: &str) -> usize {
+        super::tenant_places(tenant_id).available_permits()
     }
 
     /// How many packs were checked before the lock of their tenant.

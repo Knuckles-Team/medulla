@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use medulla_catalog_types::connector_pack::PackImportResult;
 use medulla_h_admin::admin::connector_pack::test_access::{
-    checked_before_lock, connector_is_locked, import_lock, tenant_pack_lock,
+    checked_before_lock, connector_is_locked, free_places, import_lock, tenant_pack_lock,
 };
 use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
@@ -39,7 +39,14 @@ async fn behind_the_lock<T>(
     let both = async { tokio::join!(work, release) };
     tokio::time::timeout(Duration::from_secs(60), both)
         .await
-        .expect("a pack is checked while its tenant is locked")
+        .unwrap_or_else(|_| {
+            panic!(
+                "no pack was checked while its tenant was locked: {} places free, connector locked: {}, {} of {checks} checked",
+                free_places(TENANT),
+                connector_is_locked(TENANT, CONNECTOR),
+                checked_before_lock() - before,
+            )
+        })
         .0
 }
 
@@ -366,6 +373,16 @@ async fn imports_that_meet_share_a_commit_and_answer_as_one_after_the_other() {
 #[tokio::test]
 async fn an_import_holds_its_connector_before_it_waits_for_the_tenant() {
     let served = Served::new();
+    // The first import of a process sweeps the pack bodies before it takes its connector, and the
+    // sweep needs the tenant alone. This one does it, so the import below only takes its locks.
+    let sweeps = "pack-lock-order-first";
+    bind(&served, sweeps, ADMIN).await;
+    imported(
+        &served,
+        &build_pack(sweeps, &[tool(sweeps, "a", "Tool a.")]),
+        None,
+    )
+    .await;
     let name = "pack-lock-order";
     bind(&served, name, ADMIN).await;
     let pack = build_pack(name, &[tool(name, "a", "Tool a.")]);
