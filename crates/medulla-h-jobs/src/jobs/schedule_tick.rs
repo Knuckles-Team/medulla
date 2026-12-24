@@ -26,7 +26,7 @@ use medulla_jobs::schedule::{
     job_for_task_kind, ScheduleRecord, ScheduleTick, TickLedger, TickStatus,
 };
 use medulla_jobs::schedule_run::{
-    decide_window, finished_usage, ScheduleRun, TickOutcome, WindowFacts,
+    decide_window, finished_usage, PassScan, ScheduleRun, TickOutcome, WindowFacts,
 };
 use medulla_protocol_types::protocol::Request;
 use medulla_types::clock::Clock;
@@ -267,14 +267,14 @@ async fn tick_pass(
                 );
             }
         }
+        let scan = PassScan {
+            from_ms,
+            followed: cache.followed.contains(&graph),
+            lookback_ms,
+        };
         let mut due = Vec::new();
         for record in &schedules {
-            let run = load_run(&core, record);
-            let start = match run.cursor_ms {
-                Some(cursor) if !cache.followed.contains(&graph) => cursor + 1,
-                _ => from_ms,
-            }
-            .max(from_ms.saturating_sub(lookback_ms));
+            let start = scan.start_ms(&record.spec, &load_run(&core, record));
             if let Ok(windows) = record.spec.due_windows(start, now_ms + 1) {
                 due.extend(windows.into_iter().map(|window| (window, record.clone())));
             }
@@ -358,7 +358,7 @@ async fn tick_pass(
             }
             let facts = WindowFacts {
                 window_ms: window,
-                live_from_ms: from_ms,
+                live_from_ms: scan.live_from_ms(&record.spec),
                 own_run_active: run
                     .active_job
                     .as_deref()

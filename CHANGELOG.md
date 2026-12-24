@@ -51,6 +51,8 @@ loopback address only.
 - The status of an analytical job names the graph version it read, `read_snapshot_version`
   (MEDULLA-FEDERATED-QUERY-R731.1).
 - The lease under which a schedule fired is stored with its tick (MEDULLA-PLACEMENT-R751.753).
+- A one-shot schedule whose time is over is refused with `INVALID_SCHEDULE`, and one whose time passes
+  while it is stored fires once (MEDULLA-PLACEMENT-R751.754, MEDULLA-PLACEMENT-R751.757).
 - A staged load into `__commons__` is read at once; before, its rows showed only after the next other
   write of the graph (MEDULLA-FEDERATED-QUERY-R747).
 - An idle graph leaves memory again: a worker of the engine held every graph nearly all the time

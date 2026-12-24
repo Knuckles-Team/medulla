@@ -110,6 +110,17 @@ impl ScheduleSpec {
         }
     }
 
+    /// Refuse a one-shot whose time is over at `now_ms`: it has no window left to fire in.
+    pub fn refuse_past(&self, now_ms: u64) -> Result<(), ScheduleError> {
+        match self {
+            Self::OneShot { at_ms } if *at_ms <= now_ms => Err(ScheduleError::new(
+                INVALID_SCHEDULE,
+                format!("the one-shot time {at_ms} is over, it is {now_ms} now"),
+            )),
+            _ => Ok(()),
+        }
+    }
+
     /// The window starts in `[from_ms, to_ms)` at which this spec fires.
     pub fn due_windows(&self, from_ms: u64, to_ms: u64) -> Result<Vec<u64>, ScheduleError> {
         self.validate()?;
@@ -476,6 +487,11 @@ mod tests {
         let once = ScheduleSpec::OneShot { at_ms: 42 };
         assert_eq!(once.due_windows(0, 42).unwrap(), Vec::<u64>::new());
         assert_eq!(once.due_windows(42, 43).unwrap(), [42]);
+        assert!(once.refuse_past(41).is_ok());
+        for now_ms in [42, 43] {
+            assert_eq!(once.refuse_past(now_ms).unwrap_err().code, INVALID_SCHEDULE);
+        }
+        assert!(spec.refuse_past(u64::MAX).is_ok());
         let cron = ScheduleSpec::Cron {
             minute: "*/30".into(),
             hour: "1".into(),
