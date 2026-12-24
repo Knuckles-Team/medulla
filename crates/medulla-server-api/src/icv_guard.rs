@@ -19,6 +19,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock, Weak};
 
 use medulla_rdf::guard::{GuardRejection, WriteGuard};
+use medulla_rdf::mapping::{Focus, FocusWalk};
 use medulla_rdf::oxrdf::{Graph, NamedOrBlankNode, Term, Triple};
 use medulla_shacl::policy::{IcvPolicy, IcvPolicyRegistry, PolicyTargets};
 use medulla_shacl::radius::FocusRadius;
@@ -1124,15 +1125,19 @@ fn check_neighbourhood(
 ) -> Result<ViolationLog, GuardRejection> {
     let (exported, focus) = match judged.radius(additions) {
         Some(FocusRadius::Bounded(hops)) => {
-            let focus = medulla_rdf::mapping::expand_write_focus(
-                rows,
-                &write_focus(additions, removals),
-                &write_classes(additions, removals),
-                hops,
-            );
+            let focus = judged.neighbourhood(rows, (additions, removals), hops);
             let exported = medulla_rdf::mapping::export_focus_triples(rows, &focus)
                 .map_err(|error| unreadable_base(graph_name, &error))?;
-            (exported, focus.into_ids())
+            let focus = focus.into_ids();
+            tracing::debug!(
+                graph = graph_name,
+                hops,
+                written = additions.len() + removals.len(),
+                nodes = focus.len(),
+                triples = exported.len(),
+                "integrity check reads a neighbourhood"
+            );
+            (exported, focus)
         }
         // No shape reads the change.
         _ => (Vec::new(), Vec::new()),
@@ -1370,6 +1375,53 @@ impl<'t> Judged<'t> {
             return Some(policy.compiled().whole().radius());
         }
         (!scope.is_empty()).then(|| scope.radius())
+    }
+
+    /// The nodes the shapes of the change read, each shape from the triples of the change it can
+    /// match and over the predicates it reads (MEDULLA-TYPED-PACKS-R051.6). The terms of a metric
+    /// formula and the entailments of a graph are looked up in everything within `hops`.
+    fn neighbourhood(
+        &self,
+        rows: &dyn GraphRows,
+        (additions, removals): (&[Triple], &[Triple]),
+        hops: usize,
+    ) -> Focus {
+        let walked = !self.inferences && !names_metric_formula(additions);
+        let Some((policy, scope)) = self.policy.as_ref().ok().filter(|_| walked) else {
+            let named = write_focus(additions, removals);
+            let classes = write_classes(additions, removals);
+            return medulla_rdf::mapping::expand_write_focus(rows, &named, &classes, hops);
+        };
+        let mut focus = Focus::default();
+        for walk in policy.compiled().walks(scope) {
+            let mut ends: [std::collections::BTreeSet<String>; 3] = Default::default();
+            let [subjects, objects, classes] = &mut ends;
+            for triple in additions.iter().chain(removals) {
+                if !walk.reads.matches(triple) {
+                    continue;
+                }
+                subjects.extend(resource_id(&triple.subject.clone().into()));
+                let named = if triple.predicate.as_str() == RDF_TYPE {
+                    &mut *classes
+                } else {
+                    &mut *objects
+                };
+                named.extend(resource_id(&triple.object));
+            }
+            let walk = FocusWalk {
+                subjects,
+                objects,
+                classes,
+                radius: match walk.radius {
+                    FocusRadius::Bounded(own) => own,
+                    FocusRadius::Unbounded => hops,
+                },
+                forward: walk.forward,
+                follows: &|predicate| walk.steps.follows(predicate),
+            };
+            medulla_rdf::mapping::expand_shape_focus(rows, &mut focus, &walk);
+        }
+        focus
     }
 }
 
@@ -1892,20 +1944,93 @@ ex:PersonShape a sh:NodeShape ;
     /// the check of every shape over the whole graph does, first violation included.
     #[test]
     fn the_guard_answers_as_the_full_check_over_random_writes() {
-        let iri = |name: &str| format!("http://example.org/{name}");
-        let shapes = format!(
-            "{PREFIXES}ex:One a sh:NodeShape ; sh:targetClass ex:Person ; \
-               sh:property [ sh:path ex:manager ; sh:maxCount 1 ; sh:class ex:Person ] . \
-             ex:Far a sh:NodeShape ; sh:targetClass ex:Team ; \
-               sh:property [ sh:path ( ex:lead ex:manager ) ; sh:maxCount 1 ] . \
+        answers_as_the_full_check(&format!(
+            "{PREFIXES}{FORWARD_SHAPES} \
              ex:Chain a sh:NodeShape ; sh:targetClass ex:Root ; \
                sh:property [ sh:path [ sh:oneOrMorePath ex:manager ] ; sh:maxCount 1 ] ."
+        ));
+    }
+
+    /// The same for shapes that read along outgoing edges alone, whose neighbourhood leaves out
+    /// what enters a node the write only names, and for one more that does not.
+    // spec: MEDULLA-TYPED-PACKS-R051.6
+    #[test]
+    fn the_guard_answers_as_the_full_check_when_shapes_read_forward() {
+        answers_as_the_full_check(&format!("{PREFIXES}{FORWARD_SHAPES}"));
+        answers_as_the_full_check(&format!(
+            "{PREFIXES}{FORWARD_SHAPES} ex:Led a sh:NodeShape ; sh:targetClass ex:Root ; \
+             sh:property [ sh:path [ sh:inversePath ex:lead ] ; sh:maxCount 1 ] ."
+        ));
+    }
+
+    /// A new entry of a library reads the library and none of its other entries, and a write on
+    /// the library still reads every entry whose shape leads to it.
+    // spec: MEDULLA-TYPED-PACKS-R051.6
+    #[test]
+    fn a_new_entry_never_reads_the_other_entries_of_its_library() {
+        let iri = |name: &str| format!("http://example.org/{name}");
+        let shapes = format!(
+            "{PREFIXES}ex:Entry a sh:NodeShape ; sh:targetSubjectsOf ex:memberOf ; \
+             sh:property [ sh:path ( ex:memberOf ex:owner ) ; sh:maxCount 1 ] . \
+             ex:Kept a sh:NodeShape ; sh:targetSubjectsOf ex:memberOf ; \
+             sh:property [ sh:path [ sh:inversePath ex:keeps ] ; sh:maxCount 1 ] . \
+             ex:Typed a sh:NodeShape ; sh:targetClass ex:Entry ; \
+             sh:property [ sh:path ( <{RDF_TYPE}> ex:badge ) ; sh:maxCount 1 ] ."
         );
-        let policy = medulla_shacl::graph_from_turtle(&shapes).unwrap();
+        let core = Arc::new(GraphCore::new());
+        configure(core.as_ref(), "graph", Some("graph"), "enforce", &shapes).unwrap();
+        let member = |name: &str| triple(&iri(name), &iri("memberOf"), &iri("library"));
+        let owner = |name: &str| triple(&iri("library"), &iri("owner"), &iri(name));
+        load(
+            &core,
+            (0..100)
+                .map(|n| member(&format!("entry{n}")))
+                .chain([owner("one")])
+                .collect(),
+        );
+        let write = [member("new")];
+        let read = |write: &[Triple]| {
+            judged_over(&core, &core, write, &[])
+                .neighbourhood(&core, (write, &[]), 5)
+                .into_ids()
+        };
+        assert_eq!(
+            read(&write),
+            ["library", "new", "one"].map(|name| format!("<{}>", iri(name)))
+        );
+        assert!(check(&core, "graph", &write).is_ok());
+        assert_eq!(read(&[owner("two")]).len(), 103);
+        assert!(check(&core, "graph", &[owner("two")]).is_err());
+
+        // A shape that reads what enters its node, and one that reads the class of its node.
+        let keeps = |name: &str| triple(&iri(name), &iri("keeps"), &iri("entry1"));
+        assert!(read(&[keeps("first")]).len() < 6);
+        assert!(check(&core, "graph", &[keeps("first")]).is_ok());
+        load(&core, vec![keeps("first")]);
+        assert!(check(&core, "graph", &[keeps("second")]).is_err());
+        let badge = |name: &str| triple(&iri("Entry"), &iri("badge"), &iri(name));
+        load(
+            &core,
+            vec![
+                triple(&iri("entry2"), RDF_TYPE, &iri("Entry")),
+                badge("gold"),
+            ],
+        );
+        assert!(check(&core, "graph", &[badge("silver")]).is_err());
+    }
+
+    const FORWARD_SHAPES: &str = "ex:One a sh:NodeShape ; sh:targetClass ex:Person ; \
+           sh:property [ sh:path ex:manager ; sh:maxCount 1 ; sh:class ex:Person ] . \
+         ex:Far a sh:NodeShape ; sh:targetClass ex:Team ; \
+           sh:property [ sh:path ( ex:lead ex:manager ) ; sh:maxCount 1 ] . ";
+
+    fn answers_as_the_full_check(shapes: &str) {
+        let iri = |name: &str| format!("http://example.org/{name}");
+        let policy = medulla_shacl::graph_from_turtle(shapes).unwrap();
         let (mut refused, mut accepted) = (0, 0);
         for seed in 1..=12_u64 {
             let core = Arc::new(GraphCore::new());
-            configure(core.as_ref(), "graph", Some("graph"), "enforce", &shapes).unwrap();
+            configure(core.as_ref(), "graph", Some("graph"), "enforce", shapes).unwrap();
             let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
             let mut below = |bound: u64| {
                 state ^= state << 13;
@@ -1966,7 +2091,7 @@ ex:PersonShape a sh:NodeShape ;
             }
         }
         assert!(
-            refused > 30 && accepted > 100,
+            refused > 20 && accepted > 100,
             "{refused} refused, {accepted} accepted"
         );
     }

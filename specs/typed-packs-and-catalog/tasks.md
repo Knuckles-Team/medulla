@@ -112,6 +112,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T417 [US2] MEDULLA-TYPED-PACKS-R051.3 The core ontology is composed once, and a document is composed on it
 - [ ] T419 [US2] MEDULLA-TYPED-PACKS-R051.4 The documents of a schema source are hashed once in a process
 - [ ] T420 [US2] MEDULLA-TYPED-PACKS-R051.5 A stored graph row, snapshot or schema change holds its own schema sources and not the core catalog
+- [ ] T421 [US2] MEDULLA-TYPED-PACKS-R051.6 A shape reads only what its own results depend on after a write
 - [ ] T086 [US2] MEDULLA-TYPED-PACKS-R052 No pack-specific stand-in for pending schema authority
 - [ ] T087 [US2] MEDULLA-TYPED-PACKS-R053 Visible-staleness snapshot for non-pack schema attach
 - [ ] T088 [US2] MEDULLA-TYPED-PACKS-R054 One topic per Agent Library outbox consumer
