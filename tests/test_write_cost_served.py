@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import statistics
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -27,7 +28,7 @@ from conftest import (
 )
 from test_canonical_body_served import _claim_request, _submit_request
 
-from medulla.client import MedullaClient, SyncMedullaClient
+from medulla.client import EngineResponseError, MedullaClient, SyncMedullaClient
 
 SECRET = "test-medulla-secret"  # sanitizer:ignore
 MEASURED = 50
@@ -106,6 +107,75 @@ def test_an_item_costs_the_same_after_many(tmp_path: Path, items: int) -> None:
     assert many[0] <= 1.5 * few[0], (few, many)
     assert many[1] <= 1.5 * few[1] + 0.01, (few, many)
     assert many[0] < ITEM_BYTES, many
+
+
+def _limited(item: str) -> dict:
+    """A submit that is the only open item its tenant may have."""
+    request = _submit_request(item, int(time.time() * 1000))
+    request["max_tenant_in_flight"] = 1
+    return request
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R028.2.3")
+def test_a_kill_while_the_open_items_are_first_read_leaves_nothing_half(
+    tmp_path: Path,
+) -> None:
+    """The first submit of a graph reads every row once. Kill the engine in it."""
+    config = {"MEDULLA_TENANT": TEST_TENANT}
+    interrupted, delays = 0, [0.02, 0.05, 0.1, 0.2, 0.4]
+    for attempt in range(len(delays) + 1):
+        process, socket_path, log_path = _start_engine(tmp_path, "solo", config)
+        try:
+            wait_for_server(process, socket_path, name="solo", log_path=log_path)
+            client = SyncMedullaClient.connect(
+                socket_path=socket_path,
+                auth_secret=SECRET,
+                verified_context=request_context(),
+            )
+            if attempt == 0:
+                for start in range(0, 60_000, 500):
+                    client.lifecycle.batch_update(
+                        [
+                            {
+                                "op": "add_node",
+                                "id": f"page:{number}",
+                                "properties": {"node_type": "Page"},
+                            }
+                            for number in range(start, start + 500)
+                        ]
+                    )
+            if attempt < len(delays):
+                killer = threading.Timer(delays[attempt], process.kill)
+                killer.start()
+                try:
+                    client.work_items.submit(_limited("workitem:first"))
+                    committed = True
+                except Exception:  # the connection ends with the process
+                    interrupted, committed = interrupted + 1, False
+                killer.join()
+                process.wait()
+                if not committed:
+                    continue
+                break
+            client.work_items.submit(_limited("workitem:first"))
+        finally:
+            stop_server(process, name="solo", log_path=log_path)
+    assert interrupted, "no kill met the first read"
+
+    # Whatever the kills left, the one open item counts once: it fills the bound of one.
+    process, socket_path, log_path = _start_engine(tmp_path, "solo", config)
+    try:
+        wait_for_server(process, socket_path, name="solo", log_path=log_path)
+        client = SyncMedullaClient.connect(
+            socket_path=socket_path,
+            auth_secret=SECRET,
+            verified_context=request_context(),
+        )
+        full = r"WORK_QUEUE_FULL: tenant has 1 in-flight WorkItems \(limit 1\)"
+        with pytest.raises(EngineResponseError, match=full):
+            client.work_items.submit(_limited("workitem:second"))
+    finally:
+        stop_server(process, name="solo", log_path=log_path)
 
 
 def _digests(store: Path) -> dict[str, str]:

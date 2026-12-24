@@ -453,27 +453,25 @@ fn an_administrator_revokes_a_lease_and_its_holder_is_told_to_stop() {
         .is_err());
 }
 
-/// Store `count` copies of a finished lease the way an earlier release left them.
-fn seed_finished(harness: &Harness, count: usize) {
-    let finished = harness.status("lease-done").leases[0].clone();
-    assert_eq!(finished.state, CapacityLeaseState::Released);
+/// Store `count` copies of a lease: with their entries, or as an earlier release left them.
+fn seed_copies(harness: &Harness, of: &CapacityLease, count: usize, entered: bool) {
     let members = harness.shard.graph_members(&[GRAPH]).unwrap();
     let (group, batches) = harness
         .shard
-        .admit_maintenance(&members, "seed-finished")
+        .admit_maintenance(&members, "seed-copies")
         .unwrap();
     let write = super::ShardWrite::open(&harness.shard, &group, &members, &batches).unwrap();
     {
-        let rows = write.graph(GRAPH).unwrap();
-        let mut leases = rows.open_scoped_table(super::LEASES).unwrap();
+        let none = DurableCrypto::none();
+        let mut leases = super::LeaseRows::open(&write, GRAPH, none).unwrap();
         for number in 0..count {
-            let mut lease = finished.clone();
-            lease.lease_id = format!("finished-{number:06}");
-            let bytes = rmp_serde::to_vec_named(&lease).unwrap();
-            let sealed = DurableCrypto::none().seal(&bytes).into_owned();
-            leases
-                .insert((GRAPH, lease.lease_id.as_str()), sealed.as_slice())
-                .unwrap();
+            let mut lease = of.clone();
+            lease.lease_id = format!("copy-{number:06}");
+            if entered {
+                leases.put(&lease).unwrap();
+            } else {
+                leases.put_row(&lease).unwrap();
+            }
         }
     }
     write.finish().unwrap();
@@ -491,7 +489,9 @@ fn finished_leases_never_fill_the_bound() {
             .unwrap(),
     );
     harness.hold(release, &done, "holder", 20).unwrap();
-    seed_finished(&harness, 5_000);
+    let finished = harness.status(&done.lease_id).leases[0].clone();
+    assert_eq!(finished.state, CapacityLeaseState::Released);
+    seed_copies(&harness, &finished, 5_000, false);
 
     let holder = only(
         harness
@@ -558,4 +558,35 @@ fn the_open_entries_equal_a_reading_of_every_lease() {
         now += 100_000;
     }
     assert_eq!(open_both_ways(&harness), [Vec::<String>::new(), Vec::new()]);
+}
+
+// spec: MEDULLA-PLACEMENT-R786.13
+#[test]
+fn the_bound_on_open_leases_names_its_numbers_and_leaves_release_and_sweep_open() {
+    let mut harness = Harness::open("bound");
+    harness.declare(1, 0);
+    let holder = only(
+        harness
+            .acquire("a", "holder-a", LeasePriority::Lane, 10)
+            .unwrap(),
+    );
+    let waiting = only(
+        harness
+            .acquire("b", "holder-b", LeasePriority::Lane, 20)
+            .unwrap(),
+    );
+    assert_eq!(waiting.state, CapacityLeaseState::Queued);
+    // Two are open already, so the store now holds two more than the bound.
+    seed_copies(&harness, &waiting, super::MAX_OPEN, true);
+    let refused = harness
+        .acquire("c", "holder-c", LeasePriority::Lane, 30)
+        .unwrap_err();
+    assert_eq!(
+        refused,
+        "CAPACITY_UNAVAILABLE: the graph holds 4098 open capacity leases and the request asks for \
+         1 more (limit 4096)"
+    );
+    // The way out stays open: a release passes its slot on, and a sweep ends what is overdue.
+    harness.hold(release, &holder, "holder-a", 40).unwrap();
+    assert!(!harness.sweep(100_000).reclaimed_lease_ids.is_empty());
 }

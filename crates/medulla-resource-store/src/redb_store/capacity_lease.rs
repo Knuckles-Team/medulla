@@ -609,6 +609,14 @@ fn acquire(
         usage_rows.push(row);
     }
 
+    let open = leases.open_leases()?.len();
+    if open + demands.len() > MAX_OPEN {
+        return Err(format!(
+            "CAPACITY_UNAVAILABLE: the graph holds {open} open capacity leases and the request \
+             asks for {} more (limit {MAX_OPEN})",
+            demands.len()
+        ));
+    }
     let mut out = Vec::with_capacity(demands.len());
     for (index, ((demand, cell), row)) in demands
         .iter()
