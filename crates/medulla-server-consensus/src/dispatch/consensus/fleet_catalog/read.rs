@@ -24,8 +24,8 @@ use super::project::{
     parse_member_id, ConnectorBinding, ProjectionInputs, VisibleDiscovery,
 };
 use super::records::{
-    decode_record, discovery_record_id, enabled_override, skill_type_override, DiscoveryBody,
-    OverrideBody, Viewer, DISCOVERY_NODE_TYPE, OVERRIDE_NODE_TYPE,
+    decode_record, discovery_record_id, enabled_override, override_counts, skill_type_override,
+    DiscoveryBody, OverrideBody, Viewer, DISCOVERY_NODE_TYPE, OVERRIDE_NODE_TYPE,
 };
 use super::skill_read::SkillGraphRead;
 use super::*;
@@ -85,7 +85,7 @@ fn live_skill_overrides(
         .filter_map(|(_, properties)| {
             decode_record::<OverrideBody>(OVERRIDE_NODE_TYPE, &properties)
         })
-        .filter(|record| record.meta.tenant_id == tenant_id)
+        .filter(|record| record.meta.tenant_id == tenant_id && override_counts(record))
         .filter_map(|record| {
             skill_type_override(&record).map(|value| (record.body.component_id.clone(), value))
         })
@@ -103,7 +103,7 @@ fn live_enabled_overrides(
         .filter_map(|(_, properties)| {
             decode_record::<OverrideBody>(OVERRIDE_NODE_TYPE, &properties)
         })
-        .filter(|record| record.meta.tenant_id == tenant_id)
+        .filter(|record| record.meta.tenant_id == tenant_id && override_counts(record))
         .filter_map(|record| {
             enabled_override(&record).map(|value| (record.body.component_id.clone(), value))
         })

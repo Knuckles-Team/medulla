@@ -18,7 +18,9 @@ use serde::{Deserialize, Serialize};
 pub use medulla_catalog_types::fleet_catalog::DISCOVERY_NODE_TYPE;
 /// `node_type` of one operator override.
 pub const OVERRIDE_NODE_TYPE: &str = "FleetOverride";
-const RECORD_CONTENT_DOMAIN: &[u8] = b"eg/fleet-catalog-record/v1";
+/// The digest domain of a record written while its id is reserved for the catalog. A row from
+/// before that carries a digest of another domain.
+const RECORD_CONTENT_DOMAIN: &[u8] = b"eg/fleet-catalog-record/v2";
 const REVISION_CONFLICT: &str = "FLEET_REVISION_CONFLICT";
 
 /// What a probe observed, as stored. The observer is the VERIFIED principal's
@@ -276,6 +278,17 @@ impl Viewer<'_> {
     }
 }
 
+/// Whether an override counts (MEDULLA-TYPED-PACKS-R072). One stored before its id was reserved
+/// for the catalog can be anybody's: it still turns a component off, and does nothing else until
+/// an operator sets it again.
+pub fn override_counts(record: &StoredRecord<OverrideBody>) -> bool {
+    matches!(
+        record.body.value,
+        Some(FleetOverride::Enabled { enabled: false })
+    ) || content_digest(&record.meta.tenant_id, &record.body)
+        .is_ok_and(|digest| digest == record.meta.content_digest)
+}
+
 /// A live skill-type override: the value and the revision that set it.
 pub fn skill_type_override(record: &StoredRecord<OverrideBody>) -> Option<(SkillType, u64)> {
     match record.body.value {
@@ -355,6 +368,38 @@ mod tests {
         assert_eq!(decoded.meta.written_at_ms, 9);
         assert!(decode_record::<DiscoveryBody>(OVERRIDE_NODE_TYPE, &blob).is_none());
         assert!(decode_record::<OverrideBody>(OVERRIDE_NODE_TYPE, &blob).is_none());
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R072
+    #[test]
+    fn an_override_from_before_its_id_was_reserved_only_turns_off() {
+        let stored = |value, digest: Option<&str>| {
+            let body = OverrideBody {
+                component_id: "mcp:s/skill/x".to_string(),
+                field: FleetOverrideField::Enabled,
+                value: Some(value),
+                set_by: "principal:sha256:ab".to_string(),
+            };
+            let written = content_digest("tenant-a", &body).unwrap();
+            let meta = RecordMeta {
+                tenant_id: "tenant-a".to_string(),
+                revision: 1,
+                content_digest: digest.map_or(written, str::to_string),
+                written_at_ms: 1,
+            };
+            StoredRecord { meta, body }
+        };
+        let skill = FleetOverride::SkillType {
+            skill_type: SkillType::Graph,
+        };
+        let on = FleetOverride::Enabled { enabled: true };
+        let off = FleetOverride::Enabled { enabled: false };
+        for value in [skill.clone(), on.clone(), off.clone()] {
+            assert!(override_counts(&stored(value, None)));
+        }
+        assert!(!override_counts(&stored(skill, Some("before"))));
+        assert!(!override_counts(&stored(on, Some("before"))));
+        assert!(override_counts(&stored(off, Some("before"))));
     }
 
     #[test]
