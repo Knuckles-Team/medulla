@@ -294,6 +294,25 @@ pub(crate) fn shape_radius(shapes: &Graph, shape: &NamedOrBlankNode) -> FocusRad
         .map_or(FocusRadius::Unbounded, radius_of)
 }
 
+/// Whether the shape reads its focus node's data along outgoing edges alone: no inverse step, no
+/// SPARQL pattern that enters a node it reached, and no target found through an entering edge.
+/// A walk that has followed an `rdf:type` edge admits exactly those steps ([`step`]), so the
+/// reach is computed as if every walk had. A written triple then changes the verdict only of the
+/// nodes that lead to its subject, and those read nothing but what they lead to.
+pub(crate) fn reads_forward(shapes: &Graph, shape: &NamedOrBlankNode) -> bool {
+    let targets_forward = objects(shapes, shape, &sh("target")).iter().all(|target| {
+        crate::shapes::ShapesGraph::new(shapes)
+            .parse_sparql_constraint(target)
+            .is_some_and(|described| {
+                crate::sparql::reach::select_reach(&described.select, &described.prefixes, true)
+                    .is_ok()
+            })
+    });
+    targets_forward
+        && objects(shapes, shape, &sh("targetObjectsOf")).is_empty()
+        && shape_depth(shapes, shape, true, &mut BTreeSet::new()).is_ok()
+}
+
 /// The radius of a reach ([`focus_radius`] gives the reason).
 fn radius_of(reach: usize) -> FocusRadius {
     FocusRadius::Bounded(2 * (reach + 1) - 1)
@@ -383,6 +402,40 @@ pub fn focus_radius(shapes: &Graph) -> FocusRadius {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: MEDULLA-TYPED-PACKS-R051.6
+    #[test]
+    fn a_shape_reads_forward_when_no_step_enters_a_node() {
+        let forward = |body: &str| {
+            let shapes = crate::graph_from_turtle(&format!(
+                "@prefix sh: <http://www.w3.org/ns/shacl#> . @prefix ex: <http://example.org/> . \
+                 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> . \
+                 ex:S a sh:NodeShape ; {body} ."
+            ))
+            .unwrap();
+            let shape = NamedNode::new_unchecked("http://example.org/S");
+            reads_forward(&shapes, &shape.into())
+        };
+        for body in [
+            "sh:targetClass ex:T ; sh:property [ sh:path ex:p ; sh:class ex:C ]",
+            "sh:targetSubjectsOf ex:p ; sh:closed true",
+            "sh:targetClass ex:T ; sh:property [ sh:path ( ex:p rdf:type ex:q ) ; sh:minCount 1 ]",
+            "sh:targetClass ex:T ; sh:sparql [ sh:select \"SELECT $this WHERE { $this <http://example.org/p> ?x . ?x <http://example.org/q> ?y }\" ]",
+        ] {
+            assert!(forward(body), "{body}");
+        }
+        for body in [
+            "sh:targetObjectsOf ex:p ; sh:minCount 1",
+            "sh:targetClass ex:T ; sh:property [ sh:path [ sh:inversePath ex:p ] ; sh:maxCount 1 ]",
+            "sh:targetClass ex:T ; sh:property [ sh:path ex:p ; sh:node [ sh:property [ sh:path [ sh:inversePath ex:q ] ; sh:maxCount 1 ] ] ]",
+            "sh:targetClass ex:T ; sh:sparql [ sh:select \"SELECT $this WHERE { ?x <http://example.org/p> $this }\" ]",
+            "sh:targetClass ex:T ; sh:sparql [ sh:select \"SELECT $this WHERE { $this <http://example.org/p> ?x . ?y <http://example.org/p> ?x }\" ]",
+            "sh:target [ sh:select \"SELECT ?this WHERE { ?x <http://example.org/p> ?this }\" ] ; sh:closed true",
+        ] {
+            assert!(!forward(body), "{body}");
+        }
+    }
+
     use crate::validate::graph_from_turtle;
 
     fn radius(body: &str) -> FocusRadius {
