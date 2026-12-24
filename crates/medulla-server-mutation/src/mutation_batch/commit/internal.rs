@@ -1267,12 +1267,21 @@ pub async fn commit_staged_graph_delta(
     committed.validate()?;
     // The commit wrote rows the resident core does not hold: evict it here, at the one
     // chokepoint, so the next read materializes the committed rows page by page.
-    request
-        .state
-        .write()
-        .await
-        .registry
-        .evict_resident(request.graph);
+    let kept = {
+        let mut state = request.state.write().await;
+        let left = state.registry.evict_resident(request.graph);
+        let entry = state.registry.get(request.graph);
+        entry.filter(|_| !left).map(|entry| Arc::clone(&entry.core))
+    };
+    // The commons never leaves memory, so it takes the committed rows in one step.
+    if let Some(core) = kept {
+        let (mut snapshot, version) = persistence
+            .read_authoritative_graph_snapshot(&graph_fname)
+            .await?
+            .ok_or_else(|| "the image of a staged commit is missing".to_string())?;
+        snapshot.ledger = core.get_ledger();
+        core.install_committed_snapshot(snapshot, version)?;
+    }
     Ok(committed)
 }
 

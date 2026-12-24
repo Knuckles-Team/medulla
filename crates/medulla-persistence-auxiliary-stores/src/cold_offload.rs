@@ -280,8 +280,23 @@ pub async fn take_out_of_memory(
         }
         s.persistence.clone()?
     };
-    let confirmed = stored_version(&handle.core, &persistence, &handle.name)?;
-    retire(&mut *state.write().await, handle, confirmed)
+    let Some(confirmed) = stored_version(&handle.core, &persistence, &handle.name) else {
+        tracing::debug!(
+            graph = handle.name,
+            version = handle.core.version(),
+            "the graph stays in memory: the store does not confirm its version and rows"
+        );
+        return None;
+    };
+    let left = retire(&mut *state.write().await, handle, confirmed);
+    if left.is_none() {
+        tracing::debug!(
+            graph = handle.name,
+            holders = Arc::strong_count(&handle.core),
+            "the graph stays in memory: somebody uses it or it moved on"
+        );
+    }
+    left
 }
 
 /// The version at which loading `graph_name` gives back what `core` holds: the store has every row

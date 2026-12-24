@@ -36,6 +36,7 @@ from medulla.client import SyncMedullaClient
 
 pytestmark = pytest.mark.no_engine
 EX = "http://example.test/"
+XSD_STRING = "http://www.w3.org/2001/XMLSchema#string"
 COMMONS, CLOSED = "__commons__", f"{EX}closed"
 MARKING = "http-person"
 ALICE, BOB = "usr:http-alice", "usr:http-bob"
@@ -159,7 +160,9 @@ def _write_rows(running: Running, client) -> None:
         # The engine takes a row of another tenant from its System identity only.
         writer = client(TEST_AGENT_ID if "tenant" in keys else ALICE, graph)
         try:
-            writer.nodes.add(f"<{EX}{kind}>", {f"{EX}secret": secret, **keys})
+            # A graph store answers RDF statements: a value with its datatype is one.
+            cell = {"value": secret, "datatype": XSD_STRING}
+            writer.nodes.add(f"<{EX}{kind}>", {f"{EX}secret": cell, **keys})
         finally:
             writer.close()
 
