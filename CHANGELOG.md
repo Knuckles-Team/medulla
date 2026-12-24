@@ -1499,7 +1499,8 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   reads the stores instead, so allow its startup check the same time.
   Allow 10 seconds more when slow requests or long polls run at that moment.
 - **A client that sends during a stop is told to retry.** An open connection answers `BUSY` from the
-  stop signal on, and the requests that run get their answer before the stores close. Before, such a
+  stop signal on, and the requests that run get their answer, and answered reads their audit record,
+  before the stores close. Before, such a
   client could read `ACCESS_DENIED` or an internal error (MEDULLA-DURABLE-KERNEL-R006.10).
 - **An upgrade that can not finish does not begin.** Before the first store is upgraded, the engine
   checks all of them for everything that can refuse an upgrade. If one has a problem, the start

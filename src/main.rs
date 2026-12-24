@@ -630,6 +630,14 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
         );
     }
 
+    // A read is answered when its audit record is queued: write the queue before the stores close.
+    if !medulla_server_api::read_audit::settle(std::time::Duration::from_secs(10)).await {
+        tracing::warn!(
+            code = "READ_AUDIT_NOT_SETTLED",
+            "audit records of answered reads are not written; the stores close without them"
+        );
+    }
+
     // Now stop every background loop and wait for them to end before
     // the durable writer is flushed, so none enqueues work behind its shutdown or fails against
     // it (MEDULLA-DURABLE-KERNEL-R006.7).
