@@ -39,6 +39,7 @@ fn bootstrap() -> Result<GraphBootstrap, CommitRefusal> {
     Ok(GraphBootstrap {
         graph_name: GRAPH.into(),
         graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+        owner: None,
         graph_version: 0,
         snapshot: Vec::new(),
         seal_key_id: None,
@@ -54,6 +55,7 @@ async fn seed(store: &dyn ObjectStore) {
         parent_version: None,
         graph_name: GRAPH.into(),
         graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+        owner: None,
         graph_version: 0,
         snapshot: SegmentHeader {
             key: EMPTY_SHA256.into(),

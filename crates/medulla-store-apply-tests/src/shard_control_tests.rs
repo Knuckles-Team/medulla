@@ -65,6 +65,7 @@ fn every_durable_chokepoint_refuses_the_reserved_control_scope() {
         SHARD_CONTROL_GRAPH,
         SHARD_CONTROL_GRAPH,
         GraphType::Global,
+        None,
         "inc-1",
     )
     .is_err());

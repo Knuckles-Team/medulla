@@ -400,6 +400,19 @@ impl RawGraphRows {
         Ok(None)
     }
 
+    /// The catalog row these rows carry, or `None` for a graph without a durable identity: the
+    /// one source of the recorded owner and of an import that is still running.
+    pub fn catalog_record(
+        &self,
+        graph: &str,
+    ) -> Result<Option<medulla_store::redb_store::store_read::GraphMetaRecord>, String> {
+        self.validate_schema()?;
+        self.meta
+            .as_deref()
+            .map(|meta| medulla_store::redb_store::store_read::decode_meta_record(graph, meta))
+            .transpose()
+    }
+
     /// Total rows across every WD5-BUG-04 table (`resource_*`, `development_lane_*`,
     /// `capacity_*`, provenance-anchor-members, WorkItem command sequence) —
     /// the `ReshardReport::capability_and_resource` source.

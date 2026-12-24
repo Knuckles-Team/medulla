@@ -64,6 +64,13 @@ def _submit_backtest(clean_graph):
     return clean_graph.jobs.submit(graph, KIND, required_capabilities=["backtest"])
 
 
+def _release(client, worker, claim):
+    """End a claimed job, so its lease holds no active-job slot of the tenant."""
+    job_id = claim["job"]["job_id"]
+    client.jobs.cancel(job_id)
+    client.jobs.worker_cancel(job_id, worker, claim["lease"]["epoch"])
+
+
 @pytest.mark.spec("MEDULLA-PLACEMENT-R004.6")
 def test_backtest_job_lands_on_declared_host(clean_graph):
     suffix = uuid.uuid4().hex[:8]
@@ -80,6 +87,7 @@ def test_backtest_job_lands_on_declared_host(clean_graph):
     clean_graph.jobs.worker_register(alpha_worker, alpha, lanes_supported=["general"])
     claim = clean_graph.jobs.worker_claim(alpha_worker, [])
     assert claim is not None
+    _release(clean_graph, alpha_worker, claim)
     assert claim["job"]["job_id"] == job["job_id"]
 
 
@@ -94,6 +102,7 @@ def test_routing_record_names_candidates_and_generation(clean_graph):
     claim = clean_graph.jobs.worker_claim(worker, [])
     assert claim is not None
     status = clean_graph.jobs.status(job["job_id"])
+    _release(clean_graph, worker, claim)
     routing = status["routing"]
     assert len(routing) == 1
     assert routing[0]["required_capability"] == "backtest"

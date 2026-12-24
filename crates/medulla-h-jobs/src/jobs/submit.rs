@@ -361,25 +361,29 @@ pub(super) async fn resolve_job_store(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
 ) -> Result<Arc<JobStore>, Response> {
-    let (persist_dir, clustered) = {
+    let (persist_dir, workers, clustered) = {
         let current = state.read().await;
-        (current.persist_dir.clone(), {
-            #[cfg(feature = "raft")]
+        (
+            current.persist_dir.clone(),
+            current.seams.job_workers.clone(),
             {
-                current.multi_raft.is_some()
-            }
-            #[cfg(not(feature = "raft"))]
-            {
-                false
-            }
-        })
+                #[cfg(feature = "raft")]
+                {
+                    current.multi_raft.is_some()
+                }
+                #[cfg(not(feature = "raft"))]
+                {
+                    false
+                }
+            },
+        )
     };
     let store = job_store(persist_dir.as_deref()).map_err(|error| Response::err(req_id, error))?;
-    if !clustered && !job_workers_started() {
+    if !clustered && workers.get().is_none() {
         let config = analytics_pool_config(state)
             .await
             .map_err(|error| Response::err(req_id, error))?;
-        ensure_job_workers(state.clone(), store.clone(), &config);
+        ensure_job_workers(&workers, state.clone(), store.clone(), &config);
     }
     Ok(store)
 }

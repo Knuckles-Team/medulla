@@ -88,6 +88,10 @@ pub struct VersionManifest {
     /// The graph's type. Written with the root, never inferred: a restore
     /// registers the graph under exactly this type.
     pub graph_type: GraphType,
+    /// The tenant the graph's catalog row records as its owner, which a restore records again.
+    /// Absent for a graph type without an owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
     /// The graph's authoritative version at this manifest's version. A local
     /// store whose graph version is past the head's is ahead of the root.
     pub graph_version: u64,
@@ -141,6 +145,7 @@ pub struct MaterializedVersion {
     pub parent_version: Option<u64>,
     pub graph_name: String,
     pub graph_type: GraphType,
+    pub owner: Option<String>,
     pub graph_version: u64,
     pub seal_key_id: Option<String>,
     pub snapshot: SegmentRef,
@@ -350,6 +355,7 @@ impl ObjectFetcher {
             parent_version: manifest.parent_version,
             graph_name: manifest.graph_name,
             graph_type: manifest.graph_type,
+            owner: manifest.owner,
             graph_version: manifest.graph_version,
             seal_key_id: manifest.seal_key_id,
             snapshot,

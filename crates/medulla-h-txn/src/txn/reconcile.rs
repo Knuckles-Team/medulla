@@ -4,12 +4,7 @@ use super::*;
 
 pub(super) const RECONCILE_LOOKUP_CONCURRENCY: usize = 32;
 
-type ReconcileLookup = (
-    String,
-    Arc<medulla_graph_core::graph::GraphCore>,
-    String,
-    String,
-);
+type ReconcileLookup = (Arc<medulla_graph_core::graph::GraphCore>, String, String);
 type ReconcileLookupResult =
     Option<Result<Option<medulla_protocol_types::mutation_batch::MutationBatchRecord>, String>>;
 
@@ -48,7 +43,7 @@ async fn collect_reconcile_context(
             let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
                 namespace, &graph, &parent_id,
             );
-            lookups.push((graph.clone(), core.clone(), fname.clone(), batch_id));
+            lookups.push((core.clone(), fname.clone(), batch_id));
         }
     }
     Ok(Some(ReconcileContext {
@@ -64,7 +59,7 @@ async fn fanout_reconcile_lookups(
 ) -> Result<Vec<ReconcileLookupResult>, String> {
     let semaphore = Arc::new(tokio::sync::Semaphore::new(RECONCILE_LOOKUP_CONCURRENCY));
     let mut set = tokio::task::JoinSet::new();
-    for (idx, (_graph, _core, fname, batch_id)) in lookups.iter().enumerate() {
+    for (idx, (_core, fname, batch_id)) in lookups.iter().enumerate() {
         let persistence = persistence.clone();
         let semaphore = semaphore.clone();
         let fname = fname.clone();
@@ -116,9 +111,7 @@ pub(super) async fn reconcile_committed_txn(
         lookups,
     } = context;
     let mut read_results = fanout_reconcile_lookups(&persistence, &lookups).await?;
-    for ((graph, core, fname, batch_id), lookup_slot) in
-        lookups.into_iter().zip(read_results.iter_mut())
-    {
+    for ((core, fname, batch_id), lookup_slot) in lookups.into_iter().zip(read_results.iter_mut()) {
         let lookup = lookup_slot.take();
         if let Some(response) = reconcile_txn_candidate(ReconcileTxnCandidate {
             req_id,
@@ -129,7 +122,6 @@ pub(super) async fn reconcile_committed_txn(
             attempt_nonce,
             persistence: &persistence,
             expected_principal: &expected_principal,
-            graph,
             core,
             fname,
             batch_id,
@@ -155,7 +147,6 @@ pub(super) struct ReconcileTxnCandidate<'a> {
     attempt_nonce: Option<Nonce>,
     persistence: &'a Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
     expected_principal: &'a str,
-    graph: String,
     core: Arc<medulla_graph_core::graph::GraphCore>,
     fname: String,
     batch_id: String,
@@ -181,7 +172,6 @@ pub(super) async fn reconcile_txn_candidate(
         &record,
         &args.batch_id,
         &args.fname,
-        &args.graph,
         args.expected_tenant,
         args.expected_principal,
     ) {
@@ -251,7 +241,6 @@ pub(super) fn reconcile_candidate_mismatch(
     record: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
     batch_id: &str,
     physical_graph: &str,
-    logical_graph: &str,
     expected_tenant: Option<&str>,
     expected_principal: &str,
 ) -> ReconcileCandidateMatch {
@@ -280,13 +269,10 @@ pub(super) fn reconcile_candidate_mismatch(
     // caller -- deliberately, because the caller's tenant "is request-boundary
     // authorization and outbox attribution; it is deliberately NOT part of the
     // scope identity" (`medulla_storage::owner::row_key::GRAPH_SHARD_TENANT`).
-    // Comparing it to a caller tenant can therefore never match, which left
-    // crash-recovery reconciliation permanently unable to adopt its own
-    // committed cross-modal child.  The caller's scope survives on the batch's
-    // outbox attribution, exactly like the principal `committing_actor()`
-    // reads, so reconcile against that.
+    // The caller's tenant survives in the authority of the committed envelope, also on a terminal
+    // batch, whose one outbox header names the shard's scope.
     if let Some(tenant) = expected_tenant {
-        if committed_scope_digest(record) != Some(caller_scope_digest(tenant, logical_graph)) {
+        if !matches!(record.committing_tenant(), Ok(committed) if committed == tenant) {
             return ReconcileCandidateMatch::ForeignAuthority("tenant");
         }
     }
@@ -294,32 +280,4 @@ pub(super) fn reconcile_candidate_mismatch(
         return ReconcileCandidateMatch::ForeignAuthority("principal");
     }
     ReconcileCandidateMatch::Match
-}
-
-/// The caller mutation scope a batch was compiled under, as
-/// `medulla_server::mutation_batch::compile` stamps it onto every batch's outbox
-/// attribution: `sha256(tenant || 0x00 || graph)`.
-pub(super) fn caller_scope_digest(tenant: &str, graph: &str) -> String {
-    use sha2::{Digest, Sha256};
-    let mut digest = Sha256::new();
-    digest.update(tenant.as_bytes());
-    digest.update([0]);
-    digest.update(graph.as_bytes());
-    hex::encode(digest.finalize())
-}
-
-/// The caller mutation scope recorded on a committed batch, or `None` when the
-/// batch carries no scope attribution at all. The sibling of
-/// `MutationBatchRecord::committing_actor`, which reads the actor header of the
-/// same attribution row.
-pub(super) fn committed_scope_digest(
-    record: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
-) -> Option<String> {
-    record
-        .batch
-        .outbox
-        .iter()
-        .find_map(|intent| intent.headers.get("scope_sha256"))
-        .filter(|digest| !digest.is_empty())
-        .cloned()
 }

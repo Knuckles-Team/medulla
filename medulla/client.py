@@ -9926,15 +9926,17 @@ class ClusterTopologyClient:
         )
         self._validate_leaders(leaders, expected_leaders)
         self._validate_top_leader(answer, expected_leaders)
-        context = self._validate_auth_binding(answer)
-        self._verify_signature(
-            answer,
-            cluster_id,
-            membership_epoch,
-            placement_epoch,
-            canonical_groups,
-            context,
-        )
+        # Without sign-in there is no identity and no secret to verify it against.
+        if self._client.authenticated:
+            context = self._validate_auth_binding(answer)
+            self._verify_signature(
+                answer,
+                cluster_id,
+                membership_epoch,
+                placement_epoch,
+                canonical_groups,
+                context,
+            )
         self._cluster_id = cluster_id
         self._membership_epoch = membership_epoch
         self._placement_epoch = placement_epoch

@@ -249,6 +249,9 @@ pub async fn copy_graph(
         .ok_or_else(|| {
             GraphCopyRefusal::Source(format!("graph {graph_fname} has no durable identity row"))
         })?;
+    let owner = backend
+        .graph_owner(graph_fname)
+        .map_err(GraphCopyRefusal::Source)?;
     let seal_key_id = backend.seal_key_id().map_err(GraphCopyRefusal::Source)?;
     let manifest = |version: u64, parent: Option<u64>, batches: Vec<SegmentHeader>| {
         let mut manifest = VersionManifest {
@@ -259,6 +262,7 @@ pub async fn copy_graph(
             parent_version: parent,
             graph_name: graph_name.clone(),
             graph_type,
+            owner: owner.clone(),
             graph_version,
             seal_key_id: seal_key_id.clone(),
             snapshot: SegmentHeader {

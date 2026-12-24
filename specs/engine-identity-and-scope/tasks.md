@@ -137,8 +137,8 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T3342 [US6] MEDULLA-IDENTITY-R760.17 An operation that keeps one record for several writers serves each of them (after T146)
 - [ ] T3344 [US6] MEDULLA-IDENTITY-R760.18 The engine knows its own records by a mark nobody can send (after T3342)
 - [ ] T3390 [US6] MEDULLA-IDENTITY-R760.22 An envelope write judges the rows it touches or reads, and no others (after T169)
-- [ ] T3392 [US6] MEDULLA-IDENTITY-R760.23 A channel admits whom its creator lets in
-- [ ] T3393 [US6] MEDULLA-IDENTITY-R760.24 Only the System identity writes the records that steer reviews and settings
+- [ ] T3394 [US6] MEDULLA-IDENTITY-R760.23 A channel admits whom its creator lets in
+- [ ] T3395 [US6] MEDULLA-IDENTITY-R760.24 Only the System identity writes the records that steer reviews and settings
 - [ ] T147 [US6] MEDULLA-IDENTITY-R760.2 A steward approves a dataset share by a row rule (after T092)
 - [ ] T148 [US6] MEDULLA-IDENTITY-R761.1 A job acts with its originator's authority, re-checked at execution (after T101)
 - [ ] T149 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (after T102)
@@ -490,3 +490,21 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Outcome: through the served dispatch, the owner with the live claim stores plan and checkpoint and reads the checkpoint back; the owner with another claim, a colleague, a person of another tenant, everybody after the end of the run, and a plan above the limit change nothing
   - Refusal triggers: ACCESS_DENIED, CHECKPOINT_FENCE_STALE, CONFLICT.
   - Release: 3.3.6.
+- [ ] T3391 [US1] MEDULLA-IDENTITY-R765.8 Record the creating tenant in the durable row of a tenant graph
+  - Files: `crates/medulla-store-apply/src/redb_store/store_batch.rs`, `crates/medulla-protocol-types/src/mutation_batch/model/batch.rs`, `tests/identity/test_access_after_restart_served.py`.
+  - Outcome: after a clean stop and after a kill a member, a reader by grant, a person without rights and a former member read and write exactly what they could before
+  - Refusal triggers: ACCESS_DENIED.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/identity/test_access_after_restart_served.py -q`.
+- [ ] T3393 [US1] MEDULLA-IDENTITY-R765.9 Carry the recorded owner in every copy of a tenant graph
+  - Files: `crates/medulla-raft/src/raft/store/snapshot.rs`, `crates/medulla-raft/src/raft/store/native.rs`, `crates/medulla-raft/src/raft/reshard.rs`, `crates/medulla-storage-recovery/src/object/fetch.rs`, `crates/medulla-storage-recovery/src/object/commit.rs`, `crates/medulla-persistence/src/object_store_backend/mod.rs`, `tests/identity/test_access_after_restart_served.py`.
+  - Outcome: after a restore, a snapshot install and a load from the own store the catalog names the owner the source records, and people read and write what they could at the source
+  - Refusal triggers: ACCESS_DENIED.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/identity/test_access_after_restart_served.py -q`.
+- [ ] T3392 [US1] MEDULLA-IDENTITY-R003.10 Answer the topology of a single engine without sign-in
+  - Files: `crates/medulla-h-graph/src/topology.rs`, `medulla/client.py`, `tests/test_native_no_auth_served.py`.
+  - Outcome: an anonymous caller gets the topology with no groups; a verified caller gets no answer from an engine without a secret
+  - Refusal triggers: ENGINE_UNAVAILABLE.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/test_native_no_auth_served.py -k topology -q`.

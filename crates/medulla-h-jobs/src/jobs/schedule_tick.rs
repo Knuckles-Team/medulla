@@ -26,7 +26,7 @@ use medulla_jobs::schedule::{
     job_for_task_kind, ScheduleRecord, ScheduleTick, TickLedger, TickStatus,
 };
 use medulla_jobs::schedule_run::{
-    decide_window, finished_usage, ScheduleRun, TickOutcome, WindowFacts,
+    decide_window, finished_usage, PassScan, ScheduleRun, TickOutcome, WindowFacts,
 };
 use medulla_protocol_types::protocol::Request;
 use medulla_types::clock::Clock;
@@ -267,14 +267,14 @@ async fn tick_pass(
                 );
             }
         }
+        let scan = PassScan {
+            from_ms,
+            followed: cache.followed.contains(&graph),
+            lookback_ms,
+        };
         let mut due = Vec::new();
         for record in &schedules {
-            let run = load_run(&core, record);
-            let start = match run.cursor_ms {
-                Some(cursor) if !cache.followed.contains(&graph) => cursor + 1,
-                _ => from_ms,
-            }
-            .max(from_ms.saturating_sub(lookback_ms));
+            let start = scan.start_ms(&record.spec, &load_run(&core, record));
             if let Ok(windows) = record.spec.due_windows(start, now_ms + 1) {
                 due.extend(windows.into_iter().map(|window| (window, record.clone())));
             }
@@ -358,7 +358,7 @@ async fn tick_pass(
             }
             let facts = WindowFacts {
                 window_ms: window,
-                live_from_ms: from_ms,
+                live_from_ms: scan.live_from_ms(&record.spec),
                 own_run_active: run
                     .active_job
                     .as_deref()
@@ -1596,6 +1596,31 @@ mod schedule_lifecycle_tick_tests {
         .await;
         assert!(stored.error.is_none(), "{:?}", stored.refusal_text());
         (state, clock)
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R082.9
+    /// Two states of one process, each with a directory of its own, share no jobs and no workers.
+    #[tokio::test]
+    async fn states_of_one_process_share_no_jobs_and_no_workers() {
+        let (state, clock) = Box::pin(ticked_state()).await;
+        let (other, _) = Box::pin(ticked_state()).await;
+        create(&state, &clock, "runs", "association.refresh", None).await;
+        let mut last_ms = clock.now_ms();
+        clock.advance_ms(EVERY_MS / 4);
+        let store = outbox_job_store(&state).await.unwrap();
+        assert!(other.read().await.seams.job_workers.get().is_none());
+        let other_store = outbox_job_store(&other).await.unwrap();
+        for served in [&state, &other] {
+            assert!(served.read().await.seams.job_workers.get().is_some());
+        }
+
+        let mut cache = ScheduleCache::default();
+        wake(&state, &mut cache, &mut last_ms, &clock).await;
+
+        let fired = ticks(&state, &clock, "runs").await.ticks;
+        let job = fired[0].work_item_id.as_deref().expect("a fired window");
+        assert!(store.get(job).is_ok());
+        assert!(other_store.get(job).is_err());
     }
 
     // spec: MEDULLA-IDENTITY-R761.1.3

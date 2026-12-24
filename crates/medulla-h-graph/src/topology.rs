@@ -87,8 +87,13 @@ fn signed_snapshot(
         canonical_groups,
         leaders,
     } = projections;
-    if secret.is_empty() {
-        return Err("cluster discovery signing authority is unavailable".to_string());
+    // A single engine without sign-in holds no secret: its answer carries the digest under the
+    // empty key, which proves nothing about the sender. Neither a verified caller nor a cluster
+    // gets such an answer.
+    if secret.is_empty() && (context.is_authenticated() || !groups.is_empty()) {
+        return Err(
+            "ENGINE_UNAVAILABLE: cluster discovery signing authority is unavailable".to_string(),
+        );
     }
     if cluster_id.len() > MAX_DISCOVERY_FIELD_BYTES
         || !cluster_id.strip_prefix("sha256:").is_some_and(|digest| {
@@ -454,5 +459,52 @@ pub async fn try_handle(
             })
         }
         other => Err(other),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use medulla_identity_core_types::acl::RequestContextClaims;
+    use medulla_protocol_types_result_contract::result_contract::cluster::ClusterGroup;
+
+    fn snapshot(secret: &str, context: &VerifiedRequestContext, groups: Vec<ClusterGroup>) -> bool {
+        let projections = SnapshotProjections {
+            groups,
+            canonical_groups: Vec::new(),
+            leaders: Vec::new(),
+        };
+        signed_snapshot(secret, &sha256_ref("one"), 0, 0, context, projections).is_ok()
+    }
+
+    // spec: MEDULLA-IDENTITY-R003.10
+    #[test]
+    fn only_an_anonymous_caller_gets_a_snapshot_without_a_secret() {
+        let verified = VerifiedRequestContext::from_verified_claims(
+            RequestContextClaims {
+                principal: "person".into(),
+                agent_id: "person".into(),
+                tenant: "tenant".into(),
+                audience: "medulla".into(),
+                policy_version: "1".into(),
+                scopes: vec!["cluster:topology-read".into()],
+                roles: Vec::new(),
+                delegation: Vec::new(),
+                node: None,
+                priority: None,
+                delegation_id: None,
+            },
+            "key".into(),
+        );
+        let anonymous = VerifiedRequestContext::anonymous_local(None);
+        let group = || ClusterGroup {
+            group_id: 1,
+            leader_id: None,
+            members: Vec::new(),
+        };
+        assert!(snapshot("", &anonymous, Vec::new()));
+        assert!(!snapshot("", &anonymous, vec![group()]));
+        assert!(!snapshot("", &verified, Vec::new()));
+        assert!(snapshot("secret", &verified, vec![group()]));
     }
 }

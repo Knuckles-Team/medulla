@@ -135,6 +135,7 @@ pub enum Cmd {
         graph: String,
         name: String,
         graph_type: GraphType,
+        owner: Option<String>,
         done: oneshot::Sender<Result<(), String>>,
     },
     /// Restore one graph's rows from the object root and install the graph

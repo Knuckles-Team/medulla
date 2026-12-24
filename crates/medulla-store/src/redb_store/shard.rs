@@ -1077,8 +1077,8 @@ impl Shard {
         material: CommitMaterial,
         receipt: &MutationBatchRecord,
     ) -> Result<(), String> {
-        let (graph_name, graph_type) =
-            crate::redb_store::store_read::read_graph_identity(self, graph)?.ok_or_else(|| {
+        let catalog = crate::redb_store::store_read::read_graph_meta_record(self, graph)?
+            .ok_or_else(|| {
                 format!(
                     "{}: graph {graph} has no durable identity row to publish under",
                     medulla_types_contract::contract::ServerErrorCode::ObjectGraphIdentityMissing
@@ -1100,8 +1100,9 @@ impl Shard {
         };
         publisher.publish(&PublishedCommit {
             graph_fname: graph,
-            graph_name: &graph_name,
-            graph_type,
+            graph_name: &catalog.name,
+            graph_type: catalog.graph_type,
+            owner: catalog.owner.as_deref(),
             graph_version: receipt.committed_version.target().filter(|_| {
                 matches!(
                     receipt.committed_version,

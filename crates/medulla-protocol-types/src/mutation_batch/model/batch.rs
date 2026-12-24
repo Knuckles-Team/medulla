@@ -93,6 +93,17 @@ fn valid_top_up_subject(subject: &str) -> bool {
 }
 
 impl MutationBatch {
+    /// The caller's verified tenant, from the envelope's authority. The store rebinds
+    /// `identity` to its own scope before it writes a row, so `identity.tenant()` names the
+    /// store there and never the caller. A batch without a caller's authority is an error.
+    pub fn committing_tenant(&self) -> Result<&str, String> {
+        self.envelope
+            .operation()
+            .map(|operation| operation.authority.tenant.as_str())
+            .filter(|tenant| !tenant.is_empty())
+            .ok_or_else(|| "committed MutationBatch carries no tenant authority".to_string())
+    }
+
     /// Build the real ledger parent for a replacement intent. This constructor
     /// does not confer admission authority; the kernel's dedicated top-up path
     /// must verify the old delivery and revision in the same admitted write.

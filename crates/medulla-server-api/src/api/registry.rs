@@ -42,6 +42,8 @@ pub struct SeamRegistry {
     /// engine does not start its wall-clock tick task for this state
     /// (MEDULLA-PLACEMENT-R751.759).
     pub external_schedule_tick: OnceLock<()>,
+    /// Set once the colocated job workers and the schedule tick of this state are started.
+    pub job_workers: Arc<OnceLock<()>>,
     /// The embedder of program text, composed once per state: production builds it from the
     /// declared embedding settings, a test composition injects its own
     /// (MEDULLA-DECISION-ENGINE-R135.16.3).

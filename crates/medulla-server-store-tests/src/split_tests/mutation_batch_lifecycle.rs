@@ -654,3 +654,57 @@ async fn branch_graph_lifecycle_commit_carries_the_owning_tenant() {
     );
     persistence.shutdown();
 }
+
+/// The stored catalog row of a tenant graph names the tenant of the caller that created it, not
+/// the store's own scope, so the engine that opens the store again decides access as before.
+// spec: MEDULLA-IDENTITY-R765.8
+#[tokio::test(flavor = "multi_thread")]
+async fn the_stored_row_of_a_tenant_graph_names_the_creating_tenant() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let dir = medulla_kernel::kernel::persistence::temp_dir("medulla-lifecycle-owner", "create");
+    let persistence = open_backend(&dir);
+    for (graph, graph_type) in [
+        ("tenant__owned____commons__", GraphType::Tenant),
+        ("shared", GraphType::Global),
+    ] {
+        commit_lifecycle(
+            LifecycleCommitRequest::new(
+                &persistence,
+                "create",
+                medulla_server_mutation::mutation_batch::CommitOrigin {
+                    request_id: 1,
+                    principal: Some("principal:lifecycle-test"),
+                },
+                "owner-create-key",
+                graph,
+                Method::CreateGraph {
+                    graph_name: graph.to_string(),
+                    graph_type,
+                },
+                &ResultPayload::Json(serde_json::json!({"created": graph})),
+            )
+            .with_tenant_scope(TENANT),
+        )
+        .await
+        .expect("create commits");
+    }
+    persistence.shutdown();
+    drop(persistence);
+
+    let shard = medulla_store::redb_store::shard::Shard::open(&dir.join("graph-0.redb"))
+        .expect("open the stopped store");
+    let owner_of = |graph: &str| {
+        medulla_store_apply::redb_store::dump::read_all_graph_meta(&shard)
+            .expect("read the catalog")
+            .into_iter()
+            .find(|(_, name, _, _, _)| name == graph)
+            .map(|(_, _, graph_type, _, owner)| (graph_type, owner))
+    };
+    assert_eq!(
+        owner_of("tenant__owned____commons__"),
+        Some((GraphType::Tenant, Some(TENANT.to_string())))
+    );
+    assert_eq!(owner_of("shared"), Some((GraphType::Global, None)));
+    drop(shard);
+    let _ = std::fs::remove_dir_all(dir);
+}
