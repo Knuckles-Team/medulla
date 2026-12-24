@@ -42,6 +42,10 @@ loopback address only.
 - A mining call whose plan reads a SQL source answers; before, it never did. A mining call and a
   transcript now name the refusal of their source or memory instead of `INTERNAL`.
 - An HTTP source that answers with an error status is told apart from one that cannot be reached.
+- An answer that is derived from a node becomes stale when the node changes, also when a second edge,
+  such as `SUPPORTS`, links the same two nodes (MEDULLA-INCREMENTAL-VIEWS-R016).
+- A work item that cannot be submitted answers `INVALID_ARGUMENT` with the reason instead of
+  `INTERNAL` (MEDULLA-IDENTITY-R763.5).
 - The status of an analytical job names the graph version it read, `read_snapshot_version`
   (MEDULLA-FEDERATED-QUERY-R731.1).
 - The lease under which a schedule fired is stored with its tick (MEDULLA-PLACEMENT-R751.753).
