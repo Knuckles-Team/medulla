@@ -943,9 +943,7 @@ pub(super) fn refuse_txn_rows(
         &txn.constructs,
         &txn.plan_writeback,
     ];
-    let every_write = own
-        .into_iter()
-        .chain(txn.extra_writes.iter().map(|(_, methods)| methods));
+    let every_write = own.into_iter().chain(txn.extra_writes.values());
     for method in every_write.flatten() {
         medulla_server_api_knob_config::media_rows::refuse_named_media_rows(method)?;
     }
