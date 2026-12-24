@@ -21,7 +21,9 @@ compares a document only with documents its sender may read (MEDULLA-IDENTITY-R9
 
 The query policies of a graph bind every plan of it, `UnifiedQuery`, `RetrievalRound`, `NlQuery` and
 the streams of `KnowledgeStream` included, also for a caller who does not see the row of the policy
-(MEDULLA-FEDERATED-QUERY-R706). `KnowledgeStream` gives the result of a job to those who may read the
+(MEDULLA-FEDERATED-QUERY-R706). Only the System identity writes a query policy, and only the review of
+a classification claim or the System identity writes a promoted one (MEDULLA-IDENTITY-R760.8).
+`KnowledgeStream` gives the result of a job to those who may read the
 job. A shared key-value entry needs the right to the graph it is shared in, and a schedule whose row
 its owner closes is listed to nobody else. The tile routes of the development viewer bind to a
 loopback address only.

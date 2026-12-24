@@ -9,7 +9,8 @@
 //! It is allowed only for the owner of the asset the assignment names, for the owner of the row
 //! whose keys change (its stored `_owner_id`, else its stored `_owner`), and for a caller
 //! that holds the governance admin capability or is `System`. A tenant link has no such owner:
-//! only an administrator or `System` writes one. The owner of a row neither gives it away nor
+//! only an administrator or `System` writes one. A promoted classification claim binds a query
+//! policy to a column: beside those two only the review of the claim writes one. The owner of a row neither gives it away nor
 //! removes its own name from it: a row without an owner counts as one of the engine, and a row
 //! under another name as made by that person. The registration of a server is written by the
 //! server registry alone, a new one included (MEDULLA-TYPED-PACKS-R072.103). Creating any other
@@ -269,6 +270,15 @@ pub fn refuse_authority_forgery(
         if names_another_bringer(current.as_ref(), after.as_ref(), caller.agent_id) {
             return denied("only the ingest of a source names who brought a record in");
         }
+        if current != after
+            && [&current, &after]
+                .into_iter()
+                .flatten()
+                .any(is_promoted_claim)
+            && marked_row_work() != Some(MarkedRowWork::ClaimStamp)
+        {
+            return denied("only the review of a classification claim writes a promoted one");
+        }
         if changes_the_engine_mark(current.as_ref(), after.as_ref()) {
             return denied("only the operation that keeps a record marks it as the engine's");
         }
@@ -309,6 +319,15 @@ pub fn refuse_authority_forgery(
         }
     }
     Ok(())
+}
+
+/// Whether `row` is a promoted classification claim, which says that a query policy holds for a
+/// column (MEDULLA-FEDERATED-QUERY-R706.7). A proposed claim says nothing yet.
+fn is_promoted_claim(row: &Row) -> bool {
+    use medulla_identity_types::classification::{ClaimState, CLASSIFICATION_CLAIM_LABEL};
+    use medulla_mutation_types::governance_record::label_names;
+    row.get("state").and_then(serde_json::Value::as_str) == Some(ClaimState::Promoted.as_str())
+        && labels_of(row).any(|label| label_names(label, CLASSIFICATION_CLAIM_LABEL))
 }
 
 /// Whether a row under `node_id` can be the registration of a server
