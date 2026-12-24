@@ -437,7 +437,7 @@ async fn record_gate_verdict(
         // (EH-558) would refuse the replay it is meant to allow. The receipt carries
         // the original seal. Same pattern as landing_policy_put and put_observation.
         if !write.replayed {
-            commit(state, &target, operations).await?;
+            commit_landing(state, &target, operations).await?;
         }
         Ok(GateVerdictReceipt {
             node_id: write.node_id,
@@ -997,7 +997,7 @@ async fn landing_policy_put(
         }
         stamp(&mut properties, &target);
         if !write.replayed {
-            commit(
+            commit_landing(
                 state,
                 &target,
                 vec![json!({"op": "upsert_node", "id": write.node_id, "properties": properties})],
@@ -2190,6 +2190,21 @@ fn bounded(operations: Vec<Value>) -> Result<Vec<Value>, String> {
     Ok(medulla_source_types::lifecycle::typed_edge_operations(
         operations,
     ))
+}
+
+/// [`commit`] of the records a landing is decided from, which only the operation that keeps them
+/// writes (MEDULLA-IDENTITY-R760.24).
+async fn commit_landing(
+    state: &Arc<RwLock<ServerState>>,
+    target: &SdlcTarget<'_>,
+    operations: Vec<Value>,
+) -> Result<(), String> {
+    use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
+    with_marked_row_work(
+        MarkedRowWork::LandingRecord,
+        commit(state, target, operations),
+    )
+    .await
 }
 
 /// Commit `operations` as ONE `BatchUpdate` through the ordinary graph gateway.

@@ -2,6 +2,7 @@ use super::router::dispatch_request_method;
 use crate::dispatch::*;
 use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_server_auth::auth::RequestAuthorityExt;
+use medulla_server_graph_request_boundary::dispatch::policy_door::Judged;
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 #[cfg(feature = "redb")]
 use medulla_server_router_arms_request_boundary::dispatch::request_boundary::saga::replayed_response;
@@ -288,10 +289,11 @@ async fn dispatch_authorized(
 
 async fn dispatch_admitted_request(
     state: &Arc<RwLock<ServerState>>,
-    req: Request,
+    judged: Judged,
     verified_context: &VerifiedRequestContext,
     authority: DispatchAuthority,
 ) -> Response {
+    let req = judged.request();
     // The handler side begins: everything from here to the response is `Handling`.
     medulla_observe::registry::requests::advance(
         medulla_observe::machine::request::RequestEvent::Handle,
@@ -322,12 +324,11 @@ async fn dispatch_admitted_request(
         Ok(authority) => authority,
         Err(error) => return Response::err(req.id, error),
     };
+    let (req_id, method_for_finalize) = (req.id, req.method.clone());
     let operation = async {
-        let req_id = req.id;
-        let method_for_finalize = req.method.clone();
         // `dispatch_request_method` returns a boxed `Send` future, so the whole
         // router tree stays out of this future's concrete type.
-        let response = dispatch_request_method(state, req, verified_context, authority).await;
+        let response = dispatch_request_method(state, judged, verified_context, authority).await;
         finalize_dispatch_response(req_id, response, &method_for_finalize, session_control)
     };
     #[cfg(feature = "redb")]

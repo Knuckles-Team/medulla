@@ -323,6 +323,7 @@ MeetingTranscriptRevision
 MemoryExport
 MemoryRecall
 MemoryRemember
+Metrics
 MineAnomaly
 MineAssociate
 MineCausalImpact

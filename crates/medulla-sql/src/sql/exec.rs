@@ -45,10 +45,10 @@ use medulla_sql_udfs::{
     udfs::bm25_snippet_udf, udfs::catalog_relevance_udf, udfs::epistemic_decay_udf,
     udfs::greatest_udf, udfs::int4range_udf, udfs::ipcontains_udf, udfs::ipfamily_udf,
     udfs::iphost_udf, udfs::ipmasklen_udf, udfs::json_get_f64_udf, udfs::json_get_i64_udf,
-    udfs::json_get_udf, udfs::least_udf, udfs::md5_udf, udfs::range_contained_by_udf,
-    udfs::range_contains_range_udf, udfs::range_contains_udf, udfs::range_overlaps_udf,
-    udfs::sha1_udf, udfs::sha256_udf, udfs::time_bucket_udf, udfs::tsrange_udf,
-    udfs::vector_cosine_udf, udfs::vector_ip_udf, udfs::vector_l2_udf,
+    udfs::json_get_udf, udfs::least_udf, udfs::mask_partial_udf, udfs::md5_udf,
+    udfs::range_contained_by_udf, udfs::range_contains_range_udf, udfs::range_contains_udf,
+    udfs::range_overlaps_udf, udfs::sha1_udf, udfs::sha256_udf, udfs::time_bucket_udf,
+    udfs::tsrange_udf, udfs::vector_cosine_udf, udfs::vector_ip_udf, udfs::vector_l2_udf,
 };
 use medulla_table_catalog::ann_plan::AnnIndexPlan;
 use medulla_table_store::tables::TableStore;
@@ -109,6 +109,7 @@ fn register_pg_common(
     ctx.register_udf(md5_udf());
     ctx.register_udf(sha1_udf());
     ctx.register_udf(sha256_udf());
+    ctx.register_udf(mask_partial_udf());
     ctx.register_udf(base64_encode_udf());
     ctx.register_udf(base64_decode_udf());
     ctx.register_udf(ipfamily_udf());
@@ -1580,7 +1581,8 @@ fn cell_to_json(col: &dyn Array, row: usize) -> Result<serde_json::Value, String
     use arrow::util::display::array_value_to_string;
     use serde_json::Value;
 
-    if col.is_null(row) {
+    // A column of the type Null, as a mask makes one, has no validity of its rows to ask.
+    if col.is_null(row) || matches!(col.data_type(), Null) {
         return Ok(Value::Null);
     }
 

@@ -77,7 +77,12 @@ pub fn run_statement(stmt: &Statement, ctx: &PlanCtx) -> Result<UqlResult, Strin
 /// graph; a statement that runs its stages one by one, or reads knowledge beside its rows, refuses.
 fn check_policies(stmt: &Statement, ctx: &PlanCtx) -> Result<(), String> {
     let principal = ctx.principal.map_or("", |principal| principal.0);
-    let bound = ctx.policies.is_some_and(|set| set.binds(principal));
+    let bound = binds(ctx);
+    if let (Some(set), Body::Pipeline(plan), Mode::Explain) = (ctx.policies, &stmt.body, stmt.mode)
+    {
+        // A plan its run refuses is not explained either.
+        set.check_plan(plan, principal)?;
+    }
     let plain = match (&stmt.body, stmt.mode) {
         (Body::Pipeline(_), Mode::Explain) => true,
         (Body::Pipeline(plan), Mode::Run) => {
@@ -95,6 +100,12 @@ fn check_policies(stmt: &Statement, ctx: &PlanCtx) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// Whether a query policy of the graph binds the caller.
+fn binds(ctx: &PlanCtx) -> bool {
+    let principal = ctx.principal.map_or("", |principal| principal.0);
+    ctx.policies.is_some_and(|set| set.binds(principal))
 }
 
 #[cfg(feature = "federation")]
@@ -386,12 +397,27 @@ fn stage_text(op: &Op) -> String {
     medulla_query_types::wire::uql_op(op).unwrap_or_else(|e| format!("<unprintable: {e}>"))
 }
 
-fn explain(plan: &Plan, ctx: &PlanCtx, warnings: Vec<String>) -> Result<UqlResult, String> {
-    let optimized = plan_optimize(plan.clone(), ctx);
+/// What a plan is explained without while a query policy binds the caller: the statistics of the
+/// graph count the rows and values the policy holds back, and the optimizer orders by them
+/// (MEDULLA-FEDERATED-QUERY-R706.13).
+const ESTIMATES_WITHHELD: &str =
+    "POLICY_ESTIMATES_WITHHELD: a query policy of the graph binds the \
+                                  caller; the plan stands as written, without estimates";
+
+fn explain(plan: &Plan, ctx: &PlanCtx, mut warnings: Vec<String>) -> Result<UqlResult, String> {
+    let withheld = binds(ctx);
+    let (optimized, estimated) = if withheld {
+        warnings.push(ESTIMATES_WITHHELD.to_string());
+        (plan.clone(), vec![0.0; plan.ops.len()])
+    } else {
+        let optimized = plan_optimize(plan.clone(), ctx);
+        let estimated = estimates(&optimized.ops, ctx);
+        (optimized, estimated)
+    };
     let stages = optimized
         .ops
         .iter()
-        .zip(estimates(&optimized.ops, ctx))
+        .zip(estimated)
         .map(|(op, estimated_rows)| {
             UqlStageReport::planned(stage_text(op), uql_modality(op), estimated_rows)
         })
@@ -403,8 +429,9 @@ fn explain(plan: &Plan, ctx: &PlanCtx, warnings: Vec<String>) -> Result<UqlResul
         };
     // MEDULLA-FEDERATED-QUERY-R091.5: the kept plans of the foreign sources the plan reads.
     #[cfg(feature = "federation")]
-    let kept_plans = ctx
-        .federation
+    let foreign = ctx.federation.filter(|_| !withheld);
+    #[cfg(feature = "federation")]
+    let kept_plans = foreign
         .map(|foreign| foreign.kept_plans(&optimized.ops))
         .unwrap_or_default();
     #[cfg(not(feature = "federation"))]
@@ -412,8 +439,7 @@ fn explain(plan: &Plan, ctx: &PlanCtx, warnings: Vec<String>) -> Result<UqlResul
     // MEDULLA-CQ-ORCH-R011.3: with no kept plan, the baseline plan in force.
     #[cfg(feature = "federation")]
     let baseline_digest = if kept_plans.is_empty() {
-        ctx.federation
-            .and_then(|foreign| foreign.baseline_digest(&optimized.ops))
+        foreign.and_then(|foreign| foreign.baseline_digest(&optimized.ops))
     } else {
         None
     };

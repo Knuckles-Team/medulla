@@ -1150,6 +1150,137 @@ mod placement_admin_wire_rpc {
         commit_as(state, writer, txn_id).await
     }
 
+    // spec: MEDULLA-FEDERATED-QUERY-R706.13
+    /// A write that would read or replace a row a query policy holds back is refused before it is
+    /// proposed: it answers nothing of the row, and no replica changes.
+    #[cfg(feature = "security")]
+    #[test]
+    fn a_query_policy_stops_a_write_before_it_is_proposed() {
+        let driver = medulla_server::spawn_engine_driver(|| {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(4)
+                .thread_stack_size(medulla_server::ENGINE_WORKER_STACK_BYTES)
+                .enable_all()
+                .build()
+                .expect("build engine-contract runtime");
+            runtime.block_on(policed_writes_on_three_replicas());
+        });
+        let driver = driver.expect("spawn the engine test driver thread");
+        if let Err(error) = medulla_kernel::bounded_join::join_within(
+            driver,
+            "policed writes three-node cluster test driver",
+            PLACEMENT_ADMIN_SCENARIO_TIMEOUT,
+        ) {
+            panic!("{error}");
+        }
+    }
+
+    #[cfg(feature = "security")]
+    async fn policed_writes_on_three_replicas() {
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let replicas = three_replicas("policed-writes").await;
+        let leader = &replicas.leader;
+        let secret = "secret-value-of-the-row";
+        let shared = "org";
+        for (id, row) in [
+            (
+                "held",
+                serde_json::json!({"type": "Person", "email": secret, "_shared_scope": shared}),
+            ),
+            ("marking", serde_json::json!({"type": "Marking"})),
+            (
+                "claim",
+                serde_json::json!({
+                    "type": "ClassificationClaim", "asset": "col:Person.email",
+                    "state": "promoted", "categories": ["pii"], "_shared_scope": shared,
+                }),
+            ),
+            (
+                "policy",
+                serde_json::json!({
+                    "type": "QueryPolicy", "tag": "pii", "kind": "mask",
+                    "method": "redact", "principals_exempt": [],
+                }),
+            ),
+        ] {
+            let id = if id == "marking" { "marking:pii" } else { id };
+            let add = Method::AddNode {
+                node_id: id.to_string(),
+                properties_msgpack: rmp_serde::to_vec_named(&row).unwrap(),
+            };
+            let added = send_as(leader, (TEST_AGENT, GRAPH), add).await;
+            assert!(added.error.is_none(), "{id}: {added:?}");
+        }
+        let held = |state: Arc<RwLock<ServerState>>| async move {
+            let state = state.read().await;
+            let entry = state.registry.get(GRAPH);
+            entry.and_then(|entry| entry.core.get_node_properties("held"))
+        };
+        for state in replicas.states.values() {
+            wait_until(Duration::from_secs(10), || async {
+                let state = state.read().await;
+                let entry = state.registry.get(GRAPH);
+                entry.is_some_and(|entry| entry.core.get_node_properties("policy").is_some())
+            })
+            .await
+            .expect("the policy reaches every replica");
+        }
+        let before = held(leader.clone()).await.expect("the row");
+        let operations = |row: serde_json::Value| {
+            rmp_serde::to_vec_named(&serde_json::json!([
+                {"op": "add_node", "id": "held", "properties": row}
+            ]))
+            .unwrap()
+        };
+        let taken = serde_json::json!({"type": "Person", "email": "taken"});
+        let writes = [
+            Method::CypherQuery {
+                query: "MATCH (n) WHERE n.type = 'Person' SET n.seen = 1 RETURN n.email".into(),
+                mode: medulla_protocol_types::protocol::CypherMode::Write,
+                view: None,
+            },
+            Method::Sql {
+                query: "UPDATE nodes SET seen = 1 WHERE id = 'held' RETURNING email".into(),
+                params_msgpack: Vec::new(),
+            },
+            Method::GraphQl {
+                query: "mutation { updateNode(id: \"held\", props: {seen: 1}) { id email } }"
+                    .into(),
+                variables: None,
+            },
+            Method::BatchUpdate {
+                operations_msgpack: operations(taken.clone()),
+            },
+            Method::MultiGraphBatchUpdate {
+                batches_msgpack: rmp_serde::to_vec_named(&[(GRAPH, operations(taken))]).unwrap(),
+            },
+        ];
+        let mut open = Vec::new();
+        for method in writes {
+            let name = method.tag_name();
+            let answer = send_as(leader, ("member-a", GRAPH), method).await;
+            let told = format!("{answer:?}");
+            let refused = answer
+                .error
+                .as_deref()
+                .is_some_and(|error| error.contains("POLICY_REWRITE_UNSUPPORTED_QUERY"));
+            if !refused || told.contains(secret) {
+                open.push(format!("{name}: {told}"));
+            }
+        }
+        for (id, state) in &replicas.states {
+            if held(state.clone()).await.as_ref() != Some(&before) {
+                open.push(format!("replica {id} holds another row"));
+            }
+        }
+        assert!(open.is_empty(), "{open:#?}");
+        for (_, node) in replicas.nodes {
+            node.multi.stop_listener();
+            let _ = node.handle.raft.shutdown().await;
+        }
+        let _ = std::fs::remove_dir_all(&replicas.root);
+    }
+
     // spec: MEDULLA-IDENTITY-R760.6
     // spec: MEDULLA-IDENTITY-R760.9
     // spec: MEDULLA-DURABLE-KERNEL-R896
@@ -1177,15 +1308,26 @@ mod placement_admin_wire_rpc {
         }
     }
 
+    /// Three replicas that hold the graph `GRAPH`, with the writers `member-a` and `member-b`.
     #[cfg(feature = "security")]
-    async fn member_transaction_on_three_replicas() {
+    struct Replicas {
+        root: String,
+        states: BTreeMap<u64, Arc<RwLock<ServerState>>>,
+        nodes: BTreeMap<u64, node::StartedNode>,
+        first: u64,
+        leader: Arc<RwLock<ServerState>>,
+    }
+
+    #[cfg(feature = "security")]
+    const GRAPH: &str = "acme:rows";
+
+    #[cfg(feature = "security")]
+    async fn three_replicas(tag: &str) -> Replicas {
         use medulla_direct_state::direct_state::DEFAULT_GROUP;
         use medulla_identity_core_types::acl::{
             Grant, GrantEffect, RbacAction, ResourceSelector, Role,
         };
-        const GRAPH: &str = "acme:rows";
-        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-        let root = fresh_dir("member-transaction");
+        let root = fresh_dir(tag);
         let ports = free_ports(3);
         let mut states = BTreeMap::new();
         let mut nodes = BTreeMap::new();
@@ -1243,6 +1385,26 @@ mod placement_admin_wire_rpc {
         )
         .await;
         assert!(created.error.is_none(), "{created:?}");
+        Replicas {
+            root,
+            states,
+            nodes,
+            first,
+            leader,
+        }
+    }
+
+    #[cfg(feature = "security")]
+    async fn member_transaction_on_three_replicas() {
+        use medulla_direct_state::direct_state::DEFAULT_GROUP;
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let Replicas {
+            root,
+            states,
+            nodes,
+            first,
+            leader,
+        } = three_replicas("member-transaction").await;
 
         let private = serde_json::json!({"type": "Note", "_shared_scope": "private"});
         let committed =

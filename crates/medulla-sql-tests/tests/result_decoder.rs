@@ -205,3 +205,11 @@ fn narrow_numeric_decimal_timestamp_cells_decode() {
     let v = rows(&r);
     assert_eq!(v[0][0], json!("2024-01-02"));
 }
+
+/// A masked column is `NULL` in the statement and `null` in the answer.
+// spec: MEDULLA-FEDERATED-QUERY-R706.2
+#[test]
+fn a_null_literal_decodes_to_null() {
+    let r = run("SELECT id, NULL AS \"type\" FROM nodes WHERE id = 'n2'");
+    assert_eq!(rows(&r), vec![vec![json!("n2"), json!(null)]]);
+}

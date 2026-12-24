@@ -26,11 +26,18 @@ bind. Of several masks on a column the one that shows least counts. Every other 
 refuses with `POLICY_REWRITE_UNSUPPORTED_QUERY`: Cypher, GraphQL, the PostgreSQL, MySQL, TDS and Bolt
 protocols, SPARQL over HTTP, `RetrievalRound`, `BookmarkRelations`, the reads of single rows, mining,
 exports and transactions among them. A row filter exempts nobody yet, and a policy that cannot be read
-refuses everybody. The `System` identity passes that refusal; a graph without a policy is not concerned
-(MEDULLA-FEDERATED-QUERY-R706.13).
+refuses everybody: its answer tells the code, and the log tells the record. The `System` identity passes
+that refusal; a graph without a policy is not concerned. A mask exempts a principal by its exact name,
+not by a role or a group. An `EXPLAIN` a policy binds shows the plan as written, without estimates;
+`Metrics` refuses, and `ListGraphs` leaves out the counts of such a graph. A `partial` mask keeps the
+last four characters. When the server stops, a read another protocol or listener serves at that moment
+may be missing in the audit log (MEDULLA-FEDERATED-QUERY-R706.13).
 
 Only the System identity writes a query policy, and only the review of a classification claim or the
-System identity writes a promoted one (MEDULLA-IDENTITY-R760.8). `KnowledgeStream` gives the result of a
+System identity writes a promoted one (MEDULLA-IDENTITY-R760.8). A landing policy, a gate verdict and
+a delivery are written only by their own operations, which ask for `lifecycle:write`, and an approval or
+a review of a change only by the ingest of its source; a client that wrote one as a plain node uses
+`LandingPolicyPut`, `RecordGateVerdict` or `SourceIngest` (MEDULLA-IDENTITY-R760.24). `KnowledgeStream` gives the result of a
 job to those who may read the job. A shared key-value entry needs the right to the graph it is shared
 in, and a schedule whose row its owner closes is not found by anybody else. The tile routes of the
 development viewer bind to a loopback address only. An override of the fleet catalog from 3.3.5 or

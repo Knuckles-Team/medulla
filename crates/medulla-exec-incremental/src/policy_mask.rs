@@ -3,10 +3,10 @@
 //! ONE policy set, ONE rewrite, every query language: a policy binds to a
 //! classification tag (MEDULLA-TYPED-PACKS-R652 markings / R803 detections).
 //! [`apply_policies`] rewrites the shared [`Plan`] IR before pushdown — the
-//! same rewrite serves UQL, UnifiedQuery, SQL and SPARQL (the served SQL and
-//! SPARQL paths reach it through the projection adapters [`sql_read_rewrite`]
-//! and [`sparql_read_rewrite`]; `execute` runs it at its top,
-//! MEDULLA-FEDERATED-QUERY-R706.3). The rewrite is pure and writes nothing:
+//! same rewrite serves UQL and UnifiedQuery (`execute` runs it at its top,
+//! MEDULLA-FEDERATED-QUERY-R706.3); a SQL read takes the same policies into its
+//! parsed statement (`medulla_sql_lang::sql::governed_read`), and a SPARQL read
+//! refuses them. The rewrite is pure and writes nothing:
 //! it mutates only the owned pre-pushdown plan copy and returns the applied
 //! policies as evidence records (no masked value ever rides on the record).
 
@@ -160,26 +160,6 @@ impl<'a> From<&'a str> for PrincipalRef<'a> {
 /// (MEDULLA-FEDERATED-QUERY-R706.5); the wire types live with `UqlResult`.
 use medulla_query_types::wire::{AppliedPolicy, PolicyKind};
 
-/// The value-level mask (MEDULLA-FEDERATED-QUERY-R706.2): `null` gives `NULL`;
-/// `hash` gives lowercase SHA-256 hex; `partial` keeps the last 4 characters and
-/// replaces the rest with `*` (a value of 4 characters or fewer is FULLY masked —
-/// a masked value is never returned raw); `redact` gives `[REDACTED]`.
-pub fn mask_expr(method: MaskMethod, value: &str) -> String {
-    match method {
-        MaskMethod::Null => "NULL".to_string(),
-        MaskMethod::Hash => sha256_hex(value.as_bytes()),
-        MaskMethod::Partial => {
-            let n = value.len();
-            if n <= 4 {
-                "*".repeat(n)
-            } else {
-                format!("{}{}", "*".repeat(n - 4), &value[n - 4..])
-            }
-        }
-        MaskMethod::Redact => "[REDACTED]".to_string(),
-    }
-}
-
 /// Lowercase SHA-256 hex — the same digest the medulla-kernel audit chain hashes
 /// with (the kernel's `sha2` `Sha256::digest` helper).
 fn sha256_hex(input: &[u8]) -> String {
@@ -203,14 +183,6 @@ pub fn mask_column_expr(method: MaskMethod, column: &str) -> String {
         MaskMethod::Partial => format!("MASK_PARTIAL({column})"),
         MaskMethod::Redact => "'[REDACTED]'".to_string(),
     }
-}
-
-/// The projection adapter (MEDULLA-FEDERATED-QUERY-R706.3): one query language's
-/// projected column list (a SQL SELECT list, a SPARQL SELECT variable list, the
-/// UQL `RETURN` channels) adapted to the shared [`Plan`] IR, so the ONE rewrite
-/// [`apply_policies`] serves every language.
-pub fn projection_plan(columns: Vec<String>) -> Plan {
-    Plan::new(vec![Op::Project { channels: columns }])
 }
 
 /// The shared predicate syntax → plan algebra (the R078 tenant predicates join the
@@ -368,7 +340,16 @@ pub struct PolicyLoadError {
 
 impl std::fmt::Display for PolicyLoadError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}: {} ({})", self.code, self.record, self.field)
+        // A shape names its policy (MEDULLA-FEDERATED-QUERY-R706.10); any other record is told to the
+        // log only, because the reader of the graph may not see it.
+        if self.code == shape_invalid_code() {
+            return write!(f, "{}: {} ({})", self.code, self.record, self.field);
+        }
+        write!(
+            f,
+            "{}: a query policy of the graph cannot be applied",
+            self.code
+        )
     }
 }
 
@@ -789,7 +770,7 @@ pub fn judge_rows(
     if set.has_shapes() {
         return Err(format!(
             "{}: this build has no SHACL engine",
-            medulla_types_contract::contract::ServerErrorCode::PolicyShapeInvalid.as_str()
+            shape_invalid_code()
         ));
     }
     Ok(RowVerdicts {
@@ -830,7 +811,6 @@ pub fn apply_shape_policies(
     })
 }
 
-#[cfg(feature = "owl")]
 fn shape_invalid_code() -> &'static str {
     medulla_types_contract::contract::ServerErrorCode::PolicyShapeInvalid.as_str()
 }
@@ -841,213 +821,6 @@ fn shape_invalid_code() -> &'static str {
 pub fn policy_digest(set: &PolicySet) -> String {
     let canonical = serde_json::to_vec(set).unwrap_or_default();
     sha256_hex(&canonical)
-}
-
-/// One SQL SELECT-list entry → (column, optional alias): `col AS alias`, `col
-/// alias`, a quoted `"col"` (the tag-named form) or a bare `col`.
-fn parse_select_entry(entry: &str) -> (String, Option<String>) {
-    let entry = entry.trim();
-    let upper = entry.to_ascii_uppercase();
-    if let Some(at) = upper.rfind(" AS ") {
-        let column = entry[..at].trim();
-        let column = column
-            .strip_prefix('"')
-            .and_then(|c| c.strip_suffix('"'))
-            .unwrap_or(column);
-        return (column.to_string(), Some(entry[at + 4..].trim().to_string()));
-    }
-    if entry.len() >= 2 && entry.starts_with('"') && entry.ends_with('"') {
-        return (entry[1..entry.len() - 1].to_string(), None);
-    }
-    let parts: Vec<&str> = entry.split_whitespace().collect();
-    if parts.len() == 2 {
-        return (parts[0].to_string(), Some(parts[1].to_string()));
-    }
-    (entry.to_string(), None)
-}
-
-/// The SQL projection adapter (MEDULLA-FEDERATED-QUERY-R706.3): a read SQL
-/// statement's top-level SELECT list, run through the ONE rewrite [`apply_policies`].
-/// Returns the pushed query — the masked projection in the SELECT list, the
-/// row-filter predicates AND-joined into the WHERE (inserted before the `FROM`
-/// when none is present) — plus the applied policies as evidence. Refuses (the
-/// error is a refusal string) when a bound row filter cannot be spliced into the
-/// shape: fail closed — a read with an inexpressible row filter never runs raw.
-pub fn sql_read_rewrite(
-    query: &str,
-    set: &PolicySet,
-    principal: &PrincipalRef,
-) -> Result<(String, Vec<AppliedPolicy>), String> {
-    if set.is_empty() {
-        return Ok((query.to_string(), Vec::new()));
-    }
-    let upper = query.to_ascii_uppercase();
-    let Some(select_at) = upper.find("SELECT ") else {
-        return Err(
-            "POLICY_REWRITE_UNSUPPORTED_QUERY: no top-level SELECT projection to mask".to_string(),
-        );
-    };
-    let list_start = select_at + "SELECT ".len();
-    let Some(from_at) = upper[list_start..].find(" FROM ").map(|i| list_start + i) else {
-        return Err(
-            "POLICY_REWRITE_UNSUPPORTED_QUERY: no top-level SELECT … FROM projection to mask"
-                .to_string(),
-        );
-    };
-    let select_list = &query[list_start..from_at];
-    if select_list.contains('(') || select_list.contains('*') {
-        return Err(
-            "POLICY_REWRITE_UNSUPPORTED_QUERY: the SELECT list is not a plain column list"
-                .to_string(),
-        );
-    }
-    let entries: Vec<String> = select_list
-        .split(',')
-        .map(|c| c.trim().to_string())
-        .filter(|c| !c.is_empty())
-        .collect();
-    let columns: Vec<String> = entries.iter().map(|e| parse_select_entry(e).0).collect();
-    let mut plan = projection_plan(columns);
-    let applied = apply_policies(&mut plan, set, principal);
-    let channels = match &plan.ops[0] {
-        Op::Project { channels } => channels.clone(),
-        _ => unreachable!("projection_plan emits exactly one Project"),
-    };
-    // Splice the (possibly masked) entries back, keeping each entry's alias.
-    let new_list: Vec<String> = entries
-        .iter()
-        .enumerate()
-        .map(|(i, entry)| {
-            let rewritten = &channels[i];
-            if rewritten == entry {
-                entry.clone()
-            } else {
-                let alias = parse_select_entry(entry).1;
-                match alias {
-                    Some(alias) => format!("{rewritten} AS {alias}"),
-                    // The rewrite replaces the column with a literal or a function
-                    // expression; without the column's own name as an alias, SQL
-                    // keys the result by the expression's own text (the masked
-                    // VALUE stays right, the column KEY goes wrong). The alias is
-                    // quoted so a dotted or quoted source column stays valid SQL.
-                    None => format!("{} AS \"{}\"", rewritten, parse_select_entry(entry).0),
-                }
-            }
-        })
-        .collect();
-    // The row filters AND-join the existing WHERE clause (inserted right after
-    // the `FROM …` table reference when the statement has none).
-    let where_splice: Option<(usize, String)> = if set.row_filters.is_empty() {
-        None
-    } else {
-        let clause = set
-            .row_filters
-            .iter()
-            .map(|f| format!("({})", f.predicate.trim()))
-            .collect::<Vec<_>>()
-            .join(" AND ");
-        let tail = &upper[from_at..];
-        let where_pos = tail.find(" WHERE ").map(|i| from_at + i);
-        let clause_end = [" GROUP BY ", " HAVING ", " ORDER BY ", " LIMIT "]
-            .iter()
-            .filter_map(|k| tail.find(k))
-            .min()
-            .map(|i| from_at + i)
-            .unwrap_or(query.len());
-        let mut at = clause_end;
-        while at > from_at {
-            match query.as_bytes().get(at - 1) {
-                Some(b' ' | b'\t' | b'\n' | b'\r' | b';') => at -= 1,
-                _ => break,
-            }
-        }
-        let text = match where_pos {
-            Some(_) => format!(" AND {clause}"),
-            None => format!(" WHERE {clause}"),
-        };
-        Some((at, text))
-    };
-    let mut out = String::with_capacity(query.len());
-    out.push_str(&query[..list_start]);
-    out.push_str(&new_list.join(", "));
-    match where_splice {
-        Some((at, text)) => {
-            out.push_str(&query[from_at..at]);
-            out.push_str(&text);
-            out.push_str(&query[at..]);
-        }
-        None => out.push_str(&query[from_at..]),
-    }
-    Ok((out, applied))
-}
-
-/// The SPARQL projection adapter (MEDULLA-FEDERATED-QUERY-R706.3): a SPARQL
-/// `SELECT … WHERE …` statement's projection, run through the ONE rewrite
-/// [`apply_policies`]. A row filter splices in as a `FILTER (…)` (the shared
-/// predicate syntax is SPARQL-compatible once single quotes become double). A
-/// COLUMN MASK cannot be expressed inline in SPARQL 1.1, so a tagged projection
-/// is refused — fail closed, until the value-level boundary of the served row
-/// lands. An empty policy set returns the query byte-for-byte.
-pub fn sparql_read_rewrite(
-    query: &str,
-    set: &PolicySet,
-    principal: &PrincipalRef,
-) -> Result<(String, Vec<AppliedPolicy>), String> {
-    if set.is_empty() {
-        return Ok((query.to_string(), Vec::new()));
-    }
-    let upper = query.to_ascii_uppercase();
-    let Some(select_at) = upper.find("SELECT ") else {
-        return Err(
-            "POLICY_REWRITE_UNSUPPORTED_QUERY: no SPARQL SELECT projection to mask".to_string(),
-        );
-    };
-    let list_start = select_at + "SELECT ".len();
-    let Some(where_rel) = upper[list_start..].find(" WHERE ") else {
-        return Err(
-            "POLICY_REWRITE_UNSUPPORTED_QUERY: no SPARQL SELECT … WHERE projection to mask"
-                .to_string(),
-        );
-    };
-    let vars: Vec<String> = query[list_start..list_start + where_rel]
-        .split_whitespace()
-        .map(|v| v.to_string())
-        .collect();
-    let mut plan = projection_plan(vars.clone());
-    let applied = apply_policies(&mut plan, set, principal);
-    // A SPARQL variable names a masked column when it equals a mask tag or the
-    // tag's first path segment (?pii ← pii.email): the query text cannot resolve
-    // the variable → column binding, so the served boundary fails closed instead
-    // of projecting the raw value.
-    let var_masked = set.masks.iter().any(|m| {
-        m.principals_exempt
-            .iter()
-            .all(|exempt| principal.0 != exempt)
-            && vars.iter().any(|v| {
-                let name = v.strip_prefix('?').unwrap_or(v.as_str());
-                m.tag == name || m.tag.starts_with(&format!("{name}."))
-            })
-    });
-    if applied.iter().any(|a| a.kind == PolicyKind::Mask) || var_masked {
-        return Err(
-            "POLICY_SPARQL_MASK_UNSUPPORTED: SPARQL 1.1 cannot express the masked \
-             projection inline; a tagged projection is refused until the value-level \
-             boundary of MEDULLA-FEDERATED-QUERY-R706.3 lands"
-                .to_string(),
-        );
-    }
-    let filters: Vec<String> = set
-        .row_filters
-        .iter()
-        .map(|f| format!("FILTER ({})", f.predicate.trim().replace('\'', "\"")))
-        .collect();
-    if filters.is_empty() {
-        return Ok((query.to_string(), applied));
-    }
-    let insert_at = list_start + where_rel + " WHERE ".len();
-    let mut out = query.to_string();
-    out.insert_str(insert_at, &format!("{} ", filters.join(" ")));
-    Ok((out, applied))
 }
 
 #[cfg(test)]
@@ -1082,27 +855,6 @@ mod tests {
             filter
         );
         assert!(serde_json::from_str::<RowFilterPolicy>(r#"{"tag":"t"}"#).is_err());
-    }
-
-    // spec: MEDULLA-FEDERATED-QUERY-R706.2
-    #[test]
-    fn mask_expr_covers_the_closed_set() {
-        assert_eq!(mask_expr(MaskMethod::Null, "john@example.com"), "NULL");
-        assert_eq!(
-            mask_expr(MaskMethod::Redact, "john@example.com"),
-            "[REDACTED]"
-        );
-        assert_eq!(
-            mask_expr(MaskMethod::Partial, "password-123"),
-            "********-123"
-        );
-        assert_eq!(mask_expr(MaskMethod::Partial, "ab"), "**");
-        assert_eq!(mask_expr(MaskMethod::Partial, "abcd"), "****");
-        // lowercase SHA-256 hex of "john@example.com"
-        assert_eq!(
-            mask_expr(MaskMethod::Hash, "john@example.com"),
-            "855f96e983f1f8e8be944692b6f719fd54329826cb62e98015efee8e2e071dd4"
-        );
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R706.2

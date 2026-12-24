@@ -89,17 +89,6 @@ async fn seed_value(
     }
 }
 
-async fn authorize_graph(
-    state: &Arc<RwLock<ServerState>>,
-    authority: &CarrierAuthority,
-    graph: &str,
-    access: AccessLevel,
-) -> Result<(), String> {
-    open_named_graph(state, Some(authority.agent_id()), graph, access)
-        .await
-        .map(drop)
-}
-
 fn unknown_continuous_query(name: &str) -> String {
     format!("CONTINUOUS_QUERY_NOT_FOUND: continuous query '{name}' not found")
 }
@@ -170,20 +159,6 @@ fn sanitize_watch(authority: &GraphReadAuthority, label: &str, batch: WatchBatch
     }
 }
 
-// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
-#[allow(clippy::result_large_err)]
-async fn authorized_hub(
-    state: &Arc<RwLock<ServerState>>,
-    req_id: u64,
-    carrier: &CarrierAuthority,
-    graph: &str,
-) -> Result<Arc<medulla_server_cdc::cdc::CdcHub>, Response> {
-    if let Err(error) = authorize_graph(state, carrier, graph, AccessLevel::Read).await {
-        return Err(Response::err(req_id, error));
-    }
-    hub_of(state, req_id).await
-}
-
 /// The graph a `view:<name>` feed key reads through: the graph the named plan view is
 /// defined over. `Ok(None)` for a key that is not a view feed; `MATVIEW_UNKNOWN` when no
 /// such view is defined.
@@ -215,6 +190,29 @@ struct StreamingRequest<'a> {
 }
 
 impl<'a> StreamingRequest<'a> {
+    /// Admit the caller to `graph`. A view or a standing query names its graph in what was stored
+    /// or in an encoded body, so the policies of that graph are asked here
+    /// (MEDULLA-FEDERATED-QUERY-R706.13).
+    async fn authorize_graph(&self, graph: &str) -> Result<(), String> {
+        let caller = Some(self.carrier.agent_id());
+        let core = open_named_graph(self.state, caller, graph, AccessLevel::Read).await?;
+        self.read_authority
+            .policy_refusal(&core, graph)
+            .map_or(Ok(()), Err)
+    }
+
+    // Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+    #[allow(clippy::result_large_err)]
+    async fn authorized_hub(
+        &self,
+        graph: &str,
+    ) -> Result<Arc<medulla_server_cdc::cdc::CdcHub>, Response> {
+        if let Err(error) = self.authorize_graph(graph).await {
+            return Err(Response::err(self.req_id, error));
+        }
+        hub_of(self.state, self.req_id).await
+    }
+
     /// Attach the graph whose rows decide what the caller reads of an event.
     async fn attach_graph(&self, graph: &str) -> Result<(), Response> {
         let open =
@@ -234,7 +232,7 @@ impl<'a> StreamingRequest<'a> {
             Ok(access_graph) => access_graph.unwrap_or_else(|| graph.clone()),
             Err(error) => return Response::err(self.req_id, error),
         };
-        let hub = match authorized_hub(self.state, self.req_id, self.carrier, &access_graph).await {
+        let hub = match self.authorized_hub(&access_graph).await {
             Ok(hub) => hub,
             Err(response) => return response,
         };
@@ -271,7 +269,7 @@ impl<'a> StreamingRequest<'a> {
                 )
             }
         };
-        let hub = match authorized_hub(self.state, self.req_id, self.carrier, &spec.graph).await {
+        let hub = match self.authorized_hub(&spec.graph).await {
             Ok(hub) => hub,
             Err(response) => return response,
         };
@@ -295,9 +293,7 @@ impl<'a> StreamingRequest<'a> {
         let Some(spec) = hub.query_spec(&storage_name) else {
             return Response::err(self.req_id, unknown_continuous_query(&name));
         };
-        if let Err(error) =
-            authorize_graph(self.state, self.carrier, &spec.graph, AccessLevel::Read).await
-        {
+        if let Err(error) = self.authorize_graph(&spec.graph).await {
             return Response::err(self.req_id, error);
         }
         let value = match seed_value(self.state, self.read_authority, &spec).await {
@@ -339,7 +335,7 @@ impl<'a> StreamingRequest<'a> {
         label: String,
         timeout_ms: u64,
     ) -> Response {
-        let hub = match authorized_hub(self.state, self.req_id, self.carrier, &graph).await {
+        let hub = match self.authorized_hub(&graph).await {
             Ok(hub) => hub,
             Err(response) => return response,
         };
@@ -401,8 +397,7 @@ impl<'a> StreamingRequest<'a> {
         let clock = medulla_kernel::kernel::dispatch_support::EngineClock;
         let outcome = match kind {
             WatermarkResource::Graph(graph) => {
-                let hub = match authorized_hub(self.state, self.req_id, self.carrier, &graph).await
-                {
+                let hub = match self.authorized_hub(&graph).await {
                     Ok(hub) => hub,
                     Err(response) => return response,
                 };
@@ -453,9 +448,7 @@ impl<'a> StreamingRequest<'a> {
                 // A consumer's cursor is read on a graph the caller may read; a pack graph is
                 // keyed by the verified tenant alone and may not exist before its first projection.
                 if consumer.is_some() {
-                    if let Err(error) =
-                        authorize_graph(self.state, self.carrier, &graph, AccessLevel::Read).await
-                    {
+                    if let Err(error) = self.authorize_graph(&graph).await {
                         return Response::err(self.req_id, error);
                     }
                 }
@@ -530,7 +523,7 @@ impl<'a> StreamingRequest<'a> {
         op: String,
         action_msgpack: Vec<u8>,
     ) -> Response {
-        let hub = match authorized_hub(self.state, self.req_id, self.carrier, &graph).await {
+        let hub = match self.authorized_hub(&graph).await {
             Ok(hub) => hub,
             Err(response) => return response,
         };
@@ -563,7 +556,7 @@ impl<'a> StreamingRequest<'a> {
     }
 
     async fn list_triggers(&self, graph: String) -> Response {
-        let hub = match authorized_hub(self.state, self.req_id, self.carrier, &graph).await {
+        let hub = match self.authorized_hub(&graph).await {
             Ok(hub) => hub,
             Err(response) => return response,
         };
@@ -585,7 +578,7 @@ impl<'a> StreamingRequest<'a> {
     }
 
     async fn fired_triggers(&self, graph: String, from_seq: u64, limit: u32) -> Response {
-        let hub = match authorized_hub(self.state, self.req_id, self.carrier, &graph).await {
+        let hub = match self.authorized_hub(&graph).await {
             Ok(hub) => hub,
             Err(response) => return response,
         };

@@ -10,7 +10,9 @@
 //! whose keys change (its stored `_owner_id`, else its stored `_owner`), and for a caller
 //! that holds the governance admin capability or is `System`. A tenant link has no such owner:
 //! only an administrator or `System` writes one. A promoted classification claim binds a query
-//! policy to a column: beside those two only the review of the claim writes one. The owner of a row neither gives it away nor
+//! policy to a column: beside those two only the review of the claim writes one. The records a
+//! landing is decided from are written by the operation that keeps them, an approval and a review
+//! by the ingest of their source. The owner of a row neither gives it away nor
 //! removes its own name from it: a row without an owner counts as one of the engine, and a row
 //! under another name as made by that person. The registration of a server is written by the
 //! server registry alone, a new one included (MEDULLA-TYPED-PACKS-R072.103). Creating any other
@@ -279,6 +281,9 @@ pub fn refuse_authority_forgery(
         {
             return denied("only the review of a classification claim writes a promoted one");
         }
+        if let Some(why) = landing_refusal(write.node_id(), current.as_ref(), after.as_ref()) {
+            return denied(why);
+        }
         if changes_the_engine_mark(current.as_ref(), after.as_ref()) {
             return denied("only the operation that keeps a record marks it as the engine's");
         }
@@ -328,6 +333,46 @@ fn is_promoted_claim(row: &Row) -> bool {
     use medulla_mutation_types::governance_record::label_names;
     row.get("state").and_then(serde_json::Value::as_str) == Some(ClaimState::Promoted.as_str())
         && labels_of(row).any(|label| label_names(label, CLASSIFICATION_CLAIM_LABEL))
+}
+
+/// The ids of the landing policy of a branch and of the verdict of a gate. Both are read by id.
+const LANDING_PREFIXES: [&str; 2] = ["landing_policy:", "gate_verdict:"];
+
+/// Why this write may not change a record a landing is decided from (MEDULLA-IDENTITY-R760.24):
+/// without its policy a branch takes every change, and a verdict, a delivery, an approval of the
+/// owner and a review arm a merge. The operations of the development lifecycle keep the first
+/// three under their own right; an approval and a review come from the source they were given in.
+fn landing_refusal(
+    node_id: &str,
+    current: Option<&Row>,
+    after: Option<&Row>,
+) -> Option<&'static str> {
+    use medulla_mutation_types::governance_record::label_names;
+    if current == after {
+        return None;
+    }
+    let bare = node_id.trim().trim_start_matches('<').trim_start();
+    let by_id = LANDING_PREFIXES.iter().any(|prefix| {
+        bare.get(..prefix.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+    });
+    let any = |holds: &dyn Fn(&Row) -> bool| [current, after].into_iter().flatten().any(holds);
+    let is = |row: &Row, labels: &[&str]| {
+        labels_of(row).any(|label| labels.iter().any(|name| label_names(label, name)))
+    };
+    // A delivery and a review of another trade are ordinary rows.
+    let kept = by_id
+        || any(&|row| {
+            is(row, &["LandingPolicy", "GateVerdict"])
+                || (is(row, &["Delivery"]) && row.contains_key("delivery_record"))
+        });
+    if kept && marked_row_work() != Some(MarkedRowWork::LandingRecord) {
+        return Some("only its operation of the development lifecycle writes it");
+    }
+    let given =
+        any(&|row| is(row, &["OwnerApproval", "Review"]) && row.contains_key("proposal_id"));
+    (given && marked_row_work() != Some(MarkedRowWork::SourceSync))
+        .then_some("only the ingest of its source writes an approval or a review of a change")
 }
 
 /// Whether a row under `node_id` can be the registration of a server
@@ -1047,6 +1092,54 @@ mod tests {
             assert!(admits("source_group:eng", by("alice")));
             assert!(admits("new", by("alice")) && admits("open", by("alice")));
             assert!(!admits("new", by("bob")) && !admits("bobs", by("alice")));
+        })
+        .await;
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.24
+    #[tokio::test]
+    async fn only_its_own_operation_writes_a_record_a_landing_is_decided_from() {
+        use crate::kernel::dispatch_support::with_marked_row_work;
+        let policy = serde_json::json!({"type": "LandingPolicy", "_owner_id": "alice"});
+        let rows = Rows(vec![("landing_policy:r:main", blob(policy.clone()))]);
+        let admits = |node: &str, row: serde_json::Value, privileged: bool| {
+            let method = Method::AddNode {
+                node_id: node.into(),
+                properties_msgpack: blob(row),
+            };
+            refuse_authority_forgery(&method, &rows, caller("alice", privileged)).is_ok()
+        };
+        let of = |label: &str, key: &str| serde_json::json!({"type": label, key: "1"});
+        let kept = [
+            ("urn:p", policy.clone()),
+            ("urn:v", of("gateverdict", "x")),
+            ("<LANDING_POLICY:r:dev>", of("Note", "x")),
+            ("urn:d", of("Delivery", "delivery_record")),
+        ];
+        let given = [
+            ("urn:a", of("OwnerApproval", "proposal_id")),
+            ("urn:r", of("Review", "proposal_id")),
+        ];
+        let remove = Method::RemoveNode {
+            node_id: "landing_policy:r:main".into(),
+        };
+        let removes = || refuse_authority_forgery(&remove, &rows, caller("alice", false)).is_ok();
+        for (node, row) in kept.iter().chain(&given) {
+            assert!(!admits(node, row.clone(), false), "{node}");
+            assert!(admits(node, row.clone(), true), "{node}");
+        }
+        assert!(!removes());
+        assert!(admits("urn:o", of("Review", "stars"), false));
+        assert!(admits("urn:o", of("Delivery", "parcel"), false));
+        with_marked_row_work(MarkedRowWork::LandingRecord, async {
+            assert!(kept.iter().all(|(id, row)| admits(id, row.clone(), false)));
+            assert!(!given.iter().any(|(id, row)| admits(id, row.clone(), false)));
+            assert!(removes());
+        })
+        .await;
+        with_marked_row_work(MarkedRowWork::SourceSync, async {
+            assert!(given.iter().all(|(id, row)| admits(id, row.clone(), false)));
+            assert!(!kept.iter().any(|(id, row)| admits(id, row.clone(), false)));
         })
         .await;
     }

@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import re
 import socket
 import uuid
 from collections.abc import Callable, Iterator
@@ -331,6 +332,12 @@ REFUSING: dict[str, Callable[[Doors], Any]] = {
     "explain-provenance": lambda d: d.native(
         "ExplainPlan", plan={"ops": [{"Scan": {"label": d.label}}]}
     ),
+    "metrics": lambda d: d.native("Metrics"),
+    "plan-as-a-job": lambda d: d.native(
+        "UnifiedQuery",
+        plan={"ops": [{"Scan": {"label": d.label}}]},
+        latency_class="analytical",
+    ),
     "bolt": lambda d: d.bolt(CYPHER.format(label=d.label)),
     "bolt-transaction": lambda d: d.bolt(
         CYPHER.format(label=d.label), transaction=True
@@ -537,3 +544,220 @@ def test_the_system_reads_every_door(doors: Doors) -> None:
     BINDING["mask"](doors)
     row = doors.system.nodes.properties(f"{doors.label}-eu")
     assert row is not None and row["email"] == doors.secret["eu"]
+
+
+#: Names of columns a person can give a row of their own, which hold a clause of SQL.
+CLAUSE_NAMES = ["x FROM y", 'x" FROM "y', "SELECT ", "note, x FROM y", "x -- FROM y"]
+
+
+def _quoted(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+@pytest.mark.parametrize("name", CLAUSE_NAMES)
+def test_the_name_of_a_column_lifts_no_mask(doors: Doors, name: str) -> None:
+    doors.reader.nodes.add(
+        f"{doors.label}-own", {"type": doors.label, name: "own", "note": "own"}
+    )
+    statement = _sql(f"id, {_quoted(name)}, email")(doors)
+    free = _text(doors.sql(statement))
+    assert all(value in free for value in doors.secret.values())
+    BINDING["mask"](doors)
+    told = _text(doors.sql(statement))
+    assert f"{doors.label}-eu" in told, told
+    assert "own" in told, told
+    assert not any(value in told for value in doors.secret.values()), told
+
+
+@pytest.mark.parametrize("name", CLAUSE_NAMES)
+def test_the_references_of_a_stream_hold_no_masked_value(
+    doors: Doors, name: str
+) -> None:
+    """A stream answers a digest of each row, so a value that shows in it changes it."""
+    doors.system.nodes.add(
+        f"{doors.label}-own", {"type": doors.label, name: "own", "_shared_scope": "org"}
+    )
+    statement = _sql(f"id, {_quoted(name)}, email")(doors)
+
+    def told_after(email: str) -> set[bytes]:
+        change = {"email": email}
+        assert doors.system.nodes.compare_and_set(f"{doors.label}-eu", {}, change)
+        rows = _stream(doors, "sql", query=statement)["payload"]
+        return set(re.findall(rb"eg:result:[0-9a-f]{64}", rows))
+
+    assert told_after("first") != told_after("second")
+    BINDING["mask"](doors)
+    masked = told_after("first")
+    assert len(masked) == 3 and masked == told_after("second")
+
+
+@pytest.mark.parametrize("word", ["LIMIT", "ORDER BY", "GROUP BY", "HAVING"])
+def test_the_name_of_a_column_lifts_no_row_filter(doors: Doors, word: str) -> None:
+    name = f"x FROM y {word} z"
+    moved = f"x FROM y AND (region = 'eu') {word} z"
+    doors.reader.nodes.add(
+        f"{doors.label}-own",
+        {"type": doors.label, name: "own", moved: "own", "region": "eu"},
+    )
+    BINDING["row_filter"](doors)
+    told = _text(doors.sql(_sql(f"id, note, {_quoted(name)}")(doors)))
+    assert f"{doors.label}-eu" in told, told
+    assert f"{doors.label}-us" not in told, told
+    assert doors.note["us"] not in told, told
+
+
+@pytest.mark.parametrize("method", ["null", "hash", "partial", "redact"])
+def test_every_kind_of_mask_answers_its_own_value(doors: Doors, method: str) -> None:
+    long, short = "a secret value ending in äöüß", "äöü"
+    for name, value in (("long", long), ("short", short)):
+        doors.system.nodes.add(
+            f"{doors.label}-{name}",
+            {"type": doors.label, "email": value, "_shared_scope": "org"},
+        )
+    _policy(doors, "email", kind="mask", method=method, principals_exempt=[])
+    answer = doors.sql(_sql("id, email")(doors))
+    rows = [msgpack.unpackb(bytes(row)) for row in answer["rows"]]
+    told = {row[0]: row[1] for row in rows}
+    wanted = {
+        "null": [None, None],
+        "hash": [hashlib.sha256(value.encode()).hexdigest() for value in (long, short)],
+        "partial": ["*" * (len(long) - 4) + "äöüß", "***"],
+        "redact": ["[REDACTED]", "[REDACTED]"],
+    }[method]
+    assert [told[f"{doors.label}-{name}"] for name in ("long", "short")] == wanted
+
+
+def _numbers(doors: Doors) -> None:
+    for at in range(40):
+        doors.system.nodes.add(
+            f"{doors.label}-n{at}",
+            {
+                "type": doors.label,
+                "pay": 1000 + at,
+                "region": "eu" if at < 10 else "us",
+                "_shared_scope": "org",
+            },
+        )
+
+
+def test_an_explained_statement_tells_no_masked_value(doors: Doors) -> None:
+    _numbers(doors)
+    _policy(doors, "pay", kind="mask", method="redact", principals_exempt=[])
+    for condition in ("pay < 1000", "pay > 1039", "pay >= 1020"):
+        text = f"EXPLAIN MATCH (:{doors.label}) |> WHERE {condition}"
+        _refusal(doors, lambda d, t=text: _uql(d, t), REFUSED)
+        _refusal(
+            doors,
+            lambda d, t=text: d.native("Uql", text=t[8:], params={}, prepare=True),
+            REFUSED,
+        )
+
+
+def test_an_explained_statement_counts_no_hidden_row(doors: Doors) -> None:
+    _numbers(doors)
+    text = f"EXPLAIN MATCH (:{doors.label}) |> WHERE note = 'x'"
+    free = _uql(doors, text)["Explain"]
+    assert any(stage["estimated_rows"] > 0 for stage in free["stages"]), free
+    BINDING["row_filter"](doors)
+    bound = _uql(doors, text)["Explain"]
+    assert [stage["estimated_rows"] for stage in bound["stages"]] == [0.0] * len(
+        bound["stages"]
+    )
+    assert any("POLICY_ESTIMATES_WITHHELD" in told for told in bound["warnings"])
+    assert [policy["kind"] for policy in bound["applied_policies"]], bound
+
+
+def test_a_batch_over_many_graphs_meets_the_policies_of_each(doors: Doors) -> None:
+    BINDING["mask"](doors)
+    elsewhere = f"free-{doors.graph}"
+    doors.system.tenants.create(elsewhere)
+    for action in ("Read", "Write"):
+        doors.system.rbac.add_grant(
+            f"graph-access:{doors.graph}", {"Graph": elsewhere}, action
+        )
+    before = doors.system.nodes.properties(f"{doors.label}-eu")
+    row = {"type": doors.label, "note": "taken", "_shared_scope": "org"}
+    write = [{"op": "add_node", "id": f"{doors.label}-eu", "properties": row}]
+    batches = msgpack.packb([(doors.graph, msgpack.packb(write))])
+    with doors.engine.client(elsewhere, agent_id=doors.who) as free:
+        for graph, client in ((doors.graph, doors.reader), (elsewhere, free)):
+            with pytest.raises(Exception, match=REFUSED):
+                client._send(
+                    "MultiGraphBatchUpdate", {"batches_msgpack": batches}, graph
+                )
+    assert doors.system.nodes.properties(f"{doors.label}-eu") == before
+
+
+def test_the_list_of_graphs_counts_no_row_a_policy_holds_back(doors: Doors) -> None:
+    def listed() -> dict[str, Any]:
+        graphs = doors.native("ListGraphs")
+        return next(graph for graph in graphs if graph["name"] == doors.graph)
+
+    free = listed()["index_manifests"]
+    assert any(index["completeness_cursor"]["nodes"] == 2 for index in free), free
+    BINDING["row_filter"](doors)
+    bound = listed()
+    assert bound["completeness_cursor"] is None and bound["index_manifests"] == []
+    assert bound["valid"] is True
+
+
+@pytest.fixture
+def elsewhere(doors: Doors) -> Iterator[Callable[..., Any]]:
+    """The same person with every scope, asking in a graph that holds no policy."""
+    graph = f"free-{doors.graph}"
+    doors.system.tenants.create(graph)
+    for action in ("Read", "Write"):
+        doors.system.rbac.add_grant(
+            f"graph-access:{doors.graph}", {"Graph": graph}, action
+        )
+    admin = doors.engine.client(graph, agent_id=doors.who)
+
+    def ask(method: str, **params: Any) -> Any:
+        answer = admin._send(method, params, graph)
+        if isinstance(answer, (bytes, bytearray)):
+            return msgpack.unpackb(answer, raw=False)
+        return answer
+
+    try:
+        yield ask
+    finally:
+        admin.close()
+
+
+def test_a_standing_query_answers_no_sum_a_policy_holds_back(
+    doors: Doors, elsewhere: Callable[..., Any]
+) -> None:
+    _numbers(doors)
+    spec = {"graph": doors.graph, "label": doors.label, "agg": {"Sum": {"field": "pay"}}}
+    asked = {"name": "pay", "spec_msgpack": msgpack.packb(spec)}
+    elsewhere("RegisterContinuousQuery", **asked)
+    assert elsewhere("ReadContinuousQuery", name="pay")["value"] == 40780.0
+    feed = {"graph": doors.graph, "from_seq": 0, "limit": 1000}
+    assert doors.secret["eu"] in _text(elsewhere("CdcRead", **feed))
+    BINDING["mask"](doors)
+    for method, params in (
+        ("RegisterContinuousQuery", asked),
+        ("ReadContinuousQuery", {"name": "pay"}),
+        ("CdcRead", feed),
+        (
+            "AwaitWatermark",
+            {"resource": f"graph:{doors.graph}", "at_least": 0, "deadline_ms": 0},
+        ),
+    ):
+        _refusal(doors, lambda _d, m=method, p=params: elsewhere(m, **p), REFUSED)
+
+
+def test_a_pattern_over_every_graph_tells_nothing_of_a_held_back_row(
+    doors: Doors, elsewhere: Callable[..., Any]
+) -> None:
+    event = {"key": doors.label, "preds": []}
+    pattern = {"pattern": {"Sequence": [event]}, "window": {"Sliding": {"size": 0}}}
+    asked = {"pattern_msgpack": msgpack.packb(pattern), "buffer": 16}
+    standing = elsewhere("CepSubscribe", **asked)
+    BINDING["mask"](doors)
+    for method, params in (
+        ("CepSubscribe", asked),
+        ("CepPoll", {"sub_id": standing, "timeout_ms": 10}),
+    ):
+        _refusal(doors, lambda _d, m=method, p=params: elsewhere(m, **p), REFUSED)
+    elsewhere("CepUnsubscribe", sub_id=standing)

@@ -1528,6 +1528,21 @@ pub fn sha256_udf() -> ScalarUDF {
     })
 }
 
+/// `mask_partial(text) -> Utf8` — the value a `partial` mask answers
+/// (MEDULLA-FEDERATED-QUERY-R706.2).
+pub fn mask_partial_udf() -> ScalarUDF {
+    text_to_text_udf("mask_partial", |s| Some(partial_mask(s)))
+}
+
+/// The last four characters of `value` behind one `*` for each other character; a value of four
+/// characters or fewer shows none.
+fn partial_mask(value: &str) -> String {
+    let count = value.chars().count();
+    let hidden = if count <= 4 { count } else { count - 4 };
+    let shown = value.chars().skip(hidden);
+    std::iter::repeat_n('*', hidden).chain(shown).collect()
+}
+
 /// `base64_encode(text) -> Utf8` — standard (non-URL) base64 of the UTF-8 bytes.
 pub fn base64_encode_udf() -> ScalarUDF {
     text_to_text_udf("base64_encode", |s| {
@@ -1851,5 +1866,26 @@ mod crypto_ipaddr_tests {
             parse_ip_or_net("::1").map(|(a, _)| a.is_ipv4()),
             Some(false)
         );
+    }
+}
+
+#[cfg(test)]
+mod partial_mask_tests {
+    use super::partial_mask;
+
+    // spec: MEDULLA-FEDERATED-QUERY-R706.2
+    #[test]
+    fn a_partial_mask_shows_the_last_four_characters_of_a_longer_value() {
+        for (value, shown) in [
+            ("password-123", "********-123"),
+            ("abcde", "*bcde"),
+            ("abcd", "****"),
+            ("ab", "**"),
+            ("", ""),
+            ("ab\u{e4}\u{f6}\u{fc}\u{df}", "**\u{e4}\u{f6}\u{fc}\u{df}"),
+            ("\u{e4}\u{f6}\u{fc}", "***"),
+        ] {
+            assert_eq!(partial_mask(value), shown, "{value}");
+        }
     }
 }

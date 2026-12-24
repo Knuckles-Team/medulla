@@ -146,10 +146,11 @@ async fn resolve_dataset_with(
     ))
 }
 
-/// A query that can name a graph needs its text parsed; a plain query is not parsed here.
+/// A query that can name a graph needs its text parsed; a plain query is not parsed here. A
+/// codepoint escape can spell either word, so a text with a backslash is parsed as well.
 fn mentions_dataset(query: &str) -> bool {
     let upper = query.to_ascii_uppercase();
-    upper.contains("FROM") || upper.contains("GRAPH")
+    upper.contains("FROM") || upper.contains("GRAPH") || query.contains('\\')
 }
 
 /// One attempt: check and snapshot every graph under one read lock. `Ok(None)` when a graph
