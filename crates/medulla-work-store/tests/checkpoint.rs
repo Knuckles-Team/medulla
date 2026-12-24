@@ -1,6 +1,28 @@
-use super::super::test_shard::run_fixture::{admission, seed_claim, with_rows};
-use super::super::test_shard::{open, with_node_rows, with_nodes, with_write, GRAPH};
-use super::*;
+//! The run checkpoints of a work item, through the public surface of the store.
+#![cfg(feature = "test-support")]
+
+use medulla_store::redb_store::*;
+use medulla_work_store::redb_store::work_item::checkpoint::*;
+use medulla_work_store::redb_store::work_item::run_owner;
+use medulla_work_store::redb_store::work_item::test_shard::run_fixture::{
+    admission, seed_claim, with_rows,
+};
+use medulla_work_store::redb_store::work_item::test_shard::{
+    open, with_node_rows, with_nodes, with_write, GRAPH,
+};
+use medulla_work_types::run_checkpoint::{
+    CheckpointClaim, CheckpointContent, GetRunCheckpointRequest, PublishRunCheckpointRequest,
+    RunCheckpointPublished, RunCheckpointRead,
+};
+use medulla_work_types_orchestration::work_item_read::{
+    WORK_ITEM_CHECKPOINT_HISTORY, WORK_ITEM_CHECKPOINT_REF,
+};
+use sha2::{Digest, Sha256};
+
+type Row = serde_json::Map<String, serde_json::Value>;
+
+/// The revisions one run retains (MEDULLA-DURABLE-KERNEL-R028.1.2.1).
+const SHORT_TERM_MAX_REVISIONS: usize = 64;
 
 const STALE_FENCE: &str =
     "CHECKPOINT_FENCE_STALE: checkpoint read requires the live lease epoch and fencing token";
@@ -135,7 +157,7 @@ fn checkpoint_cas_is_atomic_private_and_owner_bound() {
     assert!(apply(shard, "expired", &request(Some(1)), "owner", 10000).is_err());
     apply(shard, "second", &request(Some(1)), "owner", 2000).unwrap();
     assert_eq!(count(shard), 2); // immutable prior revision remains retained
-    let (_, row) = super::super::read::snapshot_row(
+    let (_, row) = medulla_work_store::redb_store::work_item::read::snapshot_row(
         shard,
         GRAPH,
         &request(None).work_item_id,
@@ -182,7 +204,7 @@ fn sixty_fifth_revision_prunes_the_oldest_and_keeps_the_head() {
     assert_eq!(count(shard), SHORT_TERM_MAX_REVISIONS);
     let head = get(shard, "owner", true, 2000).unwrap().unwrap();
     assert_eq!(head.snapshot.revision, SHORT_TERM_MAX_REVISIONS as u64 + 1);
-    let (_, row) = super::super::read::snapshot_row(
+    let (_, row) = medulla_work_store::redb_store::work_item::read::snapshot_row(
         shard,
         GRAPH,
         &request(None).work_item_id,
@@ -256,7 +278,8 @@ fn aborted_transaction_retains_neither_snapshot_nor_pointer() {
     seed(shard);
     let failure: Result<(), String> = with_write(shard, "abort", 2000, |admitted| {
         let member = admitted.graph(GRAPH)?;
-        let mut rows = crate::redb_store::graph_row_tables::GraphRowTables::open(member)?;
+        let mut rows =
+            medulla_work_store::redb_store::graph_row_tables::GraphRowTables::open(member)?;
         publish(
             GRAPH,
             &request(None),
@@ -441,8 +464,13 @@ fn conflicting_original_context_bindings_refuse_without_mutation() {
             typed_admission(serde_json::json!({"a2a_context_id":value})),
         );
         let id = request(None).work_item_id;
-        let (_, before) =
-            super::super::read::snapshot_row(shard, GRAPH, &id, DurableCrypto::none()).unwrap();
+        let (_, before) = medulla_work_store::redb_store::work_item::read::snapshot_row(
+            shard,
+            GRAPH,
+            &id,
+            DurableCrypto::none(),
+        )
+        .unwrap();
         assert!(get(shard, "owner", false, 2000).unwrap().is_none());
         for context in ["context", "foreign"] {
             let mut req = request(None);
@@ -451,9 +479,14 @@ fn conflicting_original_context_bindings_refuse_without_mutation() {
         }
         assert_eq!(count(shard), 0);
         assert_eq!(
-            super::super::read::snapshot_row(shard, GRAPH, &id, DurableCrypto::none())
-                .unwrap()
-                .1,
+            medulla_work_store::redb_store::work_item::read::snapshot_row(
+                shard,
+                GRAPH,
+                &id,
+                DurableCrypto::none()
+            )
+            .unwrap()
+            .1,
             before
         );
     }

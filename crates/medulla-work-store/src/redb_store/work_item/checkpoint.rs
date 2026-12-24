@@ -459,6 +459,3 @@ pub fn read_current(
         snapshot: stored.snapshot,
     }))
 }
-
-#[cfg(test)]
-mod tests;
