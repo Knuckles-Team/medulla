@@ -53,12 +53,17 @@ impl<'w, 's> LeaseRows<'w, 's> {
             .transpose()
     }
 
+    /// The row alone. Only [`Self::put`] and a test that plays an earlier release write it.
+    pub(super) fn put_row(&mut self, lease: &CapacityLease) -> Result<(), String> {
+        let bytes = rmp_serde::to_vec_named(lease).map_err(|error| error.to_string())?;
+        let key = (self.graph, lease.lease_id.as_str());
+        self.leases.insert(key, self.crypto.seal(&bytes).as_ref())
+    }
+
     /// Store the lease and bring its entry to its state.
     pub fn put(&mut self, lease: &CapacityLease) -> Result<(), String> {
+        self.put_row(lease)?;
         let id = lease.lease_id.as_str();
-        let bytes = rmp_serde::to_vec_named(lease).map_err(|error| error.to_string())?;
-        self.leases
-            .insert((self.graph, id), self.crypto.seal(&bytes).as_ref())?;
         let mut entries = self
             .write
             .graph(self.graph)?
@@ -72,7 +77,8 @@ impl<'w, 's> LeaseRows<'w, 's> {
         }
     }
 
-    /// The open leases by id, at most [`MAX_OPEN`] of them.
+    /// The open leases by id. The bound on them is judged where a lease is issued, so a release
+    /// and a sweep always work.
     pub fn open_leases(&mut self) -> Result<Vec<CapacityLease>, String> {
         let mut entries = self
             .write
@@ -93,13 +99,9 @@ impl<'w, 's> LeaseRows<'w, 's> {
         for row in entries.range_inclusive((self.graph, OPEN, ""), (self.graph, OPEN_END, ""))? {
             let (key, _) = row.map_err(|error| error.to_string())?;
             let id = key.value().2;
-            if id.is_empty() {
-                continue;
+            if !id.is_empty() {
+                ids.push(id.to_string());
             }
-            if ids.len() == MAX_OPEN {
-                return Err(format!("more than {MAX_OPEN} capacity leases are open"));
-            }
-            ids.push(id.to_string());
         }
         drop(entries);
         ids.iter()

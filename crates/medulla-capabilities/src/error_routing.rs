@@ -90,8 +90,11 @@ const SHARED_SERVER_ERRORS: &[&str] = &[
 
 /// A method-specific family wins over the wider domain family.
 const METHOD_PREFIXES: &[(&str, &[&str])] = &[
-    // MEDULLA-PLACEMENT-R786.1.
-    ("AcquireCapacity", &["PRIORITY_NOT_ALLOWED_FOR_RESOURCE"]),
+    // MEDULLA-PLACEMENT-R786.1; MEDULLA-PLACEMENT-R786.13: the bound on open leases.
+    (
+        "AcquireCapacity",
+        &["CAPACITY_UNAVAILABLE", "PRIORITY_NOT_ALLOWED_FOR_RESOURCE"],
+    ),
     ("ArgumentMap", &["AIF_", "ARGUMENT_MAP_"]),
     ("LiveArtifact", &["LIVE_ARTIFACT_"]),
     // MEDULLA-FEDERATED-QUERY-R608.4.
