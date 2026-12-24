@@ -2944,14 +2944,15 @@ async fn resolve_conflict_hides_other_agents_private_argument_over_rpc() {
     // `a`/`c` are meant PUBLIC (this test's own doc comment: the SAME textbook AF
     // `resolve_conflict_matches_tms_crate_semantics_over_rpc` uses, "except `b` is now"
     // private) -- default-deny RLS hides an untagged, unowned row from a non-`System`
-    // actor, so they need an EXPLICIT `_visibility: "public"` tag; `b` stays private.
+    // actor, and a row that names its readers is read by them and its owner only, so both
+    // readers of this test are named; `b` stays private.
     ok(
         &state,
         1,
         Method::AddNode {
             node_id: "a".into(),
             properties_msgpack: pack(
-                json!({ "type": "Claim", "confidence": 0.5, "_visibility": "public", "_grants": "agent_a,agent_b,agent_c" }),
+                json!({ "type": "Claim", "confidence": 0.5, "_visibility": "public", "_grants": "agent_a,stranger" }),
             ),
         },
     )
@@ -2976,7 +2977,7 @@ async fn resolve_conflict_hides_other_agents_private_argument_over_rpc() {
         Method::AddNode {
             node_id: "c".into(),
             properties_msgpack: pack(
-                json!({ "type": "Claim", "confidence": 0.9, "_visibility": "public", "_grants": "agent_a,agent_b,agent_c" }),
+                json!({ "type": "Claim", "confidence": 0.9, "_visibility": "public", "_grants": "agent_a,stranger" }),
             ),
         },
     )

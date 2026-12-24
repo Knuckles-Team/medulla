@@ -196,11 +196,15 @@ fn paged_lazy_open_advertises_spatial_only_after_final_page_backfill() {
     let outcome = registry.open_lazy_paged(name, 1);
     let mut cursor = outcome.cursor.expect("more than one material page");
     let core = registry
-        .get(name)
+        .get_in_any_phase(name)
         .expect("resident after page one")
         .core
         .clone();
     let served = medulla_h_retrieve::secondary_indexes::ServedSpatialIndex::new(core.clone());
+    assert!(
+        registry.get(name).is_none(),
+        "no answer is made from a graph that misses rows"
+    );
     let partial = registry.materialization_manifest(name).unwrap();
     assert!(!partial.valid());
     assert!(core

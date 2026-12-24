@@ -73,6 +73,7 @@ async fn an_unpublished_claim_event_is_published_once_by_the_recovery_pass() {
             "type": "Participant",
             "tenant_scope": tenant,
             "json": serde_json::to_string(&participant).unwrap(),
+            "_engine_record": true,
         }))
         .unwrap(),
     );
