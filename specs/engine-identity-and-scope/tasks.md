@@ -488,3 +488,9 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Outcome: through the served dispatch, the owner with the live claim stores plan and checkpoint and reads the checkpoint back; the owner with another claim, a colleague, a person of another tenant, everybody after the end of the run, and a plan above the limit change nothing
   - Refusal triggers: ACCESS_DENIED, CHECKPOINT_FENCE_STALE, CONFLICT.
   - Release: 3.3.6.
+- [ ] T3391 [US1] MEDULLA-IDENTITY-R765.8 Record the creating tenant in the durable row of a tenant graph
+  - Files: `crates/medulla-store-apply/src/redb_store/store_batch.rs`, `crates/medulla-protocol-types/src/mutation_batch/model/batch.rs`, `tests/identity/test_access_after_restart_served.py`.
+  - Outcome: after a clean stop and after a kill a member, a reader by grant, a person without rights and a former member read and write exactly what they could before
+  - Refusal triggers: ACCESS_DENIED.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/identity/test_access_after_restart_served.py -q`.
