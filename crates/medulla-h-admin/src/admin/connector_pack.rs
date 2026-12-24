@@ -37,9 +37,9 @@ pub(crate) mod admin;
 mod approval;
 mod conformance;
 mod describe;
-mod overview;
 #[cfg(feature = "redb")]
 pub mod importer_setting;
+mod overview;
 pub(crate) mod reconcile;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod release_approval;
