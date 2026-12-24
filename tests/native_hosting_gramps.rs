@@ -101,9 +101,6 @@ impl RunningServer {
         command
             .arg("--socket-path")
             .arg(&socket)
-            // A server built with the object-store blob backend names its bucket at start. The
-            // pilot never stores a blob, so the bucket is named and never contacted.
-            .env("MEDULLA_BLOB_S3_BUCKET", "gramps-pilot-unused")
             .env("GRAPH_SERVICE_AUTH_SECRET", AUTH_SECRET)
             .env("GRAPH_SERVICE_PERSIST_DIR", persist)
             .env("MEDULLA_SIGNER_KEYS_JSON", signers.to_string())
@@ -118,6 +115,11 @@ impl RunningServer {
         // (MEDULLA-CONTRACT-R076).
         for (name, value) in common::authority_config() {
             command.env(name, value);
+        }
+        // A server built with the object-store blob backend names its bucket at start, and any
+        // other refuses the setting. The pilot never stores a blob, so it is never contacted.
+        if cfg!(feature = "blob-s3") {
+            command.env("MEDULLA_BLOB_S3_BUCKET", "gramps-pilot-unused");
         }
         std::fs::create_dir_all(persist).expect("persist dir");
         let child = command.spawn().expect("spawn medulla-server");
@@ -764,7 +766,11 @@ async fn p4_restore_and_p5_schema() {
             Method::RegisterForeignSource {
                 name: SOURCE_ID.to_string(),
                 source: medulla_query_types::wire::ForeignSourceSpec::Sql {
-                    dsn: pgwire_dsn(&engine_a.pg_addr, TABLE_GRAPH),
+                    // The listener of the pilot offers no TLS, on loopback.
+                    dsn: format!(
+                        "{}?sslmode=disable",
+                        pgwire_dsn(&engine_a.pg_addr, TABLE_GRAPH)
+                    ),
                     query: "SELECT handle FROM person".to_string(),
                     id_field: "handle".to_string(),
                     score_field: None,

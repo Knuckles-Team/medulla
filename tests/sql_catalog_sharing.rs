@@ -394,7 +394,8 @@ fn assert_handler_reachable_only_through_gateway(
 /// 2. `capture_graph_dispatch` — the entry point's own gate step, run and
 ///    awaited before routing can happen — calls `gate_graph_op_under_lock`;
 /// 3. `gate_graph_op_under_lock` calls `check_graph_op_access`;
-/// 4. `check_graph_op_access` calls `check_graph_access`;
+/// 4. `check_graph_op_access` calls `graph_refusal`, that asks `graph_denial` of
+///    the access module, and that calls `check_graph_access`;
 /// 5. the ONLY call sites of the two handlers in the whole dispatch tree are
 ///    inside `route_query_gateway` / `route_rdf_gateway` — or inside a private
 ///    `commit_query_gateway` / `commit_rdf_gateway` helper each gateway
@@ -473,9 +474,23 @@ fn check_graph_access_precedes_query_and_rdf_try_handle_in_dispatch() {
     let (access_path, access_source) = defining_source("fn check_graph_op_access");
     assert!(
         item_body(&access_source, "fn check_graph_op_access", &access_path)
-            .contains("check_graph_access("),
-        "check_graph_op_access must call check_graph_access — without it the whole \
+            .contains("graph_refusal("),
+        "check_graph_op_access must call graph_refusal — without it the whole \
          chain this test follows terminates in nothing"
+    );
+    let (refusal_path, refusal_source) = defining_source("fn graph_refusal");
+    assert!(
+        item_body(&refusal_source, "fn graph_refusal", &refusal_path)
+            .contains("medulla_server_auth::access::graph_denial("),
+        "graph_refusal must ask graph_denial"
+    );
+    let denial_path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("crates/medulla-server-auth/src/access.rs");
+    let denial_source = fs::read_to_string(&denial_path).expect("the access gate source");
+    let denial = item_body(&denial_source, "fn graph_denial", &denial_path);
+    assert!(
+        denial.contains("check_graph_access(") && denial.contains("catalog_record("),
+        "graph_denial must judge with check_graph_access, a graph that is not in memory included"
     );
 
     // (5) the two handlers have no dispatch call site outside the routed

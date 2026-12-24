@@ -230,6 +230,14 @@ async fn a_row_that_left_memory_is_never_replaced_by_a_defect_or_a_delivery() {
     assert_eq!(evicted(&state, first).await, before);
     assert!(rows(&state).await.contains_key("defect:repo/def-0002"));
 
+    // A delivery is opened in a codebase that takes proposals.
+    let mode = medulla_source_types::lifecycle::ProjectModeSet {
+        project: "repo".into(),
+        mode: medulla_source_types::lifecycle::ProjectMode::Development,
+        approval: None,
+    };
+    accept(&state, 12, Method::ProjectModeSet { request: mode }).await;
+
     let open = || Method::DeliveryOpen {
         request: medulla_source_types::delivery::DeliveryOpenRequest {
             repo: "repo".into(),
