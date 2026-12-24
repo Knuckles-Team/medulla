@@ -1,8 +1,9 @@
 //! A backup and an online move of a graph exclude each other (`MEDULLA-DURABLE-KERNEL-R862.10.1`): a
 //! bundle that holds the state of a move can not be restored.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
+use medulla_kernel::lock_recovery::LockRecovery;
 use medulla_types_contract::contract::ServerErrorCode;
 
 /// The moves and backups that run in this process.
@@ -42,7 +43,7 @@ impl Drop for Held {
 
 impl MoveOrBackup {
     fn lock(&self) -> MutexGuard<'_, Running> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.lock_recovering("the running moves and backups")
     }
 
     /// Start a move, or refuse it while a backup runs.

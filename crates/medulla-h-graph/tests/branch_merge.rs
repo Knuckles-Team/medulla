@@ -196,7 +196,6 @@ mod conflict {
     use medulla_mutation_types::branch::ConflictOutcome;
     use medulla_mutation_types::branch::ConflictSide;
     use medulla_server_api::state::ServerState;
-    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_types_contract::contract::BoundedVec;
     use medulla_types_contract::refusal_code::RefusalCode;
     use std::sync::Arc;
