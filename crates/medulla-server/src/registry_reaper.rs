@@ -653,10 +653,38 @@ mod tests {
             Some("mcp-ref://deadbeef"),
             "the corrupted url must be fully overwritten, not merged"
         );
-        assert!(
-            repaired.get("hand_broken_marker").is_none(),
-            "a corrupted extra field must not survive repair"
+        // The registry writes its own fields and no other (MEDULLA-TYPED-PACKS-R072.102): a field
+        // that `System` put on the row stays on it and is no part of the registration that is served.
+        assert_eq!(
+            repaired.get("hand_broken_marker"),
+            broken.get("hand_broken_marker")
         );
+        let listed = dispatch_on_heap(
+            &state,
+            req(
+                4,
+                "__commons__",
+                Method::ListRegisteredServers {
+                    request: medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerListRequest {
+                        limit: None,
+                        cursor: None,
+                    },
+                },
+            ),
+        )
+        .await;
+        assert!(listed.error.is_none(), "{:?}", listed.error);
+        let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(listed)) =
+            listed.result
+        else {
+            panic!("the registry answers a page: {:?}", listed.result);
+        };
+        let listed = medulla_types::msgpack::decode_property_value(&listed)
+            .unwrap()
+            .to_string();
+        assert!(listed.contains("mcp-ref://deadbeef"), "{listed}");
+        assert!(!listed.contains("hand_broken_marker"), "{listed}");
+        assert!(!listed.contains("hand-edited-wrong-endpoint"), "{listed}");
         let lease_expires_at_ms = repaired
             .get("lease_expires_at_ms")
             .and_then(|v| v.as_u64())

@@ -444,6 +444,8 @@ async fn placement_abstains_with_typed_reasons() {
         for target in PlacementTarget::ALL {
             core.remove_node(target.option_id().to_string());
         }
+        // A commit ends with this: the views of the graph are kept by its version.
+        core.mark_dirty();
     }
     let batch = decide(&h, placement_request(&schema_pin, body(false, 2)))
         .await

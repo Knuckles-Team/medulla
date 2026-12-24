@@ -1064,7 +1064,8 @@ mod tests {
     #[test]
     fn authenticated_load_table_as_of_serves_current_historical_and_empty_history() {
         let (mgr, store) = seed();
-        let reader = carrier_for("asof-reader", "tenant-shared");
+        // The seeded table has no owner, so an administrator reads it.
+        let reader = carrier_for_scopes("asof-admin", "tenant-shared", &["kg:admin"]);
         let current_path = "/v1/namespaces/engine/tables/rest_series1";
 
         // The existing authenticated LoadTable shape remains the current view.

@@ -175,7 +175,7 @@ fn release_in<D: OwnerDomain>(
             .get(key)?
             .map(|value| decode_row::<OutboxDelivery>(value.value()))
             .transpose()?;
-        found.ok_or_else(|| "outbox lease is not durably claimed".to_string())?
+        found.ok_or_else(|| "STALE_OUTBOX_LEASE: no lease of this event is stored".to_string())?
     };
     validate_stamp(&delivery.identity, identity)?;
     validate_delivery_event(

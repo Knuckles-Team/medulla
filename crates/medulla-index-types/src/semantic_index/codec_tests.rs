@@ -533,8 +533,9 @@ fn every_persisted_record_has_a_golden_canonical_round_trip() {
     assert_golden_round_trip!(
         source,
         SemanticSqlSourceManifest,
-        // The source entity id and revision are kind-tagged (MEDULLA-MEDIA-VOCAB-R001.102.2).
-        "37d6b64cd342544101d6cba4372e6125c3680ac3be25d98301df43532e461cdb"
+        // A source of the default kind has the bytes of 3.3.5: the kind is left out
+        // (MEDULLA-CONTRACT-R081.3).
+        "6fd891d2cef23ee0c6a92d67748e992a2fba3c29cda571f032372d363ebea22d"
     );
     assert_golden_round_trip!(
         graph,

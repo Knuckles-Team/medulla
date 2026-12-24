@@ -393,6 +393,8 @@ mod tests {
                 for entry in chunk {
                     shared.lock().unwrap().push(entry);
                 }
+                // The collector takes the queue back when the last worker has reported.
+                drop(shared);
                 done_tx.send(()).expect("collector is waiting");
             });
             spawned += 1;
