@@ -78,6 +78,14 @@ const CLAIM_SWEEP_LIMIT: u32 = 256;
 #[cfg(feature = "redb")]
 const CLAIM_LEASE_MS: u64 = 30_000;
 
+/// The refusal of an event the image is already ahead of.
+#[cfg(feature = "redb")]
+const STALE_POSITION: &str = "STALE_PROJECTION_POSITION";
+
+/// The refusal of an acknowledgement while an earlier row is unresolved.
+#[cfg(feature = "redb")]
+const ORDER_GAP: &str = "OUTBOX_ORDER_GAP";
+
 const MAX_PROJECTION_SNAPSHOT_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_PROJECTION_SNAPSHOT_ITEMS: usize = 4_000_000;
 const MAX_PROJECTION_SNAPSHOT_DEPTH: usize = 64;
@@ -338,6 +346,9 @@ async fn process_graph(
     budget: &mut OutboxClaimBudget,
 ) -> bool {
     let graph_fname = medulla_kernel::persist::sanitize(graph);
+    if pause::waits(&graph_fname, (context.clock)()) {
+        return false;
+    }
     if !initialize_index(
         context.persist_dir.clone(),
         graph_fname.clone(),
@@ -385,7 +396,14 @@ async fn process_graph(
     {
         return false;
     }
-    process_leases(context, &graph_fname, core.clone(), outcome.claims).await
+    let leased = outcome.claims.len();
+    let done = process_leases(context, &graph_fname, core.clone(), outcome.claims).await;
+    if done < leased {
+        pause::after_stop(&graph_fname, (context.clock)());
+    } else {
+        pause::clear(&graph_fname);
+    }
+    done > 0
 }
 
 /// Remove the name-keyed derived image after the durable ledger proves that
@@ -479,7 +497,7 @@ async fn process_leases(
     graph_fname: &str,
     core: Arc<medulla_graph_core::graph::GraphCore>,
     leases: Vec<MutationOutboxLease>,
-) -> bool {
+) -> usize {
     // The durable watermark is the restart/reconciliation boundary, and it is
     // read ONCE per poll rather than once per lease: after the first
     // acknowledgement the watermark is exactly the cursor that acknowledgement
@@ -492,9 +510,9 @@ async fn process_leases(
         .read_mutation_projection_cursor(graph_fname, CONSUMER)
         .await
     else {
-        return false;
+        return 0;
     };
-    let mut progressed = false;
+    let mut done = 0;
     for lease in leases {
         let Some(advanced) = process_lease(
             context,
@@ -508,9 +526,9 @@ async fn process_leases(
             break;
         };
         watermark = Some(advanced);
-        progressed = true;
+        done += 1;
     }
-    progressed
+    done
 }
 
 /// Apply one leased event and acknowledge it, returning the watermark the
@@ -531,15 +549,26 @@ async fn process_lease(
         recovery::reject_invalid(context, graph_fname, core, lease).await;
         return None;
     };
-    let (newly_stale, stale_count) = apply_lease_and_publish(
+    let applied = apply_lease_and_publish(
         context.persist_dir.clone(),
         graph_fname.to_string(),
-        core,
+        core.clone(),
         lease.clone(),
         wakeup,
         watermark.cloned(),
     )
-    .await?;
+    .await;
+    let (newly_stale, stale_count) = match applied {
+        Ok(counts) => counts,
+        Err(error) => {
+            tracing::warn!(%error, "reasoning projection lease persistence failed");
+            if error.starts_with(STALE_POSITION) {
+                // The image holds rows after this one and can never take it. The graph can.
+                recovery::rebuild(context.persist_dir.clone(), graph_fname, core).await;
+            }
+            return None;
+        }
+    };
     medulla_kernel::metrics::process().epistemic_materializations_staled(newly_stale as u64);
     medulla_kernel::metrics::process().set_epistemic_materializations_stale(stale_count as i64);
     // The acknowledgement IS the cursor advance: the kernel marks the delivery
@@ -549,14 +578,20 @@ async fn process_lease(
     // cursor is the return value.
     // Do not apply later leased rows after an ordering gap
     // (`OUTBOX_ORDER_GAP`) or a lost lease (`STALE_OUTBOX_LEASE`). The lease
-    // is deliberately NOT released: its expiry is this worker's backoff,
-    // where `outbox_release` would re-offer the row on the next poll and
-    // turn a persistent failure into a hot retry loop. The sidecar is at
-    // most one event ahead; exact-position replay is harmless.
-    persistence
+    // is deliberately NOT released: `outbox_release` would re-offer the row on
+    // the next poll and turn a persistent failure into a hot retry loop. The
+    // worker leaves the graph alone until the leases have ended (`pause`).
+    let acknowledged = persistence
         .ack_mutation_outbox(graph_fname, lease, (context.clock)())
-        .await
-        .ok()
+        .await;
+    if let Err(error) = &acknowledged {
+        tracing::warn!(%error, "reasoning projection acknowledgement refused");
+        if error.contains(ORDER_GAP) {
+            // The image took a row before its predecessors, which come back later.
+            recovery::rebuild(context.persist_dir.clone(), graph_fname, core).await;
+        }
+    }
+    acknowledged.ok()
 }
 
 #[cfg(feature = "redb")]
@@ -632,8 +667,8 @@ async fn apply_lease_and_publish(
     lease: MutationOutboxLease,
     wakeup: ReasoningProjectionWakeup,
     watermark: Option<MutationProjectionCursor>,
-) -> Option<(usize, usize)> {
-    match run_projection_job(move || {
+) -> Result<(usize, usize), String> {
+    run_projection_job(move || {
         let mut index = load_index(persist_dir.as_deref(), &graph_fname)?
             .ok_or_else(|| NOT_PROJECTED.to_string())?;
         require_snapshot_not_behind_watermark(&index, watermark.as_ref())?;
@@ -645,13 +680,6 @@ async fn apply_lease_and_publish(
         ))
     })
     .await
-    {
-        Ok(result) => Some(result),
-        Err(error) => {
-            tracing::warn!(%error, "reasoning projection lease persistence failed");
-            None
-        }
-    }
 }
 
 /// Refuse to advance a snapshot the durable watermark has already passed.
@@ -1219,6 +1247,8 @@ fn current_time_ms() -> u64 {
     }
 }
 
+#[cfg(feature = "redb")]
+mod pause;
 #[cfg(feature = "redb")]
 mod recovery;
 
@@ -2209,6 +2239,90 @@ mod tests {
         backend.shutdown();
         drop(backend);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A worker that died holds the first rows. The next one gets only a later row: it stops there
+    /// once, writes nothing while it waits, and takes every row in order when the leases end.
+    // spec: MEDULLA-FEDERATED-QUERY-R004
+    #[cfg(feature = "redb")]
+    #[tokio::test(flavor = "current_thread")]
+    async fn rows_held_by_a_dead_worker_end_in_one_refusal_and_no_further_write() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NOW_MS: AtomicU64 = AtomicU64::new(1_000_000);
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let (root, root_str, backend) = shard_backend("open projection pause backend");
+        let graph = format!("paused-{}", std::process::id());
+        let core = Arc::new(medulla_graph_core::graph::GraphCore::new());
+        core.add_node("derived".to_string(), derived_properties());
+        let context = ProjectionContext {
+            persistence: backend.clone(),
+            persist_dir: Some(root_str.clone()),
+            graphs: vec![(graph.clone(), core.clone())],
+            clock: || NOW_MS.load(Ordering::SeqCst),
+        };
+        let commit = |row: u64| {
+            let (backend, graph) = (backend.clone(), graph.clone());
+            async move {
+                let batch = projection_budget_batch(&graph, row);
+                let committed = backend.commit_mutation_batch(&graph, &batch, None, row + 1);
+                committed.await.expect("commit a projection event");
+                batch.batch_id
+            }
+        };
+        let cursor = || async {
+            let read = backend.read_mutation_projection_cursor(&graph, CONSUMER);
+            read.await.unwrap().map(|cursor| cursor.batch_id)
+        };
+        for row in 0..3 {
+            commit(row).await;
+        }
+        assert!(ensure_subscription(&context.persistence, &graph).await);
+        let mut dead =
+            OutboxClaimBudget::new(CLAIM_SWEEP_LIMIT, CLAIM_LEASE_MS, 1_000_000).unwrap();
+        let held = backend.claim_mutation_outbox(&graph, CONSUMER, &mut dead);
+        assert_eq!(held.await.unwrap().claims.len(), 3);
+        let last = commit(3).await;
+
+        assert!(!process_graphs(&context).await);
+        assert_eq!(cursor().await, None);
+        let image = snapshot_path(Some(&root_str), &graph).unwrap();
+        let written = std::fs::metadata(&image).unwrap().modified().unwrap();
+        for _ in 0..100 {
+            NOW_MS.fetch_add(250, Ordering::SeqCst);
+            assert!(!process_graphs(&context).await);
+        }
+        assert_eq!(
+            std::fs::metadata(&image).unwrap().modified().unwrap(),
+            written,
+            "a wait writes no image"
+        );
+
+        NOW_MS.fetch_add(CLAIM_LEASE_MS, Ordering::SeqCst);
+        assert!(process_graphs(&context).await);
+        assert_eq!(cursor().await, Some(last));
+        let index = read_index(Some(&root_str), &graph).await.unwrap();
+        assert_eq!(index.position.unwrap().source_graph_version, 4);
+        backend.shutdown();
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[cfg(feature = "redb")]
+    #[test]
+    fn a_graph_that_keeps_failing_waits_longer_up_to_a_bound() {
+        let graph = "paused-growing";
+        let mut now = 0;
+        let mut lengths = Vec::new();
+        for _ in 0..6 {
+            pause::after_stop(graph, now);
+            let begin = now;
+            while pause::waits(graph, now) {
+                now += 1_000;
+            }
+            lengths.push((now - begin) / CLAIM_LEASE_MS);
+        }
+        assert_eq!(lengths, [1, 2, 4, 8, 8, 8]);
+        pause::clear(graph);
+        assert!(!pause::waits(graph, 0));
     }
 
     #[cfg(feature = "redb")]
