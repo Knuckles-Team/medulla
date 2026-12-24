@@ -224,7 +224,9 @@ fn keeps_policies(method: &Method, name: &str) -> bool {
         _ => {
             // The two that depend on their form are judged above, or not built in.
             let by_form = matches!(name, "KnowledgeStream" | "UnifiedQuery");
-            (GOVERNED.contains(&name) && !by_form) || PLAIN_WRITES.contains(&name)
+            // A statement that writes finds its rows by conditions no policy judges.
+            let reads = !medulla_server_auth::access::requires_write(method);
+            (GOVERNED.contains(&name) && !by_form && reads) || PLAIN_WRITES.contains(&name)
         }
     }
 }
