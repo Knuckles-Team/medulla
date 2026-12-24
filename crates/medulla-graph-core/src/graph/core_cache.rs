@@ -190,6 +190,7 @@ impl GraphCore {
             node_bloom: &self.node_bloom,
             ledger_dropped_total: &self.ledger_dropped_total,
             node_history: &self.node_history,
+            names_policy: &self.names_policy,
         }
     }
 }

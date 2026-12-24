@@ -127,6 +127,10 @@ impl Reader {
         }
         let authority = GraphReadAuthority::from_verified(&self.context, &state.isolation)?;
         authority.attach_source(&entry.core);
+        // MEDULLA-FEDERATED-QUERY-R706.13: this protocol applies no query policy of the graph.
+        if let Some(refusal) = authority.policy_refusal(&entry.core, name) {
+            return Err(refusal);
+        }
         Ok(Some(ReadableGraph {
             core: Arc::clone(&entry.core),
             authority,

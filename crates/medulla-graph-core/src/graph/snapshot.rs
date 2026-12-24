@@ -330,6 +330,7 @@ impl GraphCore {
         self.version_commits.reset();
         self.node_properties.clear();
         for (node_id, properties) in node_properties {
+            super::note_policy(&self.names_policy, &properties);
             self.node_properties.insert(node_id, properties);
         }
         *self.node_bloom.write() = node_bloom;

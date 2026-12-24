@@ -191,7 +191,13 @@ async fn handle_sql_read(scope: SqlReadScope<'_>, query: String) -> Response {
     // query, and its shape policies judge the result; a malformed record refuses the read.
     let governed = StatementPolicies::of(core, Some(read_authority), graph_name, caller).and_then(
         |policies| match policies {
-            Some(policies) => policies.govern_sql(&query),
+            Some(policies) => policies.govern_sql(
+                &query,
+                &medulla_server_auth::sql_tables::tenant_table_store(
+                    authority.tenant_scope(),
+                    persist_dir,
+                )?,
+            ),
             None => Ok((query, None)),
         },
     );
@@ -279,6 +285,10 @@ pub async fn handle_sql(
                     | medulla_sql_lang::sql::classify::StatementKind::Explain
             ) =>
         {
+            // MEDULLA-FEDERATED-QUERY-R706.13: a statement that writes reads the rows it writes.
+            if let Some(refusal) = read_authority.policy_refusal(ctx.core, ctx.graph_name) {
+                return Ok(Response::err(req_id, refusal));
+            }
             Ok(exec_sql_write(
                 req_id,
                 SqlWriteScope {

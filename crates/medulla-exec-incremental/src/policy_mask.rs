@@ -118,22 +118,21 @@ impl PolicySet {
         !self.shapes.is_empty()
     }
 
-    /// The mask policy bound to `tag`, if any (one policy per tag). A projected
-    /// column is tagged when the plan/projection names it by the classification
-    /// tag the loader (R706.7) resolves off the R652 column claims.
-    pub fn mask_for(&self, tag: &str) -> Option<&MaskPolicy> {
-        self.masks.iter().find(|m| m.tag == tag)
-    }
-
-    /// The mask policy that covers `column`: the policy of the tag the column's
-    /// promoted claims give it, or of the tag the projection names directly.
-    pub fn mask_for_column(&self, column: &str) -> Option<&MaskPolicy> {
-        self.mask_for(column).or_else(|| {
-            self.column_tags
-                .get(column)?
-                .iter()
-                .find_map(|tag| self.mask_for(tag))
-        })
+    /// The mask that covers `column` for `principal`: of all masks whose tag the promoted claims
+    /// give the column, or which the projection names directly, and which do not exempt
+    /// `principal`, the one that shows least. An exemption from one mask lifts no other.
+    pub fn binding_mask(&self, column: &str, principal: &str) -> Option<&MaskPolicy> {
+        let tags = self.column_tags.get(column);
+        self.masks
+            .iter()
+            .filter(|mask| mask.tag == column || tags.is_some_and(|tags| tags.contains(&mask.tag)))
+            .filter(|mask| !mask.principals_exempt.iter().any(|name| name == principal))
+            .min_by_key(|mask| match mask.method {
+                MaskMethod::Null => 0,
+                MaskMethod::Redact => 1,
+                MaskMethod::Hash => 2,
+                MaskMethod::Partial => 3,
+            })
     }
 
     /// The row-filter policy bound to `tag`, if any.
@@ -284,17 +283,9 @@ pub fn apply_policies(
     for op in plan.ops.iter_mut() {
         if let Op::Project { channels } = op {
             for channel in channels.iter_mut() {
-                let Some(mask) = set.mask_for_column(channel) else {
+                let Some(mask) = set.binding_mask(channel, principal.0) else {
                     continue;
                 };
-                if mask
-                    .principals_exempt
-                    .iter()
-                    .any(|exempt| *exempt == principal.0)
-                {
-                    // Exempt: the raw projection stands.
-                    continue;
-                }
                 applied.push(AppliedPolicy {
                     tag: mask.tag.clone(),
                     kind: PolicyKind::Mask,
@@ -1115,6 +1106,30 @@ mod tests {
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R706.2
+    // spec: MEDULLA-FEDERATED-QUERY-R706.13
+    #[test]
+    fn an_exemption_from_one_mask_lifts_no_other() {
+        let mask = |tag: &str, exempt: &[&str], method| MaskPolicy {
+            tag: tag.into(),
+            principals_exempt: exempt.iter().map(|name| (*name).to_string()).collect(),
+            method,
+        };
+        let set = PolicySet {
+            masks: vec![
+                mask("pii", &["dpo"], MaskMethod::Null),
+                mask("pii", &[], MaskMethod::Partial),
+                mask("secret", &["dpo"], MaskMethod::Redact),
+            ],
+            column_tags: [("email".to_string(), vec!["pii".into(), "secret".into()])].into(),
+            ..PolicySet::default()
+        };
+        let method = |column, who| set.binding_mask(column, who).map(|mask| mask.method);
+        assert_eq!(method("email", "dpo"), Some(MaskMethod::Partial));
+        assert_eq!(method("email", "other"), Some(MaskMethod::Null));
+        assert_eq!(method("secret", "dpo"), None);
+        assert_eq!(method("note", "other"), None);
+    }
+
     #[test]
     fn apply_policies_masks_projection_and_and_joins_row_filters() {
         let mut plan = Plan::new(vec![
@@ -1248,18 +1263,21 @@ mod tests {
         let set = load_policy_set("acme", &view).expect("loads");
         assert_eq!(set.masks.len(), 1);
         assert_eq!(set.row_filters.len(), 1);
-        assert!(set.mask_for_column("email").is_some(), "leaf name is bound");
-        assert!(set.mask_for_column("people.email").is_some());
         assert!(
-            set.mask_for_column("phone").is_none(),
+            set.binding_mask("email", "").is_some(),
+            "leaf name is bound"
+        );
+        assert!(set.binding_mask("people.email", "").is_some());
+        assert!(
+            set.binding_mask("phone", "").is_none(),
             "a proposed claim binds nothing"
         );
         assert!(
-            set.mask_for_column("notes").is_none(),
+            set.binding_mask("notes", "").is_none(),
             "a rejected claim binds nothing"
         );
         assert!(
-            set.mask_for_column("unclaimed").is_none(),
+            set.binding_mask("unclaimed", "").is_none(),
             "a column with no claim is unmasked"
         );
     }

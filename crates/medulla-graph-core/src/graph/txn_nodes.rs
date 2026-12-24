@@ -81,6 +81,7 @@ impl<'a> GraphTxn<'a> {
                 .get(&node_id)
                 .map(|prior| prior.value().clone()),
         );
+        note_policy(self.names_policy, &properties_msgpack);
         self.node_properties
             .insert(node_id.clone(), Arc::new(properties_msgpack));
         // CONCEPT:MEDULLA-KG.storage.bloom-negative-lookup-guard — record every id ever

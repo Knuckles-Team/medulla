@@ -53,6 +53,8 @@ pub mod incremental;
 #[cfg(feature = "learned-cost")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod learned_cost;
+/// Which query policies bind a caller at a door (MEDULLA-FEDERATED-QUERY-R706.13).
+pub mod policy_doors;
 /// Column mask and row-filter policies (MEDULLA-FEDERATED-QUERY-R706).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod policy_mask;

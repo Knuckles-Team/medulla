@@ -503,6 +503,10 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T484 [US1] MEDULLA-FEDERATED-QUERY-R706.10 Refusal: invalid shapes and violations.
 - [ ] T485 [US1] MEDULLA-FEDERATED-QUERY-R706.11 Evidence: one audit record per evaluation.
 - [ ] T486 [US1] MEDULLA-FEDERATED-QUERY-R706.12 Wiring and hot-path proof: shape policies apply to every query language.
+- [ ] T653 [US1] MEDULLA-FEDERATED-QUERY-R706.13 A way to the rows that applies no policy refuses.
+- [ ] T654 [US1] MEDULLA-FEDERATED-QUERY-R706.14 Every query language answers from the caller's view of a governed graph.
+- [ ] T655 [US1] MEDULLA-FEDERATED-QUERY-R706.15 A row filter names whom it exempts.
+- [ ] T656 [US1] MEDULLA-FEDERATED-QUERY-R706.16 The reads of single rows apply the policies.
 - [ ] T487 [US5] MEDULLA-FEDERATED-QUERY-R742 The SPARQL evaluator implements the complete SPARQL 1.1 builtin function set (rollup).
 - [ ] T488 [US5] MEDULLA-FEDERATED-QUERY-R742.1 Behavior: the builtin set and its error rule.
 - [ ] T489 [US5] MEDULLA-FEDERATED-QUERY-R742.2 Hot-path proof: an identifier-building query through the served method.

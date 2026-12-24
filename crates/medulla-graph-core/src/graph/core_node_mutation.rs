@@ -53,6 +53,7 @@ impl GraphCore {
             }
         }
         self.node_bloom.read().insert(&node_id);
+        note_policy(&self.names_policy, &properties_msgpack);
         self.node_properties
             .insert(node_id, Arc::new(properties_msgpack));
     }
@@ -67,6 +68,11 @@ impl GraphCore {
     pub fn remove_node(&self, node_id: String) {
         self.txn().remove_node(node_id.clone());
         self.semantic_store.write().remove_embedding(&node_id);
+    }
+
+    /// Whether a row that names a query policy was ever stored here (MEDULLA-FEDERATED-QUERY-R706.13).
+    pub fn names_policy(&self) -> bool {
+        self.names_policy.load(std::sync::atomic::Ordering::Acquire)
     }
 
     /// Bulk memory-only eviction. Unlike a logical delete this does not append a

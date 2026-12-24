@@ -1239,6 +1239,8 @@ closed_error_codes! {
         PolicyEvaluationOverlapsTraining => "POLICY_EVALUATION_OVERLAPS_TRAINING",
         PolicySplitOverlap => "POLICY_SPLIT_OVERLAP",
         PolicySubjectUnsupported => "POLICY_SUBJECT_UNSUPPORTED",
+        /// A query policy of a graph binds the caller, and the method or the form of the request is not one that applies it (MEDULLA-FEDERATED-QUERY-R706.13).
+        PolicyRewriteUnsupportedQuery => "POLICY_REWRITE_UNSUPPORTED_QUERY",
         /// A `QueryPolicy` or promoted classification record in the tenant graph is malformed (MEDULLA-FEDERATED-QUERY-R706.7).
         PolicyRecordInvalid => "POLICY_RECORD_INVALID",
         /// A `QueryPolicy` names a tag the tenant has not registered as a `marking:<tag>` node (MEDULLA-FEDERATED-QUERY-R706.4).

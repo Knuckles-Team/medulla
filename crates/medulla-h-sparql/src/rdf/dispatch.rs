@@ -368,11 +368,11 @@ async fn try_handle_sparql(
                                 || graph_name.to_owned(),
                                 |carrier| carrier.tenant_scope().to_owned(),
                             );
-                        let policies = match medulla_exec_incremental::policy_mask::load_policy_set(
+                        let policies = match medulla_exec_incremental::policy_doors::stored_policies(
+                            &core,
                             &policy_tenant,
-                            &core.analysis_snapshot(),
                         ) {
-                            Ok(set) => set,
+                            Ok(set) => set.unwrap_or_default(),
                             Err(error) => return Some(Response::err(req_id, error.to_string())),
                         };
                         #[cfg(feature = "security")]
@@ -381,6 +381,11 @@ async fn try_handle_sparql(
                         #[cfg(not(feature = "security"))]
                         let principal =
                             medulla_exec_incremental::policy_mask::PrincipalRef::from("");
+                        // MEDULLA-FEDERATED-QUERY-R706.13: a variable can hold a masked value or a
+                        // row outside of a row filter under any name, so neither goes on.
+                        if let Err(refusal) = policies.check_sparql(principal.0, *explain) {
+                            return Some(Response::err(req_id, refusal));
+                        }
                         let query = match medulla_exec_incremental::policy_mask::sparql_read_rewrite(
                             query, &policies, &principal,
                         ) {

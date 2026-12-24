@@ -261,6 +261,9 @@ async fn handle_conn(
             )
             .await
         }
+        Err(GraphAccessError::Policy(refusal)) => {
+            return write_simple(&mut stream, "403 Forbidden", &refusal).await
+        }
     };
 
     // Subscribe before the second snapshot so a write racing the initial render is
@@ -371,13 +374,15 @@ struct AuthorizedSnapshot {
     view: GraphView,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum GraphAccessError {
     NotFound,
     Denied,
     Replaced,
     /// The graph exists and its rows are not completely in memory yet.
     Opening,
+    /// The refusal of a query policy that binds the caller.
+    Policy(String),
 }
 
 /// Resolve one current graph incarnation under fresh ACL and RLS policy.
@@ -435,6 +440,10 @@ async fn authorized_snapshot(
             entry.importing.as_deref(),
         )?
     };
+    // MEDULLA-FEDERATED-QUERY-R706.13: a subscription applies no query policy of the graph.
+    if let Some(refusal) = authority.policy_refusal(&core, graph) {
+        return Err(GraphAccessError::Policy(refusal));
+    }
     authority.filter_view(&mut view);
     Ok(AuthorizedSnapshot {
         core,

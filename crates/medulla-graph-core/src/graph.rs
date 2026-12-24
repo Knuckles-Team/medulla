@@ -508,6 +508,7 @@ pub struct GraphCore {
     /// `replace_snapshot`, which always rebuilds the filter from a COMPLETE
     /// node set.
     bloom_complete: std::sync::atomic::AtomicBool,
+    names_policy: std::sync::atomic::AtomicBool,
     /// Version stamps for the lazy node-derived indexes (CONCEPT:MEDULLA-KG.storage.incremental-index-stamp,
     /// W1.6/P7). Each records the graph `version()` through which its index's CONTENTS have been
     /// maintained (built or incrementally updated by `maintain_indexes`). `mark_dirty` drops an
@@ -773,6 +774,7 @@ pub struct GraphTxn<'a> {
     /// Shared with `GraphCore::node_history`: every node replacement or removal
     /// records its prior image here before it writes.
     node_history: &'a NodeHistory,
+    names_policy: &'a std::sync::atomic::AtomicBool,
 }
 
 /// Whether any property blob recorded on edge `source_id -> target_id` declares
@@ -864,6 +866,15 @@ fn labels_of(val: &serde_json::Value) -> Vec<String> {
         }
     }
     out
+}
+
+/// Whether any graph of this process ever stored a row that names a query policy.
+pub static ANY_POLICY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+fn note_policy(names_policy: &std::sync::atomic::AtomicBool, row: &[u8]) {
+    if memchr::memmem::find(row, b"QueryPolicy").is_some() {
+        ANY_POLICY.store(true, std::sync::atomic::Ordering::Release);
+        names_policy.store(true, std::sync::atomic::Ordering::Release);
+    }
 }
 
 /// Insert `id` into a SORTED, deduplicated posting Vec in place (W1.6/P7 incremental index

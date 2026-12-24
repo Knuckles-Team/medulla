@@ -64,6 +64,12 @@ const SHARED_SERVER_ERRORS: &[&str] = &[
     // Any write can name a governance record and meet the one refusal for a writer that is not the
     // System identity (MEDULLA-IDENTITY-R760.8).
     "POLICY_DENIED",
+    // Any request can name a graph whose query policies bind the caller or cannot be read
+    // (MEDULLA-FEDERATED-QUERY-R706.13).
+    "POLICY_REWRITE_UNSUPPORTED_QUERY",
+    "POLICY_RECORD_INVALID",
+    "POLICY_SHAPE_INVALID",
+    "POLICY_TAG_UNKNOWN",
     // A retry of a saga-coordinated write can meet its own saga still Prepared
     // (MEDULLA-DURABLE-KERNEL-R068.1).
     "SAGA_PREPARED_REQUIRES_RESOLUTION",

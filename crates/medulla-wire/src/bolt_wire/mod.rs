@@ -475,6 +475,13 @@ fn authorize_cypher(
             "signed row authority is invalid",
         )
     })?;
+    // MEDULLA-FEDERATED-QUERY-R706.13: Cypher applies no query policy of the graph.
+    if let Some(refusal) = read.policy_refusal(&context.core, graph) {
+        return Err(BoltFailure::client(
+            "Neo.ClientError.Security.Forbidden",
+            refusal,
+        ));
+    }
     Ok((carrier, read))
 }
 

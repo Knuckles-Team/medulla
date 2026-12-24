@@ -896,7 +896,13 @@ async fn handle_sql_with_lease(
     // MEDULLA-FEDERATED-QUERY-R706: the policies of the tenant hold for a stream as well.
     let governed = StatementPolicies::of(core, Some(read_authority), ctx.graph_name, ctx.caller)
         .and_then(|policies| match policies {
-            Some(policies) => policies.govern_sql(&query),
+            Some(policies) => policies.govern_sql(
+                &query,
+                &medulla_server_auth::sql_tables::tenant_table_store(
+                    authority.tenant_scope(),
+                    std::path::Path::new(&persist_dir),
+                )?,
+            ),
             None => Ok((query, None)),
         });
     let (query, gate) = match governed {
