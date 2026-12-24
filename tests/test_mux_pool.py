@@ -147,6 +147,11 @@ async def test_map_concurrent_parallelizes_the_wire():
         async def op(client):
             return await client._send("Ping")
 
+        # The first request of a process imports the request models, which takes longer
+        # than all the work measured here and is no part of the wire.
+        async with pool.connection() as first:
+            assert await first._send("Ping") == "pong"
+
         t0 = time.perf_counter()
         results = await pool.map_concurrent([op] * n)
         elapsed = time.perf_counter() - t0

@@ -23,6 +23,7 @@ const MODALITIES: [&str; 4] = ["document", "image", "audio", "video"];
 const RETIRED_MODALITY_FEATURES: [&str; 2] = ["codec", "extract"];
 
 const GRAPH_DISPATCH: &str = "crates/medulla-server-graph/src/dispatch.rs";
+const GRAPH_ACCESS: &str = "crates/medulla-server-auth/src/access.rs";
 const MUTATION: &str = "crates/medulla-server-mutation/src/mutation.rs";
 const RAFT: &str = "crates/medulla-raft-command/src/lib.rs";
 const WIRE: &str = "crates/medulla-ingestion-types/src/knowledge_stream.rs";
@@ -41,6 +42,7 @@ pub fn check(root: &Path) -> Result<(), String> {
     require_modality_crates(root)?;
     require_no_compatibility_projection(&compiler_source(root, WIRE)?)?;
     require_graph_dispatch_ordering(&module_tree::read(root, GRAPH_DISPATCH, false)?)?;
+    require_graph_denial_checks_access(&module_tree::read(root, GRAPH_ACCESS, false)?)?;
     require_source_free_receipt(&module_tree::read(root, MUTATION, false)?)?;
     require_modality_raft_replication(root)?;
     require_ingest_stream_item_bound(root, &read(root, PYTHON_CLIENT)?)
@@ -136,6 +138,15 @@ fn call_offset(body: &str, name: &str) -> Option<usize> {
         .map(|m| m.start())
 }
 
+/// `graph_denial`, the question every route asks about a graph, must decide by the graph ACL check.
+fn require_graph_denial_checks_access(access: &str) -> Result<(), String> {
+    let denial = reachable_source(&code_mask(access)?, "graph_denial");
+    if call_offset(&denial, "check_graph_access").is_none() {
+        return Err("graph_denial no longer performs the graph ACL check".into());
+    }
+    Ok(())
+}
+
 /// Graph ACL, then placement, then routing, as an order of CALLS.
 ///
 /// `dispatch_graph_op_inner` must call the ACL capture, then placement resolution, then the
@@ -162,7 +173,7 @@ fn require_graph_dispatch_ordering(dispatch: &str) -> Result<(), String> {
     }
     if call_offset(
         &reachable_source(&code, "capture_graph_dispatch"),
-        "check_graph_access",
+        "graph_denial",
     )
     .is_none()
     {
@@ -301,6 +312,22 @@ mod tests {
         assert!(require_graph_dispatch_ordering(&broken)
             .unwrap_err()
             .contains("routed before graph ACL"));
+    }
+
+    #[test]
+    fn a_graph_gate_without_its_acl_check_is_refused() {
+        let dispatch = graph_dispatch();
+        assert!(
+            require_graph_dispatch_ordering(&dispatch.replace("graph_denial(", "no_denial("))
+                .unwrap_err()
+                .contains("no longer performs the graph ACL check")
+        );
+        let access = module_tree::read(&workspace_root(), GRAPH_ACCESS, false).unwrap();
+        require_graph_denial_checks_access(&access).unwrap();
+        assert!(require_graph_denial_checks_access(
+            &access.replace("check_graph_access(", "admit_everybody(")
+        )
+        .is_err());
     }
 
     #[test]
