@@ -104,3 +104,39 @@ def test_a_wheel_with_another_digest_is_refused(check, tmp_path):
         check.wheel_sources(wheel, "0" * 64)
     digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
     assert list(check.wheel_sources(wheel, digest)) == ["medulla/generated/models.py"]
+
+
+def _as_package(root: Path, *parts: str) -> None:
+    """A checkout whose models are a package with one module for each part."""
+    package = root / "medulla" / "generated" / "models"
+    package.mkdir(parents=True)
+    names = "from .part_0 import Color\n"
+    (package / "__init__.py").write_text(names, encoding="utf-8")
+    for number, part in enumerate(parts):
+        (package / f"part_{number}.py").write_text(part, encoding="utf-8")
+
+
+def _parts() -> list[str]:
+    return [f"class {part}" for part in BASE.split("class ")[1:]]
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "difference"),
+    [
+        ("", "", set()),
+        ("    status: str\n", "", {"answer Row.status removed"}),
+        (
+            "class MethodReadParams(BaseModel):",
+            "class MethodOtherParams(BaseModel):",
+            {"request MethodReadParams removed"},
+        ),
+    ],
+    ids=["the same", "a field is missing", "a class is missing"],
+)
+def test_the_models_of_a_package_are_compared_like_those_of_one_file(
+    check, tmp_path, before, after, difference
+):
+    _as_package(tmp_path, *(part.replace(before, after) for part in _parts()))
+    old = check.models_of({"medulla/generated/models.py": BASE})
+    new = check.models_of(check.tree_sources(tmp_path))
+    assert check.differences(old, new) == difference

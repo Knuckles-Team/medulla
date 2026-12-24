@@ -81,10 +81,15 @@ def _model_of_class(node: ast.ClassDef) -> Model:
     return model
 
 
+def _is_model_source(path: str) -> bool:
+    """Whether a file is the models module, or a module of the models package."""
+    return path == f"{MODELS}models.py" or path.startswith(f"{MODELS}models/")
+
+
 def models_of(sources: dict[str, str]) -> dict[str, Model]:
-    """All classes and type aliases of the sources; ``models.py`` wins a name twice."""
+    """All classes and type aliases of the sources; the models win a name twice."""
     found: dict[str, Model] = {}
-    for path in sorted(sources, key=lambda p: (p.endswith("/models.py"), p)):
+    for path in sorted(sources, key=lambda p: (_is_model_source(p), p)):
         for node in ast.parse(sources[path]).body:
             if isinstance(node, ast.ClassDef):
                 found[node.name] = _model_of_class(node)
@@ -285,6 +290,14 @@ def wheel_sources(path: Path, sha256: str) -> dict[str, str]:
         }
 
 
+def tree_sources(root: Path) -> dict[str, str]:
+    """The model sources of a checkout, those of the models package too."""
+    return {
+        path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+        for path in sorted((root / MODELS).rglob("*.py"))
+    }
+
+
 def fetched_wheel(record: dict) -> Path:
     """The pinned wheel in the user cache, downloaded once."""
     cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
@@ -332,12 +345,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     record = json.loads(RECORD.read_text(encoding="utf-8"))
     base = args.base or fetched_wheel(record)
-    tree = {
-        f"{MODELS}{path.name}": path.read_text(encoding="utf-8")
-        for path in (ROOT / MODELS).glob("*.py")
-    }
     found = differences(
-        models_of(wheel_sources(base, record["sha256"])), models_of(tree)
+        models_of(wheel_sources(base, record["sha256"])), models_of(tree_sources(ROOT))
     )
     notes = upgrade_notes((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
     problems = findings(record, found, notes)
