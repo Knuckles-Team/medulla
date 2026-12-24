@@ -8,7 +8,9 @@ failure.
 
 from __future__ import annotations
 
+import json
 import re
+import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -21,6 +23,7 @@ from identity.row_sight_setup import (
     OF_PRINCIPAL,
     VECTOR,
     RowSightSetup,
+    _text,
     row_sight_setup,
 )
 from medulla.client import EngineResponseError, SyncMedullaClient
@@ -53,7 +56,10 @@ CONTENT: dict[str, Params] = {
         "label": label,
         "limit": 50,
     },
-    "Sparql": lambda i, _: {"query": f"SELECT ?p ?o WHERE {{ <{i}> ?p ?o }}"},
+    # The id of a row is no IRI, so a query finds the row by the word every row holds.
+    "Sparql": lambda i, _: {
+        "query": f"SELECT ?p ?o WHERE {{ ?s ?k '{i.split('-', 1)[1]}' . ?s ?p ?o }}"
+    },
 }
 #: The reads that answer with ids, relations or numbers: no case gives a holder the
 #: content, and none may name the content to anybody else.
@@ -88,11 +94,11 @@ OTHER: dict[str, Params] = {
 #: the request. The cases `GetNodeProperties`, `GetNodes` and `ToMsgpack` read the same
 #: copy.
 SAME_COPY = """
-AtomContext ArchitectureModelExport ArchitectureView ArgumentMapEvaluate ArgumentMapGet
+AtomContext ArchitectureModelExport ArchitectureView 
 AwaitWatermark BatchL2Normalize BestTrajectory BetweennessCentrality BundleExport
-BusRoster CodeContext CodeExplanationNotes CodeExplanationRead CodeHealthSweep
-CodeNavigation ColumnLineage CommunityDetectEphemeral CommunityDetection
-ComputeSimilarityEdges ConnectedComponents ContextFacts CorpusRetrieve DegreeCentrality
+BusRoster CodeExplanationNotes CodeExplanationRead CodeHealthSweep
+ColumnLineage CommunityDetectEphemeral CommunityDetection
+ComputeSimilarityEdges ConnectedComponents ContextFacts DegreeCentrality
 DegreeCentralityAll DesignArtifactRead DesignSkillSequenceRead Diagnose DiffAgainst
 DiscountedReturn Discover DistributedCompute EdgeCount FinanceAccountProject
 FinanceOrderLimitCheck FinanceOrderReceiptGet FinancePerformance FinanceReceiptList
@@ -117,7 +123,7 @@ Vf2SubgraphMatch ViewportQuery ResolveViewportSelection WalletKeyTrustGet WorldT
 #: `can_see_node`: a row without its content is no hit. `tests/test_row_sight_guard.py`
 #: holds that rule in one place.
 JUDGED_BY_ROW = """
-ActionList ApprovalGateResolve CatalogRead ConfigLayers ConnectorRunGet ConnectorRuns
+ActionList ApprovalGateResolve ConfigLayers ConnectorRunGet ConnectorRuns
 CrossSourceQuestion DataPrepDeclarationRead DeliveryList DeliveryStatus DeployRecordGet
 DeployRecordList EdgeSearch ExplainFact GetDefect GoalIterations GoalList
 IncidentEvidence IncidentRelatedClaims LifecycleTrace ListGraphs ProjectModeGet
@@ -129,14 +135,52 @@ MeetingTranscriptRead
 #: The reads that run a plan or a ranking over the view `Uql` and `SemanticSearch`
 #: read, where a row without its content is no candidate.
 SAME_VIEW = """
-ContextCompile EncodedDocumentSearch IndexlessRetrieve KnowledgeStream NlQuery
+EncodedDocumentSearch IndexlessRetrieve KnowledgeStream NlQuery
 NlQueryExplain NlQueryPlan ReadContinuousQuery RetrievalContextSearch RetrievalRound
 TxnUnifiedQuery TxnUql
 """.split()
+#: The reads that search or walk many rows, by the word their rows share. Each answers the
+#: secret of a row to whom may read it.
+RETRIEVALS: dict[str, Callable[[str], dict[str, Any]]] = {
+    "ArgumentMapGet": lambda w: {"map_id": w},
+    "ArgumentMapEvaluate": lambda w: {
+        "map_id": w,
+        "semantics": "grounded",
+        "node_budget": None,
+    },
+    "CatalogRead": lambda w: {
+        "op": {"op": "search", "text": w, "kinds": ["CatalogGlossaryTerm"]}
+    },
+    "CodeContext": lambda w: {"request": {"anchor": f"callee_{w}", "question": "how"}},
+    "CodeNavigation": lambda w: {
+        "request": {"action": "instances", "symbol": f"callee_{w}"}
+    },
+    "ContextCompile": lambda w: {
+        "request": {
+            "query_text": w,
+            "query_embedding": [],
+            "budget": {
+                "window_tokens": 400,
+                "reserved_output_tokens": 0,
+                "caller_ceiling_tokens": None,
+                "money_ceiling_micro": None,
+                "price_micro_per_token": None,
+                "latency_ceiling_ms": None,
+                "tokens_per_second": None,
+            },
+            "tokenizer_id": "bytes-estimate",
+            "tokenizer_version": "1",
+            "mode": "lexical",
+            "top_n": 16,
+        }
+    },
+    "CorpusRetrieve": lambda w: {"request": {"mode": "grep", "pattern": w}},
+}
 ELSEWHERE: dict[str, str] = {
     **dict.fromkeys(SAME_COPY, "reads the copy made for the request"),
     **dict.fromkeys(JUDGED_BY_ROW, "judges every row by the one rule"),
     **dict.fromkeys(SAME_VIEW, "ranks or plans over the narrowed view"),
+    **dict.fromkeys(RETRIEVALS, "test_a_retrieval_tells_nothing_of_a_closed_row"),
     "GetMatView": "refused while row rules are on",
     "PlanMatViewGet": "refused for a request that lacks a marking of the graph",
     "CdcRead": "tests/identity/test_row_sight_served.py reads the feeds",
@@ -162,10 +206,38 @@ def test_every_read_of_rows_has_a_case_or_a_reason() -> None:
     assert named - reads == set(), "no read of rows any more"
 
 
+def _as_statement(setup: RowSightSetup, kind: str) -> str:
+    """Store a second row of the kind whose secret is an RDF statement; its id.
+
+    `GetRdf` answers statements only: a row under an IRI, a value with its datatype."""
+    keeper = {"own": setup.reader, "foreign": setup.system, "unit": setup.principal}
+    client = keeper.get(kind, setup.author)
+    # The author of a source record is no reader of it.
+    readers = (client, setup.system)
+    row = next(filter(None, (c.nodes.properties(setup.ids[kind]) for c in readers)))
+    if kind != "foreign":
+        row = {k: v for k, v in row.items() if k not in ("_owner_id", "tenant")}
+    del row["tx_from"]
+    node = f"<urn:row-sight:{setup.ids[kind]}>"
+    cell = {
+        "value": setup.secrets[kind],
+        "datatype": "http://www.w3.org/2001/XMLSchema#string",
+    }
+    client.nodes.add(node, {**row, "urn:row-sight:secret": cell})
+    return node
+
+
 @pytest.fixture(scope="module")
 def rows() -> Iterator[RowSightSetup]:
     with row_sight_setup() as setup:
-        yield setup
+        # A preference takes no statement: its fields are a closed list.
+        kinds = [kind for kind in setup.ids if kind != "preference"]
+        statements = [_as_statement(setup, kind) for kind in kinds]
+        try:
+            yield setup
+        finally:
+            for node in statements:
+                setup.system.nodes.remove(node)
 
 
 def _told(
@@ -198,8 +270,93 @@ def test_a_read_method_keeps_the_rows_of_another_principal(
 ) -> None:
     """One agent carries both; asked for the row itself, the reader is told nothing."""
     assert _told(rows.reader, rows, method, kind) & set(OF_PRINCIPAL) == set()
-    if method in CONTENT:
+    if method in CONTENT and (method, kind) != ("GetRdf", "preference"):
         assert kind in _told(rows.principal, rows, method, kind)
+
+
+def _retrieved_rows(word: str, secret: str) -> dict[str, dict[str, Any]]:
+    """One row, or two linked ones, for each retrieval; the secret stands in all."""
+    term = {
+        "scheme": "urn:scheme:sight",
+        "pref_label": f"{word} {secret}",
+        "definition": "A term with a secret name.",
+        "status": "approved",
+    }
+    nodes = [{"nodeID": secret, "type": "I", "text": secret}]
+    symbol = {"type": "Function", "symbol_type": "function", "line": 1}
+    return {
+        f"argument_map:{word}": {
+            "type": "ArgumentMap",
+            "map_id": word,
+            "json": json.dumps({"nodes": nodes, "edges": []}),
+        },
+        f"term-{word}": {
+            "type": "https://knuckles-team.github.io/ontology/catalog#CatalogGlossaryTerm",
+            "record": json.dumps(term),
+        },
+        f"callee-{word}": {**symbol, "qualified_name": f"callee_{word}"},
+        f"caller-{word}": {**symbol, "qualified_name": f"caller_{secret}"},
+        f"document-{word}": {"type": "Document", "name": f"{word} {secret}"},
+    }
+
+
+@pytest.mark.parametrize(
+    "closed",
+    [
+        {"_shared_scope": "private"},
+        {"_shared_scope": "org", "_markings": [MARKING]},
+        {
+            "_shared_scope": "org",
+            "source_access_public": False,
+            "source_access_read_roles": ["nobody"],
+        },
+    ],
+    ids=["private", "marked", "sourced"],
+)
+def test_a_retrieval_tells_nothing_of_a_closed_row(
+    rows: RowSightSetup, closed: dict[str, Any]
+) -> None:
+    """An answer made from many rows holds only what its caller may read of each."""
+    word, secret = f"r{uuid.uuid4().hex}", f"secret-{uuid.uuid4().hex}"
+    stored = _retrieved_rows(word, secret)
+    # The System identity holds the marking and reads every row.
+    keeper, link = rows.system, {"relationship": "calls"}
+
+    def told(client: SyncMedullaClient) -> set[str]:
+        found = set()
+        for method, params in RETRIEVALS.items():
+            try:
+                answer = client._send(method, params(word), GRAPH)
+            except EngineResponseError as refused:
+                answer = str(refused)
+                assert "INTERNAL" not in answer, (method, answer)
+            # The glossary answers with the name, and a compiled bundle with the id.
+            if secret in _text(answer) or f"document-{word}" in _text(answer):
+                found.add(method)
+        return found
+
+    try:
+        for node, row in stored.items():
+            rows.author.nodes.add(node, {**row, **closed})
+        keeper.edges.add(f"caller-{word}", f"callee-{word}", link)
+        assert told(rows.reader) == set()
+        assert told(keeper) == set(RETRIEVALS)
+        for node in stored:
+            absent = f"never-{uuid.uuid4().hex}"
+            hidden, unknown = (
+                str(rows.reader._send("EpistemicStatus", {"node_id": n}, GRAPH))
+                for n in (node, absent)
+            )
+            if "_markings" not in closed:
+                assert hidden.replace(node, absent) == unknown
+        changed = _text(
+            rows.reader._send("WhatChanged", {"tx_from": 0, "tx_to": 2**62}, GRAPH)
+        )
+        assert secret not in changed
+        assert "_markings" in closed or not any(node in changed for node in stored)
+    finally:
+        for node in stored:
+            keeper.nodes.remove(node)
 
 
 @pytest.mark.spec("MEDULLA-IDENTITY-R023.4")
@@ -224,7 +381,7 @@ FILTERS: dict[str, Callable[[SyncMedullaClient, str, str], Any]] = {
         f"MATCH (n:{label}) WHERE n.secret = '{value}' RETURN n.id AS id"
     ),
     "uql": lambda c, label, value: c.query.uql(
-        f"MATCH (n:{label}) WHERE n.secret = '{value}'"
+        f"MATCH (:{label}) WHERE secret = '{value}'"
     ),
     "sparql": lambda c, _, value: c.rdf.sparql(
         f"SELECT (COUNT(?s) AS ?n) WHERE {{ ?s ?p '{value}' }}"

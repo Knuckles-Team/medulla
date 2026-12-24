@@ -55,6 +55,11 @@ async fn try_handle_inner(
     // warning fires.
     #[cfg(not(feature = "graphql"))]
     let _ = graph_name;
+    // MEDULLA-IDENTITY-R944: these handlers read the rows of their core as the caller's own.
+    let core = match read_authority {
+        Some(authority) if reads_the_callers_copy(&method) => authority.project_core(&core),
+        _ => core,
+    };
     let hctx = QueryHandlerCtx {
         state,
         req_id,
@@ -77,6 +82,23 @@ async fn try_handle_inner(
         }
     }
     answered
+}
+
+/// The methods whose handlers read rows straight from their core, without a rule of their own. They
+/// get the copy that holds only what the caller sees. Every other handler narrows its own snapshot
+/// or judges each row it reads.
+fn reads_the_callers_copy(method: &Method) -> bool {
+    matches!(
+        method,
+        Method::ContextCompile { .. }
+            | Method::CorpusRetrieve { .. }
+            | Method::EncodedDocumentSearch { .. }
+            | Method::CodeContext { .. }
+            | Method::CodeHealthSweep { .. }
+            | Method::CodeNavigation { .. }
+            | Method::Diagnose { .. }
+            | Method::BookmarkRelations { .. }
+    )
 }
 
 /// Route one query-surface method to its family's dispatcher.

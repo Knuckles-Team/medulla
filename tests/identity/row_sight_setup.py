@@ -64,6 +64,10 @@ def _text(answer: Any) -> str:
     """The answer with every byte string readable, also inside other values."""
     if isinstance(answer, (bytes, bytearray)):
         return bytes(answer).decode("utf-8", "replace")
+    if isinstance(answer, list) and answer and all(type(n) is int for n in answer):
+        # A byte string the engine sends as the numbers of its bytes, as an image is.
+        if all(0 <= n < 256 for n in answer):
+            return bytes(answer).decode("utf-8", "replace")
     if isinstance(answer, dict):
         return " ".join(f"{_text(k)} {_text(v)}" for k, v in answer.items())
     if isinstance(answer, (list, tuple, set)):

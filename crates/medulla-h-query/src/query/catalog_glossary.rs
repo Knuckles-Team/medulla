@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use medulla_catalog_types::catalog_read::{CatalogAssetRow, CATALOG_GLOSSARY_KIND};
 use medulla_core_vocabulary::glossary::GlossaryLabelIndex;
+use medulla_server_api_knob_config::row_sight::{RowReads, RowSight};
 use {
     medulla_catalog_source_types::glossary::GlossaryTerm,
     medulla_catalog_source_types::glossary::CAT_GLOSSARY_TERM,
@@ -60,13 +61,17 @@ fn cache() -> &'static Mutex<CacheEntries> {
 }
 
 fn build(ctx: &QueryHandlerCtx<'_>, tenant: &str) -> TermList {
+    let reads = ctx
+        .read_authority
+        .map(|authority| RowReads::new(ctx.core, authority));
     let mut terms: Vec<(String, GlossaryTerm)> = ctx
         .core
         .get_nodes_by_label(CAT_GLOSSARY_TERM, MAX_TERMS_READ)
         .into_iter()
         .filter(|(id, blob)| {
-            ctx.read_authority
-                .is_none_or(|authority| authority.can_see_node(blob, ctx.core.is_schema_node(id)))
+            reads
+                .as_ref()
+                .is_none_or(|reads| reads.sight(id, blob) == RowSight::Full)
         })
         .filter_map(|(id, blob)| {
             let properties = medulla_types::msgpack::decode_property_object(&blob).ok()?;

@@ -298,7 +298,15 @@ pub async fn handle_explain_belief(
                 .to_string(),
         ));
     }
-    let snap = core.analysis_snapshot();
+    let snap = explain_snapshot(
+        &core,
+        #[cfg(feature = "security")]
+        ctx.caller,
+        #[cfg(feature = "security")]
+        ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
+    );
     let resp = match compute_off_lock(req_id, move || explain_belief(&node_id, &snap)).await {
         Ok(result) => result_response::<query_results::ExplainBelief>(
             req_id,
@@ -319,7 +327,15 @@ pub async fn handle_epistemic_status(
 ) -> Result<Response, Method> {
     let req_id = ctx.req_id;
     let core = ctx.core.clone();
-    let snap = core.analysis_snapshot();
+    let snap = explain_snapshot(
+        &core,
+        #[cfg(feature = "security")]
+        ctx.caller,
+        #[cfg(feature = "security")]
+        ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
+    );
     let decisions = reputation_source(ctx).await;
     let resp = match compute_off_lock(req_id, move || {
         epistemic_status_wire(&node_id, &snap, decisions.as_deref())
@@ -368,7 +384,15 @@ pub async fn handle_what_changed(
 ) -> Result<Response, Method> {
     let req_id = ctx.req_id;
     let core = ctx.core.clone();
-    let snap = core.analysis_snapshot();
+    let snap = explain_snapshot(
+        &core,
+        #[cfg(feature = "security")]
+        ctx.caller,
+        #[cfg(feature = "security")]
+        ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
+    );
     let resp =
         match compute_off_lock(req_id, move || what_changed_wire(&snap, tx_from, tx_to)).await {
             Ok(result) => result_response::<query_results::WhatChanged>(req_id, &result),
@@ -533,6 +557,8 @@ pub async fn handle_materialization_status(
             Ok(value) => value,
             Err(error) => return Ok(Response::err(req_id, error)),
         };
+    // A hidden row answers like one without a materialization.
+    let status = status.filter(|_| !hides_row(ctx, &id));
     let result = medulla_protocol_types_result_contract::support_03::MaterializationStatusResult {
         outcome: status.map(|status| status.result_text().to_string()),
         source_graph_version,
@@ -540,6 +566,15 @@ pub async fn handle_materialization_status(
     Ok(result_response::<query_results::MaterializationStatus>(
         req_id, &result,
     ))
+}
+
+/// Whether the graph holds a row under `id` that the caller does not see.
+#[cfg(feature = "epistemic-tms")]
+fn hides_row(ctx: &QueryHandlerCtx<'_>, id: &str) -> bool {
+    ctx.core.has_node(id)
+        && ctx
+            .read_authority
+            .is_some_and(|authority| !authority.row_exists(ctx.core, id))
 }
 
 // Bulk "what's stale" read on the same durable per-graph projection.
@@ -559,6 +594,7 @@ pub async fn handle_stale_materializations(ctx: &QueryHandlerCtx<'_>) -> Result<
             Ok(value) => value,
             Err(error) => return Ok(Response::err(req_id, error)),
         };
+    let ids = ids.into_iter().filter(|id| !hides_row(ctx, id)).collect();
     let result = medulla_protocol_types_result_contract::support_03::StaleMaterializationsResult {
         ids,
         source_graph_version,

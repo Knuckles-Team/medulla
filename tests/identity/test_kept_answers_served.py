@@ -180,6 +180,19 @@ def test_no_way_gives_the_answer_kept_under_other_rights() -> None:
             assert kept.told(session) == set()
 
 
+@pytest.mark.spec("MEDULLA-IDENTITY-R944")
+def test_no_way_tells_a_record_its_source_closes_to_the_reader() -> None:
+    """The keys of the source decide, whatever scope the row names beside them."""
+    with _kept() as kept:
+        kept.register(roles=("suite:kept-reader",))
+        closed = {"source_access_public": False, "source_classification": "internal"}
+        session = kept.reader()
+        kept.write(**closed, source_access_read_roles=["suite:somebody-else"])
+        assert kept.told(session) == set()
+        kept.write(**closed, source_access_read_roles=["suite:kept-reader"])
+        assert kept.told(session) == set(WAYS)
+
+
 @pytest.mark.spec("MEDULLA-IDENTITY-R943")
 def test_a_record_that_closes_by_time_is_not_told_from_a_kept_answer() -> None:
     """A confidential record closes when its last synchronization is too old.
@@ -285,8 +298,9 @@ def test_no_way_gives_the_answer_kept_for_another_principal() -> None:
                 try:
                     answer = _text(read(other))
                 except EngineResponseError as refused:
-                    # SQL knows no column that no row of the reader has.
-                    assert "No field named" in str(refused), way
+                    # SQL knows no column, and GraphQL no type, that no row of the reader has.
+                    unknown = {"sql": "No field named", "graphql": "no node type"}
+                    assert unknown[way] in str(refused), way
                     continue
                 assert unit not in answer, way
     finally:

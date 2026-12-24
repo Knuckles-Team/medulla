@@ -94,6 +94,11 @@ fn validate(request: &ContextBundleRequest) -> Result<(), Refusal> {
 
 fn node_object(core: &GraphCore, id: &str) -> Option<serde_json::Map<String, serde_json::Value>> {
     let blob = core.get_node_properties(id)?;
+    // A row whose content the caller may not read is no hit, also not by its id
+    // (MEDULLA-IDENTITY-R944).
+    if medulla_graph_core::rls::is_withheld(&blob) {
+        return None;
+    }
     Some(medulla_types::msgpack::decode_property_object(&blob).unwrap_or_default())
 }
 

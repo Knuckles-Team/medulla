@@ -260,7 +260,13 @@ impl EmbeddedAuthority {
                     agent_id,
                 )
         });
-        !withheld && self.isolation.can_see_row(agent_id, &vis)
+        // A governed source record is decided by its access properties alone; an embedded caller
+        // has no graph at hand here, so a source group admits nobody.
+        let gate = blob.and_then(|bytes| {
+            self.isolation
+                .source_gate_for_blob(agent_id, bytes, &mut Default::default)
+        });
+        !withheld && gate.unwrap_or_else(|| self.isolation.can_see_row(agent_id, &vis))
     }
 
     /// Without the `security` feature there is no RBAC/RLS evaluator compiled
