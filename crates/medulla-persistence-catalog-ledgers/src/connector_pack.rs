@@ -36,6 +36,7 @@ pub mod commit;
 pub mod conformance;
 mod declaration;
 pub mod describe;
+pub mod overview;
 #[cfg(feature = "rdf")]
 pub mod descriptor;
 pub mod importer;

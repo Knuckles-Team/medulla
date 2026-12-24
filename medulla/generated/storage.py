@@ -55,6 +55,8 @@ from .connector_pack import (
     ConnectorPackDescribeResult,
     ConnectorPackImportRequest,
     ConnectorPackOp,
+    ConnectorPackOverview,
+    ConnectorPackOverviewRequest,
     ConnectorPackStatus,
     ConnectorPackStatusRequest,
     McpCatalogAuthorityStatusRequest,
@@ -1306,6 +1308,32 @@ async def send_connector_pack_describe(
         idempotency_key=idempotency_key,
     )
     return ConnectorPackDescribeResult.model_validate(payload)
+
+
+async def send_connector_pack_overview(
+    client: Any,
+    request: ConnectorPackOverviewRequest,
+    graph: str | None = None,
+) -> ConnectorPackOverview:
+    """Send typed ConnectorPack.overview.
+
+    Routed through the existing ConnectorPack method.
+    """
+    request = ConnectorPackOverviewRequest.model_validate(request)
+    params = {
+        "op": {
+            "op": "overview",
+            "request": request.model_dump(
+                mode="json", exclude_unset=True, exclude_none=True
+            ),
+        },
+    }
+    payload = await client._send(
+        "ConnectorPack",
+        params,
+        graph,
+    )
+    return ConnectorPackOverview.model_validate(payload)
 
 
 async def send_connector_pack_catalog_authority_status(

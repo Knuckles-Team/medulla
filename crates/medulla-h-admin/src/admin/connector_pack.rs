@@ -37,6 +37,7 @@ pub(crate) mod admin;
 mod approval;
 mod conformance;
 mod describe;
+mod overview;
 #[cfg(feature = "redb")]
 pub mod importer_setting;
 pub(crate) mod reconcile;
@@ -102,6 +103,9 @@ pub async fn handle_connector_pack(
         }
         ConnectorPackOp::RevokeConformanceEvidence { request } => {
             conformance::serve_revoke(state, req_id, verified, request).await
+        }
+        ConnectorPackOp::Overview { request } => {
+            overview::serve(state, req_id, verified, request).await
         }
         ConnectorPackOp::Describe { request } => {
             describe::serve(state, req_id, verified, *request).await

@@ -1,0 +1,119 @@
+//! One read tells a host what the engine holds of every connector (MEDULLA-TYPED-PACKS-R106.11).
+
+use medulla_catalog_types::connector_pack::overview::{
+    ConnectorPackOverview, ConnectorPackOverviewRequest, HeldPack, PackCatalogProgress,
+};
+use medulla_catalog_types::connector_pack::{ConnectorPackOp, PackProjectionState};
+use medulla_types_contract::contract::{Digest256, ResourceId};
+
+use super::catalog::{describe, served, statement, tools, unbind, work};
+use super::contract::ontology;
+use super::{bind, build_pack, imported, ok, refused, Served, ADMIN, TENANT};
+
+fn ask(tenant: &str, after: Option<&str>, limit: Option<u32>) -> ConnectorPackOp {
+    ConnectorPackOp::Overview {
+        request: ConnectorPackOverviewRequest {
+            tenant_id: tenant.to_string(),
+            after: after.map(|name| ResourceId::new(name).unwrap()),
+            limit,
+        },
+    }
+}
+
+async fn page(served: &Served, after: Option<&str>, limit: Option<u32>) -> ConnectorPackOverview {
+    let op = ask(TENANT, after, limit);
+    ok("Overview", served.pack("overview", op).await)
+}
+
+async fn all(served: &Served) -> Vec<(String, HeldPack)> {
+    let page = page(served, None, None).await;
+    assert_eq!(page.next, None);
+    let row = |row: medulla_catalog_types::connector_pack::overview::ConnectorPackOverviewRow| {
+        (row.connector.as_str().to_string(), row.held.unwrap())
+    };
+    page.connectors.into_iter().map(row).collect()
+}
+
+// spec: MEDULLA-TYPED-PACKS-R106.11
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn one_read_says_what_the_engine_holds_of_every_connector() {
+    let (served, _guard) = served().await;
+    assert!(all(&served).await.is_empty());
+    let names = ["pack-a", "pack-b", "pack-c"];
+    let mut packs = Vec::new();
+    for name in names {
+        bind(&served, name, ADMIN).await;
+        let mut entries = tools(name);
+        if name == "pack-a" {
+            // The one pack with a graph to project; the others have nothing to project.
+            let class = "ex:Order a owl:Class ; rdfs:subClassOf kg:Agreement .";
+            entries.push(ontology(name, class));
+        }
+        let pack = build_pack(name, &entries);
+        imported(&served, &pack, None).await;
+        packs.push(pack.0);
+    }
+    for ((name, held), pack) in all(&served).await.into_iter().zip(&packs) {
+        assert_eq!(name, pack.connector.as_str());
+        assert_eq!(held.pack_digest, pack.pack_digest);
+        let waits = if name == "pack-a" {
+            PackProjectionState::Pending
+        } else {
+            PackProjectionState::None
+        };
+        assert_eq!(held.projection, waits, "{name}");
+        assert_eq!(held.catalog, PackCatalogProgress::Undescribed);
+        assert!(held.approved && held.evidence_digest.is_none() && held.failed_attempt.is_none());
+    }
+
+    describe(&served, "describe:a", vec![statement(&packs[0])]).await;
+    let (_, waiting) = all(&served).await.swap_remove(0);
+    assert_eq!(waiting.catalog, PackCatalogProgress::Waiting);
+    assert_eq!(
+        waiting.evidence_digest,
+        Some(Digest256::sha256(b"evidence"))
+    );
+    work(&served).await;
+    unbind(&served, names[2]).await;
+    let held = all(&served).await;
+    assert_eq!(held[0].1.catalog, PackCatalogProgress::Written);
+    assert_eq!(held[1].1.catalog, PackCatalogProgress::Undescribed);
+    assert!(matches!(
+        held[0].1.projection,
+        PackProjectionState::Applied { .. }
+    ));
+    assert_eq!(held[1].1.projection, PackProjectionState::None);
+    let approved: Vec<bool> = held.iter().map(|(_, held)| held.approved).collect();
+    assert_eq!(approved, [true, true, false]);
+}
+
+// spec: MEDULLA-TYPED-PACKS-R106.11
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_pages_of_an_overview_name_each_connector_once_and_only_of_the_caller() {
+    let (served, _guard) = served().await;
+    let names = ["pack-a", "pack-b", "pack-c"];
+    for name in names {
+        bind(&served, name, ADMIN).await;
+        imported(&served, &build_pack(name, &tools(name)), None).await;
+    }
+    let (mut found, mut after) = (Vec::new(), None::<String>);
+    loop {
+        let page = page(&served, after.as_deref(), Some(2)).await;
+        assert!(page.connectors.len() <= 2);
+        let rows = page.connectors.iter();
+        found.extend(rows.map(|row| row.connector.as_str().to_string()));
+        match page.next {
+            Some(next) => after = Some(next.as_str().to_string()),
+            None => break,
+        }
+    }
+    assert_eq!(found, names);
+    let foreign = served
+        .pack("overview:foreign", ask("another-tenant", None, None))
+        .await;
+    assert!(refused("another tenant", foreign).starts_with("ACCESS_DENIED"));
+    let empty = served
+        .pack("overview:none", ask(TENANT, None, Some(0)))
+        .await;
+    assert!(refused("a page of nothing", empty).starts_with("INVALID_ARGUMENT"));
+}

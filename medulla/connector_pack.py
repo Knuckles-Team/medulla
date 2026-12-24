@@ -27,6 +27,8 @@ from .generated.connector_pack import (
     ConnectorPackDescribeResult,
     ConnectorPackImportRequest,
     ConnectorPackIndex,
+    ConnectorPackOverview,
+    ConnectorPackOverviewRequest,
     ConnectorPackStatus,
     ConnectorPackStatusRequest,
     McpCatalogReconciliationReceipt,
@@ -59,6 +61,7 @@ from .generated.storage import (
     send_connector_pack_conformance_evidence,
     send_connector_pack_describe,
     send_connector_pack_import,
+    send_connector_pack_overview,
     send_connector_pack_status,
 )
 
@@ -555,6 +558,25 @@ class ConnectorPackClient:
         return await send_connector_pack_status(
             self._client,
             ConnectorPackStatusRequest(tenant_id=tenant_id, connector=connector),
+            graph,
+        )
+
+    async def overview(
+        self,
+        *,
+        tenant_id: str,
+        after: str | None = None,
+        limit: int | None = None,
+        graph: str | None = None,
+    ) -> ConnectorPackOverview:
+        """One page of what the engine holds of every connector (R106.11).
+
+        Compare ``content_digest`` with the pack at hand; ``next`` goes into
+        ``after`` for the following page.
+        """
+        return await send_connector_pack_overview(
+            self._client,
+            ConnectorPackOverviewRequest(tenant_id=tenant_id, after=after, limit=limit),
             graph,
         )
 

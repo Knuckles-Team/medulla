@@ -225,6 +225,10 @@ pub enum ConnectorPackOp {
     Describe {
         request: Box<ConnectorPackDescribeRequest>,
     },
+    /// What the engine holds of every connector of the tenant (MEDULLA-TYPED-PACKS-R106.11).
+    Overview {
+        request: super::overview::ConnectorPackOverviewRequest,
+    },
 }
 
 impl ConnectorPackOp {
@@ -233,6 +237,7 @@ impl ConnectorPackOp {
         !matches!(
             self,
             Self::Status { .. }
+                | Self::Overview { .. }
                 | Self::CatalogAuthorityStatus { .. }
                 | Self::CatalogOwnerPrincipal { .. }
                 | Self::CatalogBindingStatus { .. }
@@ -250,7 +255,9 @@ impl ConnectorPackOp {
     /// connector IS ALLOWED to publish, which is an operator decision.
     pub fn authz_action(&self) -> &'static str {
         match self {
-            Self::Status { .. } | Self::ConformanceEvidence { .. } => "agent:pack-read",
+            Self::Status { .. } | Self::Overview { .. } | Self::ConformanceEvidence { .. } => {
+                "agent:pack-read"
+            }
             Self::Import { request } if !request.allow_mass_withdrawal => "agent:pack-control",
             Self::ApproveSource { .. } | Self::Describe { .. } => "agent:pack-control",
             Self::Import { .. }
@@ -293,6 +300,7 @@ impl ConnectorPackOp {
             Self::ConformanceEvidence { request } => &request.tenant_id,
             Self::RevokeConformanceEvidence { request } => &request.context.tenant_id,
             Self::Describe { request } => &request.context.tenant_id,
+            Self::Overview { request } => &request.tenant_id,
         }
     }
 
@@ -317,7 +325,7 @@ impl ConnectorPackOp {
             Self::CatalogReconciliationReceipt { .. } => None,
             Self::ConformanceEvidence { request } => Some(&request.connector),
             Self::RevokeConformanceEvidence { request } => Some(&request.connector),
-            Self::Describe { .. } => None,
+            Self::Describe { .. } | Self::Overview { .. } => None,
         }
     }
 }
@@ -340,7 +348,7 @@ mod tests {
 
     /// The committed operation descriptors: wire tag, whether it commits
     /// durable state, and the authorization action it needs.
-    const DESCRIPTORS: [(&str, bool, &str); 18] = [
+    const DESCRIPTORS: [(&str, bool, &str); 19] = [
         ("approve_source", true, "agent:pack-control"),
         ("attest_self_served_catalog", true, "admin:connector-pack"),
         ("bind", true, "admin:connector-pack"),
@@ -364,6 +372,7 @@ mod tests {
         ("conformance_evidence", false, "agent:pack-read"),
         ("describe", true, "agent:pack-control"),
         ("import", true, "agent:pack-control"),
+        ("overview", false, "agent:pack-read"),
         ("reconcile_bodies", true, "admin:connector-pack"),
         ("reconcile_catalog", true, "admin:connector-pack"),
         ("reproject", true, "admin:connector-pack"),
