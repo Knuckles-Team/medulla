@@ -1485,6 +1485,26 @@ impl GraphRegistry {
         self.graphs.contains_key(name)
     }
 
+    /// The namespace migration left `name`. A graph that was in memory before the pass, as
+    /// `__commons__` of a new store is, meets no later open that would report it ready, so its
+    /// readiness follows its manifest here. A graph deleted meanwhile keeps no row.
+    pub fn migration_left(&self, name: &str) {
+        if !self.exists(name) {
+            medulla_observe::readiness().remove(name);
+        } else if readiness_events::is_migrating(name) && self.is_resident(name) {
+            let complete = self
+                .materialization
+                .get(name)
+                .and_then(|manifest| manifest.read().ok().map(|manifest| manifest.valid()))
+                .unwrap_or(false);
+            if complete {
+                readiness_events::ready(name);
+            } else {
+                readiness_events::materializing(name);
+            }
+        }
+    }
+
     /// Delete a named graph — resident, catalog-only, or both. Cannot delete
     /// `__commons__`. Errs only when the name is unknown to BOTH the resident map
     /// and the catalog (a catalog-only / evicted graph deletes cleanly, since the
@@ -2639,6 +2659,10 @@ mod readiness_events {
         medulla_observe::readiness().get(name).map(|row| row.state)
     }
 
+    pub(super) fn is_migrating(name: &str) -> bool {
+        state(name) == Some(ReadinessState::Migrating)
+    }
+
     /// The graph is being opened: a new row starts `Opening`, a `Ready` or `Degraded` one
     /// reopens.
     pub(super) fn opening(name: &str) {
@@ -2673,7 +2697,7 @@ mod readiness_events {
     /// Without that step the graph, and with it the engine, would never be ready again.
     pub(super) fn ready(name: &str) {
         apply(name, ReadinessEvent::Materialized);
-        if state(name) == Some(ReadinessState::Migrating) {
+        if is_migrating(name) {
             materializing(name);
             apply(name, ReadinessEvent::Materialized);
         }
