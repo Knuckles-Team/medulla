@@ -8,6 +8,7 @@ a distinct document is stored as an original.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import sys
@@ -16,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import request_context
+from conftest import register_commons_agents, request_context
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "typed_packs"))
 from ontology_pack_support import connect, import_entries
@@ -158,4 +159,36 @@ async def test_link_stores_similarity_estimate() -> None:
         assert edge["lsh_bands"] == LSH_BANDS
         assert edge["lsh_rows"] == LSH_ROWS
     finally:
+        await _close(client, graph)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R944")
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scope", ["org", "private"])
+async def test_a_near_duplicate_of_a_hidden_document_is_an_original(scope: str) -> None:
+    """The link of a near duplicate would name the document its writer does not see."""
+    connector = _connector()
+    client, graph = await _document_client(connector)
+    agent = f"usr:ingest-{uuid.uuid4().hex[:8]}"
+    await asyncio.to_thread(register_commons_agents, agent, graph=graph)
+    other = await MedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(agent_id=agent),
+        graph_name=graph,
+    )
+    try:
+        batch = _batch(connector, 1, None, "unused")
+        base, near = _documents(connector)[:2]
+        await _submit(client, {**batch, "records": [base]}, "base")
+        (stored,) = [n for n, _ in await client.nodes.list_by_label("Document", 0)]
+        props = await client.nodes.properties(stored)
+        assert props is not None
+        own = {k: v for k, v in props.items() if not k.startswith("tx_")}
+        await client.nodes.add(stored, {**own, "_shared_scope": scope})
+        batch = _batch(connector, 2, None, "unused")
+        receipt = await _submit(other, {**batch, "records": [near]}, "near")
+        assert receipt.documents.duplicates == (1 if scope == "org" else 0)
+        assert (stored in str(receipt)) is False
+    finally:
+        await other.close()
         await _close(client, graph)

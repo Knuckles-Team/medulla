@@ -274,6 +274,52 @@ def test_hidden_section_changes_neither_digest_nor_bound(
     assert _digest(_decide(writer, pin, repo, row)) != before
 
 
+@pytest.mark.spec("MEDULLA-SDLC-R015.2")
+def test_a_section_a_group_opens_is_in_the_context_of_its_members(
+    plan_writer_and_reader,
+) -> None:
+    """The members of a source group are read from the graph of the rows."""
+    writer, reader = plan_writer_and_reader.writer, plan_writer_and_reader.reader
+    suffix = uuid.uuid4().hex[:8]
+    repo, row = f"repo-{suffix}", "DEMO-R001"
+    requirement = f"requirement:{repo}:{row}"
+    shared = {"_shared_scope": "org"}
+    _node(writer, requirement, {"type": "Requirement", "text": "Serve it.", **shared})
+    plan = f"plansection:{repo}:specs/a/plan.md#L3"
+    section = {"type": "PlanSection", "title": "Plan", "start_line": "3"}
+    _node(writer, plan, {**section, "text": "Plan the row.", **shared})
+    _edge(writer, plan, requirement, "covers")
+    sourced = {
+        "type": "SpecSection",
+        "repo": repo,
+        "file": "specs/a/contracts/seam.md",
+        "title": "Seam",
+        "start_line": "1",
+        "text": f"Provider: grouped {row}",
+        "source_access_public": False,
+        "source_classification": "internal",
+        "source_access_read_roles": [f"group:eng-{suffix}"],
+        "_brought_in_by": "connector",
+    }
+    _node(writer, f"specsection:{repo}:specs/a/contracts/seam.md#L1", sourced)
+    pin = publish(
+        writer, "task-context-group-" + suffix, "feature_schema", schema_body()
+    )
+
+    def told(members: list[str]) -> bool:
+        group = {
+            "type": "SourceGroup",
+            "group_id": f"eng-{suffix}",
+            "members": members,
+            "_brought_in_by": "connector",
+        }
+        _node(writer, f"source_group:eng-{suffix}", group)
+        return "Provider: grouped" in str(_body(_decide(reader, pin, repo, row)))
+
+    assert not told(["service:somebody-else"])
+    assert told([READER])
+
+
 @pytest.mark.spec("MEDULLA-SDLC-R015.3")
 def test_dispatch_hands_context_to_a_run_and_logs_it(authenticated_plan_client) -> None:  # noqa: F811
     """One sealed dispatch record per task, each carrying its own context and digest.
