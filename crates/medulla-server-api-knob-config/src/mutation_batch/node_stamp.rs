@@ -349,14 +349,15 @@ pub fn stamp_staged_nodes(
 }
 
 /// [`stamp_staged_nodes`] for the call of a stored query: a result the engine keeps for the reader
-/// `results_of` stays without an owner. With `restores` the rows are those of an image that `System`
-/// or an administrator brings back, and each keeps the owner it names (MEDULLA-IDENTITY-R760.6).
+/// `results_of` stays without an owner. With `keeps_owners` each row keeps the owner it names: the
+/// rows of an image that `System` or an administrator brings back (MEDULLA-IDENTITY-R760.6), and
+/// those of a memory document, which belong to its owner.
 pub fn stamp_staged_nodes_keeping(
     staged: &medulla_graph_core::graph::GraphCore,
     base_ids: &std::collections::HashSet<String>,
     writer: &NodeWriter<'_>,
     results_of: Option<&str>,
-    restores: bool,
+    keeps_owners: bool,
 ) -> Result<(), String> {
     let Some(principal) = writer.principal else {
         return Ok(());
@@ -374,7 +375,7 @@ pub fn stamp_staged_nodes_keeping(
             continue;
         };
         let mut map: Properties = map.into_iter().collect();
-        if !restores {
+        if !keeps_owners {
             refuse_foreign_owner(&map, &node_id, principal)?;
         }
         if map

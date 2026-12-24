@@ -56,7 +56,11 @@ async fn send(state: &test_support::SharedState, id: u64, method: Method) -> Res
 
 #[track_caller]
 fn json_of<T: serde::de::DeserializeOwned>(response: Response) -> T {
-    assert!(response.error.is_none(), "failed: {:?}", response.error);
+    assert!(
+        response.error.is_none(),
+        "failed: {:?}",
+        response.refusal_text()
+    );
     match response.result {
         Some(ResultPayload::Json(value)) => serde_json::from_value(value).expect("typed result"),
         Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(&bytes).expect("typed result"),
@@ -1042,13 +1046,16 @@ async fn change_head(
     state: &test_support::SharedState,
     change: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
 ) {
-    let s = state.read().await;
-    let core = &s.registry.get(GRAPH).unwrap().core;
     let id = format!("memsnap:{DOC}");
-    let bytes = core.get_node_properties(&id).unwrap();
+    let bytes = {
+        let s = state.read().await;
+        let core = &s.registry.get(GRAPH).unwrap().core;
+        core.get_node_properties(&id).unwrap()
+    };
     let mut row: serde_json::Value = rmp_serde::from_slice(&bytes).unwrap();
     change(row.as_object_mut().unwrap());
-    core.add_node(id, medulla_graph_core::memory_snapshot::encode_row(&row));
+    let row = medulla_graph_core::memory_snapshot::encode_row(&row);
+    test_support::store_row(state, GRAPH, &id, row).await;
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R085.12
@@ -1096,17 +1103,8 @@ async fn a_head_of_an_earlier_version_is_never_answered_as_absent() {
     };
     assert_eq!(head.revision, 1);
 
-    // The writer of an unowned head holds no marking the head may carry.
-    change_head(&state, |row| {
-        row.insert("_markings".into(), serde_json::json!(["closed"]));
-    })
-    .await;
-    let marked = send_as(&state, CLIENT_ALPHA, 5, GRAPH, submit("a3", None, "x")).await;
-    assert_eq!(marked.error.as_deref(), Some("MEMSYNC_NAME_IN_USE"));
-
     // A head that does not decode is refused by name to its reader only.
     change_head(&state, |row| {
-        row.remove("_markings");
         row.remove("content");
     })
     .await;
@@ -1126,6 +1124,50 @@ async fn a_head_of_an_earlier_version_is_never_answered_as_absent() {
     let outside = send_as(&state, CLIENT_OUTSIDE, 20, GRAPH, submit("b2", None, "x")).await;
     assert_eq!(outside.error.as_deref(), Some("MEMSYNC_NAME_IN_USE"));
     assert!(!format!("{outside:?}").contains(DOC));
+    assert_eq!(memory_rows(&state).await, before);
+
+    // The writer of an unowned head holds no marking the head may carry.
+    change_head(&state, |row| {
+        row.insert("content".into(), "alpha text".into());
+        row.insert("_markings".into(), serde_json::json!(["closed"]));
+    })
+    .await;
+    let marked = send_as(&state, CLIENT_ALPHA, 21, GRAPH, submit("a3", None, "x")).await;
+    assert_eq!(marked.error.as_deref(), Some("MEMSYNC_NAME_IN_USE"));
+}
+
+/// A row that somebody else keeps under the id of a document row is not written over.
+// spec: MEDULLA-DURABLE-KERNEL-R085.12
+#[cfg(feature = "security")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sync_never_replaces_the_row_of_another_under_a_document_id() {
+    let (_dir, _backend, state) = durable_graph(
+        SECRET,
+        ENCRYPTION_KEY,
+        "memory-sync-planted",
+        journey_isolation(),
+        GRAPH,
+    )
+    .await;
+    let planted = Method::AddNode {
+        node_id: format!("memack:{DOC}"),
+        properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"note": "mine"})).unwrap(),
+    };
+    let stored = send_as(&state, CLIENT_OUTSIDE, 2, GRAPH, planted).await;
+    assert!(stored.error.is_none(), "{stored:?}");
+    let first = submit("a1", None, "alpha text");
+    let _: SyncOutcome = json_of(send_as(&state, CLIENT_ALPHA, 3, GRAPH, first).await);
+    let before = memory_rows(&state).await;
+    for (id, client) in [(4, CLIENT_ALPHA), (5, CLIENT_BETA)] {
+        let request = acknowledge(&format!("k{id}"), 1, "alpha text", 1);
+        let refused = send_as(&state, client, id, GRAPH, request).await;
+        assert_eq!(
+            refused.error.as_deref(),
+            Some("ACCESS_DENIED"),
+            "{refused:?}"
+        );
+        assert!(!format!("{refused:?}").contains("mine"));
+    }
     assert_eq!(memory_rows(&state).await, before);
 }
 
@@ -1482,13 +1524,10 @@ async fn a_conflict_of_a_person_without_the_document_is_not_offered() {
         resolved_at_ms: None,
         author: author.map(str::to_owned),
     };
-    {
-        let s = state.read().await;
-        let core = &s.registry.get(GRAPH).unwrap().core;
-        // The row of an earlier version names no author.
-        for (number, author) in [(1, None), (2, Some(CLIENT_OUTSIDE))] {
-            core.add_node(format!("memcand:{DOC}@{number}"), encode_row(&row(author)));
-        }
+    // The row of an earlier version names no author.
+    for (number, author) in [(1, None), (2, Some(CLIENT_OUTSIDE))] {
+        let id = format!("memcand:{DOC}@{number}");
+        test_support::store_row(&state, GRAPH, &id, encode_row(&row(author))).await;
     }
     let before = memory_rows(&state).await;
     for (id, candidate_revision) in [(3, 1), (4, 2)] {
@@ -1899,7 +1938,8 @@ async fn store_run_receipt(state: &test_support::SharedState, run: &str, success
         decision_ids: medulla_types_contract::contract::BoundedVec::new(Vec::new()).unwrap(),
         outcome_digest: "ab".repeat(32),
         positive_count: u32::from(success),
-        negative_count: u32::from(!success),
+        // A run that did not succeed counts neither (MEDULLA-DECISION-ENGINE-R100.102.5).
+        negative_count: 0,
         success,
         steps: medulla_types_contract::contract::BoundedVec::new(Vec::new()).unwrap(),
         premises: medulla_types_contract::contract::BoundedVec::new(Vec::new()).unwrap(),

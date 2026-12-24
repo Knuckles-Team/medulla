@@ -365,7 +365,9 @@ fn first_col(rows: &[Vec<Value>]) -> Vec<String> {
 /// across the graph + vector modalities before COMMIT).
 #[tokio::test]
 async fn tds_txn_update_then_cross_modal_read() {
-    let addr = spawn_listener(seeded_state()).await;
+    let state = seeded_state();
+    test_support::store_wire_nodes(&state, TEST_SECRET, TEST_USER).await;
+    let addr = spawn_listener(state).await;
     let mut c = connect(&addr).await;
 
     batch(&mut c, "BEGIN").await;

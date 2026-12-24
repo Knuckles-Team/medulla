@@ -278,7 +278,9 @@ async fn query(stream: &mut TcpStream, sql: &str) -> QueryResult {
 /// across the graph + vector modalities before COMMIT).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mysql_wire_txn_update_then_cross_modal_read() {
-    let addr = spawn_listener(seeded_state()).await;
+    let state = seeded_state();
+    test_support::store_wire_nodes(&state, "test", "tester").await;
+    let addr = spawn_listener(state).await;
     let mut c = connect(&addr).await;
 
     query(&mut c, "BEGIN").await;
