@@ -494,6 +494,12 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: ACCESS_DENIED.
   - Release: 3.3.6.
   - Accept: `pytest tests/identity/test_access_after_restart_served.py -q`.
+- [ ] T3393 [US1] MEDULLA-IDENTITY-R765.9 Carry the recorded owner in every copy of a tenant graph
+  - Files: `crates/medulla-raft/src/raft/store/snapshot.rs`, `crates/medulla-raft/src/raft/store/native.rs`, `crates/medulla-raft/src/raft/reshard.rs`, `crates/medulla-storage-recovery/src/object/fetch.rs`, `crates/medulla-storage-recovery/src/object/commit.rs`, `crates/medulla-persistence/src/object_store_backend/mod.rs`, `tests/identity/test_access_after_restart_served.py`.
+  - Outcome: after a restore, a snapshot install and a load from the own store the catalog names the owner the source records, and people read and write what they could at the source
+  - Refusal triggers: ACCESS_DENIED.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/identity/test_access_after_restart_served.py -q`.
 - [ ] T3392 [US1] MEDULLA-IDENTITY-R003.10 Answer the topology of a single engine without sign-in
   - Files: `crates/medulla-h-graph/src/topology.rs`, `medulla/client.py`, `tests/test_native_no_auth_served.py`.
   - Outcome: an anonymous caller gets the topology with no groups; a verified caller gets no answer from an engine without a secret

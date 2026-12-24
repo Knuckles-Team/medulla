@@ -162,6 +162,7 @@ impl EmbeddedRedbStore {
             graph_fname,
             name,
             graph_type,
+            None,
             incarnation_id,
         )
     }

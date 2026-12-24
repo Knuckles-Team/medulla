@@ -5926,6 +5926,7 @@ fn every_commit_path_publishes_at_the_chokepoint_and_a_lost_fence_rolls_back() {
         "graph-a",
         "graph-a",
         medulla_protocol_types_result_contract::support_04::GraphType::Global,
+        None,
     )
     .unwrap();
     let publisher = std::sync::Arc::new(RecordingPublisher {
@@ -6060,6 +6061,7 @@ fn no_graph_version_bump_goes_unpublished() {
         "graph-a",
         "graph-a",
         medulla_protocol_types_result_contract::support_04::GraphType::Global,
+        None,
     )
     .unwrap();
     let publisher = std::sync::Arc::new(RecordingPublisher {
@@ -6255,6 +6257,7 @@ fn a_segmented_commit_on_a_publishing_shard_refuses_before_any_write() {
         "graph-a",
         "graph-a",
         medulla_protocol_types_result_contract::support_04::GraphType::Global,
+        None,
     )
     .unwrap();
     let publisher = std::sync::Arc::new(RecordingPublisher {

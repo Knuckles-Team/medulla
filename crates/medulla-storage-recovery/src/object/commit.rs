@@ -31,6 +31,8 @@ use super::fetch::{ObjectHead, SegmentHeader, VersionManifest};
 pub struct GraphBootstrap {
     pub graph_name: String,
     pub graph_type: GraphType,
+    /// The tenant the graph's catalog row records as its owner.
+    pub owner: Option<String>,
     pub graph_version: u64,
     /// The id of the key that seals the stored values of the graph's table
     /// pages; `None` when at-rest encryption is off.
@@ -266,6 +268,7 @@ impl ObjectPublisher {
             parent_version: None,
             graph_name: bootstrap.graph_name.clone(),
             graph_type: bootstrap.graph_type,
+            owner: bootstrap.owner.clone(),
             graph_version: bootstrap.graph_version,
             seal_key_id: bootstrap.seal_key_id.clone(),
             snapshot: SegmentHeader {
@@ -361,6 +364,7 @@ impl ObjectPublisher {
             parent_version: Some(prior_version),
             graph_name: prior.graph_name,
             graph_type: prior.graph_type,
+            owner: prior.owner,
             graph_version: graph_version.unwrap_or(prior.graph_version),
             seal_key_id: prior.seal_key_id,
             snapshot: prior.snapshot,

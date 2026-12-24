@@ -506,6 +506,7 @@ impl TenantManager {
             None => return Ok(0),
         };
         let n = dump.nodes.len();
+        let owner = self.redb()?.graph_owner(&fname)?;
 
         let state = self.multi.app_state();
         let core = {
@@ -514,7 +515,8 @@ impl TenantManager {
             // only clears the core). If a fresh process is rehydrating a graph it
             // never created, recreate the registry entry from the durable identity.
             if !s.registry.exists(graph_name) {
-                let _ = s.registry.create_graph(&dump.name, dump.graph_type, None);
+                s.registry
+                    .create_graph(&dump.name, dump.graph_type, owner)?;
             }
             s.registry
                 .get_in_any_phase(graph_name)
@@ -532,10 +534,13 @@ impl TenantManager {
         &self,
         graph_fname: &str,
     ) -> Result<Option<medulla_store_apply::redb_store::store_control::GraphDump>, String> {
-        let redb = self.backend.as_redb().ok_or_else(|| {
+        self.redb()?.read_graph_dump_blocking(graph_fname)
+    }
+
+    fn redb(&self) -> Result<&medulla_persistence::redb_backend::RedbBackend, String> {
+        self.backend.as_redb().ok_or_else(|| {
             "resharding/hibernation require the redb persistence backend".to_string()
-        })?;
-        redb.read_graph_dump_blocking(graph_fname)
+        })
     }
 }
 

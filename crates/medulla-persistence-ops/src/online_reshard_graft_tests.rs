@@ -128,6 +128,7 @@ fn unrelated_reservation_preserves_catalog_payload_and_fence() {
         graph,
         "catalog-s2",
         medulla_protocol_types_result_contract::support_04::GraphType::Global,
+        None,
     )
     .unwrap();
     let catalog_before = {
@@ -272,6 +273,7 @@ fn losing_graph_reservation_retires_staged_owner_rows_before_reopening() {
         "graph-b",
         "stable-graph-b",
         medulla_protocol_types_result_contract::support_04::GraphType::Global,
+        None,
     )
     .unwrap();
     medulla_store::redb_store::store_read::write_graph_meta(
@@ -279,6 +281,7 @@ fn losing_graph_reservation_retires_staged_owner_rows_before_reopening() {
         "graph-a",
         "staged-graph-a",
         medulla_protocol_types_result_contract::support_04::GraphType::Global,
+        None,
     )
     .unwrap();
 
@@ -425,6 +428,7 @@ fn reserved_import_and_loser_cleanup_are_one_graph_protocol() {
         "graph-b",
         "stable-graph-b",
         medulla_protocol_types_result_contract::support_04::GraphType::Global,
+        None,
     )
     .unwrap();
     // The catalog NAME must sanitize back to the physical key: an exported
@@ -441,6 +445,7 @@ fn reserved_import_and_loser_cleanup_are_one_graph_protocol() {
         "graph-protocol",
         "graph-protocol",
         medulla_protocol_types_result_contract::support_04::GraphType::Global,
+        None,
     )
     .unwrap();
     let mut rows = medulla_persistence_shardops::online_reshard::export_graph_raw(
