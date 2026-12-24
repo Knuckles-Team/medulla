@@ -462,7 +462,7 @@ async fn commit_sealed(
         tenant: context.tenant(),
         batch_id,
         result: &payload,
-        segments: &rows,
+        segments: Box::new(rows),
         replace,
         clustered,
         max_total_bytes: medulla_server_api_knob_config::knob_config::knobs()
