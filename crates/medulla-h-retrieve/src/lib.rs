@@ -15,6 +15,7 @@ pub mod bookmark;
 pub mod bookmark_binding;
 pub mod code_explanation;
 pub mod design_read;
+pub mod reasoning_pause;
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[cfg(feature = "epistemic-tms")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)

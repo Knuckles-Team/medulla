@@ -1847,3 +1847,10 @@ fn source_approval_machine_matches_edge_table() {
     sm::assert_matches(&medulla_graph_schema_sources::approvals::SOURCE_APPROVAL_MACHINE);
     sm::assert_extends_core("SourceApproval");
 }
+
+// spec: MEDULLA-FEDERATED-QUERY-R004
+#[test]
+fn reasoning_pause_machine_matches_edge_table() {
+    sm::assert_matches(&medulla_h_retrieve::reasoning_pause::REASONING_PAUSE_MACHINE);
+    sm::assert_extends_core("ReasoningPause");
+}
