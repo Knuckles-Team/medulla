@@ -469,10 +469,10 @@ pub(crate) fn canonical_payload_digest_matches_record(
     outbox: &[MutationOutboxIntent],
     authoritative_state: Option<&MutationStateDescriptor>,
 ) -> Result<bool, String> {
-    // The direct form is tried first: it is the cheapest one.
+    // The mint form is tried first: every new batch carries it and is hashed once.
     for form in [
-        OperationByteForm::DirectMsgpack,
         OperationByteForm::Canonical,
+        OperationByteForm::DirectMsgpack,
         OperationByteForm::CanonicalWithNodeTxFrom,
     ] {
         if canonical_payload_digest_in_form(
