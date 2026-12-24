@@ -5,9 +5,14 @@
 //! `RETIRED_TERMS` (`medulla_h_admin_schema::retired_terms`, a renamed or merged class under that base) is rewritten to
 //! the class that replaces it.
 //!
+//! Only a store of an earlier release holds such an IRI: a pack is read with the current ones
+//! (`medulla_h_admin_schema::admin::connector_pack::admitted`). The pass is therefore the last
+//! step of a store upgrade and no part of a start. The upgrade of a graph shard leaves a mark
+//! (`medulla_core_lifecycle::content_upgrade`), the pass runs while the mark is there, and
+//! removes it when no graph was refused; otherwise the next start goes on with it.
+//!
 //! Stored node ids, edge endpoints and every MessagePack string inside node and
-//! edge properties are rewritten. The pass runs after the listeners bind, as
-//! part of post-bind maintenance, and writes through the ordinary mutation
+//! edge properties are rewritten. The pass runs after the listeners bind, and writes through the ordinary mutation
 //! gateway as the deployment's one System identity, the identity the
 //! isolation layer bootstraps for the engine core (MEDULLA-PLACEMENT-R790.3, the
 //! Namespace-migration row): every rewrite is durable, ledgered and
@@ -30,6 +35,9 @@ use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 const MIGRATION_SERVICE: &str = "namespace-migration";
+
+/// How often the pass asks for a graph that is still loading.
+const LOAD_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// The scope set the migration's row needs: read and write on the graph it
 /// rewrites, and nothing else.
@@ -231,6 +239,8 @@ pub fn plan_graph(
     let mut renamed: BTreeMap<&str, String> = BTreeMap::new();
     let mut node_adds = Vec::new();
     let mut node_removals = Vec::new();
+    // Two retired addresses can become the same one, so what is planned counts as stored.
+    let mut planned_nodes: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     for (node_id, properties) in nodes {
         let new_id = rewrite_text(node_id);
         let new_props =
@@ -246,13 +256,17 @@ pub fn plan_graph(
             });
             continue;
         };
-        match stored_nodes.get(new_id.as_str()) {
-            Some(existing) if **existing == properties_msgpack[..] => {}
+        let there = stored_nodes.get(new_id.as_str()).copied();
+        match there.or_else(|| planned_nodes.get(&new_id).map(Vec::as_slice)) {
+            Some(existing) if *existing == properties_msgpack[..] => {}
             Some(_) => kept_different += 1,
-            None => node_adds.push(Method::AddNode {
-                node_id: new_id.clone(),
-                properties_msgpack,
-            }),
+            None => {
+                planned_nodes.insert(new_id.clone(), properties_msgpack.clone());
+                node_adds.push(Method::AddNode {
+                    node_id: new_id.clone(),
+                    properties_msgpack,
+                });
+            }
         }
         renamed.insert(node_id.as_str(), new_id);
         node_removals.push(Method::RemoveNode {
@@ -269,6 +283,7 @@ pub fn plan_graph(
     let mut edge_adds = Vec::new();
     let mut moved_pairs: BTreeSet<(&str, &str)> = BTreeSet::new();
     let mut kept_in_place = 0_usize;
+    let mut planned_edges: BTreeSet<(String, String, Vec<u8>)> = BTreeSet::new();
     for (source, target, properties) in edges {
         let (new_source, new_target) = (endpoint(source), endpoint(target));
         let moved = new_source != *source || new_target != *target;
@@ -290,11 +305,16 @@ pub fn plan_graph(
                     .iter()
                     .any(|stored| **stored == properties_msgpack[..]) => {}
             Some(_) => kept_different += 1,
-            None => edge_adds.push(Method::AddEdge {
-                source_id: new_source,
-                target_id: new_target,
-                properties_msgpack,
-            }),
+            None => {
+                let edge = (new_source, new_target, properties_msgpack);
+                if planned_edges.insert(edge.clone()) {
+                    edge_adds.push(Method::AddEdge {
+                        source_id: edge.0,
+                        target_id: edge.1,
+                        properties_msgpack: edge.2,
+                    });
+                }
+            }
         }
     }
     if kept_different > 0 {
@@ -327,10 +347,17 @@ pub const TASK_NAME: &str = "namespace-migration";
 /// The code a refusal carries when its text names no declared code.
 pub const MIGRATION_REFUSED: &str = "MIGRATION_REFUSED";
 
+/// The data directory of `state` when the upgrade of its store still needs the pass. It looks for
+/// one file and opens no graph.
+pub async fn pending(state: &Arc<RwLock<ServerState>>) -> Option<std::path::PathBuf> {
+    let data_dir = std::path::PathBuf::from(state.read().await.persist_dir.clone()?);
+    medulla_core_lifecycle::content_upgrade::is_marked(&data_dir).then_some(data_dir)
+}
+
 /// Run the migration over every registered graph as a background task registered as
 /// `namespace-migration`; its cursor is the graph being visited (MEDULLA-OBSERVE-R003.5). The
 /// task ends `Failed` with the code `MIGRATION_REFUSED` when any graph was refused.
-pub fn spawn(state: Arc<RwLock<ServerState>>) {
+pub fn spawn(state: Arc<RwLock<ServerState>>, data_dir: std::path::PathBuf) {
     medulla_observe::spawn::spawn(
         medulla_observe::registry::tasks::TaskSpec {
             name: TASK_NAME.to_string(),
@@ -366,7 +393,9 @@ pub fn spawn(state: Arc<RwLock<ServerState>>) {
                 );
             }
             if report.refusals.is_empty() {
-                Ok(())
+                medulla_core_lifecycle::content_upgrade::clear(&data_dir).map_err(|error| {
+                    format!("{MIGRATION_REFUSED}: the mark of the upgrade stays: {error}")
+                })
             } else {
                 Err(format!(
                     "{MIGRATION_REFUSED}: {} graph(s) refused",
@@ -470,7 +499,7 @@ async fn migrate_graph(
 ) -> Result<(), String> {
     // A lazily registered graph is opened by an ordinary read first.
     if !state.read().await.registry.is_resident(graph) {
-        submit(state, graph, 0, Method::NodeIds).await?;
+        open(state, graph).await?;
     }
     let core = {
         let state = state.read().await;
@@ -504,6 +533,28 @@ async fn migrate_graph(
         report.writes += 1;
     }
     Ok(())
+}
+
+/// Read `graph` until all of it is in memory. A graph that is still loading is not refused; the
+/// pass waits for it as long as the reader says that it may come again.
+async fn open(state: &Arc<RwLock<ServerState>>, graph: &str) -> Result<(), String> {
+    loop {
+        let refusal = match submit(state, graph, 0, Method::NodeIds).await {
+            Ok(()) => return Ok(()),
+            Err(refusal) => refusal,
+        };
+        if !refusal.starts_with(medulla_observe::machine::readiness::PARTIAL_MATERIALIZATION) {
+            return Err(refusal);
+        }
+        // The load itself is watched: it ends, or its graph is degraded and refused above.
+        let degraded = medulla_observe::readiness().get(graph).is_some_and(|row| {
+            row.state == medulla_observe::machine::readiness::ReadinessState::Degraded
+        });
+        if degraded {
+            return Err(refusal);
+        }
+        tokio::time::sleep(LOAD_POLL).await;
+    }
 }
 
 async fn submit(
@@ -854,6 +905,28 @@ mod tests {
             // The second pass has nothing left to do.
             assert!(plan_graph(&nodes, &edges).unwrap().writes.is_empty());
         }
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[test]
+    fn two_retired_addresses_that_become_one_are_planned_once() {
+        let new = medulla_types::ontology_iri!("concept#Work");
+        let same = props(&serde_json::json!({"label": "work"}));
+        let mut nodes = vec![("plain".to_string(), same.clone())];
+        let mut edges = Vec::new();
+        for token in ["AU", "EG"] {
+            let id = format!("http://knuckles.team/kg/concept/{token}/Work");
+            nodes.push((id.clone(), same.clone()));
+            edges.push((id, "plain".to_string(), same.clone()));
+        }
+        let writes = plan_graph(&nodes, &edges).unwrap().writes;
+        let adds: Vec<&Method> = writes
+            .iter()
+            .filter(|write| matches!(write, Method::AddNode { .. } | Method::AddEdge { .. }))
+            .collect();
+        assert_eq!(adds.len(), 2, "{adds:?}");
+        assert!(matches!(adds[0], Method::AddNode { node_id, .. } if node_id == new));
+        assert!(matches!(adds[1], Method::AddEdge { source_id, .. } if source_id == new));
     }
 
     // spec: MEDULLA-PLACEMENT-R790.3

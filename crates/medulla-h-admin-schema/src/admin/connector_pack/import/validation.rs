@@ -384,6 +384,7 @@ impl<'a> IndexValidator<'a> {
     }
 
     fn validate_body(&mut self, entry: &PackEntry, body: &[u8]) {
+        self.refuse_retired(entry, body);
         self.validate_text_body(entry, body);
         self.validate_json_body(entry, body);
         self.validate_declaration_body(entry, body);
@@ -444,6 +445,28 @@ impl<'a> IndexValidator<'a> {
             Some(&entry.uri),
             &detail,
         );
+    }
+
+    /// A crosswalk, an external schema and the declaration of the connector keep their author's
+    /// digest, so a retired address in one is refused instead of read as another.
+    fn refuse_retired(&mut self, entry: &PackEntry, body: &[u8]) {
+        let kept = matches!(
+            entry.kind,
+            PackEntryKind::Crosswalk | PackEntryKind::ExternalSchema
+        ) || (entry.kind == PackEntryKind::Resource
+            && entry.uri == CONNECTOR_DECLARATION_URI);
+        if !kept {
+            return;
+        }
+        let text = String::from_utf8_lossy(body);
+        if let Some((old, current)) = crate::retired_terms::first_retired(&text) {
+            let instead = current.map_or_else(String::new, |iri| format!("; it is {iri} now"));
+            self.reject(
+                PackViolationCode::MalformedBody,
+                Some(&entry.uri),
+                &format!("{old} is a retired address{instead}"),
+            );
+        }
     }
 
     fn validate_declaration_body(&mut self, entry: &PackEntry, body: &[u8]) {
@@ -555,6 +578,9 @@ impl<'a> IndexValidator<'a> {
     }
 
     fn validate_ontology(&mut self, entry: &PackEntry, text: &str) {
+        // Every check judges the document as the engine reads it, so none passes by an old name.
+        let admitted = self.admit_text(entry, text);
+        let text = admitted.as_str();
         if let Err(detail) = validate_ontology_imports(text, &entry.uri, &self.ontology_iris) {
             self.reject(PackViolationCode::OntologyInvalid, Some(&entry.uri), detail);
         } else if medulla_rdf::pack::imports_parent_catalog(text) {
@@ -589,8 +615,7 @@ impl<'a> IndexValidator<'a> {
                     self.proof_payloads.push((entry.uri.clone(), payload));
                 }
             }
-            let text = self.admit_text(entry, text);
-            self.ontologies.push(text);
+            self.ontologies.push(admitted);
         }
     }
 
@@ -602,6 +627,15 @@ impl<'a> IndexValidator<'a> {
         let Ok(admitted) = admit(text) else {
             return text.to_string();
         };
+        if !admitted.untranslated.is_empty() {
+            let unknown: Vec<String> = admitted.untranslated.iter().cloned().collect();
+            let lead = format!(
+                "{} address(es) of a retired namespace have no current one: ",
+                unknown.len()
+            );
+            let code = rdf_invalid_code(entry.kind);
+            self.reject(code, Some(&entry.uri), &class_list_detail(&lead, &unknown));
+        }
         if !admitted.renamed.is_empty() {
             let renamed: Vec<String> = admitted
                 .renamed

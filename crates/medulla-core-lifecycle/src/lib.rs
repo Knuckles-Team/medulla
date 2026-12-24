@@ -24,6 +24,8 @@ pub mod architecture_view;
 /// Pure document-chunk encoding steps: windows, per-chunk encode calls, mean aggregation
 /// (MEDULLA-FEDERATED-QUERY-R039.2).
 pub mod compute;
+/// The mark of a store whose content an upgrade still has to bring up to date.
+pub mod content_upgrade;
 /// MEDULLA-BUSINESS-OPS-R001.5 — the compliance obligation instance state machine.
 pub mod obligation_machine;
 /// Single-writer-per-persist-dir guard, hoisted down from the facade's

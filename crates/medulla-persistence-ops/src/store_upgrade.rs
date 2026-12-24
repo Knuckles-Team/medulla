@@ -375,7 +375,16 @@ fn apply_upgrade(
     staging: &Staging,
 ) -> StoreReport {
     let layout = upgrade.predecessor.layout;
-    match progress::told("upgrading", store, staging.progress, || inspected.apply()) {
+    // Before the commit: a process that ends in between leaves a mark too many, never one too few.
+    let marked = match store.path.parent() {
+        Some(data_dir) if layout == OwnerLayout::GraphShard => {
+            medulla_core_lifecycle::content_upgrade::mark(data_dir).map_err(|e| e.to_string())
+        }
+        _ => Ok(()),
+    };
+    let applied = marked
+        .and_then(|()| progress::told("upgrading", store, staging.progress, || inspected.apply()));
+    match applied {
         Ok(report) => {
             StoreReport::upgraded(&store.name, layout, upgrade.predecessor.label, &report)
         }
