@@ -84,6 +84,11 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
 
 ---
 
+## Changed (3.3.6): the Python client loads what a program uses
+
+`import medulla` no longer loads the 27 service modules; a name loads when it is first used. All
+public names, imports and types stay as they are (MEDULLA-CONTRACT-R120).
+
 ## Changed (3.3.6): connector packs and catalog writes take less time
 
 The engine composes the core ontology once and checks each pack against it. A pack that the kept core

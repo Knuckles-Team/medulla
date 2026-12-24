@@ -679,6 +679,7 @@ Keep unexecuted cases explicit.
 | `MEDULLA-CONTRACT-R104` | MEDULLA-CONTRACT-R104 (a batch one byte over the limit is refused) | n/a: the check needs no store | n/a: the check has no state | MEDULLA-CONTRACT-R104 (nothing of the batch is written) | MEDULLA-CONTRACT-R104 (a repeat is refused again) | MEDULLA-CONTRACT-R104 (a batch at the limit is accepted) | MEDULLA-CONTRACT-R104 (the check comes after the signature of the sender) | n/a: no stored form changes |
 | `MEDULLA-CONTRACT-R105` | MEDULLA-CONTRACT-R105 (a crate without a measurement fails the check) | n/a: the check runs on the build host | MEDULLA-CONTRACT-R105 (parallel compilers are measured one by one) | MEDULLA-CONTRACT-R105 (a stopped build gives no result) | MEDULLA-CONTRACT-R105 (a second measurement stays within 10 percent) | MEDULLA-CONTRACT-R105 (each crate stays under the limit) | n/a: no right changes | MEDULLA-CONTRACT-R105 (the wire form of every method stays the same) |
 | `MEDULLA-CONTRACT-R108` | MEDULLA-CONTRACT-R108 (a durable write without the code fails the contract test) | n/a: the store is part of the engine | MEDULLA-CONTRACT-R108 (eight simultaneous writes of one key give one applied write and only declared answers for the rest) | MEDULLA-CONTRACT-R108 (a refused write changes nothing) | MEDULLA-CONTRACT-R108 (a repeated write after the refusal reads the new version) | n/a: one table lookup | n/a: the rights of the method stay as they are | MEDULLA-CONTRACT-R108 (a client that does not know the code reads it as a refusal) |
+| `MEDULLA-CONTRACT-R120` | MEDULLA-CONTRACT-R120 (an unknown name is refused as in any module) | n/a: every module ships in the package | MEDULLA-CONTRACT-R120 (two threads that use a name first get the same object) | n/a: an import writes nothing | n/a: a module loads once in a process | n/a: the row sets no limit | n/a: an import decides no authority | n/a: every public name stays |
 
 ## Row test entries
 
@@ -968,3 +969,4 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-CONTRACT-R104`: planned L3 `tests/test_batch_size_refusal_served.py::test_a_batch_over_the_limit_names_the_limit`.
 - `MEDULLA-CONTRACT-R105`: planned L2 `tests/test_crate_memory_budget.py::test_no_crate_needs_more_memory_than_its_budget`.
 - `MEDULLA-CONTRACT-R108`: L3 `tests/test_write_conflict_code.py::test_simultaneous_writes_of_one_key_never_answer_internal`.
+- `MEDULLA-CONTRACT-R120`: L1 `tests/test_lazy_client.py`.

@@ -47,22 +47,15 @@ import msgpack
 from pydantic import ValidationError
 
 from . import generated as _gen
-from .connector_pack import ConnectorPackClient
-from .fleet_catalog import FleetCatalogClient
 from .generated._runtime import ContractViolation
-from .generated.server_registry import (
-    RegisteredServerCursor,
-    RegisteredServerListPage,
-    RegisteredServerListRequest,
-    RegisteredServerView,
-)
 from .otlp_logs import OtlpLogBatch
 from .otlp_logs import ingest_otlp_logs as _ingest_otlp_logs
 from .placement import PlacementDirectory
-from .policy_evolution import PolicyEvolutionClient
 from .work_market import GapClient, WorkMarketClient
 
 if TYPE_CHECKING:
+    from .connector_pack import ConnectorPackClient
+    from .fleet_catalog import FleetCatalogClient
     from .generated._runtime import OpaqueResult
     from .generated.models import (
         ClaimedTask,
@@ -85,6 +78,12 @@ if TYPE_CHECKING:
         WorkerAdmission,
         WorkerRecord,
     )
+    from .generated.server_registry import (
+        RegisteredServerCursor,
+        RegisteredServerListPage,
+        RegisteredServerView,
+    )
+    from .policy_evolution import PolicyEvolutionClient
 
 logger = logging.getLogger(__name__)
 
@@ -10404,6 +10403,8 @@ class ServerRegistryClient:
         cursor: RegisteredServerCursor | None = None,
     ) -> RegisteredServerListPage:
         """Read one bounded, revision/digest-fenced live registry page."""
+        from .generated.server_registry import RegisteredServerListRequest
+
         request = RegisteredServerListRequest(limit=limit, cursor=cursor)
         return await _gen.cluster.send_list_registered_servers(
             self._client,
@@ -19219,12 +19220,6 @@ class MedullaClient:
         self.obda = ObdaClient(self)
         self.streaming = StreamingClient(self)
         self.blob = BlobClient(self)
-        self.connector_packs = ConnectorPackClient(self)
-        # EH-345: registry discovery/override records and the typed projection
-        # joining them with connector-pack components.
-        self.fleet_catalog = FleetCatalogClient(self)
-        # EH-346/EH-347: immutable policy-evolution records in the default graph.
-        self.policy_evolution = PolicyEvolutionClient(self)
         # CONCEPT:MEDULLA-KG.ingest.broker-streams-namespaces — B1.7 multi-lang client
         # drivers: broker/streams (MEDULLA-275..284/314),
         # RBAC admin (MEDULLA-092), backup/restore (MEDULLA-090). NlQuery (MEDULLA-080)
@@ -19238,6 +19233,28 @@ class MedullaClient:
         self.viz = VizClient(self)
         self.quantum = QuantumClient(self)
         self.asr = AsrClient(self)
+
+    # The typed sub-clients load their service modules when they are first used
+    # (MEDULLA-CONTRACT-R120).
+    @functools.cached_property
+    def connector_packs(self) -> ConnectorPackClient:
+        from .connector_pack import ConnectorPackClient
+
+        return ConnectorPackClient(self)
+
+    @functools.cached_property
+    def fleet_catalog(self) -> FleetCatalogClient:
+        """EH-345: registry records joined with the connector-pack components."""
+        from .fleet_catalog import FleetCatalogClient
+
+        return FleetCatalogClient(self)
+
+    @functools.cached_property
+    def policy_evolution(self) -> PolicyEvolutionClient:
+        """EH-346/EH-347: immutable policy-evolution records in the default graph."""
+        from .policy_evolution import PolicyEvolutionClient
+
+        return PolicyEvolutionClient(self)
 
     @staticmethod
     def _resolve_tls_decision(

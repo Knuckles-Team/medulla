@@ -12,7 +12,14 @@ from __future__ import annotations
 
 import functools
 import re
-from collections.abc import Callable, Coroutine
+from collections.abc import (
+    Awaitable,
+    Callable,
+    Coroutine,
+    Iterator,
+    MutableMapping,
+)
+from importlib import import_module
 from types import ModuleType
 from typing import Any, NamedTuple
 
@@ -70,6 +77,41 @@ def models() -> ModuleType:
     from . import models as loaded
 
     return loaded
+
+
+#: What sends one method: ``(client, params, graph, *, idempotency_key)``.
+MethodSender = Callable[..., Awaitable[Any]]
+
+
+class SendersByMethod(MutableMapping[str, MethodSender]):
+    """The senders by method; the service module of one is loaded when it is used."""
+
+    def __init__(self, package: str, places: dict[str, str]) -> None:
+        self._package = package
+        self._senders: dict[str, MethodSender | str] = dict(places)
+
+    def __getitem__(self, method: str) -> MethodSender:
+        sender = self._senders[method]
+        if isinstance(sender, str):
+            service, function = sender.split(".")
+            module = import_module(f"{self._package}.{service}")
+            sender = self._senders[method] = getattr(module, f"send_{function}")
+        return sender
+
+    def __setitem__(self, method: str, sender: MethodSender) -> None:
+        self._senders[method] = sender
+
+    def __delitem__(self, method: str) -> None:
+        del self._senders[method]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._senders)
+
+    def __len__(self) -> int:
+        return len(self._senders)
+
+    def __contains__(self, method: object) -> bool:
+        return method in self._senders
 
 
 def expect_bool(method: str, payload: Any) -> bool:
