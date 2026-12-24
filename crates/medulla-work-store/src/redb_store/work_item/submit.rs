@@ -251,46 +251,17 @@ pub fn validate_and_resolve_submit_work_item_dependencies(
 
 /// Whether a row is one of the tenant's in-flight WorkItems. A row whose stored status
 /// names no state (such as the retired `completed`) is a typed decode error.
-pub fn is_submit_work_item_inflight_row(
-    props: &serde_json::Map<String, serde_json::Value>,
-    context_tenant: &str,
-) -> Result<bool, String> {
-    if property_string(props, "node_type") != "WorkItem"
-        || property_string(props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
-            != context_tenant
-    {
-        return Ok(false);
-    }
-    Ok(!super::machine::stored_status(props)?.is_terminal())
-}
-
+/// The tenant's WorkItems of the graph that are not finished, whatever else the graph holds.
 pub fn count_submit_work_item_tenant_inflight(
     graph: &str,
     context_tenant: &str,
-    nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
+    nodes: &ScopedOwnerTableMut<'_, (&'static str, &'static str), &'static [u8]>,
+    transitions: &mut ScopedOwnerTableMut<'_, (&'static str, &'static str, u64), &'static [u8]>,
     crypto: DurableCrypto<'_>,
 ) -> Result<u64, String> {
-    permit_scoped_scan(nodes.scope_key(), graph)?;
-    let mut inflight = 0u64;
-    let mut scanned = 0usize;
-    for row in nodes.scope_rows()? {
-        let (key, value) = row?;
-        scanned += 1;
-        if scanned > 50_000 {
-            return Err(
-                "ADMISSION_BACKPRESSURE: WorkItem quota scan exceeds native bound".to_string(),
-            );
-        }
-        if super::is_media_row(key.value().1) {
-            continue;
-        }
-        let props: serde_json::Map<String, serde_json::Value> =
-            decode_durable(&crypto.unseal(value.value())?)?;
-        if is_submit_work_item_inflight_row(&props, context_tenant)? {
-            inflight = inflight.saturating_add(1);
-        }
-    }
-    Ok(inflight)
+    let open = open_items::open_items(transitions, graph, nodes, crypto)?;
+    let own = open.iter().filter(|(_, tenant)| tenant == context_tenant);
+    Ok(own.count() as u64)
 }
 
 pub fn resolve_submit_work_item_id(
@@ -346,6 +317,8 @@ struct SubmitWorkItemAdmission<'args, 'table, 'crypto> {
     pub context_tenant: &'args str,
     pub request: &'args medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
     pub nodes: &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
+    pub transitions:
+        &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str, u64), &'static [u8]>,
     pub command_sequences: &'args mut ScopedOwnerTableMut<'table, &'static str, u64>,
     pub max_inflight: u64,
     pub crypto: DurableCrypto<'crypto>,
@@ -359,11 +332,13 @@ fn admit_and_identify_submit_work_item(
         context_tenant,
         request,
         nodes,
+        transitions,
         command_sequences,
         max_inflight,
         crypto,
     } = input;
-    let inflight = count_submit_work_item_tenant_inflight(graph, context_tenant, nodes, crypto)?;
+    let inflight =
+        count_submit_work_item_tenant_inflight(graph, context_tenant, nodes, transitions, crypto)?;
     // spec: MEDULLA-DURABLE-KERNEL-R750.752 -- refuse before any row is written.
     if inflight >= max_inflight {
         return Err(format!(
@@ -857,6 +832,7 @@ pub fn apply_submit_work_item_rows<'txn, 'crypto>(
             context_tenant,
             request,
             nodes: &mut *nodes,
+            transitions: &mut *transitions,
             command_sequences: &mut *command_sequences,
             max_inflight,
             crypto,

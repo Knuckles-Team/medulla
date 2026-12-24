@@ -93,6 +93,7 @@ pub fn write_work_item_props(
         .map_err(|e| e.to_string())?;
     if prior_status.is_none() || transitioned {
         append_work_item_transition(transitions, graph, node_id, props, lifecycle, crypto)?;
+        open_items::note(transitions, graph, node_id, props, crypto)?;
     }
     Ok(())
 }
@@ -577,7 +578,7 @@ pub fn remove_work_item_transitions(
     for revision in revisions {
         transitions.remove((graph, node_id, revision))?;
     }
-    Ok(())
+    open_items::forget(transitions, graph, node_id)
 }
 
 pub fn remove_durable_node(

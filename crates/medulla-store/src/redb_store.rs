@@ -109,6 +109,7 @@ pub fn control_fixture_batch(input: ControlFixtureBatch) -> MutationBatch {
 }
 
 pub mod commit_timing;
+pub mod open_items;
 pub mod store_graph_names;
 pub mod store_read;
 pub mod store_rows;
