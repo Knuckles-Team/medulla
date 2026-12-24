@@ -1228,6 +1228,7 @@ async fn wire_txn_set_graph_rejected_while_open() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn wire_txn_update_then_cross_modal_read() {
     let state = seeded_state();
+    test_support::store_wire_nodes(&state, "test", "tester").await;
     let addr = spawn_listener(state).await;
     let client = connect(&addr).await;
 
@@ -1565,6 +1566,7 @@ async fn wire_sql_and_uql_agree_on_same_filter() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn wire_uql_is_deterministic() {
     let state = seeded_state();
+    test_support::store_wire_nodes(&state, "test", "tester").await;
     let addr = spawn_listener(state).await;
     let client = connect(&addr).await;
 
@@ -3782,7 +3784,9 @@ async fn cancel_request_stops_a_long_query_and_wrong_secret_is_ignored() {
     let client = Arc::new(connect(&addr).await);
 
     // A cancel with the connection's own key stops a long statement with 57014.
-    let long = "SELECT count(*) FROM generate_series(1, 5000000000)";
+    // One series is capped at 10_000_000 rows, so the scan is a cross join of two series.
+    let long =
+        "SELECT count(*) FROM generate_series(1, 100000) a CROSS JOIN generate_series(1, 50000) b WHERE a.value * 7 <> b.value * 11";
     let running = {
         let client = Arc::clone(&client);
         tokio::spawn(async move { client.simple_query(long).await })

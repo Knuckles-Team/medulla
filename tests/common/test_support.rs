@@ -661,20 +661,79 @@ pub fn seeded_system_wire_state(
     seeded_wire_state(auth_secret, user, persist_dir, persistence)
 }
 
+fn wire_nodes(user: &str) -> Vec<(String, Vec<u8>)> {
+    [("n1", "Agent", 1i64), ("n2", "Agent", 2), ("n3", "Tool", 3)]
+        .into_iter()
+        .map(|(id, ty, rank)| {
+            let properties = serde_json::json!({
+                "type": ty,
+                "rank": rank,
+                "_visibility": "public",
+                "_owner": user,
+            });
+            let blob = rmp_serde::to_vec_named(&properties).expect("encode seeded node");
+            (id.to_string(), blob)
+        })
+        .collect()
+}
+
 pub fn seed_wire_nodes(registry: &GraphRegistry, user: &str) {
     let core = registry.get("__commons__").unwrap().core.clone();
-    for (id, ty, rank) in [("n1", "Agent", 1i64), ("n2", "Agent", 2), ("n3", "Tool", 3)] {
-        let properties = serde_json::json!({
-            "type": ty,
-            "rank": rank,
-            "_visibility": "public",
-            "_owner": user,
-        });
-        core.add_node(
-            id.to_string(),
-            rmp_serde::to_vec_named(&properties).expect("encode seeded node"),
-        );
+    for (id, blob) in wire_nodes(user) {
+        core.add_node(id, blob);
     }
+}
+
+/// Store the rows of [`seed_wire_nodes`], which are in memory only, as `user` stores them: a
+/// vector is committed for a node of the durable store only.
+pub async fn store_wire_nodes(state: &SharedState, auth_secret: &str, user: &str) {
+    for (request, (node_id, properties_msgpack)) in (9_000..).zip(wire_nodes(user)) {
+        let add = Method::AddNode {
+            node_id,
+            properties_msgpack,
+        };
+        let request =
+            super::common::signed_request_as(auth_secret, request, "__commons__", user, add);
+        let stored = dispatch(state, request).await;
+        assert!(stored.error.is_none(), "{:?}", stored.refusal_text());
+    }
+}
+
+/// Store the row `node_id` of `graph` as it is given, past every rule for a caller: a row that an
+/// earlier version of the engine wrote.
+#[cfg(feature = "redb")]
+pub async fn store_row(state: &SharedState, graph: &str, node_id: &str, blob: Vec<u8>) {
+    use medulla_server_mutation::mutation_batch::{
+        commit_internal_graph_methods_with_nonce, CommitOrigin, CommitScope,
+        InternalGraphCommitRequest,
+    };
+    static ROW: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let request_id = ROW.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let (core, persistence) = {
+        let state = state.read().await;
+        let core = state.registry.get(graph).expect("graph").core.clone();
+        (core, state.persistence.clone())
+    };
+    commit_internal_graph_methods_with_nonce(InternalGraphCommitRequest::new(
+        persistence.as_ref(),
+        &core,
+        CommitOrigin {
+            request_id,
+            principal: Some("an-earlier-version"),
+        },
+        CommitScope {
+            tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+            graph,
+        },
+        &format!("test-row:{node_id}:{request_id}"),
+        vec![Method::AddNode {
+            node_id: node_id.to_string(),
+            properties_msgpack: blob,
+        }],
+        &ResultPayload::Bool(true),
+    ))
+    .await
+    .expect("the row commits durably");
 }
 
 pub async fn dispatch(

@@ -309,7 +309,7 @@ where
             owner: super::row_write_guard::staged_owner(ctx, method),
         },
         super::row_write_guard::results_of(ctx, method).as_deref(),
-        super::row_write_guard::restores_an_image(ctx, method),
+        super::row_write_guard::keeps_named_owners(ctx, method),
     )
     .map_err(|error| Response::err(ctx.req_id, error))?;
     let staged_snapshot = staged.snapshot();

@@ -195,7 +195,46 @@ pub(super) fn refuse_staged_row_writes(
     } else {
         kept_rows(ctx)
     };
+    if matches!(method, Method::SyncMemorySnapshotStore { .. }) {
+        let judged: Vec<Method> = operations
+            .iter()
+            .filter(|operation| !writes_a_document_row(ctx.core, operation))
+            .cloned()
+            .collect();
+        return writer.refuse_changed_rows(ctx.core, &judged, kept);
+    }
     writer.refuse_changed_rows(ctx.core, operations, kept)
+}
+
+/// Whether `operation` of the plan of a memory document writes a row of that document: a new one,
+/// or one that belongs to the owner the plan gives to every row. The commit has judged the right to
+/// the document itself, and a member of its team does not read the acknowledgments and candidates
+/// (MEDULLA-DURABLE-KERNEL-R085.12). A row somebody else keeps under such an id is judged as ever.
+fn writes_a_document_row(core: &GraphCore, operation: &Method) -> bool {
+    let Method::AddNode {
+        node_id,
+        properties_msgpack,
+    } = operation
+    else {
+        return false;
+    };
+    #[cfg(feature = "security")]
+    {
+        let owner = |row: &[u8]| medulla_graph_core::rls::row_visibility(row).owner;
+        match core.get_node_properties_checked(node_id) {
+            Ok(None) => true,
+            Ok(Some(stored)) => {
+                let stored = owner(&stored);
+                stored.is_some() && stored == owner(properties_msgpack)
+            }
+            Err(_) => false,
+        }
+    }
+    #[cfg(not(feature = "security"))]
+    {
+        let _ = (core, node_id, properties_msgpack);
+        true
+    }
 }
 
 /// Whether `method` is the media runtime itself, or removes the whole content of its graph
@@ -339,6 +378,14 @@ pub(super) fn restores_an_image(ctx: &MutationCtx<'_>, method: &Method) -> bool 
         || ctx
             .caller
             .is_some_and(|caller| ctx.isolation.has_admin_capability(caller)))
+}
+
+/// Whether the new rows of `method` keep an owner that is not the writer: the rows of a restored
+/// image, and the rows of a memory document. No caller can send the plan of a memory document, and
+/// its commit has compared the owner of every row with the stored head, so a member of the team of
+/// the document saves in the name of its owner (MEDULLA-DURABLE-KERNEL-R085.12).
+pub(super) fn keeps_named_owners(ctx: &MutationCtx<'_>, method: &Method) -> bool {
+    matches!(method, Method::SyncMemorySnapshotStore { .. }) || restores_an_image(ctx, method)
 }
 
 /// Whether the commit of `ctx` may write governance records (MEDULLA-IDENTITY-R760.8): its
