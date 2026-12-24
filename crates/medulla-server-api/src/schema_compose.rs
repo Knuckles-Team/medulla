@@ -1122,7 +1122,13 @@ ex:parent a owl:ReflexiveProperty .
         // the two new modules. The class renames of 71e60b8248 are count-neutral.
         // +50 (measured, 32_763 -> 32_813; MEDULLA-CQ-XSRC-R013): the five peer key
         // relationships of link-keys-v1.ttl and their inverses, five triples each.
-        assert_eq!(composed.ontology.len(), 32_813);
+        // +661 (measured, 32_813 -> 33_474), an RDF parse of state-machines-v1.ttl by machine:
+        // +106 OpenEntries (MEDULLA-DURABLE-KERNEL-R028.2.3), +69 ContentUpgrade (R070.7), +115
+        // SourceApproval (MEDULLA-SRC-AUTH-R003.8), +169 PackCatalog (MEDULLA-TYPED-PACKS-R106.10),
+        // +67 JoinedImport (R041.6), +101 ReasoningPause (MEDULLA-FEDERATED-QUERY-R004), +24 the
+        // edges P09 to P12 of PackProjection (R096.2) and +10 the event Supersede with its edge
+        // and the guard class of PackRelease (R107.2).
+        assert_eq!(composed.ontology.len(), 33_474);
 
         let ontology_subjects: BTreeSet<String> = composed
             .ontology
@@ -1269,7 +1275,8 @@ ex:parent a owl:ReflexiveProperty .
         // jesus-christ-ethiopian-bible +40, commercial +5; the rest of the total's +405 is the
         // 12 header triples of the two new modules and their 2 catalog imports.
         // +50 (MEDULLA-CQ-XSRC-R013): the peer key relationships (see the total pin).
-        assert_eq!(semantic_axioms, 32_353);
+        // +661: the state machines of the pin above.
+        assert_eq!(semantic_axioms, 33_014);
 
         let count_type = |object: &str| {
             composed
