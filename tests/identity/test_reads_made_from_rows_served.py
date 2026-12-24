@@ -291,7 +291,7 @@ def test_a_policy_binds_a_caller_who_does_not_see_its_row(
     people.author.nodes.add("n0", {"type": label, "region": "eu", **OPEN})
     method, params = PLANS[way](label)
     people.ask(people.reader, method, **params)
-    people.author.nodes.add(
+    people.system.nodes.add(
         "policy-closed",
         {
             "type": "QueryPolicy",
@@ -326,7 +326,7 @@ def test_a_row_filter_binds_every_plan(people: People, way: str) -> None:
     assert told() == (2 if method == "KnowledgeStream" else {"row-eu", "row-us"})
     tag = f"region.{uuid.uuid4().hex[:8]}"
     people.author.nodes.add(f"marking:{tag}", {"type": "Marking", **OPEN})
-    people.author.nodes.add(
+    people.system.nodes.add(
         "claim",
         {
             "type": "ClassificationClaim",
@@ -336,7 +336,7 @@ def test_a_row_filter_binds_every_plan(people: People, way: str) -> None:
             **OPEN,
         },
     )
-    people.author.nodes.add(
+    people.system.nodes.add(
         "policy-filter",
         {
             "type": "QueryPolicy",
@@ -356,6 +356,9 @@ def test_a_stream_of_rows_holds_the_rows_of_the_caller(
     label = f"Streamed{uuid.uuid4().hex[:8]}"
     for kind, keys in {"open": OPEN, **CLOSED}.items():
         people.author.nodes.add(f"{kind}-row", {"type": label, **keys})
+    # The engine takes no request of another tenant, so System writes the row.
+    foreign = {"_owner_id": "usr:elsewhere", "tenant": f"other-{label}", **OPEN}
+    people.system.nodes.add("foreign-row", {"type": label, **foreign})
     query = {
         "graph": {"label": label, "limit": 100},
         "cross_modal": {"text": f"MATCH (:{label})"},
@@ -366,7 +369,7 @@ def test_a_stream_of_rows_holds_the_rows_of_the_caller(
         params = _stream({"family": family, **query})
         return _streamed(people.ask(client, "KnowledgeStream", **params))
 
-    assert told(people.system) == 1 + len(CLOSED)
+    assert told(people.system) == 2 + len(CLOSED)
     assert told(people.reader) == 1
 
 
@@ -450,13 +453,22 @@ def test_a_schedule_whose_row_is_closed_is_listed_to_nobody_else(
     _close(people.author, row)
     assert names(people.reader) == ["open"]
     assert names(people.author) == ["open", "shut"]
-    for kind in ("ScheduleGet", "ScheduleTicks"):
+    asks: dict[str, dict[str, Any]] = {
+        "ScheduleGet": {},
+        "ScheduleTicks": {},
+        "ScheduleUpdate": {"spec": spec, "task_kind": "association.refresh"},
+        "ScheduleDelete": {},
+        "SchedulePause": {},
+        "ScheduleResume": {},
+    }
+    for kind, more in asks.items():
         answers = []
         for name in ("shut", "never"):
-            with pytest.raises(EngineResponseError) as refused:
-                op(people.reader, kind, name=name)
-            answers.append(str(refused.value).replace(name, ""))
+            with pytest.raises(EngineResponseError, match="SCHEDULE_NOT_FOUND") as no:
+                op(people.reader, kind, name=name, **more)
+            answers.append(str(no.value).replace(name, ""))
         assert answers[0] == answers[1]
+    assert names(people.author) == ["open", "shut"]
     window = {"from_ms": 1_800_000_000_000, "to_ms": 1_800_000_000_000 + 3 * 86_400_000}
     calendar = _text(op(people.reader, "ScheduleCalendar", **window))
     assert ":open" in calendar or "open" in calendar
