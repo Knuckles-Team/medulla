@@ -313,10 +313,14 @@ async def test_no_ordinary_write_names_who_brought_a_record_in() -> None:
             await writer.nodes.compare_and_set("note", {}, {"_brought_in_by": agent})
         assert not await client.nodes.has("planted")
         assert "_brought_in_by" not in (await client.nodes.properties("note") or {})
-        # What a source sends under that name is not taken for it.
+        # What a source sends under that name is refused: the mapping selects no such field.
         record = _record(connector, "r", CLOSED)
         record["payload"]["_brought_in_by"] = "usr:somebody"
-        await _submit(writer, _governed(connector, 2, None, [record]), "named")
+        with pytest.raises(EngineResponseError, match="SOURCE_SCHEMA_FIELD_UNKNOWN"):
+            await _submit(writer, _governed(connector, 2, None, [record]), "named")
+        assert await _documents(client) == {}
+        del record["payload"]["_brought_in_by"]
+        await _submit(writer, _governed(connector, 2, None, [record]), "plain")
         assert (await _documents(client))["r"]["_brought_in_by"] == agent
     finally:
         await writer.close()

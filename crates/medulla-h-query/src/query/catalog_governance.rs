@@ -14,6 +14,7 @@ use medulla_catalog_types::catalog_read::{
     CatalogReadAnswer,
 };
 use medulla_core::stewardship::{governing, TargetScopes};
+use medulla_server_api_knob_config::row_sight::{RowReads, RowSight};
 use serde_json::{Map, Value};
 use {
     medulla_catalog_source_types::stewardship::StewardshipAssignment,
@@ -37,13 +38,17 @@ const MAX_NODES_READ: usize = 1_000_000;
 /// The caller's tenant nodes of `label`, with their typed properties, ordered by id.
 fn tenant_nodes(ctx: &QueryHandlerCtx<'_>, label: &str) -> Vec<(String, Map<String, Value>)> {
     let tenant = super::stored_query::reader_of(ctx).tenant;
+    let reads = ctx
+        .read_authority
+        .map(|authority| RowReads::new(ctx.core, authority));
     let mut nodes: Vec<(String, Map<String, Value>)> = ctx
         .core
         .get_nodes_by_label(label, MAX_NODES_READ)
         .into_iter()
         .filter(|(id, blob)| {
-            ctx.read_authority
-                .is_none_or(|authority| authority.can_see_node(blob, ctx.core.is_schema_node(id)))
+            reads
+                .as_ref()
+                .is_none_or(|reads| reads.sight(id, blob) == RowSight::Full)
         })
         .filter_map(|(id, blob)| {
             let properties = medulla_types::msgpack::decode_property_object(&blob).ok()?;

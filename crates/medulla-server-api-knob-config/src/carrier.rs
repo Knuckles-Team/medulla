@@ -963,9 +963,7 @@ impl GraphReadAuthority {
     /// same derivation.
     #[cfg(feature = "security")]
     pub fn can_see_node(&self, properties_msgpack: &[u8], is_schema: bool) -> bool {
-        let mut vis = row_visibility(properties_msgpack);
-        vis.schema = is_schema;
-        self.isolation.can_see_row(&self.actor, &vis)
+        self.agent_admitted(&self.actor, properties_msgpack, is_schema)
             && self.tenant_admits_blob(properties_msgpack)
             && !self.kept_by_another("", properties_msgpack)
             && crate::row_sight::withheld_by_markings(properties_msgpack, &self.held_markings())
@@ -975,8 +973,7 @@ impl GraphReadAuthority {
     /// Whether the row rules let the agent `other`, who need not be the caller, read this row.
     #[cfg(feature = "security")]
     pub fn agent_reads(&self, other: &str, properties_msgpack: &[u8]) -> bool {
-        self.isolation
-            .can_see_row(other, &row_visibility(properties_msgpack))
+        self.agent_admitted(other, properties_msgpack, false)
     }
 
     /// Without `security` every agent reads every row.
@@ -999,33 +996,25 @@ impl GraphReadAuthority {
         true
     }
 
-    /// The source access gate of one row read by point (MEDULLA-IDENTITY-R706): a governed
-    /// source record is visible only to a caller its access properties admit, decided in place
-    /// of the row rules exactly as the bulk filter decides it. `None` when the row is not a
-    /// governed source record. `core` holds the source group nodes a group reference expands
-    /// through.
+    /// The source access gate of a governed source record, the row rules for any other row
+    /// (MEDULLA-IDENTITY-R944): what the bulk filter decides for the same row, but for the
+    /// stewardship, which goes by the id of the row. The source groups a reference names are read
+    /// from the attached graph; without one a group admits nobody.
     #[cfg(feature = "security")]
-    pub fn source_gate_allows(
-        &self,
-        properties_msgpack: &[u8],
-        core: &Arc<GraphCore>,
-    ) -> Option<bool> {
-        self.isolation
-            .source_gate_for_blob(&self.actor, properties_msgpack, &mut || {
-                Arc::new(crate::rights_rows::source_groups(core, &|agent| {
-                    self.isolation.is_system(agent)
-                }))
-            })
-    }
-
-    /// Without `security` no row is gated.
-    #[cfg(not(feature = "security"))]
-    pub fn source_gate_allows(
-        &self,
-        _properties_msgpack: &[u8],
-        _core: &Arc<GraphCore>,
-    ) -> Option<bool> {
-        None
+    fn agent_admitted(&self, agent: &str, properties_msgpack: &[u8], is_schema: bool) -> bool {
+        self.isolation.admits_row(
+            agent,
+            properties_msgpack,
+            is_schema,
+            &mut || {
+                self.source.get().map_or_else(Arc::default, |core| {
+                    Arc::new(crate::rights_rows::source_groups(core, &|agent| {
+                        self.isolation.is_system(agent)
+                    }))
+                })
+            },
+            || false,
+        )
     }
 
     /// The tenant leg of the point-read gate, the single-row sibling of the one in
@@ -1095,9 +1084,13 @@ impl GraphReadAuthority {
     /// OTHER respect (node_map/graph/node_properties/edge_properties/bloom).
     #[cfg(feature = "security")]
     fn build_projection(&self, core: &Arc<GraphCore>) -> Arc<GraphCore> {
+        // An answer made from the copy names the version of the graph it was made from. Read before
+        // the snapshot, so it is never too new.
+        let version = core.version();
         let mut view = core.analysis_snapshot();
         self.filter_view(&mut view);
         let mut projected = GraphCore::new();
+        projected.version = std::sync::atomic::AtomicU64::new(version);
         projected.kept_until_ms = view.kept_until_ms;
         projected.hidden_units = view.hidden_units;
         projected.tenant_reach = view.tenant_reach.clone();
@@ -1211,6 +1204,45 @@ mod memory_snapshot_owner_tests {
 #[cfg(all(test, feature = "security"))]
 mod reader_key_tests {
     use super::*;
+
+    /// A row judged by its content alone asks its source first, as the copy of the graph does: the
+    /// scope the row names opens no record its source closes.
+    // spec: MEDULLA-IDENTITY-R944
+    #[test]
+    fn the_source_of_a_row_decides_before_the_scope_it_names() {
+        let context = VerifiedRequestContext::verified_for_test_with_scopes("a", "tenant-a", &[]);
+        let reader = GraphReadAuthority::from_verified(&context, &IsolationLayer::new()).unwrap();
+        let row = |readers: &[&str]| {
+            rmp_serde::to_vec_named(&serde_json::json!({
+                "type": "Doc", "_shared_scope": "org", "source_access_public": false,
+                "source_access_read_roles": readers,
+            }))
+            .unwrap()
+        };
+        let sees = |readers: &[&str]| {
+            assert_eq!(
+                reader.can_see_node(&row(readers), false),
+                reader.agent_reads("a", &row(readers))
+            );
+            reader.can_see_node(&row(readers), false)
+        };
+        assert!(!sees(&["somebody"]) && !sees(&[]));
+        assert!(sees(&["a"]));
+        // A group opens a row only where its members can be read.
+        assert!(!sees(&["group:g"]));
+        let core = Arc::new(GraphCore::new());
+        let group = serde_json::json!({"type": "SourceGroup", "group_id": "g",
+            "members": ["a"], "_owner_id": "system"});
+        core.add_node(
+            "source_group:g".into(),
+            rmp_serde::to_vec_named(&group).unwrap(),
+        );
+        reader.attach_source(&core);
+        assert!(
+            !sees(&["group:g"]),
+            "nobody of the source brought the group in"
+        );
+    }
 
     /// Two requests that differ in one part of the reader never meet under one key: one agent
     /// carries several principals, and each has a copy of its own.

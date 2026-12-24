@@ -588,8 +588,9 @@ impl IsolationLayer {
     }
 
     /// Whether `agent_id` may read the content of a row held as a property blob by the row
-    /// rules, as a reader that holds the markings `held`. It knows no principal, so a row that one
-    /// keeps to itself is not read.
+    /// rules and the source access gate, as a reader that holds the markings `held`. It knows no
+    /// principal and no source group, so a row that one keeps to itself is not read, nor one that
+    /// only a group opens.
     #[cfg(feature = "security")]
     pub fn reads_content(
         &self,
@@ -597,7 +598,7 @@ impl IsolationLayer {
         blob: &[u8],
         held: &std::collections::BTreeSet<String>,
     ) -> bool {
-        self.can_see_row(agent_id, &row_visibility(blob))
+        self.admits_row(agent_id, blob, false, &mut Default::default, || false)
             && medulla_graph_core::row_markings::withheld_by_markings(blob, held).is_none()
             && !super::principal_rows::blob_kept_from("", blob, || None, agent_id)
     }

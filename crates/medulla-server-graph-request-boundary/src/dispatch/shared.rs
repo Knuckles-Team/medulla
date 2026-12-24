@@ -121,6 +121,7 @@ pub fn authorized_graph_read(
         AccessLevel::Read,
     )?;
     let authority = GraphReadAuthority::from_verified(verified, &state.isolation)?;
+    authority.attach_source(&entry.core);
     Ok((entry.core.clone(), authority))
 }
 
@@ -144,6 +145,7 @@ pub fn authorized_named_graph_read(
         AccessLevel::Read,
     )?;
     let authority = GraphReadAuthority::from_verified(verified, &state.isolation)?;
+    authority.attach_source(&core);
     Ok((core, authority))
 }
 

@@ -6,6 +6,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Security (3.3.6): retrievals read only the rows their caller may read
+
+In 3.3.5 and earlier these methods read every row of a graph the caller could open, also private rows
+of others, rows with a marking the caller lacks and records their source closes: `ContextCompile`,
+`CorpusRetrieve`, `EncodedDocumentSearch`, `CodeContext`, `CodeNavigation`, `CodeHealthSweep`,
+`Diagnose`, `BookmarkRelations`, `ArgumentMapGet`, `ArgumentMapEvaluate`, `EpistemicStatus`,
+`WhatChanged`, `MaterializationStatus` and `StaleMaterializations`. They now answer from the rows the
+caller may read (MEDULLA-IDENTITY-R944).
+
+A method that judges a row by its content, such as a search of the glossary, took a record for shared
+when it named the scope `org`, although its source closed it. The source now decides first. An ingest
+no longer compares a document with documents its sender may not read (MEDULLA-IDENTITY-R944).
+
+---
+
+## Fixed (3.3.6): refusals, deletes, imports and sources
+
+- `System` and an administrator can import the image of a graph with rows of several owners again; each
+  row keeps its owner (MEDULLA-IDENTITY-R760.6).
+- A deletion that is refused because the graph holds a governance record no longer takes the grants of
+  the graph away (MEDULLA-IDENTITY-R778).
+- No statement adds an edge to a media record, also not one of `System` (MEDULLA-IDENTITY-R760.10).
+- An edge index without a name or a property is refused before it is stored. Before, it blocked every
+  edge index of its graph (MEDULLA-FEDERATED-QUERY-R009).
+- A source record or a conversation that is sent again adds no second copy of its links, so
+  `TranscriptRead` answers each message once (MEDULLA-INGEST-WORKER-R003.15).
+- A mining call whose plan reads a SQL source answers; before, it never did. A mining call and a
+  transcript now name the refusal of their source or memory instead of `INTERNAL`.
+- An HTTP source that answers with an error status is told apart from one that cannot be reached.
+- The status of an analytical job names the graph version it read, `read_snapshot_version`
+  (MEDULLA-FEDERATED-QUERY-R731.1).
+- The lease under which a schedule fired is stored with its tick (MEDULLA-PLACEMENT-R751.753).
+- A staged load into `__commons__` is read at once; before, its rows showed only after the next other
+  write of the graph (MEDULLA-FEDERATED-QUERY-R747).
+- An idle graph leaves memory again: a worker of the engine held every graph nearly all the time
+  (MEDULLA-DURABLE-KERNEL-R086.2).
+
+---
+
 ## Changed (3.3.6): connector packs and catalog writes take less time
 
 The engine composes the core ontology once and checks each pack against it. A pack that the kept core

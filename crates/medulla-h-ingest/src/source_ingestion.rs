@@ -255,13 +255,14 @@ pub async fn prepare(
     // Near duplicates are decided here, before any record is admitted and before atom storage
     // (MEDULLA-INGEST-WORKER-R702.3).
     let bucket_ids = documents::candidate_bucket_ids(ctx.tenant_scope, &layout, &normalized)?;
-    let candidates = read_lsh_candidates(
+    let mut candidates = read_lsh_candidates(
         persistence.as_ref(),
         &graph_fname,
         &bucket_ids,
         layout.signature_len(),
     )
     .await?;
+    forget_unread_candidates(&ctx, &authority, &mut candidates).await;
     let dedup = documents::dedup_documents(
         ctx.tenant_scope,
         &layout,
@@ -1082,6 +1083,39 @@ async fn prepare_extension_batch(
         committed_graph_version: ctx.graph_version.saturating_add(1),
         embedding_set: Default::default(),
     })
+}
+
+/// Drop the documents the sender of the batch does not read from the `candidates`: neither a link
+/// nor a refused text may tell it that somebody else holds nearly the same one
+/// (MEDULLA-IDENTITY-R944). A sender reads what it brought in itself.
+#[cfg(all(feature = "redb", feature = "blob"))]
+async fn forget_unread_candidates(
+    ctx: &PrepareContext<'_>,
+    authority: &CarrierAuthority,
+    candidates: &mut documents::LshCandidates,
+) {
+    use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
+    let (isolation, anonymous) = {
+        let state = ctx.state.read().await;
+        (state.isolation.clone(), state.local_anonymous)
+    };
+    // The one owner of an anonymous local store reads every row.
+    if anonymous || candidates.members.is_empty() {
+        return;
+    }
+    let sender = medulla_server_api_knob_config::caller_rows::RowWriter {
+        isolation: &isolation,
+        agent: ctx.verified.agent_id(),
+        principal: Some(authority.actor_scope()),
+        tenant: ctx.tenant_scope,
+        scopes: authority.scopes(),
+    };
+    with_marked_row_work(MarkedRowWork::SourceSync, async {
+        candidates
+            .members
+            .retain(|id, _| sender.reads_row(&ctx.core, id));
+    })
+    .await;
 }
 
 /// The durable near-duplicate buckets `bucket_ids` name and the signature of each original they

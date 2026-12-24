@@ -11,6 +11,7 @@
 use medulla_protocol_types::result_contract::query as results;
 use medulla_result_types::argument_map::{ArgumentMap, ExtensionResult};
 use medulla_server_api_knob_config::knob_config::knobs;
+use medulla_server_api_knob_config::row_sight::RowReads;
 use medulla_types::msgpack::decode_property_object;
 use serde_json::Value;
 
@@ -63,9 +64,14 @@ pub async fn dispatch_argument_map(
 /// The stored interchange document of one map, parsed back from the
 /// canonical JSON the write committed.
 fn stored_map(ctx: &QueryHandlerCtx<'_>, map_id: &str) -> Result<ArgumentMap, String> {
+    let node = map_node(map_id);
     let blob = ctx
         .core
-        .get_node_properties(&map_node(map_id))
+        .get_node_properties(&node)
+        .and_then(|blob| match ctx.read_authority {
+            Some(authority) => RowReads::new(ctx.core, authority).readable(&node, blob),
+            None => Some(blob),
+        })
         .filter(|blob| !medulla_graph_core::rls::is_withheld(blob))
         .ok_or_else(|| format!("{NOT_FOUND}: no argument map `{map_id}`"))?;
     let props = decode_property_object(&blob)
