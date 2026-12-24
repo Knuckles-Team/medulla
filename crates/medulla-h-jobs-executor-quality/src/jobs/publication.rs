@@ -46,8 +46,6 @@ pub struct PublicationWrite<'a> {
     pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     /// The agent the job runs for; every node the write adds is owned by it.
     pub owner: Option<&'a str>,
-    #[cfg(feature = "program-optimization")]
-    pub promotion: Option<&'a ProgramRevisionIdentity>,
 }
 
 /// Mark every node `methods` adds as owned by `owner`, the agent the job ran for: a node
@@ -74,29 +72,40 @@ fn stamp_owner(methods: &mut [Method], owner: &str) -> Result<(), String> {
 /// Commit a publication as a program promotion when it carries a revision
 /// identity, otherwise as an ordinary internal graph write. Both the routed
 /// consensus apply and the local staged publication commit through here.
+#[cfg(feature = "program-optimization")]
+pub async fn commit_promoted_publication(
+    mut write: PublicationWrite<'_>,
+    promotion: Option<&ProgramRevisionIdentity>,
+) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, String> {
+    let Some(identity) = promotion else {
+        return commit_publication_write(write).await;
+    };
+    if let Some(owner) = write.owner {
+        stamp_owner(&mut write.methods, owner)?;
+    }
+    medulla_server_mutation::mutation_batch::commit_program_promotion(
+        medulla_server_mutation::mutation_batch::ProgramPromotionRequest::new(
+            write.persistence,
+            write.core,
+            write.origin,
+            write.target_graph,
+            write.batch_id,
+            write.methods,
+            write.result,
+        )
+        .with_identity(identity)
+        .with_owner(write.owner)
+        .with_attempt_nonce(write.attempt_nonce),
+    )
+    .await
+}
+
+/// Commit a publication as an ordinary internal graph write.
 pub async fn commit_publication_write(
     mut write: PublicationWrite<'_>,
 ) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, String> {
     if let Some(owner) = write.owner {
         stamp_owner(&mut write.methods, owner)?;
-    }
-    #[cfg(feature = "program-optimization")]
-    if let Some(identity) = write.promotion {
-        return medulla_server_mutation::mutation_batch::commit_program_promotion(
-            medulla_server_mutation::mutation_batch::ProgramPromotionRequest::new(
-                write.persistence,
-                write.core,
-                write.origin,
-                write.target_graph,
-                write.batch_id,
-                write.methods,
-                write.result,
-            )
-            .with_identity(identity)
-            .with_owner(write.owner)
-            .with_attempt_nonce(write.attempt_nonce),
-        )
-        .await;
     }
     medulla_server_mutation::mutation_batch::commit_internal_graph_methods(
         medulla_server_mutation::mutation_batch::InternalGraphCommitRequest::new(
@@ -244,7 +253,7 @@ pub async fn publish_staged_result(
         #[cfg(not(feature = "program-optimization"))]
         None,
     );
-    let committed = commit_publication_write(PublicationWrite {
+    let write = PublicationWrite {
         persistence: persistence.as_ref(),
         core: &core,
         origin: medulla_server_mutation::mutation_batch::CommitOrigin {
@@ -257,10 +266,11 @@ pub async fn publish_staged_result(
         result: &result,
         attempt_nonce: None,
         owner: staged_owner.as_deref(),
-        #[cfg(feature = "program-optimization")]
-        promotion: promotion_identity.as_ref(),
-    })
-    .await;
+    };
+    #[cfg(feature = "program-optimization")]
+    let committed = commit_promoted_publication(write, promotion_identity.as_ref()).await;
+    #[cfg(not(feature = "program-optimization"))]
+    let committed = commit_publication_write(write).await;
     if let Err(error) = committed {
         let published = holds_publication(
             persistence.as_ref(),

@@ -9,12 +9,14 @@ use medulla_server_api::state::ServerState;
 
 use super::core::job_result_payload;
 use super::*;
+#[cfg(all(feature = "raft", not(feature = "program-optimization")))]
+use medulla_h_jobs_executor_quality::jobs::publication::commit_publication_write;
 #[cfg(all(feature = "raft", feature = "program-optimization"))]
-use medulla_h_jobs_executor_quality::jobs::publication::staged_program_promotion;
-#[cfg(feature = "raft")]
 use medulla_h_jobs_executor_quality::jobs::publication::{
-    commit_publication_write, publication_result, PublicationWrite,
+    commit_promoted_publication, staged_program_promotion,
 };
+#[cfg(feature = "raft")]
+use medulla_h_jobs_executor_quality::jobs::publication::{publication_result, PublicationWrite};
 #[cfg(feature = "raft")]
 #[cfg(test)]
 use medulla_mutation_types::mutation_scope::MutationSurface;
@@ -455,7 +457,7 @@ pub async fn apply_consensus_job_publication_commit(
         #[cfg(not(feature = "program-optimization"))]
         None,
     );
-    let committed = commit_publication_write(PublicationWrite {
+    let write = PublicationWrite {
         persistence: persistence.as_ref(),
         core: &core,
         origin: medulla_server_mutation::mutation_batch::CommitOrigin {
@@ -468,10 +470,11 @@ pub async fn apply_consensus_job_publication_commit(
         result: &result,
         attempt_nonce: authority.attempt_nonce,
         owner: plan.prepared.owner.as_deref(),
-        #[cfg(feature = "program-optimization")]
-        promotion: promotion_identity,
-    })
-    .await?;
+    };
+    #[cfg(feature = "program-optimization")]
+    let committed = commit_promoted_publication(write, promotion_identity).await?;
+    #[cfg(not(feature = "program-optimization"))]
+    let committed = commit_publication_write(write).await?;
     Ok(committed)
 }
 
