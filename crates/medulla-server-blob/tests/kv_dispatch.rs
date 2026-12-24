@@ -4,7 +4,10 @@
 //! (which depends on this crate) downcasts to; a unit test would link a second copy of the crate.
 #![cfg(feature = "kv")]
 
-use medulla_identity_core_types::acl::RequestContextClaims;
+use medulla_identity_core_types::acl::{
+    AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, RequestContextClaims,
+    ResourceSelector, Role,
+};
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
 use medulla_protocol_types_result_contract::storage_wire::{
@@ -425,10 +428,28 @@ async fn kv_shared_namespace_spans_principals_and_needs_kv_shared_write() {
     let _ = std::fs::remove_dir_all(&dir);
     let kv =
         Arc::new(medulla_server_blob::kv::KvStore::open(Some(&dir.to_string_lossy())).unwrap());
-    let mut state = medulla_server::seams_install::new_state_for_test(
-        SECRET,
-        medulla_server_auth::access::two_agent_isolation(),
-    );
+    // A shared key belongs to those who read its graph (MEDULLA-DURABLE-KERNEL-R102.6).
+    let mut isolation = medulla_server_auth::access::two_agent_isolation();
+    isolation.add_role(Role::new("commons-reader"));
+    isolation.add_grant(Grant {
+        role: "commons-reader".to_string(),
+        resource: ResourceSelector::Graph("__commons__".to_string()),
+        action: RbacAction::Read,
+        effect: GrantEffect::Allow,
+    });
+    for (agent_id, roles) in [
+        ("alice", vec!["commons-reader".to_string()]),
+        ("bob", vec!["commons-reader".to_string()]),
+        ("carol", Vec::new()),
+    ] {
+        isolation.register_agent(AgentIdentity {
+            agent_id: agent_id.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles,
+        });
+    }
+    let mut state = medulla_server::seams_install::new_state_for_test(SECRET, isolation);
     state.persist_dir = Some(dir.to_string_lossy().to_string());
     state.set_kv_store(Some(kv));
     let state = Arc::new(RwLock::new(state));
@@ -469,6 +490,15 @@ async fn kv_shared_namespace_spans_principals_and_needs_kv_shared_write() {
         .await,
     );
     assert_eq!(bob_shared.map(|entry| entry.value), Some(b"team".to_vec()));
+
+    // A principal without access to the graph learns nothing of its shared keys.
+    let foreign = dispatch_on_heap(
+        &state,
+        signed(7, &as_agent("carol", full, "sh7"), shared_get("s", true)),
+    )
+    .await;
+    assert!(foreign.result.is_none(), "{:?}", foreign.result);
+    assert_eq!(foreign.error.as_deref(), Some("ACCESS_DENIED"));
     let alice_private: Option<KvEntry> = decode(
         &dispatch_on_heap(
             &state,

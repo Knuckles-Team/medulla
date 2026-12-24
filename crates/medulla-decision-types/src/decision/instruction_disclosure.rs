@@ -544,10 +544,20 @@ mod version_tests {
         for word in ["initial", "runtime"] {
             assert_eq!(DisclosureTiming::parse(word).unwrap().as_str(), word);
         }
-        // A node under the retired field name is not a version.
+        // Under the field name of 3.3.5 the node is read as the same version
+        // (MEDULLA-DECISION-ENGINE-R829.5); a word that is no timing is refused under both names.
         let mut old = props.clone();
         let timing = old.remove("timing").unwrap();
         old.insert("phase".to_string(), timing);
-        assert_eq!(InstructionVersion::from_node_properties(&old), None);
+        assert_eq!(
+            InstructionVersion::from_node_properties(&old),
+            Some(runtime)
+        );
+        for name in ["timing", "phase"] {
+            let mut lifecycle = props.clone();
+            lifecycle.remove("timing");
+            lifecycle.insert(name.to_string(), "draft".into());
+            assert_eq!(InstructionVersion::from_node_properties(&lifecycle), None);
+        }
     }
 }

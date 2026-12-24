@@ -34,7 +34,8 @@ fn receipt(run_id: &str, success: bool) -> RunCreditReceipt {
         decision_ids: BoundedVec::new(Vec::new()).unwrap(),
         outcome_digest: "ab".repeat(32),
         positive_count: u32::from(success),
-        negative_count: u32::from(!success),
+        // A run that did not succeed counts neither (MEDULLA-DECISION-ENGINE-R100.102.5).
+        negative_count: 0,
         success,
         steps: BoundedVec::new(Vec::new()).unwrap(),
         premises: BoundedVec::new(Vec::new()).unwrap(),

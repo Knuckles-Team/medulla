@@ -10,7 +10,7 @@ use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
 /// The writer half of a source file: everything above its first test module.
 fn writer_source(text: &str) -> &str {
-    text.split("#[cfg(test)]").next().unwrap_or(text)
+    text.split("\n#[cfg(test)]\n").next().unwrap_or(text)
 }
 
 // spec: MEDULLA-CQ-ORCH-R811.3

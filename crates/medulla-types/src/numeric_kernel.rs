@@ -559,8 +559,12 @@ mod tests {
             std::fs::write(&path, &text).expect("write fixture");
         }
         let committed = std::fs::read_to_string(&path).expect("fixture present");
+        // The order of the keys follows a feature of serde_json that other crates of the
+        // build switch on, so both texts go through the same parser.
+        let parsed = |text: &str| serde_json::from_str::<serde_json::Value>(text).expect("JSON");
         assert_eq!(
-            committed, text,
+            parsed(&committed),
+            parsed(&text),
             "tests/fixtures/numeric_evaluate_vectors.json drifted from the serde types; rerun with MEDULLA_EMIT_NUMERIC_VECTORS=1"
         );
         for (vector, name) in generated["vectors"]

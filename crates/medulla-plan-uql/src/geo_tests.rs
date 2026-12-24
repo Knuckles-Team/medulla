@@ -94,7 +94,9 @@ impl medulla_exec_incremental::exec::SpatialSource for StubSpatial {
 fn spatial_scan_pushes_down_into_bound_spatial_source() {
     let view = cities();
     let sem = SemanticStore::new();
-    let stub = StubSpatial(vec!["synthetic-1".into(), "synthetic-2".into()]);
+    // `E` lies outside the box, so only the bound source can answer it. A row the reader's view
+    // does not hold is cut from the answer of the index (MEDULLA-IDENTITY-R944).
+    let stub = StubSpatial(vec!["E".into(), "not-in-the-view".into()]);
     let ctx = PlanCtx::new(&view, &sem).with_spatial(&stub);
     let plan = Plan::new(vec![Op::SpatialScan {
         layer: "City".into(),
@@ -104,7 +106,7 @@ fn spatial_scan_pushes_down_into_bound_spatial_source() {
     ids.sort();
     assert_eq!(
         ids,
-        vec!["synthetic-1".to_string(), "synthetic-2".to_string()],
+        vec!["E".to_string()],
         "a bound SpatialSource must be consulted instead of the ephemeral R-tree fallback: {ids:?}"
     );
 }
