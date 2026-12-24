@@ -285,7 +285,11 @@ pub fn resolve_submit_work_item_id(
             digest.update(context_tenant.as_bytes());
             digest.update([0]);
             digest.update(request.idempotency_key.as_bytes());
-            format!("work-item:{}", hex::encode(digest.finalize()))
+            format!(
+                "{}{}",
+                open_items::ITEM_ID_PREFIX,
+                hex::encode(digest.finalize())
+            )
         });
     if work_item_id.trim().is_empty() || work_item_id.len() > 512 {
         return Err(

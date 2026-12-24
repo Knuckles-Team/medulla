@@ -27,6 +27,7 @@ from conftest import (
     wait_for_server,
 )
 from test_canonical_body_served import _claim_request, _submit_request
+from test_native_no_auth_served import ok, rpc, server
 
 from medulla.client import EngineResponseError, MedullaClient, SyncMedullaClient
 
@@ -109,6 +110,57 @@ def test_an_item_costs_the_same_after_many(tmp_path: Path, items: int) -> None:
     assert many[0] < ITEM_BYTES, many
 
 
+def _without_sign_in(sock, method: str, params: dict) -> dict:
+    return rpc(sock, method, params, key=uuid.uuid4().hex)
+
+
+def _submit_without_sign_in(sock) -> dict:
+    request = _submit_request(f"workitem:{uuid.uuid4().hex}", int(time.time() * 1000))
+    request["context"].update(
+        subject_id="anonymous",
+        agent_id="anonymous",
+        tenant_id="local",
+        audience="medulla",
+        policy_version="no-auth",
+        authentication_method="none",
+    )
+    return _without_sign_in(sock, "SubmitWorkItem", {"request": request})
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R028.2.3")
+def test_a_node_that_is_no_property_map_stops_no_work_item(tmp_path: Path) -> None:
+    """A store without sign-in took any value as the properties of a node.
+
+    A foreign one stops nothing. One under the id of a work item is named, before and
+    after a restart, until the removal that the refusal names.
+    """
+    item = "work-item:damaged"
+    stored = []
+    with server(tmp_path) as sock:
+        for node_id in ("foreign", item):
+            node = {"node_id": node_id, "properties_msgpack": b"\x00"}
+            answer = _without_sign_in(sock, "CreateNodeIfAbsent", node)
+            # The writer may refuse such a value, but then by a code of its own.
+            assert answer.get("error") in (None, "INVALID_ARGUMENT"), answer
+            if answer.get("error") is None:
+                stored.append(node_id)
+            answer = _submit_without_sign_in(sock)
+            if item not in stored:
+                ok(answer)
+                claim = _claim_request(None, int(time.time() * 1000))
+                claim.update(tenant_ref="local", worker_ref="anonymous")
+                ok(_without_sign_in(sock, "ClaimWorkItem", {"request": claim}))
+    with server(tmp_path) as sock:
+        if item in stored:
+            refused = _submit_without_sign_in(sock)
+            assert refused["error"] == "STORED_ROW_UNREADABLE", refused
+            assert f"work item '{item}'" in refused["error_detail"], refused
+            assert "RemoveNode with this id" in refused["error_detail"], refused
+            ok(_without_sign_in(sock, "RemoveNode", {"node_id": item}))
+        ok(_submit_without_sign_in(sock))
+    print("stored:", stored)
+
+
 def _limited(item: str) -> dict:
     """A submit that is the only open item its tenant may have."""
     request = _submit_request(item, int(time.time() * 1000))
@@ -122,6 +174,23 @@ def test_a_kill_while_the_open_items_are_first_read_leaves_nothing_half(
 ) -> None:
     """The first submit of a graph reads every row once. Kill the engine in it."""
     config = {"MEDULLA_TENANT": TEST_TENANT}
+    with second_tenant_engine(tmp_path, TEST_TENANT) as engine:
+        client = SyncMedullaClient.connect(
+            socket_path=engine.socket_path,
+            auth_secret=SECRET,
+            verified_context=request_context(),
+        )
+        for start in range(0, 60_000, 500):
+            client.lifecycle.batch_update(
+                [
+                    {
+                        "op": "add_node",
+                        "id": f"page:{number}",
+                        "properties": {"node_type": "Page"},
+                    }
+                    for number in range(start, start + 500)
+                ]
+            )
     interrupted, delays = 0, [0.02, 0.05, 0.1, 0.2, 0.4]
     for attempt in range(len(delays) + 1):
         process, socket_path, log_path = _start_engine(tmp_path, "solo", config)
@@ -132,18 +201,6 @@ def test_a_kill_while_the_open_items_are_first_read_leaves_nothing_half(
                 auth_secret=SECRET,
                 verified_context=request_context(),
             )
-            if attempt == 0:
-                for start in range(0, 60_000, 500):
-                    client.lifecycle.batch_update(
-                        [
-                            {
-                                "op": "add_node",
-                                "id": f"page:{number}",
-                                "properties": {"node_type": "Page"},
-                            }
-                            for number in range(start, start + 500)
-                        ]
-                    )
             if attempt < len(delays):
                 killer = threading.Timer(delays[attempt], process.kill)
                 killer.start()

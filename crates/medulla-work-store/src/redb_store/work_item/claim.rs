@@ -224,8 +224,8 @@ pub fn scan_claim_work_item_candidates(
         let Some(value) = nodes.get((graph, node_id))? else {
             continue;
         };
-        let bytes = crypto.unseal(value.value())?;
-        let Ok(props) = decode_durable::<serde_json::Map<String, serde_json::Value>>(&bytes) else {
+        let row = open_items::read_row(transitions, graph, node_id, value.value(), crypto)?;
+        let open_items::StoredRow::Readable(props) = row else {
             continue;
         };
         match classify_claim_row(request, node_id, props, now_s)? {

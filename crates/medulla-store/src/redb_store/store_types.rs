@@ -15,6 +15,29 @@ pub fn decode_durable<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T,
         .map_err(|_| "durable value is invalid or exceeds resource limits".to_string())
 }
 
+/// Open and decode one private row of a graph. A row that can not be read is refused with its
+/// name, so an operator finds it.
+pub fn decode_stored_row<T: serde::de::DeserializeOwned>(
+    stored: &[u8],
+    crypto: DurableCrypto<'_>,
+    noun: &str,
+    graph: &str,
+    id: &str,
+) -> Result<T, String> {
+    let bytes = crypto.unseal(stored);
+    bytes
+        .and_then(|bytes| decode_durable(&bytes))
+        .map_err(|_| unreadable_row(noun, graph, id))
+}
+
+/// The refusal of a private row that can not be read.
+pub fn unreadable_row(noun: &str, graph: &str, id: &str) -> String {
+    let code = medulla_types_contract::contract::ServerErrorCode::StoredRowUnreadable.as_str();
+    // The parts of a stored key are joined by a zero byte.
+    let id = id.replace('\0', "/");
+    format!("{code}: the stored row of {noun} '{id}' in graph '{graph}' can not be read")
+}
+
 pub fn decode_mutation_batch_record(
     bytes: &[u8],
     expected_graph_fname: &str,

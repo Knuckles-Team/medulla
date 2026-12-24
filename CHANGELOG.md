@@ -100,6 +100,14 @@ is now withheld by its own id as well, as in a query.
 - A new capacity lease was refused once 4,096 leases had been issued in a graph. The bound now counts
   the leases that hold or wait for capacity. A request beyond it is refused as `CAPACITY_LEASES_FULL`,
   which is worth repeating; a release and a sweep always work (MEDULLA-PLACEMENT-R786.13).
+- One node whose stored value is no property map made every later submit of a WorkItem in its graph fail
+  as `INTERNAL`. Such a node no longer matters. A damaged WorkItem or capacity lease is refused as
+  `STORED_ROW_UNREADABLE`, with its id and the operation that ends it (MEDULLA-DURABLE-KERNEL-R028.2.3,
+  MEDULLA-PLACEMENT-R786.13).
+- An administrator ends a damaged capacity lease with `RevokeCapacity` and its id. Its place is free once
+  the last damaged lease of the graph has ended. `CapacityStatus` shows the other leases and names the
+  damaged ones. A damaged row of a resource reservation, a disk policy, a development lane or a claim
+  capability is refused as `STORED_ROW_UNREADABLE` with its graph and id (MEDULLA-PLACEMENT-R786.13).
 - The reasoning projection of a graph whose rows another process still held repeated the same refused
   write twice a second. It now rebuilds once and waits until the rows are free
   (MEDULLA-FEDERATED-QUERY-R004).

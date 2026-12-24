@@ -288,7 +288,15 @@ pub fn resource_admit_reserve_host(
     let existing_policy = tables
         .disk_policies
         .get((graph, disk_key.as_str()))?
-        .map(|value| resource_decode::<DurableResourceDiskPolicy>(value.value(), tables.crypto))
+        .map(|value| {
+            resource_decode_row::<DurableResourceDiskPolicy>(
+                value.value(),
+                tables.crypto,
+                "resource disk policy",
+                graph,
+                &disk_key,
+            )
+        })
         .transpose()?;
     if let Some(payload) =
         resource_admit_check_disk(request, &host, existing_policy.as_ref(), policy_rows.len())?

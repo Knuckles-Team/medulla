@@ -2068,6 +2068,45 @@ fn host_refresh_rejects_filesystem_shrink_under_existing_held_disk() {
     let _ = std::fs::remove_file(path);
 }
 
+/// A damaged private row is refused with its graph and its id, so an operator finds it.
+// spec: MEDULLA-PLACEMENT-R786.13
+#[test]
+fn a_damaged_resource_row_is_refused_by_its_name() {
+    let path = medulla_store::redb_store::temp_path("medulla-resource-damaged", "row");
+    let shard = Shard::open(&path).expect("create test shard");
+    let refused = resource_maintenance(&shard, "graph-a", "damaged-rows", |write| {
+        let graph = write.graph("graph-a").expect("graph-a is a group member");
+        let mut reservations = graph.open_scoped_table(RESOURCE_RESERVATIONS).unwrap();
+        let mut hosts = graph.open_scoped_table(RESOURCE_HOSTS).unwrap();
+        let mut policies = graph.open_scoped_table(RESOURCE_DISK_POLICIES).unwrap();
+        let damaged = &[0x91, 0x00][..];
+        reservations.insert(("graph-a", "held-1"), damaged).unwrap();
+        hosts.insert(("graph-a", "host-1"), damaged).unwrap();
+        policies
+            .insert(("graph-a", "host-1\0disk"), damaged)
+            .unwrap();
+        let crypto = DurableCrypto::none();
+        [
+            resource_load_reservation(&mut reservations, "graph-a", "held-1", crypto).unwrap_err(),
+            resource_load_host(&mut hosts, "graph-a", "host-1", crypto).unwrap_err(),
+            resource_collect_disk_policy_rows(&mut policies, "graph-a", "host-1", crypto)
+                .unwrap_err(),
+        ]
+    });
+    let name = |row: &str| {
+        format!("STORED_ROW_UNREADABLE: the stored row of {row} in graph 'graph-a' can not be read")
+    };
+    assert_eq!(
+        refused,
+        [
+            name("resource reservation 'held-1'"),
+            name("resource host 'host-1'"),
+            name("resource disk policy 'host-1/disk'"),
+        ]
+    );
+    let _ = std::fs::remove_file(path);
+}
+
 #[test]
 fn host_disk_policy_projection_caps_at_schema_bound() {
     let path = std::env::temp_dir().join(format!(

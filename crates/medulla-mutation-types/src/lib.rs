@@ -89,6 +89,7 @@ pub mod hot_store_engine;
 pub mod memory_sync;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod mirror_sink;
+pub mod open_entries;
 // RF-ADR-009 D18 — EG-owned versioned source change sets and append-only
 // write-back/reconciliation receipts. Connector transports remain in the SDK.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)

@@ -118,7 +118,13 @@ pub(crate) fn check_resource_reservations_active(
         if row_graph != graph {
             return Err("resource reservation row escaped its scope".into());
         }
-        let stored: DurableResourceReservation = resource_decode(value.value(), crypto)?;
+        let stored: DurableResourceReservation = resource_decode_row(
+            value.value(),
+            crypto,
+            "resource reservation",
+            graph,
+            row_reservation_id,
+        )?;
         if row_reservation_id != stored.record.reservation_id {
             return Err("resource reservation key/index consistency check failed".into());
         }
@@ -170,7 +176,13 @@ pub(crate) fn check_resource_tenant_index_consistency(
         let Some(reservation) = reservation else {
             return Err("resource tenant index references missing reservation".into());
         };
-        let stored: DurableResourceReservation = resource_decode(reservation.value(), crypto)?;
+        let stored: DurableResourceReservation = resource_decode_row(
+            reservation.value(),
+            crypto,
+            "resource reservation",
+            graph,
+            reservation_id,
+        )?;
         if stored.record.tenant_ref != tenant {
             return Err("resource tenant index tenant mismatch".into());
         }

@@ -7,13 +7,21 @@
 //! An entry is written and removed in the transaction that writes the item's row, so a crash
 //! leaves both or neither.
 //!
-//! `(graph, "\0open", 0)` marks the entries as complete. A graph without the mark, from an earlier
-//! release or replaced as a whole, is read once and marked in the same transaction.
+//! `(graph, "\0open", 0)` holds the state of the entries ([`OpenEntriesState`]). A graph without
+//! one, from an earlier release or replaced as a whole, is read once, and the state is stored in
+//! the same transaction.
+//!
+//! That reading meets every row of the graph, and a row that is no property map says nothing about
+//! WorkItems. It is passed over. A damaged row that is a WorkItem is neither passed over nor
+//! guessed: the call is refused with the item's name ([`read_row`]). A damaged row that nothing
+//! marks as a WorkItem is passed over and logged as undecided.
 
 use super::*;
+use medulla_mutation_types::open_entries::{OpenEntriesEvent, OpenEntriesState};
 use medulla_storage::ScopedOwnerTableMut;
+use medulla_types_contract::transition_refused::MachineState;
 
-const COMPLETE: &str = "\0open";
+const STATE: &str = "\0open";
 const ENTRY: &str = "\0open\0";
 /// The first key after every entry.
 const ENTRY_END: &str = "\0open\u{1}";
@@ -29,6 +37,66 @@ fn is_open(props: &Props) -> bool {
     property_string(props, "node_type") == "WorkItem"
         && !WorkItemStatus::from_stored(property_string(props, "status"))
             .is_some_and(WorkItemStatus::is_terminal)
+}
+
+/// How the id of a WorkItem starts when the engine chooses it.
+pub const ITEM_ID_PREFIX: &str = "work-item:";
+
+/// What a stored row says about WorkItems.
+pub enum StoredRow {
+    Readable(Props),
+    /// A value that is no property map. It has no label, so it is no WorkItem.
+    Foreign,
+    /// Neither its label can be read nor does anything else say that it is a WorkItem.
+    Undecided,
+}
+
+/// Read a stored row, and refuse a damaged one that is a WorkItem by its name: left out, it would
+/// count as finished.
+///
+/// A damaged row is a WorkItem when it has a transition history, which only a WorkItem row gets,
+/// when the engine chose its id for one, or when its bytes still carry the label.
+pub fn read_row(
+    ledger: &Ledger<'_>,
+    graph: &str,
+    node_id: &str,
+    stored: &[u8],
+    crypto: DurableCrypto<'_>,
+) -> Result<StoredRow, String> {
+    /// `"node_type": "WorkItem"` as MessagePack writes it.
+    const LABELLED: &[u8] = b"\xa9node_type\xa8WorkItem";
+    let opened = crypto.unseal(stored).ok();
+    if let Some(props) = opened.as_deref().and_then(|row| decode_durable(row).ok()) {
+        return Ok(StoredRow::Readable(props));
+    }
+    let row = opened.as_deref().unwrap_or_default();
+    let foreign = row.first().is_some_and(|marker| !is_map(*marker));
+    let labelled = !foreign && row.windows(LABELLED.len()).any(|part| part == LABELLED);
+    let mut history = ledger.range_inclusive((graph, node_id, 0), (graph, node_id, u64::MAX))?;
+    if labelled || node_id.starts_with(ITEM_ID_PREFIX) || history.next().is_some() {
+        // The generic removal opens the row first, so it can not end one that does not open.
+        let way_out = if opened.is_some() {
+            "RemoveNode with this id ends the item"
+        } else {
+            "it does not open with the key of this store, so an administrator restores the last \
+             backup with `medulla-server restore`"
+        };
+        return Err(format!(
+            "{}: the stored row of work item '{node_id}' in graph '{graph}' can not be read, and \
+             whether it is open is not known; {way_out}",
+            medulla_types_contract::contract::ServerErrorCode::StoredRowUnreadable.as_str()
+        ));
+    }
+    Ok(if foreign {
+        StoredRow::Foreign
+    } else {
+        StoredRow::Undecided
+    })
+}
+
+/// Whether a MessagePack value that starts with `marker` is a map.
+fn is_map(marker: u8) -> bool {
+    matches!(marker, 0x80..=0x8f | 0xde | 0xdf)
 }
 
 /// Bring the entry of `node_id` to the row that this transaction writes for it.
@@ -80,9 +148,23 @@ pub fn forget(ledger: &mut Ledger<'_>, graph: &str, node_id: &str) -> Result<(),
     ledger.remove((graph, format!("{ENTRY}{node_id}").as_str(), 0))
 }
 
-/// The rows of the graph were replaced as a whole: the next reader reads them once.
+fn state(
+    ledger: &Ledger<'_>,
+    graph: &str,
+    crypto: DurableCrypto<'_>,
+) -> Result<OpenEntriesState, String> {
+    let stored = ledger
+        .get((graph, STATE, 0))?
+        .map(|state| state.value().to_vec());
+    stored.map_or(Ok(OpenEntriesState::Missing), |stored| {
+        OpenEntriesState::from_stored(&crypto.unseal(&stored)?)
+    })
+}
+
+/// The event `ReplaceRows`: the next reader reads the rows once. It leads to `Missing` from every
+/// state, so the stored one is not opened, and a graph without a state is `Missing`.
 pub fn invalidate(ledger: &mut Ledger<'_>, graph: &str) -> Result<(), String> {
-    ledger.remove((graph, COMPLETE, 0))
+    ledger.remove((graph, STATE, 0))
 }
 
 /// The open WorkItems of the graph, each with its tenant.
@@ -92,8 +174,19 @@ pub fn open_items(
     nodes: &Nodes<'_>,
     crypto: DurableCrypto<'_>,
 ) -> Result<Vec<(String, String)>, String> {
-    if ledger.get((graph, COMPLETE, 0))?.is_none() {
-        build(ledger, graph, nodes, crypto)?;
+    let from = state(ledger, graph, crypto)?;
+    if from == OpenEntriesState::Missing {
+        let read = build(ledger, graph, nodes, crypto);
+        let to = from
+            .apply(OpenEntriesEvent::ReadRows, read.is_err())
+            .map_err(|refused| refused.to_string())?;
+        // Blocked is never stored here: the refusal ends the transaction of the caller, and the
+        // graph stays as it was.
+        read?;
+        ledger.insert(
+            (graph, STATE, 0),
+            crypto.seal(to.stored().as_bytes()).as_ref(),
+        )?;
     }
     entries(ledger, graph)?
         .into_iter()
@@ -112,7 +205,8 @@ fn entries(ledger: &Ledger<'_>, graph: &str) -> Result<Vec<(String, Vec<u8>)>, S
         .collect()
 }
 
-/// Read every row of the graph once and write the entries they call for.
+/// Read every row of the graph once and write the entries they call for. An error is a damaged
+/// WorkItem or a store that can not be read; either way the entries say nothing.
 fn build(
     ledger: &mut Ledger<'_>,
     graph: &str,
@@ -128,19 +222,41 @@ fn build(
     for (id, _) in entries(ledger, graph)? {
         forget(ledger, graph, &id)?;
     }
+    let (mut foreign, mut undecided) = (Vec::new(), Vec::new());
     for row in nodes.scope_rows()? {
         let (key, value) = row?;
         let node_id = key.value().1;
         if is_media_row(node_id) {
             continue;
         }
-        let props: Props = decode_durable(&crypto.unseal(value.value())?)?;
-        if is_open(&props) {
-            note(ledger, graph, node_id, &props, crypto)?;
+        match read_row(ledger, graph, node_id, value.value(), crypto)? {
+            StoredRow::Readable(props) if is_open(&props) => {
+                note(ledger, graph, node_id, &props, crypto)?;
+            }
+            StoredRow::Readable(_) => {}
+            StoredRow::Foreign => foreign.push(node_id.to_string()),
+            StoredRow::Undecided => undecided.push(node_id.to_string()),
         }
     }
-    let mark = rmp_serde::to_vec(&true).map_err(|error| error.to_string())?;
-    ledger.insert((graph, COMPLETE, 0), crypto.seal(&mark).as_ref())
+    if let Some(first) = foreign.first() {
+        let rows = foreign.len();
+        tracing::warn!(
+            graph,
+            rows,
+            first,
+            "passed over: rows that are no property map"
+        );
+    }
+    if let Some(first) = undecided.first() {
+        let rows = undecided.len();
+        tracing::warn!(
+            graph,
+            rows,
+            first,
+            "undecided: damaged rows that nothing marks as a WorkItem do not count as open"
+        );
+    }
+    Ok(())
 }
 
 /// Whether `node_id` names a served media record. Its payload is sealed by the media runtime, so

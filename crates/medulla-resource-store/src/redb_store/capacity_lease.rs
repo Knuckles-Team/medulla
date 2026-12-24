@@ -46,7 +46,9 @@ use medulla_work_types_orchestration::{
 };
 
 use medulla_protocol_types::protocol::Method;
-use medulla_store::{redb_store::decode_durable, redb_store::DurableCrypto};
+use medulla_store::{
+    redb_store::decode_durable, redb_store::decode_stored_row, redb_store::DurableCrypto,
+};
 use medulla_store::{redb_store::shard::Shard, redb_store::shard::ShardWrite};
 
 mod open_leases;
@@ -67,6 +69,7 @@ pub const USAGE: TableDefinition<(&str, &str), &[u8]> = TableDefinition::new("ca
 pub const IDEMPOTENCY: TableDefinition<(&str, &str, &str), &[u8]> =
     TableDefinition::new("capacity_idempotency");
 
+mod damaged;
 pub mod headroom;
 pub use headroom::headroom;
 
@@ -336,6 +339,26 @@ fn result_is_replay(method: &Method, bytes: &[u8]) -> Result<bool, String> {
     }
 }
 
+/// A stored cell, or a refusal that names the damaged row.
+fn cell_row(
+    stored: &[u8],
+    crypto: DurableCrypto<'_>,
+    graph: &str,
+    cell_id: &str,
+) -> Result<CapacityCell, String> {
+    decode_stored_row(stored, crypto, "capacity cell", graph, cell_id)
+}
+
+/// What a cell counts as leased, or a refusal that names the damaged row.
+fn usage_row(
+    stored: &[u8],
+    crypto: DurableCrypto<'_>,
+    graph: &str,
+    cell_id: &str,
+) -> Result<DurableUsage, String> {
+    decode_stored_row(stored, crypto, "capacity usage", graph, cell_id)
+}
+
 /// Page one graph's cells and leases from a kernel-issued scoped read.
 pub fn read(
     shard: &Shard,
@@ -348,11 +371,11 @@ pub fn read(
     let read = shard.read(&handle)?;
     let cells = read.scoped_owner_table(CELLS)?;
     let leases = read.scoped_owner_table(LEASES)?;
-    let cell_rows = scan_status_cells(&cells, request, crypto)?;
-    let lease_rows = scan_status_leases(&leases, graph, request, crypto)?;
-    let next_cursor = lease_rows.last().map(|lease| lease.lease_id.clone());
+    let (cell_rows, unreadable_cells) = scan_status_cells(&cells, request, crypto)?;
+    let answers = read.scoped_owner_table(IDEMPOTENCY)?;
+    let page = scan_status_leases(&leases, &answers, graph, request, crypto)?;
     // The history travels beside the lease rows, newest 50 per lease, oldest first.
-    let mut lease_rows = lease_rows;
+    let mut lease_rows = page.leases;
     let transitions = lease_rows
         .iter_mut()
         .map(|lease| CapacityLeaseTransitions {
@@ -364,8 +387,10 @@ pub fn read(
         schema_version: NativeControlSchemaVersion::V1,
         cells: cell_rows,
         leases: lease_rows,
-        next_cursor,
+        next_cursor: page.last,
         transitions,
+        unreadable_cells,
+        unreadable_leases: page.unreadable,
     })
 }
 
@@ -373,8 +398,9 @@ fn scan_status_cells(
     cells: &ScopedOwnerTable<(&'static str, &'static str), &'static [u8]>,
     request: &CapacityStatusRequest,
     crypto: DurableCrypto<'_>,
-) -> Result<Vec<CapacityCell>, String> {
+) -> Result<(Vec<CapacityCell>, Vec<String>), String> {
     let mut cell_rows = Vec::new();
+    let mut unreadable = Vec::new();
     let mut scanned_cells = 0usize;
     // `scope_rows` is already bounded to this read's own graph, so the scan
     // needs no starting key and no "did we leave the graph" break.
@@ -385,29 +411,43 @@ fn scan_status_cells(
         if scanned_cells > MAX_SCAN {
             return Err("capacity status cell scan exceeds native bound".to_string());
         }
-        let cell: CapacityCell = decode_durable(&crypto.unseal(value.value())?)?;
-        validate_cell_bounds(&cell)?;
-        if request
-            .cell_id
-            .as_deref()
-            .is_none_or(|wanted| wanted == cell_id)
-        {
-            cell_rows.push(cell);
+        let wanted = request.cell_id.as_deref();
+        if wanted.is_some_and(|wanted| wanted != cell_id) {
+            continue;
         }
-        if cell_rows.len() > MAX_CAPACITY_STATUS_ROWS {
+        let bytes = crypto.unseal(value.value());
+        match bytes.and_then(|bytes| decode_durable::<CapacityCell>(&bytes)) {
+            Ok(cell) => {
+                validate_cell_bounds(&cell)?;
+                cell_rows.push(cell);
+            }
+            Err(_) => unreadable.push(cell_id.to_string()),
+        }
+        if cell_rows.len() + unreadable.len() > MAX_CAPACITY_STATUS_ROWS {
             return Err("capacity status cell page exceeds native bound".to_string());
         }
     }
-    Ok(cell_rows)
+    Ok((cell_rows, unreadable))
+}
+
+/// One page of the leases of a tenant.
+#[derive(Default)]
+struct StatusLeases {
+    leases: Vec<CapacityLease>,
+    /// The leases of the tenant whose stored row can not be read.
+    unreadable: Vec<String>,
+    /// The last lease of the page, of either kind.
+    last: Option<String>,
 }
 
 fn scan_status_leases(
     leases: &ScopedOwnerTable<(&'static str, &'static str), &'static [u8]>,
+    answers: &ScopedOwnerTable<(&'static str, &'static str, &'static str), &'static [u8]>,
     graph: &str,
     request: &CapacityStatusRequest,
     crypto: DurableCrypto<'_>,
-) -> Result<Vec<CapacityLease>, String> {
-    let mut lease_rows = Vec::new();
+) -> Result<StatusLeases, String> {
+    let mut page = StatusLeases::default();
     // One lease is read by its id, a page from its cursor on. `max_count` bounds the page.
     let from = request.lease_id.as_deref().or(request.cursor.as_deref());
     for row in leases.scope_rows_from((graph, from.unwrap_or("")))? {
@@ -427,16 +467,27 @@ fn scan_status_leases(
         {
             continue;
         }
-        let lease: CapacityLease = decode_durable(&crypto.unseal(value.value())?)?;
-        if !lease_matches_status_request(&lease, request) {
-            continue;
+        let bytes = crypto.unseal(value.value());
+        match bytes.and_then(|bytes| decode_durable::<CapacityLease>(&bytes)) {
+            Ok(lease) if lease_matches_status_request(&lease, request) => page.leases.push(lease),
+            Ok(_) => continue,
+            // The row does not say whose it is. The answer that issued the lease does, and a
+            // lease no answer of the tenant names is not shown to it.
+            Err(_) => {
+                let tenant = request.tenant_ref.as_str();
+                let issued = damaged::as_issued_read(answers, graph, tenant, lease_id, crypto)?;
+                if !issued.is_some_and(|lease| lease_matches_status_request(&lease, request)) {
+                    continue;
+                }
+                page.unreadable.push(lease_id.to_string());
+            }
         }
-        lease_rows.push(lease);
-        if lease_rows.len() >= request.max_count as usize {
+        page.last = Some(lease_id.to_string());
+        if page.leases.len() + page.unreadable.len() >= request.max_count as usize {
             break;
         }
     }
-    Ok(lease_rows)
+    Ok(page)
 }
 
 /// Whether a scanned lease row belongs to the requester's tenant and matches
@@ -715,7 +766,7 @@ fn price_demand(
     let cell = cells
         .get((graph, demand.cell_id.as_str()))?
         .ok_or_else(|| format!("capacity cell '{}' was not found", demand.cell_id))
-        .and_then(|value| decode_durable::<CapacityCell>(&crypto.unseal(value.value())?))?;
+        .and_then(|value| cell_row(value.value(), crypto, graph, &demand.cell_id))?;
     validate_cell_bounds(&cell)?;
     if cell.resource_class != demand.resource_class {
         return Err(format!(
@@ -731,7 +782,7 @@ fn price_demand(
     }
     let row = usage
         .get((graph, demand.cell_id.as_str()))?
-        .map(|value| decode_durable::<DurableUsage>(&crypto.unseal(value.value())?))
+        .map(|value| usage_row(value.value(), crypto, graph, &demand.cell_id))
         .transpose()?
         .unwrap_or_default();
     let available = cell.available_for(priority, row.leased_amount);
@@ -850,7 +901,7 @@ fn queued_leases_of(
     leases: &mut LeaseRows<'_, '_>,
     cell_id: &str,
 ) -> Result<Vec<CapacityLease>, String> {
-    let mut queued = leases.open_leases()?;
+    let mut queued = leases.readable_open_leases()?;
     queued.retain(|lease| lease.cell_id == cell_id && lease.state == CapacityLeaseState::Queued);
     Ok(queued)
 }
@@ -884,12 +935,12 @@ fn grant_next_cell(
         now_ms,
     } = site;
     let cell: CapacityCell = match cells.get((graph, cell_id))? {
-        Some(value) => decode_durable(&crypto.unseal(value.value())?)?,
+        Some(value) => cell_row(value.value(), crypto, graph, cell_id)?,
         None => return Ok(Vec::new()),
     };
     let mut row = usage
         .get((graph, cell_id))?
-        .map(|value| decode_durable::<DurableUsage>(&crypto.unseal(value.value())?))
+        .map(|value| usage_row(value.value(), crypto, graph, cell_id))
         .transpose()?
         .unwrap_or_default();
     let queued = queued_leases_of(leases, cell_id)?;
@@ -933,7 +984,7 @@ fn return_slot(
 ) -> Result<(), String> {
     let mut row = usage
         .get((graph, lease.cell_id.as_str()))?
-        .map(|value| decode_durable::<DurableUsage>(&crypto.unseal(value.value())?))
+        .map(|value| usage_row(value.value(), crypto, graph, &lease.cell_id))
         .transpose()?
         .unwrap_or_default();
     row.leased_amount = row
@@ -1175,7 +1226,7 @@ fn check_lease_fence(
     let cell = cells_table
         .get((graph, current.cell_id.as_str()))?
         .ok_or_else(|| format!("capacity cell '{}' was not found", current.cell_id))
-        .and_then(|value| decode_durable::<CapacityCell>(&crypto.unseal(value.value())?))?;
+        .and_then(|value| cell_row(value.value(), crypto, graph, &current.cell_id))?;
     validate_cell_bounds(&cell)?;
     if cell.epoch != current.lease_epoch {
         return Ok(FenceCheck::Rejected(Box::new(CapacityMutationResult {
@@ -1254,18 +1305,24 @@ fn revoke(
     log: &mut TransitionLog,
 ) -> Result<CapacityMutationResult, String> {
     request.validate()?;
+    let not_found = CapacityMutationResult {
+        schema_version: NativeControlSchemaVersion::V1,
+        decision: CapacityDecision::NotFound,
+        leases: Vec::new(),
+        message: Some("capacity lease was not found".to_string()),
+    };
+    let mut leases = LeaseRows::open(write, graph, crypto)?;
+    if leases.get(&request.lease_id).is_err() && leases.is_damaged(&request.lease_id)? {
+        drop(leases);
+        let ended = damaged::revoke(write, graph, request, crypto, log)?;
+        return Ok(ended.unwrap_or(not_found));
+    }
     let rows = write.graph(graph)?;
     let cells = rows.open_scoped_table(CELLS)?;
-    let mut leases = LeaseRows::open(write, graph, crypto)?;
     let mut usage = rows.open_scoped_table(USAGE)?;
     let found = leases.get(&request.lease_id)?;
     let Some(mut lease) = found.filter(|lease| lease.tenant_ref == request.tenant_ref) else {
-        return Ok(CapacityMutationResult {
-            schema_version: NativeControlSchemaVersion::V1,
-            decision: CapacityDecision::NotFound,
-            leases: Vec::new(),
-            message: Some("capacity lease was not found".to_string()),
-        });
+        return Ok(not_found);
     };
     let held = lease.state.holds_capacity();
     let admin = CapacityLeaseFacts {
@@ -1437,7 +1494,7 @@ fn scan_expired_candidates(
         max_count,
     } = filter;
     Ok(leases
-        .open_leases()?
+        .readable_open_leases()?
         .into_iter()
         .filter(|lease| {
             lease.deadline_passed(now_ms)
@@ -1494,7 +1551,7 @@ fn update_cell(
     let mut cells = rows.open_scoped_table(CELLS)?;
     let current = cells
         .get((graph, next_cell.cell_id.as_str()))?
-        .map(|value| decode_durable::<CapacityCell>(&crypto.unseal(value.value())?))
+        .map(|value| cell_row(value.value(), crypto, graph, &next_cell.cell_id))
         .transpose()?;
     if request.expected_epoch != current.as_ref().map(|cell| cell.epoch) {
         let cell =
@@ -1515,7 +1572,7 @@ fn update_cell(
     let usage = rows.open_scoped_table(USAGE)?;
     let leased = usage
         .get((graph, next_cell.cell_id.as_str()))?
-        .map(|value| decode_durable::<DurableUsage>(&crypto.unseal(value.value())?))
+        .map(|value| usage_row(value.value(), crypto, graph, &next_cell.cell_id))
         .transpose()?
         .map(|row| row.leased_amount)
         .unwrap_or(0);
@@ -1760,7 +1817,7 @@ fn read_replay(
     let table = write.graph(graph)?.open_scoped_table(IDEMPOTENCY)?;
     let found = table.get((graph, tenant, key))?;
     found
-        .map(|value| decode_durable(&crypto.unseal(value.value())?))
+        .map(|value| decode_stored_row(value.value(), crypto, "capacity answer", graph, key))
         .transpose()
 }
 

@@ -2593,6 +2593,8 @@ class CapacityStatusResult(BaseModel):
     next_cursor: str | None = None
     schema_version: NativeControlSchemaVersion
     transitions: list[CapacityLeaseTransitions] = Field(default_factory=list)
+    unreadable_cells: list[str] = Field(default_factory=list)
+    unreadable_leases: list[str] = Field(default_factory=list)
 
 
 class CapacityThrottle(BaseModel):
