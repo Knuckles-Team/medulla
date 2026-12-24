@@ -1474,15 +1474,7 @@ pub fn valid_skill_frontmatter(body: &[u8], expected_name: &str) -> bool {
         return false;
     };
     let front = &rest[..end];
-    if front.lines().any(|line| {
-        line.contains('&')
-            || line.contains('*')
-            || line.contains('!')
-            || line.contains('{')
-            || line.contains('}')
-            || line.trim() == "---"
-            || line.trim() == "..."
-    }) {
+    if super::front_matter::has_expansion_marker(front) {
         return false;
     }
     let mut name = None;
