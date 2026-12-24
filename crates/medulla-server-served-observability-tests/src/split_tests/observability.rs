@@ -1130,8 +1130,21 @@ async fn namespace_migration_task_and_steps_are_visible() {
         .await;
     assert!(created.error.is_none(), "{:?}", created.error);
 
+    // A start has nothing to look for unless the upgrade of the store left its mark.
+    assert!(
+        medulla_h_admin_content::namespace_migration::pending(&served.state)
+            .await
+            .is_none()
+    );
+    let data_dir = served.state.read().await.persist_dir.clone().unwrap();
+    let data_dir = std::path::Path::new(&data_dir);
+    medulla_core_lifecycle::content_upgrade::mark(data_dir).unwrap();
     medulla_h_admin::boot_maintenance::spawn_post_bind_maintenance(served.state.clone()).await;
     let row = finished_task(medulla_h_admin_content::namespace_migration::TASK_NAME).await;
+    // The pass came to its end, so no later start repeats it.
+    assert!(!medulla_core_lifecycle::content_upgrade::is_marked(
+        data_dir
+    ));
     assert_eq!(
         row.kind,
         medulla_observe::registry::tasks::TaskKind::Migration
@@ -1242,8 +1255,7 @@ async fn every_inventoried_background_task_is_registered_after_boot() {
     let served = Served::new().await;
     // The closed inventory of background tasks the boot starts, with the build condition under
     // which each exists. A new background task joins this list in the change that registers it.
-    let inventory: [(&str, bool); 7] = [
-        ("namespace-migration", true),
+    let inventory: [(&str, bool); 6] = [
         ("matview-reload", cfg!(feature = "matview")),
         (
             "connector-pack-projection",

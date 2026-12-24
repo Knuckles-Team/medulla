@@ -1,8 +1,8 @@
 //! The class and property IRIs a release renamed or merged, and what replaced each one.
 //!
-//! Two readers share the table: the namespace migration rewrites stored data with it, and a
-//! connector pack that names a retired term is read as if it named the current one
-//! (`admin::connector_pack::admitted`).
+//! Two readers share the tables: a connector pack that names a retired address is read as if it
+//! named the current one (`admin::connector_pack::admitted`), and the upgrade of a store of an
+//! earlier release rewrites what that release stored.
 //!
 //! medulla-rename-codemod: keep-old-names (this module must name the retired terms; the rename
 //! codemod skips files carrying this marker).
@@ -188,8 +188,50 @@ pub const RETIRED_TERMS: &[(&str, &str)] = &[
     ),
 ];
 
-/// The current IRI of a retired term, or `None` when `iri` is not retired.
-pub fn current_term(iri: &str) -> Option<&'static str> {
+/// The current IRI of `iri`, or `None` when it is not retired.
+pub fn current_iri(iri: &str) -> Option<String> {
+    // A name under the one base has no earlier namespace; it can only be a renamed term.
+    if iri.starts_with(medulla_types::ontology_base!()) {
+        current_term(iri).map(str::to_string)
+    } else {
+        rewrite_text(iri)
+    }
+}
+
+/// Whether `iri` lies in a retired namespace that no entry translates. The pages of the
+/// connector SDK are still served, so an address there that is no entry is a page, not a term.
+pub fn is_untranslated(iri: &str) -> bool {
+    RETIRED_MARKERS
+        .iter()
+        .filter(|marker| **marker != SDK_PAGES)
+        .any(|marker| iri.contains(marker))
+}
+
+/// The first retired address in `text`, with the one that replaces it where there is one. For a
+/// body that cannot be read with other names, since its author's digest covers them.
+pub fn first_retired(text: &str) -> Option<(&str, Option<String>)> {
+    text.match_indices("http").find_map(|(at, _)| {
+        let tail = &text[at..];
+        let end = tail
+            .find(|c: char| c.is_whitespace() || "<>\"'\\,;)}]`".contains(c))
+            .unwrap_or(tail.len());
+        let iri = &tail[..end];
+        let current = current_iri(iri);
+        (current.is_some() || is_untranslated(iri)).then_some((iri, current))
+    })
+}
+
+/// Whether a document in Turtle can name something retired. It can name it by a prefix, so the
+/// quick check looks for a retired host or the last part of a renamed term.
+pub fn document_may_name_retired(text: &str) -> bool {
+    RETIRED_MARKERS.iter().any(|marker| text.contains(marker))
+        || RETIRED_TERMS.iter().any(|(old, _)| {
+            let name = old.rsplit(['#', '/']).next().unwrap_or(old);
+            text.contains(name)
+        })
+}
+
+fn current_term(iri: &str) -> Option<&'static str> {
     static CURRENT: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static str>> =
         std::sync::OnceLock::new();
     CURRENT
@@ -391,6 +433,9 @@ pub const NAMESPACE_REWRITES: &[(&str, &str)] = &[
     ("http://knuckles.team/kg/", medulla_types::ontology_base!()),
 ];
 
+/// The pages of the connector SDK, where some vocabularies had their address.
+const SDK_PAGES: &str = "knuckles-team.github.io/scion-sdk/";
+
 /// Host fragments every entry of [`NAMESPACE_REWRITES`] contains; a quick filter.
 const RETIRED_MARKERS: [&str; 7] = [
     "knuckles.team/",
@@ -399,7 +444,7 @@ const RETIRED_MARKERS: [&str; 7] = [
     "agent-utilities.dev/ontology",
     "example.invalid/ontology/",
     "knuckles-team.github.io/agent-connector-sdk/",
-    "knuckles-team.github.io/scion-sdk/",
+    SDK_PAGES,
 ];
 
 fn name_char(byte: u8) -> bool {

@@ -5289,6 +5289,7 @@ dependencies = [
  "rmp-serde",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing",
 ]
 
@@ -6500,6 +6501,7 @@ dependencies = [
  "medulla-catalog-types",
  "medulla-compute-assemble",
  "medulla-core",
+ "medulla-core-lifecycle",
  "medulla-decision-policy-types",
  "medulla-decision-statistical-types",
  "medulla-decision-types",
@@ -12146,6 +12148,7 @@ dependencies = [
  "hex",
  "medulla-catalog-types",
  "medulla-core",
+ "medulla-core-lifecycle",
  "medulla-decision-policy-types",
  "medulla-decision-statistical-types",
  "medulla-decision-types",

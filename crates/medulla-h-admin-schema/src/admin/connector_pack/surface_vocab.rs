@@ -10,7 +10,7 @@ use std::borrow::Cow;
 
 use medulla_rdf::oxrdf::{NamedNode, NamedOrBlankNode, Term, Triple};
 
-use crate::retired_terms::{current_term, rewrite_text};
+use crate::retired_terms::current_iri;
 
 /// The connector-pack vocabulary namespace.
 pub const CP: &str = medulla_types::ontology_iri!("connector-pack#");
@@ -83,22 +83,15 @@ pub fn names_another_connector(connector: &str, iri: &str) -> bool {
 }
 
 fn current(node: &NamedNode) -> Cow<'_, NamedNode> {
-    let iri = node.as_str();
-    // A name under the one base has no earlier namespace; it can only be a retired term.
-    let renamed = if iri.starts_with(medulla_types::ontology_base!()) {
-        current_term(iri).map(str::to_string)
-    } else {
-        rewrite_text(iri)
-    };
-    match renamed {
+    match current_iri(node.as_str()) {
         Some(iri) => Cow::Owned(NamedNode::new_unchecked(iri)),
         None => Cow::Borrowed(node),
     }
 }
 
 /// A connector-pack statement written with a name of an earlier namespace, in its current
-/// names; `None` for every other triple. The namespace migration rewrites a stored name the
-/// same way, so a check of the surface judges what the graph will hold.
+/// names; `None` for every other triple. The graph gets the document read the same way
+/// (`super::admitted`), so a check of the surface judges what the graph will hold.
 pub fn in_current_names(triple: &Triple) -> Option<Triple> {
     let predicate = current(&triple.predicate);
     if !predicate.as_str().starts_with(CP) {

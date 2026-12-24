@@ -15,7 +15,8 @@ use medulla_persistence_catalog_ledgers::connector_pack::surface_stamp::authored
 use medulla_rdf::oxrdf::{BlankNode, Graph, NamedOrBlankNode, Term, Triple};
 use medulla_types_contract::contract::Digest256;
 
-use super::surface_vocab::{foreign_link, in_current_names};
+use super::surface_vocab::foreign_link;
+use crate::retired_terms::first_retired;
 
 /// Maximum number of triples emitted by one seed part parser.
 pub const MAX_SEED_TRIPLES: usize = 50_000;
@@ -273,10 +274,13 @@ fn validate_seed_part(
 /// Why a seed triple may not state what it states about a surface node, or `None`. A seed
 /// follows the rule of the pack ontology (MEDULLA-TYPED-PACKS-R102.5): the engine sets its own
 /// properties, and a surface link names no other connector. A name of an earlier namespace is
-/// judged as the current one.
+/// refused.
 fn surface_refusal(connector: &str, triple: &Triple) -> Option<String> {
-    let current = in_current_names(triple);
-    let triple = current.as_ref().unwrap_or(triple);
+    // Its digest covers the names of a seed part, so none of them can be read as another one.
+    if let Some((old, current)) = first_retired(&triple.to_string()) {
+        let instead = current.map_or_else(String::new, |iri| format!("; it is {iri} now"));
+        return Some(format!("SEED_INVALID: {old} is a retired address{instead}"));
+    }
     if authored_stamp_violation(std::slice::from_ref(triple)).is_some() {
         return Some(format!(
             "SEED_BULK_DATA: {} is set by the engine (subject {})",
