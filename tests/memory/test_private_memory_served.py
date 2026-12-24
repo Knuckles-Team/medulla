@@ -106,8 +106,9 @@ def test_an_agent_recalls_its_own_memories_and_another_only_shared_ones(
             second.remember(_record("one"))
         # Nor does a request name another owner or open the row.
         for key, value in (("_owner_id", SECOND), ("_visibility", "public")):
-            with pytest.raises(EngineResponseError):
+            with pytest.raises(ValueError, match=f"unknown field `{key}`"):
                 first.remember(_record("named", **{key: value}))
+            assert first.recalled() == (["one", "two"],) * 3
 
         client = server.client(first.context)
         try:

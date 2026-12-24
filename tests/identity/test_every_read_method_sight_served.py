@@ -139,8 +139,8 @@ EncodedDocumentSearch IndexlessRetrieve KnowledgeStream NlQuery
 NlQueryExplain NlQueryPlan ReadContinuousQuery RetrievalContextSearch RetrievalRound
 TxnUnifiedQuery TxnUql
 """.split()
-#: The reads that search or walk many rows, by the word their rows share. Each answers the
-#: secret of a row to whom may read it.
+# : The reads that search or walk many rows, by the word their rows share. Each answers
+# the : secret of a row to whom may read it.
 RETRIEVALS: dict[str, Callable[[str], dict[str, Any]]] = {
     "ArgumentMapGet": lambda w: {"map_id": w},
     "ArgumentMapEvaluate": lambda w: {

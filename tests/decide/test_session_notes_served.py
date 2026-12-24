@@ -211,7 +211,9 @@ def test_capture_and_reuse(tmp_path: Path) -> None:
                     found = await own.memory_recall(
                         {"keywords": ["deploy"], "budget": 10_000}
                     )
-                    recalled_by[agent] = [note["note_id"] for note in found["notes"]]
+                    recalled_by[agent] = [
+                        note["note_id"] for note in found.get("notes", [])
+                    ]
                 finally:
                     await person.close()
             assert recalled_by == {agents[0]: ["note-own"], agents[1]: []}

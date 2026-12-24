@@ -67,7 +67,12 @@ async def _told(client: MedullaClient) -> str:
     ranked = await client.query.uql(
         "MATCH () |> TEXT 'lighthouse' |> LIMIT 50 |> RETURN text"
     )
-    texts = {row["texts"].get("text") for row in ranked["rows"]}
+    # The document is a hit of its own, by the body its record maps.
+    pieces = [r for r in ranked["rows"] if r["id"].startswith("knowledge_atom:")]
+    for row in ranked["rows"]:
+        read = await client.nodes.properties(row["id"])
+        assert read and "_redacted" not in read, row["id"]
+    texts = {row["texts"]["text"] for row in pieces}
     assert texts == {text for text in listed if "lighthouse" in text.lower()}
     return " ".join(sorted(listed))
 
@@ -246,18 +251,20 @@ async def test_a_marking_that_comes_while_the_text_is_embedded_wins(tmp_path) ->
             await bring_in_the_pack(client, connector)
 
             async def put(page: int, name: str, **governance: Any) -> str:
-                record = _text(connector, text, name=name, **governance)
+                shut = {"access_public": False, **governance}
+                record = _text(connector, text, name=name, **shut)
+                known = {i for i, _ in await client.nodes.list_by_label("Document", 0)}
                 before = None if page == 2 else page - 1
                 batch = _governed(connector, page, before, [record])
                 await _submit(client, batch, f"page-{page}")
-                (document_id,) = {
-                    node_id
-                    for node_id, _ in await client.nodes.list_by_label("Document", 0)
-                    if name
-                    == (await client.nodes.properties(node_id) or {}).get(
-                        SOURCE_RECORD_ID
-                    )
-                }
+                stored = {i for i, _ in await client.nodes.list_by_label("Document", 0)}
+                if "access_markings" in governance:
+                    # The row is closed to its sender too, so it is no hit of its label.
+                    assert stored < known and len(known - stored) == 1
+                    return (known - stored).pop()
+                (document_id,) = stored - known
+                row = await client.nodes.properties(document_id)
+                assert row[SOURCE_RECORD_ID] == name
                 return document_id
 
             async def enrich(document_id: str) -> Any:
