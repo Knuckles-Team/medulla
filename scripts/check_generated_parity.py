@@ -3,7 +3,7 @@
 
 Parses every public serde struct and enum under `crates/*/src` and compares its
 wire shape (field names, defaults, enum variants, tagged-union members) with the
-Python name of the same spelling in `medulla/generated/*.py`. Intentional
+Python name of the same spelling in `medulla/generated/`. Intentional
 differences live in `ALLOWED` with a reason each. Exit status is 1 on any
 unexplained drift or stale allowlist entry.
 
@@ -522,7 +522,9 @@ def flatten_union(node):
     return [("other", "")]
 
 
-for p in glob.glob(os.path.join(ROOT, "medulla", "generated", "*.py")):
+for p in glob.glob(
+    os.path.join(ROOT, "medulla", "generated", "**", "*.py"), recursive=True
+):
     if os.path.basename(p) in ("_runtime.py", "_ids.py", "_manifest.py", "__init__.py"):
         continue
     tree = ast.parse(open(p).read())
