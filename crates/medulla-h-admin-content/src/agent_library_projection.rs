@@ -518,18 +518,17 @@ pub mod worker {
             );
         }
         let mut settled = 0usize;
+        // Rows whose projection is committed, or that project nothing, waiting for the one
+        // transaction that acknowledges them. A crash before it redelivers them, and the stored
+        // offset skips what is already in the graph.
+        let mut projected = Vec::new();
         for lease in outcome.claims {
-            let reason = match project(state, &store, &tenant, &lease, stream).await {
-                Ok(()) => None,
-                Err(Settle::Reject(reason, error)) => {
-                    tracing::warn!(
-                        code = "AGENT_LIBRARY_PROJECTION_REJECTED",
-                        reason = reject_label(reason),
-                        %error,
-                        "agent library projection: one row was refused and is rejected"
-                    );
-                    Some(reason)
+            let (reason, error) = match project(state, &store, &tenant, &lease, stream).await {
+                Ok(()) => {
+                    projected.push(lease);
+                    continue;
                 }
+                Err(Settle::Reject(reason, error)) => (reason, error),
                 // The stream is strictly ordered: a row behind an unresolved one cannot be
                 // acknowledged, so the sweep ends here. The lease expires, the row is
                 // redelivered under the outbox's bounded attempts, and the stored offset keeps
@@ -543,19 +542,85 @@ pub mod worker {
                     break;
                 }
             };
-            if let Err(error) = resolve(&store, &tenant, lease, reason, stream).await {
-                tracing::warn!(
-                    code = "AGENT_LIBRARY_PROJECTION_SETTLE_FAILED",
-                    %error,
-                    "agent library projection: one row could not be resolved"
-                );
-                break;
+            tracing::warn!(
+                code = "AGENT_LIBRARY_PROJECTION_REJECTED",
+                reason = reject_label(reason),
+                %error,
+                "agent library projection: one row was refused and is rejected"
+            );
+            let run = std::mem::take(&mut projected);
+            let (acknowledged, complete) = acknowledge(&store, &tenant, run, stream).await;
+            settled += acknowledged;
+            if !complete || !settle(&store, &tenant, lease, Some(reason), stream).await {
+                return Ok(made_progress(settled));
             }
             settled += 1;
         }
+        settled += acknowledge(&store, &tenant, projected, stream).await.0;
         // Progress is a settled row. A sweep whose every claim failed reports none, so the
         // worker takes its idle back-off instead of spinning on the failing row.
         Ok(made_progress(settled))
+    }
+
+    /// Acknowledge a run of projected rows, in their order and in one transaction. A run that is
+    /// refused settles row by row up to the first refused one, which the rows behind it must wait
+    /// for. Returns how many rows settled and whether all did.
+    async fn acknowledge(
+        store: &Arc<AgentLibraryStore>,
+        tenant: &str,
+        rows: Vec<MutationOutboxLease>,
+        stream: Stream,
+    ) -> (usize, bool) {
+        if rows.is_empty() {
+            return (0, true);
+        }
+        let rows = Arc::new(rows);
+        let (batch, target, scope) = (Arc::clone(&rows), Arc::clone(store), tenant.to_string());
+        let together =
+            medulla_server_api::api::dispatch_support::blocking_task(BLOCKING_TASK, move || {
+                let leases: Vec<_> = batch
+                    .iter()
+                    .map(|lease| (lease, granted_at(lease)))
+                    .collect();
+                target.outbox_ack_all(&scope, &leases)
+            })
+            .await
+            .is_ok();
+        if together {
+            return (rows.len(), true);
+        }
+        for (settled, lease) in rows.iter().enumerate() {
+            if !settle(store, tenant, lease.clone(), None, stream).await {
+                return (settled, false);
+            }
+        }
+        (rows.len(), true)
+    }
+
+    /// Resolve one row, and say so when it could not be.
+    async fn settle(
+        store: &Arc<AgentLibraryStore>,
+        tenant: &str,
+        lease: MutationOutboxLease,
+        reason: Option<OutboxRejectReason>,
+        stream: Stream,
+    ) -> bool {
+        let resolved = resolve(store, tenant, lease, reason, stream).await;
+        if let Err(error) = &resolved {
+            tracing::warn!(
+                code = "AGENT_LIBRARY_PROJECTION_SETTLE_FAILED",
+                %error,
+                "agent library projection: one row could not be resolved"
+            );
+        }
+        resolved.is_ok()
+    }
+
+    /// The instant the lease of a row was granted. The row settles at it: the lease is fenced by
+    /// its epoch, so a page that took longer than one lease still resolves the rows nobody
+    /// re-claimed.
+    fn granted_at(lease: &MutationOutboxLease) -> u64 {
+        lease.lease_until_ms.saturating_sub(LEASE_MS)
     }
 
     /// A sweep made progress only when it settled a row: a claim whose every row failed
@@ -981,9 +1046,7 @@ pub mod worker {
         reason: Option<OutboxRejectReason>,
         stream: Stream,
     ) -> Result<(), String> {
-        // The row settles at the instant its lease was granted: the lease is fenced by its epoch,
-        // so a page that took longer than one lease still resolves the rows nobody re-claimed.
-        let now_ms = lease.lease_until_ms.saturating_sub(LEASE_MS);
+        let now_ms = granted_at(&lease);
         let (store, tenant) = (Arc::clone(store), tenant.to_string());
         let Some(reason) = reason else {
             return medulla_server_api::api::dispatch_support::blocking_task(
