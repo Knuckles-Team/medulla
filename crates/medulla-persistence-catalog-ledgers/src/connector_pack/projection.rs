@@ -15,6 +15,7 @@ use medulla_catalog_types::{
     connector_pack::CONNECTOR_PACK_RESULT_SCHEMA_ID,
 };
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
+use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
@@ -25,7 +26,7 @@ use redb::ReadableTable;
 use super::{ConnectorPackBodyHolderRow, ConnectorPackHeadRow, ConnectorPackMemberRow};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::admitted::{
-    PackOwnerWrite, PackWriteEffects, PackWriteIdentity,
+    PackOwnerWrite, PackWriteEffects, PackWriteIdentity, PackWriteJob, PackWriteStaged,
 };
 
 /// One semantic body of the pack head a projection reads from blob storage.
@@ -307,26 +308,14 @@ impl ConnectorPackProjectionExt for AgentLibraryStore {
             }
             _ => Vec::new(),
         };
-        let identity = PackWriteIdentity {
-            purpose: "connector-pack:reproject",
-            kind: "connector-pack-reproject",
-            slug: "connector-pack-projection",
-            subject: plan.connector.as_str(),
-            revision: plan.head.binding_revision,
-            discriminator: Some(&plan.record_id),
-            result_schema: CONNECTOR_PACK_RESULT_SCHEMA_ID,
-            noun: "connector pack projection",
-        };
-        let effects = PackWriteEffects {
-            operations: projection_operations(plan, &projection),
+        // Projections that end at the same time share a durable commit with each other and with
+        // the imports that wait for one; each keeps its own identity, ledger row and answer.
+        let result = self.commit_joined_import(Box::new(ProjectionWrite {
+            context,
+            plan: plan.clone(),
+            projection,
             outbox,
-        };
-        let result = self.commit_pack_write(&context, identity, effects, |write, _| {
-            let updated = apply_projection_rows(write, plan, projection)?;
-            Ok(PackImportResult::Imported {
-                receipt: Box::new(updated),
-            })
-        })?;
+        }))?;
         match result {
             PackImportResult::Imported { receipt } => Ok(*receipt),
             PackImportResult::Unchanged { .. } | PackImportResult::Rejected { .. } => {
@@ -336,11 +325,56 @@ impl ConnectorPackProjectionExt for AgentLibraryStore {
     }
 }
 
+/// The end of one projection as the library commits it, by itself or with other pack writes.
+struct ProjectionWrite {
+    context: AgentLibraryMutationContext,
+    plan: ConnectorPackProjectionPlan,
+    projection: PackProjectionState,
+    outbox: Vec<MutationOutboxIntent>,
+}
+
+impl PackWriteJob<PackImportResult> for ProjectionWrite {
+    fn context(&self) -> &AgentLibraryMutationContext {
+        &self.context
+    }
+
+    fn identity(&self) -> PackWriteIdentity<'_> {
+        PackWriteIdentity {
+            purpose: "connector-pack:reproject",
+            kind: "connector-pack-reproject",
+            slug: "connector-pack-projection",
+            subject: self.plan.connector.as_str(),
+            revision: self.plan.head.binding_revision,
+            discriminator: Some(&self.plan.record_id),
+            result_schema: CONNECTOR_PACK_RESULT_SCHEMA_ID,
+            noun: "connector pack projection",
+        }
+    }
+
+    fn effects(&self) -> Result<PackWriteEffects, String> {
+        Ok(PackWriteEffects {
+            operations: projection_operations(&self.plan, &self.projection),
+            outbox: self.outbox.clone(),
+        })
+    }
+
+    fn apply(
+        &self,
+        write: &PackOwnerWrite<'_>,
+        _staged: &PackWriteStaged,
+    ) -> Result<PackImportResult, String> {
+        let receipt = apply_projection_rows(write, &self.plan, self.projection.clone())?;
+        Ok(PackImportResult::Imported {
+            receipt: Box::new(receipt),
+        })
+    }
+}
+
 /// The surface outbox row of an applied projection.
 fn surface_intent(
     plan: &ConnectorPackProjectionPlan,
     members: Vec<medulla_catalog_types::connector_pack::PackSurfaceFacts>,
-) -> Result<medulla_mutation_types::mutation_scope::MutationOutboxIntent, String> {
+) -> Result<MutationOutboxIntent, String> {
     let event = medulla_catalog_types::connector_pack::PackSurfaceEvent {
         tenant_id: plan.tenant_id.clone(),
         connector: plan.connector.as_str().to_string(),
@@ -992,6 +1026,79 @@ mod tests {
             .connector_pack_status("tenant-a", &ResourceId::new("demo").unwrap())
             .unwrap();
         assert_eq!(status.head.unwrap().binding_revision, 2);
+    }
+
+    #[test]
+    fn projections_that_end_together_share_a_commit_and_a_stale_one_takes_none_with_it() {
+        let (_dir, store) = medulla_persistence_records::agent_fixtures::open_agent_store();
+        let names = ["demo-a", "demo-b", "demo-c", "demo-d"];
+        let mut plans = Vec::new();
+        for (nonce, name) in (1..).zip(names) {
+            commit_pack(&store, "tenant-a", name, 1, None, nonce);
+            let connector = ResourceId::new(name).unwrap();
+            plans.push(
+                store
+                    .prepare_connector_pack_projection("tenant-a", &connector)
+                    .unwrap(),
+            );
+        }
+        // Ends the projections of `plans` while the commit is held, so that they meet in one.
+        let end_together = |plans: &[ConnectorPackProjectionPlan], nonce: u8| {
+            std::thread::scope(|scope| {
+                let held = store.hold_joined_imports();
+                let ends: Vec<_> = (nonce..)
+                    .zip(plans)
+                    .map(|(nonce, plan)| {
+                        let context = medulla_persistence_records::agent_fixtures::mutation_context(
+                            &store,
+                            "tenant-a",
+                            &format!("reproject-{}-{nonce}", plan.connector.as_str()),
+                            nonce,
+                            0,
+                            "connector-pack:reproject",
+                        );
+                        let applied = PackProjectionState::Applied {
+                            graph: format!("pack__{}", plan.head.pack_digest),
+                            graph_version: 9,
+                        };
+                        let store = &store;
+                        scope.spawn(move || {
+                            store.commit_connector_pack_projection(context, plan, applied)
+                        })
+                    })
+                    .collect();
+                while held.waiting() < plans.len() {
+                    std::thread::yield_now();
+                }
+                drop(held);
+                ends.into_iter()
+                    .map(|end| end.join().unwrap())
+                    .collect::<Vec<_>>()
+            })
+        };
+        let visible = |name: &str| {
+            let status = store
+                .connector_pack_status("tenant-a", &ResourceId::new(name).unwrap())
+                .unwrap();
+            status.head.unwrap().visible_record_id
+        };
+
+        let both = end_together(&plans[..2], 11);
+        assert!(both.iter().all(Result::is_ok), "{both:?}");
+        assert_eq!(store.last_joined_commit(), 2);
+
+        // The third plan is stale by now, and the fourth ends as if it had been alone.
+        let third = plans[2].head.clone();
+        commit_pack(&store, "tenant-a", "demo-c", 2, Some(third), 21);
+        let mixed = end_together(&plans[2..], 31);
+        assert!(mixed[0]
+            .as_ref()
+            .is_err_and(|error| error.starts_with("PACK_PLAN_STALE:")));
+        assert!(mixed[1].is_ok(), "{mixed:?}");
+        assert_eq!(visible("demo-c"), None);
+        for name in ["demo-a", "demo-b", "demo-d"] {
+            assert_eq!(visible(name), Some(format!("pack-record-{name}-1")));
+        }
     }
 
     #[test]

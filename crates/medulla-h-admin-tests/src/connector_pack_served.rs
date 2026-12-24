@@ -43,13 +43,6 @@ mod agent_library_projection;
     feature = "sparql"
 ))]
 mod catalog;
-#[cfg(all(
-    feature = "jobs",
-    feature = "owl",
-    feature = "shacl",
-    feature = "sparql"
-))]
-mod overview;
 mod check_before_lock;
 mod concept_lineage;
 mod content_model;
@@ -65,6 +58,13 @@ mod open_metadata_sync;
 mod orphan_policy;
 #[cfg(feature = "shacl")]
 mod outbox;
+#[cfg(all(
+    feature = "jobs",
+    feature = "owl",
+    feature = "shacl",
+    feature = "sparql"
+))]
+mod overview;
 #[cfg(all(feature = "owl", feature = "shacl"))]
 mod pack_source;
 mod previous_release;
