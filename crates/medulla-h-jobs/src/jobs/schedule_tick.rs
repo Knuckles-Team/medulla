@@ -408,7 +408,13 @@ async fn tick_pass(
             commit(
                 state,
                 &graph,
-                vec![upsert(&tick_id, fields), upsert(&run_id, run_fields)],
+                // The commit brings the graph back to its stored rows, so the lease this engine
+                // fired under is stored with the tick and never falls back to an earlier holder.
+                vec![
+                    upsert(LEASE_NODE_ID, cell.read().to_fields()),
+                    upsert(&tick_id, fields),
+                    upsert(&run_id, run_fields),
+                ],
             )
             .await?;
         }

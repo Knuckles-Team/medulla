@@ -11790,6 +11790,7 @@ class JobReproducibilityManifest(BaseModel):
     input_snapshot_version: Annotated[int, Field(ge=0)]
     params_digest: str
     policy_fingerprint: str
+    read_snapshot_version: Annotated[int, Field(ge=0)] | None = None
 
 
 class JobResourceBudget(BaseModel):
