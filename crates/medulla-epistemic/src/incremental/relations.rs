@@ -6,6 +6,14 @@ use super::{
     decode, opaque_identity, refused, remove_value, IncrementalDelta, IncrementalReasoningIndex,
 };
 
+/// The relationship an edge names, in capitals.
+pub(super) fn relationship_of(properties: &[u8]) -> Option<String> {
+    decode(properties)?
+        .get("relationship")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_ascii_uppercase)
+}
+
 impl IncrementalReasoningIndex {
     pub(super) fn canonical_edge_generators(&self) -> BTreeMap<String, String> {
         let mut generators = BTreeMap::new();
@@ -41,12 +49,7 @@ impl IncrementalReasoningIndex {
         target: &str,
         properties: &[u8],
     ) -> Result<bool, String> {
-        let Some(relationship) = decode(properties).and_then(|value| {
-            value
-                .get("relationship")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_ascii_uppercase)
-        }) else {
+        let Some(relationship) = relationship_of(properties) else {
             return Ok(false);
         };
         if !matches!(
@@ -87,7 +90,9 @@ impl IncrementalReasoningIndex {
             self.reconcile_edge_generator(&source);
             return Ok(true);
         }
-        self.remove_edge_refs(&source, &target)?;
+        // The new relation replaces the epistemic one of its pair. A provenance edge of the same
+        // pair is an edge of its own and stays the dependency it is.
+        self.remove_epistemic_refs(&source, &target);
         self.epistemic_edges
             .insert((source.clone(), target.clone()), relationship.to_string());
         match relationship {
@@ -110,11 +115,12 @@ impl IncrementalReasoningIndex {
         self.remove_edge_refs(&opaque_identity(source), &opaque_identity(target))
     }
 
+    /// Removes every relation of the pair, the provenance one and the epistemic one.
     pub(super) fn remove_edge_refs(&mut self, source: &str, target: &str) -> Result<bool, String> {
-        if let Some(relationship) = self
+        let provenance = self
             .provenance_edges
-            .remove(&(source.to_string(), target.to_string()))
-        {
+            .remove(&(source.to_string(), target.to_string()));
+        if let Some(relationship) = &provenance {
             if matches!(relationship.as_str(), "DERIVED_FROM" | "GENERATED_BY") {
                 remove_value(&mut self.materialization_deps, source, target);
             }
@@ -123,13 +129,17 @@ impl IncrementalReasoningIndex {
             }
             self.fire(source, MaterializationEvent::Invalidate)
                 .map_err(refused)?;
-            return Ok(true);
         }
+        Ok(self.remove_epistemic_refs(source, target) || provenance.is_some())
+    }
+
+    /// Removes the epistemic relation of the pair; `false` when it has none.
+    pub(super) fn remove_epistemic_refs(&mut self, source: &str, target: &str) -> bool {
         let removed = self
             .epistemic_edges
             .remove(&(source.to_string(), target.to_string()));
         let Some(relationship) = removed else {
-            return Ok(false);
+            return false;
         };
         if matches!(relationship.as_str(), "CAUSES" | "ENABLES") {
             remove_value(&mut self.causal_out, source, target);
@@ -138,7 +148,7 @@ impl IncrementalReasoningIndex {
             remove_value(&mut self.conflicts, source, target);
             remove_value(&mut self.conflicts, target, source);
         }
-        Ok(true)
+        true
     }
 
     pub(super) fn remove_incident(
