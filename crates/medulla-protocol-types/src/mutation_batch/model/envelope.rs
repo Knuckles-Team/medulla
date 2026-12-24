@@ -279,7 +279,7 @@ impl CompiledEnvelope {
     }
 }
 
-const RESERVED_GRAPH_SHARD_TENANT: &str = "__shard__";
+const RESERVED_GRAPH_SHARD_TENANT: &str = medulla_types::tenant_identity::GRAPH_SHARD_TENANT;
 
 /// The authority scope one mutation scope targets.
 ///

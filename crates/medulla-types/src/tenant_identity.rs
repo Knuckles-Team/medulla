@@ -14,6 +14,29 @@ pub const NODE_TENANT_PROPERTY: &str = "tenant";
 const SCOPE_NAMESPACE: &str = "carrier-tenant";
 const SCOPE_GRAPH: &str = "verified";
 
+/// The scope tenant of every graph row in a shard file.
+pub const GRAPH_SHARD_TENANT: &str = "__shard__";
+/// The control scope of a shard file.
+pub const GRAPH_SHARD_CONTROL_GRAPH: &str = "__shard_control__";
+/// The tenant of the engine's own upkeep jobs.
+pub const ENGINE_TENANT: &str = "__engine__";
+
+/// The names the engine keeps for itself. No tenant bears one: the engine refuses it as its
+/// configured tenant, in a request claim and as the recorded owner of a graph, and no role is
+/// matched against one (MEDULLA-IDENTITY-R777).
+const RESERVED_TENANTS: [&str; 3] = [GRAPH_SHARD_TENANT, GRAPH_SHARD_CONTROL_GRAPH, ENGINE_TENANT];
+
+/// Whether `value` names a tenant the engine keeps for itself, by its id or by its scope.
+pub fn is_reserved(value: &str) -> bool {
+    let value = value.trim();
+    if is_internal_form(value) {
+        return RESERVED_TENANTS
+            .iter()
+            .any(|reserved| tenant_scope_of(reserved) == value);
+    }
+    RESERVED_TENANTS.contains(&value)
+}
+
 /// The opaque carrier tenant scope of `tenant`: the scope itself when `tenant` already is one,
 /// else its one-way digest.
 pub fn tenant_scope_of(tenant: &str) -> String {
@@ -51,6 +74,19 @@ pub fn is_internal_form(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: MEDULLA-IDENTITY-R777
+    #[test]
+    fn the_names_of_the_engine_are_reserved_in_both_forms() {
+        for reserved in RESERVED_TENANTS {
+            assert!(is_reserved(reserved));
+            assert!(is_reserved(&format!(" {reserved} ")));
+            assert!(is_reserved(&tenant_scope_of(reserved)));
+        }
+        for tenant in ["acme", "__commons__", "shard", ""] {
+            assert!(!is_reserved(tenant), "{tenant}");
+        }
+    }
 
     /// Verifies MEDULLA-FEDERATED-QUERY-R078.3: the raw and opaque forms of one tenant compare
     /// equal and two tenants do not.

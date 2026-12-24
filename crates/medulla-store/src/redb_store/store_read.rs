@@ -295,15 +295,37 @@ pub fn write_graph_meta(
             .map_err(|e| e.to_string())?;
         if let Some(existing) = meta.get(graph).map_err(|e| e.to_string())? {
             let record = decode_meta_record(graph, existing.value())?;
-            return if record.name == name && record.graph_type == graph_type {
-                Ok(())
-            } else {
-                Err("graph metadata conflict".to_string())
-            };
+            return same_graph(graph, &record, name, graph_type, owner);
         }
     }
     let incarnation_id = new_incarnation_id(graph);
     write_graph_meta_with_incarnation(shard, graph, name, graph_type, owner, &incarnation_id)
+}
+
+/// Whether the stored catalog row stands for the graph of that name, type and owner. Two owners
+/// that are recorded and differ are two graphs, whatever their name: neither takes the place of
+/// the other (MEDULLA-IDENTITY-R765.9).
+fn same_graph(
+    graph: &str,
+    record: &GraphMetaRecord,
+    name: &str,
+    graph_type: GraphType,
+    owner: Option<&str>,
+) -> Result<(), String> {
+    if record.name != name || record.graph_type != graph_type {
+        return Err("graph metadata conflict".to_string());
+    }
+    match (record.owner.as_deref(), owner) {
+        (Some(recorded), Some(named))
+            if !medulla_types::tenant_identity::same_tenant(recorded, named) =>
+        {
+            Err(format!(
+                "CONFLICT: this store holds graph {graph} of another owner; the graph is not \
+                 replaced. Use an empty store directory, or remove the graph here first"
+            ))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Durably register an exact lifecycle incarnation. Repeating the same identity
@@ -317,12 +339,83 @@ pub fn write_graph_meta_with_incarnation(
     owner: Option<&str>,
     incarnation_id: &str,
 ) -> Result<(), String> {
+    let op_id = format!("graph_meta/{graph}/{incarnation_id}");
+    write_meta_row(shard, graph, incarnation_id, &op_id, |existing| {
+        if let Some(record) = existing {
+            return if record.incarnation_id == incarnation_id {
+                Ok(None)
+            } else {
+                Err("graph incarnation conflict".to_string())
+            };
+        }
+        encode_meta_record(
+            name,
+            graph_type,
+            incarnation_id,
+            &medulla_graph_schema_sources::GraphSchemaSources::default(),
+            None,
+            owner,
+        )
+        .map(Some)
+    })
+}
+
+/// Record a graph as another store records it: the row takes that store's incarnation, and its
+/// owner where this store records none. A graph of another name, type or owner is refused.
+pub fn adopt_graph_meta(
+    shard: &Shard,
+    graph: &str,
+    name: &str,
+    graph_type: GraphType,
+    owner: Option<&str>,
+    incarnation_id: &str,
+) -> Result<(), String> {
+    let op_id = format!(
+        "graph_meta_adopt/{graph}/{incarnation_id}/{}",
+        new_incarnation_id(graph)
+    );
+    write_meta_row(shard, graph, incarnation_id, &op_id, |existing| {
+        let Some(record) = existing else {
+            return encode_meta_record(
+                name,
+                graph_type,
+                incarnation_id,
+                &medulla_graph_schema_sources::GraphSchemaSources::default(),
+                None,
+                owner,
+            )
+            .map(Some);
+        };
+        same_graph(graph, &record, name, graph_type, owner)?;
+        if record.incarnation_id == incarnation_id && (record.owner.is_some() || owner.is_none()) {
+            return Ok(None);
+        }
+        encode_meta_record(
+            name,
+            graph_type,
+            incarnation_id,
+            &record.schema_sources,
+            record.importing.as_deref(),
+            record.owner.as_deref().or(owner),
+        )
+        .map(Some)
+    })
+}
+
+/// Write one graph's catalog row in its own maintenance group: `encode` sees the stored row and
+/// answers the row to store, or `None` to leave it as it is.
+fn write_meta_row(
+    shard: &Shard,
+    graph: &str,
+    incarnation_id: &str,
+    op_id: &str,
+    encode: impl FnOnce(Option<GraphMetaRecord>) -> Result<Option<Vec<u8>>, String>,
+) -> Result<(), String> {
     reject_reserved_graph(graph)?;
     if incarnation_id.trim().is_empty() {
         return Err("graph incarnation id must not be empty".to_string());
     }
-    let op_id = format!("graph_meta/{graph}/{incarnation_id}");
-    let (group, batches) = shard.admit_maintenance(&[], &op_id)?;
+    let (group, batches) = shard.admit_maintenance(&[], op_id)?;
     let write = ShardWrite::open(shard, &group, &[], &batches)?;
     let result = (|| {
         let mut meta = write
@@ -332,21 +425,9 @@ pub fn write_graph_meta_with_incarnation(
         let existing = meta
             .get(graph)
             .map_err(|e| e.to_string())?
-            .map(|value| value.value().to_vec());
-        if let Some(existing) = existing {
-            let record = decode_meta_record(graph, &existing)?;
-            if record.incarnation_id != incarnation_id {
-                return Err("graph incarnation conflict".to_string());
-            }
-        } else {
-            let encoded = encode_meta_record(
-                name,
-                graph_type,
-                incarnation_id,
-                &medulla_graph_schema_sources::GraphSchemaSources::default(),
-                None,
-                owner,
-            )?;
+            .map(|value| decode_meta_record(graph, value.value()))
+            .transpose()?;
+        if let Some(encoded) = encode(existing)? {
             meta.insert(graph, encoded.as_slice())
                 .map_err(|e| e.to_string())?;
         }
@@ -656,6 +737,7 @@ pub fn encode_meta_record(
     if name.trim().is_empty() || incarnation_id.trim().is_empty() {
         return Err("graph metadata identity fields must not be empty".to_string());
     }
+    refuse_reserved_owner(name, owner)?;
     schema_sources.validate()?;
     rmp_serde::to_vec_named(&GraphMetaRecord {
         schema_version: GRAPH_META_SCHEMA_VERSION,
@@ -671,6 +753,19 @@ pub fn encode_meta_record(
         owner: owner.map(str::to_string),
     })
     .map_err(|error| format!("encode graph metadata: {error}"))
+}
+
+/// No graph is owned by a name the engine keeps for itself. A stored row that says so comes from
+/// an unreleased build and names nobody who may use the graph, so the store does not open.
+fn refuse_reserved_owner(graph: &str, owner: Option<&str>) -> Result<(), String> {
+    if owner.is_some_and(medulla_types::tenant_identity::is_reserved) {
+        return Err(format!(
+            "{}: the catalog row of graph {graph} names the engine as its owner; an unreleased \
+             build wrote this store, create the store anew",
+            medulla_types_contract::contract::ServerErrorCode::GraphMetaVersionUnsupported.as_str()
+        ));
+    }
+    Ok(())
 }
 
 pub fn new_incarnation_id(graph: &str) -> String {
@@ -717,6 +812,7 @@ pub fn decode_meta_record(graph: &str, blob: &[u8]) -> Result<GraphMetaRecord, S
             "graph metadata for {graph} has incomplete identity"
         ));
     }
+    refuse_reserved_owner(graph, record.owner.as_deref())?;
     Ok(record)
 }
 

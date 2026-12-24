@@ -285,10 +285,13 @@ impl IsolationLayer {
     /// projection under the identity crate's RBAC role prefix. The role and the
     /// record may each name the tenant by its id or by its verified scope. A graph whose
     /// entry records no owning tenant holds no tenant here: the leg never
-    /// falls back to a name.
+    /// falls back to a name. A name the engine keeps for itself is no tenant,
+    /// so no role matches it.
     #[cfg(feature = "security")]
     fn holds_tenant_role_for_owner(identity: &AgentIdentity, owner: Option<&str>) -> bool {
-        let Some(owner) = owner.filter(|owner| !owner.trim().is_empty()) else {
+        let Some(owner) = owner.filter(|owner| {
+            !owner.trim().is_empty() && !medulla_types::tenant_identity::is_reserved(owner)
+        }) else {
             return false;
         };
         let role_id = medulla_identity_core_types_store::store::tenant_role_id(owner);
@@ -972,6 +975,32 @@ mod tests {
                             access
                         ),
                         admitted,
+                        "{agent} on a graph of {owner}"
+                    );
+                }
+            }
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R777
+    #[test]
+    fn no_role_matches_a_name_of_the_engine() {
+        use medulla_types::tenant_identity::tenant_scope_of;
+        for reserved in ["__shard__", "__shard_control__", "__engine__"] {
+            let mut layer = IsolationLayer::new();
+            let scope = tenant_scope_of(reserved);
+            member(&mut layer, "by-id", &[&format!("tenant:{reserved}")]);
+            member(&mut layer, "by-scope", &[&format!("tenant:{scope}")]);
+            for agent in ["by-id", "by-scope"] {
+                for owner in [reserved, scope.as_str()] {
+                    assert!(
+                        !layer.check_access(
+                            agent,
+                            "graph",
+                            GraphType::Tenant,
+                            Some(owner),
+                            AccessLevel::Read
+                        ),
                         "{agent} on a graph of {owner}"
                     );
                 }

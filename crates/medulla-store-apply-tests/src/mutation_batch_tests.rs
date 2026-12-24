@@ -5908,7 +5908,7 @@ impl medulla_store::redb_store::commit_publish::CommitPublisher for RecordingPub
         };
         self.seen.lock().unwrap().push((
             kind.to_string(),
-            commit.graph_name.to_string(),
+            commit.catalog.name.to_string(),
             commit.graph_version,
             commit.prior_graph_version,
         ));

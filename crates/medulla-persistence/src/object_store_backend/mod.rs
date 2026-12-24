@@ -225,27 +225,25 @@ impl ObjectStoreBackend {
     /// conditional `HEAD` put). A [`CommitRefusal::PublishStale`] refusal fails
     /// the commit and the local transaction rolls back: the unacked write
     /// stays absent from both stores. `graph_version` is the graph version the
-    /// commit leaves (`None` when it moves none). A graph with no `HEAD` is
-    /// bootstrapped first from `bootstrap`, which is only called then.
+    /// commit leaves (`None` when it moves none). `root` is the graph as this
+    /// store records it; a graph with no `HEAD` is bootstrapped from it first.
     pub async fn commit_mutation_batch(
         &self,
         tenant: &str,
         graph: &str,
         batch_segment: &[u8],
         graph_version: Option<u64>,
-        bootstrap: &dyn Fn() -> Result<GraphBootstrap, CommitRefusal>,
+        root: &GraphBootstrap<'_>,
     ) -> Result<ObjectHead, CommitRefusal> {
         match self
             .publisher
-            .publish(tenant, graph, batch_segment, graph_version)
+            .publish(tenant, graph, batch_segment, graph_version, root)
             .await
         {
             Err(CommitRefusal::HeadMissing) => {
+                self.publisher.bootstrap(tenant, graph, root).await?;
                 self.publisher
-                    .bootstrap(tenant, graph, &bootstrap()?)
-                    .await?;
-                self.publisher
-                    .publish(tenant, graph, batch_segment, graph_version)
+                    .publish(tenant, graph, batch_segment, graph_version, root)
                     .await
             }
             other => other,
@@ -258,14 +256,14 @@ impl ObjectStoreBackend {
     /// the local store by the path the original took. A lost fence is
     /// `OBJECT_PUBLISH_STALE`: this node stops publishing, and every later
     /// publish refuses with the same code until the node reopens from the root.
-    /// `graph_snapshot` is the graph's row pages, read only when the graph has no
-    /// root yet and already holds data. `seal_key_id` is the id of the key that
+    /// `graph_snapshot` is the graph's row pages, read only when a root starts for a
+    /// graph that already holds data. `seal_key_id` is the id of the key that
     /// seals this store's values (`None` with at-rest encryption off); the root's
     /// first manifest records it.
     pub async fn publish_commit(
         &self,
         commit: &medulla_store::redb_store::commit_publish::PublishedCommit<'_>,
-        graph_snapshot: &dyn Fn() -> Result<Vec<u8>, String>,
+        graph_snapshot: &(dyn Fn() -> Result<Vec<u8>, String> + Sync),
         seal_key_id: Option<String>,
     ) -> Result<ObjectHead, String> {
         if self.stopped.load(Ordering::SeqCst) {
@@ -276,29 +274,31 @@ impl ObjectStoreBackend {
         }
         let segment = rmp_serde::to_vec_named(&vec![commit.entry])
             .map_err(|error| format!("OBJECT_HEAD_MISSING: batch segment encode: {error}"))?;
-        let bootstrap = || {
-            // A graph that already holds data is bootstrapped with its row pages
-            // as version zero; a graph with none starts empty.
-            let snapshot = if commit.prior_graph_version > 0 {
-                graph_snapshot().map_err(|detail| CommitRefusal::Remote { detail })?
+        // A graph that already holds data starts its root from its row pages; a graph
+        // with none starts empty.
+        let snapshot = || {
+            if commit.prior_graph_version > 0 {
+                graph_snapshot().map_err(|detail| CommitRefusal::Remote { detail })
             } else {
-                Vec::new()
-            };
-            Ok(GraphBootstrap {
-                graph_name: commit.graph_name.to_string(),
-                graph_type: commit.graph_type,
-                owner: commit.owner.map(str::to_string),
-                graph_version: commit.prior_graph_version,
-                seal_key_id: seal_key_id.clone(),
-                snapshot,
-            })
+                Ok(Vec::new())
+            }
+        };
+        let root = GraphBootstrap {
+            graph_name: commit.catalog.name.clone(),
+            graph_type: commit.catalog.graph_type,
+            owner: commit.catalog.owner.clone(),
+            incarnation_id: Some(commit.catalog.incarnation_id.clone()),
+            retired: commit.retired,
+            graph_version: commit.prior_graph_version,
+            seal_key_id,
+            snapshot: &snapshot,
         };
         self.commit_mutation_batch(
             OBJECT_ROOT_TENANT,
             commit.graph_fname,
             &segment,
             commit.graph_version,
-            &bootstrap,
+            &root,
         )
         .await
         .map_err(|refusal| {
@@ -334,8 +334,11 @@ impl ObjectStoreBackend {
 
     /// Restore the root into the local store: for each graph with a `HEAD`,
     /// read the head version (`ObjectFetcher::materialize` verifies every
-    /// segment digest) and register the graph under the name, type and owner its
-    /// manifest records.
+    /// segment digest) and register the graph under the name, type, owner and
+    /// incarnation its manifest records. A local graph of that name with another
+    /// recorded owner refuses the restore (`CONFLICT`): its rows are never replaced
+    /// by those of another tenant. A graph the root names as deleted is not
+    /// registered, and a store that still holds that incarnation deletes it.
     ///
     /// A segment is either row pages (the version-zero snapshot of a bootstrapped
     /// graph, or a segment of a graph copy: [`medulla_storage_recovery::object::rows`]) or a
@@ -353,6 +356,7 @@ impl ObjectStoreBackend {
         &self,
         redb: &crate::redb_backend::RedbBackend,
     ) -> Result<usize, String> {
+        use medulla_server_api::api::persistence::PersistenceBackend;
         use medulla_storage_recovery::object::rows::{decode_row_pages, is_row_page_segment};
         use medulla_store::redb_store::commit_publish::BatchSegmentEntry;
 
@@ -394,11 +398,22 @@ impl ObjectStoreBackend {
                     ));
                 }
             }
+            if version.retired {
+                // The graph was deleted under this incarnation. A store that still holds it
+                // stopped before its own delete was final.
+                if version.incarnation_id.is_some()
+                    && redb.graph_incarnation(&graph_fname)? == version.incarnation_id
+                {
+                    redb.purge_graph(&graph_fname).await?;
+                }
+                continue;
+            }
             redb.register_owned_graph(
                 &graph_fname,
                 &version.graph_name,
                 version.graph_type,
                 version.owner.clone(),
+                version.incarnation_id.clone(),
             )
             .await?;
 

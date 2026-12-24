@@ -130,6 +130,9 @@ fn validate_deployment_binding(
     if medulla_types::tenant_identity::is_internal_form(&claims.tenant) {
         return Err("ACCESS_DENIED: request context tenant must be a plain tenant id".to_string());
     }
+    if medulla_types::tenant_identity::is_reserved(&claims.tenant) {
+        return Err("ACCESS_DENIED: request context tenant is a name of the engine".to_string());
+    }
     if claims.tenant != policy.expected_tenant {
         return Err(
             "AUTH_TENANT_MISMATCH: request context tenant does not match graph tenant".to_string(),
@@ -217,6 +220,20 @@ mod tests {
             .expect_err("the internal form is no tenant claim");
         assert!(refusal.starts_with("ACCESS_DENIED: "), "{refusal}");
         validate_deployment_binding(&claims(), &policy()).expect("a plain tenant id passes");
+    }
+
+    // spec: MEDULLA-IDENTITY-R777
+    #[test]
+    fn a_claim_that_names_a_tenant_of_the_engine_is_refused_even_when_expected() {
+        for reserved in ["__shard__", "__shard_control__", "__engine__"] {
+            let mut candidate = claims();
+            candidate.tenant = reserved.into();
+            let mut expecting = policy();
+            expecting.expected_tenant = reserved.into();
+            let refusal = validate_deployment_binding(&candidate, &expecting)
+                .expect_err("a name of the engine is no tenant claim");
+            assert!(refusal.starts_with("ACCESS_DENIED: "), "{refusal}");
+        }
     }
 
     /// The deployment-binding validator is the source of these three

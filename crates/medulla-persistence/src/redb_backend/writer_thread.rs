@@ -7,7 +7,7 @@ use tokio::sync::oneshot;
 use medulla_protocol_types::protocol::Method;
 use medulla_store::redb_store::shard::Shard;
 use medulla_store::redb_store::shard::ShardWrite;
-use medulla_store::redb_store::store_read::write_graph_meta;
+use medulla_store::redb_store::store_read::{adopt_graph_meta, write_graph_meta};
 use medulla_store::redb_store::RAFT_LOG;
 use medulla_store_apply::redb_store::control::clear_xshard_decision;
 use medulla_store_apply::redb_store::control::clear_xshard_prepare;

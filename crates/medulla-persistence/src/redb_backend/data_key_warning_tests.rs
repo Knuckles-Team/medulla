@@ -27,7 +27,14 @@ fn warned(dir: &str, crypto: &AtRestConfig) -> bool {
         .with_max_level(tracing::Level::WARN)
         .with_writer(move || writer.clone())
         .finish();
+    // Another test may reach the same log line first, on a thread without a subscriber, and the
+    // line would then stay off. A second live subscriber makes every line ask all of them.
+    static ANCHOR: std::sync::LazyLock<tracing::Dispatch> = std::sync::LazyLock::new(|| {
+        tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default())
+    });
+    std::sync::LazyLock::force(&ANCHOR);
     let backend = tracing::subscriber::with_default(subscriber, || {
+        tracing::callsite::rebuild_interest_cache();
         RedbBackend::open_with_shards_and_crypto(dir.to_string(), 64, 2, crypto)
     })
     .expect("open");

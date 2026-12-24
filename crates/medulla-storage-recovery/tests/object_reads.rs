@@ -42,6 +42,8 @@ impl VersionWriteSet {
             graph_name: "g1".to_string(),
             graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
             owner: None,
+            incarnation_id: None,
+            retired: false,
             graph_version: self.version,
             seal_key_id: None,
             snapshot: seg(&self.snapshot_bytes),

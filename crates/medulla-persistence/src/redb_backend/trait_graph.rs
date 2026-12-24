@@ -36,7 +36,8 @@ macro_rules! persistence_graph {
             name: &str,
             graph_type: GraphType,
         ) -> Result<(), String> {
-            self.register_owned_graph(graph_fname, name, graph_type, None).await
+            self.register_owned_graph(graph_fname, name, graph_type, None, None)
+                .await
         }
 
         async fn purge_graph(&self, graph_fname: &str) -> Result<(), String> {
