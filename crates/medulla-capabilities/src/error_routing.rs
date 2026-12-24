@@ -3107,7 +3107,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-FEDERATED-QUERY-R039.1.7: a declared space the store refuses to take.
     ("DeclareEmbeddingSpace", &["EMBEDDING_SPACE_INVALID"]),
     // MEDULLA-DECISION-ENGINE-R617.9: a claim write naming a participant the caller cannot see.
-    ("Claims", &["PARTICIPANT_NOT_VISIBLE"]),
+    (
+        "Claims",
+        &["OBSERVER_NOT_PERMITTED", "PARTICIPANT_NOT_VISIBLE"],
+    ),
     // MEDULLA-DECISION-ENGINE-R651.9: `resolve_scope_ref` serves every memory read that names a
     // scope, so a recall narrowed by a scope meets its three refusals.
     (
@@ -3245,6 +3248,13 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
             | "MineReduce"
     ) {
         codes.insert("INLINE_SOURCE_FORBIDDEN");
+        // MEDULLA-UNIFIED-DATA-PLANE-R031.2: with the right, the source itself can refuse.
+        codes.extend([
+            "OUTBOUND_TARGET_DENIED",
+            "SOURCE_QUOTA_EXCEEDED",
+            "SOURCE_TLS_REQUIRED",
+            "SOURCE_UNAVAILABLE",
+        ]);
     }
     // MEDULLA-FEDERATED-QUERY-R081.103.5: every method that reads the points of a series.
     if matches!(
@@ -3351,6 +3361,20 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
     // the source-ingest batch; the import refuses an unimplemented interface.
     if matches!(id, "AddTriples" | "SourceIngest") {
         codes.extend(["VALUE_CONSTRAINT_VIOLATED", "LINK_CARDINALITY_EXCEEDED"]);
+    }
+    // MEDULLA-DECISION-ENGINE-R617.3 / R617.8: a transcript is remembered, and its speakers join
+    // the thread, so the refusals of both reach the sender.
+    if id == "SourceIngest" {
+        codes.extend([
+            "EPISODE_BOUNDARY_MISSING",
+            "EPISODE_IMMUTABLE",
+            "EPISODE_ORDER_UNKNOWN",
+            "EPISODE_OVERLAP",
+            "MEMORY_ENTRY_TOO_LARGE",
+            "MEMORY_TENANT_QUOTA_EXCEEDED",
+            "PARAMETER_INVALID",
+            "PARTICIPANT_NOT_VISIBLE",
+        ]);
     }
     // MEDULLA-ORCH-VOCAB-R003.6.1: a change envelope commits `AddTriples` and
     // `RemoveTriples` under the same guards, so it refuses with the same codes.

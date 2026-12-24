@@ -121,3 +121,27 @@ fn migrated_http_json_rejects_oversized_content_length() {
         .expect("local HTTP peer must finish");
     assert!(result.unwrap_err().contains("response exceeds limit"));
 }
+
+/// A mining plan reads its source inside a commit, on a thread that drives async work already. The
+/// read ends with its error there; it does not panic.
+// spec: MEDULLA-DURABLE-KERNEL-R082.13
+#[cfg(feature = "federation-sql")]
+#[tokio::test]
+async fn a_sql_source_is_read_on_a_thread_that_drives_async_work() {
+    use medulla_query_types::wire::ForeignSourceSpec;
+    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = closed.local_addr().unwrap();
+    drop(closed);
+    let allow =
+        crate::federation_ssrf::OutboundAllow::from_entries([format!("postgres://{address}")]);
+    let spec = ForeignSourceSpec::Sql {
+        dsn: format!("postgres://reader@{address}/db"),
+        query: "SELECT id::text AS id FROM t".into(),
+        id_field: "id".into(),
+        score_field: None,
+        columns: Default::default(),
+    };
+    let source = crate::federation::source_for(&spec, &allow);
+    assert!(source.fetch().is_err());
+    assert!(source.fetch_columns().is_err());
+}

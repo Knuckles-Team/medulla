@@ -62,7 +62,7 @@ pub async fn handle_graphql_mutation(
             )
             .await
         }
-        medulla_graphql::CrossModalRoute::Invalid(message) => Ok(Response::err(req_id, message)),
+        medulla_graphql::CrossModalRoute::Invalid(message) => Ok(caller_refusal(req_id, &message)),
         medulla_graphql::CrossModalRoute::NotCrossModal => {
             handle_graphql_plain_mutation(req_id, core, query).await
         }
@@ -230,7 +230,7 @@ async fn execute_graphql_staging(
     .await
     {
         Ok(Ok(value)) => Ok(value),
-        Ok(Err(msg)) => Err(mutation_refusal(req_id, &msg)),
+        Ok(Err(msg)) => Err(caller_refusal(req_id, &msg)),
         Err(response) => Err(response),
     }
 }
@@ -259,16 +259,16 @@ pub async fn handle_graphql_plain_mutation(
     .await
     {
         Ok(Ok(value)) => dynamic_response::<query_results::GraphQl, _>(req_id, &value),
-        Ok(Err(msg)) => mutation_refusal(req_id, &msg),
+        Ok(Err(msg)) => caller_refusal(req_id, &msg),
         Err(resp) => resp,
     };
     Ok(resp)
 }
 
-/// A mutation the executor refuses is the caller's: a wrong argument, or a node the caller does
-/// not see. It answers with the code it declares, else `INVALID_ARGUMENT`.
+/// A document the executor refuses is the caller's: a wrong argument, a type or a node the caller
+/// does not see. It answers with the code it declares, else `INVALID_ARGUMENT`.
 #[cfg(feature = "graphql")]
-fn mutation_refusal(req_id: u64, refusal: &str) -> Response {
+fn caller_refusal(req_id: u64, refusal: &str) -> Response {
     let refusal = medulla_protocol_types_result_contract::error_registry::classify_refusal(
         "INVALID_ARGUMENT",
         "",
@@ -421,7 +421,7 @@ pub async fn handle_graphql(
             }
             Err(error) => Response::err(req_id, error),
         },
-        Ok(Err(msg)) => Response::err(req_id, msg),
+        Ok(Err(msg)) => caller_refusal(req_id, &msg),
         Err(resp) => resp,
     };
     // MEDULLA-IDENTITY-R023.5: the read ran, so its audit outcome is owed — the

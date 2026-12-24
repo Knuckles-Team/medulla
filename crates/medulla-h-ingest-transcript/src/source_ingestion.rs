@@ -2307,6 +2307,38 @@ pub fn receipt_method(
     })
 }
 
+/// Leave out each new edge the graph holds already with the same properties. A graph keeps every
+/// edge it is given, so a record that is sent again would double its links. An edge whose ends or
+/// whose predecessor the batch itself removes is written.
+#[cfg(all(feature = "redb", feature = "blob"))]
+fn leave_out_held_edges(core: &medulla_graph_core::graph::GraphCore, methods: &mut Vec<Method>) {
+    let removed: BTreeSet<String> = methods
+        .iter()
+        .flat_map(|method| match method {
+            Method::RemoveNode { node_id } => vec![node_id.clone()],
+            Method::RemoveEdge { source_id, .. } | Method::InvalidateEdge { source_id, .. } => {
+                vec![source_id.clone()]
+            }
+            _ => Vec::new(),
+        })
+        .collect();
+    methods.retain(|method| {
+        let Method::AddEdge {
+            source_id,
+            target_id,
+            properties_msgpack,
+        } = method
+        else {
+            return true;
+        };
+        removed.contains(source_id)
+            || removed.contains(target_id)
+            || !core
+                .get_edge_properties(source_id, target_id)
+                .contains(properties_msgpack)
+    });
+}
+
 /// Compile the batch's methods into one mutation batch under the request's write scope.
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub fn compile_mutation(
@@ -2319,6 +2351,7 @@ pub fn compile_mutation(
         ctx.verified.agent_id(),
         &mut methods,
     )?;
+    leave_out_held_edges(ctx.core.as_ref(), &mut methods);
     medulla_server_api::batch_compile::GraphWriteScope {
         request_id: ctx.request_id,
         graph_name: ctx.graph_name,
@@ -3766,6 +3799,43 @@ mod tests {
         assert_eq!(properties.get("source_id").unwrap(), "item-1");
         assert_eq!(properties.get("ingest_time_ms").unwrap(), 42);
         assert_eq!(properties.get("type").unwrap(), "Document");
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R003.15
+    #[test]
+    fn a_record_sent_again_adds_no_second_edge() {
+        let blob = |value: serde_json::Value| rmp_serde::to_vec_named(&value).unwrap();
+        let edge = |target: &str, relationship: &str| Method::AddEdge {
+            source_id: "message".into(),
+            target_id: target.into(),
+            properties_msgpack: blob(serde_json::json!({ "relationship": relationship })),
+        };
+        let core = medulla_graph_core::graph::GraphCore::new();
+        for node in ["message", "thread", "concept"] {
+            core.add_node(node.into(), blob(serde_json::json!({})));
+        }
+        let held = blob(serde_json::json!({"relationship": "partOf"}));
+        core.add_edge("message".into(), "thread".into(), held)
+            .unwrap();
+        let sent = || {
+            vec![
+                edge("thread", "partOf"),
+                edge("thread", "follows"),
+                edge("concept", "partOf"),
+            ]
+        };
+        let mut again = sent();
+        leave_out_held_edges(&core, &mut again);
+        let text = |methods: &[Method]| format!("{methods:?}");
+        assert_eq!(text(&again), text(&sent()[1..]));
+        // A batch that takes the end away writes the edge anew.
+        let mut anew = vec![Method::RemoveNode {
+            node_id: "thread".into(),
+        }];
+        anew.extend(sent());
+        let all = anew.clone();
+        leave_out_held_edges(&core, &mut anew);
+        assert_eq!(text(&anew), text(&all));
     }
 
     // spec: MEDULLA-INGEST-WORKER-R606.2

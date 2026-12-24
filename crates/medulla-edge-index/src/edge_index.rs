@@ -307,6 +307,19 @@ pub fn snapshot(core: &GraphCore) -> (medulla_graph_core::graph::GraphView, u64)
 /// not guess whether that left it coherent, it stops.
 const POISONED: &str = "edge index lock poisoned by a panic on another thread";
 
+impl EdgeIndexSpec {
+    /// Refuse a definition no index can be made of.
+    fn check(&self) -> Result<(), IndexBlock> {
+        if self.name.is_empty() || self.property.is_empty() {
+            return Err(IndexBlock::new(
+                IndexBlockReason::NotIndexable,
+                "an edge index needs a name and a property",
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// Register `spec` on `core` — the typed create of the lifecycle — and return
 /// its status (`requested` until [`refresh_edge_index`] builds it). A name is
 /// unique per graph.
@@ -314,12 +327,12 @@ pub fn create_edge_index(
     core: &GraphCore,
     spec: EdgeIndexSpec,
 ) -> Result<ManagedIndexStatus, IndexBlock> {
-    let not_indexable = |detail: &str| IndexBlock::new(IndexBlockReason::NotIndexable, detail);
-    if spec.name.is_empty() || spec.property.is_empty() {
-        return Err(not_indexable("an edge index needs a name and a property"));
-    }
+    spec.check()?;
     if edge_index(core, &spec.name).is_some() {
-        return Err(not_indexable("an index of that name already exists"));
+        return Err(IndexBlock::new(
+            IndexBlockReason::NotIndexable,
+            "an index of that name already exists",
+        ));
     }
     let index = Arc::new(EdgeIndex::new(spec));
     let status = index.status();

@@ -190,6 +190,10 @@ pub struct JobReproducibilityManifest {
     pub input_dataset_ref: String,
     pub input_content_digest: String,
     pub input_snapshot_version: u64,
+    /// The graph version the job read, where it read a live graph and the version is known
+    /// (MEDULLA-FEDERATED-QUERY-R731.1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_snapshot_version: Option<u64>,
     pub algorithm_ref: String,
     pub params_digest: String,
     pub implementation_version: String,

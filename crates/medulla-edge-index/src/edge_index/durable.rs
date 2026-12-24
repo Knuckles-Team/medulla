@@ -163,6 +163,9 @@ pub fn create_durable_edge_index(
     core: &GraphCore,
     spec: EdgeIndexSpec,
 ) -> Result<ManagedIndexStatus, IndexBlock> {
+    // A stored definition is installed by every later edge operation of the graph, so a wrong one
+    // is refused before it is stored.
+    spec.check()?;
     let failed = |detail: String| IndexBlock::new(IndexBlockReason::BuildFailed, &detail);
     let encoded = rmp_serde::to_vec_named(&spec).map_err(|error| failed(error.to_string()))?;
     let created = store
@@ -193,6 +196,11 @@ pub fn install_edge_indexes(
         }
         let spec: EdgeIndexSpec = rmp_serde::from_slice(&encoded)
             .map_err(|error| format!("edge index `{name}` registration is unreadable: {error}"))?;
+        // Releases before 3.3.6 stored a definition before they refused it. No index comes of it,
+        // and it stops none of the others.
+        if spec.check().is_err() {
+            continue;
+        }
         create_edge_index(core, spec).map_err(|block| block.detail)?;
         if let Some(index) = edge_index(core, &name) {
             index.restore(store, graph, core)?;

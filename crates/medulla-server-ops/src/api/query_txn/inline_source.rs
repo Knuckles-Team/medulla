@@ -46,7 +46,11 @@ pub fn registry_for_plan(
     ops: &[Op],
 ) -> Result<Option<ForeignSourceRegistry>, String> {
     Ok(admit_plan(caller, ops)?.map(|grant| {
-        let mut registry = ForeignSourceRegistry::new();
+        // The addresses the operator allows count here as for every other plan.
+        let allow = medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries(
+            medulla_server_api::state::federation_allow_from_env(),
+        );
+        let mut registry = ForeignSourceRegistry::with_allow(allow);
         registry.grant_inline_sources(grant);
         registry
     }))

@@ -868,10 +868,14 @@ impl HttpJsonSource<'_> {
             .timeout_global(Some(HTTP_JSON_TOTAL_TIMEOUT));
         let agent = crate::federation_ssrf::pinned_agent(&target, builder);
 
-        let response = agent
-            .get(self.url)
-            .call()
-            .map_err(|_| "federation: HTTP JSON request failed".to_string())?;
+        let response = agent.get(self.url).call().map_err(|error| {
+            // The status of the source and the text it sent stay here.
+            match error {
+                ureq::Error::StatusCode(_) => "federation: HTTP JSON source returned an error",
+                _ => "federation: HTTP JSON request failed",
+            }
+            .to_string()
+        })?;
         if !response.status().is_success() {
             return Err("federation: HTTP JSON source returned an error".to_string());
         }
@@ -1339,14 +1343,33 @@ pub struct SqlSource<'a> {
     allow: &'a crate::federation_ssrf::OutboundAllow,
 }
 
+/// Drive one read of a SQL source to its end on a runtime of its own. A thread that drives async
+/// work already, as the commit of a mining call does, starts no second runtime, so the read runs
+/// beside it on a thread of its own.
+#[cfg(feature = "federation-sql")]
+fn drive<T, F>(read: impl FnOnce() -> F + Send) -> Result<T, String>
+where
+    T: Send,
+    F: std::future::Future<Output = Result<T, String>>,
+{
+    let run = || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| format!("federation: build tokio runtime: {e}"))?
+            .block_on(read())
+    };
+    if tokio::runtime::Handle::try_current().is_err() {
+        return run();
+    }
+    std::thread::scope(|scope| scope.spawn(run).join())
+        .unwrap_or_else(|_| Err("federation: the read of the SQL source stopped".to_string()))
+}
+
 #[cfg(feature = "federation-sql")]
 impl ForeignSource for SqlSource<'_> {
     fn fetch(&self) -> Result<RowSet, String> {
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|e| format!("federation: build tokio runtime: {e}"))?;
-        rt.block_on(self.fetch_async())
+        drive(|| self.fetch_async())
     }
 
     fn fetch_columns(&self) -> Result<crate::federation_opt::ForeignRows, String> {
@@ -1846,11 +1869,7 @@ pub fn fetch_sql_columns(
     sql: &str,
     allow: &crate::federation_ssrf::OutboundAllow,
 ) -> Result<Vec<std::collections::HashMap<String, String>>, String> {
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|e| format!("federation: build tokio runtime: {e}"))?;
-    rt.block_on(fetch_sql_columns_async(dsn, sql, allow))
+    drive(|| fetch_sql_columns_async(dsn, sql, allow))
 }
 
 #[cfg(feature = "federation-sql")]

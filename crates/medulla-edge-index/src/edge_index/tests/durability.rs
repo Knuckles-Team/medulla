@@ -68,3 +68,23 @@ fn a_durable_drop_removes_the_registration_and_every_generation() {
     );
     assert!(!drop_durable_edge_index(&store, "g", &core, "rel_emb").unwrap());
 }
+
+/// A definition no index can be made of is not stored, and one an older release stored stops none
+/// of the other indexes of the graph.
+// spec: MEDULLA-FEDERATED-QUERY-R009
+#[test]
+fn a_definition_without_a_name_is_not_stored_and_stops_no_other_index() {
+    let (store, _path) = TableStore::open_temp().unwrap();
+    let core = parallel_graph();
+    let nameless = vector_spec("");
+    let refused = create_durable_edge_index(&store, "g", &core, nameless.clone()).unwrap_err();
+    assert_eq!(refused.reason, IndexBlockReason::NotIndexable);
+    assert!(store.edge_index_records("g").unwrap().is_empty());
+
+    let encoded = rmp_serde::to_vec_named(&nameless).unwrap();
+    assert!(store.put_edge_index_record("g", "", &encoded).unwrap());
+    create_durable_edge_index(&store, "g", &core, vector_spec("rel_emb")).unwrap();
+    let reloaded = parallel_graph();
+    assert_eq!(install_edge_indexes(&store, "g", &reloaded).unwrap(), 1);
+    assert!(edge_index(&reloaded, "rel_emb").is_some());
+}
