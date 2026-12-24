@@ -985,11 +985,29 @@ pub fn decode_graph_meta_identity(
     Ok((record.name, record.graph_type, record.incarnation_id))
 }
 
+/// The fields of a stored row that say whether it is in the form this binary writes. The others
+/// are named so that an unknown field still makes the row not current.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredMetaRow {
+    schema_version: u16,
+    #[serde(rename = "name")]
+    _name: String,
+    #[serde(rename = "graph_type")]
+    _graph_type: GraphType,
+    #[serde(rename = "incarnation_id")]
+    _incarnation_id: String,
+    schema_sources: medulla_graph_schema_sources::stored::StoredSchemaSources,
+    #[serde(default, rename = "importing")]
+    _importing: Option<String>,
+    #[serde(default, rename = "owner")]
+    _owner: Option<String>,
+}
+
 fn graph_meta_record_is_current(blob: &[u8]) -> bool {
-    let Ok(record) = decode_durable::<GraphMetaRecordCurrent>(blob) else {
-        return false;
-    };
-    record.schema_version == GRAPH_META_SCHEMA_VERSION && record.schema_sources.validate().is_ok()
+    decode_durable::<StoredMetaRow>(blob).is_ok_and(|row| {
+        row.schema_version == GRAPH_META_SCHEMA_VERSION && row.schema_sources.is_current()
+    })
 }
 
 #[cfg(test)]
@@ -1019,17 +1037,16 @@ mod graph_meta_migration_tests {
     }
 
     fn prior_core_blob(name: &str, gtype: GraphType, incarnation_id: &str) -> Vec<u8> {
-        let mut sources = medulla_graph_schema_sources::GraphSchemaSources::default();
-        sources.core.pop_first();
-        rmp_serde::to_vec_named(&GraphMetaRecordCurrent {
-            schema_version: GRAPH_META_SCHEMA_VERSION,
-            name: name.to_string(),
-            graph_type: gtype,
-            incarnation_id: incarnation_id.to_string(),
-            schema_sources: std::sync::Arc::new(sources),
-            importing: None,
-            owner: None,
-        })
+        // Earlier releases wrote the documents of their core catalog into every row.
+        let mut core = medulla_graph_schema_sources::GraphSchemaSources::default().core;
+        core.pop_first();
+        rmp_serde::to_vec_named(&serde_json::json!({
+            "schema_version": GRAPH_META_SCHEMA_VERSION,
+            "name": name,
+            "graph_type": gtype,
+            "incarnation_id": incarnation_id,
+            "schema_sources": {"core": core, "dynamic": {}},
+        }))
         .unwrap()
     }
 
