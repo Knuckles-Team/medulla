@@ -21,6 +21,7 @@ use medulla_types_contract::contract::Digest256;
 
 pub mod admitted;
 pub mod content_pointer;
+pub(crate) mod joined;
 /// The per-pack projection retry state the head row carries.
 pub mod projection_retry;
 mod source_approval;

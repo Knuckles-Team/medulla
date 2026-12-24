@@ -282,3 +282,49 @@ async fn a_right_taken_after_the_check_refuses_the_import() {
     );
     assert_eq!(stored(&served).await, before);
 }
+
+// spec: MEDULLA-TYPED-PACKS-R041.6
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn imports_that_meet_share_a_commit_and_answer_as_one_after_the_other() {
+    let names = ["pack-meet-a", "pack-meet-b"];
+    let served = Served::new();
+    for name in names {
+        bind(&served, name, ADMIN).await;
+    }
+    let packs = names.map(|name| build_pack(name, &[tool(name, "a", "Tool a.")]));
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let release = async {
+        let held = store.hold_joined_imports();
+        while held.waiting() < packs.len() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        drop(held);
+    };
+    let imports = async {
+        tokio::join!(
+            import(&served, &packs[0], None),
+            import(&served, &packs[1], None)
+        )
+    };
+    let both = async { tokio::join!(release, imports) };
+    let (_, (left, right)) = tokio::time::timeout(Duration::from_secs(60), both)
+        .await
+        .expect("both imports reach their commit side by side");
+    assert_eq!(store.last_joined_commit(), 2);
+    let receipts = [landed("one import", left), landed("the other", right)];
+    assert_ne!(receipts[0].committed_version, receipts[1].committed_version);
+    for (receipt, (index, _)) in receipts.iter().zip(&packs) {
+        assert_eq!(receipt.binding_revision, 1);
+        let status = store
+            .connector_pack_status(TENANT, &index.connector)
+            .unwrap();
+        assert_eq!(status.head.unwrap().pack_digest, index.pack_digest);
+        // Each repeat finds its own import.
+        let pack = packs
+            .iter()
+            .find(|(other, _)| other.connector == index.connector)
+            .unwrap();
+        let again = landed("a repeat", import(&served, pack, None).await);
+        assert_eq!(again.record_id, receipt.record_id);
+    }
+}

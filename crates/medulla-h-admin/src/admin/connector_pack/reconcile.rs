@@ -8,9 +8,9 @@
 //! holder rows of an Agent Library snapshot and releases every holder that no
 //! component revision names, so the next `BlobGc` can reclaim the bytes.
 //!
-//! It runs under the tenant's pack lock, the same lock an import holds from
-//! its body copy through its commit, so no in-flight import's bodies can be
-//! mistaken for orphans. A held body always keeps its holder, so `BlobGc` at
+//! It holds the tenant's pack lock alone, and an import shares that lock from
+//! before its body copy through its commit, so no in-flight import's bodies can
+//! be mistaken for orphans. A held body always keeps its holder, so `BlobGc` at
 //! any moment cannot remove a body a committed revision names.
 
 #[cfg(all(feature = "blob", feature = "redb"))]
@@ -74,11 +74,24 @@ pub(crate) async fn serve(
     }
 }
 
-/// Run the reconciler at the start of an import when this tenant's stripe
-/// has not swept within [`RECONCILE_INTERVAL_MS`]. The caller holds the pack
-/// lock. A failed sweep never fails the import that triggered it -- the bodies
-/// it would have released stay held, which costs disk, not correctness -- but
-/// it is logged with its cause and retried by the next due import.
+/// When each tenant stripe was swept last.
+#[cfg(all(feature = "redb", feature = "blob"))]
+static LAST_RUN_MS: [std::sync::atomic::AtomicU64; super::PACK_STRIPES] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; super::PACK_STRIPES];
+
+/// Whether this tenant's stripe has not been swept within [`RECONCILE_INTERVAL_MS`].
+#[cfg(all(feature = "redb", feature = "blob"))]
+pub(super) fn is_due(tenant: &str) -> bool {
+    let last = LAST_RUN_MS[super::tenant_stripe(tenant)].load(std::sync::atomic::Ordering::Acquire);
+    medulla_kernel::kernel::dispatch_support::authoritative_now_ms().saturating_sub(last)
+        >= RECONCILE_INTERVAL_MS
+}
+
+/// Run the reconciler before an import when it is due ([`is_due`]). The caller
+/// holds the pack lock of the tenant alone. A failed sweep never fails the
+/// import that triggered it -- the bodies it would have released stay held,
+/// which costs disk, not correctness -- but it is logged with its cause and
+/// retried by the next due import.
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub(super) async fn reconcile_if_due(
     state: &Arc<RwLock<ServerState>>,
@@ -86,15 +99,12 @@ pub(super) async fn reconcile_if_due(
     verified: &VerifiedRequestContext,
     context: &medulla_agent_types::agent_library::AgentLibraryMutationContext,
 ) {
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static LAST_RUN_MS: [AtomicU64; super::PACK_STRIPES] =
-        [const { AtomicU64::new(0) }; super::PACK_STRIPES];
-    let clock = &LAST_RUN_MS[super::tenant_stripe(verified.tenant())];
-    let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-    if now_ms.saturating_sub(clock.load(Ordering::Acquire)) < RECONCILE_INTERVAL_MS {
+    // Another import may have swept while this one waited for the lock.
+    if !is_due(verified.tenant()) {
         return;
     }
+    let clock = &LAST_RUN_MS[super::tenant_stripe(verified.tenant())];
+    let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let method = medulla_protocol_types::protocol::Method::ConnectorPack {
         op: Box::new(
             medulla_catalog_types::connector_pack::ConnectorPackOp::ReconcileBodies {
@@ -105,7 +115,7 @@ pub(super) async fn reconcile_if_due(
         ),
     };
     match reconcile_locked(state, req_id, verified, &method).await {
-        Ok(_) => clock.store(now_ms, Ordering::Release),
+        Ok(_) => clock.store(now_ms, std::sync::atomic::Ordering::Release),
         Err(error) => tracing::warn!(
             code = "CONNECTOR_PACK_RECONCILE_FAILED",
             %error,
