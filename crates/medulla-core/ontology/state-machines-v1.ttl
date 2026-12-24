@@ -11768,3 +11768,123 @@
     :fromState :SourceApprovalMachine_Ended ;
     :toState :SourceApprovalMachine_Proposed ;
     :firedBy :SourceApprovalMachine_Event_Retract .
+
+# spec: MEDULLA-FEDERATED-QUERY-R004
+:ReasoningPauseState a owl:Class ;
+    rdfs:label "ReasoningPause State"@en ;
+    rdfs:comment "A state of the reasoning pause machine."@en ;
+    rdfs:subClassOf :State .
+
+:ReasoningPauseTerminalState a owl:Class ;
+    rdfs:label "ReasoningPause Terminal State"@en ;
+    rdfs:comment "A terminal state of the reasoning pause machine."@en ;
+    rdfs:subClassOf :TerminalState, :ReasoningPauseState .
+
+:ReasoningPauseTransition a owl:Class ;
+    rdfs:label "ReasoningPause Transition"@en ;
+    rdfs:comment "A transition of the reasoning pause machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:ReasoningPauseEvent a owl:Class ;
+    rdfs:label "ReasoningPause Event"@en ;
+    rdfs:comment "An event of the reasoning pause machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:ReasoningPauseGuard a owl:Class ;
+    rdfs:label "ReasoningPause Guard"@en ;
+    rdfs:comment "A guard of the reasoning pause machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:ReasoningPauseMachine a :StateMachine ;
+    rdfs:label "Reasoning pause machine"@en ;
+    rdfs:comment "Whether the reasoning image of a graph follows the graph or waits after a stop. The clock ends a pause, so it ends also when the worker that paused is gone."@en ;
+    :initialState :ReasoningPauseMachine_Following ;
+    :hasState :ReasoningPauseMachine_Following, :ReasoningPauseMachine_Paused, :ReasoningPauseMachine_Retrying .
+
+:ReasoningPauseMachine_Following a :ReasoningPauseState ;
+    rdfs:label "Reasoning pause Following"@en ;
+    rdfs:comment "The worker applies what the graph writes."@en ;
+    :storedForm "following" .
+
+:ReasoningPauseMachine_Paused a :ReasoningPauseState ;
+    rdfs:label "Reasoning pause Paused"@en ;
+    rdfs:comment "The worker stopped and leaves the graph alone until the deadline."@en ;
+    :storedForm "paused" .
+
+:ReasoningPauseMachine_Retrying a :ReasoningPauseState ;
+    rdfs:label "Reasoning pause Retrying"@en ;
+    rdfs:comment "The deadline has passed and the worker tries again."@en ;
+    :storedForm "retrying" .
+
+:ReasoningPauseMachine_Event_Stop a :ReasoningPauseEvent ;
+    rdfs:label "Reasoning pause Stop"@en ;
+    rdfs:comment "The worker had to stop on the graph."@en .
+
+:ReasoningPauseMachine_Event_Elapse a :ReasoningPauseEvent ;
+    rdfs:label "Reasoning pause Elapse"@en ;
+    rdfs:comment "A worker looks at the clock."@en .
+
+:ReasoningPauseMachine_Event_ReachEnd a :ReasoningPauseEvent ;
+    rdfs:label "Reasoning pause ReachEnd"@en ;
+    rdfs:comment "The worker reached the end of the rows."@en .
+
+:ReasoningPauseMachine_Guard_DeadlinePassed a :ReasoningPauseGuard ;
+    rdfs:label "Reasoning pause DeadlinePassed"@en ;
+    rdfs:comment "Guard: the deadline of the pause has passed."@en .
+
+:ReasoningPauseMachine_R01 a :ReasoningPauseTransition ;
+    rdfs:label "Reasoning pause R01"@en ;
+    :edgeId "R01" ;
+    :fromState :ReasoningPauseMachine_Following ;
+    :toState :ReasoningPauseMachine_Paused ;
+    :firedBy :ReasoningPauseMachine_Event_Stop .
+
+:ReasoningPauseMachine_R02 a :ReasoningPauseTransition ;
+    rdfs:label "Reasoning pause R02"@en ;
+    :edgeId "R02" ;
+    :fromState :ReasoningPauseMachine_Paused ;
+    :toState :ReasoningPauseMachine_Paused ;
+    :firedBy :ReasoningPauseMachine_Event_Stop .
+
+:ReasoningPauseMachine_R03 a :ReasoningPauseTransition ;
+    rdfs:label "Reasoning pause R03"@en ;
+    :edgeId "R03" ;
+    :fromState :ReasoningPauseMachine_Retrying ;
+    :toState :ReasoningPauseMachine_Paused ;
+    :firedBy :ReasoningPauseMachine_Event_Stop .
+
+:ReasoningPauseMachine_R04 a :ReasoningPauseTransition ;
+    rdfs:label "Reasoning pause R04"@en ;
+    :edgeId "R04" ;
+    :fromState :ReasoningPauseMachine_Paused ;
+    :toState :ReasoningPauseMachine_Retrying ;
+    :guardedBy :ReasoningPauseMachine_Guard_DeadlinePassed ;
+    :firedBy :ReasoningPauseMachine_Event_Elapse .
+
+:ReasoningPauseMachine_R05 a :ReasoningPauseTransition ;
+    rdfs:label "Reasoning pause R05"@en ;
+    :edgeId "R05" ;
+    :fromState :ReasoningPauseMachine_Paused ;
+    :toState :ReasoningPauseMachine_Paused ;
+    :firedBy :ReasoningPauseMachine_Event_Elapse .
+
+:ReasoningPauseMachine_R06 a :ReasoningPauseTransition ;
+    rdfs:label "Reasoning pause R06"@en ;
+    :edgeId "R06" ;
+    :fromState :ReasoningPauseMachine_Following ;
+    :toState :ReasoningPauseMachine_Following ;
+    :firedBy :ReasoningPauseMachine_Event_ReachEnd .
+
+:ReasoningPauseMachine_R07 a :ReasoningPauseTransition ;
+    rdfs:label "Reasoning pause R07"@en ;
+    :edgeId "R07" ;
+    :fromState :ReasoningPauseMachine_Paused ;
+    :toState :ReasoningPauseMachine_Following ;
+    :firedBy :ReasoningPauseMachine_Event_ReachEnd .
+
+:ReasoningPauseMachine_R08 a :ReasoningPauseTransition ;
+    rdfs:label "Reasoning pause R08"@en ;
+    :edgeId "R08" ;
+    :fromState :ReasoningPauseMachine_Retrying ;
+    :toState :ReasoningPauseMachine_Following ;
+    :firedBy :ReasoningPauseMachine_Event_ReachEnd .

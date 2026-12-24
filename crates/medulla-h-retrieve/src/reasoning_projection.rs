@@ -2325,6 +2325,28 @@ mod tests {
         assert!(!pause::waits(graph, 0));
     }
 
+    /// The worker that paused is gone. The clock ends the pause for the next one, which waits
+    /// longer when it has to stop as well.
+    // spec: MEDULLA-FEDERATED-QUERY-R004
+    #[cfg(feature = "redb")]
+    #[test]
+    fn a_pause_ends_by_the_clock_when_the_worker_that_began_it_is_gone() {
+        let graph = "paused-by-one-that-is-gone";
+        let gone = std::thread::spawn(move || {
+            pause::after_stop(graph, 1_000);
+            panic!("the worker ends");
+        });
+        assert!(gone.join().is_err());
+        assert!(pause::waits(graph, 1_000 + CLAIM_LEASE_MS));
+        assert!(!pause::waits(graph, 1_001 + CLAIM_LEASE_MS));
+        // The clock may be read again without a new wait.
+        assert!(!pause::waits(graph, 1_000));
+        pause::after_stop(graph, 0);
+        assert!(pause::waits(graph, CLAIM_LEASE_MS + 1));
+        pause::clear(graph);
+        assert!(!pause::waits(graph, 0));
+    }
+
     #[cfg(feature = "redb")]
     #[tokio::test(flavor = "current_thread")]
     async fn process_graphs_carries_one_claim_budget_across_graph_scopes() {
