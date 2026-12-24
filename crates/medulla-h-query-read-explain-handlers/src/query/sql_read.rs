@@ -285,10 +285,6 @@ pub async fn handle_sql(
                     | medulla_sql_lang::sql::classify::StatementKind::Explain
             ) =>
         {
-            // MEDULLA-FEDERATED-QUERY-R706.13: a statement that writes reads the rows it writes.
-            if let Some(refusal) = read_authority.policy_refusal(ctx.core, ctx.graph_name) {
-                return Ok(Response::err(req_id, refusal));
-            }
             Ok(exec_sql_write(
                 req_id,
                 SqlWriteScope {

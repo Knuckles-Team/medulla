@@ -227,7 +227,7 @@ def doors(engine: Engine) -> Iterator[Doors]:
 def _policy(doors: Doors, column: str, **policy: Any) -> None:
     tag = f"tag.{uuid.uuid4().hex[:8]}"
     shared = {"_shared_scope": "org"}
-    doors.system.nodes.add(f"marking:{tag}", {"type": "Marking", **shared})
+    doors.system.nodes.add(f"marking:{tag}", {"type": "Marking"})
     doors.system.nodes.add(
         f"claim-{tag}",
         {
@@ -489,6 +489,9 @@ def test_a_write_that_reads_rows_is_refused(doors: Doors, policy: str) -> None:
     copy = f"MATCH (n) WHERE {guess} SET n.copy = 'found'"
     writes: list[Callable[[Doors], Any]] = [
         lambda d: d.native("CypherQuery", query=copy, mode="write"),
+        lambda d: d.sql(f"UPDATE nodes SET seen = 1 WHERE {guess[2:]}"),
+        lambda d: d.sql(f"DELETE FROM nodes WHERE {guess[2:]}"),
+        lambda d: d.sql(f"INSERT INTO nodes (id, text) VALUES ('{label}-eu', 'x')"),
         lambda d: d.bolt(copy),
         lambda d: d.bolt(copy, transaction=True),
         lambda d: d.pg(
@@ -501,6 +504,20 @@ def test_a_write_that_reads_rows_is_refused(doors: Doors, policy: str) -> None:
         _refusal(doors, write, REFUSED)
     after = [doors.system.nodes.properties(f"{label}-{r}") for r in ("eu", "us")]
     assert after == before
+
+
+def test_an_exempted_person_writes_in_every_language(doors: Doors) -> None:
+    _policy(doors, "email", kind="mask", method="redact", principals_exempt=[doors.who])
+    where = f"id = '{doors.label}-eu'"
+    doors.sql(f"UPDATE nodes SET seen = 'sql' WHERE {where}")
+    doors.native(
+        "CypherQuery",
+        query=f"MATCH (n) WHERE n.{where} SET n.copy = 'cypher'",
+        mode="write",
+    )
+    row = doors.system.nodes.properties(f"{doors.label}-eu")
+    assert row is not None
+    assert (row["seen"], row["copy"]) == ("sql", "cypher")
 
 
 def test_a_transaction_on_another_graph_meets_its_policies(doors: Doors) -> None:
