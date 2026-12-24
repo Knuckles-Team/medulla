@@ -20,6 +20,7 @@ use medulla_catalog::connector::{
 };
 use medulla_catalog::emit::CAT;
 use medulla_catalog_types::connector_pack::describe::StatedEffect;
+use medulla_catalog_types::connector_pack::overview::PackCatalogProgress;
 use medulla_catalog_types::connector_pack::PackEntryKind;
 use medulla_kernel::lock_recovery::LockRecovery;
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
@@ -31,8 +32,9 @@ use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPa
 use medulla_persistence_catalog_ledgers::connector_pack::withdrawn::member_name;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::catalog_state::{
-    PackCatalogState, WrittenCatalog,
+    CatalogWork, StatedCatalog, WrittenCatalog,
 };
+use medulla_persistence_records::connector_pack_rows::projection_retry::FailedAttempt;
 use medulla_persistence_records::connector_pack_rows::{
     ConnectorPackHeadRow, ConnectorPackMemberRow,
 };
@@ -86,45 +88,85 @@ pub(super) async fn follow(
     let bootstrap = state.read().await.connector_pack_importers.clone();
     let importer = bootstrap.as_deref();
     let approved = require_importer(store, tenant, connector, importer).is_ok();
-    let retried = head.projection_retry.is_some();
-    let by = described.stated_by.as_str();
-    if approved && !(ready && described.statement.pack_digest == head.head.pack_digest) {
+    let retried = described.retry().is_some();
+    let stated = &described.stated;
+    let by = stated.stated_by.as_str();
+    // The end the catalog has to come to. One that is there has nothing left to do.
+    let end = if approved {
+        PackCatalogProgress::Written
+    } else {
+        PackCatalogProgress::Withdrawn
+    };
+    let stays = if approved {
+        !ready || stated.statement.pack_digest != head.head.pack_digest
+    } else {
+        described.state() == end
+    };
+    if stays {
         // A retry of a catalog that stays as it is has nothing left to do.
-        if ready && retried {
-            record(state, store, tenant, connector, by, None).await?;
+        if retried {
+            record(state, store, tenant, connector, by, CatalogWork::Kept).await?;
         }
         return Ok(false);
     }
     let desired = if approved {
-        desired(state, store, tenant, &head, &described).await?
+        desired(state, store, tenant, &head, stated).await?
     } else {
         Vec::new()
     };
-    let content = content_digest(&desired)?;
     let wanted = WrittenCatalog {
-        graph: described.graph.clone(),
+        graph: stated.graph.clone(),
         pack_digest: head.head.pack_digest,
-        content_digest: content,
+        content_digest: content_digest(&desired)?,
     };
-    if described.written.as_ref() == Some(&wanted) {
-        if ready && retried {
-            record(state, store, tenant, connector, by, None).await?;
+    let holds = described.written() == Some(&wanted);
+    if holds && described.state() == end {
+        if retried {
+            record(state, store, tenant, connector, by, CatalogWork::Kept).await?;
         }
         return Ok(false);
     }
-    for attempt in 1.. {
-        let change = difference(state, connector.as_str(), &described, &desired).await?;
+    let mut attempt = 0;
+    while !holds {
+        attempt += 1;
+        let change = difference(state, connector.as_str(), stated, &desired).await?;
         if change.added.is_empty() && change.removed.is_empty() {
             break;
         }
         match write_together(state, change).await {
             Ok(()) => break,
             Err(error) if attempt < ATTEMPTS && overtaken(&error) => {}
+            Err(error) if overtaken(&error) => {
+                return Err(format!("PACK_PROJECTION_STORE_BUSY: {error}"))
+            }
             Err(error) => return Err(error),
         }
     }
-    record(state, store, tenant, connector, by, Some(wanted)).await?;
+    let work = if approved {
+        CatalogWork::Written(wanted, stated.digest()?)
+    } else {
+        CatalogWork::Withdrawn(wanted)
+    };
+    record(state, store, tenant, connector, by, work).await?;
     Ok(true)
+}
+
+/// Record a failed attempt at the catalog of `connector`, with the time of the next one.
+pub(super) async fn fail(
+    state: &Arc<RwLock<ServerState>>,
+    store: &Arc<AgentLibraryStore>,
+    tenant: &str,
+    connector: &ResourceId,
+    failed: FailedAttempt,
+) -> Result<(), String> {
+    let (library, scope, name) = (Arc::clone(store), tenant.to_string(), connector.clone());
+    let head = blocking(move || library.described_connector_pack(&scope, &name)).await?;
+    let Some(described) = head.and_then(|head| head.catalog) else {
+        return Ok(());
+    };
+    let by = described.stated.stated_by.as_str();
+    let work = CatalogWork::Failed(failed);
+    record(state, store, tenant, connector, by, work).await
 }
 
 /// Another writer committed to the graph between the look at it and the write.
@@ -154,7 +196,7 @@ async fn desired(
     store: &Arc<AgentLibraryStore>,
     tenant: &str,
     head: &ConnectorPackHeadRow,
-    described: &PackCatalogState,
+    described: &StatedCatalog,
 ) -> Result<Vec<Triple>, String> {
     let blobs = state.read().await.blob_cursors().cloned();
     let blobs = blobs.ok_or_else(|| "BODY_MISSING: Blob substrate disabled".to_string())?;
@@ -277,7 +319,7 @@ fn declared_classes(ontology: &str, classes: &mut BTreeMap<String, String>) -> R
 async fn difference(
     state: &Arc<RwLock<ServerState>>,
     connector: &str,
-    described: &PackCatalogState,
+    described: &StatedCatalog,
     desired: &[Triple],
 ) -> Result<Change, String> {
     use medulla_rdf::mapping::{expand_focus, export_focus_triples, Focus};
@@ -437,7 +479,7 @@ async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[&Change]) -> Result
         &[first.graph.as_bytes(), removed.as_bytes(), added.as_bytes()],
     )?
     .to_hex();
-    let context = writer(state, &first.stated_by, &digest).await?;
+    let context = writer(state, &first.stated_by).await?;
     // Each attempt is an envelope of its own: a refused one must not answer for the next.
     let attempt = context
         .attempt_nonce()
@@ -530,30 +572,29 @@ fn envelope(
 async fn writer(
     state: &Arc<RwLock<ServerState>>,
     stated_by: &str,
-    digest: &str,
 ) -> Result<VerifiedRequestContext, String> {
     let (anonymous, server) = {
         let state = state.read().await;
         (state.local_anonymous, state.context.clone())
     };
     if anonymous {
-        let key = format!("{}:catalog:{digest}", super::CONSUMER);
-        return Ok(VerifiedRequestContext::anonymous_local(Some(key)));
+        // Each write has a key of its own, as with a job authority: what is left to write is
+        // read from the head and the graph, never from an earlier answer.
+        return Ok(VerifiedRequestContext::anonymous_local(None));
     }
     super::originator_with(&server, stated_by, super::CATALOG_SCOPES)
 }
 
-/// End the work on the catalog of a head, with what the graph holds now when it was written.
+/// Record on the head how the work on its catalog ended.
 async fn record(
     state: &Arc<RwLock<ServerState>>,
     store: &Arc<AgentLibraryStore>,
     tenant: &str,
     connector: &ResourceId,
     stated_by: &str,
-    written: Option<WrittenCatalog>,
+    work: CatalogWork,
 ) -> Result<(), String> {
-    let key = Digest256::sha256(connector.as_str().as_bytes()).to_hex();
-    let verified = writer(state, stated_by, &key).await?;
+    let verified = writer(state, stated_by).await?;
     let context = medulla_persistence_records::agent_library::context::bind_agent_library_context(
         store,
         0,
@@ -563,5 +604,5 @@ async fn record(
         true,
     )?;
     let (store, connector) = (Arc::clone(store), connector.clone());
-    blocking(move || store.record_written_catalog(context, &connector, written.as_ref())).await
+    blocking(move || store.end_catalog_work(context, &connector, work)).await
 }

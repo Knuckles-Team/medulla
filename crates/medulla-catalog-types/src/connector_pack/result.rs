@@ -91,6 +91,9 @@ pub enum PackViolationCode {
     // A release breaks the active contract and is held behind a change request
     // (MEDULLA-TYPED-PACKS-R107.4).
     ContractBreakPending,
+    // The change request of exactly this breaking release was rejected; it is not held again
+    // (MEDULLA-TYPED-PACKS-R107.4).
+    ContractBreakRejected,
     // A release withdraws a class that stored data still names
     // (MEDULLA-TYPED-PACKS-R107.4).
     ClassInUse,
@@ -379,6 +382,10 @@ pub struct ConnectorPackStatus {
     #[serde(default)]
     pub importer: Option<String>,
     pub projection: PackProjectionState,
+    /// The breaking release that waits for its change request, and those that ended before they
+    /// served, oldest first (MEDULLA-TYPED-PACKS-R107.2).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held_releases: Vec<super::contract_version::HeldPackRelease>,
 }
 
 /// What a bind or unbind committed.

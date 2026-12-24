@@ -39,8 +39,8 @@ impl ConnectorPackOverviewRequest {
     }
 }
 
-/// Where the catalog of a connector stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Where the catalog of a connector stands: a state of `PackCatalogMachine`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub enum PackCatalogProgress {
@@ -50,6 +50,9 @@ pub enum PackCatalogProgress {
     Waiting,
     /// The graph holds the catalog of the current pack.
     Written,
+    /// Nobody may import the pack any more, and the graph holds nothing of it. What the host
+    /// stated stays; the catalog returns once somebody may import the pack again.
+    Withdrawn,
 }
 
 /// What the engine holds of one connector.

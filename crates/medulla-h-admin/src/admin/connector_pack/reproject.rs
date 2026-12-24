@@ -85,19 +85,22 @@ async fn serve_with_substrates(
             Ok(prepared) => prepared,
             Err(error) => return Response::err(req_id, error),
         };
-    match project_head(state, req_id, verified, &store, context, &plan).await {
+    match project_head(state, req_id, verified, &store, context.clone(), &plan).await {
         Ok(receipt) => Response::ok(
             req_id,
             ResultPayload::of_ref::<
                 medulla_protocol_types::result_contract::storage::ConnectorPackReproject,
             >(&receipt),
         ),
-        Err(error) => Response::err(req_id, error),
+        Err(error) => Response::err(
+            req_id,
+            record_projection_failure(&store, context, &plan, error),
+        ),
     }
 }
 
-/// Project `plan`'s head into its graph and flip the head visible, or record
-/// the projection as failed. Shared by the admin `Reproject` and the
+/// Project `plan`'s head into its graph and flip the head visible. The caller
+/// records a failure. Shared by the admin `Reproject` and the
 /// projection worker (PB1): both always project the CURRENT head, so a stale
 /// worker can never roll a newer projection back.
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
@@ -111,27 +114,15 @@ pub(crate) async fn project_head(
 ) -> Result<medulla_catalog_types::connector_pack::PackImportReceipt, String> {
     // The one place the pack administration role is defined for every projection path
     // (MEDULLA-TYPED-PACKS-R074.1): the worker and `ConnectorPack.Reproject` both pass here.
-    if let Err(error) = crate::connector_pack_projection::pack_admin::ensure_defined(state).await {
-        let error = format!("PACK_PROJECTION_GRANT_FAILED: {error}");
-        return Err(record_projection_failure(store, &context, plan, &error));
-    }
+    crate::connector_pack_projection::pack_admin::ensure_defined(state)
+        .await
+        .map_err(|error| format!("PACK_PROJECTION_GRANT_FAILED: {error}"))?;
     // Judged before the schema is read: a pack whose schema is too large still shows its
     // components, and must not show an unbound system prompt with them.
-    if let Err(error) = check_prompts_bound(store, plan) {
-        return Err(record_projection_failure(store, &context, plan, &error));
-    }
-    let documents = match materialize_current_projection(state, plan).await {
-        Ok(documents) => documents,
-        Err(error) => return Err(record_projection_failure(store, &context, plan, &error)),
-    };
-    let facts = match surface::surface_facts(plan, &documents.ontologies) {
-        Ok(facts) => facts,
-        Err(error) => return Err(record_projection_failure(store, &context, plan, &error)),
-    };
-    let committed = match commit_schema_projection(state, req_id, verified, plan, documents).await {
-        Ok(committed) => committed,
-        Err(error) => return Err(record_projection_failure(store, &context, plan, &error)),
-    };
+    check_prompts_bound(store, plan)?;
+    let documents = materialize_current_projection(state, plan).await?;
+    let facts = surface::surface_facts(plan, &documents.ontologies)?;
+    let committed = commit_schema_projection(state, req_id, verified, plan, documents).await?;
     let receipt = finish_projection(store, context, plan, committed, facts)?;
     wake_projection_waiters(state, &receipt).await;
     Ok(receipt)
@@ -304,20 +295,15 @@ fn finish_projection(
 }
 
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
-pub(crate) fn record_projection_failure(
+fn record_projection_failure(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
-    context: &medulla_agent_types::agent_library::AgentLibraryMutationContext,
+    context: medulla_agent_types::agent_library::AgentLibraryMutationContext,
     plan: &ConnectorPackProjectionPlan,
-    error: &str,
+    error: String,
 ) -> String {
-    let code = projection_error_code(error);
-    let detail = Some(projection_failure_detail(error));
-    match store.commit_connector_pack_projection(
-        context.clone(),
-        plan,
-        PackProjectionState::Failed { code, detail },
-    ) {
-        Ok(_) => error.to_string(),
+    let failed = crate::connector_pack_projection::worker::RetryAt::now().failed(&error);
+    match store.fail_connector_pack_projection(context, plan, failed) {
+        Ok(_) => error,
         Err(persistence) => format!(
             "{error}; connector pack projection failure state was not persisted: {persistence}"
         ),
@@ -459,7 +445,7 @@ fn push_schema_document(
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
 /// The failure's own message, bounded and free of control characters, so the
 /// head says why it is dark rather than only which class of failure it was.
-fn projection_failure_detail(error: &str) -> String {
+pub(crate) fn projection_failure_detail(error: &str) -> String {
     let mut detail = String::new();
     for character in error.chars() {
         let character = if character.is_control() {

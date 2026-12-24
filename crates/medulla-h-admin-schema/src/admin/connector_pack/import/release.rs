@@ -16,6 +16,7 @@ use medulla_catalog_types::connector_pack::contract_version::{
     PackContractVersion, PackRelease, PendingPackRelease, SchemaCompatRecord, SchemaDigest,
     StagedPack, StagedPart,
 };
+use medulla_catalog_types::connector_pack::release_machine::{ReleaseStatus, PACK_RELEASE_MACHINE};
 use medulla_catalog_types::connector_pack::{
     ChangeRequestRef, ConnectorPackImportRequest, PackEntryKind, PackImportResult,
     PackReleaseEvidence, PackViolation, PackViolationCode,
@@ -842,9 +843,26 @@ pub fn judge(
                 "PACK_HEAD_CONFLICT: a held release needs the head it was diffed against"
                     .to_string()
             })?;
+            let ended = store.connector_pack_ended_releases(tenant, connector)?;
+            let rejected = ended.into_iter().find(|ended| {
+                ended.status == ReleaseStatus::Rejected
+                    && ended.change_request.proposed_digest == change_request.proposed_digest
+            });
+            if let Some(rejected) = rejected {
+                let detail = format!(
+                    "the change request of this release was rejected: {}",
+                    rejected
+                        .reason
+                        .as_deref()
+                        .unwrap_or("no reason is recorded")
+                );
+                let code = PackViolationCode::ContractBreakRejected;
+                return refusal(request, vec![violation(code, None, detail)], false, None);
+            }
             let staged = stage_pack(chunks, request, archive)?;
             let pending = PendingPackRelease {
                 staged: Some(staged),
+                status: PACK_RELEASE_MACHINE.initial,
                 release: release_of(&next, schemas),
                 pack_digest: request.index.pack_digest,
                 breaks: breaks.clone(),

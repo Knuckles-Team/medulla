@@ -223,6 +223,8 @@ closed_error_codes! {
         ConceptPathStaleRevision => "CONCEPT_PATH_STALE_REVISION",
         /// A release breaks the active contract and waits behind a change request (MEDULLA-TYPED-PACKS-R107.4).
         ContractBreakPending => "CONTRACT_BREAK_PENDING",
+        /// The change request of this breaking release was rejected, so it is not held again (MEDULLA-TYPED-PACKS-R107.4).
+        ContractBreakRejected => "CONTRACT_BREAK_REJECTED",
         CopyCapabilityMissing => "COPY_CAPABILITY_MISSING",
         CopyRowCapExceeded => "COPY_ROW_CAP_EXCEEDED",
         CrosswalkCategoryConflict => "CROSSWALK_CATEGORY_CONFLICT",

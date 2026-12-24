@@ -916,7 +916,12 @@ async fn dispatch_catalog_admin_methods(
                 let applied = match op.as_ref() {
                     medulla_catalog_source_types::stewardship::StewardshipOp::Apply {
                         request_id,
-                    } => Some(request_id.clone()),
+                    } => Some((request_id.clone(), true)),
+                    medulla_catalog_source_types::stewardship::StewardshipOp::Review {
+                        request_id,
+                        approve: false,
+                        ..
+                    } => Some((request_id.clone(), false)),
                     _ => None,
                 };
                 let response = medulla_server_graph_served_methods::dispatch::stewardship::dispatch_stewardship(
@@ -926,8 +931,20 @@ async fn dispatch_catalog_admin_methods(
                 // MEDULLA-TYPED-PACKS-R107.6: an applied change request that holds a pack
                 // release activates it through `ContractHistory::approve`, the one path.
                 match applied {
-                    Some(request_id) if response.refusal_text().is_none() => {
+                    Some((request_id, true)) if response.refusal_text().is_none() => {
                         activate_held_pack_release(
+                            state,
+                            req,
+                            verified_context,
+                            &request_id,
+                            response,
+                        )
+                        .await
+                    }
+                    // MEDULLA-TYPED-PACKS-R107.4: a rejected one ends the hold. A repeat of the
+                    // review is refused and still ends a hold that a crash left behind.
+                    Some((request_id, false)) => {
+                        end_rejected_pack_release(
                             state,
                             req,
                             verified_context,
@@ -1102,12 +1119,12 @@ async fn activate_held_pack_release(
         verified,
     };
     let (subject, digest) =
-        match medulla_server_graph_served_methods::dispatch::stewardship::request_subject(
+        match medulla_server_graph_served_methods::dispatch::stewardship::change_request(
             state, &target, request_id,
         )
         .await
         {
-            Ok(subject) => subject,
+            Ok((request, _)) => (request.target, request.proposed_digest),
             Err(refusal) => return Response::err(req.id, refusal),
         };
     match medulla_h_admin::admin::activate_held_release(state, req.id, verified, &subject, &digest)
@@ -1129,6 +1146,41 @@ async fn activate_held_pack_release(
         }
         Ok(_) => applied,
         Err(refusal) if refusal.starts_with("PACK_RELEASE_NOT_HELD") => applied,
+        Err(refusal) => Response::err(req.id, refusal),
+    }
+}
+
+/// End the hold of the pack release behind the change request that was just rejected. `reviewed`
+/// is the answer of the review; it stands unless the hold cannot be ended.
+async fn end_rejected_pack_release(
+    state: &Arc<RwLock<ServerState>>,
+    req: &DispatchHeader,
+    verified: &VerifiedRequestContext,
+    request_id: &str,
+    reviewed: Response,
+) -> Response {
+    use medulla_types::change_request_machine::ChangeRequestState;
+    let target = medulla_server_graph::dispatch::graph_client::GraphTarget {
+        graph: &req.graph,
+        req_id: req.id,
+        caller: req.agent_id.as_deref(),
+        verified,
+    };
+    let stored = medulla_server_graph_served_methods::dispatch::stewardship::change_request(
+        state, &target, request_id,
+    )
+    .await;
+    let Ok((request, reason)) = stored else {
+        return reviewed;
+    };
+    if request.state != ChangeRequestState::Rejected {
+        return reviewed;
+    }
+    let reason = reason.as_deref();
+    match medulla_h_admin::admin::reject_held_release(state, req.id, verified, &request, reason)
+        .await
+    {
+        Ok(()) => reviewed,
         Err(refusal) => Response::err(req.id, refusal),
     }
 }

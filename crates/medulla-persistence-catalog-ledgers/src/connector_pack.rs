@@ -280,11 +280,7 @@ impl ConnectorPackCatalogExt for AgentLibraryStore {
                 head.value(),
                 "connector pack head",
             )?;
-        if let Some(retry) = head
-            .projection_retry
-            .as_ref()
-            .filter(|retry| retry.record_id == head.head.record_id && retry.is_terminal())
-        {
+        if let Some(retry) = head.graph_retry().filter(|retry| retry.is_terminal()) {
             // MEDULLA-TYPED-PACKS-R096.2: a terminal projection failure refuses
             // with its own code at once; the head will not become visible.
             return Err(format!(
@@ -606,6 +602,11 @@ fn status_from_rows(
     binding: Option<ConnectorPackBindingRow>,
     members: PackMemberCounts,
 ) -> Result<ConnectorPackStatus, String> {
+    let mut held_releases = Vec::new();
+    if let Some(row) = head.as_ref() {
+        held_releases.clone_from(&row.ended_releases);
+        held_releases.extend(row.pending_release.as_ref().map(|held| held.view()));
+    }
     let projection = head
         .as_ref()
         .map(|row| row.receipt.projection.clone())
@@ -629,6 +630,7 @@ fn status_from_rows(
             ConnectorPackImporter::Unresolved => None,
         }),
         projection,
+        held_releases,
     })
 }
 

@@ -244,7 +244,8 @@ async fn serve(
         StewardshipOp::Review {
             request_id,
             approve,
-        } => review(state, target, request_id, *approve).await,
+            reason,
+        } => review(state, target, request_id, *approve, reason.as_deref()).await,
         StewardshipOp::Apply { request_id } => apply(state, target, request_id).await,
         StewardshipOp::Certify { asset, level } => certify_asset(state, target, asset, level).await,
         StewardshipOp::MarkCritical { element } => mark_critical(state, target, element).await,
@@ -682,12 +683,17 @@ async fn review(
     target: &GraphTarget<'_>,
     id: &str,
     approve: bool,
+    reason: Option<&str>,
 ) -> Result<StewardshipReceipt, String> {
     let stored = stored_request(state, target, id).await?;
     let principal = target.verified.agent_id();
     authorize(state, target, &stored, approve).await?;
     let mut verdicts = stored.verdicts.clone();
-    verdicts.push(serde_json::json!({"principal": principal, "approve": approve}));
+    let mut verdict = serde_json::json!({"principal": principal, "approve": approve});
+    if let Some(reason) = reason {
+        verdict["reason"] = reason.into();
+    }
+    verdicts.push(verdict);
     let mut extra = Properties::new();
     extra.insert("verdicts".into(), serde_json::Value::Array(verdicts));
     let to = if approve {
@@ -736,14 +742,18 @@ async fn apply(
     receipt(state, target, id.to_string(), &scopes, Some(request), None).await
 }
 
-/// The target and proposed digest of change request `id` of the verified tenant.
-pub async fn request_subject(
+/// Change request `id` of the verified tenant as it is stored, and the reason of its last verdict.
+pub async fn change_request(
     state: &Arc<RwLock<ServerState>>,
     target: &GraphTarget<'_>,
     id: &str,
-) -> Result<(String, String), String> {
+) -> Result<(ChangeRequest, Option<String>), String> {
     let stored = stored_request(state, target, id).await?;
-    Ok((stored.request.target, stored.request.proposed_digest))
+    let reason = stored.verdicts.last().and_then(|verdict| {
+        let reason = verdict.get("reason").and_then(|reason| reason.as_str());
+        reason.map(str::to_string)
+    });
+    Ok((stored.request, reason))
 }
 
 async fn certify_asset(

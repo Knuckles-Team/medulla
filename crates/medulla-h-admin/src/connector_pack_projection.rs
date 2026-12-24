@@ -80,6 +80,7 @@ pub mod worker {
     use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
     use medulla_persistence_records::agent_library::arrivals::Arrivals;
     use medulla_persistence_records::agent_library::AgentLibraryStore;
+    use medulla_persistence_records::connector_pack_rows::projection_retry::FailedAttempt;
     use medulla_server_api::state::ServerState;
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_transaction::OutboxWrite;
@@ -482,38 +483,29 @@ pub mod worker {
     ) -> Outcome {
         match record {
             None => (Some(OutboxRejectReason::InvalidEvent), false),
-            Some(record) => match project(state, store, tenant, &record.connector).await {
-                Ok(projected) => (None, projected),
-                Err(error) => {
-                    // MEDULLA-TYPED-PACKS-R096.2: the row is resolved either way so
-                    // the ordered stream keeps flowing; the failure moves into the
-                    // pack's own retry state (terminal at once when not retryable).
-                    let retryable =
-                        crate::admin::connector_pack::reproject::is_retryable_projection_error(
-                            &error,
-                        );
-                    tracing::warn!(
-                        code = "CONNECTOR_PACK_PROJECTION_FAILED",
-                        connector = record.connector.as_str(),
-                        retryable,
-                        %error,
-                        "connector pack projection failed; the pack's retry state carries it"
-                    );
-                    if let Err(failure) =
-                        schedule_retry(state, store, tenant, &record.connector, &error, retry_at)
-                            .await
-                    {
+            Some(record) => {
+                match project(state, store, tenant, &record.connector, retry_at).await {
+                    Ok(projected) => (None, projected),
+                    Err(error) => {
+                        // MEDULLA-TYPED-PACKS-R096.2: the row is resolved either way so
+                        // the ordered stream keeps flowing; the failure moves into the
+                        // pack's own retry state (terminal at once when not retryable).
+                        let retryable =
+                            crate::admin::connector_pack::reproject::is_retryable_projection_error(
+                                &error,
+                            );
                         tracing::warn!(
-                            code = "CONNECTOR_PACK_PROJECTION_RETRY_UNRECORDED",
+                            code = "CONNECTOR_PACK_PROJECTION_FAILED",
                             connector = record.connector.as_str(),
-                            %failure,
-                            "connector pack projection retry state was not recorded"
+                            retryable,
+                            %error,
+                            "connector pack projection failed; the pack's retry state carries it"
                         );
+                        let reason = (!retryable).then_some(OutboxRejectReason::ProjectionFailed);
+                        (reason, false)
                     }
-                    let reason = (!retryable).then_some(OutboxRejectReason::ProjectionFailed);
-                    (reason, false)
                 }
-            },
+            }
         }
     }
 
@@ -565,17 +557,23 @@ pub mod worker {
     }
 
     /// Bring the graph of the connector's CURRENT head and the catalog that follows from it up
-    /// to date. Returns whether anything was committed.
+    /// to date. Returns whether anything was committed. An attempt that fails is recorded where it
+    /// failed: at the graph of the head or at its catalog. A retry runs from there.
     pub(crate) async fn project(
         state: &Arc<RwLock<ServerState>>,
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
         connector: &medulla_types_contract::contract::ResourceId,
+        at: RetryAt,
     ) -> Result<bool, String> {
-        let projected = project_graph(state, store, tenant, connector).await;
+        let projected = project_graph(state, store, tenant, connector, at).await;
         // A withdrawn pack leaves the catalog also when its own graph cannot be projected.
         let ready = projected.is_ok();
         let followed = catalog::follow(state, store, tenant, connector, ready).await;
+        if let Err(error) = &followed {
+            let recorded = catalog::fail(state, store, tenant, connector, at.failed(error)).await;
+            report_unrecorded(connector, recorded);
+        }
         Ok(projected? | followed?)
     }
 
@@ -587,6 +585,7 @@ pub mod worker {
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
         connector: &medulla_types_contract::contract::ResourceId,
+        at: RetryAt,
     ) -> Result<bool, String> {
         let status = store.connector_pack_status(tenant, connector)?;
         let Some(head) = status.head else {
@@ -595,26 +594,67 @@ pub mod worker {
         if head.visible_record_id.as_deref() == Some(head.record_id.as_str()) {
             return Ok(false);
         }
+        let plan = store.prepare_connector_pack_projection(tenant, connector)?;
+        let Err(error) = attempt(state, store, tenant, &plan).await else {
+            return Ok(true);
+        };
+        let recorded = record_failure(state, store, tenant, &plan, at.failed(&error)).await;
+        report_unrecorded(connector, recorded);
+        Err(error)
+    }
+
+    /// One attempt to project the graph of `plan`'s head.
+    async fn attempt(
+        state: &Arc<RwLock<ServerState>>,
+        store: &Arc<AgentLibraryStore>,
+        tenant: &str,
+        plan: &medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionPlan,
+    ) -> Result<(), String> {
         // An unresolved importer binding projects nothing until it is rebound
         // (MEDULLA-TYPED-PACKS-R074.2).
-        store.connector_pack_importer(tenant, connector)?;
-        let plan = store.prepare_connector_pack_projection(tenant, connector)?;
+        store.connector_pack_importer(tenant, &plan.connector)?;
         let (anonymous, verified, context) =
-            write_context(state, store, tenant, &plan, None).await?;
+            write_context(state, store, tenant, plan, None).await?;
         if !anonymous {
-            if let Err(error) = pack_admin_access(state, &plan.importer).await {
-                return Err(
-                    crate::admin::connector_pack::reproject::record_projection_failure(
-                        store, &context, &plan, &error,
-                    ),
-                );
-            }
+            pack_admin_access(state, &plan.importer).await?;
         }
         crate::admin::connector_pack::reproject::project_head(
-            state, 0, &verified, store, context, &plan,
+            state, 0, &verified, store, context, plan,
         )
         .await
-        .map(|_| true)
+        .map(drop)
+    }
+
+    /// Record a failed attempt at the head it was made for, with the time of the next one. A head
+    /// that was replaced meanwhile refuses it: the failure says nothing about the new one.
+    async fn record_failure(
+        state: &Arc<RwLock<ServerState>>,
+        store: &Arc<AgentLibraryStore>,
+        tenant: &str,
+        plan: &medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionPlan,
+        failed: FailedAttempt,
+    ) -> Result<(), String> {
+        let prior = store.connector_pack_projection_retry(tenant, &plan.connector)?;
+        let made = prior.map_or(0, |retry| retry.attempt);
+        let step = format!("failed-{made}");
+        let (_, _, context) = write_context(state, store, tenant, plan, Some(&step)).await?;
+        store
+            .fail_connector_pack_projection(context, plan, failed)
+            .map(drop)
+    }
+
+    fn report_unrecorded(
+        connector: &medulla_types_contract::contract::ResourceId,
+        recorded: Result<(), String>,
+    ) {
+        if let Err(failure) = recorded {
+            tracing::warn!(
+                code = "CONNECTOR_PACK_PROJECTION_RETRY_UNRECORDED",
+                connector = connector.as_str(),
+                %failure,
+                "connector pack projection retry state was not recorded"
+            );
+        }
     }
 
     /// The pack administration check of one projection (MEDULLA-TYPED-PACKS-R074.1): the
@@ -696,45 +736,18 @@ pub mod worker {
                     },
             }
         }
-    }
 
-    /// Move one failed projection of `connector`'s current head into its next
-    /// retry state: scheduled while attempts are left, the recorded terminal
-    /// failure (with its code) once they are used up or the failure is not
-    /// retryable. A head already terminal records nothing more.
-    async fn schedule_retry(
-        state: &Arc<RwLock<ServerState>>,
-        store: &Arc<AgentLibraryStore>,
-        tenant: &str,
-        connector: &medulla_types_contract::contract::ResourceId,
-        error: &str,
-        at: RetryAt,
-    ) -> Result<(), String> {
-        let retryable =
-            crate::admin::connector_pack::reproject::is_retryable_projection_error(error);
-        use medulla_persistence_records::connector_pack_rows::projection_retry::next_retry;
-        let plan = store.prepare_connector_pack_projection(tenant, connector)?;
-        let prior = store.connector_pack_projection_retry(tenant, connector)?;
-        let code = crate::admin::connector_pack::reproject::projection_error_code(error);
-        let Ok(next) = next_retry(
-            prior.as_ref(),
-            &plan.record_id,
-            &code,
-            retryable,
-            at.now_ms,
-            at.knobs,
-        ) else {
-            return Ok(());
-        };
-        let (_, _, context) = write_context(
-            state,
-            store,
-            tenant,
-            &plan,
-            Some(&format!("retry-{}", next.attempt)),
-        )
-        .await?;
-        store.record_connector_pack_projection_retry(context, &plan, &next)
+        /// The attempt that ended now with `error`.
+        pub(crate) fn failed(self, error: &str) -> FailedAttempt {
+            use crate::admin::connector_pack::reproject as codes;
+            FailedAttempt {
+                code: codes::projection_error_code(error),
+                detail: Some(codes::projection_failure_detail(error)),
+                retryable: codes::is_retryable_projection_error(error),
+                now_ms: self.now_ms,
+                knobs: self.knobs,
+            }
+        }
     }
 
     /// Run every pack retry that is due. Returns whether any ran. A pack's
@@ -757,18 +770,8 @@ pub mod worker {
             }
         };
         for connector in &due {
-            let Err(error) = project(state, store, tenant, connector).await else {
-                continue;
-            };
-            if let Err(failure) = schedule_retry(state, store, tenant, connector, &error, at).await
-            {
-                tracing::warn!(
-                    code = "CONNECTOR_PACK_PROJECTION_RETRY_UNRECORDED",
-                    connector = connector.as_str(),
-                    %failure,
-                    "connector pack projection retry state was not recorded"
-                );
-            }
+            // What fails is recorded where it failed.
+            let _ = project(state, store, tenant, connector, at).await;
         }
         !due.is_empty()
     }
@@ -904,7 +907,7 @@ pub mod worker {
             tenant: &str,
             connector: &medulla_types_contract::contract::ResourceId,
         ) -> Result<bool, String> {
-            super::project(state, store, tenant, connector).await
+            super::project(state, store, tenant, connector, super::RetryAt::now()).await
         }
 
         /// One sweep over the deployment tenant's component revision stream.

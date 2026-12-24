@@ -231,6 +231,7 @@ class PackCatalogProgress(str, Enum):
     UNDESCRIBED = "undescribed"
     WAITING = "waiting"
     WRITTEN = "written"
+    WITHDRAWN = "withdrawn"
 
 
 class HeldPack(BaseModel):
@@ -406,11 +407,30 @@ class ConnectorPackSourceApprovalRequest(BaseModel):
     resource_uri: str
 
 
+class ReleaseStatus(str, Enum):
+    PENDING = "pending"
+    ACTIVE = "active"
+    SUPERSEDED = "superseded"
+    REJECTED = "rejected"
+
+
+class HeldPackRelease(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    change_request: ChangeRequestRef
+    contract_digest: str
+    reason: str | None = None
+    status: ReleaseStatus
+    superseded_by: str | None = None
+    version: str
+
+
 class ConnectorPackStatus(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     connector: str
     head: PackHeadView | None = None
+    held_releases: list[HeldPackRelease] = Field(default_factory=list)
     importer: str | None = None
     last_receipt: PackImportReceipt | None = None
     members: PackMemberCounts
@@ -891,6 +911,7 @@ class PackViolationCode(str, Enum):
     EXTERNAL_SOURCE_OUT_OF_SCOPE = "EXTERNAL_SOURCE_OUT_OF_SCOPE"
     EXTERNAL_REPORT_FORGED = "EXTERNAL_REPORT_FORGED"
     CONTRACT_BREAK_PENDING = "CONTRACT_BREAK_PENDING"
+    CONTRACT_BREAK_REJECTED = "CONTRACT_BREAK_REJECTED"
     CLASS_IN_USE = "CLASS_IN_USE"
     PACK_SCHEMA_INCOMPATIBLE = "PACK_SCHEMA_INCOMPATIBLE"
     PACK_PLAN_STALE = "PACK_PLAN_STALE"

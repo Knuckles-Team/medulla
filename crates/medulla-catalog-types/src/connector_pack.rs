@@ -19,6 +19,7 @@
 
 pub mod annotations;
 pub mod catalog_authority;
+pub mod catalog_machine;
 pub mod concept_path;
 pub mod conformance_evidence;
 pub mod contract_version;
@@ -26,12 +27,14 @@ pub mod describe;
 pub mod digest;
 pub mod ids;
 pub mod index;
+pub mod joined_import;
 pub mod ops;
 pub mod overview;
 pub mod page;
 pub mod previous_release;
 pub mod rapid_r075;
 pub mod record;
+pub mod release_machine;
 pub mod result;
 pub mod seed_graph;
 pub mod self_served_catalog;

@@ -2,9 +2,11 @@
 //! leaves all of them or none (MEDULLA-TYPED-PACKS-R041.6).
 
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
+use medulla_catalog_types::connector_pack::PackImportResult;
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
+use medulla_types_contract::contract::BoundedVec;
 use redb::ReadableTable;
 
 use super::super::admitted::{
@@ -24,6 +26,8 @@ enum Does {
     Refuses,
     /// Ends the process after its first row is written.
     Dies,
+    /// Panics after its first row is written.
+    Panics,
 }
 
 struct Job {
@@ -33,10 +37,20 @@ struct Job {
 }
 
 fn job(store: &AgentLibraryStore, subject: &'static str, nonce: u8, does: Does) -> Job {
+    job_of(store, TENANT, subject, nonce, does)
+}
+
+fn job_of(
+    store: &AgentLibraryStore,
+    tenant: &str,
+    subject: &'static str,
+    nonce: u8,
+    does: Does,
+) -> Job {
     Job {
         context: crate::agent_fixtures::mutation_context(
             store,
-            TENANT,
+            tenant,
             &format!("key-{subject}"),
             nonce,
             0,
@@ -84,12 +98,16 @@ impl PackWriteJob<String> for Job {
     fn apply(&self, rows: &PackOwnerWrite<'_>, _: &PackWriteStaged) -> Result<String, String> {
         for uri in ["first", "second"] {
             rows.open_table(medulla_storage::CONNECTOR_PACK_MEMBERS)?
-                .insert((TENANT, self.subject, uri), uri.as_bytes())
+                .insert(
+                    (self.context.tenant_id.as_str(), self.subject, uri),
+                    uri.as_bytes(),
+                )
                 .map_err(|error| error.to_string())?;
             match self.does {
                 Does::Lands => {}
                 Does::Refuses => return Err(format!("{} is refused", self.subject)),
                 Does::Dies => std::process::abort(),
+                Does::Panics => panic!("{} panics", self.subject),
             }
         }
         Ok(format!("{} landed", self.subject))
@@ -237,4 +255,81 @@ fn a_killed_joined_commit_leaves_all_or_nothing() {
             assert_eq!(again, [Ok("pack-a landed".to_string())]);
         }
     }
+}
+
+/// A job as the shared commit of imports takes it.
+struct Import(Job);
+
+impl PackWriteJob<PackImportResult> for Import {
+    fn context(&self) -> &AgentLibraryMutationContext {
+        &self.0.context
+    }
+
+    fn identity(&self) -> PackWriteIdentity<'_> {
+        self.0.identity()
+    }
+
+    fn effects(&self) -> Result<PackWriteEffects, String> {
+        self.0.effects()
+    }
+
+    fn apply(
+        &self,
+        rows: &PackOwnerWrite<'_>,
+        staged: &PackWriteStaged,
+    ) -> Result<PackImportResult, String> {
+        self.0.apply(rows, staged)?;
+        Ok(PackImportResult::Rejected {
+            pack_digest: None,
+            violations: BoundedVec::new(Vec::new())?,
+            budget_exhausted: false,
+            held: None,
+        })
+    }
+}
+
+/// The caller that commits panics. The imports it had taken are told to repeat, one that still
+/// waited is committed by its own caller, and nobody waits for ever.
+// spec: MEDULLA-TYPED-PACKS-R041.6
+#[test]
+fn a_commit_that_panics_leaves_no_import_without_an_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    let ended = std::thread::scope(|scope| {
+        let held = store.hold_joined_imports();
+        let callers: Vec<_> = [
+            (TENANT, "pack-a", Does::Lands),
+            (TENANT, "pack-b", Does::Panics),
+            (TENANT, "pack-c", Does::Lands),
+            ("tenant-b", "pack-d", Does::Lands),
+        ]
+        .into_iter()
+        .zip(1..)
+        .map(|((tenant, subject, does), nonce)| {
+            let import = Import(job_of(&store, tenant, subject, nonce, does));
+            let store = &store;
+            let caller = scope.spawn(move || store.commit_joined_import(Box::new(import)));
+            while held.waiting() < usize::from(nonce) {
+                std::thread::yield_now();
+            }
+            caller
+        })
+        .collect();
+        drop(held);
+        callers
+            .into_iter()
+            .map(std::thread::ScopedJoinHandle::join)
+            .collect::<Vec<_>>()
+    });
+    let taken = &ended[..3];
+    assert_eq!(taken.iter().filter(|end| end.is_err()).count(), 1);
+    for answer in taken.iter().filter_map(|end| end.as_ref().ok()) {
+        let refused = answer.as_ref().unwrap_err();
+        assert!(refused.contains("repeat the import"), "{refused}");
+    }
+    assert!(ended[3].as_ref().unwrap().is_ok());
+    // The next import finds the turn free.
+    let next = Import(job(&store, "pack-e", 9, Does::Lands));
+    assert!(store.commit_joined_import(Box::new(next)).is_ok());
+    assert_eq!(rows(&store).len(), 4);
 }

@@ -553,11 +553,15 @@ class ConnectorPackClient:
         *,
         tenant_id: str,
         connector: str,
+        full: bool = False,
         graph: str | None = None,
     ) -> ConnectorPackStatus:
+        """One connector. ``full`` asks for every field this release knows."""
         return await send_connector_pack_status(
             self._client,
-            ConnectorPackStatusRequest(tenant_id=tenant_id, connector=connector),
+            ConnectorPackStatusRequest(
+                tenant_id=tenant_id, connector=connector, full=full
+            ),
             graph,
         )
 

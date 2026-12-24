@@ -195,6 +195,71 @@ def test_breaking_and_in_use_refuse() -> None:
     asyncio.run(exercise())
 
 
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R107.4")
+def test_a_rejected_release_is_not_held_again() -> None:
+    tag = uuid.uuid4().hex[:8]
+    connector = f"contract-reject-{tag}"
+    base = f"https://example.org/{connector}"
+
+    async def offer(classes: list[str], prior: dict | None = None) -> dict:
+        admin = await connect()
+        try:
+            return await import_entries(
+                admin,
+                connector,
+                [ontology_entry(connector, "vocabulary", _ontology(base, classes))],
+                expected_head=None if prior is None else _head(prior),
+            )
+        finally:
+            await admin.close()
+
+    async def held_releases() -> list[tuple[str, str | None]]:
+        admin = await connect()
+        try:
+            status = await ConnectorPackClient(admin).status(
+                tenant_id=TEST_TENANT, connector=connector, full=True
+            )
+            return [
+                (getattr(held.status, "value", held.status), held.reason)
+                for held in status.held_releases or []
+            ]
+        finally:
+            await admin.close()
+
+    first = asyncio.run(offer(["Ticket", "Incident", "Epic"]))["receipt"]
+    breaking = asyncio.run(offer(["Ticket", "Epic"], first))
+    assert violation_codes(breaking) == {"CONTRACT_BREAK_PENDING"}, breaking
+    assert asyncio.run(held_releases()) == [("pending", None)]
+
+    graph = f"pack-rejection-{tag}"
+    client = support.connect(graph)
+    try:
+        client.tenants.create(graph, graph_type="Global")
+        support.register_agents(graph, support.REVIEWER)
+        _reviewed_request(
+            graph,
+            f"pack:{connector}",
+            breaking["held"]["change_request"]["proposed_digest"],
+            {"approve": False, "reason": "incidents are still in use"},
+        )
+    finally:
+        try:
+            client.tenants.delete(graph)
+        finally:
+            client.close()
+
+    rejected = [("rejected", "incidents are still in use")]
+    assert asyncio.run(held_releases()) == rejected
+    again = asyncio.run(offer(["Ticket", "Epic"], first))
+    assert violation_codes(again) == {"CONTRACT_BREAK_REJECTED"}, again
+    assert "incidents are still in use" in str(again["violations"])
+    assert asyncio.run(held_releases()) == rejected
+    # Another release begins anew.
+    other = asyncio.run(offer(["Ticket"], first))
+    assert violation_codes(other) == {"CONTRACT_BREAK_PENDING"}, other
+    assert asyncio.run(held_releases()) == [*rejected, ("pending", None)]
+
+
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R107.5")
 def test_receipt_carries_digests_break_count_and_request() -> None:
     async def exercise() -> None:
@@ -295,6 +360,35 @@ def _typed_ontology(base: str, range_type: str) -> str:
     )
 
 
+def _reviewed_request(graph: str, target: str, digest: str, verdict: dict) -> str:
+    """Open the change request of a held release and have the reviewer judge it."""
+    reviewer = support.connect(agent_id=support.REVIEWER)
+    try:
+        # The assign and the request are opened by the registered non-System
+        # assigner (the approved_request pattern): a non-System create is
+        # owner-stamped (MEDULLA-IDENTITY-R760.6), so the reviewer can read
+        # the rows it reviews — a System write carries no owner and a hidden
+        # row answers as absent. System keeps the apply.
+        opener = support.assigner(graph)
+        try:
+            support.assign_stewards(
+                opener,
+                graph,
+                target,
+                support.principal(),
+                support.principal(support.REVIEWER),
+            )
+            request_id = support.open_request(opener, graph, target, digest)
+            support.stewardship(
+                reviewer, graph, {"op": "review", "request_id": request_id, **verdict}
+            )
+            return request_id
+        finally:
+            opener.close()
+    finally:
+        reviewer.close()
+
+
 # proves R107.6: Hot-path proof
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R107.6")
 def test_breaking_release_waits_for_approval_then_serves() -> None:
@@ -347,37 +441,12 @@ def test_breaking_release_waits_for_approval_then_serves() -> None:
     try:
         client.tenants.create(graph, graph_type="Global")
         support.register_agents(graph, support.REVIEWER)
-        reviewer = support.connect(agent_id=support.REVIEWER)
-        try:
-            # The assign and the request are opened by the registered non-System
-            # assigner (the approved_request pattern): a non-System create is
-            # owner-stamped (MEDULLA-IDENTITY-R760.6), so the reviewer can read
-            # the rows it reviews — a System write carries no owner and a hidden
-            # row answers as absent. System keeps the apply.
-            opener = support.assigner(graph)
-            try:
-                support.assign_stewards(
-                    opener,
-                    graph,
-                    target,
-                    support.principal(),
-                    support.principal(support.REVIEWER),
-                )
-                request_id = support.open_request(
-                    opener,
-                    graph,
-                    target,
-                    held["held"]["change_request"]["proposed_digest"],
-                )
-                support.stewardship(
-                    reviewer,
-                    graph,
-                    {"op": "review", "request_id": request_id, "approve": True},
-                )
-            finally:
-                opener.close()
-        finally:
-            reviewer.close()
+        request_id = _reviewed_request(
+            graph,
+            target,
+            held["held"]["change_request"]["proposed_digest"],
+            {"approve": True},
+        )
         applied = support.stewardship(
             client, graph, {"op": "apply", "request_id": request_id}
         )

@@ -67,7 +67,9 @@
   "CapacityLease.queue_seq is new",
   "CapacityLease.resource_class has the new value build_slot",
   "CapacityLease.transitions is new",
-  "CapacityStatusResult.transitions is new"
+  "CapacityStatusResult.transitions is new",
+  "CapacityStatusResult.unreadable_cells is new",
+  "CapacityStatusResult.unreadable_leases is new"
  ],
  "decode_cdc_read": [
   "CdcEvent.committed_at_ms is new",
@@ -387,10 +389,12 @@
   "JobKindUsageCluster.UsageCluster is new",
   "JobOpScheduleCalendar.ScheduleCalendar is new",
   "JobOpScheduleCalendar.Submit is gone",
+  "JobOpScheduleResumeBody.seen is new",
   "JobOpScheduleTicks.ScheduleTicks is new",
   "JobOpScheduleTicks.Submit is gone",
   "JobOpWorkerCheckpointBody.label is new",
   "JobOpWorkerCheckpointBody.stage is gone",
+  "JobReproducibilityManifest.read_snapshot_version is new",
   "LearningWriteEvaluateDrift.priority is new",
   "LearningWriteMovePointer.pointer can be PointerRefChampion",
   "LearningWriteMovePointer.pointer can be PointerRefRerankCalibration",
@@ -615,6 +619,8 @@
   "MethodClaimsParams.op can be ClaimOpProvenClaims",
   "MethodCommunityDetectionParams.node_ids is new",
   "MethodConnectorPackParams.op can be ConnectorPackOpCatalogReconciliationReceipt",
+  "MethodConnectorPackParams.op can be ConnectorPackOpDescribe",
+  "MethodConnectorPackParams.op can be ConnectorPackOpOverview",
   "MethodConsolidateParams.admit_receipt_digests is new",
   "MethodCreateGraphParams.graph_type has the new value Tenant",
   "MethodDecisionEvalParams.op can be DecisionEvalOpCertification",
@@ -1206,7 +1212,9 @@
   "CapacityLease.queue_seq is new",
   "CapacityLease.resource_class has the new value build_slot",
   "CapacityLease.transitions is new",
-  "CapacityStatusResult.transitions is new"
+  "CapacityStatusResult.transitions is new",
+  "CapacityStatusResult.unreadable_cells is new",
+  "CapacityStatusResult.unreadable_leases is new"
  ],
  "decode_release_capacity": [
   "CapacityLease.priority has the new value land_gate",
@@ -1424,6 +1432,7 @@
   "PackViolation.code has the new value CONCEPT_PATH_PARENT_CONFLICT",
   "PackViolation.code has the new value CONCEPT_PATH_STALE_REVISION",
   "PackViolation.code has the new value CONTRACT_BREAK_PENDING",
+  "PackViolation.code has the new value CONTRACT_BREAK_REJECTED",
   "PackViolation.code has the new value CONTRACT_SHACL_VIOLATION",
   "PackViolation.code has the new value CROSSWALK_CATEGORY_CONFLICT",
   "PackViolation.code has the new value CROSSWALK_CONFLICT",
@@ -1463,6 +1472,7 @@
   "PackWarning.code has the new value PROVER_UNAVAILABLE"
  ],
  "send_connector_pack_status": [
+  "ConnectorPackStatus.held_releases is new",
   "PackHeadView.content_digest is new",
   "PackImportReceipt.conformance is new",
   "PackImportReceipt.content_digest is new",

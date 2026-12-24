@@ -197,6 +197,7 @@ fn every_legal_and_illegal_release_transition_is_typed() {
         (Pending, Activate, Active),
         (Pending, Reject, Rejected),
         (Active, Supersede, Superseded),
+        (Pending, Supersede, Superseded),
     ];
     for (from, event, to) in legal {
         assert_eq!(from.apply(event), Ok(to));

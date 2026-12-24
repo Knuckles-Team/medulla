@@ -23,7 +23,7 @@ use medulla_persistence_records::connector_pack_rows::admitted::{
     PackOwnerWrite, PackWriteEffects, PackWriteIdentity,
 };
 use medulla_persistence_records::connector_pack_rows::catalog_state::{
-    PackCatalogState, WrittenCatalog,
+    CatalogWork, PackCatalogState, StatedCatalog,
 };
 use medulla_persistence_records::connector_pack_rows::decode_stored;
 use medulla_types_contract::contract::{Digest256, ResourceId};
@@ -63,13 +63,13 @@ pub trait ConnectorPackDescribeExt {
         connector: &ResourceId,
     ) -> Result<Vec<(ConnectorPackMemberRow, AgentComponentEntry)>, String>;
 
-    /// End the work on a catalog: `written` is what the graph holds now, absent when the catalog
-    /// was left as it is. A head that was described anew since keeps the newer statement.
-    fn record_written_catalog(
+    /// End the work on a catalog. A head that was described anew since keeps the newer
+    /// statement, and its catalog goes on waiting.
+    fn end_catalog_work(
         &self,
         context: AgentLibraryMutationContext,
         connector: &ResourceId,
-        written: Option<&WrittenCatalog>,
+        work: CatalogWork,
     ) -> Result<(), String>;
 }
 
@@ -144,18 +144,19 @@ impl ConnectorPackDescribeExt for AgentLibraryStore {
             outbox,
         };
         self.commit_pack_write(&context, identity, effects, |write, _staged| {
-            let state = |row: &Judged<'_>, agreement| PackCatalogState {
+            let stated = |row: &Judged<'_>, agreement| StatedCatalog {
                 graph: graph.to_string(),
                 stated_by: stated_by.to_string(),
                 statement: row.statement.clone(),
                 agreement,
-                written: None,
             };
             let mut outcomes = Vec::with_capacity(judged.len());
             for row in &judged {
                 let stored = match &row.verdict {
-                    Ok((_, agreement)) => store(write, &context.tenant_id, state(row, *agreement))?
-                        .map(|()| *agreement),
+                    Ok((_, agreement)) => {
+                        store(write, &context.tenant_id, stated(row, *agreement))?
+                            .map(|()| *agreement)
+                    }
                     Err(refusal) => Err(refusal.clone()),
                 };
                 outcomes.push(outcome(row.statement, stored));
@@ -218,14 +219,15 @@ impl ConnectorPackDescribeExt for AgentLibraryStore {
         Ok(assets)
     }
 
-    fn record_written_catalog(
+    fn end_catalog_work(
         &self,
         context: AgentLibraryMutationContext,
         connector: &ResourceId,
-        written: Option<&WrittenCatalog>,
+        work: CatalogWork,
     ) -> Result<(), String> {
-        let body = rmp_serde::to_vec_named(&written).map_err(|error| error.to_string())?;
-        let discriminator = Digest256::framed(b"eg/connector-catalog-written/v1", &[&body])?;
+        let body = format!("{work:?}");
+        let discriminator =
+            Digest256::framed(b"eg/connector-catalog-written/v2", &[body.as_bytes()])?;
         let discriminator = discriminator.to_hex();
         let identity = PackWriteIdentity {
             purpose: "connector-pack:reproject",
@@ -251,11 +253,8 @@ impl ConnectorPackDescribeExt for AgentLibraryStore {
             let Some(mut head) = head else {
                 return Ok(());
             };
-            if let (Some(state), Some(written)) = (head.catalog.as_mut(), written) {
-                state.written = Some(written.clone());
-            }
-            if head.head.visible_record_id.as_ref() == Some(&head.head.record_id) {
-                head.projection_retry = None;
+            if let Some(state) = head.catalog.as_mut() {
+                state.end_work(&head.head, work)?;
             }
             let bytes =
                 medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;
@@ -398,21 +397,17 @@ pub(super) fn catalog_event(
 fn store(
     write: &PackOwnerWrite<'_>,
     tenant: &str,
-    mut state: PackCatalogState,
+    stated: StatedCatalog,
 ) -> Result<Result<(), String>, String> {
-    let connector = state.statement.connector.clone();
+    let connector = stated.statement.connector.clone();
     let mut heads = write.open_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
     let current = head_of(&heads, tenant, &connector)?;
-    let current = current.filter(|row| row.head.pack_digest == state.statement.pack_digest);
+    let current = current.filter(|row| row.head.pack_digest == stated.statement.pack_digest);
     let Some(mut head) = current else {
         return Ok(Err(mismatch(&connector)));
     };
-    state.written = head.catalog.take().and_then(|before| before.written);
-    // What failed for the last statement says nothing about this one.
-    if head.head.visible_record_id.as_ref() == Some(&head.head.record_id) {
-        head.projection_retry = None;
-    }
-    head.catalog = Some(state);
+    let state = PackCatalogState::describe(head.catalog.take(), stated);
+    head.catalog = Some(state.map_err(|refused| refused.to_string())?);
     let bytes = medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;
     heads
         .insert((tenant, connector.as_str()), bytes.as_slice())

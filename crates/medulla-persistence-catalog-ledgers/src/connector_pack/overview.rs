@@ -6,6 +6,7 @@ use medulla_catalog_types::connector_pack::overview::{
 };
 use medulla_catalog_types::connector_pack::CONNECTOR_PACK_SCHEMA_VERSION;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
+use medulla_persistence_records::connector_pack_rows::catalog_state::PackCatalogState;
 use medulla_persistence_records::connector_pack_rows::{decode_stored, ConnectorPackHeadRow};
 use medulla_types_contract::contract::ResourceId;
 
@@ -58,20 +59,11 @@ pub fn overview(
 }
 
 fn held(row: ConnectorPackHeadRow, approved: bool) -> HeldPack {
-    let catalog = row
-        .catalog
-        .as_ref()
-        .map_or(PackCatalogProgress::Undescribed, |state| {
-            let written = state.written.as_ref();
-            let current = written.is_some_and(|written| {
-                written.pack_digest == row.head.pack_digest && written.graph == state.graph
-            });
-            if current {
-                PackCatalogProgress::Written
-            } else {
-                PackCatalogProgress::Waiting
-            }
-        });
+    let catalog = row.catalog.as_ref();
+    let of_catalog = catalog.and_then(PackCatalogState::retry);
+    let failed = row.graph_retry().or(of_catalog);
+    let failed_attempt = failed.map(|retry| retry.code.clone());
+    let progress = catalog.map_or(PackCatalogProgress::Undescribed, PackCatalogState::state);
     HeldPack {
         binding_revision: row.head.binding_revision,
         pack_digest: row.head.pack_digest,
@@ -79,10 +71,10 @@ fn held(row: ConnectorPackHeadRow, approved: bool) -> HeldPack {
         server_package_version: row.head.server_package_version,
         approved,
         projection: row.receipt.projection,
-        catalog,
-        failed_attempt: row.projection_retry.map(|retry| retry.code),
+        catalog: progress,
+        failed_attempt,
         evidence_digest: row
             .catalog
-            .map(|state| state.statement.receipt.evidence_digest),
+            .map(|state| state.stated.statement.receipt.evidence_digest),
     }
 }

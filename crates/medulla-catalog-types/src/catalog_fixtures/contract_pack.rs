@@ -451,6 +451,7 @@ pub fn every_violation_code() -> Vec<PackViolationCode> {
         PackViolationCode::ExternalSourceOutOfScope,
         PackViolationCode::ExternalReportForged,
         PackViolationCode::ContractBreakPending,
+        PackViolationCode::ContractBreakRejected,
         PackViolationCode::ClassInUse,
         PackViolationCode::PackSchemaIncompatible,
         PackViolationCode::PackPlanStale,
