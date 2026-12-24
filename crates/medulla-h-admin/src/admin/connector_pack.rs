@@ -337,13 +337,48 @@ async fn unless_cancelled<T>(wait: impl std::future::Future<Output = T>) -> Resu
     }
 }
 
+/// The lock of one connector, against another import of it. It is the only way to the shared
+/// lock of the tenant, so every import takes the two in the same order.
+///
+/// The order of the locks of a pack write is connector, tenant, then the write transaction of
+/// the library. A write that holds the tenant alone takes no connector.
+#[cfg(all(feature = "redb", feature = "blob"))]
+struct ConnectorLock(tokio::sync::OwnedMutexGuard<()>);
+
 /// The locks one import holds from its first read of stored state until its commit is durable.
 #[cfg(all(feature = "redb", feature = "blob"))]
 struct ImportLock {
     /// Shared with the imports of other connectors, against every other pack write.
     _tenant: tokio::sync::OwnedRwLockReadGuard<()>,
-    /// Alone, against another import of this connector.
-    _connector: tokio::sync::OwnedMutexGuard<()>,
+    _connector: ConnectorLock,
+}
+
+#[cfg(all(feature = "redb", feature = "blob"))]
+impl ConnectorLock {
+    fn stripe(tenant_id: &str, connector: &str) -> Arc<tokio::sync::Mutex<()>> {
+        static LOCKS: OnceLock<Vec<Arc<tokio::sync::Mutex<()>>>> = OnceLock::new();
+        let locks = LOCKS.get_or_init(|| {
+            (0..CONNECTOR_STRIPES)
+                .map(|_| Arc::new(tokio::sync::Mutex::new(())))
+                .collect()
+        });
+        Arc::clone(&locks[stripe_of(&(tenant_id, connector), CONNECTOR_STRIPES)])
+    }
+
+    async fn take(tenant_id: &str, connector: &str) -> Result<Self, String> {
+        let stripe = Self::stripe(tenant_id, connector);
+        unless_cancelled(stripe.lock_owned()).await.map(Self)
+    }
+
+    /// Share the tenant with other imports. The lock is fair: a write that waits for the tenant
+    /// alone goes before every import that asks after it, so no stream of imports holds it up.
+    async fn share_tenant(self, tenant_id: &str) -> Result<ImportLock, String> {
+        let tenant = Arc::clone(&tenant_locks()[tenant_stripe(tenant_id)]);
+        Ok(ImportLock {
+            _tenant: unless_cancelled(tenant.read_owned()).await?,
+            _connector: self,
+        })
+    }
 }
 
 /// Lock one connector of one tenant for an import (MEDULLA-TYPED-PACKS-R041.6).
@@ -351,22 +386,10 @@ struct ImportLock {
 /// Imports of different connectors run side by side: what an import reads and writes in the
 /// library is keyed by its connector (head, members, import records, components, release), the
 /// bodies are addressed by their content, and each pack is projected into a graph of its own.
-/// The connector is always locked before the tenant, and nobody else takes both.
 #[cfg(all(feature = "redb", feature = "blob"))]
 async fn import_lock(tenant_id: &str, connector: &str) -> Result<ImportLock, String> {
-    static LOCKS: OnceLock<Vec<Arc<tokio::sync::Mutex<()>>>> = OnceLock::new();
-    let locks = LOCKS.get_or_init(|| {
-        (0..CONNECTOR_STRIPES)
-            .map(|_| Arc::new(tokio::sync::Mutex::new(())))
-            .collect()
-    });
-    let stripe = stripe_of(&(tenant_id, connector), CONNECTOR_STRIPES);
-    let connector = unless_cancelled(Arc::clone(&locks[stripe]).lock_owned()).await?;
-    let tenant = Arc::clone(&tenant_locks()[tenant_stripe(tenant_id)]);
-    Ok(ImportLock {
-        _tenant: unless_cancelled(tenant.read_owned()).await?,
-        _connector: connector,
-    })
+    let connector = ConnectorLock::take(tenant_id, connector).await?;
+    connector.share_tenant(tenant_id).await
 }
 
 /// Run the body reconciler when it is due. It needs the tenant alone, so it runs and gives the
@@ -816,6 +839,20 @@ pub mod test_access {
         tenant_id: &str,
     ) -> Result<tokio::sync::OwnedRwLockWriteGuard<()>, String> {
         super::tenant_pack_lock(tenant_id).await
+    }
+
+    /// Take the locks of one import.
+    #[cfg(feature = "blob")]
+    pub async fn import_lock(tenant_id: &str, connector: &str) -> Result<impl Send, String> {
+        super::import_lock(tenant_id, connector).await
+    }
+
+    /// Whether an import holds the lock of this connector.
+    #[cfg(feature = "blob")]
+    pub fn connector_is_locked(tenant_id: &str, connector: &str) -> bool {
+        super::ConnectorLock::stripe(tenant_id, connector)
+            .try_lock()
+            .is_err()
     }
 
     /// How many packs were checked before the lock of their tenant.
