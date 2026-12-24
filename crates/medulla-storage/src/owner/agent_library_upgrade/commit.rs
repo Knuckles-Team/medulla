@@ -20,6 +20,7 @@ use crate::physical::manifest::OwnerManifest;
 use crate::physical::root::{store_handle, validate_handle_write};
 use crate::recovery::evidence::HashSnapshot;
 use medulla_storage_recovery::physical::integrity::StoredRowCipher;
+use medulla_storage_recovery::shard_tables::NODES;
 use medulla_storage_recovery::shard_tables::{
     ADMITTED_REQUESTS, AUDIT_REQUESTS, CURRENT_PLANS, EFFECT_RECEIPTS, GRAPH_CREATOR,
     OBSERVER_EVENTS, REPOSITORY_ENRICHMENT_BUDGETS, REPOSITORY_ENRICHMENT_PARKS,
@@ -92,8 +93,7 @@ fn retire_predecessor_tables(
         // The same holds for the leases of the earlier capacity machine (MEDULLA-PLACEMENT-R786.2).
         medulla_storage_recovery::row_upgrade::capacity_lease_state::convert(write, row_cipher)?;
         // And for the stored queries written without an owner (MEDULLA-FEDERATED-QUERY-R708.13).
-        let nodes = medulla_storage_recovery::shard_tables::NODES;
-        let mut nodes = write.open_table(nodes).map_err(|error| error.to_string())?;
+        let mut nodes = write.open_table(NODES).map_err(|error| error.to_string())?;
         medulla_storage_recovery::row_upgrade::stored_query_owner::convert(&mut nodes, row_cipher)?;
     }
     Ok(())

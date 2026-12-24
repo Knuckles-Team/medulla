@@ -174,10 +174,7 @@ PATHS: dict[str, tuple[dict[str, int], str]] = {
     "medulla-persistence-shardops/src/online_reshard.rs": ({"table": 2}, MOVES),
     "medulla-persistence-shardops/src/catalog_rebuild.rs": ({"table": 1}, MOVES),
     "medulla-storage/src/owner/offline_upgrade.rs": ({"table": 1}, MOVES),
-    "medulla-storage-recovery/src/row_upgrade/stored_query_owner.rs": (
-        {"table": 1},
-        MOVES,
-    ),
+    "medulla-storage/src/owner/agent_library_upgrade/commit.rs": ({"table": 1}, MOVES),
 }
 
 TEST_FILE = re.compile(
