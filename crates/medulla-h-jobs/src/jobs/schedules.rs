@@ -126,27 +126,6 @@ fn parse_spec(spec: Value) -> Result<ScheduleSpec, String> {
         .map_err(|e| refuse(ScheduleError::new(INVALID_SCHEDULE, e.to_string())))
 }
 
-fn load(
-    core: &medulla_graph_core::graph::GraphCore,
-    tenant: &str,
-    name: &str,
-) -> Result<ScheduleRecord, String> {
-    load_with_body(core, tenant, name).map(|(record, _)| record)
-}
-
-/// One stored schedule, and its body as the row holds it.
-fn load_with_body(
-    core: &medulla_graph_core::graph::GraphCore,
-    tenant: &str,
-    name: &str,
-) -> Result<(ScheduleRecord, String), String> {
-    let not_found = || format!("{SCHEDULE_NOT_FOUND}: {name}");
-    let raw = core
-        .get_node_properties(&ScheduleRecord::node_id(tenant, name))
-        .ok_or_else(not_found)?;
-    Ok((decode(&raw)?, stored_body(&raw)?))
-}
-
 fn decode(raw: &[u8]) -> Result<ScheduleRecord, String> {
     serde_json::from_str(&stored_body(raw)?)
         .map_err(|e| format!("INTERNAL: schedule body invalid: {e}"))
@@ -240,8 +219,8 @@ async fn commit_confirmed(
     }
     match response.result {
         Some(ResultPayload::Bool(false)) | Some(ResultPayload::Json(Value::Bool(false))) => {
-            let core = core_of(call, graph).await?;
-            let present = load(&core, call.verified_context.tenant(), &record.name)?;
+            let seen = SeenSchedules::open(call, graph).await?;
+            let present = seen.load(call.verified_context.tenant(), &record.name)?;
             Err(changed(&view(call, present)?))
         }
         _ => Ok(()),
@@ -322,11 +301,18 @@ impl SeenSchedules {
 
     /// The schedule `name` of `tenant`, refused as an absent one when the caller does not see it.
     fn load(&self, tenant: &str, name: &str) -> Result<ScheduleRecord, String> {
+        self.load_with_body(tenant, name).map(|(record, _)| record)
+    }
+
+    /// [`Self::load`], and the body of the schedule as the row holds it.
+    fn load_with_body(&self, tenant: &str, name: &str) -> Result<(ScheduleRecord, String), String> {
+        let not_found = || format!("{SCHEDULE_NOT_FOUND}: {name}");
         let id = ScheduleRecord::node_id(tenant, name);
         if !self.reader.row_readable(&self.core, &id) {
-            return Err(format!("{SCHEDULE_NOT_FOUND}: {name}"));
+            return Err(not_found());
         }
-        load(&self.core, tenant, name)
+        let raw = self.core.get_node_properties(&id).ok_or_else(not_found)?;
+        Ok((decode(&raw)?, stored_body(&raw)?))
     }
 
     fn all(&self, tenant: &str) -> Result<Vec<ScheduleRecord>, String> {
@@ -433,8 +419,8 @@ pub(super) async fn update(
     policy: PolicyInput,
 ) -> Response {
     let result = async {
-        let core = core_of(&call, &graph).await?;
-        let existing = load(&core, call.verified_context.tenant(), &name)?;
+        let seen = SeenSchedules::open(&call, &graph).await?;
+        let existing = seen.load(call.verified_context.tenant(), &name)?;
         existing
             .authorize_write(call.authority.actor_scope())
             .map_err(refuse)?;
@@ -459,8 +445,8 @@ pub(super) async fn update(
 
 pub(super) async fn delete(call: ScheduleCall<'_>, graph: String, name: String) -> Response {
     let result = async {
-        let core = core_of(&call, &graph).await?;
-        let existing = load(&core, call.verified_context.tenant(), &name)?;
+        let seen = SeenSchedules::open(&call, &graph).await?;
+        let existing = seen.load(call.verified_context.tenant(), &name)?;
         existing
             .authorize_write(call.authority.actor_scope())
             .map_err(refuse)?;
@@ -508,8 +494,8 @@ pub(super) async fn set_state(
     seen: Option<Value>,
 ) -> Response {
     let result = async {
-        let core = core_of(&call, &graph).await?;
-        let (existing, read) = load_with_body(&core, call.verified_context.tenant(), &name)?;
+        let schedules = SeenSchedules::open(&call, &graph).await?;
+        let (existing, read) = schedules.load_with_body(call.verified_context.tenant(), &name)?;
         let confirms = event == ScheduleEvent::Resume && call.waits(&existing);
         let owned = existing.authorize_write(call.authority.actor_scope());
         let takes_over = owned.is_err()
