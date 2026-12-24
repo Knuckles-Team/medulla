@@ -154,7 +154,7 @@ def test_one_of_several_competing_writers_wins(tmp_path: Path) -> None:
                 for turn in range(ROUNDS):
                     calls = [
                         pool.submit(
-                            _attempt, write, client, f"{way}-{turn}", f"writer-{n}"
+                            _attempt, write, client, f"{way}_{turn}", f"writer-{n}"
                         )
                         for n, client in enumerate(clients)
                     ]

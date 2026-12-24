@@ -189,8 +189,13 @@ def test_export_import_round_trip_between_tenants(clean_graph, tmp_path):
     assert imported["embeddings"] == 1 and imported["documents"] == 1
     assert [row["skipped"] for row in imported["graphs"]] == [False]
 
-    # Tenant B answers what tenant A answers.
-    assert out["rows_b"] == out["rows_a"]
+    # Tenant B answers what tenant A answers, each at the version of its own graph.
+    revisions = {"snapshot_revision", "knowledge_revision"}
+    answer_a, answer_b = (
+        {key: value for key, value in out[rows].items() if key not in revisions}
+        for rows in ("rows_a", "rows_b")
+    )
+    assert answer_b == answer_a and answer_a["rows"]
     assert _ids(out["hits_b"]) == _ids(out["hits_a"]) == ["doc-1"]
     assert out["moved"] == DOCUMENT
 
