@@ -185,7 +185,7 @@ async def test_a_near_duplicate_of_a_hidden_document_is_an_original(scope: str) 
         assert props is not None
         own = {k: v for k, v in props.items() if not k.startswith("tx_")}
         await client.nodes.add(stored, {**own, "_shared_scope": scope})
-        batch = _batch(connector, 2, None, "unused")
+        batch = _batch(connector, 2, 1, "unused")
         receipt = await _submit(other, {**batch, "records": [near]}, "near")
         assert receipt.documents.duplicates == (1 if scope == "org" else 0)
         assert (stored in str(receipt)) is False

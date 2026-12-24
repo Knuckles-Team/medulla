@@ -68,6 +68,18 @@ KINDS: dict[str, str | None] = {
 }
 
 
+#: What a record needs to be one. A query policy nobody can read refuses every caller before the
+#: rule of this file speaks, so the policies here are valid and exempt the agent.
+VALID: dict[str, dict[str, object]] = {
+    "QueryPolicy": {
+        "kind": "mask",
+        "tag": "records.none",
+        "method": "redact",
+        "principals_exempt": [AGENT],
+    }
+}
+
+
 def test_the_list_of_kinds_is_read() -> None:
     assert len(KINDS) == _LIST.read_text().count("    GovernanceKind {\n")
     assert "ApprovalReceipt" in KINDS
@@ -90,6 +102,7 @@ class Scene:
             target.node,
             {
                 **labelled(label),
+                **VALID.get(label, {}),
                 "key": target.key,
                 "text": "original",
                 TEXT: "original",
@@ -116,6 +129,7 @@ def scene() -> Iterator[Scene]:
     system = connect()
     system.tenants.create(graph, graph_type="Global")
     register_commons_agents(AGENT, graph=graph)
+    system.nodes.add("marking:records.none", {"type": "Marking"})
     agent = connect(agent_id=AGENT)
     try:
         yield Scene(graph, system, agent)
@@ -255,7 +269,8 @@ def test_no_second_row_answers_a_lookup_of_a_record_by_its_label_and_name(
     name = uuid.uuid4().hex
     record = scene.named(label, KINDS[label])
     shared = {"name": name, "_shared_scope": "commons"}
-    scene.system.nodes.add(record.node, {**labelled(label), "body": "true", **shared})
+    row = {**labelled(label), **VALID.get(label, {}), "body": "true", **shared}
+    scene.system.nodes.add(record.node, row)
     forged = {**LABEL_FORMS[form](label), "body": "forged", **shared}
     other = f"other-{name}"
     refusal = _refusal(lambda: scene.agent.nodes.add(other, forged))
