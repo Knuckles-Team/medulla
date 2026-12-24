@@ -643,6 +643,14 @@ impl<'a> Deleter<'a> {
         };
         (importing.is_none() && !writer.privileged()).then_some(writer)
     }
+
+    /// Whether the caller may remove governance records with the graph (MEDULLA-IDENTITY-R760.8).
+    fn removes_records(self, state: &ServerState) -> bool {
+        state.local_anonymous
+            || self
+                .agent
+                .is_some_and(|agent| state.isolation.is_system(agent))
+    }
 }
 
 /// Open the graph when its rows decide whether the caller may delete it. A caller without write
@@ -652,7 +660,7 @@ async fn open_for_delete(
     deleter: Deleter<'_>,
     graph_name: &str,
 ) -> Result<Vec<(String, Arc<medulla_graph_core::graph::GraphCore>)>, String> {
-    {
+    let judged = {
         let s = timed_read(state).await;
         let Some(record) = s.registry.catalog_record(graph_name) else {
             return Ok(Vec::new());
@@ -666,14 +674,22 @@ async fn open_for_delete(
             record.importing.as_deref(),
             AccessLevel::Write,
         )?;
-        if deleter
+        let judged = deleter
             .judged_writer(&s.isolation, record.importing.as_deref())
-            .is_none()
-        {
+            .is_some();
+        if !judged && deleter.removes_records(&s) {
             return Ok(Vec::new());
         }
+        judged
+    };
+    let opened =
+        medulla_server_api::api::reentry::open_graphs(state, vec![graph_name.to_string()]).await;
+    if judged {
+        return opened;
     }
-    medulla_server_api::api::reentry::open_graphs(state, vec![graph_name.to_string()]).await
+    // An administrator may delete a graph that can not be loaded any more. The purge itself then
+    // looks for a governance record.
+    Ok(opened.unwrap_or_default())
 }
 
 /// Whether the rows of the graph let the caller delete it. Called while the graph's lane is
@@ -688,12 +704,18 @@ async fn admit_delete(
         .registry
         .catalog_record(graph_name)
         .and_then(|record| record.importing.clone());
-    let Some(writer) = deleter.judged_writer(&s.isolation, importing.as_deref()) else {
-        return Ok(());
-    };
-    match s.registry.loaded(graph_name)? {
-        Some(entry) => writer.admit_delete(&entry.core),
-        None => Ok(()),
+    let removes_records = deleter.removes_records(&s);
+    if let Some(writer) = deleter.judged_writer(&s.isolation, importing.as_deref()) {
+        if let Some(entry) = s.registry.loaded(graph_name)? {
+            writer.admit_delete(&entry.core)?;
+        }
+    }
+    // The purge refuses this as well, but the rights that name the graph are gone by then.
+    match s.registry.loaded(graph_name) {
+        Ok(Some(entry)) if !removes_records => {
+            medulla_kernel::governance_guard::refuse_governance_records(&entry.core)
+        }
+        _ => Ok(()),
     }
 }
 

@@ -318,12 +318,7 @@ pub(super) fn staged_owner(
         return OwnerStamp::Never;
     }
     // An image an administrator restores may hold records of the engine.
-    let restores = matches!(
-        method,
-        Method::FromMsgpack { .. } | Method::ApplyLedger { .. } | Method::Reconcile { .. }
-    ) && ctx
-        .caller
-        .is_some_and(|caller| ctx.isolation.has_admin_capability(caller));
+    let restores = restores_an_image(ctx, method);
     let of_the_engine = ctx.status_writer != StatusWriter::Caller
         || restores
         || matches!(method.rows(), Ok(RowsOf::EngineRecords | RowsOf::Known(_)));
@@ -332,6 +327,18 @@ pub(super) fn staged_owner(
     } else {
         OwnerStamp::Always
     }
+}
+
+/// Whether `method` brings back an image of a graph for `System` or an administrator. The rows of
+/// the image keep their owners; anybody else owns every row it brings in.
+pub(super) fn restores_an_image(ctx: &MutationCtx<'_>, method: &Method) -> bool {
+    matches!(
+        method,
+        Method::FromMsgpack { .. } | Method::ApplyLedger { .. } | Method::Reconcile { .. }
+    ) && (writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous)
+        || ctx
+            .caller
+            .is_some_and(|caller| ctx.isolation.has_admin_capability(caller)))
 }
 
 /// Whether the commit of `ctx` may write governance records (MEDULLA-IDENTITY-R760.8): its

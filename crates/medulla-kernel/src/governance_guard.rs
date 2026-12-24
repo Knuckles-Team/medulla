@@ -264,6 +264,12 @@ pub fn refuse_governance_clear(
     if system || !matches!(method, Method::ClearGraph) {
         return Ok(());
     }
+    refuse_governance_records(core)
+}
+
+/// Refuse to remove every row of a graph that holds a governance record, as a clear and the
+/// deletion of the graph do.
+pub fn refuse_governance_records(core: &crate::graph::GraphCore) -> Result<(), String> {
     for (node_id, blob) in core.get_nodes_by_label_page("", None, 0) {
         refuse_governance_removal(&node_id, &blob, false)?;
     }
