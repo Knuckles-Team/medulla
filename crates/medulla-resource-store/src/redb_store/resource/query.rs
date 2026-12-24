@@ -330,7 +330,15 @@ pub fn resource_reservation_query_host(
     let hosts = read.scoped_owner_table(RESOURCE_HOSTS)?;
     hosts
         .get((graph, record.host_ref.as_str()))?
-        .map(|row| resource_decode::<DurableResourceHost>(row.value(), crypto))
+        .map(|row| {
+            resource_decode_row::<DurableResourceHost>(
+                row.value(),
+                crypto,
+                "resource host",
+                graph,
+                &record.host_ref,
+            )
+        })
         .transpose()
 }
 
@@ -401,7 +409,13 @@ pub fn read_resource_reservation_by_id(
             ResourceReservationResultDecision::NotFound,
         );
     };
-    let stored: DurableResourceReservation = resource_decode(row.value(), crypto)?;
+    let stored: DurableResourceReservation = resource_decode_row(
+        row.value(),
+        crypto,
+        "resource reservation",
+        graph,
+        reservation_id,
+    )?;
     if stored.record.tenant_ref != request.tenant_ref {
         // Preserve tenant isolation while keeping the public query vocabulary
         // typed and bounded.  Do not reveal whether another tenant owns this

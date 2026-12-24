@@ -5,7 +5,7 @@ use super::*;
 use medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST as ADMISSION_REQUEST;
 
 /// The start of the id of every WorkItem that was admitted as a run.
-pub const RUN_ID_PREFIX: &str = "work-item:";
+pub const RUN_ID_PREFIX: &str = medulla_store::redb_store::open_items::ITEM_ID_PREFIX;
 
 pub fn work_item_id(graph: &str, tenant: &str, run_id: &str) -> Result<String, String> {
     use sha2::{Digest, Sha256};

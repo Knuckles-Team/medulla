@@ -11424,3 +11424,128 @@
     :toState :MachineLifecycleMachine_Retired ;
     :guardedBy :MachineLifecycleMachine_Guard_RetireRequested ;
     :firedBy :MachineLifecycleMachine_Event_Retire .
+
+# spec: MEDULLA-DURABLE-KERNEL-R028.2.3, MEDULLA-PLACEMENT-R786.13
+:OpenEntriesState a owl:Class ;
+    rdfs:label "OpenEntries State"@en ;
+    rdfs:comment "A state of the open entries machine."@en ;
+    rdfs:subClassOf :State .
+
+:OpenEntriesTerminalState a owl:Class ;
+    rdfs:label "OpenEntries Terminal State"@en ;
+    rdfs:comment "A terminal state of the open entries machine."@en ;
+    rdfs:subClassOf :TerminalState, :OpenEntriesState .
+
+:OpenEntriesTransition a owl:Class ;
+    rdfs:label "OpenEntries Transition"@en ;
+    rdfs:comment "A transition of the open entries machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:OpenEntriesEvent a owl:Class ;
+    rdfs:label "OpenEntries Event"@en ;
+    rdfs:comment "An event of the open entries machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:OpenEntriesGuard a owl:Class ;
+    rdfs:label "OpenEntries Guard"@en ;
+    rdfs:comment "A guard of the open entries machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:OpenEntriesMachine a :StateMachine ;
+    rdfs:label "Open entries machine"@en ;
+    rdfs:comment "Whether the kept entries of the open work items, or of the open capacity leases, of a graph can be read instead of its rows."@en ;
+    :initialState :OpenEntriesMachine_Missing ;
+    :hasState :OpenEntriesMachine_Missing, :OpenEntriesMachine_Complete, :OpenEntriesMachine_Blocked .
+
+:OpenEntriesMachine_Missing a :OpenEntriesState ;
+    rdfs:label "Open entries Missing"@en ;
+    rdfs:comment "No entries: an earlier release wrote the graph, or its rows were replaced as a whole."@en ;
+    :storedForm "missing" .
+
+:OpenEntriesMachine_Complete a :OpenEntriesState ;
+    rdfs:label "Open entries Complete"@en ;
+    rdfs:comment "Every open row has an entry, and each of them can be read."@en ;
+    :storedForm "complete" .
+
+:OpenEntriesMachine_Blocked a :OpenEntriesState ;
+    rdfs:label "Open entries Blocked"@en ;
+    rdfs:comment "Every open row has an entry, and at least one row is damaged."@en ;
+    :storedForm "blocked" .
+
+:OpenEntriesMachine_Event_ReadRows a :OpenEntriesEvent ;
+    rdfs:label "Open entries ReadRows"@en ;
+    rdfs:comment "The open rows were read; from Missing, every row of the graph."@en .
+
+:OpenEntriesMachine_Event_ReplaceRows a :OpenEntriesEvent ;
+    rdfs:label "Open entries ReplaceRows"@en ;
+    rdfs:comment "The rows of the graph were replaced as a whole."@en .
+
+:OpenEntriesMachine_Guard_RowDamaged a :OpenEntriesGuard ;
+    rdfs:label "Open entries RowDamaged"@en ;
+    rdfs:comment "Guard: an open row, or one that may be open, can not be read."@en .
+
+:OpenEntriesMachine_O01 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O01"@en ;
+    :edgeId "O01" ;
+    :fromState :OpenEntriesMachine_Missing ;
+    :toState :OpenEntriesMachine_Blocked ;
+    :guardedBy :OpenEntriesMachine_Guard_RowDamaged ;
+    :firedBy :OpenEntriesMachine_Event_ReadRows .
+
+:OpenEntriesMachine_O02 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O02"@en ;
+    :edgeId "O02" ;
+    :fromState :OpenEntriesMachine_Missing ;
+    :toState :OpenEntriesMachine_Complete ;
+    :firedBy :OpenEntriesMachine_Event_ReadRows .
+
+:OpenEntriesMachine_O03 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O03"@en ;
+    :edgeId "O03" ;
+    :fromState :OpenEntriesMachine_Complete ;
+    :toState :OpenEntriesMachine_Blocked ;
+    :guardedBy :OpenEntriesMachine_Guard_RowDamaged ;
+    :firedBy :OpenEntriesMachine_Event_ReadRows .
+
+:OpenEntriesMachine_O04 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O04"@en ;
+    :edgeId "O04" ;
+    :fromState :OpenEntriesMachine_Complete ;
+    :toState :OpenEntriesMachine_Complete ;
+    :firedBy :OpenEntriesMachine_Event_ReadRows .
+
+:OpenEntriesMachine_O05 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O05"@en ;
+    :edgeId "O05" ;
+    :fromState :OpenEntriesMachine_Blocked ;
+    :toState :OpenEntriesMachine_Blocked ;
+    :guardedBy :OpenEntriesMachine_Guard_RowDamaged ;
+    :firedBy :OpenEntriesMachine_Event_ReadRows .
+
+:OpenEntriesMachine_O06 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O06"@en ;
+    :edgeId "O06" ;
+    :fromState :OpenEntriesMachine_Blocked ;
+    :toState :OpenEntriesMachine_Complete ;
+    :firedBy :OpenEntriesMachine_Event_ReadRows .
+
+:OpenEntriesMachine_O07 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O07"@en ;
+    :edgeId "O07" ;
+    :fromState :OpenEntriesMachine_Missing ;
+    :toState :OpenEntriesMachine_Missing ;
+    :firedBy :OpenEntriesMachine_Event_ReplaceRows .
+
+:OpenEntriesMachine_O08 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O08"@en ;
+    :edgeId "O08" ;
+    :fromState :OpenEntriesMachine_Complete ;
+    :toState :OpenEntriesMachine_Missing ;
+    :firedBy :OpenEntriesMachine_Event_ReplaceRows .
+
+:OpenEntriesMachine_O09 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O09"@en ;
+    :edgeId "O09" ;
+    :fromState :OpenEntriesMachine_Blocked ;
+    :toState :OpenEntriesMachine_Missing ;
+    :firedBy :OpenEntriesMachine_Event_ReplaceRows .

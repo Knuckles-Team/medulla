@@ -8,7 +8,7 @@ use super::validation::{bounded_texts, decision_name, request_digest};
 use super::{DurableLaneHold, DurableLaneInvocation};
 use medulla_protocol_types::protocol::Method;
 use medulla_resource_store::{
-    redb_store::resource::resource_decode, redb_store::resource::resource_encode,
+    redb_store::resource::resource_decode_row, redb_store::resource::resource_encode,
 };
 use medulla_result_types::epistemic_operations::DevelopmentLaneCleanupCompleteResult;
 use medulla_result_types::epistemic_operations::DevelopmentLaneCleanupCompleteResultSchemaVersion;
@@ -215,7 +215,8 @@ where
     let Some(row) = invocations.row((graph, tenant, key))? else {
         return Ok(None);
     };
-    let stored: DurableLaneInvocation = resource_decode(row.value(), crypto)?;
+    let stored: DurableLaneInvocation =
+        resource_decode_row(row.value(), crypto, "development lane answer", graph, key)?;
     durable_invocation_bounds(&stored)?;
     let digest = request_digest(method)?;
     if stored.method == method_name(method) && stored.request_digest == digest {

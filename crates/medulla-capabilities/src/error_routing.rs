@@ -48,6 +48,9 @@ const SHARED_SERVER_ERRORS: &[&str] = &[
     // Any graph operation can meet a graph whose stored rows could not be loaded
     // (MEDULLA-DURABLE-KERNEL-R862.14).
     "GRAPH_UNREADABLE",
+    // A write that counts or selects rows can meet one that is damaged
+    // (MEDULLA-DURABLE-KERNEL-R028.2.3, MEDULLA-PLACEMENT-R786.13).
+    "STORED_ROW_UNREADABLE",
     // Any request can name a graph that does not exist (MEDULLA-IDENTITY-R779).
     "GRAPH_NOT_FOUND",
     "AUTHENTICATION_REQUIRED",

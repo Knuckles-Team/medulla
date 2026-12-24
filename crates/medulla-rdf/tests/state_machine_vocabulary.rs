@@ -1825,3 +1825,11 @@ fn observe_machines_match_edge_tables() {
     }
     assert!(!MACHINES.contains("owl:imports"));
 }
+
+// spec: MEDULLA-DURABLE-KERNEL-R028.2.3
+// spec: MEDULLA-PLACEMENT-R786.13
+#[test]
+fn open_entries_machine_matches_edge_table() {
+    sm::assert_matches(&medulla_mutation_types::open_entries::OPEN_ENTRIES_MACHINE);
+    sm::assert_extends_core("OpenEntries");
+}

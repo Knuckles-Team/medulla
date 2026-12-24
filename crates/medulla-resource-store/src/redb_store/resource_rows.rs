@@ -195,11 +195,18 @@ pub fn resource_collect_disk_policy_rows(
             }
             break;
         }
+        let row_key = policy_key;
         let policy_key = policy_key
             .strip_prefix(&prefix)
             .ok_or_else(|| "resource disk-policy key escaped host scope".to_string())?;
         resource_text(policy_key, "resource disk_policy_key")?;
-        let policy = resource_decode::<DurableResourceDiskPolicy>(value.value(), crypto)?;
+        let policy = resource_decode_row::<DurableResourceDiskPolicy>(
+            value.value(),
+            crypto,
+            "resource disk policy",
+            graph,
+            row_key,
+        )?;
         rows.push((policy_key.to_string(), policy));
     }
     Ok(rows)

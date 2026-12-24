@@ -2,7 +2,7 @@
 //! a claim selects from.
 
 use crate::redb_store::work_item::test_shard::{
-    apply, open, run_request, submit_run_rows, with_node_rows, with_write, GRAPH,
+    apply, check_guard, open, run_request, submit_run_rows, with_node_rows, with_write, GRAPH,
 };
 use crate::redb_store::work_item::*;
 use medulla_protocol_types::protocol::Method;
@@ -40,8 +40,8 @@ fn cancel(shard: &Shard, id: &str) {
     apply(shard, &format!("cancel/{id}"), method, 4_000).expect("the item cancels");
 }
 
-fn claim(shard: &Shard, tag: &str, id: Option<&str>, now_ms: u64) {
-    let method = Method::ClaimWorkItem {
+fn claim_method(id: Option<&str>, now_ms: u64) -> Method {
+    Method::ClaimWorkItem {
         request: ClaimWorkItemRequest {
             schema_version: ClaimWorkItemRequestSchemaVersion::V1,
             tenant_ref: "tenant".into(),
@@ -55,8 +55,11 @@ fn claim(shard: &Shard, tag: &str, id: Option<&str>, now_ms: u64) {
             expected_submitter: None,
             max_tenant_in_flight: 4_096,
         },
-    };
-    apply(shard, tag, method, now_ms).expect("the claim answers");
+    }
+}
+
+fn claim(shard: &Shard, tag: &str, id: Option<&str>, now_ms: u64) {
+    apply(shard, tag, claim_method(id, now_ms), now_ms).expect("the claim answers");
 }
 
 /// The ids the entries name.
@@ -109,6 +112,33 @@ fn foreign_nodes_and_finished_items_do_not_count() {
     let mut open_now = vec![first, second];
     open_now.sort();
     assert_eq!(listed(&temp.shard, "listed"), open_now);
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R028.2.3
+#[test]
+fn every_edge_of_the_item_machine_leaves_the_entry_at_the_new_state() {
+    use medulla_types_contract::transition_refused::MachineState;
+    use medulla_work_types_orchestration::work_item_machine::WORK_ITEM_MACHINE;
+    let temp = open("open-items-edges");
+    let id = submit(&temp.shard, "item", 4_096).unwrap();
+    for edge in WORK_ITEM_MACHINE.edges {
+        for (end, state) in [("from", edge.from), ("to", edge.to)] {
+            with_node_rows(
+                &temp.shard,
+                &format!("{}-{end}", edge.id),
+                |nodes, ledger| {
+                    let stored = nodes.get((GRAPH, id.as_str()))?.unwrap().value().to_vec();
+                    let mut props: Props = decode_durable(&stored)?;
+                    props.insert("status".into(), state.stored().into());
+                    write_work_item_props(nodes, ledger, GRAPH, &id, &mut props, plain())
+                },
+            );
+        }
+        let entries = listed(&temp.shard, &format!("{}-listed", edge.id));
+        let rows = scanned(&temp.shard, &format!("{}-scanned", edge.id));
+        assert_eq!(entries, rows, "{}", edge.id);
+        assert_eq!(entries.is_empty(), edge.to.is_terminal(), "{}", edge.id);
+    }
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R028.2.3
@@ -189,4 +219,83 @@ fn two_submits_at_once_cannot_pass_the_bound() {
     });
     assert_eq!(answers.iter().filter(|answer| answer.is_ok()).count(), 1);
     assert_eq!(listed(&temp.shard, "listed").len(), 1);
+}
+
+/// Store `bytes` as the row of `id`, in a graph as an earlier release left it.
+fn store_raw(shard: &Shard, id: &str, bytes: &[u8]) {
+    with_node_rows(shard, &format!("raw/{id}"), |nodes, ledger| {
+        nodes.insert((GRAPH, id), bytes)?;
+        open_items::invalidate(ledger, GRAPH)
+    });
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R028.2.3
+/// A node whose stored value is no property map, or is cut off, says nothing about WorkItems.
+#[test]
+fn an_unreadable_foreign_row_stops_no_submit_and_no_claim() {
+    let temp = open("open-items-foreign-damage");
+    let first = submit(&temp.shard, "first", 4_096).unwrap();
+    let text = rmp_serde::to_vec(&["node_type", "WorkItem"]).unwrap();
+    let rows: [&[u8]; 4] = [&[0x91, 0x00], &[0x82, 0xa1, b'a'], &[], &text];
+    for (number, row) in rows.into_iter().enumerate() {
+        store_raw(&temp.shard, &format!("foreign-{number}"), row);
+        claim(&temp.shard, &format!("claim/{number}"), None, 1_000);
+        submit(&temp.shard, &format!("next-{number}"), 4_096).unwrap();
+    }
+    let refused = submit(&temp.shard, "over", 5).unwrap_err();
+    assert!(refused.starts_with("WORK_QUEUE_FULL"), "{refused}");
+    let listed = listed(&temp.shard, "listed");
+    assert_eq!(listed.len(), 5);
+    assert!(listed.contains(&first));
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R028.2.3
+/// A damaged row is a WorkItem by its history, by its label or by an id the engine chose. It is
+/// refused by its name, and the generic removal the text names is admitted and ends it.
+#[test]
+fn an_unreadable_work_item_is_named_and_never_counted_as_finished() {
+    let temp = open("open-items-damage");
+    let mut own = run_request();
+    own.work_item_id = Some("own-id".into());
+    own.run_id = None;
+    with_write(&temp.shard, "own", 1_000, |admitted| {
+        submit_run_rows(admitted, &own, "owner")
+    })
+    .unwrap();
+    let cases: [(&str, &[u8]); 3] = [
+        ("own-id", &[0x91, 0x00]),
+        ("generic", b"\x83\xa9node_type\xa8WorkItem\xa6status"),
+        ("work-item:chosen", &[0x00]),
+    ];
+    for (id, row) in cases {
+        store_raw(&temp.shard, id, row);
+        let refused = submit(&temp.shard, &format!("beside/{id}"), 4_096).unwrap_err();
+        assert!(refused.starts_with("STORED_ROW_UNREADABLE: "), "{refused}");
+        assert!(refused.contains(&format!("work item '{id}'")), "{refused}");
+        assert!(refused.contains("RemoveNode with this id"), "{refused}");
+
+        let removal = Method::RemoveNode { node_id: id.into() };
+        check_guard(&temp.shard, &format!("guard/{id}"), removal).unwrap();
+        with_node_rows(&temp.shard, &format!("removed/{id}"), |nodes, ledger| {
+            medulla_store::redb_store::remove_work_item_transitions(GRAPH, id, ledger)?;
+            nodes.remove((GRAPH, id))
+        });
+        submit(&temp.shard, &format!("after/{id}"), 4_096).unwrap();
+    }
+    assert_eq!(listed(&temp.shard, "listed").len(), cases.len());
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R028.2.3
+/// An item that is damaged after its entry was written stops the claim that would count it.
+#[test]
+fn a_claim_names_an_open_item_it_can_not_read() {
+    let temp = open("open-items-claim-damage");
+    let damaged = submit(&temp.shard, "damaged", 4_096).unwrap();
+    with_node_rows(&temp.shard, "damage", |nodes, _| {
+        nodes.insert((GRAPH, damaged.as_str()), &[0x91, 0x00][..])
+    });
+    let method = claim_method(None, 1_000);
+    let refused = apply(&temp.shard, "claim", method, 1_000).unwrap_err();
+    assert!(refused.starts_with("STORED_ROW_UNREADABLE: "), "{refused}");
+    assert!(refused.contains(&damaged), "{refused}");
 }
