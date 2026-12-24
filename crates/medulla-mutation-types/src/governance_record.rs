@@ -3,7 +3,7 @@
 //!
 //! An approval receipt, an order confirmation, a re-authentication, a spent mark, an approval
 //! rule, a rule seed marker, a playbook run, a server registration, a reservation of a wallet
-//! effect and a governance rule are stored as ordinary graph nodes, so every generic node
+//! effect, a governance rule and a query policy are stored as ordinary graph nodes, so every generic node
 //! writer can reach them. A caller that could create or change one would forge the decision it stands for: a ready receipt, a rule
 //! naming a role the caller holds. They are therefore a closed, typed list. A row belongs to
 //! a kind by what it IS: its `type`, `node_type`, `label` or one of its `labels`, or its node
@@ -68,6 +68,10 @@ pub const GOVERNANCE_RECORD_KINDS: &[GovernanceKind] = &[
     },
     GovernanceKind {
         label: "governance_rule",
+        id_prefix: None,
+    },
+    GovernanceKind {
+        label: "QueryPolicy",
         id_prefix: None,
     },
 ];

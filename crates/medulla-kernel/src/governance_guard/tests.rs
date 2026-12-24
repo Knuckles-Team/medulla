@@ -63,8 +63,9 @@ fn a_create_of_each_governance_kind_is_refused_by_label_and_by_id() {
         ("FleetServerRegistration", "fleet-server:t:x"),
         ("FleetServerRegistrationEvent", "fleet-server-event:t:x"),
         ("WalletEffectReservation", "wallet-effect:t:x"),
-        // This kind has no reserved id; its label alone names it.
+        // These kinds have no reserved id; the label alone names them.
         ("governance_rule", ""),
+        ("QueryPolicy", ""),
     ];
     // Every kind of the list is tried, one added later as well.
     assert!(kinds
