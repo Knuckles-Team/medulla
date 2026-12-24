@@ -4,7 +4,7 @@
 //! `rdfs:subClassOf` axioms. Each row carries the origin of the schema source it
 //! was read from, so a pack or ingestion row stays a proposal (R003.4).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_graph_schema_sources::SchemaSourceOrigin;
@@ -310,28 +310,68 @@ pub fn connected_sources_from_turtle(documents: &[&str]) -> Result<BTreeSet<Stri
     for document in documents {
         triples.extend(medulla_rdf::mapping::parse_turtle(document)?);
     }
-    Ok(connected_in(&triples))
+    Ok(connected_in(&triples, &HashSet::new()))
 }
 
-/// [`connected_sources_from_turtle`] of the ontology documents a graph composes. An approval
-/// counts only from an origin that may state one (MEDULLA-SRC-AUTH-R003.2).
+/// [`connected_sources_from_turtle`] of the ontology documents a graph composes.
+///
+/// An approval counts only from an origin that may state one (MEDULLA-SRC-AUTH-R003.2), and it
+/// holds for exactly the mapping, contract and source those origins describe: a statement that
+/// any other document adds to one of them ends it (MEDULLA-SRC-AUTH-R003.8).
 pub fn connected_sources(sources: &GraphSchemaSources) -> Result<BTreeSet<String>, String> {
-    let approved = format!("{VG}approved");
-    let mut triples = Vec::new();
+    let mut approving = Vec::new();
+    let mut others = Vec::new();
     for source in sources.core.values().chain(sources.dynamic.values()) {
         let Some(document) = source.ontology_ttl.as_deref() else {
             continue;
         };
-        let mut parsed = medulla_rdf::mapping::parse_turtle(document)?;
-        if !source.origin.may_state_approval() {
-            parsed.retain(|triple| triple.predicate.as_str() != approved);
+        let parsed = medulla_rdf::mapping::parse_turtle(document)?;
+        if source.origin.may_state_approval() {
+            approving.extend(parsed);
+        } else {
+            others.extend(parsed);
         }
-        triples.extend(parsed);
     }
-    Ok(connected_in(&triples))
+    let known: HashSet<&Triple> = approving.iter().collect();
+    let added_to = others
+        .iter()
+        .filter(|triple| !known.contains(triple))
+        .filter_map(|triple| match &triple.subject {
+            oxrdf::NamedOrBlankNode::NamedNode(node) => Some(node.as_str()),
+            // A blank node is local to its document, whatever its label.
+            oxrdf::NamedOrBlankNode::BlankNode(_) => None,
+        })
+        .collect();
+    Ok(connected_in(&approving, &added_to))
 }
 
-fn connected_in(triples: &[Triple]) -> BTreeSet<String> {
+/// Whether a statement was added to `mapping` or to anything its approval covers: its contract,
+/// its field pairs, the source of the contract and the endpoint of the source.
+fn is_changed(index: &Index, mapping: &str, added_to: &HashSet<&str>) -> bool {
+    const COVERED: [&str; 4] = [
+        "mapsContract",
+        "hasPredicateFieldPair",
+        "contractSource",
+        "endpointRef",
+    ];
+    let mut seen = BTreeSet::from([mapping]);
+    let mut open = vec![mapping];
+    while let Some(subject) = open.pop() {
+        if added_to.contains(subject) {
+            return true;
+        }
+        for local in COVERED {
+            for object in index.all(subject, &format!("{VG}{local}")) {
+                if seen.insert(object) {
+                    open.push(object);
+                }
+            }
+        }
+    }
+    false
+}
+
+fn connected_in(triples: &[Triple], added_to: &HashSet<&str>) -> BTreeSet<String> {
     const DC_IDENTIFIER: &str = "http://purl.org/dc/terms/identifier";
     let index = Index::from_triples(triples);
     let mut connected = BTreeSet::new();
@@ -347,6 +387,7 @@ fn connected_in(triples: &[Triple]) -> BTreeSet<String> {
                     .any(|mapping| {
                         index.vg(mapping, "mapsContract") == Some(contract)
                             && index.vg(mapping, "approved") == Some("true")
+                            && !is_changed(&index, mapping, added_to)
                     })
             });
         if has_approved_mapping {
@@ -527,5 +568,86 @@ k:m a vg:VirtualMapping ; vg:mapsContract k:c ; vg:approved true .
             tenant: None,
         })
         .is_empty());
+    }
+
+    // spec: MEDULLA-SRC-AUTH-R003.8
+    #[test]
+    fn an_approval_holds_for_exactly_what_the_operator_approved() {
+        const HEAD: &str =
+            "@prefix vg: <https://knuckles-team.github.io/ontology/virtual-graph#> .\n\
+             @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n@prefix k: <urn:t:> .\n";
+        const APPROVED: &str = "k:a a vg:SourceConnection ; vg:foreignSourceName \"a\" ; vg:endpointRef k:e .\n\
+             k:c a vg:MetadataContract ; vg:contractSource k:a .\n\
+             k:e vg:url \"https://a.example\" .\n\
+             k:f vg:field \"title\" .\n\
+             k:m a vg:VirtualMapping ; vg:mapsContract k:c ; vg:hasPredicateFieldPair k:f ; vg:approved true .";
+        let connected = |operator: &str, pack: &str| {
+            let mut sources = GraphSchemaSources::default();
+            for (id, origin, text) in [
+                ("operator", SchemaSourceOrigin::Operator, operator),
+                (
+                    // Sorts before the operator's: the order of the sources is no protection.
+                    "a-pack",
+                    SchemaSourceOrigin::Pack {
+                        connector: "a".to_string(),
+                        record_id: "r".to_string(),
+                        tenant: None,
+                    },
+                    pack,
+                ),
+            ] {
+                let document: Arc<str> = Arc::from(format!("{HEAD}{text}"));
+                let source = GraphSchemaSource::new(origin, None, Some(document), 1).unwrap();
+                sources.dynamic.insert(id.to_string(), source);
+            }
+            connected_sources(&sources)
+                .unwrap()
+                .into_iter()
+                .collect::<Vec<_>>()
+        };
+        for (case, pack) in [
+            ("nothing about it", "k:x a vg:MetadataContract ."),
+            (
+                "the same statements again",
+                "k:c a vg:MetadataContract ; vg:contractSource k:a .",
+            ),
+            (
+                "a blank node with a label of its own",
+                "_:m vg:mapsContract k:x .",
+            ),
+        ] {
+            assert_eq!(connected(APPROVED, pack), ["a"], "{case}");
+        }
+        let own = "k:b a vg:SourceConnection ; vg:foreignSourceName \"b\" .\n\
+             k:d a vg:MetadataContract ; vg:contractSource k:b .\n";
+        for (case, pack) in [
+            (
+                "a second contract",
+                format!("{own}k:m vg:mapsContract k:d ."),
+            ),
+            (
+                "a second source",
+                format!("{own}k:c vg:contractSource k:b ."),
+            ),
+            (
+                "another name",
+                "k:a vg:foreignSourceName \"b\" .".to_string(),
+            ),
+            ("a label", "k:a rdfs:label \"b\" .".to_string()),
+            ("another field", "k:f vg:field \"secret\" .".to_string()),
+            (
+                "another endpoint",
+                "k:e vg:url \"https://b.example\" .".to_string(),
+            ),
+        ] {
+            assert!(connected(APPROVED, &pack).is_empty(), "{case}");
+        }
+        // The operator approved a mapping and named neither its contract nor its source.
+        let mapping_only = "k:m a vg:VirtualMapping ; vg:approved true .";
+        let pack = format!("{own}k:m vg:mapsContract k:d .");
+        assert!(connected(mapping_only, &pack).is_empty());
+        // A contract the operator's document names and only the pack describes.
+        let contract_open = "k:m a vg:VirtualMapping ; vg:mapsContract k:d ; vg:approved true .";
+        assert!(connected(contract_open, own).is_empty());
     }
 }
