@@ -452,3 +452,110 @@ fn an_administrator_revokes_a_lease_and_its_holder_is_told_to_stop() {
         .commit(&revoke(&second.lease_id, "bad\u{7}reason"))
         .is_err());
 }
+
+/// Store `count` copies of a finished lease the way an earlier release left them.
+fn seed_finished(harness: &Harness, count: usize) {
+    let finished = harness.status("lease-done").leases[0].clone();
+    assert_eq!(finished.state, CapacityLeaseState::Released);
+    let members = harness.shard.graph_members(&[GRAPH]).unwrap();
+    let (group, batches) = harness
+        .shard
+        .admit_maintenance(&members, "seed-finished")
+        .unwrap();
+    let write = super::ShardWrite::open(&harness.shard, &group, &members, &batches).unwrap();
+    {
+        let rows = write.graph(GRAPH).unwrap();
+        let mut leases = rows.open_scoped_table(super::LEASES).unwrap();
+        for number in 0..count {
+            let mut lease = finished.clone();
+            lease.lease_id = format!("finished-{number:06}");
+            let bytes = rmp_serde::to_vec_named(&lease).unwrap();
+            let sealed = DurableCrypto::none().seal(&bytes).into_owned();
+            leases
+                .insert((GRAPH, lease.lease_id.as_str()), sealed.as_slice())
+                .unwrap();
+        }
+    }
+    write.finish().unwrap();
+    harness.shard.commit_drain(group, &batches, 40).unwrap();
+}
+
+// spec: MEDULLA-PLACEMENT-R786.13
+#[test]
+fn finished_leases_never_fill_the_bound() {
+    let mut harness = Harness::open("finished");
+    harness.declare(1, 0);
+    let done = only(
+        harness
+            .acquire("done", "holder", LeasePriority::Lane, 10)
+            .unwrap(),
+    );
+    harness.hold(release, &done, "holder", 20).unwrap();
+    seed_finished(&harness, 5_000);
+
+    let holder = only(
+        harness
+            .acquire("a", "holder-a", LeasePriority::Lane, 50)
+            .expect("finished leases do not stop a new one"),
+    );
+    let waiting = only(
+        harness
+            .acquire("b", "holder-b", LeasePriority::Lane, 60)
+            .unwrap(),
+    );
+    assert_eq!(waiting.state, CapacityLeaseState::Queued);
+    harness.hold(release, &holder, "holder-a", 70).unwrap();
+    assert_eq!(
+        harness.state(&waiting.lease_id),
+        CapacityLeaseState::Granted
+    );
+    let expired = harness.sweep(100_000);
+    assert_eq!(expired.reclaimed_lease_ids, [waiting.lease_id]);
+}
+
+/// The open leases by the entries, and by a reading of every row.
+fn open_both_ways(harness: &Harness) -> [Vec<String>; 2] {
+    let handle = harness.shard.graph(GRAPH).unwrap();
+    let read = harness.shard.read(&handle).unwrap();
+    let ids = |leases: Vec<CapacityLease>| leases.into_iter().map(|lease| lease.lease_id).collect();
+    let entries = super::open_leases::snapshot(&read, GRAPH, DurableCrypto::none());
+    let rows = read.scoped_owner_table(super::LEASES).unwrap();
+    let rows = rows.scope_rows().unwrap();
+    let rows = rows.map(|row| decode_durable::<CapacityLease>(row.unwrap().1.value()).unwrap());
+    let open = rows.filter(super::open_leases::is_open).collect();
+    [ids(entries.expect("the entries are complete")), ids(open)]
+}
+
+// spec: MEDULLA-PLACEMENT-R786.13
+#[test]
+fn the_open_entries_equal_a_reading_of_every_lease() {
+    let mut harness = Harness::open("entries");
+    harness.declare(3, 0);
+    let mut held = Vec::new();
+    for step in 0..60_u64 {
+        let now = 10 + step * 90;
+        // A fixed mixture of new, started, released, refused and overdue leases.
+        match step * 7 % 5 {
+            0..=2 => held.push(only(
+                harness
+                    .acquire(&format!("{step:02}"), "holder", LeasePriority::Lane, now)
+                    .unwrap(),
+            )),
+            3 if !held.is_empty() => {
+                let lease = held.remove(step as usize % held.len());
+                let method = if step % 2 == 0 { release } else { start };
+                // A refused call aborts its commit and leaves entry and row as they were.
+                let _ = harness.hold(method, &lease, "holder", now);
+            }
+            _ => drop(harness.sweep(now)),
+        }
+        let [entries, rows] = open_both_ways(&harness);
+        assert_eq!(entries, rows, "after step {step}");
+    }
+    // A sweep takes at most 16 leases, and a slot it frees goes to the next in the queue.
+    let mut now = 1_000_000;
+    while !harness.sweep(now).reclaimed_lease_ids.is_empty() {
+        now += 100_000;
+    }
+    assert_eq!(open_both_ways(&harness), [Vec::<String>::new(), Vec::new()]);
+}

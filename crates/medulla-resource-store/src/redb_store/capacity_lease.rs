@@ -48,9 +48,11 @@ use medulla_protocol_types::protocol::Method;
 use medulla_store::{redb_store::decode_durable, redb_store::DurableCrypto};
 use medulla_store::{redb_store::shard::Shard, redb_store::shard::ShardWrite};
 
+mod open_leases;
 #[cfg(test)]
 mod tests;
 mod throttle;
+use open_leases::LeaseRows;
 // The cipher exists only in a build with encryption at rest.
 #[cfg(all(test, feature = "security"))]
 mod replay_tests;
@@ -68,6 +70,8 @@ pub mod headroom;
 pub use headroom::headroom;
 
 const MAX_SCAN: usize = 4096;
+/// How many leases of one graph may hold or wait for capacity at once. Finished ones do not count.
+const MAX_OPEN: usize = 4096;
 const DEFAULT_TTL_MS: u64 = 60_000;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -196,22 +200,13 @@ fn idle_sweep_result(
     }
     let handle = shard.graph(graph).ok()?;
     let read = shard.read(&handle).ok()?;
-    let leases = read.scoped_owner_table(LEASES).ok()?;
-    let mut scanned = 0usize;
-    for row in leases.scope_rows().ok()? {
-        let (_, value) = row.ok()?;
-        scanned += 1;
-        if scanned > MAX_SCAN {
-            return None;
-        }
-        let lease: CapacityLease = decode_durable(&crypto.unseal(value.value()).ok()?).ok()?;
-        if matches!(
-            lease.state,
-            CapacityLeaseState::Queued | CapacityLeaseState::Granted | CapacityLeaseState::Running
-        ) && lease.deadline_passed(request.now_ms)
-        {
-            return None;
-        }
+    // Nothing is known about a graph without entries: the sweep itself reads it once.
+    let deadline_passed = |lease: &CapacityLease| lease.deadline_passed(request.now_ms);
+    if open_leases::snapshot(&read, graph, crypto)?
+        .iter()
+        .any(deadline_passed)
+    {
+        return None;
     }
     encode(&CapacityReclaimResult {
         schema_version: NativeControlSchemaVersion::V1,
@@ -353,7 +348,7 @@ pub fn read(
     let cells = read.scoped_owner_table(CELLS)?;
     let leases = read.scoped_owner_table(LEASES)?;
     let cell_rows = scan_status_cells(&cells, request, crypto)?;
-    let lease_rows = scan_status_leases(&leases, request, crypto)?;
+    let lease_rows = scan_status_leases(&leases, graph, request, crypto)?;
     let next_cursor = lease_rows.last().map(|lease| lease.lease_id.clone());
     // The history travels beside the lease rows, newest 50 per lease, oldest first.
     let mut lease_rows = lease_rows;
@@ -407,20 +402,28 @@ fn scan_status_cells(
 
 fn scan_status_leases(
     leases: &ScopedOwnerTable<(&'static str, &'static str), &'static [u8]>,
+    graph: &str,
     request: &CapacityStatusRequest,
     crypto: DurableCrypto<'_>,
 ) -> Result<Vec<CapacityLease>, String> {
     let mut lease_rows = Vec::new();
-    let mut scanned_leases = 0usize;
-    let cursor = request.cursor.as_deref().unwrap_or("");
-    for row in leases.scope_rows()? {
+    // One lease is read by its id, a page from its cursor on. `max_count` bounds the page.
+    let from = request.lease_id.as_deref().or(request.cursor.as_deref());
+    for row in leases.scope_rows_from((graph, from.unwrap_or("")))? {
         let (key, value) = row?;
         let (_, lease_id) = key.value();
-        scanned_leases += 1;
-        if scanned_leases > MAX_SCAN {
-            return Err("capacity status lease scan exceeds native bound".to_string());
+        if request
+            .lease_id
+            .as_deref()
+            .is_some_and(|wanted| wanted != lease_id)
+        {
+            break;
         }
-        if !cursor.is_empty() && lease_id <= cursor {
+        if request
+            .cursor
+            .as_deref()
+            .is_some_and(|cursor| lease_id <= cursor)
+        {
             continue;
         }
         let lease: CapacityLease = decode_durable(&crypto.unseal(value.value())?)?;
@@ -430,9 +433,6 @@ fn scan_status_leases(
         lease_rows.push(lease);
         if lease_rows.len() >= request.max_count as usize {
             break;
-        }
-        if lease_rows.len() > MAX_CAPACITY_STATUS_ROWS {
-            return Err("capacity status lease page exceeds native bound".to_string());
         }
     }
     Ok(lease_rows)
@@ -564,7 +564,7 @@ fn acquire(
     let rows = write.graph(graph)?;
     let cells = rows.open_scoped_table(CELLS)?;
     let mut usage = rows.open_scoped_table(USAGE)?;
-    let mut leases = rows.open_scoped_table(LEASES)?;
+    let mut leases = LeaseRows::open(write, graph, crypto)?;
     let mut demands = request.demands.clone();
     demands.sort_by(|left, right| {
         (&left.cell_id, &left.resource_class, left.amount).cmp(&(
@@ -660,11 +660,11 @@ fn acquire(
         if lease.state != CapacityLeaseState::Queued {
             continue;
         }
-        if let Some(value) = leases.get((graph, lease.lease_id.as_str()))? {
-            *lease = decode_durable(&crypto.unseal(value.value())?)?;
+        if let Some(stored) = leases.get(&lease.lease_id)? {
+            *lease = stored;
         }
         if queue_position.is_none() && lease.state == CapacityLeaseState::Queued {
-            queue_position = Some(queue_position_of(&leases, lease, crypto)?);
+            queue_position = Some(queue_position_of(&mut leases, lease)?);
         }
     }
     let result = CapacityAcquireResult {
@@ -748,7 +748,7 @@ struct IssueInputs<'a> {
 /// Assign the next fence token, mint the lease, move it out of `Requested`, and durably
 /// record both the lease row and the cell's updated usage row for one already-priced demand.
 fn issue_acquired_lease(
-    leases: &mut CapacityRows<'_>,
+    leases: &mut LeaseRows<'_, '_>,
     usage: &mut CapacityRows<'_>,
     graph: &str,
     inputs: IssueInputs<'_>,
@@ -769,7 +769,7 @@ fn issue_acquired_lease(
         .checked_add(1)
         .ok_or_else(|| "capacity fence exhausted".to_string())?;
     let lease_id = lease_id(request, demand, index, digest)?;
-    if leases.get((graph, lease_id.as_str()))?.is_some() {
+    if leases.get(&lease_id)?.is_some() {
         return Err("capacity lease id is already in use".to_string());
     }
     let mut lease = CapacityLease {
@@ -821,9 +821,7 @@ fn issue_acquired_lease(
             .checked_add(demand.amount)
             .ok_or_else(|| "capacity usage overflow".to_string())?;
     }
-    let sealed_lease_bytes = rmp_serde::to_vec_named(&lease).map_err(|e| e.to_string())?;
-    let sealed_lease = crypto.seal(&sealed_lease_bytes);
-    leases.insert((graph, lease.lease_id.as_str()), sealed_lease.as_ref())?;
+    leases.put(&lease)?;
     let sealed_usage_bytes = rmp_serde::to_vec_named(&row).map_err(|e| e.to_string())?;
     let sealed_usage = crypto.seal(&sealed_usage_bytes);
     usage.insert((graph, demand.cell_id.as_str()), sealed_usage.as_ref())?;
@@ -837,38 +835,22 @@ struct GrantSite<'a> {
     now_ms: u64,
 }
 
-/// The queued leases of one cell, read from the lease table (bounded by `MAX_SCAN`).
+/// The queued leases of one cell.
 fn queued_leases_of(
-    leases: &CapacityRows<'_>,
+    leases: &mut LeaseRows<'_, '_>,
     cell_id: &str,
-    crypto: DurableCrypto<'_>,
 ) -> Result<Vec<CapacityLease>, String> {
-    let mut queued = Vec::new();
-    let mut scanned = 0usize;
-    for row in leases.scope_rows()? {
-        let (_, value) = row?;
-        scanned += 1;
-        if scanned > MAX_SCAN {
-            return Err("capacity queue scan exceeds native bound".to_string());
-        }
-        let lease: CapacityLease = decode_durable(&crypto.unseal(value.value())?)?;
-        if lease.cell_id == cell_id && lease.state == CapacityLeaseState::Queued {
-            queued.push(lease);
-        }
-    }
+    let mut queued = leases.open_leases()?;
+    queued.retain(|lease| lease.cell_id == cell_id && lease.state == CapacityLeaseState::Queued);
     Ok(queued)
 }
 
 /// The place of a queued lease in its cell's queue, counted from 1: one more than the number
 /// of queued leases ahead of it in `grant_order`'s ranking (priority, then `queue_seq`).
-fn queue_position_of(
-    leases: &CapacityRows<'_>,
-    lease: &CapacityLease,
-    crypto: DurableCrypto<'_>,
-) -> Result<u64, String> {
+fn queue_position_of(leases: &mut LeaseRows<'_, '_>, lease: &CapacityLease) -> Result<u64, String> {
     let key = |l: &CapacityLease| (l.priority, l.queue_seq.unwrap_or(u64::MAX));
     let mine = key(lease);
-    let ahead = queued_leases_of(leases, &lease.cell_id, crypto)?
+    let ahead = queued_leases_of(leases, &lease.cell_id)?
         .iter()
         .filter(|other| other.lease_id != lease.lease_id && key(other) < mine)
         .count();
@@ -880,7 +862,7 @@ fn queue_position_of(
 /// It runs in the transaction of the event that freed the capacity.
 fn grant_next_cell(
     cells: &CapacityRows<'_>,
-    leases: &mut CapacityRows<'_>,
+    leases: &mut LeaseRows<'_, '_>,
     usage: &mut CapacityRows<'_>,
     site: GrantSite<'_>,
     crypto: DurableCrypto<'_>,
@@ -900,7 +882,7 @@ fn grant_next_cell(
         .map(|value| decode_durable::<DurableUsage>(&crypto.unseal(value.value())?))
         .transpose()?
         .unwrap_or_default();
-    let queued = queued_leases_of(leases, cell_id, crypto)?;
+    let queued = queued_leases_of(leases, cell_id)?;
     let refs: Vec<&CapacityLease> = queued.iter().collect();
     let order = grant_order(&cell, row.leased_amount, &refs);
     let mut granted = Vec::with_capacity(order.len());
@@ -921,9 +903,7 @@ fn grant_next_cell(
             .leased_amount
             .checked_add(lease.amount)
             .ok_or_else(|| "capacity usage overflow".to_string())?;
-        let sealed_bytes = rmp_serde::to_vec_named(&lease).map_err(|e| e.to_string())?;
-        let sealed = crypto.seal(&sealed_bytes);
-        leases.insert((graph, lease.lease_id.as_str()), sealed.as_ref())?;
+        leases.put(&lease)?;
         granted.push(id);
     }
     if !granted.is_empty() {
@@ -1035,7 +1015,7 @@ fn mutate_leases(
         return Ok(result);
     }
     let rows = write.graph(graph)?;
-    let leases_table = rows.open_scoped_table(LEASES)?;
+    let leases_table = LeaseRows::open(write, graph, crypto)?;
     let cells_table = rows.open_scoped_table(CELLS)?;
     let mut snapshots = Vec::with_capacity(request.leases.len());
     for fence in &request.leases {
@@ -1055,7 +1035,7 @@ fn mutate_leases(
     drop(leases_table);
     drop(cells_table);
     let cells_table = rows.open_scoped_table(CELLS)?;
-    let mut leases_table = rows.open_scoped_table(LEASES)?;
+    let mut leases_table = LeaseRows::open(write, graph, crypto)?;
     let mut usage = rows.open_scoped_table(USAGE)?;
     let mut output = Vec::with_capacity(snapshots.len());
     let mut freed_cells = BTreeSet::new();
@@ -1145,7 +1125,7 @@ fn refusal_text(
 /// `illegal_transition`), lease epoch, cell epoch (CAS), fence token, and the deadline, in
 /// that order.
 fn check_lease_fence(
-    leases_table: &CapacityRows<'_>,
+    leases_table: &LeaseRows<'_, '_>,
     cells_table: &CapacityRows<'_>,
     graph: &str,
     request: &CapacityLeaseMutationRequest,
@@ -1154,9 +1134,8 @@ fn check_lease_fence(
     crypto: DurableCrypto<'_>,
 ) -> Result<FenceCheck, String> {
     let current = leases_table
-        .get((graph, fence.lease_id.as_str()))?
-        .ok_or_else(|| format!("capacity lease '{}' was not found", fence.lease_id))
-        .and_then(|value| decode_durable::<CapacityLease>(&crypto.unseal(value.value())?))?;
+        .get(&fence.lease_id)?
+        .ok_or_else(|| format!("capacity lease '{}' was not found", fence.lease_id))?;
     let event = op.event();
     if current.tenant_ref != request.tenant_ref || current.actor_digest != request.owner_digest {
         return Err(refusal_text(
@@ -1219,7 +1198,7 @@ fn check_lease_fence(
 /// Apply a renewal, start or release to one already-fence-checked lease snapshot and
 /// durably record the lease (and, on release, the cell's usage row).
 fn apply_lease_mutation(
-    leases_table: &mut CapacityRows<'_>,
+    leases_table: &mut LeaseRows<'_, '_>,
     usage: &mut CapacityRows<'_>,
     graph: &str,
     (request, op): (&CapacityLeaseMutationRequest, LeaseOp),
@@ -1250,9 +1229,7 @@ fn apply_lease_mutation(
     lease
         .validate()
         .map_err(|error| format!("invalid capacity lease: {error:?}"))?;
-    let sealed_bytes = rmp_serde::to_vec_named(&lease).map_err(|e| e.to_string())?;
-    let sealed = crypto.seal(&sealed_bytes);
-    leases_table.insert((graph, lease.lease_id.as_str()), sealed.as_ref())?;
+    leases_table.put(&lease)?;
     Ok(lease)
 }
 
@@ -1269,14 +1246,9 @@ fn revoke(
     request.validate()?;
     let rows = write.graph(graph)?;
     let cells = rows.open_scoped_table(CELLS)?;
-    let mut leases = rows.open_scoped_table(LEASES)?;
+    let mut leases = LeaseRows::open(write, graph, crypto)?;
     let mut usage = rows.open_scoped_table(USAGE)?;
-    let found = match leases.get((graph, request.lease_id.as_str()))? {
-        Some(value) => Some(decode_durable::<CapacityLease>(
-            &crypto.unseal(value.value())?,
-        )?),
-        None => None,
-    };
+    let found = leases.get(&request.lease_id)?;
     let Some(mut lease) = found.filter(|lease| lease.tenant_ref == request.tenant_ref) else {
         return Ok(CapacityMutationResult {
             schema_version: NativeControlSchemaVersion::V1,
@@ -1300,9 +1272,7 @@ fn revoke(
     if held {
         return_slot(&mut usage, graph, &lease, crypto)?;
     }
-    let sealed_bytes = rmp_serde::to_vec_named(&lease).map_err(|e| e.to_string())?;
-    let sealed = crypto.seal(&sealed_bytes);
-    leases.insert((graph, lease.lease_id.as_str()), sealed.as_ref())?;
+    leases.put(&lease)?;
     grant_next_cell(
         &cells,
         &mut leases,
@@ -1387,10 +1357,10 @@ fn reclaim_expired_inner(
     } = scope;
     let rows = write.graph(graph)?;
     let cells = rows.open_scoped_table(CELLS)?;
-    let mut leases = rows.open_scoped_table(LEASES)?;
+    let mut leases = LeaseRows::open(write, graph, crypto)?;
     let mut usage = rows.open_scoped_table(USAGE)?;
     let candidates = scan_expired_candidates(
-        &leases,
+        &mut leases,
         now_ms,
         ExpiryScanFilter {
             tenant,
@@ -1398,7 +1368,6 @@ fn reclaim_expired_inner(
             cursor,
             max_count,
         },
-        crypto,
     )?;
     let mut expired = Vec::with_capacity(candidates.len());
     let mut freed_cells = BTreeSet::new();
@@ -1444,14 +1413,12 @@ struct ExpiryScanFilter<'a> {
     pub max_count: usize,
 }
 
-/// Bounded scan of this graph's LEASES rows for active/renewed leases past
-/// `now_ms`, honoring the tenant/cell/cursor filter and paging at
-/// `max_count`. Does not mutate anything — callers reclaim the returned rows.
+/// The open leases of this graph whose deadline passed before `now_ms`, under the
+/// tenant/cell/cursor filter and at most `max_count`. The caller expires them.
 fn scan_expired_candidates(
-    leases: &CapacityRows<'_>,
+    leases: &mut LeaseRows<'_, '_>,
     now_ms: u64,
     filter: ExpiryScanFilter<'_>,
-    crypto: DurableCrypto<'_>,
 ) -> Result<Vec<(String, CapacityLease)>, String> {
     let ExpiryScanFilter {
         tenant,
@@ -1459,40 +1426,24 @@ fn scan_expired_candidates(
         cursor,
         max_count,
     } = filter;
-    let mut candidates = Vec::new();
-    let mut scanned = 0usize;
-    for row in leases.scope_rows()? {
-        let (key, value) = row?;
-        let (_, lease_id) = key.value();
-        scanned += 1;
-        if scanned > MAX_SCAN {
-            return Err("capacity expiry scan exceeds native bound".to_string());
-        }
-        if cursor.is_some_and(|after| lease_id <= after) {
-            continue;
-        }
-        let lease: CapacityLease = decode_durable(&crypto.unseal(value.value())?)?;
-        if !matches!(
-            lease.state,
-            CapacityLeaseState::Queued | CapacityLeaseState::Granted | CapacityLeaseState::Running
-        ) || !lease.deadline_passed(now_ms)
-            || tenant.is_some_and(|wanted| wanted != lease.tenant_ref)
-            || cell_id.is_some_and(|wanted| wanted != lease.cell_id)
-        {
-            continue;
-        }
-        candidates.push((lease_id.to_string(), lease));
-        if candidates.len() >= max_count {
-            break;
-        }
-    }
-    Ok(candidates)
+    Ok(leases
+        .open_leases()?
+        .into_iter()
+        .filter(|lease| {
+            lease.deadline_passed(now_ms)
+                && cursor.is_none_or(|after| lease.lease_id.as_str() > after)
+                && tenant.is_none_or(|wanted| wanted == lease.tenant_ref)
+                && cell_id.is_none_or(|wanted| wanted == lease.cell_id)
+        })
+        .take(max_count)
+        .map(|lease| (lease.lease_id.clone(), lease))
+        .collect())
 }
 
 /// Fire `Expire` on one already-selected candidate lease and durably record it plus, when it
 /// held a slot, its cell's decremented usage row (edges B13 to B15).
 fn reclaim_one_lease(
-    leases: &mut CapacityRows<'_>,
+    leases: &mut LeaseRows<'_, '_>,
     usage: &mut CapacityRows<'_>,
     graph: &str,
     (lease_id, now_ms): (String, u64),
@@ -1510,9 +1461,7 @@ fn reclaim_one_lease(
     if held {
         return_slot(usage, graph, &lease, crypto)?;
     }
-    let sealed_lease_bytes = rmp_serde::to_vec_named(&lease).map_err(|e| e.to_string())?;
-    let sealed_lease = crypto.seal(&sealed_lease_bytes);
-    leases.insert((graph, lease_id.as_str()), sealed_lease.as_ref())?;
+    leases.put(&lease)?;
     Ok(lease_id)
 }
 
