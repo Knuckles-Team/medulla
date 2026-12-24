@@ -24,8 +24,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_competency_served import CASES, _connect, _items, _links, _prepare, _read
 
+from connector_competency.test_competency_served import (
+    CASES,
+    _connect,
+    _items,
+    _links,
+    _prepare,
+    _read,
+)
 from medulla.generated import query
 
 CASE = next(case for case in CASES if case.id == "ansible-tower.q2")
