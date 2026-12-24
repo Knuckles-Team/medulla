@@ -1281,6 +1281,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         ],
     ),
     // MEDULLA-REPO-INGEST-R007/R008: an over-budget batch is refused whole.
+    // MEDULLA-SDLC-R014: a contract, a plan or a principle that names a row nobody has.
     // MEDULLA-REPO-INGEST-R801: a cycle among architecture layers, and a malformed
     // commit digest of the scoped history, refuse the batch.
     (
@@ -1289,9 +1290,13 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "AST_INPUT_INVALID",
             "AST_INPUT_LIMIT",
             "CHANGESET_NODE_CONFLICT",
+            "CONTRACT_ROW_UNRESOLVED",
             "INVALID_COMMIT_DIGEST",
             "LAYER_CYCLE",
+            "PLAN_PHASE_UNKNOWN",
+            "PRINCIPLE_UNRESOLVED",
             "REPOSITORY_BATCH_TOO_LARGE",
+            "REQUIREMENT_UNRESOLVED",
         ],
     ),
     // MEDULLA-DURABLE-KERNEL-R700.4: a retention policy the engine refuses to run.

@@ -75,7 +75,6 @@ pub struct RowVisibility {
 }
 
 /// Reserved RLS property keys (this crate's own native convention).
-#[cfg(feature = "security")]
 pub const RLS_OWNER_KEY: &str = "_owner";
 
 #[cfg(feature = "security")]
@@ -89,7 +88,6 @@ pub const RLS_GRANTS_KEY: &str = "_grants";
 /// canonical going forward by
 /// `decisions/GOC-61-ownership-property-convention.md`; read here as a
 /// fallback, never written by this crate.
-#[cfg(feature = "security")]
 pub const RLS_OWNER_ID_KEY: &str = "_owner_id";
 
 #[cfg(feature = "security")]

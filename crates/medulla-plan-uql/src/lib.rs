@@ -35,6 +35,7 @@ pub mod rules;
 /// Watermark change capture for an attached SQLite file
 /// (MEDULLA-UNIFIED-DATA-PLANE-R015.2.2.2). Pure `std` over the SQLite format reader.
 #[allow(missing_docs)]
+#[cfg(feature = "federation")]
 pub mod sqlite_capture;
 
 // The server-side embedder seam proofs (CONCEPT:MEDULLA-KG.compute.no-embedder-bound-op/412): `RANK BY ~ "text"`

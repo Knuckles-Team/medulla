@@ -181,6 +181,8 @@ _DURABLE_AT_BASE = (
 _ATOMIC_BATCH_ROWS_AT_BASE = frozenset(
     {
         "AddNode",
+        # MEDULLA-MEDIA-VOCAB-R001.102.4: an ingest creates absent entities.
+        "CreateNodeIfAbsent",
         "RemoveNode",
         "CompareAndSetNodeFields",
         "AddEdge",
