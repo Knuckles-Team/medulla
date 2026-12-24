@@ -33,7 +33,13 @@ use medulla_work_types_orchestration::native_control::{
 use medulla_work_types_orchestration::work_item_read::{WorkItemPage, WorkItemView};
 
 const SECRET: &str = "work-item-submitter-secret";
-const SCOPES: &[&str] = &["kg:read", "work:read", "work:submit", "work:write"];
+const SCOPES: &[&str] = &[
+    "kg:read",
+    "work:claim",
+    "work:read",
+    "work:submit",
+    "work:write",
+];
 const TENANT: &str = "alpha";
 
 /// One caller: its agent id and its tenant.
@@ -659,6 +665,14 @@ async fn an_administrator_with_read_sees_all_that_hangs_on_an_item() {
         ] {
             let method = reads_of(caller, id).remove(position).1;
             let response = call(&state, caller, method).await;
+            if caller == BEN && label != "get" {
+                // Only the five calls of a tenant session pass without a right on the graph, so
+                // the other reads refuse him before any item is looked up.
+                let refused = refusal(&response, label);
+                assert!(refused.starts_with("ACCESS_DENIED"), "{label}: {refused}");
+                answers.push(refused.into_bytes());
+                continue;
+            }
             answers.push(raw_bytes(&response, label).to_vec());
         }
         assert_eq!(
@@ -735,6 +749,9 @@ async fn nobody_waits_for_an_item_of_another() {
         assert_eq!(seen(&state, BEN, &format!("ben-after-{on}")).await, None);
     }
     assert_eq!(refusals[..2], refusals[2..]);
+    for refused in &refusals {
+        assert!(refused.contains("INVALID_ARGUMENT"), "{refused}");
+    }
     for caller in [ANN, ADA] {
         let made = call(&state, caller, single(after(caller, "anns"))).await;
         assert_eq!(made.refusal_text(), None, "{caller:?}");
