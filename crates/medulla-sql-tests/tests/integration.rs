@@ -27,6 +27,8 @@ mod cross_modal_analytics;
 mod exec_sql;
 #[path = "functions.rs"]
 mod functions;
+#[path = "governed_read.rs"]
+mod governed_read;
 #[path = "iceberg_federation_scan.rs"]
 mod iceberg_federation_scan;
 #[path = "index.rs"]

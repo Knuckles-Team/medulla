@@ -1809,7 +1809,7 @@ async fn project_mode_set(
         )
         .map_err(|e| e.to_string())?;
         let operations = project_mode_operations(&write, &target)?;
-        commit(state, &target, operations).await?;
+        commit_landing(state, &target, operations).await?;
         Ok(ProjectModeReceipt {
             node_id: write.node_id,
             mode: write.request.mode,

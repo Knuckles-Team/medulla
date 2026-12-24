@@ -10263,6 +10263,7 @@ dependencies = [
  "md-5 0.10.6",
  "medulla-agent-types",
  "medulla-ann-codes",
+ "medulla-capabilities",
  "medulla-catalog-source-types",
  "medulla-catalog-types",
  "medulla-compute",

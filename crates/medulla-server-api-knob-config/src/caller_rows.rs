@@ -337,6 +337,7 @@ impl RowWriter<'_> {
             rows,
             WriteCaller {
                 agent_id: self.agent,
+                principal: self.principal,
                 privileged: false,
                 steward_may_change: &steward_may_change,
                 own_metadata,

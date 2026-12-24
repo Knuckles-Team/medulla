@@ -14,7 +14,7 @@ use medulla_exec_incremental::policy_mask::{
 };
 use medulla_graph_core::graph::GraphCore;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
-use medulla_sql_lang::sql::governed_read::{governed_read, ColumnMask, ReadRules};
+use medulla_sql_lang::sql::governed_read::{governed_read, ColumnMask, ReadRules, ReadStatement};
 
 /// The policies one read is held to, whom they judge, and the records of their evaluation.
 pub struct StatementPolicies {
@@ -67,17 +67,17 @@ impl StatementPolicies {
         Arc::clone(&self.log)
     }
 
-    /// `query` with the masks and row filters in it, and the shape policies its result is held
-    /// to (MEDULLA-FEDERATED-QUERY-R706.3, R706.12). A statement in another form than the one the
+    /// `query` as a read that keeps the masks and row filters, and the shape policies its result is
+    /// held to (MEDULLA-FEDERATED-QUERY-R706.3, R706.12). A statement in another form than the one the
     /// policies can be written into is refused (MEDULLA-FEDERATED-QUERY-R706.13); `tables` tells a
     /// view, which reads other columns than it names.
     pub fn govern_sql(
         self,
         query: &str,
         tables: &medulla_table_store::tables::TableStore,
-    ) -> Result<(String, Option<super::sql_read::SqlShapeGate>), String> {
+    ) -> Result<(ReadStatement, Option<super::sql_read::SqlShapeGate>), String> {
         if !self.set.binds(&self.principal) {
-            return Ok((query.to_owned(), None));
+            return Ok((ReadStatement::Text(query.to_owned()), None));
         }
         let refuse = |why: &str| format!("{}: {why}", policy_doors::UNSUPPORTED);
         let mask = |column: &str| {
@@ -95,7 +95,14 @@ impl StatementPolicies {
             row_filters: filters.map(|filter| filter.predicate.as_str()).collect(),
         };
         let read = governed_read(query, &rules).map_err(refuse)?;
-        if tables.get_view(&read.table)?.is_some() || tables.get_matview(&read.table)?.is_some() {
+        // The executor registers a stored name in lower case.
+        let is_read = |stored: &str| stored.eq_ignore_ascii_case(&read.table);
+        let mut view = tables.get_matview(&read.table)?.is_some();
+        view |= tables.list_views()?.iter().any(|(name, _)| is_read(name));
+        for table in tables.list_tables()?.iter().filter(|name| is_read(name)) {
+            view |= tables.get_matview(table)?.is_some();
+        }
+        if view {
             return Err(refuse("it reads a view"));
         }
         if self.set.has_shapes() && !read.columns.iter().any(|column| column == "id") {
@@ -111,7 +118,7 @@ impl StatementPolicies {
                 policies: self.set,
                 log: self.log,
             });
-        Ok((read.text, gate))
+        Ok((ReadStatement::Governed(Box::new(read)), gate))
     }
 }
 
