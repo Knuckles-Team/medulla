@@ -211,7 +211,7 @@ async fn serve_import(
     {
         let tenant = medulla_persistence_catalog_ledgers::connector_pack::pack_tenant_key(verified);
         // Held to the end: it bounds the archives a tenant keeps in memory.
-        let _place = match import_place(tenant).await {
+        let _place = match import_place(tenant, request.index.archive.length).await {
             Ok(place) => place,
             Err(cancelled) => return Response::err(req_id, cancelled),
         };
@@ -219,7 +219,10 @@ async fn serve_import(
             Ok(checked) => checked,
             Err(error) => return Response::err(req_id, error),
         };
-        let tenant_pack_guard = match tenant_pack_lock(tenant).await {
+        if let Err(error) = reconcile_before_import(state, req_id, verified, &request).await {
+            return Response::err(req_id, error);
+        }
+        let pack_guard = match import_lock(tenant, request.index.connector.as_str()).await {
             Ok(guard) => guard,
             Err(cancelled) => return Response::err(req_id, cancelled),
         };
@@ -228,7 +231,6 @@ async fn serve_import(
             Ok(request) => request,
             Err(error) => return Response::err(req_id, error),
         };
-        reconcile::reconcile_if_due(state, req_id, verified, &request.context).await;
         let pack_digest = request.index.pack_digest;
         let outcome = match preflight_import(state, verified, &request, checked).await {
             Ok(Preflight::Unchanged(result)) => Ok(result),
@@ -243,7 +245,7 @@ async fn serve_import(
                     verified,
                     *request,
                     archive,
-                    tenant_pack_guard,
+                    pack_guard,
                     std::sync::Arc::new(import::release::GraphClassUsage {
                         state: std::sync::Arc::clone(state),
                     }),
@@ -295,53 +297,146 @@ fn rejection_for(
     )
 }
 
-/// A bounded striped lock table serializes one tenant's head-read/body-copy/
-/// catalog-CAS sequence without retaining attacker-controlled tenant strings.
+/// The lock of one tenant's packs, from a bounded striped table that keeps no
+/// attacker-controlled tenant strings.
 ///
-/// Every pack write takes it -- import, bind, unbind, retire and the body
-/// reconciler -- so no two of them interleave between a planning snapshot and
-/// the commit that relies on it.
+/// A pack write that can touch any pack of the tenant -- bind, unbind, retire,
+/// approval, attestation and the body reconciler -- holds it alone, so none of
+/// them interleaves between what another write read and the commit that relies on
+/// it. An import holds it together with the imports of other connectors
+/// ([`import_lock`]).
 ///
 /// A waiter whose request is cancelled (EH-536: client gone, deadline expired)
 /// stops queueing and gets the `CANCELLED` error instead of the lock.
 #[cfg(feature = "redb")]
-async fn tenant_pack_lock(tenant_id: &str) -> Result<tokio::sync::OwnedMutexGuard<()>, String> {
+async fn tenant_pack_lock(
+    tenant_id: &str,
+) -> Result<tokio::sync::OwnedRwLockWriteGuard<()>, String> {
+    let stripe = Arc::clone(&tenant_locks()[tenant_stripe(tenant_id)]);
+    unless_cancelled(stripe.write_owned()).await
+}
+
+#[cfg(feature = "redb")]
+fn tenant_locks() -> &'static [Arc<RwLock<()>>] {
+    static LOCKS: OnceLock<Vec<Arc<RwLock<()>>>> = OnceLock::new();
+    LOCKS.get_or_init(|| {
+        (0..PACK_STRIPES)
+            .map(|_| Arc::new(RwLock::new(())))
+            .collect()
+    })
+}
+
+/// The answer of `wait`, or `CANCELLED` when the running request is given up first.
+#[cfg(feature = "redb")]
+async fn unless_cancelled<T>(wait: impl std::future::Future<Output = T>) -> Result<T, String> {
+    let cancel = medulla_server_api::request_scope::current();
+    tokio::select! {
+        biased;
+        () = cancel.cancelled() => Err(medulla_server_api::request_scope::CANCELLED.to_string()),
+        value = wait => Ok(value),
+    }
+}
+
+/// The locks one import holds from its first read of stored state until its commit is durable.
+#[cfg(all(feature = "redb", feature = "blob"))]
+struct ImportLock {
+    /// Shared with the imports of other connectors, against every other pack write.
+    _tenant: tokio::sync::OwnedRwLockReadGuard<()>,
+    /// Alone, against another import of this connector.
+    _connector: tokio::sync::OwnedMutexGuard<()>,
+}
+
+/// Lock one connector of one tenant for an import (MEDULLA-TYPED-PACKS-R041.6).
+///
+/// Imports of different connectors run side by side: what an import reads and writes in the
+/// library is keyed by its connector (head, members, import records, components, release), the
+/// bodies are addressed by their content, and each pack is projected into a graph of its own.
+/// The connector is always locked before the tenant, and nobody else takes both.
+#[cfg(all(feature = "redb", feature = "blob"))]
+async fn import_lock(tenant_id: &str, connector: &str) -> Result<ImportLock, String> {
     static LOCKS: OnceLock<Vec<Arc<tokio::sync::Mutex<()>>>> = OnceLock::new();
     let locks = LOCKS.get_or_init(|| {
-        (0..PACK_STRIPES)
+        (0..CONNECTOR_STRIPES)
             .map(|_| Arc::new(tokio::sync::Mutex::new(())))
             .collect()
     });
-    let stripe = locks[tenant_stripe(tenant_id)].clone();
-    let cancel = medulla_server_api::request_scope::current();
-    tokio::select! {
-        biased;
-        () = cancel.cancelled() => Err(medulla_server_api::request_scope::CANCELLED.to_string()),
-        guard = stripe.lock_owned() => Ok(guard),
-    }
+    let stripe = stripe_of(&(tenant_id, connector), CONNECTOR_STRIPES);
+    let connector = unless_cancelled(Arc::clone(&locks[stripe]).lock_owned()).await?;
+    let tenant = Arc::clone(&tenant_locks()[tenant_stripe(tenant_id)]);
+    Ok(ImportLock {
+        _tenant: unless_cancelled(tenant.read_owned()).await?,
+        _connector: connector,
+    })
 }
 
-/// One of the few places for imports of one tenant that are checked or wait for its lock.
+/// Run the body reconciler when it is due. It needs the tenant alone, so it runs and gives the
+/// lock back before the import takes its own.
 #[cfg(all(feature = "redb", feature = "blob"))]
-async fn import_place(tenant_id: &str) -> Result<tokio::sync::OwnedSemaphorePermit, String> {
-    static PLACES: OnceLock<Vec<Arc<tokio::sync::Semaphore>>> = OnceLock::new();
-    let places = PLACES.get_or_init(|| {
+async fn reconcile_before_import(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    verified: &VerifiedRequestContext,
+    request: &medulla_catalog_types::connector_pack::ConnectorPackImportRequest,
+) -> Result<(), String> {
+    if reconcile::is_due(verified.tenant()) {
+        let _alone = tenant_pack_lock(verified.tenant()).await?;
+        reconcile::reconcile_if_due(state, req_id, verified, &request.context).await;
+    }
+    Ok(())
+}
+
+/// The place of one import that is checked, waits for its locks or commits. It bounds the
+/// threads and the archives that imports hold, so that other requests keep theirs.
+#[cfg(all(feature = "redb", feature = "blob"))]
+struct ImportPlace {
+    _tenant: tokio::sync::OwnedSemaphorePermit,
+    _process: tokio::sync::SemaphorePermit<'static>,
+    _archive: tokio::sync::SemaphorePermit<'static>,
+}
+
+#[cfg(all(feature = "redb", feature = "blob"))]
+async fn import_place(tenant_id: &str, archive_bytes: u64) -> Result<ImportPlace, String> {
+    use tokio::sync::Semaphore;
+
+    static TENANTS: OnceLock<Vec<Arc<Semaphore>>> = OnceLock::new();
+    static PROCESS: OnceLock<Semaphore> = OnceLock::new();
+    static ARCHIVES: Semaphore = Semaphore::const_new(ARCHIVE_BUDGET_MIB as usize);
+    let cores = medulla_resource::detect_capacity().reserved_cpus();
+    let tenants = TENANTS.get_or_init(|| {
         (0..PACK_STRIPES)
-            .map(|_| Arc::new(tokio::sync::Semaphore::new(IMPORTS_AT_ONCE)))
+            .map(|_| Arc::new(Semaphore::new((cores / 4).clamp(2, IMPORTS_AT_ONCE))))
             .collect()
     });
-    let stripe = places[tenant_stripe(tenant_id)].clone();
-    let cancel = medulla_server_api::request_scope::current();
-    tokio::select! {
-        biased;
-        () = cancel.cancelled() => Err(medulla_server_api::request_scope::CANCELLED.to_string()),
-        place = stripe.acquire_owned() => place.map_err(|error| error.to_string()),
-    }
+    let process = PROCESS.get_or_init(|| Semaphore::new((cores / 2).max(2)));
+    let closed = |error: tokio::sync::AcquireError| error.to_string();
+    // The length is what the request says; a larger archive than that is refused when it is read.
+    let archive = u32::try_from(archive_bytes.div_ceil(1 << 20))
+        .unwrap_or(ARCHIVE_BUDGET_MIB)
+        .clamp(1, ARCHIVE_BUDGET_MIB);
+    let tenant = Arc::clone(&tenants[tenant_stripe(tenant_id)]);
+    Ok(ImportPlace {
+        _tenant: unless_cancelled(tenant.acquire_owned())
+            .await?
+            .map_err(closed)?,
+        _process: unless_cancelled(process.acquire()).await?.map_err(closed)?,
+        _archive: unless_cancelled(ARCHIVES.acquire_many(archive))
+            .await?
+            .map_err(closed)?,
+    })
 }
 
-/// How many imports of one tenant stripe are checked side by side.
+/// How many imports of one tenant stripe run side by side at most; a quarter of the cores when
+/// that is less.
 #[cfg(all(feature = "redb", feature = "blob"))]
-const IMPORTS_AT_ONCE: usize = 4;
+const IMPORTS_AT_ONCE: usize = 16;
+
+/// How many MiB of archives the running imports of the process hold at most.
+#[cfg(all(feature = "redb", feature = "blob"))]
+const ARCHIVE_BUDGET_MIB: u32 = 64;
+
+/// How many stripes the locks of the connectors are spread over.
+#[cfg(all(feature = "redb", feature = "blob"))]
+const CONNECTOR_STRIPES: usize = 1024;
 
 /// Check the pack against itself before the tenant's lock. Only a pack that would be imported
 /// as the store stands now is checked; any other answer, a refusal too, is given under the lock,
@@ -376,11 +471,16 @@ const PACK_STRIPES: usize = 64;
 /// The stripe one tenant's pack lock and reconcile clock live in.
 #[cfg(feature = "redb")]
 fn tenant_stripe(tenant_id: &str) -> usize {
+    stripe_of(&tenant_id, PACK_STRIPES)
+}
+
+#[cfg(feature = "redb")]
+fn stripe_of(key: &impl std::hash::Hash, stripes: usize) -> usize {
     use std::hash::Hasher;
 
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    tenant_id.hash(&mut hasher);
-    (hasher.finish() as usize) % PACK_STRIPES
+    key.hash(&mut hasher);
+    (hasher.finish() as usize) % stripes
 }
 
 /// Replace the caller's mutation context with the verified one: principal,
@@ -714,7 +814,7 @@ pub mod test_access {
     /// Take the per-tenant pack lock the pack writes serialize on.
     pub async fn tenant_pack_lock(
         tenant_id: &str,
-    ) -> Result<tokio::sync::OwnedMutexGuard<()>, String> {
+    ) -> Result<tokio::sync::OwnedRwLockWriteGuard<()>, String> {
         super::tenant_pack_lock(tenant_id).await
     }
 

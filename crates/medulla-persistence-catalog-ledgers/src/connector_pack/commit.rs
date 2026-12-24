@@ -31,7 +31,7 @@ use medulla_persistence_records::agent_revision::revision_operations;
 use medulla_persistence_records::agent_revision::revision_outbox_headers;
 use medulla_persistence_records::agent_revision::RevisionLayer;
 use medulla_persistence_records::connector_pack_rows::admitted::{
-    PackOwnerWrite, PackWriteEffects, PackWriteIdentity, PackWriteStaged,
+    PackOwnerWrite, PackWriteEffects, PackWriteIdentity, PackWriteJob, PackWriteStaged,
 };
 use medulla_persistence_records::connector_pack_rows::{apply_holders, ConnectorPackHolderCommit};
 
@@ -90,33 +90,61 @@ impl ConnectorPackCommitExt for AgentLibraryStore {
         plan: ConnectorPackCommitPlan,
     ) -> Result<PackImportResult, String> {
         validate_plan(self, &plan)?;
-        let effects = pack_effects(&plan, &plan.context)?;
-        let pack_digest = plan.record.pack_digest.to_hex();
-        let identity = PackWriteIdentity {
+        self.commit_joined_import(Box::new(ImportWrite {
+            pack_digest: plan.record.pack_digest.to_hex(),
+            plan,
+        }))
+    }
+}
+
+/// A checked plan as the library commits it, by itself or with other imports.
+struct ImportWrite {
+    plan: ConnectorPackCommitPlan,
+    /// The digest of the pack in hex, which tells one import of a connector from another.
+    pack_digest: String,
+}
+
+impl PackWriteJob<PackImportResult> for ImportWrite {
+    fn context(&self) -> &medulla_agent_types::agent_library::AgentLibraryMutationContext {
+        &self.plan.context
+    }
+
+    fn identity(&self) -> PackWriteIdentity<'_> {
+        PackWriteIdentity {
             purpose: "connector-pack:import",
             kind: "connector-pack-import",
             slug: "connector-pack",
-            subject: plan.record.connector.as_str(),
-            revision: plan
+            subject: self.plan.record.connector.as_str(),
+            revision: self
+                .plan
                 .expected_head
                 .as_ref()
                 .map_or(0, |head| head.binding_revision),
-            discriminator: Some(&pack_digest),
+            discriminator: Some(&self.pack_digest),
             result_schema: CONNECTOR_PACK_RESULT_SCHEMA_ID,
             noun: "connector pack",
-        };
-        self.commit_pack_write(&plan.context, identity, effects, |write, staged| {
-            let replaced = super::undecodable::replace_undecodable_rows(
-                write,
-                &plan.record.tenant_id,
-                plan.record.connector.as_str(),
-            )?;
-            let mut receipt = import_receipt(&plan, staged)?;
-            super::undecodable::record_replacement(&mut receipt, replaced)?;
-            apply_pack_rows(write, &plan, &receipt)?;
-            Ok(PackImportResult::Imported {
-                receipt: Box::new(receipt),
-            })
+        }
+    }
+
+    fn effects(&self) -> Result<PackWriteEffects, String> {
+        pack_effects(&self.plan, &self.plan.context)
+    }
+
+    fn apply(
+        &self,
+        write: &PackOwnerWrite<'_>,
+        staged: &PackWriteStaged,
+    ) -> Result<PackImportResult, String> {
+        let replaced = super::undecodable::replace_undecodable_rows(
+            write,
+            &self.plan.record.tenant_id,
+            self.plan.record.connector.as_str(),
+        )?;
+        let mut receipt = import_receipt(&self.plan, staged)?;
+        super::undecodable::record_replacement(&mut receipt, replaced)?;
+        apply_pack_rows(write, &self.plan, &receipt)?;
+        Ok(PackImportResult::Imported {
+            receipt: Box::new(receipt),
         })
     }
 }

@@ -86,6 +86,8 @@ pub struct AgentLibraryStore {
     serving_principal: String,
     /// How many commits have added outbox rows since this store was opened.
     arrivals: tokio::sync::watch::Sender<u64>,
+    /// The pack imports that wait for a commit.
+    pub(crate) joined_imports: crate::connector_pack_rows::joined::JoinedImports,
     /// Derived, rebuildable per-process state that callers keep beside the
     /// store (the tool index of `Decide`). Holds no authority and is never
     /// persisted; see [`AgentLibraryStore::derived_slot`].
@@ -134,6 +136,7 @@ impl AgentLibraryStore {
             scopes: Mutex::new(HashMap::new()),
             serving_principal,
             arrivals: tokio::sync::watch::Sender::new(0),
+            joined_imports: Default::default(),
             derived: Mutex::new(HashMap::new()),
         })
     }
