@@ -507,7 +507,11 @@ pub async fn handle_recompute_materialization(
     let narrowed = ctx
         .read_authority
         .is_some_and(GraphReadAuthority::row_level_security_active);
-    let derived_id = match rows_of_identities(ctx, [&identity]).remove(&identity) {
+    let mut rows = match rows_of_identities(ctx, Some(&derived_id), [&identity]).await {
+        Ok(rows) => rows,
+        Err(error) => return Ok(Response::err(req_id, error)),
+    };
+    let derived_id = match rows.remove(&identity) {
         Some(row) => row,
         None if narrowed => "\0".to_string(),
         None => derived_id,
@@ -530,13 +534,12 @@ pub async fn handle_recompute_materialization(
             Err(error) => return Ok(Response::err(req_id, error)),
         };
     // The digest of a row id can be guessed, so only the caller's own dependencies are told.
-    let readable = readable_identities(
-        ctx,
-        materialization
-            .dependency_refs
-            .iter()
-            .chain(&materialization.generator_ref),
-    );
+    let refs = materialization.dependency_refs.iter();
+    let refs = refs.chain(&materialization.generator_ref);
+    let readable = match readable_identities(ctx, None, refs).await {
+        Ok(readable) => readable,
+        Err(error) => return Ok(Response::err(req_id, error)),
+    };
     let result =
         medulla_protocol_types_result_contract::support_03::RecomputeMaterializationResult {
             id: materialization.materialization_ref,
@@ -581,7 +584,11 @@ pub async fn handle_materialization_status(
         };
     // A row the caller does not see answers like one without a materialization.
     let identity = medulla_epistemic::projection_identity(&id);
-    let status = status.filter(|_| readable_identities(ctx, [&identity]).contains(&identity));
+    let readable = match readable_identities(ctx, Some(&id), [&identity]).await {
+        Ok(readable) => readable,
+        Err(error) => return Ok(Response::err(req_id, error)),
+    };
+    let status = status.filter(|_| readable.contains(&identity));
     let result = medulla_protocol_types_result_contract::support_03::MaterializationStatusResult {
         outcome: status.map(|status| status.result_text().to_string()),
         source_graph_version,
@@ -592,49 +599,65 @@ pub async fn handle_materialization_status(
 }
 
 /// The rows the caller sees among those `identities` stand for, by identity. The projection keeps
-/// digests of row ids and nothing that says whose a row is, so the rows of the graph are asked.
+/// digests of row ids and nothing that says whose a row is, so the rows of the graph are asked,
+/// each by its digest and off the async workers. `named` is the id a request gave: it is looked up.
 #[cfg(feature = "epistemic-tms")]
-fn rows_of_identities<'a>(
+async fn rows_of_identities<'a>(
     ctx: &QueryHandlerCtx<'_>,
+    named: Option<&str>,
     identities: impl IntoIterator<Item = &'a String>,
-) -> std::collections::BTreeMap<String, String> {
-    let mut asked: std::collections::BTreeSet<&String> = identities.into_iter().collect();
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let mut asked: std::collections::BTreeSet<String> = identities.into_iter().cloned().collect();
     let mut rows = std::collections::BTreeMap::new();
-    if asked.is_empty() {
-        return rows;
-    }
-    for id in ctx.core.node_ids() {
-        let identity = medulla_epistemic::projection_identity(&id);
-        if asked.contains(&identity)
-            && ctx
-                .read_authority
-                .is_none_or(|authority| authority.row_exists(ctx.core, &id))
-        {
-            asked.remove(&identity);
-            rows.insert(identity, id);
-            if asked.is_empty() {
-                break;
-            }
+    let (core, authority) = (ctx.core.clone(), ctx.read_authority.cloned());
+    let sees = move |core: &medulla_graph_core::graph::GraphCore, id: &str| {
+        authority
+            .as_ref()
+            .is_none_or(|authority| authority.row_exists(core, id))
+    };
+    if let Some(id) = named.filter(|id| core.has_node(id)) {
+        let identity = medulla_epistemic::projection_identity(id);
+        if asked.remove(&identity) && sees(&core, id) {
+            rows.insert(identity, id.to_string());
         }
     }
-    rows
+    if asked.is_empty() {
+        return Ok(rows);
+    }
+    tokio::task::spawn_blocking(move || {
+        for id in core.node_ids() {
+            let identity = medulla_epistemic::projection_identity(&id);
+            if asked.contains(&identity) && sees(&core, &id) {
+                asked.remove(&identity);
+                rows.insert(identity, id);
+                if asked.is_empty() {
+                    break;
+                }
+            }
+        }
+        rows
+    })
+    .await
+    .map_err(|error| format!("INTERNAL: the rows of a materialization were not read: {error}"))
 }
 
 /// Those of `identities` that belong to a row the caller sees. An identity without such a row,
 /// also one whose row is gone, is left out (MEDULLA-IDENTITY-R944). A caller whose reads no row
 /// rule narrows gets all of them.
 #[cfg(feature = "epistemic-tms")]
-fn readable_identities<'a>(
+async fn readable_identities<'a>(
     ctx: &QueryHandlerCtx<'_>,
+    named: Option<&str>,
     identities: impl IntoIterator<Item = &'a String>,
-) -> std::collections::BTreeSet<String> {
+) -> Result<std::collections::BTreeSet<String>, String> {
     let narrowed = ctx
         .read_authority
         .is_some_and(GraphReadAuthority::row_level_security_active);
     if narrowed {
-        rows_of_identities(ctx, identities).into_keys().collect()
+        let rows = rows_of_identities(ctx, named, identities).await?;
+        Ok(rows.into_keys().collect())
     } else {
-        identities.into_iter().cloned().collect()
+        Ok(identities.into_iter().cloned().collect())
     }
 }
 
@@ -655,7 +678,10 @@ pub async fn handle_stale_materializations(ctx: &QueryHandlerCtx<'_>) -> Result<
             Ok(value) => value,
             Err(error) => return Ok(Response::err(req_id, error)),
         };
-    let ids = readable_identities(ctx, &ids).into_iter().collect();
+    let ids = match readable_identities(ctx, None, &ids).await {
+        Ok(readable) => readable.into_iter().collect(),
+        Err(error) => return Ok(Response::err(req_id, error)),
+    };
     let result = medulla_protocol_types_result_contract::support_03::StaleMaterializationsResult {
         ids,
         source_graph_version,

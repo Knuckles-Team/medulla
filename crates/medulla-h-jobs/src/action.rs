@@ -33,7 +33,7 @@ use tokio::sync::RwLock;
 const SPEC_PREFIX: &str = "action-spec:";
 const SPEC_BODY: &str = "spec_body";
 const RUN_BODY: &str = "action_run";
-/// Most action specs one `ActionList` reads.
+/// Most action specs one `ActionList` answers, of those the caller sees.
 const MAX_ACTIONS_LISTED: usize = 10_000;
 
 /// Already-authorized graph and caller context for one action call.
@@ -121,7 +121,7 @@ async fn handle_action_list(ctx: &HandleContext<'_>) -> Result<ActionList, Strin
     let tenant = ctx.verified_context.tenant();
     let mut actions: Vec<_> = ctx
         .core
-        .get_nodes_by_label("ActionSpec", MAX_ACTIONS_LISTED)
+        .get_nodes_by_label("ActionSpec", 0)
         .into_iter()
         .filter(|(id, _)| reader.row_readable(ctx.core, id))
         .filter_map(|(_, blob)| medulla_types::msgpack::decode_property_value(&blob).ok())
@@ -135,6 +135,7 @@ async fn handle_action_list(ctx: &HandleContext<'_>) -> Result<ActionList, Strin
             serde_json::from_str::<ActionSpec>(&body).ok()
         })
         .map(|spec| spec.list_entry())
+        .take(MAX_ACTIONS_LISTED)
         .collect();
     actions.sort_by(|left, right| left.name.cmp(&right.name));
     Ok(ActionList { actions })
