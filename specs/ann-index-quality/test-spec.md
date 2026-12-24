@@ -45,6 +45,7 @@ Governing spec: [spec.md](spec.md).
   - Fixture: the 20,000-document 32-d dataset and query set pinned in `benches/helix_compare/spec.json`, a 4-CPU host with server and client sharing it.
   - Asserts: vector_prefilter c=1 p50 <= 15 ms and p95 <= 30 ms; text_prefilter c=1 p50 <= 10 ms and p95 <= 25 ms; vector_prefilter c=8 >= 400 ops per second; mixed workload recall@10 >= 0.95 and `short_lists` equals 0; ready-after-restart <= 5 s; the receipt `prefilter_served` is written with the host class.
   - Negative: a receipt with `short_lists` above 0 fails the gate with the count; a recall@10 of 0.94 fails the gate; a ready-after-restart of 5.1 s fails the gate.
+- `MEDULLA-ANN-INDEX-QUALITY-R009.1`: `crates/medulla-text/src/index.rs::tests::a_reopened_index_that_is_up_to_date_is_not_written`; `crates/medulla-text/src/index.rs::tests::a_reconcile_repairs_what_differs_and_only_that`; `crates/medulla-text/src/index.rs::tests::an_index_of_an_earlier_schema_is_replaced_and_a_foreign_one_is_kept`.
 - `MEDULLA-ANN-INDEX-QUALITY-R010`:
   - Tests: new: `crates/medulla-ann/src/simd.rs::tests::simd_and_scalar_orders_are_identical` (L1) and new: `crates/medulla-ann/benches/recall_qps.rs::quantized_recall_and_ram` (L5 bench). (planned)
   - Fixture: 10,000 seeded random vectors at dims 128 and 768 with 1,000 exact-tie pairs for the order test; the 10^6 x 768-d dataset of `crates/medulla-ann/benches/datasets.json` for the recall test; an AVX2 host and a scalar-forced run.
