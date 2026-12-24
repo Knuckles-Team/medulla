@@ -411,7 +411,12 @@ pub async fn with_usage_guidance_runtime(
 ) -> Result<DesignationRuntime, String> {
     let question = question_of(request)?;
     let index = shared_capability_index(&*state.read().await);
-    let core = super::topology_read::graph_core(state, &question.graph, verified).await?;
+    // The revision is taken before the copy: a write between the two makes the
+    // answer older than its stamp, never newer.
+    let graph_revision = super::topology_read::graph_core(state, &question.graph, verified)
+        .await?
+        .version();
+    let core = super::topology_read::rows_core(state, &question.graph, verified).await?;
     let graph = question.graph.clone();
     // R177.3: the pack facts are read through the tenant-visible view, which
     // holds the question graph and every visible pack projection graph of the
@@ -423,16 +428,13 @@ pub async fn with_usage_guidance_runtime(
         .collect();
     let packs = medulla_server_api::api::reentry::open_graphs(state, pack_names).await?;
     let (connector, job_class) = (question.connector.clone(), question.job_class.clone());
-    let (facts, graph_revision) = tokio::task::spawn_blocking(move || {
-        // The revision is read before the triples: a write between the two
-        // makes the answer older than its stamp, never newer.
-        let graph_revision = core.version();
+    let facts = tokio::task::spawn_blocking(move || {
         let mut triples = medulla_rdf::mapping::export_triples(&core, &graph)?;
         for (name, pack) in &packs {
             triples.extend(medulla_rdf::mapping::export_triples(pack, name)?);
         }
         let facts = facts_of_triples(&triples);
-        Ok::<_, String>((facts_of(&connector, &job_class, &facts), graph_revision))
+        Ok::<_, String>(facts_of(&connector, &job_class, &facts))
     })
     .await
     .map_err(|error| format!("usage guidance pack read task failed: {error}"))??;

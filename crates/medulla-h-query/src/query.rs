@@ -58,6 +58,8 @@ use medulla_h_query_read_explain_handlers::query::sql_catalog::rls_cache_hash;
 use medulla_h_query_read_explain_handlers::query::sql_read::*;
 #[cfg(feature = "query")]
 use medulla_h_query_read_explain_handlers::query::standards::*;
+#[cfg(feature = "query")]
+use medulla_h_query_read_explain_handlers::query::statement_policies::*;
 
 #[cfg(all(feature = "query", feature = "ann-redb"))]
 mod bookmark_relations;

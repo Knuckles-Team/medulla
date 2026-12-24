@@ -99,7 +99,7 @@ mod served {
         op: FailureOp,
     ) -> Result<PlannedWrite, String> {
         let graph = op.graph().to_string();
-        let (view, _) = filtered_view_versioned(state, verified.agent_id(), &graph).await?;
+        let (view, _) = filtered_view_versioned(state, verified, &graph).await?;
         match op {
             FailureOp::Ingest { since_ms, .. } => ingest(graph, &view, verified, since_ms),
             FailureOp::MarkAddressed { topic_id, by, .. } => {

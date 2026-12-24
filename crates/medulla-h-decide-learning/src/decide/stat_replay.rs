@@ -419,7 +419,7 @@ pub async fn replay_view(
     {
         return medulla_h_decide_learning_stat_adapter::decide::family::merge_arming::arming_view(
             state,
-            verified.agent_id(),
+            verified,
             &replay_request(record),
         )
         .await
@@ -430,12 +430,8 @@ pub async fn replay_view(
     if matches!(record.outcome, StatisticalOutcome::Advisory { .. })
         && record.question.kind == QuestionKind::Promotion
     {
-        return super::family::promotion::evidence_view(
-            state,
-            verified.agent_id(),
-            &replay_request(record),
-        )
-        .await;
+        return super::family::promotion::evidence_view(state, verified, &replay_request(record))
+            .await;
     }
     if !matches!(record.outcome, StatisticalOutcome::Advisory { .. })
         || record.question.kind != QuestionKind::FanoutAggregate
@@ -444,7 +440,7 @@ pub async fn replay_view(
     }
     medulla_h_decide_runlog::decide::family::fanout_aggregate::fanout_view(
         state,
-        verified.agent_id(),
+        verified,
         verified.tenant(),
         &replay_request(record),
     )

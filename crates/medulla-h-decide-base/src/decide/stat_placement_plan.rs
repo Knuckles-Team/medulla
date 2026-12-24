@@ -134,7 +134,7 @@ pub(super) async fn load_host_budgets(
     graph: &str,
     verified: &VerifiedRequestContext,
 ) -> Result<Vec<HostBudget>, String> {
-    let core = topology_read::graph_core(state, graph, verified).await?;
+    let core = topology_read::rows_core(state, graph, verified).await?;
     let nodes = core.get_nodes_by_label(HOST_CLASS, MAX_PLAN_HOSTS + 1);
     if nodes.len() > MAX_PLAN_HOSTS {
         return Err(format!(

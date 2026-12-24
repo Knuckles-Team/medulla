@@ -24,7 +24,7 @@ use medulla_protocol_types_result_contract::result_contract::coordination::{
 };
 use medulla_protocol_types_result_contract::result_contract::MethodResult;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::{CarrierAuthority, GraphReadAuthority};
 use medulla_types_contract::schedule_machine::{ScheduleEvent, ScheduleState};
 use serde_json::{json, Map, Value};
 
@@ -301,6 +301,76 @@ fn schedule_originator(authority: &CarrierAuthority) -> String {
     }
 }
 
+/// The schedules of the caller's tenant in `graph` as the caller sees them
+/// (MEDULLA-IDENTITY-R944): every one whose row it may read, sorted by name. A schedule is open to
+/// the readers of its graph unless its owner closed the row; a closed one answers like none.
+struct SeenSchedules {
+    core: Arc<medulla_graph_core::graph::GraphCore>,
+    reader: GraphReadAuthority,
+}
+
+impl SeenSchedules {
+    async fn open(call: &ScheduleCall<'_>, graph: &str) -> Result<Self, String> {
+        let core = core_of(call, graph).await?;
+        let reader = GraphReadAuthority::from_verified(
+            call.verified_context,
+            &call.state.read().await.isolation,
+        )?;
+        reader.attach_source(&core);
+        Ok(Self { core, reader })
+    }
+
+    /// The schedule `name` of `tenant`, refused as an absent one when the caller does not see it.
+    fn load(&self, tenant: &str, name: &str) -> Result<ScheduleRecord, String> {
+        let id = ScheduleRecord::node_id(tenant, name);
+        if !self.reader.row_readable(&self.core, &id) {
+            return Err(format!("{SCHEDULE_NOT_FOUND}: {name}"));
+        }
+        load(&self.core, tenant, name)
+    }
+
+    fn all(&self, tenant: &str) -> Result<Vec<ScheduleRecord>, String> {
+        let prefix = ScheduleRecord::node_id(tenant, "");
+        let ids = self
+            .core
+            .nodes_by_property("type", NODE_TYPE)
+            .unwrap_or_else(|| self.core.node_ids());
+        let mut records = Vec::new();
+        for id in ids.iter().filter(|id| id.starts_with(&prefix)) {
+            if !self.reader.row_readable(&self.core, id) {
+                continue;
+            }
+            if let Some(raw) = self.core.get_node_properties(id) {
+                records.push(decode(&raw)?);
+            }
+        }
+        records.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(records)
+    }
+
+    /// The recorded ticks of the schedule `name` of `tenant`, in id order. The engine writes them
+    /// and names no owner; a row somebody else planted under such an id is none.
+    fn ticks(&self, tenant: &str, name: &str) -> Vec<ScheduleTickView> {
+        let prefix = format!("schedule-tick:{tenant}:{name}:");
+        self.core
+            .node_ids()
+            .iter()
+            .filter(|id| id.starts_with(&prefix))
+            .filter_map(|id| self.core.get_node_properties(id))
+            .filter_map(|raw| medulla_types::msgpack::decode_property_value(&raw).ok())
+            .filter(|fields| {
+                let text = |key: &str| fields.get(key).and_then(Value::as_str);
+                text("schedule") == Some(name)
+                    && text(medulla_types::tenant_identity::NODE_TENANT_PROPERTY) == Some(tenant)
+                    && ["_owner_id", "_owner"]
+                        .iter()
+                        .all(|key| fields.get(key).is_none())
+            })
+            .filter_map(|fields| tick_view(&fields))
+            .collect()
+    }
+}
+
 /// Create one schedule. The name is domain-specific on purpose: the served
 /// tree's lexical, name-keyed call graph (the pinned-reference gate's reach,
 /// MEDULLA-CONTRACT-R036) would otherwise read a bare `create` as every
@@ -347,8 +417,8 @@ pub(super) async fn create_schedule(
 
 pub(super) async fn get(call: ScheduleCall<'_>, graph: String, name: String) -> Response {
     let result = async {
-        let core = core_of(&call, &graph).await?;
-        view(&call, load(&core, call.verified_context.tenant(), &name)?)
+        let seen = SeenSchedules::open(&call, &graph).await?;
+        view(&call, seen.load(call.verified_context.tenant(), &name)?)
     }
     .await;
     typed::<JobScheduleGet>(call.req_id, result)
@@ -406,20 +476,10 @@ pub(super) async fn delete(call: ScheduleCall<'_>, graph: String, name: String) 
 
 pub(super) async fn list(call: ScheduleCall<'_>, graph: String) -> Response {
     let result = async {
-        let core = core_of(&call, &graph).await?;
-        let prefix = ScheduleRecord::node_id(call.verified_context.tenant(), "");
-        let ids = core
-            .nodes_by_property("type", NODE_TYPE)
-            .unwrap_or_else(|| core.node_ids());
-        let mut records = Vec::new();
-        for id in ids.iter().filter(|id| id.starts_with(&prefix)) {
-            if let Some(raw) = core.get_node_properties(id) {
-                records.push(decode(&raw)?);
-            }
-        }
-        records.sort_by(|a, b| a.name.cmp(&b.name));
+        let seen = SeenSchedules::open(&call, &graph).await?;
         Ok(ScheduleViewList {
-            schedules: records
+            schedules: seen
+                .all(call.verified_context.tenant())?
                 .into_iter()
                 .map(|record| view(&call, record))
                 .collect::<Result<_, _>>()?,
@@ -537,27 +597,10 @@ pub(super) async fn ticks(
     limit: Option<u32>,
 ) -> Response {
     let result = async {
-        let core = core_of(&call, &graph).await?;
-        let tenant = call.verified_context.tenant().to_string();
-        load(&core, &tenant, &name)?;
-        let prefix = format!("schedule-tick:{tenant}:{name}:");
-        let mut found = Vec::new();
-        for id in core.node_ids().iter().filter(|id| id.starts_with(&prefix)) {
-            let Some(raw) = core.get_node_properties(id) else {
-                continue;
-            };
-            let Ok(fields) = medulla_types::msgpack::decode_property_value(&raw) else {
-                continue;
-            };
-            let ours = fields.get("schedule").and_then(Value::as_str) == Some(name.as_str())
-                && fields
-                    .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
-                    .and_then(Value::as_str)
-                    == Some(tenant.as_str());
-            if let Some(tick) = ours.then(|| tick_view(&fields)).flatten() {
-                found.push(tick);
-            }
-        }
+        let seen = SeenSchedules::open(&call, &graph).await?;
+        let tenant = call.verified_context.tenant();
+        seen.load(tenant, &name)?;
+        let mut found = seen.ticks(tenant, &name);
         found.sort_by_key(|tick| tick.window_start_ms);
         let keep = limit.unwrap_or(DEFAULT_TICK_LIMIT).clamp(1, MAX_TICK_LIMIT) as usize;
         let skip = found.len().saturating_sub(keep);
@@ -591,19 +634,9 @@ pub(super) async fn calendar(
                 "INVALID_ARGUMENT: a schedule calendar range is 1 ms to 31 days".to_string(),
             );
         }
-        let core = core_of(&call, &graph).await?;
-        let tenant = call.verified_context.tenant().to_string();
-        let prefix = ScheduleRecord::node_id(&tenant, "");
-        let ids = core
-            .nodes_by_property("type", NODE_TYPE)
-            .unwrap_or_else(|| core.node_ids());
-        let mut records = Vec::new();
-        for id in ids.iter().filter(|id| id.starts_with(&prefix)) {
-            if let Some(raw) = core.get_node_properties(id) {
-                records.push(decode(&raw)?);
-            }
-        }
-        records.sort_by(|a, b| a.name.cmp(&b.name));
+        let seen = SeenSchedules::open(&call, &graph).await?;
+        let tenant = call.verified_context.tenant();
+        let records = seen.all(tenant)?;
         let mut entries = Vec::new();
         let mut logs = Vec::new();
         for record in &records {
@@ -616,27 +649,7 @@ pub(super) async fn calendar(
                     });
                 }
             }
-            let tick_prefix = format!("schedule-tick:{tenant}:{}:", record.name);
-            for id in core
-                .node_ids()
-                .iter()
-                .filter(|id| id.starts_with(&tick_prefix))
-            {
-                let Some(raw) = core.get_node_properties(id) else {
-                    continue;
-                };
-                let Ok(fields) = medulla_types::msgpack::decode_property_value(&raw) else {
-                    continue;
-                };
-                let ours = fields.get("schedule").and_then(Value::as_str)
-                    == Some(record.name.as_str())
-                    && fields
-                        .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
-                        .and_then(Value::as_str)
-                        == Some(tenant.as_str());
-                let Some(tick) = ours.then(|| tick_view(&fields)).flatten() else {
-                    continue;
-                };
+            for tick in seen.ticks(tenant, &record.name) {
                 if (from_ms..to_ms).contains(&tick.window_start_ms) {
                     logs.push(ScheduleCalendarLog {
                         schedule_id: record.name.clone(),

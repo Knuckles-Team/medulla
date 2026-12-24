@@ -772,7 +772,16 @@ async fn run_nl_query(
     // shape indexes and the caller's owner-scoped foreign registry are bound inside it.
     let scope = ReadScope::resolve(state, ctx.read_authority, ctx.graph_name).await;
     use medulla_types::unified_row::UnifiedRow;
-    match run_unified_off_lock(state, req_id, &core, Arc::new(snap), plan, legs, &scope).await? {
+    let policies = StatementPolicies::of(&core, ctx.read_authority, ctx.graph_name, ctx.caller)
+        .map_err(|refusal| Response::err(req_id, refusal))?;
+    let read = UnifiedRead {
+        snap: Arc::new(snap),
+        plan,
+        legs,
+        retrieval: None,
+        policies,
+    };
+    match run_unified_off_lock(state, req_id, &core, read, &scope).await? {
         // `NlQuery` answers `[id, score | nil]` rows only.
         Ok(rows) => Ok(NlRun::Rows {
             uql,

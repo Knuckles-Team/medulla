@@ -556,8 +556,7 @@ pub fn explain_belief_redacted_wire(
     node_id: &str,
     view: &medulla_graph_core::graph::GraphView,
     cap: medulla_protocol_types_result_contract::support_02::DisclosureLevelWire,
-    isolation: &medulla_isolation::isolation::IsolationLayer,
-    actor_id: &str,
+    sees: &dyn Fn(&str) -> bool,
 ) -> medulla_protocol_types_result_contract::support_02::ExplainBeliefRedactedResult {
     use medulla_protocol_types_result_contract::support_02::ExplainBeliefRedactedResult;
     use medulla_protocol_types_result_contract::support_02::RedactedJustificationNodeWire;
@@ -578,14 +577,8 @@ pub fn explain_belief_redacted_wire(
 
     let bg = medulla_epistemic::BeliefGraph::from_graph_view(view);
     let policy = medulla_epistemic::AuthorityPolicy::default();
-    let redacted = medulla_epistemic::explain_belief_redacted_capped(
-        &bg,
-        node_id,
-        &policy,
-        isolation,
-        actor_id,
-        Some(cap),
-    );
+    let redacted =
+        medulla_epistemic::explain_belief_redacted_capped(&bg, node_id, &policy, sees, Some(cap));
 
     let level = disclosure_level_to_wire(redacted.level);
     let existence = existence_signal_to_wire(redacted.existence);

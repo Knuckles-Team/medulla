@@ -452,7 +452,7 @@ pub async fn report_operations(
             "receipt_id": receipt_digest,
         },
     })];
-    let (view, _) = filtered_view_versioned(state, verified.agent_id(), graph).await?;
+    let (view, _) = filtered_view_versioned(state, verified, graph).await?;
     let skill_known = view.node_row_object(&request.skill_ref).is_some_and(|row| {
         row.get("type").and_then(Value::as_str) == Some("Skill")
             && row

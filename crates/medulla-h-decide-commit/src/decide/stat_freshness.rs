@@ -532,7 +532,7 @@ pub async fn open_graph(
     if state.read().await.registry.catalog_record(graph).is_none() {
         return Ok(None);
     }
-    let (core, isolation) = medulla_h_decide_base::decide::stat_support::graph_at_level(
+    let (core, _) = medulla_h_decide_base::decide::stat_support::graph_at_level(
         state,
         verified.agent_id(),
         graph,
@@ -540,8 +540,11 @@ pub async fn open_graph(
         medulla_isolation::isolation::AccessLevel::Write,
     )
     .await?;
+    let reader =
+        medulla_h_decide_base::decide::stat_support::decision_authority(state, verified, &core)
+            .await?;
     Ok(Some(
-        GraphVectors::from_parts(core, isolation, verified.agent_id().to_string())
+        GraphVectors::from_parts(core, reader)
             .with_embedder_of(state)
             .await?,
     ))

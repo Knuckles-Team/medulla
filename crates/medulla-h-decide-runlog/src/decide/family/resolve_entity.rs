@@ -703,7 +703,7 @@ pub async fn with_candidates(
                 "a resolve_entity question declares the pairs its candidates grow from",
             ));
         };
-        let view = graph_vectors(state, verified.agent_id(), graph).await?;
+        let view = graph_vectors(state, verified, graph).await?;
         let knobs = medulla_server_api_knob_config::knob_config::knobs();
         let k = usize::try_from(knobs.er_candidate_k).map_err(invalid)?;
         let max_nodes = usize::try_from(knobs.er_index_max_nodes).map_err(invalid)?;

@@ -90,19 +90,20 @@ fn owns_task(authority: &CarrierAuthority, job: &AnalyticsJob) -> bool {
             || principal_persistence_id(actor) == authority.actor_scope())
 }
 
+/// A job the caller does not own, and one of another graph, answers as an absent one.
+const JOB_ABSENT: &str = "JOB_NOT_FOUND: analytics job not found or not owned by caller";
+
 pub(super) fn owned_job(
     store: &JobStore,
     authority: &CarrierAuthority,
     job_id: &str,
 ) -> Result<AnalyticsJob, String> {
-    let job = store
-        .get(job_id)
-        .map_err(|_| "JOB_NOT_FOUND: analytics job not found or not owned by caller".to_string())?;
+    let job = store.get(job_id).map_err(|_| JOB_ABSENT.to_string())?;
     if authority.owns(&job.policy.tenant, &job.policy.actor) || owns_task(authority, &job) {
         Ok(job)
     } else {
         medulla_kernel::metrics::process().access_denied();
-        Err("JOB_NOT_FOUND: analytics job not found or not owned by caller".to_string())
+        Err(JOB_ABSENT.to_string())
     }
 }
 
@@ -234,20 +235,23 @@ pub(super) fn job_record(
 /// Resolve a completed typed job result for the shared KnowledgeBatch stream.
 /// The graph already passed graph ACL and placement checks before this helper is
 /// called; matching the immutable input graph prevents a job id from becoming a
-/// cross-tenant read handle.
+/// cross-tenant read handle. The job is the caller's own, as for `JobStatus`: another one, whose
+/// result may hold rows the caller does not read, answers like a missing one
+/// (MEDULLA-IDENTITY-R944).
 #[cfg(feature = "knowledge-batch")]
 pub(crate) fn knowledge_stream_result(
     persist_dir: &Option<String>,
+    authority: &CarrierAuthority,
     graph: &str,
     job_id: &str,
 ) -> Result<(medulla_jobs::AnalyticsJob, TypedJobResult), String> {
     let store = job_store(persist_dir.as_deref())?;
-    let job = store.get(job_id).map_err(|error| error.to_string())?;
+    let job = owned_job(&store, authority, job_id)?;
     if job.input_snapshot.graph != native_opaque_ref("graph", graph) {
-        return Err("analytics result does not belong to the authorized graph".to_string());
+        return Err(JOB_ABSENT.to_string());
     }
     if !matches!(job.state, medulla_jobs::JobState::Succeeded { .. }) {
-        return Err("analytics result is not committed".to_string());
+        return Err("INVALID_ARGUMENT: the analytics job has no committed result yet".to_string());
     }
     let result = job
         .output

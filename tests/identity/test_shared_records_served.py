@@ -245,7 +245,23 @@ def test_whatever_a_person_writes_names_that_person(
         with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
             first.query.cypher_write(statement)
         assert {node for node, _ in system.nodes.list()} == rows
-    assert "_engine_record" not in system.nodes.properties(f"probe-{name}")
+    # The same between two rows that are there, which one MATCH finds by their link.
+    source, target = f"from-{name}", f"to-{name}"
+    links = len(system.edges.list())
+    for relation in ("LIKES {_engine_record: true}", "LIKES"):
+        statement = (
+            f"MATCH (a {{id: '{source}'}})-[:KNOWS]->(b {{id: '{target}'}}) "
+            f"CREATE (a)-[:{relation}]->(b)"
+        )
+        if "_engine" in relation:
+            with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+                first.query.cypher_write(statement)
+            assert len(system.edges.list()) == links
+        else:
+            first.query.cypher_write(statement)
+            assert len(system.edges.list()) == links + 1
+    for node in (source, target):
+        assert "_engine_record" not in system.nodes.properties(node)
 
 
 @pytest.mark.spec("MEDULLA-IDENTITY-R760.18")

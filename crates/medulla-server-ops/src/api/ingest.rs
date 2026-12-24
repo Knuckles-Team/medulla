@@ -124,13 +124,14 @@ pub trait JobsApi: Send + Sync {
         Err("this seam method is not built into the installed implementation".to_string())
     }
 
-    /// Resolve a completed typed job result for the shared KnowledgeBatch stream; the graph
-    /// already passed its ACL and placement checks.
+    /// Resolve a completed typed job result of the caller for the shared KnowledgeBatch stream;
+    /// the graph already passed its ACL and placement checks.
     #[cfg(all(feature = "jobs", feature = "knowledge-batch"))]
     #[allow(unused_variables)]
     fn knowledge_stream_result(
         &self,
         persist_dir: &Option<String>,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
         graph: &str,
         job_id: &str,
     ) -> Result<medulla_jobs::TypedJobResult, String> {

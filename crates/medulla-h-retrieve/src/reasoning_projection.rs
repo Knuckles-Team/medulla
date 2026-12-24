@@ -635,7 +635,7 @@ async fn apply_lease_and_publish(
 ) -> Option<(usize, usize)> {
     match run_projection_job(move || {
         let mut index = load_index(persist_dir.as_deref(), &graph_fname)?
-            .ok_or_else(|| "reasoning projection is not initialized".to_string())?;
+            .ok_or_else(|| NOT_PROJECTED.to_string())?;
         require_snapshot_not_behind_watermark(&index, watermark.as_ref())?;
         let delta = apply_lease(&mut index, &core, &lease, &wakeup)?;
         persist_index(persist_dir.as_deref(), &graph_fname, &index)?;
@@ -837,6 +837,10 @@ fn decode_snapshot_file(
     Ok(index)
 }
 
+/// The worker that follows the commits has not projected this graph yet.
+pub const NOT_PROJECTED: &str =
+    "ENGINE_UNAVAILABLE: the reasoning projection of this graph is not initialized yet; retry";
+
 /// Read the durable reasoning authority for one graph. Missing and corrupt images
 /// are distinct hard errors; served queries never manufacture an empty projection.
 pub async fn read_index(
@@ -846,8 +850,7 @@ pub async fn read_index(
     let graph_fname = medulla_kernel::persist::sanitize(graph_name);
     let persist_dir = persist_dir.map(str::to_owned);
     run_projection_job(move || {
-        load_index(persist_dir.as_deref(), &graph_fname)?
-            .ok_or_else(|| "reasoning projection is not initialized".to_string())
+        load_index(persist_dir.as_deref(), &graph_fname)?.ok_or_else(|| NOT_PROJECTED.to_string())
     })
     .await
 }
@@ -902,7 +905,7 @@ pub async fn recompute_materialization(
     let node_id = node_id.to_string();
     let (materialization, fence_epoch, stale_count) = run_projection_job(move || {
         let mut index = load_index(persist_dir.as_deref(), &graph_fname)?
-            .ok_or_else(|| "reasoning projection is not initialized".to_string())?;
+            .ok_or_else(|| NOT_PROJECTED.to_string())?;
         let fence_epoch = index.claim_recompute(&node_id, expected_source_graph_version)?;
         let provenance = resolve_materialization_provenance(&view, &node_id);
         let materialization = index.complete_recompute(

@@ -88,6 +88,8 @@ fn weight(image: &Image) -> usize {
 pub struct NodeHistory {
     /// Whether nodes were written since a version was published, also when no history is kept.
     unstamped: AtomicBool,
+    /// Set for the image of a write that is not committed yet: nobody reads its past.
+    off: AtomicBool,
     inner: Mutex<Inner>,
 }
 
@@ -96,10 +98,19 @@ impl NodeHistory {
     /// that does not exist yet). Call before the write, under the topology guard.
     pub fn record_prior(&self, node_id: &str, prior: Option<Arc<Vec<u8>>>) {
         self.unstamped.store(true, Ordering::Release);
-        if NODE_HISTORY_LIMIT.load(Ordering::Acquire) == 0 {
+        if self.is_off() || NODE_HISTORY_LIMIT.load(Ordering::Acquire) == 0 {
             return;
         }
         self.inner.lock().pending.push((node_id.to_string(), prior));
+    }
+
+    /// Record no image from now on.
+    pub(super) fn turn_off(&self) {
+        self.off.store(true, Ordering::Release);
+    }
+
+    pub(super) fn is_off(&self) -> bool {
+        self.off.load(Ordering::Acquire)
     }
 
     /// Stamp every pending prior image with `version`, the version the writes became

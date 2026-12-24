@@ -46,7 +46,7 @@ mod index_policy;
 pub use index_policy::IndexPolicy;
 mod core_stream_enqueue;
 #[cfg(any(test, feature = "test-support"))]
-mod core_test_access;
+pub mod core_test_access;
 mod core_trajectory;
 mod node_history;
 mod rows;

@@ -573,16 +573,14 @@ async fn program_links_source_trace() {
     let isolation = h.state.read().await.isolation.clone();
     let stranger = medulla_h_decide_base::decide::stat_vectors::GraphVectors::from_parts(
         f.core.clone(),
-        isolation.clone(),
-        "stranger".to_string(),
+        medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(&medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant("stranger", TENANT), &isolation).unwrap(),
     );
     assert!(stranger
         .visible_properties(&trace_node_id("run-1"))
         .is_none());
     let owner = medulla_h_decide_base::decide::stat_vectors::GraphVectors::from_parts(
         f.core.clone(),
-        isolation,
-        "recorder".to_string(),
+        medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(&medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant("recorder", TENANT), &isolation).unwrap(),
     );
     assert!(owner.visible_properties(&trace_node_id("run-1")).is_some());
     let before = stored_rows(h, TENANT);

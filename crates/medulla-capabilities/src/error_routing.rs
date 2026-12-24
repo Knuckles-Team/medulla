@@ -3578,6 +3578,30 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
     ) {
         codes.extend(typed_codes(UqlCode::ALL, UqlCode::as_str));
     }
+    if matches!(
+        id,
+        "KnowledgeStream"
+            | "BookmarkRelations"
+            | "RetrievalRound"
+            | "NlQuery"
+            | "NlQueryExplain"
+            | "NlQueryPlan"
+            | "StoredQueryCall"
+    ) {
+        // MEDULLA-FEDERATED-QUERY-R706.7: every read that runs a plan binds the policies of its
+        // graph and refuses with the codes of their load and of their rules.
+        codes.extend([
+            "POLICY_RECORD_INVALID",
+            "POLICY_TAG_UNKNOWN",
+            "POLICY_SHAPE_INVALID",
+            "POLICY_VIOLATION",
+        ]);
+    }
+    if id == "KnowledgeStream" {
+        // The job family answers for a job of somebody else as for none.
+        codes.insert("JOB_NOT_FOUND");
+        codes.insert("POLICY_SPARQL_MASK_UNSUPPORTED");
+    }
     if id.starts_with("Decision") || id.starts_with("Decide") {
         // The decision plane's family and module refusal tables.
         // The registry also holds the shared machine refusal; a decision method is

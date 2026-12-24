@@ -237,8 +237,9 @@ pub(super) fn node_has_label(properties: &[u8], label: &str) -> bool {
 pub(super) fn visible_node_ids(
     core: &Arc<GraphCore>,
     authority: &KnowledgeStreamAuthority,
+    reader: &GraphReadAuthority,
 ) -> Result<std::collections::HashSet<String>, String> {
-    Ok(filtered_snapshot(core, authority)?
+    Ok(filtered_snapshot(core, authority, reader)?
         .node_properties
         .into_keys()
         .collect())
@@ -247,9 +248,12 @@ pub(super) fn visible_node_ids(
 pub(super) fn filtered_snapshot(
     core: &Arc<GraphCore>,
     authority: &KnowledgeStreamAuthority,
+    reader: &GraphReadAuthority,
 ) -> Result<medulla_graph_core::graph::GraphView, String> {
     let mut view = core.analysis_snapshot();
     authority.filter_view(&mut view)?;
+    // The lease decides by the durable policy; the tenant of a row is the reader's to ask.
+    reader.narrow_to_reached_tenants(core, &mut view);
     Ok(view)
 }
 

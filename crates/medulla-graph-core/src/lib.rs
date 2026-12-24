@@ -64,3 +64,11 @@ pub mod row_markings;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod scene;
 pub mod unreadable;
+
+/// The caches of narrowed copies, for the white-box tests in `medulla-graph-core-tests`.
+#[cfg(all(feature = "security", any(test, feature = "test-support")))]
+pub mod test_access {
+    pub use crate::per_actor_cache::CAPACITY;
+    pub use crate::rls_projection_cache::ProjectionCache;
+    pub use crate::rls_view_cache::FilteredViewCache;
+}

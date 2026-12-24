@@ -92,7 +92,14 @@ async fn graph_of(h: &Harness, rules: &[(&str, &str)]) -> (String, GraphVectors)
     let isolation = h.state.read().await.isolation.clone();
     (
         set,
-        GraphVectors::from_parts(core, isolation, "decider".to_string()),
+        GraphVectors::from_parts(
+            core,
+            medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
+                &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT),
+                &isolation,
+            )
+            .unwrap(),
+        ),
     )
 }
 

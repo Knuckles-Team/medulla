@@ -723,6 +723,10 @@ pub fn validate_generic_method(
         medulla_protocol_types::protocol::Method::AddNode {
             node_id,
             properties_msgpack,
+        }
+        | medulla_protocol_types::protocol::Method::CreateNodeIfAbsent {
+            node_id,
+            properties_msgpack,
         } => validate_generic_add_node(
             GenericValidationContext::new(graph, node_id, tables),
             properties_msgpack,

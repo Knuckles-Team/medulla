@@ -24,6 +24,12 @@
 //!   requirement, proven over the real wire, not just a format that could
 //!   support it.
 //!
+//! ## Callers
+//!
+//! The routes know no caller and apply no row rule, so `viz_interactive::serve` serves them on
+//! a loopback address alone and refuses every other listener. A client elsewhere asks through
+//! the request methods, which answer with the rows of its caller.
+//!
 //! ## Data source
 //!
 //! VIZ-1's real `GraphCore`-backed hierarchical clustering

@@ -139,18 +139,17 @@ mod served {
         let graph = op.graph().to_string();
         // Every read goes through the invocation read index: the rows it needs are looked up by
         // skill, principal and day, never found by scanning a snapshot of the whole graph.
-        let (core, isolation) = readable_graph(
+        let (core, _) = readable_graph(
             state,
             verified.agent_id(),
             &graph,
             StatisticalErrorCode::CandidatePlanRefused,
         )
         .await?;
-        let index = InvocationIndex {
-            core,
-            isolation,
-            agent: verified.agent_id().to_string(),
-        };
+        let reader =
+            medulla_h_decide_base::decide::stat_support::decision_authority(state, verified, &core)
+                .await?;
+        let index = InvocationIndex { core, reader };
         let tenant = verified.tenant().to_string();
         match op {
             SkillTelemetryOp::Ingest { events, .. } => ingest(graph, &index, verified, events),
@@ -240,7 +239,7 @@ mod served {
                 ..
             } => {
                 // Only this read needs the graph's edges, so only this read takes a snapshot.
-                let (view, _) = filtered_view_versioned(state, verified.agent_id(), &graph).await?;
+                let (view, _) = filtered_view_versioned(state, verified, &graph).await?;
                 let answer = traces_by_eval(
                     &index,
                     &view,
@@ -349,8 +348,7 @@ mod served {
     /// is visible only to a caller its row-level rules admit, as in a filtered view.
     struct InvocationIndex {
         core: std::sync::Arc<GraphCore>,
-        isolation: medulla_isolation::isolation::IsolationLayer,
-        agent: String,
+        reader: medulla_server_api_knob_config::carrier::GraphReadAuthority,
     }
 
     impl InvocationIndex {
@@ -379,17 +377,9 @@ mod served {
         /// The row of `id` when the caller may see it.
         fn visible_row(&self, id: &str) -> Option<Map<String, Value>> {
             let blob = self.core.get_node_properties(id)?;
-            #[cfg(feature = "security")]
-            {
-                if !self
-                    .isolation
-                    .reads_content(&self.agent, &blob, &Default::default())
-                {
-                    return None;
-                }
+            if !self.reader.row_readable(&self.core, id) {
+                return None;
             }
-            #[cfg(not(feature = "security"))]
-            let _ = (&self.isolation, &self.agent);
             match medulla_types::msgpack::decode_property_value(&blob) {
                 Ok(Value::Object(row)) => Some(row),
                 _ => None,

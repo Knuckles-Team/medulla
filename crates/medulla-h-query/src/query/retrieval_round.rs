@@ -147,6 +147,11 @@ pub(crate) async fn handle_retrieval_round(
         ctx.read_authority,
     );
     let scope = ReadScope::resolve(ctx.state, ctx.read_authority, ctx.graph_name).await;
+    let policies =
+        match StatementPolicies::of(&core, ctx.read_authority, ctx.graph_name, ctx.caller) {
+            Ok(policies) => policies,
+            Err(refusal) => return Response::err(req_id, refusal),
+        };
     let plan = request.plan.clone();
     let knobs = round_knobs();
     // The state part reads the shared store with the bound encoder; a build is never run here.
@@ -171,6 +176,7 @@ pub(crate) async fn handle_retrieval_round(
         plan,
         legs,
         retrieval: None,
+        policies,
     };
     let outcome: Result<Result<Result<RoundResult, RoundError>, String>, Response> =
         run_unified_off_lock_with(

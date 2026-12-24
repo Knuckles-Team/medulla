@@ -759,6 +759,7 @@ impl medulla_server_api::api::persistence::BundledStoreSource for KvStore {
 
 mod declaration;
 mod dispatch_handlers;
+pub use dispatch_handlers::names_shared;
 #[cfg(test)]
 mod tests;
 mod wire;

@@ -51,8 +51,27 @@ async fn execute_graph(
     // snapshot. Filtering a cloned `IsolationLayer` here would let a revocation
     // race this stream and would make graph/vector visibility drift from the
     // SQL/RDF delegated read paths.
-    let view = filtered_snapshot(core, authority)?;
-    let mut entries = view.node_properties.into_iter().collect::<Vec<_>>();
+    let view = filtered_snapshot(core, authority, ctx.stream.read_authority)?;
+    // MEDULLA-IDENTITY-R023.3 / R610.3: narrowed and audited like every other read of rows.
+    let scope = medulla_h_query_read_explain_handlers::query::segment_filter::ReadScope::resolve(
+        ctx.state,
+        Some(ctx.stream.read_authority),
+        ctx.graph_name,
+    )
+    .await;
+    let view = scope
+        .narrow(
+            ctx.req_id,
+            core.version(),
+            Arc::new(view),
+            &["n".to_owned()],
+        )
+        .map_err(|refused| refused.refusal_text().unwrap_or_default())?;
+    let mut entries = view
+        .node_properties
+        .iter()
+        .map(|(id, properties)| (id.clone(), Arc::clone(properties)))
+        .collect::<Vec<_>>();
     entries.sort_by(|left, right| left.0.cmp(&right.0));
     if !label.is_empty() {
         entries.retain(|(_, properties)| node_has_label(properties.as_slice(), label));
@@ -84,6 +103,10 @@ async fn execute_graph(
             )
         })
         .collect();
+    // MEDULLA-IDENTITY-R023.5: the read ran, so its audit outcome is owed.
+    scope
+        .close(true)
+        .map_err(|code| code.as_str().to_string())?;
     Ok(FamilyExecution {
         rows,
         source_result,
@@ -269,7 +292,7 @@ async fn execute_vector(
         )
         .await;
     let mut source_result = response_result(response)?;
-    let visible = visible_node_ids(core, authority)?;
+    let visible = visible_node_ids(core, authority, read_authority)?;
     let values = match &mut source_result {
         ResultPayload::Json(serde_json::Value::Object(envelope)) => envelope
             .get_mut("hits")
@@ -395,7 +418,7 @@ async fn execute_job(
         let jobs = medulla_server_ops::api::ingest::jobs_seam(state).await;
         let result = jobs
             .ok_or_else(|| "INTERNAL: jobs surface unavailable".to_string())?
-            .knowledge_stream_result(&persist_dir, graph_name, job_id)?;
+            .knowledge_stream_result(&persist_dir, ctx.stream.carrier, graph_name, job_id)?;
         let rows = result
             .rows
             .iter()

@@ -127,13 +127,13 @@ impl DecisionFamily for HarnessConfigFamily {
 /// class and profile nodes live. Without the param the graph facts are unknown.
 pub async fn evidence_view(
     state: &Arc<RwLock<ServerState>>,
-    agent_id: &str,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<Option<GraphView>, String> {
     match param(request, "graph") {
         None => Ok(None),
         Some(TypedValue::Text(graph)) if !graph.is_empty() => {
-            filtered_view(state, agent_id, graph).await.map(Some)
+            filtered_view(state, verified, graph).await.map(Some)
         }
         Some(_) => Err(invalid_parameter("graph must be non-empty text")),
     }

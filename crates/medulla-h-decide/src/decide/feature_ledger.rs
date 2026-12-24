@@ -82,12 +82,9 @@ async fn change_known(
         .collect();
     for graph in graphs {
         // A graph the caller may not read is not part of what the caller knows.
-        let Ok(view) = medulla_h_decide_base::decide::stat_vectors::graph_vectors(
-            state,
-            verified.agent_id(),
-            &graph,
-        )
-        .await
+        let Ok(view) =
+            medulla_h_decide_base::decide::stat_vectors::graph_vectors(state, verified, &graph)
+                .await
         else {
             continue;
         };

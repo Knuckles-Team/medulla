@@ -156,6 +156,13 @@ async fn relations(
         ));
     }
 
+    // The statement took the policies of the tenant from the whole graph. What is read beside it is
+    // read as the caller sees it (MEDULLA-IDENTITY-R944).
+    let seen = ctx.read_authority.map_or_else(
+        || std::sync::Arc::clone(core),
+        |authority| authority.project_core(core),
+    );
+    let core = &seen;
     // Both endpoints must be rows the caller can read; this filters before anything is counted.
     let mut edges: Vec<BookmarkEdge> = Vec::new();
     for row in &rows {

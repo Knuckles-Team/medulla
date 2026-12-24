@@ -5888,6 +5888,7 @@ dependencies = [
  "medulla-server",
  "medulla-server-api",
  "medulla-server-api-knob-config",
+ "medulla-server-api-knob-config-tests",
  "medulla-server-auth",
  "medulla-server-blob",
  "medulla-server-cdc",
@@ -6338,20 +6339,28 @@ dependencies = [
 name = "medulla-graph-core-tests"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "medulla-catalog-source-types",
  "medulla-catalog-types",
+ "medulla-decision-policy-types",
+ "medulla-decision-statistical-types",
  "medulla-graph-core",
  "medulla-graph-durable-tier",
  "medulla-graph-schema-sources",
+ "medulla-index-types",
+ "medulla-ingestion-types",
  "medulla-kernel",
+ "medulla-mutation-types",
  "medulla-protocol-types",
  "medulla-result-types",
  "medulla-semantic-index",
  "medulla-types",
+ "medulla-types-contract",
  "medulla-workspace-hack",
  "parking_lot",
  "petgraph",
  "rmp-serde",
+ "serde",
  "serde_json",
 ]
 
@@ -10917,6 +10926,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "medulla-server-api-knob-config-tests"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "medulla-catalog-source-types",
+ "medulla-catalog-types",
+ "medulla-graph-core",
+ "medulla-identity-core-types",
+ "medulla-identity-types",
+ "medulla-isolation",
+ "medulla-kernel",
+ "medulla-mutation-types",
+ "medulla-observe",
+ "medulla-protocol-types",
+ "medulla-query-types",
+ "medulla-result-types",
+ "medulla-server-api-knob-config",
+ "medulla-test-ambient-auth",
+ "medulla-types",
+ "medulla-types-contract",
+ "medulla-workspace-hack",
+ "parking_lot",
+ "rmp-serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+]
+
+[[package]]
 name = "medulla-server-auth"
 version = "0.1.0"
 dependencies = [
@@ -10978,7 +11016,7 @@ version = "0.1.0"
 dependencies = [
  "dashmap",
  "hex",
- "humantime",
+ "jiff",
  "medulla-agent-types",
  "medulla-alignment",
  "medulla-capabilities",
@@ -12006,6 +12044,7 @@ dependencies = [
  "medulla-catalog-types",
  "medulla-compute",
  "medulla-decision-policy-types",
+ "medulla-decision-program-types",
  "medulla-decision-run-types",
  "medulla-decision-statistical-types",
  "medulla-decision-types",
@@ -12100,6 +12139,7 @@ dependencies = [
  "medulla-graphql",
  "medulla-h-admin",
  "medulla-h-admin-content",
+ "medulla-h-graph",
  "medulla-h-query-read",
  "medulla-h-retrieve",
  "medulla-identity-core-types",
@@ -12128,6 +12168,7 @@ dependencies = [
  "medulla-server-auth",
  "medulla-server-cdc",
  "medulla-server-graph",
+ "medulla-server-graph-served-methods",
  "medulla-server-obs",
  "medulla-server-ops",
  "medulla-server-router",

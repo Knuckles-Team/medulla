@@ -100,8 +100,7 @@ async fn read_agents(
     graph: &str,
 ) -> Result<LoadSetRead, String> {
     let core = super::topology_read::graph_core(state, graph, verified).await?;
-    let (view, _) =
-        super::stat_support::filtered_view_versioned(state, verified.agent_id(), graph).await?;
+    let (view, _) = super::stat_support::filtered_view_versioned(state, verified, graph).await?;
     let personas = super::stat_skill_tier::personas_of(&view);
     tokio::task::spawn_blocking(move || {
         // The revision is read before the triples: a write between the two

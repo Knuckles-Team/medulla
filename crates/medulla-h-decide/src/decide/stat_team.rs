@@ -124,10 +124,10 @@ pub(super) fn validate_options(options: &[DeclaredOption]) -> Result<(), String>
 /// RLS-filtered snapshot a graph-sourced candidate plan gets.
 pub(super) async fn team_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    agent_id: &str,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<GraphView, String> {
-    filtered_view(state, agent_id, text_param(request, PARAM_GRAPH)?).await
+    filtered_view(state, verified, text_param(request, PARAM_GRAPH)?).await
 }
 
 /// Whether a node belongs to the asking tenant. A node that carries no tenant

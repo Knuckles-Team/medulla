@@ -1014,7 +1014,7 @@ pub(super) async fn prepare(
         .to_string();
     let mut graphs = Vec::new();
     for graph in graphs_of(write) {
-        graphs.push(graph_vectors(state, verified.agent_id(), graph).await?);
+        graphs.push(graph_vectors(state, verified, graph).await?);
     }
     let cycle = match write {
         LearningWrite::RunGenerationCycle { request } => {

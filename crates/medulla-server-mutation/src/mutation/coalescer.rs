@@ -521,6 +521,7 @@ where
             work,
             MarkedRowWork::OwnerAssignment
                 | MarkedRowWork::RegistryRecord
+                | MarkedRowWork::CatalogRecord
                 | MarkedRowWork::ParticipantRecord
         )
     });

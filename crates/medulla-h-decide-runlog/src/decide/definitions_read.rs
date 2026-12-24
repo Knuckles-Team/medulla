@@ -176,7 +176,7 @@ pub(super) async fn read_definitions(
             templates: Vec::new(),
         });
     }
-    let core = topology_read::graph_core(state, graph, verified).await?;
+    let core = topology_read::rows_core(state, graph, verified).await?;
     let tenant = verified.tenant();
     // A named pattern is read to prove it exists and is well formed; assembly consumes
     // only the templates, so the validated patterns are not kept.

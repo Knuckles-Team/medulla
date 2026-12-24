@@ -8,6 +8,48 @@ fn props(map: serde_json::Value) -> Vec<u8> {
     rmp_serde::to_vec_named(&map).unwrap()
 }
 
+/// The ledger writes the row in the text every reader of it decodes, whatever its length.
+// spec: MEDULLA-FEDERATED-QUERY-R747.6
+#[test]
+fn the_ledger_text_of_a_row_is_its_lowercase_hex() {
+    for length in [0, 1, 127, 128, 129, 1000] {
+        let row: Vec<u8> = (0..length).map(|at| (at * 7 % 256) as u8).collect();
+        let core = GraphCore::new();
+        core.add_node("n".to_string(), row.clone());
+        assert_eq!(
+            core.get_ledger().last().unwrap(),
+            &format!("ADD_NODE|n|{}", hex::encode(&row))
+        );
+    }
+}
+
+/// The staging image of a bulk load has the rows and keeps no line of their writes.
+// spec: MEDULLA-FEDERATED-QUERY-R747.6
+#[test]
+fn an_image_that_keeps_no_records_has_the_same_rows_without_a_ledger() {
+    let row = || rmp_serde::to_vec_named(&serde_json::json!({"type": "T"})).unwrap();
+    let write = |core: &GraphCore| {
+        for id in ["a", "b", "a"] {
+            core.add_node(id.to_string(), row());
+        }
+        core.add_edge("a".to_string(), "b".to_string(), row())
+            .unwrap();
+    };
+    let (kept, image) = (GraphCore::new(), GraphCore::new());
+    image.keep_no_records();
+    write(&kept);
+    write(&image);
+    assert_eq!(kept.get_ledger().len(), 4);
+    assert!(image.get_ledger().is_empty());
+    let (kept, image) = (kept.snapshot(), image.snapshot());
+    let rows = |mut nodes: Vec<(String, std::sync::Arc<Vec<u8>>)>| {
+        nodes.sort();
+        nodes
+    };
+    assert_eq!(rows(kept.nodes), rows(image.nodes));
+    assert_eq!(kept.edges, image.edges);
+}
+
 // spec: MEDULLA-TYPED-PACKS-R804.3
 #[test]
 fn put_node_keeps_the_label_index_correct_after_it_was_built() {

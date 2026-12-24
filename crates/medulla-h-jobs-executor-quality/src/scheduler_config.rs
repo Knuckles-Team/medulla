@@ -119,6 +119,14 @@ async fn downtime_selections(
     ResultPayload::of::<contract::DowntimeSelections>(page)
 }
 
+/// Whether the engine wrote the row: it names no owner, which every row a person writes does
+/// (MEDULLA-IDENTITY-R760.6). A row somebody planted under the type of a selection is none.
+fn is_of_the_engine(row: &serde_json::Value) -> bool {
+    ["_owner_id", "_owner"]
+        .iter()
+        .all(|key| row.get(key).is_none())
+}
+
 fn node_json(bytes: &[u8]) -> serde_json::Value {
     rmp_serde::from_slice(bytes).unwrap_or(serde_json::Value::Null)
 }
@@ -133,7 +141,23 @@ pub fn selection_page(
         selection_vocab, DowntimeSelected, DowntimeSelectionRecord, DowntimeSelections,
         DowntimeSkipReason, DowntimeSkipped,
     };
-    let mut rows = core.get_nodes_by_label_page(selection_vocab::SELECTION, after, limit + 1);
+    // A planted row takes no place on the page and is no cursor.
+    let mut rows = Vec::new();
+    let mut from = after.map(str::to_string);
+    while rows.len() <= limit {
+        let read =
+            core.get_nodes_by_label_page(selection_vocab::SELECTION, from.as_deref(), limit + 1);
+        let last = read.len() <= limit;
+        from = read.last().map(|(id, _)| id.clone());
+        rows.extend(
+            read.into_iter()
+                .map(|(id, bytes)| (id, node_json(&bytes)))
+                .filter(|(_, props)| is_of_the_engine(props)),
+        );
+        if last {
+            break;
+        }
+    }
     let more = rows.len() > limit;
     rows.truncate(limit);
     let next_after = if more {
@@ -143,8 +167,7 @@ pub fn selection_page(
     };
     let selections = rows
         .into_iter()
-        .map(|(selection_id, bytes)| {
-            let props = node_json(&bytes);
+        .map(|(selection_id, props)| {
             let count = props[selection_vocab::ENTRY_COUNT].as_u64().unwrap_or(0);
             let mut record = DowntimeSelectionRecord {
                 at_ms: props[selection_vocab::AT_MS].as_i64().unwrap_or(0),
@@ -158,6 +181,9 @@ pub fn selection_page(
                     continue;
                 };
                 let entry = node_json(&entry);
+                if !is_of_the_engine(&entry) {
+                    continue;
+                }
                 let text = |key: &str| entry[key].as_str().unwrap_or_default().to_string();
                 if entry[selection_vocab::OUTCOME] == "chosen" {
                     record.chosen.push(DowntimeSelected {
@@ -220,4 +246,47 @@ pub async fn try_handle(
         Method::SetSchedulerConfig { config } => set(&store, req_id, config),
         _ => get(&store, req_id),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use medulla_graph_core::graph::GraphCore;
+    use medulla_work_types_orchestration::downtime::selection_vocab;
+
+    /// A row a person stored under the type of a selection is not on the page, takes no place
+    /// of one that is, and is not named as the cursor.
+    // spec: MEDULLA-IDENTITY-R760.6
+    #[test]
+    fn a_planted_selection_is_on_no_page_and_is_no_cursor() {
+        let core = GraphCore::new();
+        for (id, owner) in [
+            ("s1", None),
+            ("s2", Some("mallory")),
+            ("s3", Some("mallory")),
+            ("s4", Some("mallory")),
+            ("s5", None),
+        ] {
+            let mut row = serde_json::json!({
+                "type": selection_vocab::SELECTION, selection_vocab::ENTRY_COUNT: 0,
+            });
+            if let Some(owner) = owner {
+                row["_owner_id"] = owner.into();
+            }
+            core.add_node(id.to_string(), rmp_serde::to_vec_named(&row).unwrap());
+        }
+        let page = |after: Option<&str>, limit| {
+            let page = selection_page(&core, after, limit);
+            let ids: Vec<String> = page
+                .selections
+                .into_iter()
+                .map(|selection| selection.selection_id)
+                .collect();
+            (ids, page.next_after)
+        };
+        let ids = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+        assert_eq!(page(None, 1), (ids(&["s1"]), Some("s1".to_string())));
+        assert_eq!(page(Some("s1"), 1), (ids(&["s5"]), None));
+        assert_eq!(page(None, 5), (ids(&["s1", "s5"]), None));
+    }
 }

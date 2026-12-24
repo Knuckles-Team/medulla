@@ -8,6 +8,7 @@ use medulla_catalog_types::{
     fleet_catalog::DiscoveryCounts, fleet_catalog::DiscoveryOutcome, fleet_catalog::DiscoveryScope,
     fleet_catalog::FleetOverride, fleet_catalog::FleetOverrideField,
     fleet_catalog::FleetVisibility, fleet_catalog::SkillType, fleet_catalog::DISCOVERY_ID_PREFIX,
+    fleet_catalog::OVERRIDE_ID_PREFIX,
 };
 use medulla_types_contract::contract::{Digest256, ResourceId};
 use serde::de::DeserializeOwned;
@@ -113,7 +114,7 @@ pub fn discovery_record_id(server_name: &str, scope: &DiscoveryScope) -> String 
 
 pub fn override_node_id(tenant_id: &str, field: FleetOverrideField, component_id: &str) -> String {
     format!(
-        "fleetovr:{}:{}:{}",
+        "{OVERRIDE_ID_PREFIX}{}:{}:{}",
         tenant_key(tenant_id),
         field.as_str(),
         Digest256::sha256(component_id.as_bytes()).to_hex()

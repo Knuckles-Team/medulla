@@ -110,7 +110,7 @@ fn check_ceilings(request: &DecideRequest) -> Result<(), String> {
 /// a request above a ceiling is refused before any graph is opened.
 pub async fn quota_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    agent_id: &str,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<Option<GraphView>, String> {
     check_ceilings(request)?;
@@ -120,7 +120,7 @@ pub async fn quota_view(
     let graph = text_param(request, PARAM_GRAPH)?
         .filter(|graph| !graph.trim().is_empty())
         .ok_or_else(|| invalid("a runtime_quota question with a task_class requires a graph"))?;
-    filtered_view(state, agent_id, graph).await.map(Some)
+    filtered_view(state, verified, graph).await.map(Some)
 }
 
 /// Where a field's default came from.

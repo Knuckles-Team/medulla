@@ -1,0 +1,42 @@
+[package]
+name = "medulla-server-api-knob-config-tests"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: the white-box tests of medulla-server-api-knob-config (row rules of a writer, write stamps, batch outcomes, knobs)."
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_server_api_knob_config_tests"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config", features = ["test-support"] }
+medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
+medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }
+medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-identity-core-types = { path = "../medulla-identity-core-types", features = ["test-support"] }
+medulla-identity-types = { path = "../medulla-identity-types", features = ["test-support"] }
+medulla-isolation = { path = "../medulla-isolation" }
+medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
+medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-observe = { path = "../medulla-observe" }
+medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
+medulla-query-types = { path = "../medulla-query-types" }
+medulla-result-types = { path = "../medulla-result-types" }
+medulla-types = { path = "../medulla-types", features = ["test-support"] }
+medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
+hex = "0.4"
+parking_lot = "0.12"
+rmp-serde = "1.3"
+serde_json = "1.0"
+sha2 = "0.10"
+tokio = { version = "1.53", features = ["rt-multi-thread", "macros", "sync", "time"] }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+broker = ["medulla-server-api-knob-config/broker"]
+rdf = ["medulla-server-api-knob-config/rdf"]
+security = ["medulla-server-api-knob-config/security"]

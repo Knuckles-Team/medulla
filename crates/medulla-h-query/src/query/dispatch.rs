@@ -86,7 +86,9 @@ async fn try_handle_inner(
 
 /// The methods whose handlers read rows straight from their core, without a rule of their own. They
 /// get the copy that holds only what the caller sees. Every other handler narrows its own snapshot
-/// or judges each row it reads.
+/// or judges each row it reads. A handler that runs a statement stays off this list: the statement
+/// takes the query policies of the tenant from the whole graph, also those the caller does not see
+/// (MEDULLA-FEDERATED-QUERY-R706.7).
 fn reads_the_callers_copy(method: &Method) -> bool {
     matches!(
         method,
@@ -97,7 +99,6 @@ fn reads_the_callers_copy(method: &Method) -> bool {
             | Method::CodeHealthSweep { .. }
             | Method::CodeNavigation { .. }
             | Method::Diagnose { .. }
-            | Method::BookmarkRelations { .. }
     )
 }
 
@@ -810,7 +811,6 @@ struct LeaseQueryCtx<'a> {
     req_id: u64,
     graph_name: &'a str,
     read_authority: Option<&'a GraphReadAuthority>,
-    #[allow(dead_code)] // read only by the security-gated lease legs
     caller: &'a str,
     core: &'a Arc<GraphCore>,
     policy_lease: &'a Arc<medulla_isolation::isolation::PolicyDecisionLease>,
@@ -893,6 +893,17 @@ async fn handle_sql_with_lease(
         Ok(snap) => snap,
         Err(refusal) => return Ok(refusal),
     };
+    // MEDULLA-FEDERATED-QUERY-R706: the policies of the tenant hold for a stream as well.
+    let governed = StatementPolicies::of(core, Some(read_authority), ctx.graph_name, ctx.caller)
+        .and_then(|policies| match policies {
+            Some(policies) => policies.govern_sql(&query),
+            None => Ok((query, None)),
+        });
+    let (query, gate) = match governed {
+        Ok(governed) => governed,
+        Err(refusal) => return Ok(Response::err(req_id, refusal)),
+    };
+    let evaluations = gate.as_ref().map(|gate| Arc::clone(&gate.log));
     let graph = medulla_server_auth::sql_catalog_acl::RequestGraph {
         name: ctx.graph_name.to_string(),
         core: Arc::clone(core),
@@ -904,9 +915,12 @@ async fn handle_sql_with_lease(
         authority.clone(),
         std::path::PathBuf::from(persist_dir),
         (query, graph),
-        None,
+        gate,
     )
     .await;
+    if let Err(code) = read_scope.audit_policy_log(req_id, evaluations.as_ref()) {
+        return Ok(Response::err(req_id, code.as_str()));
+    }
     // MEDULLA-IDENTITY-R023.5: the read ran, so its audit outcome is owed.
     Ok(match read_scope.close(response.error.is_none()) {
         Ok(()) => response,
@@ -941,7 +955,19 @@ async fn handle_cross_modal_with_lease(
     .await?;
     let (snap, _version) = lease_filtered_snapshot(core, policy_lease, store)?;
     let scope = ReadScope::resolve(state, ctx.read_authority, ctx.graph_name).await;
-    let resp = match run_unified_off_lock(state, req_id, core, snap, plan, legs, &scope).await {
+    let policies = match StatementPolicies::of(core, ctx.read_authority, ctx.graph_name, ctx.caller)
+    {
+        Ok(policies) => policies,
+        Err(refusal) => return Ok(Response::err(req_id, refusal)),
+    };
+    let read = UnifiedRead {
+        snap,
+        plan,
+        legs,
+        retrieval: None,
+        policies,
+    };
+    let resp = match run_unified_off_lock(state, req_id, core, read, &scope).await {
         Ok(Ok(rows)) => result_response::<query_results::UnifiedQuery>(req_id, &rows),
         Ok(Err(msg)) => Response::err(
             req_id,

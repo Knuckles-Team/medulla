@@ -674,7 +674,9 @@ async fn a_rule_candidate_promotes_on_its_independent_correction_outcomes() {
     assert_eq!(outcomes[0].independent, 2);
 
     let (view, _) = medulla_h_decide_base::decide::stat_support::filtered_view_versioned(
-        &h.state, "decider", GRAPH,
+        &h.state,
+        &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT),
+        GRAPH,
     )
     .await
     .expect("the view reads");

@@ -457,14 +457,25 @@ fn envelope(method: Method) -> Method {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_shape_counts_the_edges_of_a_graph_that_left_memory() {
     let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    let person = |id: &str| node(id, json!({"type": "http://example.org/Person"}));
-    let manager = |target: &str| Method::AddEdge {
-        source_id: "http://example.org/p".into(),
-        target_id: target.into(),
-        properties_msgpack: rmp_serde::to_vec_named(
-            &json!({"relationship": "http://example.org/manager"}),
-        )
-        .unwrap(),
+    let ex = |name: &str| format!("<http://example.org/{name}>");
+    let person = |name: &str| {
+        let class = "<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>";
+        format!("{} {class} {} .\n", ex(name), ex("Person"))
+    };
+    // The writes a registered shape judges in every deployment: a native edge write is judged only
+    // where the operator opts in (`icv_guard`).
+    let manager = |target: &str| format!("{} {} {} .", ex("p"), ex("manager"), ex(target));
+    let load = |ntriples: String| Method::AddTriples {
+        turtle: String::new(),
+        ntriples,
+        nquads: String::new(),
+        trig: String::new(),
+        replace_named: false,
+    };
+    let update = |target: &str| Method::ApplyMutation {
+        event_type: "sparql_update".into(),
+        query: format!("INSERT DATA {{ {} }}", manager(target)),
+        idempotency_key: None,
     };
     let mut answers = Vec::new();
     for cold in [false, true] {
@@ -480,17 +491,11 @@ async fn a_shape_counts_the_edges_of_a_graph_that_left_memory() {
                 inferences: false,
                 shapes: format!("{shapes}\n# {cold}"),
             },
-            person("http://example.org/p"),
-            person("http://example.org/m1"),
-            person("http://example.org/m2"),
-            manager("http://example.org/m1"),
+            load(["p", "m1", "m2"].map(person).concat() + &manager("m1")),
         ] {
             accept(&state, ROOT, GRAPH, method).await;
         }
-        for method in [
-            manager("http://example.org/m2"),
-            envelope(manager("http://example.org/m2")),
-        ] {
+        for method in [load(manager("m2")), update("m2")] {
             if cold {
                 evict(&state, GRAPH).await;
             }
@@ -668,14 +673,14 @@ async fn a_second_graph_answers_the_same_in_and_out_of_memory() {
             other_graph: OTHER.into(),
         },
         Method::Sparql {
-            query: format!("SELECT ?s FROM <{OTHER}> WHERE {{ ?s ?p ?o }} ORDER BY ?s"),
+            query: "SELECT ?s WHERE { ?s ?p ?o } ORDER BY ?s".into(),
             base_iri: String::new(),
             type_convention: String::new(),
             explain: false,
             requires_packs: Vec::new(),
             latency_class: Default::default(),
             graph_media_type: None,
-            default_graph_uris: Vec::new(),
+            default_graph_uris: vec![OTHER.into()],
             named_graph_uris: Vec::new(),
             graph: None,
         },
@@ -685,7 +690,8 @@ async fn a_second_graph_answers_the_same_in_and_out_of_memory() {
         let warm = send(&state, ROOT, GRAPH, method.clone()).await;
         evict(&state, OTHER).await;
         let cold = send(&state, ROOT, GRAPH, method.clone()).await;
-        assert_eq!(refusal(&warm), refusal(&cold), "{tag}");
+        assert_eq!(refusal(&warm), None, "{tag}");
+        assert_eq!(refusal(&cold), None, "{tag}");
         assert_eq!(
             format!("{:?}", warm.result),
             format!("{:?}", cold.result),

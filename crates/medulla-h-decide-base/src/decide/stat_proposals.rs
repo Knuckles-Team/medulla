@@ -101,7 +101,7 @@ async fn with_evidence(
     page: StoredPage,
 ) -> Result<RevisionProposalPage, String> {
     let view = if page.rows.iter().any(|(_, keys)| keys.names_a_measurement()) {
-        Some(super::stat_support::filtered_view(state, verified.agent_id(), graph).await?)
+        Some(super::stat_support::filtered_view(state, verified, graph).await?)
     } else {
         None
     };

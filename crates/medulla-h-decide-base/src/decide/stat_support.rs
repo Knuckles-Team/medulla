@@ -18,6 +18,8 @@ use medulla_agent_types::{
 };
 use medulla_decision_program_types::decision::statistical::body::decode_body;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use {
     medulla_decision_statistical_types::decision::DecisionPolicy,
     medulla_decision_statistical_types::decision::StatisticalPolicy,
@@ -26,14 +28,27 @@ use {
 use medulla_persistence_catalog_ledgers::decision_record::sources::DecisionSourcesExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 
-/// Open `graph` for one caller and return its analysis snapshot filtered by
-/// that caller's row-level isolation, before any statistical read.
+/// What a decision may read of `core` for the caller of `verified`: every rule of a read of the
+/// caller, but no marked row and no row a principal keeps to itself, since the decision outlives
+/// the request (MEDULLA-IDENTITY-R944).
+pub async fn decision_authority(
+    state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
+    verified: &VerifiedRequestContext,
+    core: &Arc<medulla_graph_core::graph::GraphCore>,
+) -> Result<GraphReadAuthority, String> {
+    let authority = GraphReadAuthority::from_verified(verified, &state.read().await.isolation)?;
+    authority.attach_source(core);
+    Ok(authority.closed())
+}
+
+/// Open `graph` for one caller and return its analysis snapshot narrowed to the rows a decision
+/// may read for that caller ([`decision_authority`]), before any statistical read.
 pub async fn filtered_view(
     state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    agent_id: &str,
+    verified: &VerifiedRequestContext,
     graph: &str,
 ) -> Result<medulla_graph_core::graph::GraphView, String> {
-    filtered_view_versioned(state, agent_id, graph)
+    filtered_view_versioned(state, verified, graph)
         .await
         .map(|(view, _)| view)
 }
@@ -42,39 +57,33 @@ pub async fn filtered_view(
 /// snapshot, so the version never claims a write the rows do not reflect.
 pub async fn filtered_view_versioned(
     state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    agent_id: &str,
+    verified: &VerifiedRequestContext,
     graph: &str,
 ) -> Result<(medulla_graph_core::graph::GraphView, u64), String> {
-    let (core, isolation) = readable_graph(
+    let (core, _) = readable_graph(
         state,
-        agent_id,
+        verified.agent_id(),
         graph,
         StatisticalErrorCode::CandidatePlanRefused,
     )
     .await?;
-    #[cfg(not(feature = "security"))]
-    let _ = isolation;
+    let authority = decision_authority(state, verified, &core).await?;
     let version = core.version();
-    let view = core.analysis_snapshot();
-    #[cfg(feature = "security")]
-    let view = {
-        let mut view = view;
-        isolation.filter_view(agent_id, &mut view);
-        view
-    };
+    let mut view = core.analysis_snapshot();
+    authority.filter_view(&mut view);
     Ok((view, version))
 }
 
 /// Each graph a record read rows from, as it stood at the version each row was
 /// read at (MEDULLA-DECISION-ENGINE-R121.2). A node's image comes from the
 /// graph's retained history at that version, not from the live map; a node that
-/// did not exist then, or that the caller cannot see in the image it had then,
+/// did not exist then, or that the caller cannot see in the image it had then or as it is now,
 /// is absent from the returned view. A version the history no longer reaches
 /// refuses `GRAPH_VERSION_RETIRED`; one the graph never reached refuses
 /// `DECISION_REPLAY_MISMATCH`.
 pub async fn historical_views(
     state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    agent_id: &str,
+    verified: &VerifiedRequestContext,
     rows: &[medulla_decision_program_types::decision::statistical::graph_rows::GraphRowProvenance],
 ) -> Result<super::stat_replay_lo::GraphSnapshots, String> {
     use medulla_graph_core::graph::NodeHistoryError;
@@ -88,16 +97,16 @@ pub async fn historical_views(
     }
     let mut views = super::stat_replay_lo::GraphSnapshots::new();
     for ((graph, version), ids) in wanted {
-        let (core, isolation) = readable_graph(
+        let (core, _) = readable_graph(
             state,
-            agent_id,
+            verified.agent_id(),
             &graph,
             StatisticalErrorCode::CandidatePlanRefused,
         )
         .await?;
-        #[cfg(not(feature = "security"))]
-        let _ = isolation;
+        let authority = decision_authority(state, verified, &core).await?;
         let mut view = core.analysis_snapshot();
+        authority.filter_view(&mut view);
         for id in ids {
             let image = core
                 .node_properties_at(id, version)
@@ -111,7 +120,13 @@ pub async fn historical_views(
                             .as_str()
                     ),
                 })?;
-            match image {
+            let readable = image.and_then(|blob| {
+                authority
+                    .readable_image(&core, id, None, &blob)
+                    .filter(|image| !medulla_graph_core::rls::is_withheld(image))
+                    .map(|_| blob)
+            });
+            match readable {
                 Some(blob) => {
                     view.node_properties.insert(id.to_string(), blob);
                 }
@@ -122,17 +137,8 @@ pub async fn historical_views(
             // The warm visibility index describes the live image; drop the entry so
             // visibility is derived from the image at the recorded version.
             #[cfg(feature = "security")]
-            {
-                view.visibility_index.remove(id);
-                if view.node_properties.contains_key(id)
-                    && !isolation.can_see_node(agent_id, &view, id)
-                {
-                    view.node_properties.remove(id);
-                }
-            }
+            view.visibility_index.remove(id);
         }
-        medulla_isolation::isolation::principal_rows::remove_kept_rows(&mut view, None, agent_id);
-        medulla_graph_core::row_markings::withhold_marked_rows(&mut view, &Default::default());
         views.insert((graph, version), view);
     }
     Ok(views)

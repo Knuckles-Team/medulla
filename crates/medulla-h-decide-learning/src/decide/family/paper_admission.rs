@@ -304,10 +304,10 @@ pub async fn with_similarity(
         defect_triage: None,
     };
     let pinned = pinned_inputs(&ctx, &request.feature_schema, None)?;
-    let staged = graph_vectors(state, verified.agent_id(), &source).await?;
+    let staged = graph_vectors(state, verified, &source).await?;
     let view = medulla_h_decide_families::decide::candidates::filtered_graph_view(
         state,
-        verified.agent_id(),
+        verified,
         &request.candidates,
     )
     .await?
@@ -335,7 +335,7 @@ pub async fn with_similarity(
             .filter(|name| !name.trim().is_empty())
             .ok_or_else(|| invalid(format!("parameter {graph_param} names the content graph")))?
             .to_string();
-        let content = graph_vectors(state, verified.agent_id(), &named).await?;
+        let content = graph_vectors(state, verified, &named).await?;
         let mut nearest: BTreeMap<String, i64> = BTreeMap::new();
         for id in &papers {
             let Some(vector) = staged.stored_vector(id) else {

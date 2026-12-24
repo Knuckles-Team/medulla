@@ -146,13 +146,7 @@ pub(crate) async fn handle_uql(
     // writer stamps on the node it creates (MEDULLA-FEDERATED-QUERY-R078.3), so
     // the loader's owner check matches — with the graph name as the carrier-less
     // fallback, the same resolution the plan scope uses.
-    let policy_tenant = ctx
-        .read_authority
-        .and_then(medulla_server_api_knob_config::carrier::GraphReadAuthority::carrier)
-        .map_or_else(
-            || ctx.graph_name.to_owned(),
-            |carrier| carrier.tenant_scope().to_owned(),
-        );
+    let policy_tenant = policy_tenant(ctx.read_authority, ctx.graph_name);
     let policies = match medulla_exec_incremental::policy_mask::load_policy_set(
         &policy_tenant,
         &ctx.core.analysis_snapshot(),
@@ -231,6 +225,8 @@ pub(crate) async fn handle_uql(
             plan: binding,
             legs,
             retrieval: None,
+            // The finisher binds the set whose digest the cache key holds.
+            policies: None,
         },
         &scope,
         move |_plan, plan_ctx| {

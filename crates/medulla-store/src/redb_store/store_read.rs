@@ -22,6 +22,7 @@ pub fn supports_atomic_batch_rows(method: &Method) -> bool {
         ) | (
             _,
             Method::AddNode { .. }
+                | Method::CreateNodeIfAbsent { .. }
                 | Method::RemoveNode { .. }
                 | Method::CompareAndSetNodeFields { .. }
                 | Method::AddEdge { .. }

@@ -1258,7 +1258,7 @@ pub async fn plan_held_item_critique(
     async {
         let view = medulla_h_decide_base::decide::stat_support::filtered_view(
             state,
-            verified.agent_id(),
+            verified,
             &request.graph,
         )
         .await?;

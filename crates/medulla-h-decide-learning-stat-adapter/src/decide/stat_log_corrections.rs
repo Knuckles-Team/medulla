@@ -23,7 +23,7 @@ pub async fn correction_labels_of(
     };
     let (view, _) = medulla_h_decide_base::decide::stat_support::filtered_view_versioned(
         state,
-        verified.agent_id(),
+        verified,
         &asked.graph,
     )
     .await?;

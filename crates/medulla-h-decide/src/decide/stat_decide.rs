@@ -419,44 +419,44 @@ pub(super) async fn serve(
             ) {
                 medulla_h_decide_base::decide::stat_harness_contrast::contrast_evidence_view(
                     state,
-                    verified.agent_id(),
+                    verified,
                     &request,
                 )
                 .await
                 .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::EditConcentration {
-                medulla_h_decide_commit::decide::stat_concentration::concentration_view(state, verified.agent_id(), &request)
+                medulla_h_decide_commit::decide::stat_concentration::concentration_view(state, verified, &request)
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::MergeArming {
-                medulla_h_decide_learning_stat_adapter::decide::family::merge_arming::arming_view(state, verified.agent_id(), &request)
+                medulla_h_decide_learning_stat_adapter::decide::family::merge_arming::arming_view(state, verified, &request)
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::HeldItemAdmission {
-                medulla_h_decide_runlog_policy_activation::decide::family::held_item_admission::held_item_view(state, verified.agent_id(), &request)
+                medulla_h_decide_runlog_policy_activation::decide::family::held_item_admission::held_item_view(state, verified, &request)
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::CommandConfig {
-                medulla_h_decide_learning_stat_adapter::decide::family::command_config::command_view(state, verified.agent_id(), &request)
+                medulla_h_decide_learning_stat_adapter::decide::family::command_config::command_view(state, verified, &request)
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::GraphIntake {
                 // A `graph_intake` question resolves its graph sources in the graph
                 // named by its `graph` param, under the same ACL and RLS filter;
                 // a file-only request opens no graph (MEDULLA-DECISION-ENGINE-R163.3).
-                medulla_h_decide_runlog::decide::family::graph_intake::intake_view(state, verified.agent_id(), &request)
+                medulla_h_decide_runlog::decide::family::graph_intake::intake_view(state, verified, &request)
                     .await
                     .map(|view| view.map(|view| (view, 0)))
             } else if request.question.kind == QuestionKind::FanoutAggregate {
-                medulla_h_decide_runlog::decide::family::fanout_aggregate::fanout_view(state, verified.agent_id(), verified.tenant(), &request)
+                medulla_h_decide_runlog::decide::family::fanout_aggregate::fanout_view(state, verified, verified.tenant(), &request)
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::RuntimeQuota {
-                medulla_h_decide_runlog_policy_activation::decide::family::runtime_quota::quota_view(state, verified.agent_id(), &request)
+                medulla_h_decide_runlog_policy_activation::decide::family::runtime_quota::quota_view(state, verified, &request)
                     .await
                     .map(|view| view.map(|view| (view, 0)))
             } else if request.question.kind == QuestionKind::InstructionDisclosure {
-                medulla_h_decide_learning::decide::family::instruction_disclosure::disclosure_view(state, verified.agent_id(), &request)
+                medulla_h_decide_learning::decide::family::instruction_disclosure::disclosure_view(state, verified, &request)
                     .await
                     .map(|view| view.map(|view| (view, 0)))
             } else if request.question.kind == QuestionKind::ContextPackage {
@@ -464,41 +464,41 @@ pub(super) async fn serve(
                 // each against its cited source node in the graph named by its
                 // `source_graph` param, under the same ACL and RLS filter.
                 let graph = medulla_h_decide_learning::decide::family::context_package::source_graph(&request)?;
-                medulla_h_decide_base::decide::stat_support::filtered_view(state, verified.agent_id(), graph)
+                medulla_h_decide_base::decide::stat_support::filtered_view(state, verified, graph)
                     .await
                     .map(|view| Some((view, 0)))
             } else if medulla_h_decide_runlog::decide::family::planning_admission_hi::reads_repository_graph(&request) {
                 medulla_h_decide_families::decide::family::planning_admission::planning_view(
                     state,
-                    verified.agent_id(),
+                    verified,
                     &request,
                 )
                 .await
                 .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::TeamCoordination {
-                super::stat_team::team_view(state, verified.agent_id(), &request)
+                super::stat_team::team_view(state, verified, &request)
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::ToolActionAdmission {
-                medulla_h_decide_runlog::decide::family::tool_action_admission::admission_view(state, verified.agent_id(), &request)
+                medulla_h_decide_runlog::decide::family::tool_action_admission::admission_view(state, verified, &request)
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::AnalystSynthesis {
                 // An `analyst_synthesis` question resolves each citation against the
                 // graph named by its `source_graph` param, under the same ACL and RLS filter.
                 let graph = medulla_h_decide_learning::decide::family::context_package::source_graph(&request)?;
-                medulla_h_decide_base::decide::stat_support::filtered_view(state, verified.agent_id(), graph)
+                medulla_h_decide_base::decide::stat_support::filtered_view(state, verified, graph)
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::HarnessConfig {
-                medulla_h_decide_learning::decide::family::harness_config::evidence_view(state, verified.agent_id(), &request)
+                medulla_h_decide_learning::decide::family::harness_config::evidence_view(state, verified, &request)
                     .await
                     .map(|view| view.map(|view| (view, 0)))
             } else if request.question.kind == QuestionKind::ToolNecessity {
                 // A `tool_necessity` question measures over the `RunTrace` nodes of the
                 // graph named by its `graph` param, under the same ACL and RLS filter
                 // (MEDULLA-DECISION-ENGINE-R165.3).
-                medulla_h_decide_learning::decide::family::tool_necessity::evidence_view(state, verified.agent_id(), &request)
+                medulla_h_decide_learning::decide::family::tool_necessity::evidence_view(state, verified, &request)
                     .await
                     .map(|view| view.map(|view| (view, 0)))
             } else if matches!(
@@ -507,33 +507,33 @@ pub(super) async fn serve(
             ) {
                 // A process decision reads its stored DMN tables in the graph named by its
                 // `graph` param, under the same ACL and RLS filter (MEDULLA-DECISION-ENGINE-R180.4).
-                medulla_h_decide_learning::decide::family::process_decision::evidence_view(state, verified.agent_id(), &request)
+                medulla_h_decide_learning::decide::family::process_decision::evidence_view(state, verified, &request)
                     .await
                     .map(|view| view.map(|view| (view, 0)))
             } else if request.question.kind == QuestionKind::ScaleIntent {
                 // A `scale_intent` question reads the stored `Scale*` authority nodes
                 // of the graph named by its `graph` param, under the same ACL and RLS
                 // filter (MEDULLA-DECISION-ENGINE-R833).
-                medulla_h_decide_runlog::decide::family::scale_intent::evidence_view(state, verified.agent_id(), &request)
+                medulla_h_decide_runlog::decide::family::scale_intent::evidence_view(state, verified, &request)
                     .await
                     .map(|view| view.map(|view| (view, 0)))
             } else if request.question.kind == QuestionKind::ProcessPlan {
                 // A `process_plan` question reads its stored workflow in the graph named by
                 // its `graph` param, under the same ACL and RLS filter (MEDULLA-CQ-ORCH-R704.5).
-                medulla_h_decide_learning::decide::family::process_plan::evidence_view(state, verified.agent_id(), &request)
+                medulla_h_decide_learning::decide::family::process_plan::evidence_view(state, verified, &request)
                     .await
                     .map(|view| view.map(|view| (view, 0)))
             } else if request.question.kind == QuestionKind::Promotion {
                 // A `promotion` question about a program or policy subject reads its
                 // receipt node in the graph named by its `graph` param, under the same
                 // ACL and RLS filter (MEDULLA-DECISION-ENGINE-R805.9).
-                medulla_h_decide_learning::decide::family::promotion::evidence_view(state, verified.agent_id(), &request)
+                medulla_h_decide_learning::decide::family::promotion::evidence_view(state, verified, &request)
                     .await
                     .map(|view| view.map(|view| (view, 0)))
             } else {
                 medulla_h_decide_families::decide::candidates::filtered_graph_view(
                     state,
-                    verified.agent_id(),
+                    verified,
                     &request.candidates,
                 )
                 .await
@@ -599,7 +599,7 @@ pub(super) async fn serve(
     let recommend_catalog = within_visibility(
         medulla_h_decide_base::decide::stat_recommend::read_for_question(
             state,
-            verified.agent_id(),
+            verified,
             &request,
         ),
     )

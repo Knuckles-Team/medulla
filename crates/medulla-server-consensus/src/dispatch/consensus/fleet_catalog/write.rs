@@ -159,11 +159,12 @@ async fn commit(
     let (revision, disposition) = match write.method(plan, tenant_id, &writer)? {
         Some((revision, method)) => {
             let commit = dispatch_graph_op(state, REGISTRY_GRAPH, req_id, caller, verified, method);
-            let response = if write.of_the_tenant {
-                with_marked_row_work(MarkedRowWork::RegistryRecord, commit).await
+            let work = if write.of_the_tenant {
+                MarkedRowWork::RegistryRecord
             } else {
-                commit.await
+                MarkedRowWork::CatalogRecord
             };
+            let response = with_marked_row_work(work, commit).await;
             applied(response, &write.record_id)?;
             (revision, FleetWriteDisposition::Written)
         }

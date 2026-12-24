@@ -1235,17 +1235,9 @@ pub async fn run_unified_off_lock(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
     core: &Arc<GraphCore>,
-    snap: Arc<medulla_graph_core::graph::GraphView>,
-    plan: medulla_query_types::wire::Plan,
-    legs: ServedPlanLegs,
+    read: UnifiedRead,
     scope: &ReadScope,
 ) -> UnifiedRunOutcome {
-    let read = UnifiedRead {
-        snap,
-        plan,
-        legs,
-        retrieval: None,
-    };
     run_unified_off_lock_with(state, req_id, core, read, scope, execute_rows).await
 }
 
@@ -1257,6 +1249,9 @@ pub struct UnifiedRead {
     pub legs: ServedPlanLegs,
     /// MEDULLA-FEDERATED-QUERY-R040.1.7: the served retrieval request, already validated.
     pub retrieval: Option<medulla_index_types::retrieval_request::RetrievalRequest>,
+    /// The query policies of the tenant (MEDULLA-FEDERATED-QUERY-R706); `None` when it has none,
+    /// or when the finisher binds them itself.
+    pub policies: Option<StatementPolicies>,
 }
 
 /// [`run_unified_off_lock`] with a caller-chosen finisher (see [`run_unified_with`]).
@@ -1283,7 +1278,9 @@ where
         plan,
         legs,
         retrieval,
+        policies,
     } = read;
+    let evaluations = policies.as_ref().map(StatementPolicies::log);
     // MEDULLA-IDENTITY-R023.3 / R610.3: the one read chokepoint narrows the snapshot to
     // the verified caller's tenant and visible knowledge units, after the row-level
     // security view and before any answer is computed or cached.
@@ -1311,6 +1308,13 @@ where
     #[cfg(not(feature = "tsdb"))]
     let _ = state;
     let result = compute_off_lock(req_id, move || {
+        let finish = move |plan: &medulla_query_types::wire::Plan,
+                           ctx: &medulla_exec_incremental::exec::PlanCtx<'_>| {
+            match &policies {
+                Some(policies) => policies.bound(ctx, |ctx| finish(plan, ctx)),
+                None => finish(plan, ctx),
+            }
+        };
         let finish = with_usage_log(usage, finish);
         #[cfg(feature = "decide")]
         let finish = with_decision_log(decisions, finish);
@@ -1340,6 +1344,9 @@ where
         )
     })
     .await;
+    scope
+        .audit_policy_log(req_id, evaluations.as_ref())
+        .map_err(|code| Response::err(req_id, code.as_str()))?;
     // MEDULLA-IDENTITY-R023.5: the read ran, so its audit outcome is owed.
     scope
         .close(matches!(result, Ok(Ok(_))))
@@ -1634,6 +1641,7 @@ mod tenant_scope_served_tests {
                 plan,
                 legs: ServedPlanLegs::default(),
                 retrieval: None,
+                policies: None,
             },
             &scope(tenant),
             execute_rows,

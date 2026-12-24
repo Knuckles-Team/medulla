@@ -82,8 +82,9 @@ impl GraphCore {
         let self_nodes: std::collections::HashSet<&String> = topo.node_map.keys().collect();
         let other_nodes: std::collections::HashSet<&String> = other.node_map.keys().collect();
 
-        let added: Vec<&String> = other_nodes.difference(&self_nodes).cloned().collect();
-        let removed: Vec<&String> = self_nodes.difference(&other_nodes).cloned().collect();
+        // Sorted, so two equal graphs answer the same bytes whatever order their rows were loaded in.
+        let mut added: Vec<&String> = other_nodes.difference(&self_nodes).cloned().collect();
+        let mut removed: Vec<&String> = self_nodes.difference(&other_nodes).cloned().collect();
 
         let mut modified: Vec<&String> = Vec::new();
         for node_id in self_nodes.intersection(&other_nodes) {
@@ -101,15 +102,22 @@ impl GraphCore {
             .collect();
         let other_edges: std::collections::HashSet<&(String, String)> =
             other.edge_properties.keys().collect();
-        let edges_added: Vec<&(String, String)> = other_edges
+        let mut edges_added: Vec<&(String, String)> = other_edges
             .iter()
             .filter(|k| !self_edges.contains(**k))
             .cloned()
             .collect();
-        let edges_removed: Vec<&(String, String)> = self_edges
+        let mut edges_removed: Vec<&(String, String)> = self_edges
             .iter()
             .filter(|k| !other_edges.contains(k))
             .collect();
+
+        for nodes in [&mut added, &mut removed, &mut modified] {
+            nodes.sort_unstable();
+        }
+        for edges in [&mut edges_added, &mut edges_removed] {
+            edges.sort_unstable();
+        }
 
         let diff = serde_json::json!({
             "nodes_added": added,

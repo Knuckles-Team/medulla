@@ -187,50 +187,22 @@ async fn handle_sql_read(scope: SqlReadScope<'_>, query: String) -> Response {
         Ok(snap) => snap,
         Err(refusal) => return refusal,
     };
-    // MEDULLA-FEDERATED-QUERY-R706.3 — tag-based column masking + row filters
-    // reach the SQL read through the projection adapter: the ONE rewrite
-    // (apply_policies) over the shared Plan IR, spliced into the pushed query —
-    // the masked projection, and the row-filter predicates AND-joined into the
-    // WHERE. The caller's tenant policy set is loaded by the R706.7 loader from the
-    // tenant graph's unfiltered snapshot (a policy the caller cannot see must
-    // still apply to them), exactly as the UQL read does; a malformed record
-    // refuses the read. The tenant is the verified carrier's scope — the spelling
-    // every verified writer stamps on the node it creates
-    // (MEDULLA-FEDERATED-QUERY-R078.3) — with the graph name as the carrier-less
-    // fallback, the one resolution the Uql and Sparql call sites carry: a graph
-    // name made `belongs_to` refuse every gateway-written record, the set loaded
-    // empty, and the served SQL read answered the raw column
-    // (MEDULLA-FEDERATED-QUERY-R706.7).
-    let policy_tenant = read_authority.carrier().map_or_else(
-        || graph_name.to_owned(),
-        |carrier| carrier.tenant_scope().to_owned(),
+    // MEDULLA-FEDERATED-QUERY-R706.3: the masks and row filters of the tenant are spliced into the
+    // query, and its shape policies judge the result; a malformed record refuses the read.
+    let governed = StatementPolicies::of(core, Some(read_authority), graph_name, caller).and_then(
+        |policies| match policies {
+            Some(policies) => policies.govern_sql(&query),
+            None => Ok((query, None)),
+        },
     );
-    let policies = match medulla_exec_incremental::policy_mask::load_policy_set(
-        &policy_tenant,
-        &core.analysis_snapshot(),
-    ) {
-        Ok(set) => set,
-        Err(error) => return Response::err(req_id, error.to_string()),
-    };
-    let (query, _applied) = match medulla_exec_incremental::policy_mask::sql_read_rewrite(
-        &query,
-        &policies,
-        &medulla_exec_incremental::policy_mask::PrincipalRef::from(caller),
-    ) {
-        Ok(rewritten) => rewritten,
+    let (query, gate) = match governed {
+        Ok(governed) => governed,
         Err(refusal) => return Response::err(req_id, refusal),
     };
     let graph = medulla_server_auth::sql_catalog_acl::RequestGraph {
         name: graph_name.to_string(),
         core: Arc::clone(core),
     };
-    // MEDULLA-FEDERATED-QUERY-R706.12: a tenant that holds shape policies has the result of
-    // its SQL read held to them like a UQL result.
-    let gate = policies.has_shapes().then(|| SqlShapeGate {
-        principal: caller.to_string(),
-        policies,
-        log: Arc::new(medulla_exec_incremental::policy_mask::PolicyEvaluationLog::default()),
-    });
     let evaluations = gate.as_ref().map(|gate| Arc::clone(&gate.log));
     let response = catalog_sql_response(
         state,
@@ -242,11 +214,8 @@ async fn handle_sql_read(scope: SqlReadScope<'_>, query: String) -> Response {
         gate,
     )
     .await;
-    // MEDULLA-FEDERATED-QUERY-R706.11: one record per evaluation, answered or refused.
-    for evaluation in evaluations.iter().flat_map(|log| log.take()) {
-        if let Err(code) = read_scope.audit_policy_evaluation(req_id, &evaluation) {
-            return Response::err(req_id, code.as_str());
-        }
+    if let Err(code) = read_scope.audit_policy_log(req_id, evaluations.as_ref()) {
+        return Response::err(req_id, code.as_str());
     }
     // MEDULLA-IDENTITY-R023.5: the read ran, so its audit outcome is owed.
     match read_scope.close(response.error.is_none()) {
@@ -585,10 +554,19 @@ pub async fn handle_unified_query(
     // MEDULLA-FEDERATED-QUERY-R039: a plan that reports its shortfall answers `RankedRows`
     // and is never cached.
     let report_shortfall = plan.report_shortfall;
+    // MEDULLA-FEDERATED-QUERY-R706: the plan runs under the query policies of the tenant. A kept
+    // answer says neither which policies it ran under nor that a shape judged it, so a read under
+    // policies is neither served from the cache nor stored in it.
+    let policies =
+        match StatementPolicies::of(&core, ctx.read_authority, ctx.graph_name, ctx.caller) {
+            Ok(policies) => policies,
+            Err(refusal) => return Ok(Response::err(req_id, refusal)),
+        };
     #[cfg(feature = "result-cache")]
     let key = match (foreign_execution.is_none()
         && foreign_executions.is_empty()
         && !report_shortfall
+        && policies.is_none()
         && legs.cache_admissible())
     .then(|| unified_cache_payload(&plan, retrieval.as_ref()))
     .transpose()
@@ -641,6 +619,7 @@ pub async fn handle_unified_query(
                 plan,
                 legs,
                 retrieval,
+                policies,
             },
             &scope,
             move |plan, plan_ctx| {
@@ -675,6 +654,7 @@ pub async fn handle_unified_query(
             plan,
             legs,
             retrieval,
+            policies,
         },
         &scope,
         move |plan, plan_ctx| {

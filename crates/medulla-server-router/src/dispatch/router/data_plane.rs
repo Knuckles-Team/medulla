@@ -269,6 +269,20 @@ async fn dispatch_store_methods_arm_1(ctx: DispatchCtx<'_>, method: Method) -> R
                         Ok(authority) => authority,
                         Err(denied) => return Response::err(req_id, denied),
                     };
+                    // MEDULLA-DURABLE-KERNEL-R102.6: a shared key belongs to the principals of the
+                    // tenant and the graph, so its reader has access to that graph.
+                    #[cfg(feature = "security")]
+                    if medulla_server_blob::kv::names_shared(&method) {
+                        let denied = medulla_server_auth::access::graph_denial(
+                            &*timed_read(state).await,
+                            Some(verified_context.agent_id()),
+                            &req.graph,
+                            medulla_isolation::isolation::AccessLevel::Read,
+                        );
+                        if let Some(denied) = denied {
+                            return Response::err(req_id, denied);
+                        }
+                    }
                     match medulla_server_blob::kv::try_handle(
                         state, req_id, &carrier, &req.graph, method,
                     )

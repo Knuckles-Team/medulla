@@ -858,6 +858,8 @@ async fn try_handle_validation(
                 req_id,
                 graph_name,
                 core,
+                &read_authority
+                    .map_or_else(|| Arc::clone(core), |authority| authority.project_core(core)),
                 medulla_server_ops::api::admin::terms::TermPageRequest {
                     kind: *kind,
                     cursor: cursor.as_deref(),

@@ -129,7 +129,7 @@ pub async fn open_graph(
     else {
         return Ok(None);
     };
-    let (core, isolation) = graph_at_level(
+    let (core, _) = graph_at_level(
         state,
         verified.agent_id(),
         &source.graph,
@@ -137,8 +137,9 @@ pub async fn open_graph(
         AccessLevel::Write,
     )
     .await?;
+    let reader = super::stat_support::decision_authority(state, verified, &core).await?;
     Ok(Some(Arc::new(
-        GraphVectors::from_parts(core, isolation, verified.agent_id().to_string())
+        GraphVectors::from_parts(core, reader)
             .with_embedder_of(state)
             .await?,
     )))

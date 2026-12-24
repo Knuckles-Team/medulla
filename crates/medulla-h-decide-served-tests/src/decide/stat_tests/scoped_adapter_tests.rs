@@ -691,8 +691,8 @@ async fn index_adapter_materializes_without_an_endpoint_call() {
     let kernel2 = AdapterKernel::of(&fitted2.body).unwrap();
     let verified = VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT);
     let reader = LogReader::of(&verified);
-    let active = graph_vectors(&h2.state, "decider", GRAPH).await.unwrap();
-    let shadow = graph_vectors(&h2.state, "decider", INDEX_SHADOW)
+    let active = graph_vectors(&h2.state, &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT), GRAPH).await.unwrap();
+    let shadow = graph_vectors(&h2.state, &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT), INDEX_SHADOW)
         .await
         .unwrap();
     let gens = Generations {

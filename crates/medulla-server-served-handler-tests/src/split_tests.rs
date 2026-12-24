@@ -122,3 +122,6 @@ mod medulla_h_query_sql_source_read_tests;
 #[cfg(all(test, feature = "query", feature = "redb", feature = "ann-redb"))]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 mod medulla_h_retrieve_promotion_ops_tests;
+// MEDULLA-DECISION-ENGINE-R133.8: terminal commit with a run trace, through dispatch.
+#[cfg(all(test, feature = "redb"))]
+mod medulla_h_jobs_work_item_trace_tests;

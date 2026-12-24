@@ -86,12 +86,12 @@ pub struct ProcessPlanFamily;
 /// ACL and RLS filter.
 pub async fn evidence_view(
     state: &SharedState,
-    agent_id: &str,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<Option<GraphView>, String> {
     match text_param(request, PARAM_GRAPH)? {
         Some(graph) => {
-            medulla_h_decide_base::decide::stat_support::filtered_view(state, agent_id, graph)
+            medulla_h_decide_base::decide::stat_support::filtered_view(state, verified, graph)
                 .await
                 .map(Some)
         }

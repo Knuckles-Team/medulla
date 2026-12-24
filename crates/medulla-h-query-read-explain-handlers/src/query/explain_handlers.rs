@@ -224,24 +224,19 @@ pub async fn handle_explain_belief(
     let core = ctx.core.clone();
     #[cfg(feature = "security")]
     let rls = ctx.rls;
-    let caller_id = caller.to_string();
-    let rls = rls.clone();
+    // The rows of the caller, by every rule of a read (MEDULLA-IDENTITY-R944).
+    let own = explain_snapshot(
+        &core,
+        #[cfg(feature = "security")]
+        caller,
+        #[cfg(feature = "security")]
+        rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
+    );
     let resp = match disclosure_level {
-        // MEDULLA-IDENTITY-R944: the whole proof is read from the rows of the caller.
-        None => match compute_off_lock(req_id, {
-            let snap = explain_snapshot(
-                &core,
-                #[cfg(feature = "security")]
-                caller,
-                #[cfg(feature = "security")]
-                &rls,
-                #[cfg(feature = "security")]
-                ctx.read_authority,
-            );
-            move || explain_belief(&node_id, &snap)
-        })
-        .await
-        {
+        // The whole proof is read from the rows of the caller.
+        None => match compute_off_lock(req_id, move || explain_belief(&node_id, &own)).await {
             Ok(result) => result_response::<query_results::ExplainBelief>(
                 req_id,
                 &medulla_protocol_types_result_contract::support_02::ExplainBeliefResponse::Classic(
@@ -251,8 +246,8 @@ pub async fn handle_explain_belief(
             Err(resp) => resp,
         },
         Some(cap) => {
-            // The skeleton names the premises the caller does not see, so the row rules are asked
-            // per premise. The content of a marked row takes no part in it.
+            // The skeleton counts the premises the caller does not see and names none of them: only
+            // the ids of the caller's own rows are told. The content of a marked row takes no part.
             let mut snap = core.analysis_snapshot();
             medulla_server_api_knob_config::row_sight::withhold_marked_rows(
                 &mut snap,
@@ -261,7 +256,9 @@ pub async fn handle_explain_belief(
                     .unwrap_or_default(),
             );
             match compute_off_lock(req_id, move || {
-                explain_belief_redacted_wire(&node_id, &snap, cap, &rls, &caller_id)
+                explain_belief_redacted_wire(&node_id, &snap, cap, &|id| {
+                    own.node_map.contains_key(id)
+                })
             })
             .await
             {
@@ -504,6 +501,17 @@ pub async fn handle_recompute_materialization(
         }
         return Ok(Response::ok(req_id, payload));
     }
+    // The row is named by its id or by the identity the projection answers with. A row the caller
+    // does not see answers like an absent one, whose id no graph holds (MEDULLA-IDENTITY-R944).
+    let identity = medulla_epistemic::projection_identity(&derived_id);
+    let narrowed = ctx
+        .read_authority
+        .is_some_and(GraphReadAuthority::row_level_security_active);
+    let derived_id = match rows_of_identities(ctx, [&identity]).remove(&identity) {
+        Some(row) => row,
+        None if narrowed => "\0".to_string(),
+        None => derived_id,
+    };
     let authoritative_graph_version = core.version();
     let snap = core.analysis_snapshot();
     let persist_dir = state.read().await.persist_dir.clone();
@@ -521,11 +529,25 @@ pub async fn handle_recompute_materialization(
             Ok(value) => value,
             Err(error) => return Ok(Response::err(req_id, error)),
         };
+    // The digest of a row id can be guessed, so only the caller's own dependencies are told.
+    let readable = readable_identities(
+        ctx,
+        materialization
+            .dependency_refs
+            .iter()
+            .chain(&materialization.generator_ref),
+    );
     let result =
         medulla_protocol_types_result_contract::support_03::RecomputeMaterializationResult {
             id: materialization.materialization_ref,
-            depends_on: materialization.dependency_refs,
-            generating_activity: materialization.generator_ref,
+            depends_on: materialization
+                .dependency_refs
+                .into_iter()
+                .filter(|identity| readable.contains(identity))
+                .collect(),
+            generating_activity: materialization
+                .generator_ref
+                .filter(|identity| readable.contains(identity)),
             outcome: materialization.status.result_text().to_string(),
             source_graph_version: materialization.source_graph_version,
             fence_epoch,
@@ -557,8 +579,9 @@ pub async fn handle_materialization_status(
             Ok(value) => value,
             Err(error) => return Ok(Response::err(req_id, error)),
         };
-    // A hidden row answers like one without a materialization.
-    let status = status.filter(|_| !hides_row(ctx, &id));
+    // A row the caller does not see answers like one without a materialization.
+    let identity = medulla_epistemic::projection_identity(&id);
+    let status = status.filter(|_| readable_identities(ctx, [&identity]).contains(&identity));
     let result = medulla_protocol_types_result_contract::support_03::MaterializationStatusResult {
         outcome: status.map(|status| status.result_text().to_string()),
         source_graph_version,
@@ -568,13 +591,51 @@ pub async fn handle_materialization_status(
     ))
 }
 
-/// Whether the graph holds a row under `id` that the caller does not see.
+/// The rows the caller sees among those `identities` stand for, by identity. The projection keeps
+/// digests of row ids and nothing that says whose a row is, so the rows of the graph are asked.
 #[cfg(feature = "epistemic-tms")]
-fn hides_row(ctx: &QueryHandlerCtx<'_>, id: &str) -> bool {
-    ctx.core.has_node(id)
-        && ctx
-            .read_authority
-            .is_some_and(|authority| !authority.row_exists(ctx.core, id))
+fn rows_of_identities<'a>(
+    ctx: &QueryHandlerCtx<'_>,
+    identities: impl IntoIterator<Item = &'a String>,
+) -> std::collections::BTreeMap<String, String> {
+    let mut asked: std::collections::BTreeSet<&String> = identities.into_iter().collect();
+    let mut rows = std::collections::BTreeMap::new();
+    if asked.is_empty() {
+        return rows;
+    }
+    for id in ctx.core.node_ids() {
+        let identity = medulla_epistemic::projection_identity(&id);
+        if asked.contains(&identity)
+            && ctx
+                .read_authority
+                .is_none_or(|authority| authority.row_exists(ctx.core, &id))
+        {
+            asked.remove(&identity);
+            rows.insert(identity, id);
+            if asked.is_empty() {
+                break;
+            }
+        }
+    }
+    rows
+}
+
+/// Those of `identities` that belong to a row the caller sees. An identity without such a row,
+/// also one whose row is gone, is left out (MEDULLA-IDENTITY-R944). A caller whose reads no row
+/// rule narrows gets all of them.
+#[cfg(feature = "epistemic-tms")]
+fn readable_identities<'a>(
+    ctx: &QueryHandlerCtx<'_>,
+    identities: impl IntoIterator<Item = &'a String>,
+) -> std::collections::BTreeSet<String> {
+    let narrowed = ctx
+        .read_authority
+        .is_some_and(GraphReadAuthority::row_level_security_active);
+    if narrowed {
+        rows_of_identities(ctx, identities).into_keys().collect()
+    } else {
+        identities.into_iter().cloned().collect()
+    }
 }
 
 // Bulk "what's stale" read on the same durable per-graph projection.
@@ -594,7 +655,7 @@ pub async fn handle_stale_materializations(ctx: &QueryHandlerCtx<'_>) -> Result<
             Ok(value) => value,
             Err(error) => return Ok(Response::err(req_id, error)),
         };
-    let ids = ids.into_iter().filter(|id| !hides_row(ctx, id)).collect();
+    let ids = readable_identities(ctx, &ids).into_iter().collect();
     let result = medulla_protocol_types_result_contract::support_03::StaleMaterializationsResult {
         ids,
         source_graph_version,

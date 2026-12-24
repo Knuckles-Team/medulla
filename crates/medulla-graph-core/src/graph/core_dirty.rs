@@ -29,6 +29,13 @@ impl GraphCore {
         self.version_commits.committed_at_ms(version)
     }
 
+    /// Keep neither a mutation ledger nor a node history of the writes from now on. For the
+    /// staging image of a bulk load only: its rows are committed as segments, which carry
+    /// neither, and the image itself is dropped.
+    pub fn keep_no_records(&self) {
+        self.node_history.turn_off();
+    }
+
     /// Record the image of `node_id` before a caller that edits `node_properties`
     /// in place replaces it, so the history keeps it.
     pub fn record_prior_image(&self, node_id: &str) {

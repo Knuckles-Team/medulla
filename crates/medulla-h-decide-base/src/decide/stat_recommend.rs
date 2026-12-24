@@ -99,14 +99,14 @@ impl CatalogRead {
 /// `recommend` param names; `None` for every other kind.
 pub async fn read_for_question(
     state: &SharedState,
-    agent_id: &str,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<Option<CatalogRead>, String> {
     if request.question.kind != QuestionKind::ItemRecommendation {
         return Ok(None);
     }
     let recommend: RecommendRequest = json_param(request, PARAM_RECOMMEND)?;
-    let graph = graph_vectors(state, agent_id, &recommend.catalog_ref).await?;
+    let graph = graph_vectors(state, verified, &recommend.catalog_ref).await?;
     Ok(Some(CatalogRead::read(&graph)))
 }
 

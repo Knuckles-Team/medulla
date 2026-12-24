@@ -1026,6 +1026,11 @@ mod tests {
         let mut users = Vec::new();
         for file in &files {
             let text = std::fs::read_to_string(file).expect("a source file");
+            // A comment that names the driver opens nothing.
+            let text: String = text
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("//"))
+                .collect();
             if text.contains("sqlx") && DRIVER_CALLS.iter().any(|call| text.contains(call)) {
                 users.push(file.file_name().unwrap().to_string_lossy().into_owned());
             }

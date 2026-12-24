@@ -121,6 +121,14 @@ pub async fn serve(
     // boundary.
     state: Option<Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>>,
 ) {
+    // The surface knows no caller, so it answers the local machine alone, whoever bound it.
+    if !listener
+        .local_addr()
+        .is_ok_and(|address| address.ip().is_loopback())
+    {
+        tracing::error!("refusing to serve the visualization surface beyond the local machine");
+        return;
+    }
     loop {
         let Ok((mut stream, _)) = listener.accept().await else {
             continue;
@@ -697,5 +705,22 @@ mod tests {
         let (path, params) = parse_query("/");
         assert_eq!(path, "/");
         assert!(params.is_empty());
+    }
+
+    /// The routes know no caller: a listener that others can reach is not served.
+    // spec: MEDULLA-IDENTITY-R944
+    #[tokio::test]
+    async fn a_listener_beyond_the_local_machine_is_not_served() {
+        let bind = |address: &'static str| async move {
+            let listener = TcpListener::bind((address, 0)).await.unwrap();
+            let engine = Arc::new(VizEngineState::new(None));
+            tokio::time::timeout(
+                std::time::Duration::from_millis(500),
+                serve(listener, engine, None),
+            )
+            .await
+        };
+        assert!(bind("0.0.0.0").await.is_ok(), "it returns without serving");
+        assert!(bind("127.0.0.1").await.is_err(), "it serves until it ends");
     }
 }

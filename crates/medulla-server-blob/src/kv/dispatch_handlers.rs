@@ -163,7 +163,7 @@ impl KvCall<'_> {
 }
 
 /// Whether a KV method names the tenant+graph shared namespace.
-fn names_shared(method: &Method) -> bool {
+pub fn names_shared(method: &Method) -> bool {
     matches!(
         method,
         Method::KvGet { shared: true, .. }

@@ -131,7 +131,7 @@ pub(super) async fn load_target_facts(
     graph: &str,
     verified: &VerifiedRequestContext,
 ) -> Result<Vec<TargetFactsEntry>, String> {
-    let core = topology_read::graph_core(state, graph, verified).await?;
+    let core = topology_read::rows_core(state, graph, verified).await?;
     let mut entries = Vec::new();
     for (node_id, properties) in core.get_nodes_by_label(TARGET_CLASS, MAX_TARGET_NODES) {
         let Some(target) = PlacementTarget::from_option_id(&node_id) else {

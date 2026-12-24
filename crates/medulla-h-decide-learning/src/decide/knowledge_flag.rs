@@ -132,7 +132,7 @@ pub mod served {
             }
             _ => {}
         }
-        let (view, _) = filtered_view_versioned(state, verified.agent_id(), &graph).await?;
+        let (view, _) = filtered_view_versioned(state, verified, &graph).await?;
         match op {
             KnowledgeFlagOp::Raise {
                 knowledge_kind,
