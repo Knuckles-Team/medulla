@@ -14,6 +14,8 @@ import uuid
 
 import pytest
 
+from medulla.client import EngineResponseError
+
 LEASE = "leader_lease:schedules"
 GRAPH = "__commons__"
 EVERY_MS = 2_000
@@ -87,3 +89,49 @@ def test_tick_runs_once_per_window_on_leader(clean_graph):
     assert windows == [windows[0] + EVERY_MS * i for i in range(len(windows))]
     assert {props["host"] for props in ticks.values()} == {lease["holder"]}
     assert all(props["schedule"] == name for props in ticks.values())
+
+
+@pytest.mark.spec("MEDULLA-PLACEMENT-R751.754")
+def test_a_one_shot_whose_time_is_over_is_refused(clean_graph):
+    """Create and an update to such a time refuse; the stored schedule stays."""
+    name = f"over-{uuid.uuid4().hex[:8]}"
+    now_ms = int(time.time() * 1000)
+    over = {"one_shot": {"at_ms": now_ms - 1_000}}
+    later = {"one_shot": {"at_ms": now_ms + 10**9}}
+    with pytest.raises(EngineResponseError, match="INVALID_SCHEDULE"):
+        clean_graph.jobs.schedule_create(GRAPH, name, over, "association.refresh")
+    clean_graph.jobs.schedule_create(GRAPH, name, later, "association.refresh")
+    with pytest.raises(EngineResponseError, match="INVALID_SCHEDULE"):
+        clean_graph.jobs.schedule_update(GRAPH, name, over, "association.refresh")
+    assert clean_graph.jobs.schedule_get(GRAPH, name)["spec"] == later
+    clean_graph.jobs.schedule_delete(GRAPH, name)
+
+
+@pytest.mark.spec("MEDULLA-PLACEMENT-R751.757")
+def test_an_accepted_one_shot_fires_exactly_once(clean_graph):
+    """Its time may pass while it is stored: each accepted one still fires once."""
+    accepted = {}
+    for wait_ms in (1, 5, 10, 20, 40, 80, 160, 320, 640, 1_280):
+        name = f"once-{wait_ms}-{uuid.uuid4().hex[:8]}"
+        at_ms = int(time.time() * 1000) + wait_ms
+        spec = {"one_shot": {"at_ms": at_ms}}
+        try:
+            clean_graph.jobs.schedule_create(GRAPH, name, spec, "association.refresh")
+        except EngineResponseError as error:
+            assert "INVALID_SCHEDULE" in str(error)
+        else:
+            accepted[name] = at_ms
+    assert accepted
+
+    def outcomes() -> dict[str, list]:
+        found: dict[str, list] = {name: [] for name in accepted}
+        for tick in _ticks(clean_graph).values():
+            if tick["schedule"] in found:
+                found[tick["schedule"]].append(
+                    (tick["window_start_ms"], tick["outcome"])
+                )
+        return found
+
+    _wait_for(lambda: all(outcomes().values()), 20)
+    time.sleep(2.5)
+    assert outcomes() == {name: [(at, "fired")] for name, at in accepted.items()}

@@ -12,7 +12,7 @@ use medulla_types_contract::schedule_machine::ScheduleState;
 use serde::{Deserialize, Serialize};
 
 use crate::model::AnalyticsJob;
-use crate::schedule::{ScheduleError, ScheduleRecord, INVALID_SCHEDULE};
+use crate::schedule::{ScheduleError, ScheduleRecord, ScheduleSpec, INVALID_SCHEDULE};
 
 /// Node type of the per-schedule run record.
 pub const SCHEDULE_RUN_NODE_TYPE: &str = "ScheduleRun";
@@ -200,6 +200,43 @@ impl TickOutcome {
     }
 }
 
+/// The part of the past one tick pass looks at for one schedule.
+#[derive(Clone, Copy, Debug)]
+pub struct PassScan {
+    /// The end of the previous pass.
+    pub from_ms: u64,
+    /// This engine has followed the due windows of the graph without a gap.
+    pub followed: bool,
+    /// How far before `from_ms` the windows nobody acted on are recorded.
+    pub lookback_ms: u64,
+}
+
+impl PassScan {
+    /// The first instant whose windows this pass reads. A one-shot has a single window, so it
+    /// is read until its tick is recorded: a time that passed while the schedule was being
+    /// stored is still found.
+    pub fn start_ms(&self, spec: &ScheduleSpec, run: &ScheduleRun) -> u64 {
+        let after_cursor = run.cursor_ms.map(|cursor| cursor.saturating_add(1));
+        if matches!(spec, ScheduleSpec::OneShot { .. }) {
+            return after_cursor.unwrap_or(0);
+        }
+        after_cursor
+            .filter(|_| !self.followed)
+            .unwrap_or(self.from_ms)
+            .max(self.from_ms.saturating_sub(self.lookback_ms))
+    }
+
+    /// Windows before this instant came due while no leader was acting. In a graph this engine
+    /// follows, an unticked one-shot was stored late, not missed.
+    pub fn live_from_ms(&self, spec: &ScheduleSpec) -> u64 {
+        if self.followed && matches!(spec, ScheduleSpec::OneShot { .. }) {
+            0
+        } else {
+            self.from_ms
+        }
+    }
+}
+
 /// What the tick task knows about one due window when it decides.
 #[derive(Clone, Copy, Debug)]
 pub struct WindowFacts {
@@ -278,7 +315,7 @@ mod tests {
         MachineEvent, MachineState, TransitionRefusalReason,
     };
 
-    use super::ScheduleBudget;
+    use super::{PassScan, ScheduleBudget, ScheduleRun};
     use crate::schedule::{ScheduleRecord, ScheduleSpec};
 
     fn record(state: ScheduleState) -> ScheduleRecord {
@@ -363,5 +400,38 @@ mod tests {
             }
         }
         assert_eq!(sites, vec![format!("self{needle}next;")]);
+    }
+
+    // spec: MEDULLA-PLACEMENT-R751.757
+    #[test]
+    fn a_one_shot_is_read_until_its_tick_is_recorded() {
+        let once = ScheduleSpec::OneShot { at_ms: 90 };
+        let every = ScheduleSpec::Interval {
+            every_ms: 10,
+            start_ms: 0,
+        };
+        let scan = |followed| PassScan {
+            from_ms: 100,
+            followed,
+            lookback_ms: 50,
+        };
+        let new = ScheduleRun::default();
+        let ticked = ScheduleRun {
+            cursor_ms: Some(90),
+            ..ScheduleRun::default()
+        };
+        for followed in [true, false] {
+            let start = scan(followed).start_ms(&once, &new);
+            assert_eq!(once.due_windows(start, 101).unwrap(), [90]);
+            let start = scan(followed).start_ms(&once, &ticked);
+            assert!(once.due_windows(start, 101).unwrap().is_empty());
+        }
+        assert!(scan(true).live_from_ms(&once) <= 90);
+        assert_eq!(scan(false).live_from_ms(&once), 100);
+
+        assert_eq!(scan(true).start_ms(&every, &ticked), 100);
+        assert_eq!(scan(false).start_ms(&every, &ticked), 91);
+        assert_eq!(scan(false).start_ms(&every, &new), 100);
+        assert_eq!(scan(true).live_from_ms(&every), 100);
     }
 }

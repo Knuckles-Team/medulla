@@ -408,6 +408,7 @@ pub(super) async fn create_schedule(
             min_spacing_s: policy.min_spacing_s.unwrap_or(0),
         };
         record.validate().map_err(refuse)?;
+        record.spec.refuse_past(unix_ms() as u64).map_err(refuse)?;
         commit(&call, &graph, upsert_op(&call, &record)?).await?;
         view(&call, record)
     }
@@ -438,8 +439,12 @@ pub(super) async fn update(
         existing
             .authorize_write(call.authority.actor_scope())
             .map_err(refuse)?;
+        let spec = parse_spec(spec)?;
+        if spec != existing.spec {
+            spec.refuse_past(unix_ms() as u64).map_err(refuse)?;
+        }
         let record = ScheduleRecord {
-            spec: parse_spec(spec)?,
+            spec,
             task_kind,
             budget: policy.budget(Some(existing.budget)),
             exclusion_group: policy.exclusion_group.or(existing.exclusion_group.clone()),
