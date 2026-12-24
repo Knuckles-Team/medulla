@@ -44,10 +44,8 @@ fn default_transition_page() -> u32 {
 
 mod carrier;
 mod families;
-mod rows;
 pub use carrier::{CarrierRefusal, CARRIER_REFUSAL_CODE, ENGINE_INTERNAL_CODE};
 pub use families::MethodWriteFamily;
-pub use rows::{MethodRows, RowsOf};
 mod method_00;
 mod method_01;
 mod method_02;
@@ -136,6 +134,28 @@ impl Method {
     /// hand-kept variant count (feature-gated variants follow the build).
     pub fn variant_names() -> &'static [&'static str] {
         <Self as strum::VariantNames>::VARIANTS
+    }
+
+    /// Whether this query is submitted as a durable job instead of run by its read handler
+    /// (MEDULLA-FEDERATED-QUERY-R731).
+    pub fn runs_as_job(&self) -> bool {
+        #[cfg(feature = "query")]
+        use medulla_query_types::wire::LatencyClass::Analytical;
+        match self {
+            #[cfg(feature = "query")]
+            Self::UnifiedQuery {
+                code_map: None,
+                spec_report: None,
+                latency_class: Analytical,
+                ..
+            } => true,
+            #[cfg(all(feature = "sparql", feature = "query"))]
+            Self::Sparql {
+                latency_class: Analytical,
+                ..
+            } => true,
+            _ => false,
+        }
     }
 
     /// The wire tag name for this variant (e.g. `"Ping"`, `"AddNode"`) -- the

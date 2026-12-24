@@ -6343,6 +6343,7 @@ dependencies = [
  "hex",
  "medulla-catalog-source-types",
  "medulla-catalog-types",
+ "medulla-core",
  "medulla-decision-policy-types",
  "medulla-decision-statistical-types",
  "medulla-graph-core",
@@ -7152,6 +7153,7 @@ dependencies = [
  "hex",
  "medulla-agent-types",
  "medulla-compute-assemble",
+ "medulla-core",
  "medulla-decision-adapter",
  "medulla-decision-knowledge-flag",
  "medulla-decision-memory",
@@ -9868,6 +9870,7 @@ dependencies = [
  "medulla-workspace-hack",
  "rmp-serde",
  "serde",
+ "serde_bytes",
  "serde_json",
 ]
 
@@ -11349,6 +11352,7 @@ dependencies = [
  "medulla-types-contract",
  "medulla-workspace-hack",
  "rmp-serde",
+ "schemars 1.2.3",
  "serde",
  "serde_bytes",
  "serde_json",

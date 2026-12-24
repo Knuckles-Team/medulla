@@ -342,8 +342,7 @@ mod domain_scope;
 pub use domain_scope::{market_write_scope, run_completion_payload};
 mod method;
 pub use method::{
-    CarrierRefusal, Method, MethodRows, MethodWriteFamily, RowsOf, CARRIER_REFUSAL_CODE,
-    ENGINE_INTERNAL_CODE,
+    CarrierRefusal, Method, MethodWriteFamily, CARRIER_REFUSAL_CODE, ENGINE_INTERNAL_CODE,
 };
 #[cfg(feature = "contract-schema")]
 #[doc(hidden)]

@@ -9,14 +9,14 @@
 //! the router arm gates it and hands the plan back on the method, and
 //! [`sync`] commits it through the gateway only over the pre-image it was
 //! decided against. The row layout and reads live in
-//! `medulla_graph_core::memory_snapshot`, shared with the decide handler.
+//! `medulla_core::memory_snapshot`, shared with the decide handler.
 
 use std::collections::BTreeSet;
 
 use super::memory_cursor;
+use medulla_core::memory_snapshot as store;
+use medulla_core::memory_snapshot::{AckRow, CandidateRow, RevisionRow, SnapshotSlot};
 use medulla_graph_core::graph::GraphCore;
-use medulla_graph_core::memory_snapshot as store;
-use medulla_graph_core::memory_snapshot::{AckRow, CandidateRow, RevisionRow, SnapshotSlot};
 use medulla_mutation_types::memory_sync::{
     decide, revision_node_id, Decision, DocId, ListCursor, MemoryDocKind, MemorySnapshotHead,
     MemorySnapshotList, MemorySnapshotRead, MemorySyncError, MemorySyncRefusal, Resolution,

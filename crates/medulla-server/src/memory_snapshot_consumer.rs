@@ -39,7 +39,7 @@ pub fn spawn(state: Arc<RwLock<ServerState>>) {
 #[cfg(all(feature = "redb", feature = "blob"))]
 mod worker {
     use super::*;
-    use medulla_graph_core::memory_snapshot as store;
+    use medulla_core::memory_snapshot as store;
     use medulla_mutation_types::memory_sync::{DocId, SyncRequest};
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_blob::blob::store::{ChunkStore, HolderChange, HolderId};

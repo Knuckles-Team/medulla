@@ -1054,7 +1054,7 @@ async fn change_head(
     };
     let mut row: serde_json::Value = rmp_serde::from_slice(&bytes).unwrap();
     change(row.as_object_mut().unwrap());
-    let row = medulla_graph_core::memory_snapshot::encode_row(&row);
+    let row = medulla_core::memory_snapshot::encode_row(&row);
     test_support::store_row(state, GRAPH, &id, row).await;
 }
 
@@ -1488,8 +1488,8 @@ async fn a_name_of_another_person_is_in_use_and_tells_nothing_more() {
 #[cfg(feature = "security")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_conflict_of_a_person_without_the_document_is_not_offered() {
+    use medulla_core::memory_snapshot::{encode_row, CandidateRow, CANDIDATE_LABEL};
     use medulla_decision_statistical_types::decision::memory_benchmark::ChangeKind;
-    use medulla_graph_core::memory_snapshot::{encode_row, CandidateRow, CANDIDATE_LABEL};
     let mut isolation = journey_isolation();
     isolation.register_agent(medulla_identity_core_types::acl::AgentIdentity {
         agent_id: "root".to_string(),

@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use crate::mutation_batch::identity_metadata;
 use crate::violation_rows::{is_record, ViolationLog};
+use medulla_capabilities::rows::{method_rows, RowsOf};
 use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 use medulla_catalog_types::fleet_catalog::registry_record_fields;
 use medulla_graph_core::graph::{edge_endpoint_not_found, GraphCore, GraphSnapshot};
@@ -33,7 +34,7 @@ use medulla_kernel::governance_guard::{refuse_changed_markings, refuse_unregiste
 use medulla_kernel::graph_delta::GraphRowDelta;
 use medulla_kernel::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
 use medulla_kernel::sealed_guard::{written_nodes, StoredNodeRows};
-use medulla_protocol_types::protocol::{Method, RowsOf};
+use medulla_protocol_types::protocol::Method;
 use medulla_query_types::wire::BatchOperation;
 use medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
 use parking_lot::Mutex;
@@ -201,7 +202,7 @@ impl RowWriter<'_> {
                 return Err(absent(&id));
             }
         }
-        if let RowsOf::Known(rows) = method.rows()? {
+        if let RowsOf::Known(rows) = method_rows(method)? {
             for id in &rows.embeddings {
                 if withheld(id)? {
                     return Err(absent(id));
@@ -281,7 +282,7 @@ impl RowWriter<'_> {
                 self.refuse_unprivileged(reader, &Method::from(operation), false)?;
             }
         }
-        match method.rows()? {
+        match method_rows(method)? {
             RowsOf::Known(rows) => {
                 if let Some(id) = rows.embeddings.iter().find(|id| reader.hides(id)) {
                     return Err(absent(id));
@@ -1088,7 +1089,7 @@ fn refuse_engine_ids(method: &Method, kept: EngineRows) -> Result<(), String> {
         .into_iter()
         .map(|(id, _)| id)
         .collect();
-    if let RowsOf::Known(rows) = method.rows()? {
+    if let RowsOf::Known(rows) = method_rows(method)? {
         named.extend(rows.creates);
     }
     match method {

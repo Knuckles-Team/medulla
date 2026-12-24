@@ -3044,7 +3044,6 @@ def test_graph_core_tests_split_is_within_budget() -> None:
         "graph/version_commits.rs",
         "graph/view.rs",
         "jsonpath.rs",
-        "memory_snapshot.rs",
         "rls.rs",
         "rls_projection_cache.rs",
         "rls_view_cache.rs",

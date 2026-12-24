@@ -53,6 +53,8 @@ pub mod messaging_wire;
 // handler site and walked by `medulla-capabilities` to publish the result schemas.
 // The `query` and `storage` domains and `visit_all` stay in the origin crate;
 // the moved partitions reference the registry-side types they carry.
+/// The one canonical MessagePack encoding that stored digests are taken over.
+pub mod canonical_msgpack;
 #[allow(missing_docs)] // docs pending: moved partition (MEDULLA-CONTRACT-R076.3 row 8)
 pub mod result_contract;
 pub mod storage_wire;

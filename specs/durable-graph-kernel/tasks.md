@@ -1489,7 +1489,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Release: 3.3.7.
   - Accept: `cargo nextest run --test integration unreadable_rows_served`.
 - [ ] T3331 [US1] MEDULLA-DURABLE-KERNEL-R086.14 Count the unreadable rows in the answer of a read.
-  - Files: `crates/medulla-graph-core/src/unreadable.rs`, `crates/medulla-graph-core/src/memory_snapshot.rs`, new: `tests/test_unreadable_rows_named_served.py`.
+  - Files: `crates/medulla-graph-core/src/unreadable.rs`, `crates/medulla-core/src/memory_snapshot.rs`, new: `tests/test_unreadable_rows_named_served.py`.
   - Outcome: The test must damage one row of the caller and one of another tenant, and must find the count one.
   - Refusal triggers: GRAPH_UNREADABLE.
   - Release: 3.3.7.

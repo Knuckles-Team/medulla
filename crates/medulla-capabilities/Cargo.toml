@@ -52,6 +52,10 @@ name = "medulla_capabilities"
 path = "../medulla-types"
 features = ["metrics", "wire-contract"]
 
+[dependencies.medulla-query-types]
+path = "../medulla-query-types"
+features = ["wire-contract"]
+
 [dependencies.medulla-protocol-types]
 path = "../medulla-protocol-types"
 features = ["metrics", "wire-contract"]

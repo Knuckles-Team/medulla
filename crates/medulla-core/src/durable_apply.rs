@@ -184,7 +184,7 @@ fn apply_memory_snapshot(core: &GraphCore, m: &Method) -> bool {
     let Method::SyncMemorySnapshotStore { plan, .. } = m else {
         return false;
     };
-    medulla_graph_core::memory_snapshot::apply_plan(core, plan);
+    crate::memory_snapshot::apply_plan(core, plan);
     true
 }
 
