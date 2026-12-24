@@ -36,6 +36,7 @@ fn bootstrap() -> Result<GraphBootstrap, CommitRefusal> {
     Ok(GraphBootstrap {
         graph_name: GRAPH.to_string(),
         graph_type: GraphType::Global,
+        owner: None,
         graph_version: 0,
         seal_key_id: None,
         snapshot: Vec::new(),
@@ -181,6 +182,7 @@ fn manifest_bytes(v: u64, parent: Option<u64>, batches: Vec<SegmentHeader>) -> V
         parent_version: parent,
         graph_name: GRAPH.to_string(),
         graph_type: GraphType::Global,
+        owner: None,
         graph_version: v,
         seal_key_id: None,
         snapshot: SegmentHeader {
@@ -586,6 +588,7 @@ async fn bootstrap_writes_the_snapshot_the_graph_type_and_the_graph_version() {
         Ok(GraphBootstrap {
             graph_name: "named-graph".to_string(),
             graph_type: GraphType::Commons,
+            owner: None,
             graph_version: 7,
             seal_key_id: None,
             snapshot: snapshot.clone(),
@@ -619,6 +622,7 @@ async fn restore_refuses_a_root_sealed_under_a_key_the_store_lacks() {
         Ok(GraphBootstrap {
             graph_name: "sealed-graph".to_string(),
             graph_type: GraphType::Global,
+            owner: None,
             graph_version: 0,
             seal_key_id: Some("key-a".to_string()),
             snapshot: Vec::new(),
@@ -861,6 +865,52 @@ async fn restore_materializes_head_into_an_empty_local_store() {
     );
 }
 
+// spec: MEDULLA-IDENTITY-R765.9
+// A tenant graph that a store restores from the root names the same owner as its source.
+#[cfg(feature = "redb")]
+#[tokio::test]
+async fn a_restored_tenant_graph_keeps_its_recorded_owner() {
+    use medulla_server_api::api::persistence::PersistenceBackend;
+
+    let store = Arc::new(InMemory::new());
+    let open = |dir: &tempfile::TempDir| {
+        crate::redb_backend::RedbBackend::open(dir.path().to_string_lossy().to_string(), 64)
+            .unwrap()
+    };
+    let (source_dir, target_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let mut source = open(&source_dir);
+    source
+        .register_owned_graph(
+            GRAPH_FNAME,
+            "owned-graph",
+            GraphType::Tenant,
+            Some("acme".to_string()),
+        )
+        .await
+        .unwrap();
+    source
+        .attach_object_store(Arc::new(backend(store.clone())))
+        .unwrap();
+    for index in 0..2 {
+        PersistenceBackend::commit_mutation_batch(
+            &source,
+            GRAPH_FNAME,
+            &node_batch(index),
+            None,
+            1_000 + index,
+        )
+        .await
+        .expect("the batch commits and publishes");
+    }
+
+    let target = open(&target_dir);
+    assert_eq!(backend(store).restore_into(&target).await.unwrap(), 2);
+    assert_eq!(
+        target.graph_owner(GRAPH_FNAME).unwrap().as_deref(),
+        Some("acme")
+    );
+}
+
 // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R003.3
 // The first commit on an empty root writes the snapshot, one batch segment, a create-only manifest
 // and a create-only HEAD at version 1; the second publishes at version 2; a root whose next
@@ -874,6 +924,7 @@ async fn first_commit_bootstraps_head_and_later_commits_publish() {
         Ok(GraphBootstrap {
             graph_name: "named-graph".to_string(),
             graph_type: GraphType::Commons,
+            owner: None,
             graph_version: 0,
             seal_key_id: None,
             snapshot: snapshot.clone(),

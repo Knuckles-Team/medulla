@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 import struct
+import subprocess
 import time
 import uuid
 from collections.abc import Iterator
@@ -51,6 +52,7 @@ except ModuleNotFoundError:  # package-root import
     )
 
 AUTH_SECRET = "test-medulla-secret"
+ENCRYPTION_KEY = "test-medulla-encryption-key"
 ADMIN_PASSWORD = "restart-warden-passphrase-01"
 GRAPH = "tenant__test____commons__"
 IDP = "people"
@@ -74,7 +76,8 @@ def _engine(root: Path, stop: str = "terminate") -> Iterator[str]:
     env = strict_server_env(
         str(root / "security"), auth_secret=AUTH_SECRET, persist_dir=str(persist_dir)
     )
-    env["MEDULLA_ENCRYPTION_KEY"] = "test-medulla-encryption-key"
+    env["MEDULLA_ENCRYPTION_KEY"] = ENCRYPTION_KEY
+    env["MEDULLA_BACKUP_ROOT"] = str(root / "backups")
     with contextlib.suppress(FileNotFoundError):
         os.remove(socket_path)
     process = spawn_server(
@@ -344,50 +347,67 @@ def _may_write(socket_path: str, principal: str, node: str) -> bool:
         return _answer(lambda: person.nodes.add(node, note)) != "refused"
 
 
+def _writes_as_before(socket_path: str, people: dict[str, str]) -> None:
+    writes = {name: _may_write(socket_path, people[name], name) for name in people}
+    assert writes == {
+        "ann": True,
+        "ben": True,
+        "cat": False,
+        "dan": False,
+        "eve": False,
+    }
+
+
+def _settle(socket_path: str) -> tuple[dict, dict, dict, dict]:
+    """People with every kind of right: ids, tokens, the facts and what each reads."""
+    _bootstrap(socket_path)
+    with _client(socket_path, "restart-admin", scopes=SETUP_SCOPES) as admin:
+        _install(admin)
+        tokens = {
+            name: _sign_in(admin, name, member=name in ("ann", "ben", "eve"))
+            for name in ("ann", "ben", "cat", "dan", "eve")
+        }
+        people = {}
+        for name in tokens:
+            reply = json.dumps(_link(admin, name))
+            people[name] = "usr:" + reply.split('"usr:', 1)[1].split('"', 1)[0]
+        _identity(
+            admin,
+            "access",
+            "change_membership",
+            {"group_id": "readers", "principal_id": people["cat"], "change": "add"},
+        )
+        _enroll_second_factor(admin, tokens["ben"])
+    with _client(socket_path) as system:
+        system.tenants.create(GRAPH, graph_type="Tenant")
+    with _client(socket_path, people["ann"]) as ann:
+        for node in ("own", "shared", "withdrawn"):
+            note = {"node_type": "Note", "_owner_id": people["ann"]}
+            ann.nodes.add(node, {**note, "_shared_scope": "private"})
+        ann.rbac.share_grant("shared", "tenant")
+        ann.rbac.share_grant("withdrawn", "tenant")
+        ann.rbac.share_revoke("withdrawn")
+    assert _sight(socket_path, {"eve": people["eve"]}) == {"eve": ["shared"]}
+    with _client(socket_path, "restart-admin", scopes=SETUP_SCOPES) as admin:
+        tokens["eve"] = _sign_in(admin, "eve", member=False)
+    before = _facts(socket_path, people, tokens)
+    assert '"totp_enrolled": true' in json.dumps(before["user ben"])
+    sight = _sight(socket_path, people)
+    assert sight == {
+        "ann": ["own", "shared", "withdrawn"],
+        "ben": ["shared"],
+        "cat": ["shared"],
+        "dan": "refused",
+        "eve": "refused",
+    }
+    return people, tokens, before, sight
+
+
 @pytest.mark.spec("MEDULLA-IDENTITY-R765.8")
 @pytest.mark.parametrize("stop", ["terminate", "kill"])
 def test_access_to_a_tenant_graph_is_the_same_after_a_restart(tmp_path, stop):
     with _engine(tmp_path, stop) as socket_path:
-        _bootstrap(socket_path)
-        with _client(socket_path, "restart-admin", scopes=SETUP_SCOPES) as admin:
-            _install(admin)
-            tokens = {
-                name: _sign_in(admin, name, member=name in ("ann", "ben", "eve"))
-                for name in ("ann", "ben", "cat", "dan", "eve")
-            }
-            people = {}
-            for name in tokens:
-                reply = json.dumps(_link(admin, name))
-                people[name] = "usr:" + reply.split('"usr:', 1)[1].split('"', 1)[0]
-            _identity(
-                admin,
-                "access",
-                "change_membership",
-                {"group_id": "readers", "principal_id": people["cat"], "change": "add"},
-            )
-            _enroll_second_factor(admin, tokens["ben"])
-        with _client(socket_path) as system:
-            system.tenants.create(GRAPH, graph_type="Tenant")
-        with _client(socket_path, people["ann"]) as ann:
-            for node in ("own", "shared", "withdrawn"):
-                note = {"node_type": "Note", "_owner_id": people["ann"]}
-                ann.nodes.add(node, {**note, "_shared_scope": "private"})
-            ann.rbac.share_grant("shared", "tenant")
-            ann.rbac.share_grant("withdrawn", "tenant")
-            ann.rbac.share_revoke("withdrawn")
-        assert _sight(socket_path, {"eve": people["eve"]}) == {"eve": ["shared"]}
-        with _client(socket_path, "restart-admin", scopes=SETUP_SCOPES) as admin:
-            tokens["eve"] = _sign_in(admin, "eve", member=False)
-        before = _facts(socket_path, people, tokens)
-        assert '"totp_enrolled": true' in json.dumps(before["user ben"])
-        sight = _sight(socket_path, people)
-        assert sight == {
-            "ann": ["own", "shared", "withdrawn"],
-            "ben": ["shared"],
-            "cat": ["shared"],
-            "dan": "refused",
-            "eve": "refused",
-        }
+        people, tokens, before, sight = _settle(socket_path)
 
     # The second start stops the same way: what the first one wrote is read again.
     for _ in range(2):
@@ -399,11 +419,33 @@ def test_access_to_a_tenant_graph_is_the_same_after_a_restart(tmp_path, stop):
 
     with _engine(tmp_path, stop) as socket_path:
         _wait_for_a_sealed_window(socket_path)
-        writes = {name: _may_write(socket_path, people[name], name) for name in people}
-        assert writes == {
-            "ann": True,
-            "ben": True,
-            "cat": False,
-            "dan": False,
-            "eve": False,
-        }
+        _writes_as_before(socket_path, people)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R765.9")
+def test_access_to_a_tenant_graph_is_the_same_after_a_restore(tmp_path):
+    """The bundle of a running engine, restored into the empty directory of another."""
+    source, target = tmp_path / "source", tmp_path / "target"
+    (source / "backups").mkdir(parents=True, mode=0o700)
+    with _engine(source) as socket_path:
+        people, tokens, before, sight = _settle(socket_path)
+        with _client(socket_path) as system:
+            system.admin.backup("people", label="people")
+    bundle = source / "backups" / "people"
+    (target / "persist").mkdir(parents=True)
+    shards = json.loads((bundle / "MANIFEST.json").read_text())["shard_count"]
+    places = ["--bundle", str(bundle), "--persist-dir", str(target / "persist")]
+    restored = subprocess.run(
+        [find_server_binary(), "restore", *places, "--shards", str(shards)],
+        env={**os.environ, "MEDULLA_ENCRYPTION_KEY": ENCRYPTION_KEY},
+        capture_output=True,
+        text=True,
+    )
+    assert restored.returncode == 0, restored.stdout + restored.stderr
+
+    with _engine(target) as socket_path:
+        _wait_for_a_sealed_window(socket_path)
+        after = _facts(socket_path, people, tokens)
+        assert {k for k in before if after[k] != before[k]} == set()
+        assert _sight(socket_path, people) == sight
+        _writes_as_before(socket_path, people)

@@ -74,6 +74,48 @@ impl RedbBackend {
         Ok(Some((name, graph_type, version)))
     }
 
+    /// Record a graph under its name, type and owning tenant, as the root names them. A graph that
+    /// already has a catalog row of the same name and type keeps it.
+    pub async fn register_owned_graph(
+        &self,
+        graph_fname: &str,
+        name: &str,
+        graph_type: GraphType,
+        owner: Option<String>,
+    ) -> Result<(), String> {
+        let (done, rx) = oneshot::channel();
+        let cmd = Cmd::RegisterGraph {
+            graph: graph_fname.to_string(),
+            name: name.to_string(),
+            graph_type,
+            owner,
+            done,
+        };
+        let tx = self.shard_for(graph_fname).tx.clone();
+        tokio::task::spawn_blocking(move || tx.send(cmd).map_err(|_| ()))
+            .await
+            .map_err(|e| format!("redb register_graph join error: {e}"))?
+            .map_err(|_| "redb writer thread is gone".to_string())?;
+        match rx.await {
+            Ok(res) => res,
+            Err(_) => Err("redb writer dropped register_graph completion".to_string()),
+        }
+    }
+
+    /// The tenant a graph's catalog row records as its owner; `None` when the graph has no row
+    /// or its type records no owner.
+    pub fn graph_owner(&self, graph_fname: &str) -> Result<Option<String>, String> {
+        let shard = self
+            .shard_for(graph_fname)
+            .shard
+            .upgrade()
+            .ok_or_else(|| "redb writer thread is gone".to_string())?;
+        Ok(
+            medulla_store::redb_store::store_read::read_graph_meta_record(&shard, graph_fname)?
+                .and_then(|record| record.owner),
+        )
+    }
+
     /// Restore one graph's rows from the root's row pages and install the graph
     /// version they stand for; see [`Cmd::RestoreGraphRows`].
     pub async fn restore_graph_rows(

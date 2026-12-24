@@ -36,22 +36,7 @@ macro_rules! persistence_graph {
             name: &str,
             graph_type: GraphType,
         ) -> Result<(), String> {
-            let (done, rx) = oneshot::channel();
-            let cmd = Cmd::RegisterGraph {
-                graph: graph_fname.to_string(),
-                name: name.to_string(),
-                graph_type,
-                done,
-            };
-            let tx = self.shard_for(graph_fname).tx.clone();
-            tokio::task::spawn_blocking(move || tx.send(cmd).map_err(|_| ()))
-                .await
-                .map_err(|e| format!("redb register_graph join error: {e}"))?
-                .map_err(|_| "redb writer thread is gone".to_string())?;
-            match rx.await {
-                Ok(res) => res,
-                Err(_) => Err("redb writer dropped register_graph completion".to_string()),
-            }
+            self.register_owned_graph(graph_fname, name, graph_type, None).await
         }
 
         async fn purge_graph(&self, graph_fname: &str) -> Result<(), String> {

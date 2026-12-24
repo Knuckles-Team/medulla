@@ -136,6 +136,10 @@ impl MedullaStore {
         identity: &(String, GraphType, String),
     ) -> Result<(), String> {
         let (name, graph_type, incarnation_id) = identity;
+        let recorded = graph
+            .durable
+            .catalog_record(&graph.fname)?
+            .ok_or_else(|| format!("snapshot graph '{name}' has no catalog record"))?;
         self.redb()
             .import_graph_raw_from_snapshot(&graph.fname, graph.durable.clone())
             .await?;
@@ -145,21 +149,18 @@ impl MedullaStore {
             .await?
             .ok_or_else(|| format!("snapshot graph '{}' has no durable image", name))?;
         let mut s = medulla_server_api::state::timed_write(&self.ctx.state).await;
-        let owner = s.registry.catalog_record(name).and_then(|record| {
-            if record.incarnation_id == incarnation_id.as_str() {
-                record.owner
-            } else {
-                None
-            }
-        });
+        // The owner and a running import come from the snapshot, as they do from the stored row at
+        // a start: a member that never held the graph decides access like the one that sent it
+        // (MEDULLA-IDENTITY-R765.9).
         let core = s.registry.install_committed_graph(
             name,
             *graph_type,
-            owner,
+            recorded.owner,
             incarnation_id.clone(),
             snapshot,
             version,
         )?;
+        s.registry.set_importing(name, recorded.importing);
         s.write_coalescer.remove(name);
         s.routed_write_coalescer.remove(name);
         s.per_graph_inflight.remove(name);

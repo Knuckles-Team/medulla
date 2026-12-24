@@ -287,6 +287,7 @@ mod tests {
                     &sanitize(name),
                     name,
                     *graph_type,
+                    None,
                     incarnation,
                 )
                 .unwrap();
