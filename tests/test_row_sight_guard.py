@@ -16,7 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 DIRECT = re.compile(
     r"(?:isolation|rls|layer|store)\s*(?:\(\)\s*)?\.\s*"
-    r"(filter_view|filter_view_holding|can_see_node|can_see_row|reads_content)\("
+    r"(filter_view|filter_view_holding|can_see_node|can_see_row|admits_row|reads_content)\("
 )
 #: The rule itself.
 RULE = "crates/medulla-isolation/"
@@ -71,5 +71,6 @@ def test_the_scan_finds_a_direct_call() -> None:
     """A direct call over two lines counts, one in a comment or a test does not."""
     assert DIRECT.search("guard\n    .isolation\n    .filter_view(caller, &mut view)")
     assert not DIRECT.search("authority.filter_view(&mut view)")
+    assert DIRECT.search("self.isolation.admits_row(caller, row)")
     text = "// isolation.can_see_row(\n#[cfg(test)]\nmod tests { isolation.can_see_row("
     assert not DIRECT.search(_production("\n" + text))
