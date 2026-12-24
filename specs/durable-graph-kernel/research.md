@@ -390,7 +390,7 @@ reproduce. LAYOUT-REGEN is not needed; WIRE-REGEN is (the generated `ServerError
 `ChangeEnvelopeOutcome` tag is `result`; the `SemanticIndexOutcome` tag is `disposition`, because its
 `accepted` and `partial` variants already carry a `result` field that an internal tag of the same name
 would collide with. The wire words are unchanged; each key is a hard cutover, so the old key no longer
-decodes. WIRE-REGEN needed: the generated mirrors in `medulla/generated/models.py` were edited by hand.
+decodes. WIRE-REGEN needed: the generated mirrors in `medulla/generated/models/` were edited by hand.
 - Scheduler settings are registry knobs (DK-R076.2). `GetSchedulerConfig` is the served read of the values in force; a setting changes by restarting with the knob, because no served knob write path exists and a persisted override would be a second store. `load_knobs` validates the whole scheduler policy, so over-subscribed floors refuse at load as `SCHEDULER_CONFIG_INVALID`.
 - Admission measures lane load from the live grants (workers per lane) and the durable task queue (`JobStore::ready_count` of family `task.<lane>`); the time source is `ServerState.clock`, so expiry is tested without sleeping.
 

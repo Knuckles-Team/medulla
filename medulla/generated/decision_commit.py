@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Annotated
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -250,9 +250,7 @@ from ._shared import (
     WeightedLevel,
     WhyNot,
 )
-
-if TYPE_CHECKING:
-    from .models import TopologyCommitEvidence
+from .decision import AgentGraphDraft
 
 DECISION_COMMIT_RESULT_SCHEMA_VERSION = 1
 
@@ -276,6 +274,20 @@ class AgentComponentCommittedResult(BaseModel):
     component: AgentComponentEntry
     prompt_identity: PromptBlueprintIdentity | None = None
     schema_version: Annotated[int, Field(ge=0, le=65535)]
+
+
+class AgentGraphPublishRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    context: AgentLibraryMutationContext
+    graph: AgentGraphDraft
+
+
+class TopologyCommitEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    capacity_graph: str
+    evidence: AgentGraphPublishRequest
 
 
 class DecisionCommitRequest(BaseModel):

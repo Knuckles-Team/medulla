@@ -969,4 +969,4 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-CONTRACT-R104`: planned L3 `tests/test_batch_size_refusal_served.py::test_a_batch_over_the_limit_names_the_limit`.
 - `MEDULLA-CONTRACT-R105`: planned L2 `tests/test_crate_memory_budget.py::test_no_crate_needs_more_memory_than_its_budget`.
 - `MEDULLA-CONTRACT-R108`: L3 `tests/test_write_conflict_code.py::test_simultaneous_writes_of_one_key_never_answer_internal`.
-- `MEDULLA-CONTRACT-R120`: L1 `tests/test_lazy_client.py`.
+- `MEDULLA-CONTRACT-R120`: L1 `tests/test_lazy_client.py`, `tests/test_models_package.py`.

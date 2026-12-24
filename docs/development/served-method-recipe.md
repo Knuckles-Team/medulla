@@ -81,8 +81,9 @@ cargo check --locked --lib --no-default-features --features "server,finance"
 
 ## 4. Add the Python wire model and sender
 
-There is no contract generator. Add the method's request/result models to
-`medulla/generated/models.py` and its sender to the domain module in
+There is no contract generator. Add the method's request/result models to the package
+`medulla/generated/models/`: the head of each module says which class belongs there, and
+`__init__.py` lists every name. Add its sender to the domain module in
 `medulla/generated/`, by hand, mirroring the Rust serde types in
 `crates/medulla-types` (the source of truth). The method catalog and its digest are computed
 from the descriptor rows at run time (`crates/medulla-capabilities/src/catalog.rs`).

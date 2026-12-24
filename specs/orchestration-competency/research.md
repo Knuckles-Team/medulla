@@ -29,7 +29,7 @@
 - Broker machine: `crates/medulla-core/src/broker/message_machine.rs:214` (`MessageState::apply`) (MEDULLA-CQ-ORCH-R810.1).
 - Job machine: `crates/medulla-jobs/src/model.rs:289` (`JobState`) and `crates/medulla-jobs/src/store.rs:853` (`claim_next`) (MEDULLA-CQ-ORCH-R811.1).
 - Job upgrade: `crates/medulla-storage/src/owner/jobs_upgrade.rs:52` (`convert_job_rows`) (MEDULLA-CQ-ORCH-R811.4).
-- Wire mirror: `medulla/generated/models.py:3313` (`ClaimedAnalyticsJob`) (MEDULLA-CQ-ORCH-R821.1).
+- Wire mirror: `medulla/generated/models/:3313` (`ClaimedAnalyticsJob`) (MEDULLA-CQ-ORCH-R821.1).
 - Served entry: `crates/medulla-server-router/src/dispatch/router.rs:371` (`dispatch_request_method_inner`) is the dispatch chokepoint for every served row.
 
 ## Assumptions

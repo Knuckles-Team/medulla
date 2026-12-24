@@ -3,7 +3,7 @@
 //!
 //! Serde types only: nothing here reads a store or a clock. Every type refuses unknown fields on
 //! the wire. The Rust round-trip vectors in the tests below are the fixtures the hand-written
-//! Python mirror (`medulla/generated/models.py`) is tested against.
+//! Python mirror (`medulla/generated/models/`) is tested against.
 
 use serde::{Deserialize, Serialize};
 

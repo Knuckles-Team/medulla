@@ -29,7 +29,7 @@ Decision: `MovePhaseMachine` and `ShardPlacementMachine` live beside their enums
 Decision: the schedule machine moves to `medulla-types::schedule_machine` so the stored `ScheduleRecord` and the served `ScheduleView` carry one closed enum; `medulla-protocol-types` cannot depend on `medulla-jobs`. Wire text is unchanged (`enabled`/`paused`); the contract schema now names the enum (WIRE-REGEN needed for the schema vectors).
 
 ## Control lease mirror (R785.2)
-Decision: `ControlLeaseStatus` in the hand-maintained `medulla/generated/models.py` becomes a `str` enum of the four Rust variants (WIRE-REGEN needed).
+Decision: `ControlLeaseStatus` in the hand-maintained `medulla/generated/models/` becomes a `str` enum of the four Rust variants (WIRE-REGEN needed).
 
 ## Placement abstentions (R001.10)
 Decision: a cost cap above the pinned `placement.max_relative_cost` abstains `PolicyLoosening{field: max_relative_cost}` instead of failing the request; a target with no declared facts is `UnknownFact` (never guessed); every other elimination is one `Infeasible` constraint, a short capacity cell named `lease:<cell>:<class>` (the same name the headroom premise carries). The family's own codes (`PLACEMENT_FACTS_INVALID`, `CAPACITY_UNAVAILABLE`) live in the decision-types placement module so `codes::resolve` knows them.

@@ -1,6 +1,6 @@
 """EH-192: every method's request and result has a strict nested model.
 
-``medulla/generated/models.py`` declares every request and result shape once,
+``medulla/generated/models/`` declares every request and result shape once,
 ``extra="forbid"``. These checks replay a canonical request through the models.
 """
 

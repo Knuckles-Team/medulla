@@ -414,7 +414,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Docs: `specs/engine-identity-and-scope/data-model.md`.
   - Depends: MEDULLA-IDENTITY-R736, MEDULLA-IDENTITY-R765.
 - [ ] T174 [US6] MEDULLA-IDENTITY-R742.1.1 The refusal of a delegation names the scopes that the role lacks.
-  - Files: `crates/medulla-identity-core-types/src/identity.rs`, `crates/medulla-identity-core-types-store/src/store/delegation.rs`, `crates/medulla-identity-core-types-store/src/tests/delegation_agent_run.rs`, `medulla/generated/models.py`.
+  - Files: `crates/medulla-identity-core-types/src/identity.rs`, `crates/medulla-identity-core-types-store/src/store/delegation.rs`, `crates/medulla-identity-core-types-store/src/tests/delegation_agent_run.rs`, `medulla/generated/models/`.
   - Types: `IdentityRefusal::DelegationExceedsGrants { missing_operations: Vec<String> }`.
   - Wire: the refusal gains the optional field `missing_operations`. Wire change: yes, an added field.
   - Refusal triggers: IDENTITY_DELEGATION_EXCEEDS_GRANTS: an operation of the record is not among the scopes the principal holds.

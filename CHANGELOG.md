@@ -87,7 +87,9 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
 ## Changed (3.3.6): the Python client loads what a program uses
 
 `import medulla` no longer loads the 27 service modules; a name loads when it is first used. All
-public names, imports and types stay as they are (MEDULLA-CONTRACT-R120).
+public names, imports and types stay as they are (MEDULLA-CONTRACT-R120). `medulla.generated.models` is a
+package now, and a model loads with the few it needs. A pickled model names its new module, so an older
+client does not read a new pickle. The star import also gives the public names that `__all__` had left out.
 
 ## Changed (3.3.6): connector packs and catalog writes take less time
 
