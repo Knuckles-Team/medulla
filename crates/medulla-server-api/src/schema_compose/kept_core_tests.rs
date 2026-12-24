@@ -21,7 +21,8 @@ fn admin(name: &str, shapes: Option<&str>, ontology: Option<&str>) -> GraphSchem
     sources
 }
 
-/// Documents that enter, each kind of refusal, and one that carries shapes.
+/// Documents that enter, each kind of refusal, and one that carries shapes. A document that does
+/// not parse is no case: the attach refuses it (MEDULLA-SRC-AUTH-R003.2).
 fn cases() -> Vec<GraphSchemaSources> {
     let ontology = |name, text| admin(name, None, Some(text));
     vec![
@@ -40,7 +41,6 @@ fn cases() -> Vec<GraphSchemaSources> {
         ),
         ontology("redefines", "kg:Tool a owl:ObjectProperty ."),
         ontology("profile", "ex:parent a owl:ReflexiveProperty ."),
-        ontology("syntax", "ex:Ticket a"),
         admin(
             "shapes",
             Some("ex:Shape a sh:NodeShape ; sh:targetClass ex:Ticket ."),
@@ -97,7 +97,7 @@ fn a_composition_on_the_kept_core_answers_as_the_whole_one_in_any_order() {
     std::thread::scope(|scope| {
         for start in 0..4 {
             let same = &same;
-            scope.spawn(move || (start..start + 4).for_each(|at| same(at % 8)));
+            scope.spawn(move || (start..start + 4).for_each(|at| same(at % 7)));
         }
     });
 }
@@ -124,7 +124,7 @@ fn attached_shapes_and_every_refusal_are_composed_whole() {
         .map(|sources| compose(sources).is_some())
         .collect();
     // The individuals of `no-model` are decided where the schema enters, not here.
-    assert_eq!(kept, [true, true, false, true, false, false, false, false]);
+    assert_eq!(kept, [true, true, false, true, false, false, false]);
 }
 
 // spec: MEDULLA-TYPED-PACKS-R051.3

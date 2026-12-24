@@ -17,7 +17,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T011 [US1] MEDULLA-SRC-AUTH-R002.5 Shape: accelerated materialisation needs reason, freshness bound and connection capability `copy`
 - [ ] T012 [US1] MEDULLA-SRC-AUTH-R002.6 Shape: equal-rank claims by different sources on one (class, facet, scope) are refused inside one graph
 - [ ] T013 [US2] MEDULLA-SRC-AUTH-R003.1 Declare kind `governed.source-authority` with approver scope `governance:approve-source-authority` in `GOVE...
-- [ ] T014 [US2] MEDULLA-SRC-AUTH-R003.2 Attach refuses `vg:approved true` inside a `Pack` or `Ingestion` origin schema source
+- [ ] T014 [US2] MEDULLA-SRC-AUTH-R003.2 A document of a connector or an ingestion cannot state an approval, in any spelling
 - [ ] T066 [US2] MEDULLA-SRC-AUTH-R003.6 Governed-ledger served harness `tests/source_authority/governed_ledger.py` (moves the lease and attach helpers out of `tests/packs/test_schema_drift_served.py`)
 - [ ] T015 [US2] MEDULLA-SRC-AUTH-R003.3 AttachApproved accepts an authority candidate bound to its digest
 - [ ] T016 [US2] MEDULLA-SRC-AUTH-R003.4 Planner derives effectiveness from origin, not from the flag

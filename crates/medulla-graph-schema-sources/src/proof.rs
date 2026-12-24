@@ -23,9 +23,9 @@ pub(crate) struct DocumentProof(OnceLock<Proven>);
 impl DocumentProof {
     /// Remember `documents`, whose digests the caller has just computed. The first proof stays.
     pub(crate) fn record(&self, documents: [Document<'_>; 2]) {
-        let _ = self.0.set(
-            documents.map(|(document, digest)| document.map(Arc::clone).zip(digest)),
-        );
+        let _ = self
+            .0
+            .set(documents.map(|(document, digest)| document.map(Arc::clone).zip(digest)));
     }
 
     /// Whether the proof was made over these allocations and digests.
@@ -34,13 +34,15 @@ impl DocumentProof {
             proven
                 .iter()
                 .zip(documents)
-                .all(|(proven, (document, digest))| match (proven, document, digest) {
-                    (None, None, None) => true,
-                    (Some((held, held_digest)), Some(document), Some(digest)) => {
-                        Arc::ptr_eq(held, document) && *held_digest == digest
-                    }
-                    _ => false,
-                })
+                .all(
+                    |(proven, (document, digest))| match (proven, document, digest) {
+                        (None, None, None) => true,
+                        (Some((held, held_digest)), Some(document), Some(digest)) => {
+                            Arc::ptr_eq(held, document) && *held_digest == digest
+                        }
+                        _ => false,
+                    },
+                )
         })
     }
 }
