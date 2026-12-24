@@ -18,6 +18,8 @@ use std::sync::{Arc, OnceLock};
 
 use medulla_types_contract::contract::Digest256;
 
+mod proof;
+
 /// Exact legacy v2 graph-scoped integrity-policy shape, retained only by the
 /// read-old/write-current migration decoders.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -273,6 +275,9 @@ pub struct GraphSchemaSource {
     /// outside the composed digest; `false` leaves every existing policy unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub icv_inferences: bool,
+    /// The proof that both digests were computed over these very documents in this process.
+    #[serde(skip)]
+    proof: proof::DocumentProof,
 }
 
 impl GraphSchemaSource {
@@ -319,7 +324,22 @@ impl GraphSchemaSource {
             attached_at_ms,
             icv_mode: IcvMode::Enforce,
             icv_inferences: false,
-        })
+            proof: proof::DocumentProof::default(),
+        }
+        .with_computed_digests())
+    }
+
+    /// Record that [`Self::new`] just computed both digests from the documents.
+    fn with_computed_digests(self) -> Self {
+        self.proof.record(self.documents());
+        self
+    }
+
+    fn documents(&self) -> [proof::Document<'_>; 2] {
+        [
+            (self.shapes_ttl.as_ref(), self.shapes_sha256),
+            (self.ontology_ttl.as_ref(), self.ontology_sha256),
+        ]
     }
 
     /// The same source carrying the write-policy mode the operator chose.
@@ -383,12 +403,19 @@ impl GraphSchemaSource {
                 )));
             }
         }
+        // A source from a file, a peer or a caller carries no proof, so its first validation
+        // hashes both documents. Later ones over the same allocations compare pointers.
+        if self.proof.covers(self.documents()) {
+            return Ok(());
+        }
         validate_document_digest("shapes", self.shapes_ttl.as_deref(), self.shapes_sha256)?;
         validate_document_digest(
             "ontology",
             self.ontology_ttl.as_deref(),
             self.ontology_sha256,
-        )
+        )?;
+        self.proof.record(self.documents());
+        Ok(())
     }
 
     /// Whether both sources carry the same origin, crosswalks, contract and documents; attachment time is ignored.
@@ -654,6 +681,15 @@ fn validate_core_sources(core: &BTreeMap<String, GraphSchemaSource>) -> Result<(
         return Err("core schema catalog differs from this binary's immutable catalog".to_string());
     }
 
+    // `core` equals the catalog, so the verdict over the catalog is the verdict over `core`.
+    // The catalog is part of the binary and never changes: it is checked once in a process.
+    static CATALOG_VERDICT: OnceLock<Result<(), String>> = OnceLock::new();
+    CATALOG_VERDICT
+        .get_or_init(|| validate_core_catalog(current_core_catalog()))
+        .clone()
+}
+
+fn validate_core_catalog(core: &BTreeMap<String, GraphSchemaSource>) -> Result<(), String> {
     let expected_set = current_core_set_digest();
     let mut modules = BTreeSet::new();
     for (source_id, source) in core {
