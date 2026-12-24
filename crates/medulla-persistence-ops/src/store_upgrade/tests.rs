@@ -240,15 +240,17 @@ fn apply_upgrades_each_predecessor_keeps_its_rows_and_runs_once() {
     let library = old_agent_library(dir.path());
     let shard = old_graph_shard(dir.path());
     let older_shard = old_graph_shard_of(dir.path(), 1, &GRAPH_SHARD_BEFORE_ENRICHMENT);
-    let marked = || medulla_core_lifecycle::content_upgrade::is_marked(dir.path());
-    assert!(!marked());
+    use medulla_core_lifecycle::content_upgrade::{
+        fire, state, ContentUpgradeEvent, ContentUpgradeState,
+    };
+    assert_eq!(state(dir.path()).unwrap(), ContentUpgradeState::Current);
 
     let report = apply(dir.path(), &confirmed());
 
     assert_eq!(report.exit_code, EXIT_NOTHING_TO_DO, "{}", report.render());
     // The graphs of an earlier release can hold retired addresses (MEDULLA-DURABLE-KERNEL-R070.7).
-    assert!(marked());
-    medulla_core_lifecycle::content_upgrade::clear(dir.path()).unwrap();
+    assert_eq!(state(dir.path()).unwrap(), ContentUpgradeState::Pending);
+    fire(dir.path(), ContentUpgradeEvent::EndPass, true).unwrap();
     assert_eq!(
         statuses(&report),
         [
@@ -291,7 +293,11 @@ fn apply_upgrades_each_predecessor_keeps_its_rows_and_runs_once() {
     let again = apply(dir.path(), &confirmed());
     assert_eq!(again.exit_code, EXIT_NOTHING_TO_DO, "{}", again.render());
     assert_eq!(again.outcome, "nothing_to_do");
-    assert!(!marked(), "a current store has nothing to bring up to date");
+    assert_eq!(
+        state(dir.path()).unwrap(),
+        ContentUpgradeState::Current,
+        "a current store has nothing to bring up to date"
+    );
     assert_eq!(
         statuses(&again),
         [

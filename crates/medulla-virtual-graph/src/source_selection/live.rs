@@ -4,8 +4,9 @@
 //! `rdfs:subClassOf` axioms. Each row carries the origin of the schema source it
 //! was read from, so a pack or ingestion row stays a proposal (R003.4).
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
+use medulla_graph_schema_sources::approvals::{SourceApprovalState, SourceApprovals};
 use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_graph_schema_sources::SchemaSourceOrigin;
 use oxrdf::{Term, Triple};
@@ -19,6 +20,9 @@ const SC: &str = medulla_types::ontology_iri!("surface-contract#");
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const RDFS_LABEL: &str = "http://www.w3.org/2000/01/rdf-schema#label";
 const RDFS_SUBCLASS: &str = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
+
+/// The audit entry of an approval that ended (MEDULLA-SRC-AUTH-R003.8).
+pub const SOURCE_APPROVAL_ENDED: &str = "SOURCE_APPROVAL_ENDED";
 
 /// Subject -> predicate -> objects, rendered as plain strings (an IRI's text
 /// or a literal's lexical value).
@@ -95,12 +99,15 @@ fn row_from(
     subject: &str,
     origin: AuthorityOrigin,
     generation: u64,
+    approvals: &SourceApprovals,
 ) -> Option<AuthorityRow> {
     let connection = index.vg(subject, "authoritativeSource")?;
     let class = index.vg(subject, "authorityFor")?;
     let rank = index.vg(subject, "authorityRank")?.parse().ok()?;
     let mapping = index.vg(subject, "authorityMapping").unwrap_or_default();
-    let approved = !mapping.is_empty() && index.vg(mapping, "approved") == Some("true");
+    // A row counts with the approval its own document states, as long as that one holds.
+    let approved = index.vg(mapping, "approved") == Some("true")
+        && approvals.state(mapping) == SourceApprovalState::Approved;
     let materialisation = match index.vg(subject, "materialisation") {
         Some("accelerated") => Materialisation::Accelerated {
             reason: index
@@ -216,6 +223,7 @@ fn absorb(
     origin: AuthorityOrigin,
     connector: Option<&str>,
     generation: u64,
+    approvals: &SourceApprovals,
 ) -> CoverageFixture {
     let index = Index::from_triples(triples);
     for connection in index.subjects_of_type(&format!("{VG}SourceConnection")) {
@@ -246,7 +254,7 @@ fn absorb(
         }
     }
     for subject in index.subjects_of_type(&format!("{VG}SourceAuthority")) {
-        if let Some(row) = row_from(&index, subject, origin, generation) {
+        if let Some(row) = row_from(&index, subject, origin, generation, approvals) {
             fixture = fixture.with_row(row);
         }
     }
@@ -297,7 +305,11 @@ pub fn fixture_from_schema_sources(
                 _ => None,
             },
             source.attached_at_ms,
+            &sources.approvals,
         );
+    }
+    for (mapping, reason) in sources.approvals.ended() {
+        fixture = fixture.with_audit(format!("{SOURCE_APPROVAL_ENDED}: {mapping}: {reason}"));
     }
     Ok(fixture)
 }
@@ -310,68 +322,32 @@ pub fn connected_sources_from_turtle(documents: &[&str]) -> Result<BTreeSet<Stri
     for document in documents {
         triples.extend(medulla_rdf::mapping::parse_turtle(document)?);
     }
-    Ok(connected_in(&triples, &HashSet::new()))
+    Ok(connected_in(&triples, |index, mapping| {
+        index.vg(mapping, "approved") == Some("true")
+    }))
 }
 
-/// [`connected_sources_from_turtle`] of the ontology documents a graph composes.
-///
-/// An approval counts only from an origin that may state one (MEDULLA-SRC-AUTH-R003.2), and it
-/// holds for exactly the mapping, contract and source those origins describe: a statement that
-/// any other document adds to one of them ends it (MEDULLA-SRC-AUTH-R003.8).
+/// [`connected_sources_from_turtle`] of the ontology documents a graph composes, by the
+/// approvals the graph holds (MEDULLA-SRC-AUTH-R003.8). Only the documents of the origins that may
+/// state one describe an approved mapping (MEDULLA-SRC-AUTH-R003.2).
 pub fn connected_sources(sources: &GraphSchemaSources) -> Result<BTreeSet<String>, String> {
-    let mut approving = Vec::new();
-    let mut others = Vec::new();
+    let mut triples = Vec::new();
     for source in sources.core.values().chain(sources.dynamic.values()) {
-        let Some(document) = source.ontology_ttl.as_deref() else {
-            continue;
-        };
-        let parsed = medulla_rdf::mapping::parse_turtle(document)?;
-        if source.origin.may_state_approval() {
-            approving.extend(parsed);
-        } else {
-            others.extend(parsed);
-        }
-    }
-    let known: HashSet<&Triple> = approving.iter().collect();
-    let added_to = others
-        .iter()
-        .filter(|triple| !known.contains(triple))
-        .filter_map(|triple| match &triple.subject {
-            oxrdf::NamedOrBlankNode::NamedNode(node) => Some(node.as_str()),
-            // A blank node is local to its document, whatever its label.
-            oxrdf::NamedOrBlankNode::BlankNode(_) => None,
-        })
-        .collect();
-    Ok(connected_in(&approving, &added_to))
-}
-
-/// Whether a statement was added to `mapping` or to anything its approval covers: its contract,
-/// its field pairs, the source of the contract and the endpoint of the source.
-fn is_changed(index: &Index, mapping: &str, added_to: &HashSet<&str>) -> bool {
-    const COVERED: [&str; 4] = [
-        "mapsContract",
-        "hasPredicateFieldPair",
-        "contractSource",
-        "endpointRef",
-    ];
-    let mut seen = BTreeSet::from([mapping]);
-    let mut open = vec![mapping];
-    while let Some(subject) = open.pop() {
-        if added_to.contains(subject) {
-            return true;
-        }
-        for local in COVERED {
-            for object in index.all(subject, &format!("{VG}{local}")) {
-                if seen.insert(object) {
-                    open.push(object);
-                }
+        if let Some(document) = source.ontology_ttl.as_deref() {
+            if source.origin.may_state_approval() {
+                triples.extend(medulla_rdf::mapping::parse_turtle(document)?);
             }
         }
     }
-    false
+    Ok(connected_in(&triples, |_, mapping| {
+        sources.approvals.state(mapping) == SourceApprovalState::Approved
+    }))
 }
 
-fn connected_in(triples: &[Triple], added_to: &HashSet<&str>) -> BTreeSet<String> {
+fn connected_in(
+    triples: &[Triple],
+    is_approved: impl Fn(&Index, &str) -> bool,
+) -> BTreeSet<String> {
     const DC_IDENTIFIER: &str = "http://purl.org/dc/terms/identifier";
     let index = Index::from_triples(triples);
     let mut connected = BTreeSet::new();
@@ -386,8 +362,7 @@ fn connected_in(triples: &[Triple], added_to: &HashSet<&str>) -> BTreeSet<String
                     .into_iter()
                     .any(|mapping| {
                         index.vg(mapping, "mapsContract") == Some(contract)
-                            && index.vg(mapping, "approved") == Some("true")
-                            && !is_changed(&index, mapping, added_to)
+                            && is_approved(&index, mapping)
                     })
             });
         if has_approved_mapping {
@@ -558,16 +533,23 @@ k:m a vg:VirtualMapping ; vg:mapsContract k:c ; vg:approved true .
                 GraphSchemaSource::new(origin, None, Some(Arc::from(document)), 1).unwrap();
             // Put in place directly: an attach refuses the claim before anyone reads it.
             let mut sources = GraphSchemaSources::default();
-            sources.dynamic.insert("one".to_string(), source);
-            connected_sources(&sources).unwrap()
+            sources.dynamic.insert("one".to_string(), source.clone());
+            assert!(connected_sources(&sources).unwrap().is_empty());
+            let id = match &source.origin {
+                SchemaSourceOrigin::Operator => "operator",
+                _ => "pack:a",
+            };
+            GraphSchemaSources::with_dynamic(BTreeMap::from([(id.to_string(), source)]))
+                .map(|sources| connected_sources(&sources).unwrap().len())
         };
-        assert_eq!(of(SchemaSourceOrigin::Operator).len(), 1);
-        assert!(of(SchemaSourceOrigin::Pack {
+        assert_eq!(of(SchemaSourceOrigin::Operator), Ok(1));
+        let refused = of(SchemaSourceOrigin::Pack {
             connector: "a".to_string(),
             record_id: "r".to_string(),
             tenant: None,
-        })
-        .is_empty());
+        });
+        let refused = refused.unwrap_err();
+        assert!(refused.starts_with("APPROVAL_CLAIM_REFUSED"), "{refused}");
     }
 
     // spec: MEDULLA-SRC-AUTH-R003.8
@@ -586,8 +568,7 @@ k:m a vg:VirtualMapping ; vg:mapsContract k:c ; vg:approved true .
             for (id, origin, text) in [
                 ("operator", SchemaSourceOrigin::Operator, operator),
                 (
-                    // Sorts before the operator's: the order of the sources is no protection.
-                    "a-pack",
+                    "pack:a",
                     SchemaSourceOrigin::Pack {
                         connector: "a".to_string(),
                         record_id: "r".to_string(),
@@ -598,7 +579,7 @@ k:m a vg:VirtualMapping ; vg:mapsContract k:c ; vg:approved true .
             ] {
                 let document: Arc<str> = Arc::from(format!("{HEAD}{text}"));
                 let source = GraphSchemaSource::new(origin, None, Some(document), 1).unwrap();
-                sources.dynamic.insert(id.to_string(), source);
+                sources.attach_dynamic(id.to_string(), source).unwrap();
             }
             connected_sources(&sources)
                 .unwrap()

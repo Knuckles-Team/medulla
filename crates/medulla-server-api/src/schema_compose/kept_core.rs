@@ -102,6 +102,7 @@ fn current(kept: &mut Kept, sources: &GraphSchemaSources) -> Option<Arc<Core>> {
     let alone = GraphSchemaSources {
         core: sources.core.clone(),
         dynamic: BTreeMap::new(),
+        approvals: Default::default(),
     };
     let digest = alone.composed_digest();
     if let Some((_, core)) = kept.as_ref().filter(|(of, _)| *of == digest) {

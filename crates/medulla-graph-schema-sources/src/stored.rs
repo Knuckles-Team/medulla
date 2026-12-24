@@ -3,19 +3,24 @@
 //! The core catalog belongs to the binary. Every durable or replicated reader replaces a core
 //! map it reads by its own catalog, so the documents of the catalog (about 2 MB) carried nothing
 //! and are not written into each graph row, snapshot and schema change any more. The `core` field
-//! stays and is required. A record written with the documents reads the same, and an earlier
-//! engine reads a record without them, because it replaces the map as well.
+//! stays and is required. A record written with the documents reads the same.
+//!
+//! The approvals are stored beside the sources. A record of an earlier release has none, and
+//! reading it takes the approvals its documents state as given.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use super::approvals::SourceApprovals;
 use super::{current_core_catalog, GraphSchemaSource, GraphSchemaSources};
 
 #[derive(Serialize)]
 struct Encoded<'a> {
     core: BTreeMap<&'a str, ()>,
     dynamic: &'a BTreeMap<String, GraphSchemaSource>,
+    #[serde(skip_serializing_if = "SourceApprovals::is_empty")]
+    approvals: &'a SourceApprovals,
 }
 
 /// A decoded record as it was stored: the ids of the core modules it names, whose documents are
@@ -25,12 +30,18 @@ struct Encoded<'a> {
 pub struct StoredSchemaSources {
     core: BTreeMap<String, serde::de::IgnoredAny>,
     dynamic: BTreeMap<String, GraphSchemaSource>,
+    #[serde(default)]
+    approvals: SourceApprovals,
 }
 
 impl StoredSchemaSources {
     /// Whether the record is in the form this binary writes and its dynamic sources are valid.
     pub fn is_current(&self) -> bool {
-        self.core.is_empty() && super::validate_dynamic_sources(&self.dynamic).is_ok()
+        let mut settled = self.approvals.clone();
+        self.core.is_empty()
+            && super::validate_dynamic_sources(&self.dynamic).is_ok()
+            && settled.settle(&self.dynamic, None).is_ok()
+            && settled == self.approvals
     }
 }
 
@@ -39,6 +50,7 @@ impl Serialize for GraphSchemaSources {
         Encoded {
             core: BTreeMap::new(),
             dynamic: &self.dynamic,
+            approvals: &self.approvals,
         }
         .serialize(serializer)
     }
@@ -48,10 +60,15 @@ impl Serialize for GraphSchemaSources {
 impl<'de> Deserialize<'de> for GraphSchemaSources {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let stored = StoredSchemaSources::deserialize(deserializer)?;
-        Ok(Self {
+        let mut sources = Self {
             core: current_core_catalog().clone(),
             dynamic: stored.dynamic,
-        })
+            approvals: stored.approvals,
+        };
+        sources
+            .settle_approvals(None)
+            .map_err(serde::de::Error::custom)?;
+        Ok(sources)
     }
 }
 
