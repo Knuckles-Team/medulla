@@ -16,7 +16,14 @@ from ._write_paths import (
     Target,
     labelled,
 )
-from .test_governance_record_paths_served import AGENT, Scene, _refusal, scene
+from .test_governance_record_paths_served import (
+    AGENT,
+    ANSWER_LIKE_AN_ABSENT_ROW,
+    Scene,
+    _refusal,
+    _told,
+    scene,
+)
 
 __all__ = ["scene"]
 pytestmark = pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R706.7")
@@ -72,6 +79,11 @@ def test_the_owner_of_a_promoted_claim_changes_and_removes_it_not(
         before = scene.system.nodes.properties(target.node)
         assert scene.agent.nodes.properties(target.node)["state"] == "promoted"
         run = (CREATES | CHANGES | MERGES | REMOVALS)[write]
+        if write in ANSWER_LIKE_AN_ABSENT_ROW:
+            told = _told(run(scene.agent, target))
+            assert told == _told(run(scene.agent, _claim(scene)))
+            assert scene.system.nodes.properties(target.node) == before
+            return
         refusal = _refusal(lambda: run(scene.agent, target))
         assert scene.system.nodes.properties(target.node) == before
     assert "ACCESS_DENIED" in refusal and "review" in refusal, refusal

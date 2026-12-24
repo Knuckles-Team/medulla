@@ -302,7 +302,8 @@ def test_a_policy_binds_a_caller_who_does_not_see_its_row(
             **CLOSED["private"],
         },
     )
-    assert people.reader.nodes.properties("policy-closed") is None
+    with pytest.raises(EngineResponseError, match="POLICY_TAG_UNKNOWN"):
+        people.reader.nodes.properties("policy-closed")
     with pytest.raises(EngineResponseError, match="POLICY_TAG_UNKNOWN"):
         people.ask(people.reader, method, **params)
 
@@ -358,7 +359,9 @@ def test_a_stream_of_rows_holds_the_rows_of_the_caller(
         people.author.nodes.add(f"{kind}-row", {"type": label, **keys})
     # The engine takes no request of another tenant, so System writes the row.
     foreign = {"_owner_id": "usr:elsewhere", "tenant": f"other-{label}", **OPEN}
+    rows = people.system.nodes.count()
     people.system.nodes.add("foreign-row", {"type": label, **foreign})
+    assert people.system.nodes.count() == rows + 1
     query = {
         "graph": {"label": label, "limit": 100},
         "cross_modal": {"text": f"MATCH (:{label})"},
@@ -369,7 +372,8 @@ def test_a_stream_of_rows_holds_the_rows_of_the_caller(
         params = _stream({"family": family, **query})
         return _streamed(people.ask(client, "KnowledgeStream", **params))
 
-    assert told(people.system) == 2 + len(CLOSED)
+    # Not even System reads the row of another tenant, which the count of the rows holds.
+    assert told(people.system) == 1 + len(CLOSED)
     assert told(people.reader) == 1
 
 
