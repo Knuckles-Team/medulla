@@ -20,9 +20,8 @@ use crate::physical::manifest::OwnerManifest;
 use crate::physical::root::{store_handle, validate_handle_write};
 use crate::recovery::evidence::HashSnapshot;
 use medulla_storage_recovery::physical::integrity::StoredRowCipher;
-use medulla_storage_recovery::shard_tables::NODES;
 use medulla_storage_recovery::shard_tables::{
-    ADMITTED_REQUESTS, AUDIT_REQUESTS, CURRENT_PLANS, EFFECT_RECEIPTS, GRAPH_CREATOR,
+    ADMITTED_REQUESTS, AUDIT_REQUESTS, CURRENT_PLANS, EFFECT_RECEIPTS, GRAPH_CREATOR, NODES,
     OBSERVER_EVENTS, REPOSITORY_ENRICHMENT_BUDGETS, REPOSITORY_ENRICHMENT_PARKS,
     REPOSITORY_ENRICHMENT_POLICY_REVISIONS, REPOSITORY_ENRICHMENT_SUPERSESSIONS, RUN_CHECKPOINTS,
     WORK_ITEM_TRANSITIONS, WRITE_DAYS, XSHARD_DECISION_CERTIFICATE,

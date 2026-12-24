@@ -100,7 +100,7 @@ fn graph_rows(shard: &Shard) -> TableRows {
 fn a_restore_round_trip_carries_every_graph_scoped_table() {
     let source_path = medulla_store::redb_store::temp_path("medulla-restore", "source");
     let source = Shard::open(&source_path).unwrap();
-    write_graph_meta(&source, GRAPH, GRAPH, GraphType::Global).unwrap();
+    write_graph_meta(&source, GRAPH, GRAPH, GraphType::Global, None).unwrap();
 
     // Real rows through the served drain path: two nodes and an edge.
     let node = |id: &str| Method::AddNode {
@@ -203,7 +203,7 @@ fn a_restore_round_trip_carries_every_graph_scoped_table() {
     .unwrap();
     let target_path = medulla_store::redb_store::temp_path("medulla-restore", "target");
     let target = Shard::open(&target_path).unwrap();
-    write_graph_meta(&target, GRAPH, GRAPH, GraphType::Global).unwrap();
+    write_graph_meta(&target, GRAPH, GRAPH, GraphType::Global, None).unwrap();
     restore_graph_rows(
         &target,
         GRAPH,

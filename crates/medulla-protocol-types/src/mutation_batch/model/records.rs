@@ -82,12 +82,7 @@ impl MutationBatchRecord {
     /// operation envelope is an `Err`, never `None`: a record that names no
     /// committing tenant must fail closed, not read as "matches every tenant".
     pub fn committing_tenant(&self) -> Result<&str, String> {
-        self.batch
-            .envelope
-            .operation()
-            .map(|operation| operation.authority.tenant.as_str())
-            .filter(|tenant| !tenant.is_empty())
-            .ok_or_else(|| "committed MutationBatch carries no tenant authority".to_string())
+        self.batch.committing_tenant()
     }
 
     pub fn validate_identity(&self) -> Result<(), String> {

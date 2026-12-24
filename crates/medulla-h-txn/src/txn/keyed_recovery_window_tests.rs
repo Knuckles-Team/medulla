@@ -508,7 +508,8 @@ async fn a_half_written_commit_names_its_graphs_and_can_be_finished() {
 // spec: MEDULLA-DURABLE-KERNEL-R068.5
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_commit_over_two_graphs_never_drops_what_it_cannot_write() {
-    let kinds: [(&str, fn(&mut GraphTxnState)); 6] = [
+    type Stage = fn(&mut GraphTxnState);
+    let kinds: [(&str, Stage); 6] = [
         ("vector", |txn| {
             txn.vectors.push(("account".to_string(), vec![0.25, 0.75]));
         }),
@@ -854,5 +855,46 @@ async fn keyed_child_before_parent_finish_reconciles_one_child() {
         "terminal parent retry must not duplicate the child"
     );
 
+    close_test_state(state, backend, dir).await;
+}
+
+/// The committed child of a transaction is recognised by the tenant and the actor of its own
+/// authority. The scope header of its outbox row names the shard on a terminal batch, so it
+/// decides nothing.
+// spec: MEDULLA-DURABLE-KERNEL-R068.5
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_committed_child_is_recognised_by_its_authority() {
+    let (state, backend, ledger, dir) = two_graphs("txn-child-authority").await;
+    open_txn(&state, &ledger, "child", vec![node("account", 2)], vec![]).await;
+    assert!(committed(&commit_txn(&state, "child").await));
+    let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
+        "txn",
+        LEDGER,
+        &commit_receipt_id("child", None, Some(TENANT)),
+    );
+    let mut record = backend
+        .read_mutation_batch(LEDGER, &batch_id)
+        .await
+        .expect("read the ledger")
+        .expect("the committed child");
+    for intent in &mut record.batch.outbox {
+        intent
+            .headers
+            .insert("scope_sha256".to_string(), "00".repeat(32));
+    }
+    let actor = record.committing_actor().expect("an actor").to_string();
+    let classify = |tenant: &str, actor: &str| {
+        reconcile::reconcile_candidate_mismatch(&record, &batch_id, LEDGER, Some(tenant), actor)
+    };
+    use reconcile::ReconcileCandidateMatch::{ForeignAuthority, Match};
+    assert!(matches!(classify(TENANT, &actor), Match));
+    assert!(matches!(
+        classify("tenant-other", &actor),
+        ForeignAuthority("tenant")
+    ));
+    assert!(matches!(
+        classify(TENANT, "somebody"),
+        ForeignAuthority("principal")
+    ));
     close_test_state(state, backend, dir).await;
 }

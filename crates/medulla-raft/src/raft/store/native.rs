@@ -513,10 +513,12 @@ impl MedullaStore {
         match fast {
             Some(pair) => Ok(pair),
             None => {
+                // The stored row names the owner; the proposer of a later entry is only a writer.
+                let owner = self.redb().graph_owner(&req.graph_fname)?;
                 let mut s = medulla_server_api::state::timed_write(&self.ctx.state).await;
                 if !s.registry.exists(&req.graph_name) {
                     s.registry
-                        .create_graph(&req.graph_name, req.graph_type, None)
+                        .create_graph(&req.graph_name, req.graph_type, owner)
                         .map_err(|e| {
                             format!("graph '{}' create failed on replay: {e}", req.graph_name)
                         })?;

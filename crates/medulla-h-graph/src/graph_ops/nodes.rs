@@ -459,8 +459,7 @@ mod tests {
                    "owner_tenant": "acme", "version": 1, "share_scope": "tenant"}),
         ];
         let (markings, sources, kinds) = (&markings, &sources, &kinds);
-        let mut count = 0;
-        for parts in owners.iter().flat_map(|owner| {
+        let rows = owners.iter().flat_map(|owner| {
             tenants.iter().flat_map(move |tenant| {
                 markings.iter().flat_map(move |marking| {
                     sources.iter().flat_map(move |source| {
@@ -470,13 +469,13 @@ mod tests {
                     })
                 })
             })
-        }) {
+        });
+        for (count, parts) in rows.enumerate() {
             let mut row = serde_json::Map::new();
             for part in parts {
                 row.extend(part.as_object().unwrap().clone());
             }
             put(format!("row-{count:04}"), row.into());
-            count += 1;
         }
         for (id, tenant, parent) in [
             ("link-a", "acme", "parent"),

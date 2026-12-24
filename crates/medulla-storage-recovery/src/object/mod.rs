@@ -6,7 +6,6 @@
 
 #[allow(missing_docs)] // docs pending: moved partition (MEDULLA-CONTRACT-R076.3 row 9)
 /// Archive segments over an object store.
-#[allow(missing_docs)] // docs pending: moved partition of medulla-storage
 pub mod archive;
 #[allow(missing_docs)] // docs pending: moved partition (MEDULLA-CONTRACT-R076.3 row 9)
 pub mod commit;

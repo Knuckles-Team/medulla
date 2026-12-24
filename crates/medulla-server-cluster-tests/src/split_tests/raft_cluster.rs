@@ -1817,6 +1817,154 @@ async fn fault_injection_no_committed_log_entry_lost_on_restart() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A member that installs a snapshot decides access to a tenant graph like the member that sent
+/// it: the owner comes with the graph, also when the receiver never held the graph or held an
+/// earlier one of the same name.
+// spec: MEDULLA-IDENTITY-R765.9
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_snapshot_installs_the_recorded_owner_of_a_tenant_graph() {
+    use openraft::storage::{RaftSnapshotBuilder, RaftStateMachine};
+    const GRAPH: &str = "tenant__owned____commons__";
+    const OWNER: &str = "owned";
+    const IMPORT: &str = "import-1";
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let group = medulla_direct_state::direct_state::DEFAULT_GROUP;
+    let member = |tag: &'static str| async move {
+        let dir = fresh_dir(tag);
+        let backend = fixture::open_backend(&dir).expect("open redb");
+        let state = make_state_with_backend(&dir, backend.clone()).await;
+        let store = MedullaStore::open(group, backend.clone(), unscoped_context(state.clone()))
+            .expect("open the group store");
+        (dir, backend, state, store)
+    };
+    let recorded = |state: Arc<RwLock<ServerState>>| async move {
+        let record = state.read().await.registry.catalog_record(GRAPH);
+        record.map(|record| (record.owner, record.importing))
+    };
+
+    let (sender_dir, sender_backend, sender, sender_store) = member("snapshot-sender").await;
+    let row = medulla_store::redb_store::store_read::encode_meta_record(
+        GRAPH,
+        GraphType::Tenant,
+        "incarnation:owned",
+        &Default::default(),
+        Some(IMPORT),
+        Some(OWNER),
+    )
+    .expect("encode the catalog row");
+    sender_backend
+        .as_redb()
+        .expect("a redb backend")
+        .import_graph_raw_from_snapshot(
+            &medulla_kernel::persist::sanitize(GRAPH),
+            medulla_persistence_shardops::online_reshard::RawGraphRows {
+                meta: Some(row),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("store the graph");
+    sender
+        .write()
+        .await
+        .registry
+        .create_graph_with_incarnation(
+            GRAPH,
+            GraphType::Tenant,
+            Some(OWNER.to_string()),
+            "incarnation:owned".to_string(),
+            0,
+        )
+        .expect("register the graph");
+    let mut sender_store = sender_store;
+    let snapshot = sender_store
+        .get_snapshot_builder()
+        .await
+        .build_snapshot()
+        .await
+        .expect("build the snapshot");
+    let bytes = snapshot.snapshot.into_inner();
+
+    for (tag, earlier) in [("snapshot-new", None), ("snapshot-behind", Some("former"))] {
+        let (dir, backend, state, mut store) = member(tag).await;
+        if let Some(earlier) = earlier {
+            state
+                .write()
+                .await
+                .registry
+                .create_graph(GRAPH, GraphType::Tenant, Some(earlier.to_string()))
+                .expect("register the earlier graph");
+        }
+        store
+            .install_snapshot(&snapshot.meta, std::io::Cursor::new(bytes.clone()))
+            .await
+            .expect("install the snapshot");
+        assert_eq!(
+            recorded(state.clone()).await,
+            Some((Some(OWNER.to_string()), Some(IMPORT.to_string()))),
+            "{tag}"
+        );
+        backend.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    sender_backend.shutdown();
+    let _ = std::fs::remove_dir_all(&sender_dir);
+}
+
+/// A process that never held a tenant graph takes its owner from the stored row when it loads
+/// the graph.
+// spec: MEDULLA-IDENTITY-R765.9
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_rehydrated_tenant_graph_keeps_its_recorded_owner() {
+    const OWNED: &str = "tenant__owned____commons__";
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let dir = fresh_dir("rehydrated-owner");
+    let backend = fixture::open_backend(&dir).expect("open redb");
+    let (multi, state) = fixture::start_single_node_groups(
+        &dir,
+        backend.clone(),
+        medulla_isolation::isolation::IsolationLayer::new(),
+        "raft-test",
+        &[100, 200],
+    )
+    .await;
+    let row = medulla_store::redb_store::store_read::encode_meta_record(
+        OWNED,
+        GraphType::Tenant,
+        "incarnation:owned",
+        &Default::default(),
+        None,
+        Some("owned"),
+    )
+    .expect("encode the catalog row");
+    backend
+        .as_redb()
+        .expect("a redb backend")
+        .import_graph_raw_from_snapshot(
+            &medulla_kernel::persist::sanitize(OWNED),
+            medulla_persistence_shardops::online_reshard::RawGraphRows {
+                meta: Some(row),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("store the graph");
+
+    medulla_raft::raft::reshard::TenantManager::new(multi.clone(), backend.clone())
+        .rehydrate_graph(OWNED)
+        .await
+        .expect("rehydrate");
+
+    let record = state.read().await.registry.catalog_record(OWNED);
+    assert_eq!(
+        record.and_then(|record| record.owner).as_deref(),
+        Some("owned")
+    );
+    multi.stop_listener();
+    backend.shutdown();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 // ─────────────────────────────────────────────────────────────────────────
 // KG-2.205: multi-group isolation — composite-key log rows for different groups
 // do not collide, and groups commit independently.

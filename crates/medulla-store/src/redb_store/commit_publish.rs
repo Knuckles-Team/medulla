@@ -91,6 +91,8 @@ pub struct PublishedCommit<'a> {
     /// The graph's durable name and type, read from its graph catalog row.
     pub graph_name: &'a str,
     pub graph_type: GraphType,
+    /// The tenant that row records as the owner.
+    pub owner: Option<&'a str>,
     /// The graph version this commit leaves (`None` when the commit moves no
     /// graph version).
     pub graph_version: Option<u64>,

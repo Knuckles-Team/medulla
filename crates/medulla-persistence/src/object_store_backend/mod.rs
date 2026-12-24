@@ -19,7 +19,6 @@ use std::sync::Arc;
 
 #[cfg(feature = "redb")]
 use medulla_mutation_types::governance_record::RecordWrites;
-use medulla_server_api::api::persistence::PersistenceBackend as _;
 use medulla_storage_backend_spec::{BackendSpecRefusal, DurabilityClass, StorageBackendSpec};
 use medulla_storage_recovery::object::commit::{CommitRefusal, GraphBootstrap, ObjectPublisher};
 use medulla_storage_recovery::object::fetch::{ObjectFetcher, ObjectHead, ObjectReadRefusal};
@@ -288,6 +287,7 @@ impl ObjectStoreBackend {
             Ok(GraphBootstrap {
                 graph_name: commit.graph_name.to_string(),
                 graph_type: commit.graph_type,
+                owner: commit.owner.map(str::to_string),
                 graph_version: commit.prior_graph_version,
                 seal_key_id: seal_key_id.clone(),
                 snapshot,
@@ -334,7 +334,7 @@ impl ObjectStoreBackend {
 
     /// Restore the root into the local store: for each graph with a `HEAD`,
     /// read the head version (`ObjectFetcher::materialize` verifies every
-    /// segment digest) and register the graph under the name and type its
+    /// segment digest) and register the graph under the name, type and owner its
     /// manifest records.
     ///
     /// A segment is either row pages (the version-zero snapshot of a bootstrapped
@@ -394,8 +394,13 @@ impl ObjectStoreBackend {
                     ));
                 }
             }
-            redb.register_graph(&graph_fname, &version.graph_name, version.graph_type)
-                .await?;
+            redb.register_owned_graph(
+                &graph_fname,
+                &version.graph_name,
+                version.graph_type,
+                version.owner.clone(),
+            )
+            .await?;
 
             let mut pages = decode_row_pages(&version.snapshot.bytes).map_err(|error| {
                 format!(

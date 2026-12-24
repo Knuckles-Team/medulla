@@ -39,12 +39,13 @@ macro_rules! writer_command_arms {
             graph,
             name,
             graph_type,
+            owner,
             done,
         } => {
             // Flush pending mutations first so a graph's rows and its meta land in a
             // consistent order, then durably write the graph_meta row.
             flush(pending);
-            let res = write_graph_meta(shard, &graph, &name, graph_type);
+            let res = write_graph_meta(shard, &graph, &name, graph_type, owner.as_deref());
             let _ = done.send(res);
             false
         }

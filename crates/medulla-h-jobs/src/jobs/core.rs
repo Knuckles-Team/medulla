@@ -18,7 +18,7 @@ use medulla_mutation_types::mutation_scope::MutationSurface;
 /// scheduler authority that can disappear or diverge during coordinator failover.
 pub(super) fn job_store(persist_dir: Option<&str>) -> Result<Arc<JobStore>, String> {
     let persist_path = job_persistence_path(persist_dir)?;
-    medulla_jobs::store::process_job_store(|| open_job_store(persist_path))
+    medulla_jobs::store::process_job_store(persist_path, || open_job_store(persist_path))
 }
 
 fn job_persistence_path(persist_dir: Option<&str>) -> Result<&Path, String> {

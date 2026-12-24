@@ -343,6 +343,26 @@ def test_real_python_anonymous_client_reads_and_writes(tmp_path):
         asyncio.run(exercise(sock))
 
 
+@pytest.mark.spec("MEDULLA-CONTRACT-R014.3")
+def test_a_single_engine_without_sign_in_answers_its_topology(tmp_path):
+    import asyncio
+
+    from medulla.client import MedullaClient
+
+    async def members(sock):
+        client = await MedullaClient.connect(
+            auth_mode="none", tcp_addr=f"{sock[0]}:{sock[1]}"
+        )
+        try:
+            return await client.cluster_topology.members()
+        finally:
+            await client.close()
+
+    with server(tmp_path) as sock:
+        answer = asyncio.run(members(sock))
+    assert answer["groups"] == [] and answer["leader"] is None
+
+
 def test_real_anonymous_blob_store_fetch_and_restart(tmp_path):
     import asyncio
 

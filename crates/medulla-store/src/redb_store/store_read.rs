@@ -262,15 +262,22 @@ pub fn read_graph_identity(
     shard: &Shard,
     graph: &str,
 ) -> Result<Option<(String, GraphType)>, String> {
+    Ok(read_graph_meta_record(shard, graph)?.map(|record| (record.name, record.graph_type)))
+}
+
+/// The whole graph catalog row of a graph, with its recorded owner; `None` when the graph has
+/// no row.
+pub fn read_graph_meta_record(
+    shard: &Shard,
+    graph: &str,
+) -> Result<Option<GraphMetaRecord>, String> {
     let read = shard.control_read()?;
     let meta = read
         .open_owner_table(GRAPH_META)
         .map_err(|error| error.to_string())?;
-    let Some(row) = meta.get(graph).map_err(|error| error.to_string())? else {
-        return Ok(None);
-    };
-    let record = decode_meta_record(graph, row.value())?;
-    Ok(Some((record.name, record.graph_type)))
+    let row = meta.get(graph).map_err(|error| error.to_string())?;
+    row.map(|row| decode_meta_record(graph, row.value()))
+        .transpose()
 }
 
 /// Durably write/overwrite a graph_meta identity row in its OWN transaction.
@@ -279,6 +286,7 @@ pub fn write_graph_meta(
     graph: &str,
     name: &str,
     graph_type: GraphType,
+    owner: Option<&str>,
 ) -> Result<(), String> {
     {
         let read = shard.control_read()?;
@@ -295,7 +303,7 @@ pub fn write_graph_meta(
         }
     }
     let incarnation_id = new_incarnation_id(graph);
-    write_graph_meta_with_incarnation(shard, graph, name, graph_type, &incarnation_id)
+    write_graph_meta_with_incarnation(shard, graph, name, graph_type, owner, &incarnation_id)
 }
 
 /// Durably register an exact lifecycle incarnation. Repeating the same identity
@@ -306,6 +314,7 @@ pub fn write_graph_meta_with_incarnation(
     graph: &str,
     name: &str,
     graph_type: GraphType,
+    owner: Option<&str>,
     incarnation_id: &str,
 ) -> Result<(), String> {
     reject_reserved_graph(graph)?;
@@ -330,7 +339,14 @@ pub fn write_graph_meta_with_incarnation(
                 return Err("graph incarnation conflict".to_string());
             }
         } else {
-            let encoded = encode_meta_with_incarnation(name, graph_type, incarnation_id)?;
+            let encoded = encode_meta_record(
+                name,
+                graph_type,
+                incarnation_id,
+                &medulla_graph_schema_sources::GraphSchemaSources::default(),
+                None,
+                owner,
+            )?;
             meta.insert(graph, encoded.as_slice())
                 .map_err(|e| e.to_string())?;
         }

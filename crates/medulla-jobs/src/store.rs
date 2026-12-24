@@ -3404,28 +3404,39 @@ fn record_routing(job: &mut AnalyticsJob, evidence: &RoutingEvidence) {
     }
 }
 
-/// The one job store of this process, opened by the first caller and shared by every later one.
+/// The job store of the persistence directory `dir`, opened by the first caller of this process
+/// and shared by every later one. An engine process serves one directory; several compositions in
+/// one process, each with a directory of its own, never see each other's jobs.
 ///
-/// The slot lives here, in the crate that defines the store, so every copy of a crate that
+/// The slots live here, in the crate that defines the store, so every copy of a crate that
 /// serves jobs (a library and the test build of the same crate are two copies in one process)
-/// shares it: two copies each keeping their own slot would open the one `jobs.redb` twice, and
+/// shares them: two copies each keeping their own slot would open the one `jobs.redb` twice, and
 /// the second open is refused by the file lock.
 pub fn process_job_store(
-    open: impl FnOnce() -> std::result::Result<std::sync::Arc<JobStore>, String>,
-) -> std::result::Result<std::sync::Arc<JobStore>, String> {
-    PROCESS_STORE.get_or_init(open).clone()
+    dir: &std::path::Path,
+    open: impl FnOnce() -> OpenedJobStore,
+) -> OpenedJobStore {
+    PROCESS_STORES
+        .lock()
+        .entry(dir.to_path_buf())
+        .or_insert_with(open)
+        .clone()
 }
 
-static PROCESS_STORE: std::sync::OnceLock<std::result::Result<std::sync::Arc<JobStore>, String>> =
-    std::sync::OnceLock::new();
+type OpenedJobStore = std::result::Result<std::sync::Arc<JobStore>, String>;
 
-/// Close the process job store if this process opened one, so `jobs.redb` is released and
-/// its clean-shutdown marker is written (MEDULLA-DURABLE-KERNEL-R006.7). The slot above lives
-/// for the whole process and is never dropped, so without this call the file would stay
+static PROCESS_STORES: parking_lot::Mutex<
+    std::collections::BTreeMap<std::path::PathBuf, OpenedJobStore>,
+> = parking_lot::Mutex::new(std::collections::BTreeMap::new());
+
+/// Close each job store this process opened, so `jobs.redb` is released and
+/// its clean-shutdown marker is written (MEDULLA-DURABLE-KERNEL-R006.7). The slots above live
+/// for the whole process and are never dropped, so without this call the file would stay
 /// flagged as unclean after a graceful stop and a copy of the store would need a repair
 /// that the offline tools refuse. Idempotent; a no-op when no job store was opened.
 pub fn close_process_job_store() {
-    if let Some(Ok(store)) = PROCESS_STORE.get() {
+    let stores = PROCESS_STORES.lock();
+    for store in stores.values().flatten() {
         store.close();
     }
 }
