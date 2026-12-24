@@ -18,6 +18,7 @@ use std::sync::{Arc, OnceLock};
 
 use medulla_types_contract::contract::Digest256;
 
+pub mod approvals;
 mod parsed;
 mod proof;
 pub mod stored;
@@ -517,6 +518,9 @@ pub struct GraphSchemaSources {
     pub core: BTreeMap<String, GraphSchemaSource>,
     /// Operator/admin/pack/ingestion sources, bounded to 32 entries.
     pub dynamic: BTreeMap<String, GraphSchemaSource>,
+    /// The approvals the operators' documents among `dynamic` gave. Every way a source enters or
+    /// leaves brings them in line.
+    pub approvals: approvals::SourceApprovals,
 }
 
 impl Default for GraphSchemaSources {
@@ -524,6 +528,7 @@ impl Default for GraphSchemaSources {
         Self {
             core: current_core_catalog().clone(),
             dynamic: BTreeMap::new(),
+            approvals: approvals::SourceApprovals::default(),
         }
     }
 }
@@ -531,11 +536,13 @@ impl Default for GraphSchemaSources {
 impl GraphSchemaSources {
     /// The current core catalog plus `dynamic`, validated.
     pub fn with_dynamic(dynamic: BTreeMap<String, GraphSchemaSource>) -> Result<Self, String> {
-        let value = Self {
+        let mut value = Self {
             core: current_core_catalog().clone(),
             dynamic,
+            approvals: approvals::SourceApprovals::default(),
         };
         value.validate()?;
+        value.settle_approvals(None)?;
         Ok(value)
     }
 
@@ -608,7 +615,19 @@ impl GraphSchemaSources {
         self.shapes().next().is_some()
     }
 
-    /// Attach or replace one dynamic source. Returns `false` when the same documents are already attached; a refused attach leaves the sources unchanged.
+    /// Bring the approvals in line with the sources; `attached` was put in place just now.
+    /// Returns whether one of them changed.
+    fn settle_approvals(&mut self, attached: Option<&str>) -> Result<bool, String> {
+        let mut settled = self.approvals.clone();
+        settled.settle(&self.dynamic, attached)?;
+        let changed = settled != self.approvals;
+        self.approvals = settled;
+        Ok(changed)
+    }
+
+    /// Attach or replace one dynamic source. Returns `false` when the same documents are already
+    /// attached and no approval changed: an operator who attaches a document again gives the
+    /// approvals it states again. A refused attach leaves the sources unchanged.
     pub fn attach_dynamic(
         &mut self,
         source_id: String,
@@ -621,13 +640,16 @@ impl GraphSchemaSources {
             .get(&source_id)
             .is_some_and(|current| current.documents_equal(&source))
         {
-            return Ok(false);
+            return self.settle_approvals(Some(&source_id));
         }
         if let Some(current) = self.dynamic.get(&source_id) {
             validate_replacement_progression(current, &source)?;
         }
         let previous = self.dynamic.insert(source_id.clone(), source);
-        if let Err(error) = self.validate() {
+        let entered = self
+            .validate()
+            .and_then(|()| self.settle_approvals(Some(&source_id)));
+        if let Err(error) = entered {
             match previous {
                 Some(previous) => {
                     self.dynamic.insert(source_id, previous);
@@ -675,7 +697,9 @@ impl GraphSchemaSources {
 
     /// Remove one dynamic source; returns whether it was present.
     pub fn detach_dynamic(&mut self, source_id: &str) -> bool {
-        self.dynamic.remove(source_id).is_some()
+        let detached = self.dynamic.remove(source_id).is_some();
+        // The documents that stay were read when they entered.
+        detached && self.settle_approvals(None).is_ok()
     }
 }
 

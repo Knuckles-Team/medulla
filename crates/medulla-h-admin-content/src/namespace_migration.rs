@@ -7,9 +7,9 @@
 //!
 //! Only a store of an earlier release holds such an IRI: a pack is read with the current ones
 //! (`medulla_h_admin_schema::admin::connector_pack::admitted`). The pass is therefore the last
-//! step of a store upgrade and no part of a start. The upgrade of a graph shard leaves a mark
-//! (`medulla_core_lifecycle::content_upgrade`), the pass runs while the mark is there, and
-//! removes it when no graph was refused; otherwise the next start goes on with it.
+//! step of a store upgrade and no part of a start. The upgrade of a graph shard leaves the store
+//! `Pending` (`medulla_core_lifecycle::content_upgrade`), and the pass makes it `Current` when no
+//! graph was refused; otherwise the next start goes on with it.
 //!
 //! Stored node ids, edge endpoints and every MessagePack string inside node and
 //! edge properties are rewritten. The pass runs after the listeners bind, and writes through the ordinary mutation
@@ -351,7 +351,13 @@ pub const MIGRATION_REFUSED: &str = "MIGRATION_REFUSED";
 /// one file and opens no graph.
 pub async fn pending(state: &Arc<RwLock<ServerState>>) -> Option<std::path::PathBuf> {
     let data_dir = std::path::PathBuf::from(state.read().await.persist_dir.clone()?);
-    medulla_core_lifecycle::content_upgrade::is_marked(&data_dir).then_some(data_dir)
+    use medulla_core_lifecycle::content_upgrade::{self, ContentUpgradeState};
+    // A state that can not be read says nothing against the pass.
+    let current = matches!(
+        content_upgrade::state(&data_dir),
+        Ok(ContentUpgradeState::Current)
+    );
+    (!current).then_some(data_dir)
 }
 
 /// Run the migration over every registered graph as a background task registered as
@@ -392,15 +398,15 @@ pub fn spawn(state: Arc<RwLock<ServerState>>, data_dir: std::path::PathBuf) {
                     "ontology namespace migration refused"
                 );
             }
-            if report.refusals.is_empty() {
-                medulla_core_lifecycle::content_upgrade::clear(&data_dir).map_err(|error| {
-                    format!("{MIGRATION_REFUSED}: the mark of the upgrade stays: {error}")
-                })
+            use medulla_core_lifecycle::content_upgrade::{fire, ContentUpgradeEvent};
+            let refused = report.refusals.len();
+            fire(&data_dir, ContentUpgradeEvent::EndPass, refused == 0).map_err(|error| {
+                format!("{MIGRATION_REFUSED}: the upgrade of the store stays pending: {error}")
+            })?;
+            if refused == 0 {
+                Ok(())
             } else {
-                Err(format!(
-                    "{MIGRATION_REFUSED}: {} graph(s) refused",
-                    report.refusals.len()
-                ))
+                Err(format!("{MIGRATION_REFUSED}: {refused} graph(s) refused"))
             }
         },
     );

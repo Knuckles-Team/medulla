@@ -11549,3 +11549,222 @@
     :fromState :OpenEntriesMachine_Blocked ;
     :toState :OpenEntriesMachine_Missing ;
     :firedBy :OpenEntriesMachine_Event_ReplaceRows .
+
+# spec: MEDULLA-DURABLE-KERNEL-R070.7
+:ContentUpgradeState a owl:Class ;
+    rdfs:label "ContentUpgrade State"@en ;
+    rdfs:comment "A state of the content upgrade machine."@en ;
+    rdfs:subClassOf :State .
+
+:ContentUpgradeTerminalState a owl:Class ;
+    rdfs:label "ContentUpgrade Terminal State"@en ;
+    rdfs:comment "A terminal state of the content upgrade machine."@en ;
+    rdfs:subClassOf :TerminalState, :ContentUpgradeState .
+
+:ContentUpgradeTransition a owl:Class ;
+    rdfs:label "ContentUpgrade Transition"@en ;
+    rdfs:comment "A transition of the content upgrade machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:ContentUpgradeEvent a owl:Class ;
+    rdfs:label "ContentUpgrade Event"@en ;
+    rdfs:comment "An event of the content upgrade machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:ContentUpgradeGuard a owl:Class ;
+    rdfs:label "ContentUpgrade Guard"@en ;
+    rdfs:comment "A guard of the content upgrade machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:ContentUpgradeMachine a :StateMachine ;
+    rdfs:label "Content upgrade machine"@en ;
+    rdfs:comment "Whether the graphs of an upgraded store hold the current ontology addresses."@en ;
+    :initialState :ContentUpgradeMachine_Current ;
+    :hasState :ContentUpgradeMachine_Current, :ContentUpgradeMachine_Pending .
+
+:ContentUpgradeMachine_Current a :ContentUpgradeState ;
+    rdfs:label "Content upgrade Current"@en ;
+    rdfs:comment "Nothing to do: no graph shard was upgraded since the last complete pass."@en ;
+    :storedForm "current" .
+
+:ContentUpgradeMachine_Pending a :ContentUpgradeState ;
+    rdfs:label "Content upgrade Pending"@en ;
+    rdfs:comment "A graph shard was upgraded, and a graph may hold addresses of the earlier release."@en ;
+    :storedForm "pending" .
+
+:ContentUpgradeMachine_Event_UpgradeShard a :ContentUpgradeEvent ;
+    rdfs:label "Content upgrade UpgradeShard"@en ;
+    rdfs:comment "The layout of a graph shard is upgraded."@en .
+
+:ContentUpgradeMachine_Event_EndPass a :ContentUpgradeEvent ;
+    rdfs:label "Content upgrade EndPass"@en ;
+    rdfs:comment "The pass over the graphs ended."@en .
+
+:ContentUpgradeMachine_Guard_EveryGraphCurrent a :ContentUpgradeGuard ;
+    rdfs:label "Content upgrade EveryGraphCurrent"@en ;
+    rdfs:comment "Guard: the pass visited every graph and none refused."@en .
+
+:ContentUpgradeMachine_U01 a :ContentUpgradeTransition ;
+    rdfs:label "Content upgrade U01"@en ;
+    :edgeId "U01" ;
+    :fromState :ContentUpgradeMachine_Current ;
+    :toState :ContentUpgradeMachine_Pending ;
+    :firedBy :ContentUpgradeMachine_Event_UpgradeShard .
+
+:ContentUpgradeMachine_U02 a :ContentUpgradeTransition ;
+    rdfs:label "Content upgrade U02"@en ;
+    :edgeId "U02" ;
+    :fromState :ContentUpgradeMachine_Pending ;
+    :toState :ContentUpgradeMachine_Pending ;
+    :firedBy :ContentUpgradeMachine_Event_UpgradeShard .
+
+:ContentUpgradeMachine_U03 a :ContentUpgradeTransition ;
+    rdfs:label "Content upgrade U03"@en ;
+    :edgeId "U03" ;
+    :fromState :ContentUpgradeMachine_Pending ;
+    :toState :ContentUpgradeMachine_Current ;
+    :guardedBy :ContentUpgradeMachine_Guard_EveryGraphCurrent ;
+    :firedBy :ContentUpgradeMachine_Event_EndPass .
+
+:ContentUpgradeMachine_U04 a :ContentUpgradeTransition ;
+    rdfs:label "Content upgrade U04"@en ;
+    :edgeId "U04" ;
+    :fromState :ContentUpgradeMachine_Pending ;
+    :toState :ContentUpgradeMachine_Pending ;
+    :firedBy :ContentUpgradeMachine_Event_EndPass .
+
+# spec: MEDULLA-SRC-AUTH-R003.8
+:SourceApprovalState a owl:Class ;
+    rdfs:label "SourceApproval State"@en ;
+    rdfs:comment "A state of the source approval machine."@en ;
+    rdfs:subClassOf :State .
+
+:SourceApprovalTerminalState a owl:Class ;
+    rdfs:label "SourceApproval Terminal State"@en ;
+    rdfs:comment "A terminal state of the source approval machine."@en ;
+    rdfs:subClassOf :TerminalState, :SourceApprovalState .
+
+:SourceApprovalTransition a owl:Class ;
+    rdfs:label "SourceApproval Transition"@en ;
+    rdfs:comment "A transition of the source approval machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:SourceApprovalEvent a owl:Class ;
+    rdfs:label "SourceApproval Event"@en ;
+    rdfs:comment "An event of the source approval machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:SourceApprovalGuard a owl:Class ;
+    rdfs:label "SourceApproval Guard"@en ;
+    rdfs:comment "A guard of the source approval machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:SourceApprovalMachine a :StateMachine ;
+    rdfs:label "Source approval machine"@en ;
+    rdfs:comment "Whether an operator's approval of a source mapping still holds for what it was given for."@en ;
+    :initialState :SourceApprovalMachine_Proposed ;
+    :hasState :SourceApprovalMachine_Proposed, :SourceApprovalMachine_Approved, :SourceApprovalMachine_Ended .
+
+:SourceApprovalMachine_Proposed a :SourceApprovalState ;
+    rdfs:label "Source approval Proposed"@en ;
+    rdfs:comment "No approval is on record."@en ;
+    :storedForm "proposed" .
+
+:SourceApprovalMachine_Approved a :SourceApprovalState ;
+    rdfs:label "Source approval Approved"@en ;
+    rdfs:comment "An operator approved the mapping, and nothing it covers has changed since."@en ;
+    :storedForm "approved" .
+
+:SourceApprovalMachine_Ended a :SourceApprovalState ;
+    rdfs:label "Source approval Ended"@en ;
+    rdfs:comment "Something the approval covers was changed or added to. Only another approval ends this state."@en ;
+    :storedForm "ended" .
+
+:SourceApprovalMachine_Event_Approve a :SourceApprovalEvent ;
+    rdfs:label "Source approval Approve"@en ;
+    rdfs:comment "An operator puts a document in place that states the approval."@en .
+
+:SourceApprovalMachine_Event_ChangeCovered a :SourceApprovalEvent ;
+    rdfs:label "Source approval ChangeCovered"@en ;
+    rdfs:comment "Something the approval covers is no longer what it was."@en .
+
+:SourceApprovalMachine_Event_Retract a :SourceApprovalEvent ;
+    rdfs:label "Source approval Retract"@en ;
+    rdfs:comment "No document of an operator states the approval any more."@en .
+
+:SourceApprovalMachine_Guard_OnlyOperatorStatements a :SourceApprovalGuard ;
+    rdfs:label "Source approval OnlyOperatorStatements"@en ;
+    rdfs:comment "Guard: no other document adds a statement about anything the approval covers."@en .
+
+:SourceApprovalMachine_A01 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A01"@en ;
+    :edgeId "A01" ;
+    :fromState :SourceApprovalMachine_Proposed ;
+    :toState :SourceApprovalMachine_Approved ;
+    :guardedBy :SourceApprovalMachine_Guard_OnlyOperatorStatements ;
+    :firedBy :SourceApprovalMachine_Event_Approve .
+
+:SourceApprovalMachine_A02 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A02"@en ;
+    :edgeId "A02" ;
+    :fromState :SourceApprovalMachine_Proposed ;
+    :toState :SourceApprovalMachine_Ended ;
+    :firedBy :SourceApprovalMachine_Event_Approve .
+
+:SourceApprovalMachine_A03 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A03"@en ;
+    :edgeId "A03" ;
+    :fromState :SourceApprovalMachine_Approved ;
+    :toState :SourceApprovalMachine_Approved ;
+    :guardedBy :SourceApprovalMachine_Guard_OnlyOperatorStatements ;
+    :firedBy :SourceApprovalMachine_Event_Approve .
+
+:SourceApprovalMachine_A04 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A04"@en ;
+    :edgeId "A04" ;
+    :fromState :SourceApprovalMachine_Approved ;
+    :toState :SourceApprovalMachine_Ended ;
+    :firedBy :SourceApprovalMachine_Event_Approve .
+
+:SourceApprovalMachine_A05 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A05"@en ;
+    :edgeId "A05" ;
+    :fromState :SourceApprovalMachine_Ended ;
+    :toState :SourceApprovalMachine_Approved ;
+    :guardedBy :SourceApprovalMachine_Guard_OnlyOperatorStatements ;
+    :firedBy :SourceApprovalMachine_Event_Approve .
+
+:SourceApprovalMachine_A06 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A06"@en ;
+    :edgeId "A06" ;
+    :fromState :SourceApprovalMachine_Ended ;
+    :toState :SourceApprovalMachine_Ended ;
+    :firedBy :SourceApprovalMachine_Event_Approve .
+
+:SourceApprovalMachine_A07 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A07"@en ;
+    :edgeId "A07" ;
+    :fromState :SourceApprovalMachine_Approved ;
+    :toState :SourceApprovalMachine_Ended ;
+    :firedBy :SourceApprovalMachine_Event_ChangeCovered .
+
+:SourceApprovalMachine_A08 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A08"@en ;
+    :edgeId "A08" ;
+    :fromState :SourceApprovalMachine_Ended ;
+    :toState :SourceApprovalMachine_Ended ;
+    :firedBy :SourceApprovalMachine_Event_ChangeCovered .
+
+:SourceApprovalMachine_A09 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A09"@en ;
+    :edgeId "A09" ;
+    :fromState :SourceApprovalMachine_Approved ;
+    :toState :SourceApprovalMachine_Proposed ;
+    :firedBy :SourceApprovalMachine_Event_Retract .
+
+:SourceApprovalMachine_A10 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A10"@en ;
+    :edgeId "A10" ;
+    :fromState :SourceApprovalMachine_Ended ;
+    :toState :SourceApprovalMachine_Proposed ;
+    :firedBy :SourceApprovalMachine_Event_Retract .

@@ -108,6 +108,8 @@ is now withheld by its own id as well, as in a query.
   the last damaged lease of the graph has ended. `CapacityStatus` shows the other leases and names the
   damaged ones. A damaged row of a resource reservation, a disk policy, a development lane or a claim
   capability is refused as `STORED_ROW_UNREADABLE` with its graph and id (MEDULLA-PLACEMENT-R786.13).
+- The approval of a live source ends when anything it covers changes, and stays ended until an operator
+  puts a document that states it in place again (MEDULLA-SRC-AUTH-R003.8).
 - The reasoning projection of a graph whose rows another process still held repeated the same refused
   write twice a second. It now rebuilds once and waits until the rows are free
   (MEDULLA-FEDERATED-QUERY-R004).
