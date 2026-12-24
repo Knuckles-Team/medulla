@@ -32,6 +32,83 @@ pub fn front_matter_value(body: &[u8], key: &str) -> Option<String> {
     })
 }
 
+/// Whether the block holds an anchor, an alias, a tag, a flow mapping or a document marker
+/// (MEDULLA-TYPED-PACKS-R029). Such a marker is one only where a YAML node starts: at a key, a
+/// sequence item or a value. The same characters inside a scalar are its text
+/// (`description: Use the demo_* tools & more!`). A flow sequence and a quoted key can hold
+/// nodes at any place, so there every one of the characters is refused.
+pub(super) fn has_expansion_marker(front: &str) -> bool {
+    const MARKERS: [char; 5] = ['&', '*', '!', '{', '}'];
+    let mut scalar_column = None;
+    let mut open_sequence = false;
+    for line in front.lines() {
+        let text = line.trim_start();
+        if text.is_empty() {
+            continue;
+        }
+        let mut column = line.len() - text.len();
+        if open_sequence {
+            if line.contains(MARKERS) {
+                return true;
+            }
+            open_sequence = !line.contains(']');
+            continue;
+        }
+        // Lines deeper than a node with a scalar value continue that scalar.
+        if scalar_column.is_some_and(|scalar| column > scalar) {
+            continue;
+        }
+        scalar_column = None;
+        if text.starts_with('#') {
+            continue;
+        }
+        if column == 0 && matches!(text.split_whitespace().next(), Some("---" | "...")) {
+            return true;
+        }
+        let mut node = text;
+        while let Some(rest) = node
+            .strip_prefix(['-', '?'])
+            .filter(|rest| rest.starts_with(char::is_whitespace))
+        {
+            let inner = rest.trim_start();
+            if inner.is_empty() {
+                break;
+            }
+            // `- text` continues below the dash; `- key: value` below its key.
+            if separator(inner).is_some() {
+                column += node.len() - inner.len();
+            }
+            node = inner;
+        }
+        if node.starts_with(MARKERS) || node.starts_with(['"', '\'']) && node.contains(MARKERS) {
+            return true;
+        }
+        let value = match separator(node) {
+            Some(at) => node[at + 1..].trim(),
+            None => node,
+        };
+        if value.starts_with(MARKERS) {
+            return true;
+        }
+        if value.starts_with('[') {
+            if value.contains(MARKERS) {
+                return true;
+            }
+            open_sequence = !value.contains(']');
+        } else if !value.is_empty() && !value.starts_with('#') {
+            scalar_column = Some(column);
+        }
+    }
+    false
+}
+
+/// The place of the `:` that ends a mapping key: the first one before white space or the line end.
+fn separator(node: &str) -> Option<usize> {
+    node.match_indices(':')
+        .map(|(at, _)| at)
+        .find(|at| node[at + 1..].chars().next().is_none_or(char::is_whitespace))
+}
+
 /// The skill types a `SKILL.md` may declare in its `skill_type` key.
 pub const SKILL_TYPES: [&str; 4] = ["skill", "workflow", "graph", "mcp_skill"];
 
@@ -64,6 +141,53 @@ mod tests {
         );
         assert_eq!(front_matter_value(SKILL, "missing"), None);
         assert_eq!(front_matter_value(b"# no front matter\n", "name"), None);
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R029
+    #[test]
+    fn marker_characters_inside_a_scalar_are_text() {
+        for front in [
+            "name: demo\ndescription: The demo_* tools & more! See {id}.",
+            "description: \"*Bold* {x}\"",
+            "description: >-\n  *Bold* text\n  & more: !x\nname: demo",
+            "description: first line\n  *second* line",
+            "metadata:\n  note: a & b\n  tags:\n    - a*b\n    - c",
+            "tags: [a, b]",
+            "# a comment with & and *\nname: demo",
+        ] {
+            assert!(!has_expansion_marker(front), "{front}");
+        }
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R029
+    #[test]
+    fn a_marker_where_a_node_starts_is_found() {
+        for front in [
+            "description: &shared text",
+            "description: *shared",
+            "description: !!str text",
+            "description: {a: b}",
+            "description:\n  &shared text",
+            "&key name: demo",
+            "<<: *base",
+            "a:b: &x text",
+            "\"a: b\": &x text",
+            "metadata:\n  note: &n text",
+            "metadata: # comment\n  note: *n",
+            "tags:\n  - &t one",
+            "tags:\n  - *t",
+            "list:\n  - a: text\n    b: &x text",
+            "list:\n  - - &x text",
+            "? &k name",
+            "tags: [a, &t b]",
+            "tags: [a,\n  *t]",
+            "description: |\n  text\nnote: *n",
+            "name: demo\n---",
+            "name: demo\n--- &x text",
+            "...",
+        ] {
+            assert!(has_expansion_marker(front), "{front}");
+        }
     }
 
     // spec: MEDULLA-TYPED-PACKS-R700.7
