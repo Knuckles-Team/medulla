@@ -18,8 +18,11 @@ use std::sync::{Arc, OnceLock};
 
 use medulla_types_contract::contract::Digest256;
 
+mod parsed;
 mod proof;
 pub mod stored;
+
+pub use parsed::{parsed_document, ParsedDocument};
 
 /// Exact legacy v2 graph-scoped integrity-policy shape, retained only by the
 /// read-old/write-current migration decoders.
@@ -751,8 +754,7 @@ fn validate_dynamic_sources(dynamic: &BTreeMap<String, GraphSchemaSource>) -> Re
     for (source_id, source) in dynamic {
         validate_dynamic_identity(source_id, &source.origin)?;
         source.validate()?;
-        reject_pack_or_ingestion_approval_claim(source_id, source)?;
-        reject_unknown_source_role(source_id, source)?;
+        reject_claims(source_id, source)?;
         total = total
             .checked_add(source.byte_len())
             .ok_or_else(|| "dynamic schema byte count overflowed".to_string())?;
@@ -765,50 +767,49 @@ fn validate_dynamic_sources(dynamic: &BTreeMap<String, GraphSchemaSource>) -> Re
     Ok(())
 }
 
-/// MEDULLA-SRC-AUTH-R003.2: the virtual-graph `approved` flag is an operator
-/// assertion. A `Pack` or `Ingestion` origin attaching a document that carries
-/// a truthy `vg:approved` triple is refused at the attach seam with the typed
-/// code `APPROVAL_CLAIM_REFUSED`; the same document under an `Operator`,
-/// `Admin` or `Approved` origin is not a claim and may attach.
-fn reject_pack_or_ingestion_approval_claim(
-    source_id: &str,
-    source: &GraphSchemaSource,
-) -> Result<(), String> {
-    let claim_origin = matches!(
-        source.origin,
-        SchemaSourceOrigin::Pack { .. } | SchemaSourceOrigin::Ingestion { .. }
-    );
-    if !claim_origin {
-        return Ok(());
-    }
-    for (label, document) in [
-        ("shapes", source.shapes_ttl.as_deref()),
-        ("ontology", source.ontology_ttl.as_deref()),
-    ] {
-        if document.is_some_and(document_claims_virtual_graph_approval) {
-            return Err(format!(
-                "APPROVAL_CLAIM_REFUSED: {label} document of '{source_id}' asserts \
-                 vg:approved true; approval is an operator assertion and may not ride a \
-                 pack or ingestion origin"
-            ));
-        }
-    }
-    Ok(())
-}
-
 /// The closed set of `vg:sourceRole` values (MEDULLA-SRC-AUTH-R010.3); the
 /// virtual-graph crate pins it to the serde names of `SourceRole`.
 pub const SOURCE_ROLE_VALUES: [&str; 3] = ["live_truth", "historical_context", "inspiration"];
 
-/// MEDULLA-SRC-AUTH-R010.3: a `vg:sourceRole` value outside the closed set is
-/// refused at the attach seam with the typed code `SOURCE_ROLE_UNKNOWN`, so a
-/// misspelt role can never silently rank a source as live truth.
-fn reject_unknown_source_role(source_id: &str, source: &GraphSchemaSource) -> Result<(), String> {
-    for (label, document) in [
-        ("shapes", source.shapes_ttl.as_deref()),
-        ("ontology", source.ontology_ttl.as_deref()),
+impl SchemaSourceOrigin {
+    /// Whether a document of this origin may state an approval (MEDULLA-SRC-AUTH-R003.2). What a
+    /// connector or an ingestion brings is a proposal, also as a runtime ontology.
+    pub fn may_state_approval(&self) -> bool {
+        match self {
+            Self::Core { .. } | Self::Operator | Self::Admin { .. } | Self::Approved { .. } => true,
+            Self::Pack { .. } | Self::Ingestion { .. } | Self::Ontology { .. } => false,
+        }
+    }
+}
+
+/// Judge the parsed documents of a source whose digests are verified. Every way a source enters
+/// a graph validates its sources, so none passes this by.
+///
+/// * MEDULLA-SRC-AUTH-R003.2: a `vg:approved` triple with any value but a plain `false` is an
+///   approval, which a connector or an ingestion cannot state (`APPROVAL_CLAIM_REFUSED`).
+/// * MEDULLA-SRC-AUTH-R010.3: a `vg:sourceRole` outside the closed set is refused
+///   (`SOURCE_ROLE_UNKNOWN`), so a misspelt role never ranks a source as live truth.
+///
+/// A document that does not parse is refused: nothing can be said about its claims.
+fn reject_claims(source_id: &str, source: &GraphSchemaSource) -> Result<(), String> {
+    let [shapes, ontology] = source.documents();
+    for (label, invalid, (document, digest)) in [
+        ("shapes", "SHAPES_INVALID", shapes),
+        ("ontology", "ONTOLOGY_INVALID", ontology),
     ] {
-        if let Some(value) = document.and_then(unknown_source_role) {
+        let (Some(document), Some(digest)) = (document, digest) else {
+            continue;
+        };
+        let claims = parsed::claims_of(digest, document)
+            .map_err(|error| format!("{invalid}: source '{source_id}': {error}"))?;
+        if claims.approval && !source.origin.may_state_approval() {
+            return Err(format!(
+                "APPROVAL_CLAIM_REFUSED: {label} document of '{source_id}' asserts \
+                 vg:approved; approval is an operator assertion and may not ride a \
+                 connector or ingestion origin"
+            ));
+        }
+        if let Some(value) = claims.unknown_role {
             return Err(format!(
                 "SOURCE_ROLE_UNKNOWN: {label} document of '{source_id}' gives vg:sourceRole \
                  \"{value}\"; the roles are {SOURCE_ROLE_VALUES:?}"
@@ -816,147 +817,6 @@ fn reject_unknown_source_role(source_id: &str, source: &GraphSchemaSource) -> Re
         }
     }
     Ok(())
-}
-
-/// The first quoted `vg:sourceRole` value of `document` that is not a known role.
-fn unknown_source_role(document: &str) -> Option<String> {
-    const ROLE: &str = medulla_types::ontology_iri!("virtual-graph#sourceRole");
-    let lines: Vec<&str> = document.lines().collect();
-    let mut needles: Vec<String> = vec![format!("<{ROLE}>")];
-    for (label, iri) in prefix_bindings(&lines) {
-        if format!("{iri}sourceRole") == ROLE {
-            needles.push(format!("{label}:sourceRole"));
-        }
-    }
-    for line in &lines {
-        let text = strip_line_comment(line);
-        for needle in &needles {
-            for (position, _) in text.match_indices(needle.as_str()) {
-                let rest = text[position + needle.len()..].trim_start();
-                let Some(quoted) = rest.strip_prefix('"') else {
-                    continue;
-                };
-                let value = quoted.split('"').next().unwrap_or_default();
-                if !SOURCE_ROLE_VALUES.contains(&value) {
-                    return Some(value.to_string());
-                }
-            }
-        }
-    }
-    None
-}
-
-/// Conservative line scan for a truthy `vg:approved` triple. This crate has no
-/// RDF parser, so the scan recognises the predicate as the full IRI or as any
-/// `@prefix` label that resolves to the virtual-graph namespace, and the value
-/// as the first term after the predicate (falling through to the next line
-/// across a property-list continuation). A comment never starts inside an IRI,
-/// so only a `#` at line start or after whitespace terminates a line.
-fn document_claims_virtual_graph_approval(document: &str) -> bool {
-    const APPROVED: &str = medulla_types::ontology_iri!("virtual-graph#approved");
-    let lines: Vec<&str> = document.lines().collect();
-    let mut needles: Vec<String> = vec![format!("<{APPROVED}>")];
-    for (label, iri) in prefix_bindings(&lines) {
-        if format!("{iri}approved") == APPROVED {
-            needles.push(format!("{label}:approved"));
-        }
-    }
-    for (index, line) in lines.iter().enumerate() {
-        let text = strip_line_comment(line);
-        for needle in &needles {
-            for position in text
-                .match_indices(needle.as_str())
-                .map(|(position, _)| position)
-            {
-                let before = &text[..position];
-                let before_ok = match before.chars().next_back() {
-                    None => true,
-                    Some(c) => c.is_whitespace() || c == '(',
-                };
-                if !before_ok {
-                    continue;
-                }
-                let after = &text[position + needle.len()..];
-                let after_ok = match after.chars().next() {
-                    None => true,
-                    Some(c) => c.is_whitespace() || c == ';' || c == '.',
-                };
-                if !after_ok {
-                    continue;
-                }
-                let rest = after.trim_start();
-                let value = if rest.is_empty() || rest.starts_with(';') || rest.starts_with('.') {
-                    // The predicate ends the line: across a property-list
-                    // continuation the value, if any, starts the next line.
-                    next_line_first_term(&lines[index + 1..])
-                } else {
-                    Some(rest.split([';', '.']).next().unwrap_or("").trim())
-                };
-                if value.is_some_and(is_truthy_approval_literal) {
-                    return true;
-                }
-            }
-        }
-    }
-    false
-}
-
-/// `@prefix label: <iri> .` bindings declared in the document.
-fn prefix_bindings(lines: &[&str]) -> BTreeMap<String, String> {
-    let mut prefixes: BTreeMap<String, String> = BTreeMap::new();
-    for line in lines {
-        let Some(declaration) = strip_line_comment(line)
-            .trim_start()
-            .strip_prefix("@prefix")
-        else {
-            continue;
-        };
-        let Some((label, rest)) = declaration.trim_start().split_once(':') else {
-            continue;
-        };
-        let label = label.trim();
-        let iri = rest
-            .trim_start()
-            .strip_prefix('<')
-            .and_then(|value| value.split_once('>').map(|(iri, _)| iri))
-            .unwrap_or("");
-        if !label.is_empty() && !iri.is_empty() {
-            prefixes.insert(label.to_string(), iri.to_string());
-        }
-    }
-    prefixes
-}
-
-/// The first term of the first non-blank, non-comment line after a
-/// property-list continuation.
-fn next_line_first_term<'a>(lines: &'a [&'a str]) -> Option<&'a str> {
-    for line in lines {
-        let text = strip_line_comment(line).trim();
-        if text.is_empty() {
-            continue;
-        }
-        return Some(text.split([';', '.']).next().unwrap_or("").trim());
-    }
-    None
-}
-
-/// Drop a trailing Turtle comment. A `#` inside an IRI (such as the
-/// virtual-graph namespace) is not a comment start; only a `#` at line start
-/// or after whitespace is.
-fn strip_line_comment(line: &str) -> &str {
-    let bytes = line.as_bytes();
-    for (index, byte) in bytes.iter().enumerate() {
-        if *byte == b'#' && (index == 0 || bytes[index - 1].is_ascii_whitespace()) {
-            return &line[..index];
-        }
-    }
-    line
-}
-
-/// `true`, `1` and their quoted forms, with or without a datatype suffix.
-fn is_truthy_approval_literal(term: &str) -> bool {
-    let base = term.split("^^").next().unwrap_or(term);
-    matches!(base, "true" | "1" | "\"true\"" | "\"1\"")
 }
 
 fn validate_dynamic_identity(source_id: &str, origin: &SchemaSourceOrigin) -> Result<(), String> {
@@ -2623,23 +2483,140 @@ mod tests {
                  <urn:x:a> a vg:SourceConnection ; vg:sourceRole \"{role}\" .\n"
             )
         };
-        for role in SOURCE_ROLE_VALUES {
-            assert_eq!(unknown_source_role(&doc(role)), None, "{role}");
-        }
-        assert_eq!(
-            unknown_source_role(&doc("live-truth")).as_deref(),
-            Some("live-truth")
-        );
-        let source = GraphSchemaSource::new(
-            SchemaSourceOrigin::Admin {
+        let attach = |document: String| {
+            let origin = SchemaSourceOrigin::Admin {
                 name: "roles".to_string(),
+            };
+            let source = GraphSchemaSource::new(origin, None, Some(Arc::from(document)), 0)?;
+            GraphSchemaSources::default().attach_dynamic("admin:roles".to_string(), source)
+        };
+        for role in SOURCE_ROLE_VALUES {
+            assert_eq!(attach(doc(role)), Ok(true), "{role}");
+        }
+        for hidden in [
+            doc("live-truth"),
+            doc("live\\u002Dtruth"),
+            doc("live_truth").replace("vg:sourceRole ", "vg:sourceRole # a comment\n  "),
+            doc("live_truth").replace("\"live_truth\"", "\"live_truth\"^^<urn:x:kind>"),
+            doc("live_truth").replace("\"live_truth\"", "<urn:x:live_truth>"),
+        ] {
+            let refused = attach(hidden.clone());
+            if hidden.contains("a comment") {
+                assert_eq!(refused, Ok(true), "a known role in any spelling attaches");
+            } else {
+                assert!(
+                    refused
+                        .as_ref()
+                        .is_err_and(|e| e.starts_with("SOURCE_ROLE_UNKNOWN:")),
+                    "{hidden}: {refused:?}"
+                );
+            }
+        }
+    }
+
+    /// The forms in which a document can state the same approval.
+    fn approval_forms() -> Vec<(&'static str, String)> {
+        const VG: &str = medulla_types::ontology_iri!("virtual-graph#");
+        let vg =
+            format!("@prefix vg: <{VG}> .\n@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n");
+        let base = VG.strip_suffix("virtual-graph#").unwrap();
+        vec![
+            ("plain", format!("{vg}<urn:m> vg:approved true .")),
+            ("object on the next line", format!("{vg}<urn:m> vg:approved\n\n   true .")),
+            ("comment between", format!("{vg}<urn:m> vg:approved # no ; .\n # false\n true .")),
+            ("typed true", format!("{vg}<urn:m> vg:approved \"true\"^^xsd:boolean .")),
+            ("typed one", format!("{vg}<urn:m> vg:approved \"1\"^^xsd:boolean .")),
+            ("escaped value", format!("{vg}<urn:m> vg:approved \"t\\u0072ue\"^^xsd:boolean .")),
+            ("long string", format!("{vg}<urn:m> vg:approved \"\"\"true\"\"\" .")),
+            ("another word", format!("{vg}<urn:m> vg:approved \"yes\" .")),
+            ("an IRI", format!("{vg}<urn:m> vg:approved <urn:yes> .")),
+            ("false, then true", format!("{vg}<urn:m> vg:approved false , true .")),
+            ("no space", format!("{vg}<urn:m> vg:approved\"true\" .")),
+            ("another prefix", format!("@prefix q: <{VG}> .\n<urn:m> q:approved true .")),
+            ("empty prefix", format!("@prefix : <{VG}> .\n<urn:m> :approved true .")),
+            ("prefix inside the name", format!("@prefix v: <{VG}appr> .\n<urn:m> v:oved true .")),
+            (
+                "prefix defined again",
+                format!("@prefix q: <urn:other:> .\n<urn:a> q:approved true .\n@prefix q: <{VG}> . <urn:m> q:approved true ."),
+            ),
+            ("SPARQL prefix", format!("PREFIX q: <{VG}>\n<urn:m> q:approved true .")),
+            ("prefix over two lines", format!("@prefix q:\n <{VG}> .\n<urn:m> q:approved true .")),
+            ("base", format!("@base <{base}> .\n<urn:m> <virtual-graph#approved> true .")),
+            ("escaped IRI", format!("<urn:m> <{}> true .", format!("{VG}approved").replace("#a", "#\\u0061"))),
+            ("escaped prefix IRI", format!("@prefix q: <{}> .\n<urn:m> q:approved true .", VG.replace('v', "\\u0076"))),
+            (
+                "nested blank nodes",
+                format!("{vg}<urn:c> <urn:has> [ <urn:has> [ <urn:p> 1 ; vg:approved true ] ] ."),
+            ),
+            ("one line", format!("@prefix q: <{VG}> . <urn:m> <urn:p> 1;q:approved true.")),
+        ]
+    }
+
+    // spec: MEDULLA-SRC-AUTH-R003.2
+    #[test]
+    fn an_approval_is_found_in_every_form_of_the_triple() {
+        let claimed = [(
+            "pack:example",
+            SchemaSourceOrigin::Pack {
+                connector: "example".to_string(),
+                record_id: "r1".to_string(),
+                tenant: None,
             },
-            None,
-            Some(Arc::from(doc("primary"))),
-            0,
-        )
-        .unwrap();
-        let error = reject_unknown_source_role("admin:roles", &source).unwrap_err();
-        assert!(error.starts_with("SOURCE_ROLE_UNKNOWN:"), "{error}");
+        )];
+        let attach = |id: &str, origin: &SchemaSourceOrigin, document: &str, shapes: bool| {
+            let document = Some(Arc::from(document));
+            let (shapes, ontology) = if shapes {
+                (document, None)
+            } else {
+                (None, document)
+            };
+            let source = GraphSchemaSource::new(origin.clone(), shapes, ontology, 0)?;
+            GraphSchemaSources::default().attach_dynamic(id.to_string(), source)
+        };
+        for (form, document) in approval_forms() {
+            for (id, origin) in &claimed {
+                for shapes in [false, true] {
+                    let refused = attach(id, origin, &document, shapes);
+                    assert!(
+                        refused
+                            .as_ref()
+                            .is_err_and(|e| e.starts_with("APPROVAL_CLAIM_REFUSED:")),
+                        "{form} ({id}): {refused:?}"
+                    );
+                }
+            }
+            let operator = attach("operator", &SchemaSourceOrigin::Operator, &document, false);
+            assert_eq!(operator, Ok(true), "{form}");
+        }
+        let (id, origin) = &claimed[0];
+        let vg = medulla_types::ontology_iri!("virtual-graph#");
+        for harmless in [
+            format!("<urn:m> <{vg}approved> false ."),
+            format!("# <{vg}approved> true .\n<urn:m> <urn:p> 1 ."),
+            format!("<urn:m> <urn:p> \"<{vg}approved> true\" ."),
+            "@prefix q: <urn:other:> . <urn:m> q:approved true .".to_string(),
+        ] {
+            assert_eq!(attach(id, origin, &harmless, false), Ok(true), "{harmless}");
+        }
+        let broken = attach(id, origin, "<urn:m> <urn:p> .", false);
+        assert!(broken.is_err_and(|e| e.starts_with("ONTOLOGY_INVALID:")));
+    }
+
+    // spec: MEDULLA-SRC-AUTH-R003.2
+    #[test]
+    fn only_a_governed_origin_may_state_an_approval() {
+        assert!(SchemaSourceOrigin::Operator.may_state_approval());
+        assert!(SchemaSourceOrigin::Admin {
+            name: "a".to_string()
+        }
+        .may_state_approval());
+        let ontology = SchemaSourceOrigin::Ontology {
+            connector: "c".to_string(),
+            ontology_iri: "urn:o".to_string(),
+            revision: 1,
+            importer: "p".to_string(),
+            history: Vec::new(),
+        };
+        assert!(!ontology.may_state_approval());
     }
 }

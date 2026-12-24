@@ -6401,6 +6401,8 @@ dependencies = [
  "medulla-types",
  "medulla-types-contract",
  "medulla-workspace-hack",
+ "oxrdf",
+ "oxttl",
  "rmp-serde",
  "serde",
 ]

@@ -275,13 +275,9 @@ fn compose_beside<'a>(
     let mut seen_documents = BTreeSet::new();
     for (source_id, document) in documents {
         reject_base_directive(source_id, document, shapes)?;
-        let document_digest =
-            medulla_types_contract::contract::Digest256::sha256(document.as_bytes()).to_hex();
-        if held.documents.contains(&document_digest) || !seen_documents.insert(document_digest) {
-            continue;
-        }
-        let parsed =
-            medulla_rdf::mapping::parse_turtle_for_composition(document).map_err(|error| {
+        // The parse that judged the claims of the document at its attach.
+        let (document_digest, parsed) = medulla_graph_schema_sources::parsed_document(document)
+            .map_err(|error| {
                 format!(
                     "{}: source '{source_id}': {error}",
                     if shapes {
@@ -291,6 +287,11 @@ fn compose_beside<'a>(
                     }
                 )
             })?;
+        let document_digest = document_digest.to_hex();
+        if held.documents.contains(&document_digest) || !seen_documents.insert(document_digest) {
+            continue;
+        }
+        let parsed = parsed.triples();
         if parsed.len() > medulla_graph_schema_sources::MAX_SCHEMA_DOCUMENT_TRIPLES {
             return Err(format!(
                 "SCHEMA_SOURCES_TOO_LARGE: source '{source_id}' has {} triples; maximum is {}",
@@ -298,15 +299,15 @@ fn compose_beside<'a>(
                 medulla_graph_schema_sources::MAX_SCHEMA_DOCUMENT_TRIPLES
             ));
         }
-        validate_imports(source_id, &parsed, shapes)?;
+        validate_imports(source_id, parsed, shapes)?;
         if shapes {
-            reject_remote_sparql_service(source_id, &parsed)?;
+            reject_remote_sparql_service(source_id, parsed)?;
         }
         let scope = hex::encode(
             medulla_types_contract::contract::Digest256::sha256(source_id.as_bytes()).as_bytes(),
         );
         for triple in parsed {
-            let triple = scope_blank_nodes(triple, &scope[..16])?;
+            let triple = scope_blank_nodes(triple.clone(), &scope[..16])?;
             let key = triple.to_string();
             if !held.triples.contains(&key) && seen.insert(key.clone()) {
                 composed.push(Composed {

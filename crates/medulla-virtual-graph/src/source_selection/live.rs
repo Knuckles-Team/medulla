@@ -306,12 +306,34 @@ pub fn fixture_from_schema_sources(
 /// `vg:MetadataContract` carrying an approved `vg:VirtualMapping`. A connection
 /// is named by its foreign catalog name, `dc:identifier`, label, or IRI.
 pub fn connected_sources_from_turtle(documents: &[&str]) -> Result<BTreeSet<String>, String> {
-    const DC_IDENTIFIER: &str = "http://purl.org/dc/terms/identifier";
     let mut triples = Vec::new();
     for document in documents {
         triples.extend(medulla_rdf::mapping::parse_turtle(document)?);
     }
-    let index = Index::from_triples(&triples);
+    Ok(connected_in(&triples))
+}
+
+/// [`connected_sources_from_turtle`] of the ontology documents a graph composes. An approval
+/// counts only from an origin that may state one (MEDULLA-SRC-AUTH-R003.2).
+pub fn connected_sources(sources: &GraphSchemaSources) -> Result<BTreeSet<String>, String> {
+    let approved = format!("{VG}approved");
+    let mut triples = Vec::new();
+    for source in sources.core.values().chain(sources.dynamic.values()) {
+        let Some(document) = source.ontology_ttl.as_deref() else {
+            continue;
+        };
+        let mut parsed = medulla_rdf::mapping::parse_turtle(document)?;
+        if !source.origin.may_state_approval() {
+            parsed.retain(|triple| triple.predicate.as_str() != approved);
+        }
+        triples.extend(parsed);
+    }
+    Ok(connected_in(&triples))
+}
+
+fn connected_in(triples: &[Triple]) -> BTreeSet<String> {
+    const DC_IDENTIFIER: &str = "http://purl.org/dc/terms/identifier";
+    let index = Index::from_triples(triples);
     let mut connected = BTreeSet::new();
     for connection in index.subjects_of_type(&format!("{VG}SourceConnection")) {
         let has_approved_mapping = index
@@ -335,7 +357,7 @@ pub fn connected_sources_from_turtle(documents: &[&str]) -> Result<BTreeSet<Stri
             connected.insert(name);
         }
     }
-    Ok(connected)
+    connected
 }
 
 /// The sync roles of every `vg:SourceAuthority` row of the composed graph
@@ -478,5 +500,32 @@ ex:Other rdfs:subClassOf ex:Named .
             !classes.iter().any(|class| class.starts_with("_:")),
             "an anonymous subclass axiom leaked its scoped label as a class: {classes:?}"
         );
+    }
+
+    // spec: MEDULLA-SRC-AUTH-R003.2
+    #[test]
+    fn an_approval_counts_only_from_an_origin_that_may_state_one() {
+        let document = r#"
+@prefix vg: <https://knuckles-team.github.io/ontology/virtual-graph#> .
+@prefix k: <urn:t:> .
+k:a a vg:SourceConnection ; vg:foreignSourceName "a" .
+k:c a vg:MetadataContract ; vg:contractSource k:a .
+k:m a vg:VirtualMapping ; vg:mapsContract k:c ; vg:approved true .
+"#;
+        let of = |origin: SchemaSourceOrigin| {
+            let source =
+                GraphSchemaSource::new(origin, None, Some(Arc::from(document)), 1).unwrap();
+            // Put in place directly: an attach refuses the claim before anyone reads it.
+            let mut sources = GraphSchemaSources::default();
+            sources.dynamic.insert("one".to_string(), source);
+            connected_sources(&sources).unwrap()
+        };
+        assert_eq!(of(SchemaSourceOrigin::Operator).len(), 1);
+        assert!(of(SchemaSourceOrigin::Pack {
+            connector: "a".to_string(),
+            record_id: "r".to_string(),
+            tenant: None,
+        })
+        .is_empty());
     }
 }

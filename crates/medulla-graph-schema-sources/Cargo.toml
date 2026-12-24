@@ -23,6 +23,10 @@ medulla-types = { path = "../medulla-types" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 serde = { version = "1.0", features = ["derive", "rc"] }
+# The claims of a document are judged on its triples (MEDULLA-SRC-AUTH-R003.2). The features are
+# those of `medulla-rdf`, so both read the same documents.
+oxrdf = { version = "0.3", features = ["rdf-12"] }
+oxttl = { version = "0.2", features = ["rdf-12"] }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [dev-dependencies]
