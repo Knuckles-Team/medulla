@@ -583,8 +583,8 @@ fn the_bound_on_open_leases_names_its_numbers_and_leaves_release_and_sweep_open(
         .unwrap_err();
     assert_eq!(
         refused,
-        "CAPACITY_UNAVAILABLE: the graph holds 4098 open capacity leases and the request asks for \
-         1 more (limit 4096)"
+        "CAPACITY_LEASES_FULL: the graph holds 4098 open capacity leases and the request asks for \
+         1 more (limit 4096); repeat it when a lease is released or expires"
     );
     // The way out stays open: a release passes its slot on, and a sweep ends what is overdue.
     harness.hold(release, &holder, "holder-a", 40).unwrap();

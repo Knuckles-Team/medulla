@@ -168,6 +168,9 @@ closed_error_codes! {
         BoundaryMappingUnknown => "BOUNDARY_MAPPING_UNKNOWN",
         BusSessionForeign => "BUS_SESSION_FOREIGN",
         Cancelled => "CANCELLED",
+        /// A graph holds as many open capacity leases as it may. The request is retryable: a release
+        /// or an expiry makes room (MEDULLA-PLACEMENT-R786.13).
+        CapacityLeasesFull => "CAPACITY_LEASES_FULL",
         CapacityUnavailable => "CAPACITY_UNAVAILABLE",
         /// MEDULLA-PLACEMENT-R004.4: a job whose required heavy capability no host declares.
         NoCapableHost => "NO_CAPABLE_HOST",

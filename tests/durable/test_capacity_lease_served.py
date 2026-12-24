@@ -270,9 +270,11 @@ def test_the_bound_on_open_leases_reaches_the_caller_with_its_numbers(tmp_path):
             held = _value(ok(acquire(sock, f"bound-{number}", cells)))
             assert held["decision"] == "accepted"
         refused = acquire(sock, "bound-last", cells[:1])
-        assert refused["error"] == "CAPACITY_UNAVAILABLE", refused
-        assert "holds 4096 open capacity leases" in refused["error_detail"]
-        assert "(limit 4096)" in refused["error_detail"]
+        assert refused["error"] == "CAPACITY_LEASES_FULL", refused
+        assert refused["error_detail"] == (
+            "the graph holds 4096 open capacity leases and the request asks for 1 more "
+            "(limit 4096); repeat it when a lease is released or expires"
+        )
         # A lease that is given back makes room.
         released = _value(ok(_mutate(rpc, sock, "ReleaseCapacity", held["leases"][0])))
         assert released["decision"] == "released"
