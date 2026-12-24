@@ -4,6 +4,7 @@ use medulla_graph_core::graph::GraphView;
 use medulla_types::materialization_status_machine::MaterializationEvent;
 
 use super::materializations::OutgoingEdges;
+use super::relations::relationship_of;
 use super::{
     opaque_identity, refused, IncrementalDelta, IncrementalReasoningEvent,
     IncrementalReasoningIndex, ProjectionInvalidationKind, ProjectionPosition,
@@ -249,19 +250,39 @@ fn complete_wakeup(
         index.refresh_from_graph_view(view, &outgoing, node_id)?;
     }
     for (source_ref, target_ref) in touched_edges {
-        index.remove_edge_refs(&source_ref, &target_ref)?;
-        let Some(source_id) = source_nodes.get(&source_ref) else {
+        let edge = (source_ref, target_ref);
+        let (source_ref, target_ref) = (&edge.0, &edge.1);
+        let versions = source_nodes
+            .get(source_ref)
+            .zip(source_nodes.get(target_ref))
+            .and_then(|(source_id, target_id)| {
+                let pair = (source_id.to_string(), target_id.to_string());
+                Some((*source_id, *target_id, view.edge_properties.get(&pair)?))
+            });
+        let Some((source_id, target_id, versions)) = versions else {
+            index.remove_edge_refs(source_ref, target_ref)?;
             continue;
         };
-        let Some(target_id) = source_nodes.get(&target_ref) else {
-            continue;
+        // An edge written beside a provenance edge registers nothing: the dependency and the
+        // status of its source stay as they are.
+        let is_provenance = |properties: &[u8]| {
+            relationship_of(properties)
+                .is_some_and(|name| matches!(name.as_str(), "DERIVED_FROM" | "GENERATED_BY"))
         };
-        if let Some(properties) = view
-            .edge_properties
-            .get(&(source_id.to_string(), target_id.to_string()))
-            .and_then(|versions| versions.last())
-        {
-            index.add_edge(source_id, target_id, properties)?;
+        let keeps_provenance = index.provenance_edges.contains_key(&edge)
+            && versions.iter().any(|version| is_provenance(version))
+            && !versions
+                .last()
+                .is_some_and(|version| is_provenance(version));
+        if keeps_provenance {
+            index.remove_epistemic_refs(source_ref, target_ref);
+        } else {
+            index.remove_edge_refs(source_ref, target_ref)?;
+        }
+        for properties in versions {
+            if !(keeps_provenance && is_provenance(properties)) {
+                index.add_edge(source_id, target_id, properties)?;
+            }
         }
     }
     Ok(delta)

@@ -301,6 +301,65 @@ mod tests {
         );
     }
 
+    /// An epistemic edge written beside a provenance edge takes neither the dependency nor the
+    /// status of its source: a change of the target still makes the source stale.
+    #[test]
+    fn an_epistemic_edge_beside_a_provenance_edge_keeps_the_dependency() {
+        let core = medulla_graph_core::graph::GraphCore::new();
+        let blob = |value: serde_json::Value| rmp_serde::to_vec_named(&value).unwrap();
+        for id in ["derived", "base"] {
+            core.add_node(id.into(), blob(serde_json::json!({"type": "t"})));
+        }
+        let edge = |relationship: &str| blob(serde_json::json!({"relationship": relationship}));
+        core.add_edge("derived".into(), "base".into(), edge("DERIVED_FROM"))
+            .unwrap();
+        let mut index =
+            IncrementalReasoningIndex::from_graph_view(&core.analysis_snapshot()).unwrap();
+        let dependencies = index.materialization_deps.clone();
+        assert_eq!(dependencies.len(), 1);
+        core.add_edge("derived".into(), "base".into(), edge("SUPPORTS"))
+            .unwrap();
+        index
+            .invalidate(ProjectionInvalidationKind::PolicyChanged, "base")
+            .unwrap();
+        let mut wake = |ordinal: u32, method: Method| {
+            let wakeup = ReasoningProjectionWakeup::new(
+                1,
+                "b".repeat(64),
+                ReasoningProjectionWakeup::events_for_methods(&[method]),
+            )
+            .unwrap();
+            let position = ProjectionPosition {
+                batch_id: format!("batch-{ordinal}"),
+                ordinal,
+                source_graph_version: ordinal.into(),
+            };
+            index
+                .apply_wakeup(position, &wakeup, &core.analysis_snapshot())
+                .unwrap();
+            (
+                index.materialization_deps.clone(),
+                index.status_of("derived"),
+            )
+        };
+        let supports = Method::AddEdge {
+            source_id: "derived".into(),
+            target_id: "base".into(),
+            properties_msgpack: edge("SUPPORTS"),
+        };
+        let stale = Some(MaterializationStatus::Stale);
+        assert_eq!(wake(1, supports), (dependencies, stale));
+        core.remove_edge("derived".into(), "base".into());
+        let removed = Method::RemoveEdge {
+            source_id: "derived".into(),
+            target_id: "base".into(),
+            relationship: None,
+        };
+        let (left, status) = wake(2, removed);
+        assert!(left.values().all(BTreeSet::is_empty), "{left:?}");
+        assert_eq!(status, stale);
+    }
+
     #[test]
     fn privacy_safe_wakeup_invalidates_from_authoritative_post_image() {
         let core = medulla_graph_core::graph::GraphCore::new();
