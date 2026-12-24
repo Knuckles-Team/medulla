@@ -59,6 +59,7 @@ KEPT: dict[str, tuple[str, ...]] = {
         "medulla-server-api/compiled:CompiledCache",
         "medulla-server-api/compiled:CACHE",
         "medulla-server-api/icv_guard:KNOWN",
+        "medulla-server-api/kept_core:KEPT",
         "medulla-server-api/schema_compose:INSTALLED",
         "medulla-server-api/viz_engine:CachedRender",
         "medulla-server-api/viz_engine:RenderCache",

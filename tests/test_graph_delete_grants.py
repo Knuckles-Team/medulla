@@ -19,6 +19,8 @@ from medulla.client import SyncMedullaClient
 SECRET = "test-graph-grants-secret"  # sanitizer:ignore
 GRAPH = "grant-end"
 HOLDER = "service:grant-end-holder"
+# The signer of the suite grants the roles of a graph and a closed list of others.
+ROLE = f"graph-access:{GRAPH}"
 
 
 def _client(sock, graph_name="__commons__"):
@@ -77,14 +79,14 @@ def test_a_graph_created_again_gives_the_old_holder_nothing(tmp_path):
         system = _client(sock)
         try:
             system.tenants.create(GRAPH)
-            system.rbac.add_role("grant-end-role")
+            system.rbac.add_role(ROLE)
             for access in ("Read", "Write"):
-                system.rbac.add_grant("grant-end-role", {"Graph": GRAPH}, access)
+                system.rbac.add_grant(ROLE, {"Graph": GRAPH}, access)
             system.consensus.register_identity(
                 HOLDER,
                 "Agent",
                 [],
-                ["grant-end-role"],
+                [ROLE],
                 signer_id=TEST_AGENT_ID,
                 signer_key=TEST_SIGNER_KEY,
             )
