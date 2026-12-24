@@ -139,7 +139,9 @@ def test_a_graph_larger_than_one_frame_commits_atomically(
     before_peak = _peak_kib(pid)
 
     reader_client = SyncMedullaClient.connect(
-        socket_path=socket_path, verified_context=request_context()
+        socket_path=socket_path,
+        auth_secret="test-medulla-secret",
+        verified_context=request_context(),
     )
     reader = _Reader(reader_client)
     reader.start()

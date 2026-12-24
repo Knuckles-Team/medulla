@@ -229,6 +229,9 @@ async fn projection_loop(state: Arc<RwLock<ServerState>>) {
             continue;
         };
         let progressed = process_graphs(&context).await;
+        // The context holds every graph in memory, and a graph that is held never leaves it
+        // (MEDULLA-DURABLE-KERNEL-R086.2).
+        drop(context);
         if !progressed {
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
