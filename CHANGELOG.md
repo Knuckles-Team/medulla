@@ -92,6 +92,25 @@ is now withheld by its own id as well, as in a query.
 
 ---
 
+## Fixed (3.3.6): finished work costs nothing and never stops new work
+
+- A new WorkItem was refused once its graph held more than 50,000 nodes of any kind. The bound of a
+  tenant now counts its open items only, and neither a submit nor a claim reads the other nodes
+  (MEDULLA-DURABLE-KERNEL-R028.2.3).
+- A new capacity lease was refused once 4,096 leases had been issued in a graph. The bound now counts
+  the leases that hold or wait for capacity (MEDULLA-PLACEMENT-R786.13).
+- The reasoning projection of a graph whose rows another process still held repeated the same refused
+  write twice a second. It now rebuilds once and waits until the rows are free
+  (MEDULLA-FEDERATED-QUERY-R004).
+- A start searches the graphs for retired addresses only after the upgrade of a store, not every time
+  (MEDULLA-DURABLE-KERNEL-R070.7).
+
+A pack, a seed or a crosswalk that names a retired address no translation knows is refused, and the
+refusal names the address. A seed that names a retired address is refused as `SEED_INVALID` and is told
+the current one, also where it was refused as `SEED_BULK_DATA` before (MEDULLA-TYPED-PACKS-R105.10.6).
+
+---
+
 ## Changed (3.3.6): the server ships without symbols, and a crash names its place
 
 The server in the wheel holds no symbol table, as in 3.3.5. When a thread panics, a Linux server now
