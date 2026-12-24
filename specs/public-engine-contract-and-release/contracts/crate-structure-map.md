@@ -118,6 +118,7 @@ The layer `tests` is the last layer and holds every crate of this table. The 15,
 | `medulla-persistence-tests` | adapters | `medulla-persistence-tests` | moves to the `tests` layer |
 | `medulla-protocol-types-tests` | contract | `medulla-protocol-types-tests` | moves to the `tests` layer |
 | `medulla-served-test-harness` | adapters | `medulla-served-test-harness` | moves to the `tests` layer |
+| `medulla-server-api-knob-config-tests` | server-api | `medulla-server-request-context-tests` | renamed with its origin, moves to the `tests` layer |
 | `medulla-server-cluster-tests` | adapters | `medulla-server-cluster-tests` | moves to the `tests` layer |
 | `medulla-server-semantic-stage-tests` | adapters | `medulla-server-served-tests` | merged if the target is at most 45 seconds, else stays |
 | `medulla-server-served-handler-tests` | adapters | `medulla-server-served-handler-tests` | moves to the `tests` layer |

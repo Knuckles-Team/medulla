@@ -333,4 +333,4 @@ Input: repeatable `--knob <name>=<value>` command-line option and env `MEDULLA_<
 
 ## Test vectors
 
-`crates/medulla-server-api-knob-config/src/knob_config.rs::tests` holds the loader vectors (parse, range and unknown-name refusals), and `promotion_knob_tests::promotion_knobs_have_defaults_and_bounds` holds the defaults and bounds of the nine promotion and session knobs.
+`crates/medulla-server-api-knob-config-tests/src/knob_config_tests.rs::tests` holds the loader vectors (parse, range and unknown-name refusals), and `promotion_knob_tests::promotion_knobs_have_defaults_and_bounds` holds the defaults and bounds of the nine promotion and session knobs.

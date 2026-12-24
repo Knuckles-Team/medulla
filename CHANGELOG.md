@@ -6,18 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
-## Security (3.3.6): retrievals read only the rows their caller may read
+## Security (3.3.6): an answer made from rows holds only what its caller may read
 
-In 3.3.5 and earlier these methods read every row of a graph the caller could open, also private rows
-of others, rows with a marking the caller lacks and records their source closes: `ContextCompile`,
-`CorpusRetrieve`, `EncodedDocumentSearch`, `CodeContext`, `CodeNavigation`, `CodeHealthSweep`,
-`Diagnose`, `BookmarkRelations`, `ArgumentMapGet`, `ArgumentMapEvaluate`, `EpistemicStatus`,
-`WhatChanged`, `MaterializationStatus` and `StaleMaterializations`. They now answer from the rows the
-caller may read (MEDULLA-IDENTITY-R944).
+These methods answer from the rows their caller may read; private rows of others, rows with a marking
+the caller lacks and records their source closes take no part: `ContextCompile`, `CorpusRetrieve`,
+`EncodedDocumentSearch`, `ArgumentMapGet`, `ArgumentMapEvaluate`, `EpistemicStatus`, `WhatChanged`,
+`MaterializationStatus`, `StaleMaterializations`, `RecomputeMaterialization`, `GraphSchemaClasses`,
+`KnowledgeStream` and `ExplainBelief` at every disclosure level. An explanation counts the premises
+its caller may not read and names none. `Decide` reads rows for its caller in the same way, and no
+marked row enters a decision (MEDULLA-IDENTITY-R944).
 
-A method that judges a row by its content, such as a search of the glossary, took a record for shared
-when it named the scope `org`, although its source closed it. The source now decides first. An ingest
-no longer compares a document with documents its sender may not read (MEDULLA-IDENTITY-R944).
+The source of a record decides first who reads it, before the scope the record names. An ingest
+compares a document only with documents its sender may read (MEDULLA-IDENTITY-R944).
+
+The query policies of a graph bind every plan of it, `UnifiedQuery`, `RetrievalRound`, `NlQuery` and
+the streams of `KnowledgeStream` included, also for a caller who does not see the row of the policy
+(MEDULLA-FEDERATED-QUERY-R706). `KnowledgeStream` gives the result of a job to those who may read the
+job. A shared key-value entry needs the right to the graph it is shared in, and a schedule whose row
+its owner closes is listed to nobody else. The tile routes of the development viewer bind to a
+loopback address only.
 
 ---
 
