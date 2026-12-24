@@ -20,7 +20,7 @@ use super::{Content, Served, ADMIN};
 
 const GRAPH: &str = "catalog-of-packs";
 
-async fn served() -> (Served, medulla_kernel::crypto::TestEnvReadGuard) {
+pub(super) async fn served() -> (Served, medulla_kernel::crypto::TestEnvReadGuard) {
     let served = Served::new();
     let guard = served.with_graph_persistence().await;
     let created = served
@@ -37,7 +37,7 @@ async fn served() -> (Served, medulla_kernel::crypto::TestEnvReadGuard) {
 }
 
 /// A pack of two tools, one of which can destroy, and a skill.
-fn tools(connector: &str) -> Vec<Content> {
+pub(super) fn tools(connector: &str) -> Vec<Content> {
     let list = tool(connector, "list", "Lists boards.");
     let mut remove = tool(connector, "remove", "Removes a board.");
     remove.annotations.read_only_hint = Some(false);
@@ -46,7 +46,7 @@ fn tools(connector: &str) -> Vec<Content> {
     vec![list, remove, how]
 }
 
-fn statement(index: &ConnectorPackIndex) -> ConnectorStatement {
+pub(super) fn statement(index: &ConnectorPackIndex) -> ConnectorStatement {
     ConnectorStatement {
         connector: index.connector.clone(),
         pack_digest: index.pack_digest,
@@ -61,7 +61,7 @@ fn statement(index: &ConnectorPackIndex) -> ConnectorStatement {
     }
 }
 
-async fn describe(
+pub(super) async fn describe(
     served: &Served,
     key: &str,
     statements: Vec<ConnectorStatement>,
@@ -88,7 +88,7 @@ fn refusal(outcome: &StatementOutcome) -> &str {
 }
 
 /// Run the worker until its stream is empty.
-async fn work(served: &Served) {
+pub(super) async fn work(served: &Served) {
     let subscribed = AtomicBool::new(false);
     while sweep(&served.state, &subscribed).await.unwrap() {}
 }
@@ -141,7 +141,7 @@ fn mentions(triples: &std::collections::BTreeSet<String>, connector: &str) -> us
         .count()
 }
 
-async fn unbind(served: &Served, connector: &str) {
+pub(super) async fn unbind(served: &Served, connector: &str) {
     let key = format!("unbind:{connector}");
     let request = ConnectorPackUnbindRequest {
         context: context(&key),

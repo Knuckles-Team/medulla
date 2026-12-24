@@ -174,6 +174,16 @@ pub fn ops() -> Vec<(&'static str, ConnectorPackOp)> {
             },
         ),
         (
+            "ConnectorPack.overview",
+            ConnectorPackOp::Overview {
+                request: crate::connector_pack::overview::ConnectorPackOverviewRequest {
+                    tenant_id: "tenant-a".to_string(),
+                    after: Some(connector()),
+                    limit: Some(100),
+                },
+            },
+        ),
+        (
             "ConnectorPack.import",
             ConnectorPackOp::Import {
                 request: Box::new(ConnectorPackImportRequest {

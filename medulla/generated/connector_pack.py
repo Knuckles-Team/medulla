@@ -132,6 +132,13 @@ class ConnectorPackOpAttestSelfServedCatalog(BaseModel):
     request: McpSelfServedCatalogAttestRequest
 
 
+class ConnectorPackOpOverview(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    op: Literal["overview"]
+    request: ConnectorPackOverviewRequest
+
+
 class ConnectorPackOpDescribe(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -200,6 +207,7 @@ ConnectorPackOp = Annotated[
     | ConnectorPackOpReconcileCatalog
     | ConnectorPackOpAttestSelfServedCatalog
     | ConnectorPackOpDescribe
+    | ConnectorPackOpOverview
     | ConnectorPackOpCatalogAuthorityStatus
     | ConnectorPackOpCatalogOwnerPrincipal
     | ConnectorPackOpCatalogBindingStatus
@@ -209,6 +217,50 @@ ConnectorPackOp = Annotated[
     | ConnectorPackOpRevokeConformanceEvidence,
     Field(discriminator="op"),
 ]
+
+
+class ConnectorPackOverviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    after: str | None = None
+    limit: Annotated[int, Field(ge=0, le=4294967295)] | None = None
+    tenant_id: str
+
+
+class PackCatalogProgress(str, Enum):
+    UNDESCRIBED = "undescribed"
+    WAITING = "waiting"
+    WRITTEN = "written"
+
+
+class HeldPack(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    approved: bool
+    binding_revision: Annotated[int, Field(ge=0)]
+    catalog: PackCatalogProgress
+    content_digest: Digest256
+    evidence_digest: Digest256 | None = None
+    failed_attempt: str | None = None
+    pack_digest: Digest256
+    projection: PackProjectionState
+    server_package_version: str
+
+
+class ConnectorPackOverviewRow(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    connector: str
+    held: HeldPack | None = None
+
+
+class ConnectorPackOverview(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    connectors: list[ConnectorPackOverviewRow]
+    next: str | None = None
+    schema_version: Annotated[int, Field(ge=0, le=65535)]
+    tenant_id: str
 
 
 class StatedEffect(str, Enum):
@@ -985,6 +1037,16 @@ ConnectorPackDescribeResult.model_rebuild()
 
 ConnectorPackOpDescribe.model_rebuild()
 
+ConnectorPackOpOverview.model_rebuild()
+
+ConnectorPackOverview.model_rebuild()
+
+ConnectorPackOverviewRequest.model_rebuild()
+
+ConnectorPackOverviewRow.model_rebuild()
+
+HeldPack.model_rebuild()
+
 ConnectorStatement.model_rebuild()
 
 StatementOutcomeAccepted.model_rebuild()
@@ -1143,6 +1205,12 @@ __all__ = [
     "ConnectorPackDescribeRequest",
     "ConnectorPackDescribeResult",
     "ConnectorPackOpDescribe",
+    "ConnectorPackOpOverview",
+    "ConnectorPackOverview",
+    "ConnectorPackOverviewRequest",
+    "ConnectorPackOverviewRow",
+    "HeldPack",
+    "PackCatalogProgress",
     "ConnectorStatement",
     "StatementOutcomeAccepted",
     "StatementOutcomeRefused",
