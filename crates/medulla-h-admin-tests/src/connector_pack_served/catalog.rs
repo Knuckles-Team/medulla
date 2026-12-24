@@ -1,0 +1,370 @@
+//! The catalog the engine derives from a pack, from the statement of the host to its removal
+//! (MEDULLA-TYPED-PACKS-R106.8, R106.9, R106.10).
+
+use std::sync::atomic::AtomicBool;
+
+use medulla_catalog_types::catalog_read::{CatalogReadAnswer, CatalogReadOp};
+use medulla_catalog_types::connector_pack::describe::{
+    AdmissionReceiptHead, ConnectorPackDescribeRequest, ConnectorPackDescribeResult,
+    ConnectorStatement, PackAgreement, StatedEffect, StatementOutcome, ToolDifference,
+};
+use medulla_catalog_types::connector_pack::{
+    ConnectorPackIndex, ConnectorPackOp, ConnectorPackRetireRequest, ConnectorPackUnbindRequest,
+};
+use medulla_h_admin::connector_pack_projection::worker::sweep;
+use medulla_protocol_types::protocol::Method;
+use medulla_types_contract::contract::{Digest256, ResourceId};
+
+use super::{bind, build_pack, context, head_of, imported, ok, refused, skill, tool};
+use super::{Content, Served, ADMIN};
+
+const GRAPH: &str = "catalog-of-packs";
+
+async fn served() -> (Served, medulla_kernel::crypto::TestEnvReadGuard) {
+    let served = Served::new();
+    let guard = served.with_graph_persistence().await;
+    let created = served
+        .call(
+            "catalog:create",
+            Method::CreateGraph {
+                graph_name: GRAPH.to_string(),
+                graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+            },
+        )
+        .await;
+    assert!(created.error.is_none(), "{created:?}");
+    (served, guard)
+}
+
+/// A pack of two tools, one of which can destroy, and a skill.
+fn tools(connector: &str) -> Vec<Content> {
+    let list = tool(connector, "list", "Lists boards.");
+    let mut remove = tool(connector, "remove", "Removes a board.");
+    remove.annotations.read_only_hint = Some(false);
+    remove.annotations.destructive_hint = Some(true);
+    let how = skill(connector, &format!("{connector}-how"), &[&list]);
+    vec![list, remove, how]
+}
+
+fn statement(index: &ConnectorPackIndex) -> ConnectorStatement {
+    ConnectorStatement {
+        connector: index.connector.clone(),
+        pack_digest: index.pack_digest,
+        server_version: "1.0.0".to_string(),
+        owner: Some("team-boards".to_string()),
+        receipt: AdmissionReceiptHead {
+            receipt_id: "receipt-1".to_string(),
+            evidence_digest: Digest256::sha256(b"evidence"),
+            admitted_at_ms: 1,
+        },
+        differences: Vec::new(),
+    }
+}
+
+async fn describe(
+    served: &Served,
+    key: &str,
+    statements: Vec<ConnectorStatement>,
+) -> Vec<StatementOutcome> {
+    let request = Box::new(ConnectorPackDescribeRequest {
+        context: context(key),
+        graph: GRAPH.to_string(),
+        statements,
+    });
+    let result: ConnectorPackDescribeResult = ok(
+        "Describe",
+        served
+            .pack(key, ConnectorPackOp::Describe { request })
+            .await,
+    );
+    result.outcomes
+}
+
+fn refusal(outcome: &StatementOutcome) -> &str {
+    match outcome {
+        StatementOutcome::Refused { code, .. } => code,
+        StatementOutcome::Accepted { .. } => "accepted",
+    }
+}
+
+/// Run the worker until its stream is empty.
+async fn work(served: &Served) {
+    let subscribed = AtomicBool::new(false);
+    while sweep(&served.state, &subscribed).await.unwrap() {}
+}
+
+/// The assets a browse answers, by name, and the total of its counts.
+async fn browse(served: &Served) -> (Vec<String>, u64) {
+    let op = CatalogReadOp::Browse {
+        kind: None,
+        owner: None,
+        limit: None,
+        cursor: None,
+    };
+    let answer: CatalogReadAnswer = ok(
+        "Browse",
+        served
+            .call_on(
+                GRAPH,
+                "catalog:browse",
+                Method::CatalogRead { op: Box::new(op) },
+            )
+            .await,
+    );
+    let names = answer.rows.into_iter().filter_map(|row| row.name).collect();
+    let counted = answer.kind_counts.iter().map(|kind| kind.count).sum();
+    (names, counted)
+}
+
+/// The triples the graph holds, also of a withdrawn pack.
+async fn stored(served: &Served) -> std::collections::BTreeSet<String> {
+    let core = medulla_server_auth::access::open_named_graph(
+        &served.state,
+        Some(ADMIN),
+        GRAPH,
+        medulla_isolation::isolation::AccessLevel::Read,
+    )
+    .await
+    .expect("the catalog graph");
+    medulla_rdf::mapping::export_triples(&core, GRAPH)
+        .unwrap()
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+fn mentions(triples: &std::collections::BTreeSet<String>, connector: &str) -> usize {
+    let node = format!("urn:arbora:asset:{connector}:");
+    triples
+        .iter()
+        .filter(|triple| triple.contains(&node))
+        .count()
+}
+
+async fn unbind(served: &Served, connector: &str) {
+    let key = format!("unbind:{connector}");
+    let request = ConnectorPackUnbindRequest {
+        context: context(&key),
+        connector: ResourceId::new(connector).unwrap(),
+    };
+    let _: serde_json::Value = ok(
+        "Unbind",
+        served.pack(&key, ConnectorPackOp::Unbind { request }).await,
+    );
+}
+
+// spec: MEDULLA-TYPED-PACKS-R106.8
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_catalog_follows_from_the_pack_and_a_new_pack_takes_its_place_at_once() {
+    let (served, _guard) = served().await;
+    let name = "pack-catalog";
+    bind(&served, name, ADMIN).await;
+    let first = build_pack(name, &tools(name));
+    let receipt = imported(&served, &first, None).await;
+    work(&served).await;
+    assert_eq!(
+        browse(&served).await,
+        (Vec::new(), 0),
+        "nobody described it"
+    );
+
+    let said = describe(&served, "describe:1", vec![statement(&first.0)]).await;
+    assert!(matches!(
+        said[..],
+        [StatementOutcome::Accepted {
+            agreement: PackAgreement::Matches,
+            ..
+        }]
+    ));
+    work(&served).await;
+    let how = format!("{name}-how");
+    let expected = ["list", how.as_str(), "remove"]
+        .map(str::to_string)
+        .to_vec();
+    assert_eq!(browse(&served).await, (expected.clone(), 3));
+    let held = stored(&served).await;
+    let digest = first.0.pack_digest.to_hex();
+    assert_eq!(held.iter().filter(|t| t.contains(&digest)).count(), 3);
+    assert!(held
+        .iter()
+        .any(|t| t.contains("tool:remove") && t.contains("DeleteAction")));
+    assert!(held
+        .iter()
+        .any(|t| t.contains("tool:list") && t.contains("SearchAction")));
+
+    // The same statement again changes nothing.
+    describe(&served, "describe:again", vec![statement(&first.0)]).await;
+    work(&served).await;
+    assert_eq!(stored(&served).await, held);
+
+    // A new pack keeps the old catalog until it is described, then replaces all of it.
+    let second = build_pack(name, &[tool(name, "find", "Finds boards.")]);
+    let (mut index, archive) = second.clone();
+    index.archive.blob_digest = served.upload(&archive).await;
+    let landed = super::import_uploaded_with(&served, index, Some(head_of(&receipt)), true).await;
+    let _: serde_json::Value = ok("the second import", landed);
+    work(&served).await;
+    assert_eq!(browse(&served).await, (expected, 3));
+    let outdated = describe(&served, "describe:old", vec![statement(&first.0)]).await;
+    assert_eq!(refusal(&outdated[0]), "PACK_DIGEST_MISMATCH");
+    describe(&served, "describe:2", vec![statement(&second.0)]).await;
+    work(&served).await;
+    assert_eq!(browse(&served).await, (vec!["find".to_string()], 1));
+    let held = stored(&served).await;
+    assert!(!held
+        .iter()
+        .any(|t| t.contains(&digest) || t.contains("tool:remove")));
+}
+
+// spec: MEDULLA-TYPED-PACKS-R106.10
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_statement_is_judged_against_the_pack_and_refused_by_itself() {
+    let (served, _guard) = served().await;
+    let names = ["pack-state-a", "pack-state-b", "pack-state-c"];
+    let mut packs = Vec::new();
+    for name in names {
+        bind(&served, name, ADMIN).await;
+        let pack = build_pack(name, &tools(name));
+        imported(&served, &pack, None).await;
+        packs.push(pack);
+    }
+    unbind(&served, names[2]).await;
+    let differs = |tool: &str, served, effect| ToolDifference {
+        tool: tool.to_string(),
+        served,
+        effect,
+    };
+    let of = |pack: usize, differences| ConnectorStatement {
+        differences,
+        ..statement(&packs[pack].0)
+    };
+    let mut nothing = of(0, Vec::new());
+    nothing.receipt.evidence_digest = Digest256::sha256(b"{}");
+    let mut unknown = of(0, Vec::new());
+    unknown.connector = ResourceId::new("pack-state-none").unwrap();
+    let said = describe(
+        &served,
+        "describe:judged",
+        vec![
+            of(0, vec![differs("remove", true, Some(StatedEffect::Read))]),
+            nothing,
+            unknown,
+            of(2, Vec::new()),
+            of(
+                1,
+                vec![
+                    differs("list", true, Some(StatedEffect::Write)),
+                    differs("new", true, None),
+                ],
+            ),
+        ],
+    )
+    .await;
+    let codes: Vec<&str> = said.iter().map(refusal).collect();
+    assert_eq!(
+        codes,
+        [
+            "EFFECT_LOOSER_THAN_PACK",
+            "EMPTY_EVIDENCE",
+            "PACK_DIGEST_MISMATCH",
+            "PACK_NOT_APPROVED",
+            "accepted"
+        ]
+    );
+    assert!(matches!(
+        said[4],
+        StatementOutcome::Accepted {
+            agreement: PackAgreement::DiffersFromPack,
+            ..
+        }
+    ));
+    work(&served).await;
+    let held = stored(&served).await;
+    assert_eq!(
+        (mentions(&held, names[0]), mentions(&held, names[2])),
+        (0, 0)
+    );
+    let list = held
+        .iter()
+        .find(|t| t.contains("tool:list") && t.contains("actionType"));
+    assert!(
+        list.unwrap().contains("UpdateAction"),
+        "stricter than the pack"
+    );
+    // A tool the pack does not hold is in no catalog of the pack.
+    assert!(!held.iter().any(|t| t.contains("tool:new")));
+
+    // Who may not write the graph states nothing.
+    let request = Box::new(ConnectorPackDescribeRequest {
+        context: context("describe:stranger"),
+        graph: "no-such-graph".to_string(),
+        statements: vec![of(0, Vec::new())],
+    });
+    refused(
+        "a statement for a graph that is not there",
+        served
+            .pack("describe:stranger", ConnectorPackOp::Describe { request })
+            .await,
+    );
+}
+
+// spec: MEDULLA-TYPED-PACKS-R106.9
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_withdrawn_pack_is_hidden_at_once_and_removed_by_the_next_worker() {
+    let (served, _guard) = served().await;
+    let names = ["pack-gone", "pack-kept"];
+    let mut statements = Vec::new();
+    for name in names {
+        bind(&served, name, ADMIN).await;
+        let pack = build_pack(name, &tools(name));
+        imported(&served, &pack, None).await;
+        statements.push(statement(&pack.0));
+    }
+    describe(&served, "describe:both", statements).await;
+    work(&served).await;
+    assert_eq!(browse(&served).await.1, 6);
+
+    unbind(&served, names[0]).await;
+    let key = "retire:list";
+    let request = ConnectorPackRetireRequest {
+        context: context(key),
+        connector: ResourceId::new(names[1]).unwrap(),
+        uri_pages: medulla_catalog_types::connector_pack::paginate(vec![format!(
+            "tool://{}/list",
+            names[1]
+        )])
+        .unwrap(),
+    };
+    let _: serde_json::Value = ok(
+        "Retire",
+        served.pack(key, ConnectorPackOp::Retire { request }).await,
+    );
+    // No worker has run: the nodes are there, and no read of the catalog answers them.
+    let held = stored(&served).await;
+    assert!(mentions(&held, names[0]) > 0 && held.iter().any(|t| t.contains("tool:list")));
+    let kept = vec![format!("{}-how", names[1]), "remove".to_string()];
+    assert_eq!(browse(&served).await, (kept.clone(), 2));
+    let gone = CatalogReadOp::Detail {
+        asset_id: format!("urn:arbora:asset:{}:tool:remove", names[0]),
+    };
+    let answer = served
+        .call_on(
+            GRAPH,
+            "catalog:gone",
+            Method::CatalogRead { op: Box::new(gone) },
+        )
+        .await;
+    assert!(refused("a withdrawn asset", answer).starts_with("ASSET_NOT_FOUND"));
+
+    // The withdrawal is durable with its event, so a worker that starts later takes it out.
+    work(&served).await;
+    let held = stored(&served).await;
+    assert_eq!(mentions(&held, names[0]), 0);
+    assert!(!held.iter().any(|t| t.contains("tool:list")));
+    assert_eq!(browse(&served).await, (kept, 2));
+
+    // Bound again, the pack stands again without a new import.
+    bind(&served, names[0], super::SECOND_APPROVER).await;
+    work(&served).await;
+    assert_eq!(browse(&served).await.1, 5);
+}

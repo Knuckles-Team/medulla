@@ -10,7 +10,7 @@
 use medulla_server_blob::blob::BlobStateExt;
 use std::sync::Arc;
 #[cfg(feature = "redb")]
-use std::{hash::Hash, sync::OnceLock};
+use std::sync::OnceLock;
 
 use tokio::sync::RwLock;
 
@@ -36,6 +36,7 @@ use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt
 pub(crate) mod admin;
 mod approval;
 mod conformance;
+mod describe;
 #[cfg(feature = "redb")]
 pub mod importer_setting;
 pub(crate) mod reconcile;
@@ -101,6 +102,9 @@ pub async fn handle_connector_pack(
         }
         ConnectorPackOp::RevokeConformanceEvidence { request } => {
             conformance::serve_revoke(state, req_id, verified, request).await
+        }
+        ConnectorPackOp::Describe { request } => {
+            describe::serve(state, req_id, verified, *request).await
         }
     }
 }
@@ -784,13 +788,13 @@ fn authorize_importer(
     connector: &medulla_types_contract::contract::ResourceId,
     bootstrap: Option<&str>,
 ) -> Result<(), String> {
-    // The binding names the importer's verified agent id (MEDULLA-TYPED-PACKS-R074.2); an
-    // unresolved binding refuses CONNECTOR_PACK_IMPORTER_UNRESOLVED here.
-    let configured = store
-        .connector_pack_importer(verified.tenant(), connector)?
-        .or_else(|| {
-            bootstrap.and_then(|configured| bootstrap_importer(configured, connector.as_str()))
-        });
+    let configured =
+        medulla_persistence_catalog_ledgers::connector_pack::importer::current_importer(
+            store,
+            verified.tenant(),
+            connector,
+            bootstrap,
+        )?;
     if configured.as_deref() == Some(verified.agent_id()) {
         return Ok(());
     }
@@ -807,28 +811,6 @@ fn authorize_importer(
         connector.as_str(),
         verified.agent_id()
     ))
-}
-
-/// The operator's bootstrap importer for a connector with no binding, from
-/// `MEDULLA_CONNECTOR_PACK_IMPORTERS=<connector>=<agent id>,*=<agent id>` as the state read it
-/// once (`ServerState::connector_pack_importers`). Each value is a verified agent id
-/// (MEDULLA-TYPED-PACKS-R074.2), never a principal persistence id.
-#[cfg(feature = "redb")]
-fn bootstrap_importer(configured: &str, connector: &str) -> Option<String> {
-    let mut fallback = None;
-    for entry in configured.split(',') {
-        let (name, principal) = entry.trim().split_once('=')?;
-        if principal.trim().is_empty() {
-            continue;
-        }
-        if name.trim() == connector {
-            return Some(principal.trim().to_string());
-        }
-        if name.trim() == "*" {
-            fallback = Some(principal.trim().to_string());
-        }
-    }
-    fallback
 }
 
 /// Doors the served tests in `medulla-h-admin-tests` use to reach crate-private items.

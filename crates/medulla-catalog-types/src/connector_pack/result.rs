@@ -464,6 +464,15 @@ closed_error_codes! {
         /// imports and projects nothing until an administrator rebinds it
         /// (MEDULLA-TYPED-PACKS-R074.2).
         ConnectorPackImporterUnresolved => "CONNECTOR_PACK_IMPORTER_UNRESOLVED",
+        /// A statement names a pack digest that is not the one of the current head
+        /// (MEDULLA-TYPED-PACKS-R106.10).
+        PackDigestMismatch => "PACK_DIGEST_MISMATCH",
+        /// Nobody may import the described pack any more.
+        PackNotApproved => "PACK_NOT_APPROVED",
+        /// A statement says that a tool does less than its pack says.
+        EffectLooserThanPack => "EFFECT_LOOSER_THAN_PACK",
+        /// A digest in a statement is the one of an empty value, so it proves nothing.
+        EmptyEvidence => "EMPTY_EVIDENCE",
         /// The live MCP server registration is not the one the catalog attester observed: its
         /// registry revision or digest moved, or it is no longer enabled.
         McpRegistrationStale => "MCP_REGISTRATION_STALE",

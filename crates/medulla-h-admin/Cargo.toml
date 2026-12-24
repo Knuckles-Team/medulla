@@ -18,6 +18,7 @@ medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-version = { path = "../medulla-version" }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-jobs = { path = "../medulla-jobs", optional = true }
+medulla-catalog = { path = "../medulla-catalog" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-kernel = { path = "../medulla-kernel" }

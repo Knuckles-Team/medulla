@@ -1,5 +1,9 @@
 //! Valid sample values for the connector pack surface.
 
+use crate::connector_pack::describe::{
+    AdmissionReceiptHead, ConnectorPackDescribeRequest, ConnectorStatement, StatedEffect,
+    ToolDifference,
+};
 use crate::connector_pack::{
     ConnectorPackBindRequest, ConnectorPackConformanceEvidenceRequest, ConnectorPackImportRequest,
     ConnectorPackIndex, ConnectorPackOp, ConnectorPackReconcileRequest,
@@ -276,6 +280,31 @@ pub fn ops() -> Vec<(&'static str, ConnectorPackOp)> {
                     registration_config_digest: raw_digest(0xc2),
                     four_family_digest: raw_digest(0xc3),
                     expected_catalog_generation: Some(4),
+                }),
+            },
+        ),
+        (
+            "ConnectorPack.describe",
+            ConnectorPackOp::Describe {
+                request: Box::new(ConnectorPackDescribeRequest {
+                    context: mutation_context(),
+                    graph: "tenant-a".to_string(),
+                    statements: vec![ConnectorStatement {
+                        connector: connector(),
+                        pack_digest: raw_digest(0xc6),
+                        server_version: "1.2.3".to_string(),
+                        owner: Some("team-a".to_string()),
+                        receipt: AdmissionReceiptHead {
+                            receipt_id: "receipt-1".to_string(),
+                            evidence_digest: raw_digest(0xc7),
+                            admitted_at_ms: 1_700_000_000_000,
+                        },
+                        differences: vec![ToolDifference {
+                            tool: "remove_board".to_string(),
+                            served: true,
+                            effect: Some(StatedEffect::Destroy),
+                        }],
+                    }],
                 }),
             },
         ),

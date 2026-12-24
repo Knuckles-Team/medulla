@@ -84,6 +84,17 @@ pub mod worker {
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_transaction::OutboxWrite;
 
+    #[cfg(feature = "jobs")]
+    use medulla_jobs::actor_authority::{
+        CONNECTOR_CATALOG_SCOPES as CATALOG_SCOPES, CONNECTOR_PACK_PROJECTION_SCOPES as PACK_SCOPES,
+    };
+    /// Without the job authority every write is refused, whatever it asks for.
+    #[cfg(not(feature = "jobs"))]
+    const PACK_SCOPES: &[&str] = &[];
+    #[cfg(not(feature = "jobs"))]
+    const CATALOG_SCOPES: &[&str] = &[];
+
+    mod catalog;
     pub(crate) mod importer_migration;
     pub(crate) mod native;
     mod window;
@@ -553,10 +564,25 @@ pub mod worker {
         }
     }
 
+    /// Bring the graph of the connector's CURRENT head and the catalog that follows from it up
+    /// to date. Returns whether anything was committed.
+    pub(crate) async fn project(
+        state: &Arc<RwLock<ServerState>>,
+        store: &Arc<AgentLibraryStore>,
+        tenant: &str,
+        connector: &medulla_types_contract::contract::ResourceId,
+    ) -> Result<bool, String> {
+        let projected = project_graph(state, store, tenant, connector).await;
+        // A withdrawn pack leaves the catalog also when its own graph cannot be projected.
+        let ready = projected.is_ok();
+        let followed = catalog::follow(state, store, tenant, connector, ready).await;
+        Ok(projected? | followed?)
+    }
+
     /// Project the connector's CURRENT head, unless it is already visible.
     /// Returns whether the projection's graph commit ran (a dark head that
     /// projects for the first time commits; an already-visible head does not).
-    pub(crate) async fn project(
+    async fn project_graph(
         state: &Arc<RwLock<ServerState>>,
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
@@ -756,10 +782,19 @@ pub mod worker {
     /// nonce and idempotency key; the projection re-reasons the composed core
     /// corpus and completes the head, so a re-delivered row converges on the
     /// same head instead of writing twice.
-    #[cfg(feature = "jobs")]
     fn originator_context(
         server: &medulla_server_api_knob_config::server_context::ServerContext,
         importer: &str,
+    ) -> Result<VerifiedRequestContext, String> {
+        originator_with(server, importer, PACK_SCOPES)
+    }
+
+    /// The context of one agent this worker writes for, holding exactly `scopes`.
+    #[cfg(feature = "jobs")]
+    fn originator_with(
+        server: &medulla_server_api_knob_config::server_context::ServerContext,
+        importer: &str,
+        scopes: &[&str],
     ) -> Result<VerifiedRequestContext, String> {
         if importer.trim().is_empty() {
             return Err(
@@ -768,12 +803,8 @@ pub mod worker {
             );
         }
         let tenant = server.request_policy()?.expected_tenant.clone();
-        let authority = medulla_jobs::actor_authority::actor_authority(
-            importer,
-            &tenant,
-            medulla_jobs::actor_authority::CONNECTOR_PACK_PROJECTION_SCOPES,
-        )
-        .map_err(|error| {
+        let authority = medulla_jobs::actor_authority::actor_authority(importer, &tenant, scopes)
+            .map_err(|error| {
             format!("the connector pack projection authority was not captured: {error:?}")
         })?;
         Ok(VerifiedRequestContext::acting_for_job(&authority, CONSUMER))
@@ -784,9 +815,10 @@ pub mod worker {
     /// and a projection never falls back to a service actor (MEDULLA-
     /// PLACEMENT-R790.3), so every write is refused with a typed code.
     #[cfg(not(feature = "jobs"))]
-    fn originator_context(
+    fn originator_with(
         _server: &medulla_server_api_knob_config::server_context::ServerContext,
         _importer: &str,
+        _scopes: &[&str],
     ) -> Result<VerifiedRequestContext, String> {
         Err(
             "CONNECTOR_PACK_NO_JOB_AUTHORITY: this build carries no job authority (the \"jobs\" feature is off); the projection is refused"

@@ -132,6 +132,13 @@ class ConnectorPackOpAttestSelfServedCatalog(BaseModel):
     request: McpSelfServedCatalogAttestRequest
 
 
+class ConnectorPackOpDescribe(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    op: Literal["describe"]
+    request: ConnectorPackDescribeRequest
+
+
 class ConnectorPackOpCatalogAuthorityStatus(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -192,6 +199,7 @@ ConnectorPackOp = Annotated[
     | ConnectorPackOpReconcileBodies
     | ConnectorPackOpReconcileCatalog
     | ConnectorPackOpAttestSelfServedCatalog
+    | ConnectorPackOpDescribe
     | ConnectorPackOpCatalogAuthorityStatus
     | ConnectorPackOpCatalogOwnerPrincipal
     | ConnectorPackOpCatalogBindingStatus
@@ -201,6 +209,84 @@ ConnectorPackOp = Annotated[
     | ConnectorPackOpRevokeConformanceEvidence,
     Field(discriminator="op"),
 ]
+
+
+class StatedEffect(str, Enum):
+    READ = "read"
+    WRITE = "write"
+    DESTROY = "destroy"
+
+
+class ToolDifference(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    effect: StatedEffect | None = None
+    served: bool
+    tool: str
+
+
+class AdmissionReceiptHead(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    admitted_at_ms: Annotated[int, Field(ge=0)]
+    evidence_digest: Digest256
+    receipt_id: str
+
+
+class ConnectorStatement(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    connector: str
+    differences: list[ToolDifference] = Field(default_factory=list)
+    owner: str | None = None
+    pack_digest: Digest256
+    receipt: AdmissionReceiptHead
+    server_version: str
+
+
+class ConnectorPackDescribeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    context: AgentLibraryMutationContext
+    graph: str
+    statements: list[ConnectorStatement]
+
+
+class PackAgreement(str, Enum):
+    MATCHES = "matches"
+    DIFFERS_FROM_PACK = "differs_from_pack"
+
+
+class StatementOutcomeAccepted(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    agreement: PackAgreement
+    connector: str
+    outcome: Literal["accepted"]
+    pack_digest: Digest256
+
+
+class StatementOutcomeRefused(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    code: str
+    connector: str
+    detail: str
+    outcome: Literal["refused"]
+
+
+StatementOutcome = Annotated[
+    StatementOutcomeAccepted | StatementOutcomeRefused,
+    Field(discriminator="outcome"),
+]
+
+
+class ConnectorPackDescribeResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    outcomes: list[StatementOutcome]
+    schema_version: Annotated[int, Field(ge=0, le=65535)]
+    tenant_id: str
 
 
 class ConformanceEvidenceState(str, Enum):
@@ -797,6 +883,10 @@ class PackWriteErrorCode(str, Enum):
     SOURCE_REGISTRATION_NOT_FOUND = "SOURCE_REGISTRATION_NOT_FOUND"
     SOURCE_CONTRACT_MISMATCH = "SOURCE_CONTRACT_MISMATCH"
     CONNECTOR_PACK_IMPORTER_UNRESOLVED = "CONNECTOR_PACK_IMPORTER_UNRESOLVED"
+    PACK_DIGEST_MISMATCH = "PACK_DIGEST_MISMATCH"
+    PACK_NOT_APPROVED = "PACK_NOT_APPROVED"
+    EFFECT_LOOSER_THAN_PACK = "EFFECT_LOOSER_THAN_PACK"
+    EMPTY_EVIDENCE = "EMPTY_EVIDENCE"
     MCP_REGISTRATION_STALE = "MCP_REGISTRATION_STALE"
     MCP_REGISTRATION_CONFIG_CHANGED = "MCP_REGISTRATION_CONFIG_CHANGED"
 
@@ -886,6 +976,22 @@ McpCatalogReconciliationReceipt.model_rebuild()
 McpCatalogReconcileRequest.model_rebuild()
 
 McpSelfServedCatalogAttestRequest.model_rebuild()
+
+AdmissionReceiptHead.model_rebuild()
+
+ConnectorPackDescribeRequest.model_rebuild()
+
+ConnectorPackDescribeResult.model_rebuild()
+
+ConnectorPackOpDescribe.model_rebuild()
+
+ConnectorStatement.model_rebuild()
+
+StatementOutcomeAccepted.model_rebuild()
+
+StatementOutcomeRefused.model_rebuild()
+
+ToolDifference.model_rebuild()
 
 PackAnnotations.model_rebuild()
 
@@ -1033,4 +1139,15 @@ __all__ = [
     "StoppingBehaviour",
     "ToolFactDeclarer",
     "ToolSideEffects",
+    "AdmissionReceiptHead",
+    "ConnectorPackDescribeRequest",
+    "ConnectorPackDescribeResult",
+    "ConnectorPackOpDescribe",
+    "ConnectorStatement",
+    "StatementOutcomeAccepted",
+    "StatementOutcomeRefused",
+    "ToolDifference",
+    "PackAgreement",
+    "StatedEffect",
+    "StatementOutcome",
 ]

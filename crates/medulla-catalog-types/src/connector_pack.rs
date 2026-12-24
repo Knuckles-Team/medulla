@@ -22,6 +22,7 @@ pub mod catalog_authority;
 pub mod concept_path;
 pub mod conformance_evidence;
 pub mod contract_version;
+pub mod describe;
 pub mod digest;
 pub mod ids;
 pub mod index;

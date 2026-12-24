@@ -564,7 +564,10 @@ impl ConnectorPackProjectionRetryExt for AgentLibraryStore {
             if retry.record_id == head.head.record_id
                 && !retry.is_terminal()
                 && retry.next_attempt_ms <= now_ms
-                && head.head.visible_record_id.as_deref() != Some(head.head.record_id.as_str())
+                // A visible head is due only for its catalog (MEDULLA-TYPED-PACKS-R106.8).
+                && (head.catalog.is_some()
+                    || head.head.visible_record_id.as_deref()
+                        != Some(head.head.record_id.as_str()))
             {
                 due.push(connector);
             }

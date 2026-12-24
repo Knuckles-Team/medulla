@@ -75,6 +75,24 @@ pub fn escape_pack_name(name: &str) -> String {
     escaped
 }
 
+/// The name [`escape_pack_name`] encoded. Text it never writes is refused.
+pub fn unescape_pack_name(escaped: &str) -> Result<String, String> {
+    let malformed = || format!("MALFORMED_INDEX: '{escaped}' is no escaped name");
+    let mut parts = escaped.split('%');
+    let mut name = parts.next().unwrap_or_default().as_bytes().to_vec();
+    for part in parts {
+        let (code, rest) = part.split_at_checked(2).ok_or_else(malformed)?;
+        name.push(u8::from_str_radix(code, 16).map_err(|_| malformed())?);
+        name.extend_from_slice(rest.as_bytes());
+    }
+    let name = String::from_utf8(name).map_err(|_| malformed())?;
+    if escape_pack_name(&name) == escaped {
+        Ok(name)
+    } else {
+        Err(malformed())
+    }
+}
+
 /// A connector id is a [`medulla_types_contract::contract::ResourceId`] that also contains no
 /// `/`: `mcp:<connector>/<kind>/<name>` is an unambiguous prefix only if the
 /// connector cannot itself contain the separator. A grant-scoped probe that
