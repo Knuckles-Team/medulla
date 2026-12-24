@@ -47,6 +47,9 @@ pub enum MarkedRowWork {
     /// An operation on participants writes the rows the engine keeps for them, after its own
     /// check (MEDULLA-DECISION-ENGINE-R617.10).
     ParticipantRecord,
+    /// An operation of the development lifecycle writes a delivery, the landing policy of a branch
+    /// or the verdict of a gate, after its own check (MEDULLA-IDENTITY-R760.24).
+    LandingRecord,
 }
 
 tokio::task_local! {

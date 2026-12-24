@@ -350,12 +350,6 @@ async fn try_handle_sparql(
                 match visible_pack_graphs(state, graph_name, read_authority).await {
                     Err(error) => Response::err(req_id, error),
                     Ok(packs) => {
-                        // MEDULLA-FEDERATED-QUERY-R706.3 — tag-based column masking +
-                        // row filters reach the SPARQL read through the projection
-                        // adapter: the ONE rewrite (apply_policies) over the shared
-                        // Plan IR. A row filter splices in as a FILTER; a column mask
-                        // cannot be expressed inline in SPARQL 1.1, so a tagged
-                        // projection is refused until the value-level boundary lands.
                         // The caller's tenant policy set is loaded by the R706.7
                         // loader from the tenant graph's unfiltered snapshot; a
                         // malformed record refuses the read. The tenant is the
@@ -386,17 +380,11 @@ async fn try_handle_sparql(
                         if let Err(refusal) = policies.check_sparql(principal.0, *explain) {
                             return Some(Response::err(req_id, refusal));
                         }
-                        let query = match medulla_exec_incremental::policy_mask::sparql_read_rewrite(
-                            query, &policies, &principal,
-                        ) {
-                            Ok((rewritten, _applied)) => rewritten,
-                            Err(refusal) => return Some(Response::err(req_id, refusal)),
-                        };
                         // MEDULLA-TYPED-PACKS-R108.16: a query that ranks assets reads the
                         // one usage store, so the prior reflects the caller's own counts.
                         let mut projection =
                             medulla_rdf::sparql::Projection::from_wire(base_iri, type_convention);
-                        if medulla_catalog_source_types::catalog_relevance::ranks_assets(&query) {
+                        if medulla_catalog_source_types::catalog_relevance::ranks_assets(query) {
                             projection.usage = medulla_server_api::catalog_usage::load_reads_index(
                                 state,
                                 graph_name,

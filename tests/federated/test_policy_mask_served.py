@@ -102,13 +102,16 @@ async def test_cross_tenant_policy_not_applied() -> None:
         with pytest.raises(Exception) as unregistered:
             await _ids(tenant_a, label)
         assert "POLICY_TAG_UNKNOWN" in str(unregistered.value)
+        assert tag not in str(unregistered.value)
         await tenant_a.nodes.add(f"marking:{tag}", {"type": "Marking"})
         assert len(await _ids(tenant_a, label)) == 2, "a valid policy still serves"
         assert await _ids(tenant_b, label) == before_b, "the other graph reads raw"
 
-        # A malformed policy in graph A refuses A's reads; graph B is untouched.
+        # A malformed policy in graph A refuses A's reads; graph B is untouched. The answer
+        # tells the code; the record it comes from is told to the log only.
+        bad = f"policy-bad-{uuid.uuid4().hex}"
         await tenant_a.nodes.add(
-            f"policy-bad-{uuid.uuid4().hex}",
+            f"{bad}-1",
             {
                 "type": "QueryPolicy",
                 "kind": "mask",
@@ -119,6 +122,7 @@ async def test_cross_tenant_policy_not_applied() -> None:
         with pytest.raises(Exception) as refused:
             await _ids(tenant_a, label)
         assert "POLICY_RECORD_INVALID" in str(refused.value)
+        assert bad not in str(refused.value) and tag not in str(refused.value)
         assert await _ids(tenant_b, label) == before_b
 
         # The door: a foreign-tenant context is refused before any read, for

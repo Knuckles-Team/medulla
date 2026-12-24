@@ -9,7 +9,7 @@ use spargebra::{GraphUpdateOperation, SparqlParser, Update};
 pub fn parse_update(update_str: &str) -> Result<Update, String> {
     SparqlParser::new()
         .parse_update(update_str)
-        .map_err(|e| format!("sparql update parse: {e}"))
+        .map_err(|e| format!("INVALID_ARGUMENT: sparql update parse: {e}"))
 }
 
 /// Extract the ground triples an `INSERT DATA { … }` update inserts (CONCEPT:MEDULLA-KG.txn.isolation-ryow-begin-set), so

@@ -14,6 +14,7 @@ use crate::dispatch::*;
 use medulla_protocol_types::{
     change_envelope::ChangeEnvelope, change_envelope::ChangeEnvelopeDraft,
 };
+use medulla_server_graph_request_boundary::dispatch::policy_door::Judged;
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 /// The verified facts every draft of one request is compiled under.
@@ -162,11 +163,12 @@ async fn current_graph(
 /// every other method passes through unchanged.
 pub async fn compile_change_envelope_drafts(
     state: &Arc<RwLock<ServerState>>,
-    mut req: Request,
+    judged: Judged,
     verified: &VerifiedRequestContext,
-) -> Result<Request, Box<Response>> {
+) -> Result<Judged, Box<Response>> {
+    let req = judged.request();
     if !is_draft(&req.method) {
-        return Ok(req);
+        return Ok(judged);
     }
     let (core, current_version) = current_graph(state, &req.graph)
         .await
@@ -191,7 +193,7 @@ pub async fn compile_change_envelope_drafts(
         created_at_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
     };
     let key = verified.idempotency_key();
-    let compiled = match std::mem::replace(&mut req.method, Method::Ping) {
+    let compiled = match req.method.clone() {
         Method::ApplyChangeEnvelopeDraft { draft } => {
             authority
                 .compile(*draft, key, 0)
@@ -205,10 +207,7 @@ pub async fn compile_change_envelope_drafts(
         other => Ok(other),
     };
     match compiled {
-        Ok(method) => {
-            req.method = method;
-            Ok(req)
-        }
+        Ok(envelope) => Ok(judged.with_compiled_draft(envelope)),
         Err(error) => Err(Box::new(Response::err(req.id, error))),
     }
 }

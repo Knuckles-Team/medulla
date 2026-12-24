@@ -96,6 +96,11 @@ pub async fn program_score_rows(
         }
         let authority = GraphReadAuthority::from_verified(verified, &guard.isolation)
             .map_err(|error| Response::err(req_id, error))?;
+        // The encoded request names this graph, so the door did not see it
+        // (MEDULLA-FEDERATED-QUERY-R706.13).
+        if let Some(refusal) = authority.policy_refusal(&entry.core, &source.graph) {
+            return Err(Response::err(req_id, refusal));
+        }
         (Arc::clone(&entry.core), authority)
     };
     let snapshot_version = core.version();

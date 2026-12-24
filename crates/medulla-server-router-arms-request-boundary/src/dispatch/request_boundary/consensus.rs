@@ -1,4 +1,5 @@
 use super::*;
+use medulla_server_graph_request_boundary::dispatch::policy_door::Judged;
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 #[cfg(feature = "raft")]
@@ -70,20 +71,22 @@ fn clustered_route_admission(
 #[cfg(feature = "raft")]
 pub async fn route_consensus_before_gateway(
     state: &Arc<RwLock<ServerState>>,
-    req: Request,
+    judged: Judged,
     verified_context: &VerifiedRequestContext,
     identity_bootstrap: bool,
-) -> Result<Request, Box<Response>> {
+) -> Result<Judged, Box<Response>> {
+    let method = &judged.request().method;
     if !medulla_kernel::kernel::dispatch_support::is_replicated_apply()
         && matches!(
             timed_read(state).await.placement_authority(),
             medulla_server_api::state::PlacementAuthorityKind::MultiRaft
         )
         && matches!(
-            medulla_server_mutation::mutation::cluster_mutation_route(&req.method),
+            medulla_server_mutation::mutation::cluster_mutation_route(method),
             medulla_server_mutation::mutation::ClusterMutationRoute::ConsensusNative
         )
     {
+        let (req, _) = judged.into_parts();
         if matches!(req.method, Method::FinanceRecordPut { .. }) {
             precheck_finance_record_put_on_leader(state, &req, verified_context).await?;
         }
@@ -104,12 +107,13 @@ pub async fn route_consensus_before_gateway(
     // envelopes by graph and proposes each group through `dispatch_graph_op`, so it is not
     // answered here (MEDULLA-ORCH-VOCAB-R801.6: a draft batch compiles to it).
     if !medulla_kernel::kernel::dispatch_support::is_replicated_apply()
-        && !matches!(req.method, Method::ApplyChangeEnvelopes { .. })
+        && !matches!(method, Method::ApplyChangeEnvelopes { .. })
         && matches!(
-            medulla_server_mutation::mutation::cluster_mutation_route(&req.method),
+            medulla_server_mutation::mutation::cluster_mutation_route(method),
             medulla_server_mutation::mutation::ClusterMutationRoute::ConsensusFanout
         )
     {
+        let (req, _) = judged.into_parts();
         return Err(Box::new(match req.method {
             Method::MultiGraphBatchUpdate { batches_msgpack } => {
                 multi_graph_batch_update(
@@ -161,7 +165,7 @@ pub async fn route_consensus_before_gateway(
         }));
     }
 
-    Ok(req)
+    Ok(judged)
 }
 
 /// MEDULLA-FINANCE-PRIMITIVES-R004.3.2.9: on the leader of the put's group, run

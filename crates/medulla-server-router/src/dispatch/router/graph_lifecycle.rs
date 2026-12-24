@@ -436,7 +436,19 @@ async fn list_graphs(
                 }
             })
         })
-        .map(|(name, graph_type)| graph_listing(&s.registry, name, *graph_type))
+        .map(|(name, graph_type)| {
+            let mut listing = graph_listing(&s.registry, name, *graph_type);
+            // MEDULLA-FEDERATED-QUERY-R706.13: the counts tell of rows a policy holds back.
+            let bound = s
+                .registry
+                .get(name)
+                .and_then(|entry| read_authority.policy_refusal(&entry.core, name));
+            if bound.is_some() {
+                listing.completeness_cursor = None;
+                listing.index_manifests.clear();
+            }
+            listing
+        })
         .collect();
     Response::ok(
         req_id,

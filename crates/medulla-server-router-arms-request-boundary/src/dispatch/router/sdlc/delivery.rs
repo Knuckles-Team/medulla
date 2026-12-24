@@ -539,7 +539,7 @@ pub(in crate::dispatch::router) async fn recover_at_boot(
         return Ok(0);
     }
     let changed = operations.len() as u32;
-    commit(state, &target, bounded(operations)?).await?;
+    commit_landing(state, &target, bounded(operations)?).await?;
     Ok(changed)
 }
 
@@ -615,7 +615,7 @@ pub(super) async fn open(
         {
             DispatchOutcome::Dispatched(delivery) => {
                 if !reopened {
-                    commit(
+                    commit_landing(
                         state,
                         &target,
                         vec![delivery_operation(&delivery, &target)?],
@@ -842,7 +842,7 @@ pub(super) async fn feedback(
             operations.extend(defect_operations(&write, &target)?);
         }
         let operations = bounded(operations)?;
-        commit(state, &target, operations).await?;
+        commit_landing(state, &target, operations).await?;
         Ok(DeliveryFeedbackReceipt {
             duplicate: false,
             delivered_to: routed.iter().map(|d| d.id.clone()).collect(),
@@ -876,7 +876,7 @@ pub(super) async fn report(
         let recorded =
             record_report(&delivery, &write, &known_verdicts).map_err(|e| e.to_string())?;
         let ended = end_if_done(&recorded, EndTrigger::Report, now_ms());
-        commit(state, &target, vec![delivery_operation(&ended, &target)?]).await?;
+        commit_landing(state, &target, vec![delivery_operation(&ended, &target)?]).await?;
         Ok(answer(ended))
     }
     .await;
@@ -945,7 +945,7 @@ pub(super) async fn stop(
         )?;
         let ended = end_if_done(&delivery, EndTrigger::Stopped, now_ms());
         if ended != delivery {
-            commit(state, &target, vec![delivery_operation(&ended, &target)?]).await?;
+            commit_landing(state, &target, vec![delivery_operation(&ended, &target)?]).await?;
         }
         Ok(answer(ended))
     }
@@ -967,7 +967,7 @@ pub(super) async fn respond(
             &request.delivery_id,
         )?;
         let answered = record_answer(&delivery, &request.answer)?;
-        commit(
+        commit_landing(
             state,
             &target,
             vec![delivery_operation(&answered, &target)?],
@@ -1006,7 +1006,7 @@ pub(super) async fn retry(
         let before = delivery.clone();
         delivery = recovered(&delivery, &expired, &effects, now);
         if delivery != before {
-            commit(
+            commit_landing(
                 state,
                 &target,
                 vec![delivery_operation(&delivery, &target)?],
@@ -1042,7 +1042,7 @@ pub(super) async fn retry(
                 ended_reason: None,
                 recovery: None,
             });
-            commit(
+            commit_landing(
                 state,
                 &target,
                 vec![delivery_operation(&delivery, &target)?],

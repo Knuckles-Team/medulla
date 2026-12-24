@@ -9,9 +9,12 @@ use std::sync::Arc;
 
 use medulla_exec_incremental::exec::PlanCtx;
 use medulla_exec_incremental::policy_doors;
-use medulla_exec_incremental::policy_mask::{PolicyEvaluation, PolicyEvaluationLog, PolicySet};
+use medulla_exec_incremental::policy_mask::{
+    MaskMethod, PolicyEvaluation, PolicyEvaluationLog, PolicySet,
+};
 use medulla_graph_core::graph::GraphCore;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
+use medulla_sql_lang::sql::governed_read::{governed_read, ColumnMask, ReadRules};
 
 /// The policies one read is held to, whom they judge, and the records of their evaluation.
 pub struct StatementPolicies {
@@ -77,9 +80,21 @@ impl StatementPolicies {
             return Ok((query.to_owned(), None));
         }
         let refuse = |why: &str| format!("{}: {why}", policy_doors::UNSUPPORTED);
-        let masked = |column: &str| self.set.masks_from(column, &self.principal);
-        let read =
-            medulla_sql_lang::sql::governed_read::governed_read(query, &masked).map_err(refuse)?;
+        let mask = |column: &str| {
+            let mask = self.set.binding_mask(column, &self.principal)?;
+            Some(match mask.method {
+                MaskMethod::Null => ColumnMask::Null,
+                MaskMethod::Redact => ColumnMask::Redact,
+                MaskMethod::Hash => ColumnMask::Hash,
+                MaskMethod::Partial => ColumnMask::Partial,
+            })
+        };
+        let filters = self.set.row_filters.iter();
+        let rules = ReadRules {
+            mask: &mask,
+            row_filters: filters.map(|filter| filter.predicate.as_str()).collect(),
+        };
+        let read = governed_read(query, &rules).map_err(refuse)?;
         if tables.get_view(&read.table)?.is_some() || tables.get_matview(&read.table)?.is_some() {
             return Err(refuse("it reads a view"));
         }
@@ -88,11 +103,6 @@ impl StatementPolicies {
                 "a shape judges a row by its id, which it does not name",
             ));
         }
-        let (query, _applied) = medulla_exec_incremental::policy_mask::sql_read_rewrite(
-            &read.text,
-            &self.set,
-            &medulla_exec_incremental::policy_mask::PrincipalRef::from(self.principal.as_str()),
-        )?;
         let gate = self
             .set
             .has_shapes()
@@ -101,7 +111,7 @@ impl StatementPolicies {
                 policies: self.set,
                 log: self.log,
             });
-        Ok((query, gate))
+        Ok((read.text, gate))
     }
 }
 

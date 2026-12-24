@@ -36,7 +36,16 @@ pub fn stored_policies(
         view.node_properties
             .extend(rows.into_iter().map(|(id, row)| (id, row.into())));
     }
-    load_policy_set(tenant, &view).map(Some)
+    load_policy_set(tenant, &view)
+        .inspect_err(|error| {
+            tracing::warn!(
+                code = error.code,
+                record = %error.record,
+                field = error.field,
+                "a query policy cannot be applied"
+            );
+        })
+        .map(Some)
 }
 
 impl PolicySet {

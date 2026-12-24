@@ -10,7 +10,8 @@ use std::sync::Arc;
 use medulla_exec_incremental::policy_doors::{stored_policies, UNSUPPORTED};
 use medulla_graph_core::graph::{GraphCore, ANY_POLICY};
 use medulla_isolation::isolation::{access_clock_ms, AccessLevel, AccessQuery};
-use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::{CarrierAuthority, GraphReadAuthority};
@@ -30,7 +31,7 @@ pub const GOVERNED: [&str; 6] = [
 pub const PLAIN_WRITES: [&str; 4] = ["AddEdge", "AddNode", "BatchUpdate", "CreateNodeIfAbsent"];
 
 /// The methods that neither answer nor use the rows of a graph.
-pub const WITHOUT_ROWS: [&str; 92] = [
+pub const WITHOUT_ROWS: [&str; 91] = [
     // The service, its clusters and its graphs as a whole.
     "Backup",
     "CancelRequest",
@@ -48,7 +49,6 @@ pub const WITHOUT_ROWS: [&str; 92] = [
     "IngestWorkerStatus",
     "ListGraphs",
     "ListRegisteredServers",
-    "Metrics",
     "Ping",
     "PlacementAdmin",
     "PlacementRoute",
@@ -132,9 +132,96 @@ pub const WITHOUT_ROWS: [&str; 92] = [
 /// The rights of the pure computations over what the request holds.
 pub const COMPUTATIONS: [&str; 2] = ["compute:datascience", "compute:finance"];
 
+/// A request the door let in. Only [`Judged::of`] makes one, so a step that takes one comes after
+/// the door, and none that proposes, commits or answers takes less.
+pub struct Judged {
+    req: Request,
+    again: Option<AskAgain>,
+}
+
+/// What the door still asks when the method has run, because a graph was not in memory before.
+pub struct AskAgain {
+    graph: String,
+    method: Method,
+}
+
+impl Judged {
+    /// Ask the door about `req`. A committed command (`replicated`) was judged by the replica that
+    /// proposed it.
+    pub async fn of(
+        state: &Arc<RwLock<ServerState>>,
+        req: Request,
+        verified: &VerifiedRequestContext,
+        replicated: bool,
+    ) -> Result<Self, Box<Response>> {
+        if replicated {
+            return Ok(Self { req, again: None });
+        }
+        let graph = match &req.method {
+            Method::IcvConfigure {
+                graph: Some(target),
+                ..
+            } => target.clone(),
+            _ => req.graph.clone(),
+        };
+        let writes = medulla_server_auth::access::requires_write(&req.method);
+        let mut door = ask(state, &graph, verified, &req.method).await;
+        if writes && door == Door::Unknown {
+            medulla_server_api::api::reentry::ensure_graph_resident(state, &graph).await;
+            door = ask(state, &graph, verified, &req.method).await;
+        }
+        let again = match door {
+            Door::Open => None,
+            Door::Refused(refusal) => return Err(Box::new(Response::err(req.id, refusal))),
+            Door::Unknown if writes => {
+                return Err(Box::new(Response::err(req.id, unknown(&graph))));
+            }
+            Door::Unknown => Some(AskAgain {
+                graph,
+                method: req.method.clone(),
+            }),
+        };
+        Ok(Self { req, again })
+    }
+
+    /// The request.
+    pub fn request(&self) -> &Request {
+        &self.req
+    }
+
+    /// The same request with the envelope its draft compiles to.
+    pub fn with_compiled_draft(mut self, envelope: Method) -> Self {
+        self.req.method = envelope;
+        self
+    }
+
+    /// The request, and what to ask before its answer leaves.
+    pub fn into_parts(self) -> (Request, Option<AskAgain>) {
+        (self.req, self.again)
+    }
+}
+
+impl AskAgain {
+    /// `response`, unless a policy of the graph, which has opened since, holds it back.
+    pub async fn settle(
+        self,
+        state: &Arc<RwLock<ServerState>>,
+        verified: &VerifiedRequestContext,
+        response: Response,
+    ) -> Response {
+        match ask(state, &self.graph, verified, &self.method).await {
+            Door::Refused(refusal) => Response::err(response.id, refusal),
+            Door::Unknown if response.error.is_none() => {
+                Response::err(response.id, unknown(&self.graph))
+            }
+            _ => response,
+        }
+    }
+}
+
 /// What the door says to one request.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Door {
+enum Door {
     /// No policy binds the caller, or the method keeps the policies.
     Open,
     /// The refusal of the request.
@@ -145,7 +232,7 @@ pub enum Door {
 }
 
 /// The refusal of a request whose policies stay unknown.
-pub fn unknown(graph: &str) -> String {
+fn unknown(graph: &str) -> String {
     format!(
         "{}: the query policies of graph '{graph}' are not in memory yet; retry",
         medulla_types_contract::contract::ServerErrorCode::PartialMaterialization
@@ -153,7 +240,7 @@ pub fn unknown(graph: &str) -> String {
 }
 
 /// Whether a query policy of `graph`, or of another graph `method` names, stands against it.
-pub async fn ask(
+async fn ask(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
     verified: &VerifiedRequestContext,
@@ -179,7 +266,13 @@ pub async fn ask(
         }
     }
     if !PLAIN_WRITES.contains(&name.as_str()) {
-        for other in named_graphs(method).iter().filter(|other| *other != graph) {
+        let mut named = named_graphs(method);
+        if READ_EVERY_GRAPH.contains(&name.as_str()) {
+            let state = state.read().await;
+            let entries = state.registry.all_entries();
+            named.extend(entries.into_iter().map(|entry| entry.name.clone()));
+        }
+        for other in named.iter().filter(|other| *other != graph) {
             let bound = bound_graph(state, other, verified, &mut unknown).await;
             if let Some(refusal) =
                 bound.and_then(|(core, authority)| authority.policy_refusal(&core, other))
@@ -194,6 +287,9 @@ pub async fn ask(
         Door::Open
     }
 }
+
+/// The reads over the changes of every graph in memory; they name none.
+pub const READ_EVERY_GRAPH: [&str; 2] = ["CepPoll", "CepSubscribe"];
 
 /// The computations that ask whether a series they name is a stored forecast.
 pub const READS_A_SERIES: [&str; 2] = ["FinanceMarket", "FinancePositionSize"];
@@ -210,6 +306,8 @@ fn keeps_policies(method: &Method, name: &str) -> bool {
     #[cfg(feature = "knowledge-batch")]
     use medulla_ingestion_types::knowledge_stream::KnowledgeStreamQuery;
     match method {
+        // MEDULLA-FEDERATED-QUERY-R731: it becomes a job, which reads for nobody a policy knows.
+        _ if method.runs_as_job() => false,
         #[cfg(feature = "query")]
         Method::UnifiedQuery {
             code_map,
@@ -341,6 +439,12 @@ fn named_graphs(method: &Method) -> BTreeSet<String> {
     found.names
 }
 
+/// Whether what stands under `key` names a graph.
+fn names_a_graph(key: &str) -> bool {
+    let key = key.to_ascii_lowercase();
+    key.contains("graph") || key.contains("repo")
+}
+
 /// Collects texts from an encoded method; `inside` is set below a key that names graphs.
 #[derive(Default)]
 struct Texts {
@@ -394,10 +498,7 @@ impl<'de> serde::de::Visitor<'de> for &mut Texts {
     fn visit_map<A: serde::de::MapAccess<'de>>(self, mut entries: A) -> Result<(), A::Error> {
         let outer = self.inside;
         while let Some(key) = entries.next_key::<serde_json::Value>()? {
-            self.inside = outer
-                || key
-                    .as_str()
-                    .is_some_and(|key| key.contains("graph") || key.contains("repo"));
+            self.inside = outer || key.as_str().is_some_and(names_a_graph);
             entries.next_value_seed(&mut *self)?;
         }
         self.inside = outer;

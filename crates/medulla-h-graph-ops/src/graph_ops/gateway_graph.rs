@@ -103,7 +103,7 @@ pub fn stamp_owner_id_if_applicable(
             .get_identity(caller_id)
             .map(|identity| identity.teams)
             .unwrap_or_default();
-        let head_id = medulla_graph_core::memory_snapshot::head_node_id(&request.doc_id);
+        let head_id = medulla_core::memory_snapshot::head_node_id(&request.doc_id);
         for write in &mut plan.writes {
             if let Some(stamped) = medulla_isolation::isolation::stamp_owner_id_if_absent(
                 &write.properties_msgpack,
@@ -545,8 +545,7 @@ pub fn apply_apply_mutation(
         }
         #[cfg(feature = "shacl")]
         {
-            let update = medulla_rdf::update::parse_update(&query)
-                .map_err(|error| format!("INVALID_ARGUMENT: ApplyMutation: {error}"))?;
+            let update = medulla_rdf::update::parse_update(&query)?;
             if !medulla_rdf::update::referenced_named_graphs(&update).is_empty() {
                 return Err(
                     "INVALID_ARGUMENT: ApplyMutation: graph-scoped updates cannot address a named RDF graph"

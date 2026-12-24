@@ -3,6 +3,7 @@ use crate::dispatch::*;
 use medulla_server_consensus::dispatch::consensus::propose_native_mutation;
 #[cfg(feature = "raft")]
 use medulla_server_graph::dispatch::change_envelope::multi_graph_batch_update;
+use medulla_server_graph_request_boundary::dispatch::policy_door::Judged;
 use medulla_server_graph_request_boundary::dispatch::request_boundary::preflight::{
     preflight_rdf_body_bound, preflight_request_msgpack,
 };
@@ -307,7 +308,7 @@ pub async fn dispatch_preamble_checks(
     mut req: Request,
     verified_context: &VerifiedRequestContext,
     state_machine_authorized: bool,
-) -> Result<(Request, DispatchAuthority), Box<Response>> {
+) -> Result<(Judged, DispatchAuthority), Box<Response>> {
     medulla_server_api::opening_wait::enter_boundary();
     // EH-404: who acts on an elevation comes from the verified context, never
     // the body, and is fixed here -- before consensus routing -- so a replica
@@ -389,15 +390,21 @@ pub async fn dispatch_preamble_checks(
         .await;
     }
 
+    // MEDULLA-FEDERATED-QUERY-R706.13: a query policy that binds the caller stops every method that
+    // is not shown to keep it, before anything reads, proposes, writes or answers for the request.
+    // What follows takes the judged request only.
+    let judged = Judged::of(state, req, verified_context, state_machine_authorized).await?;
+
     // A client change-envelope draft becomes its governed envelope here, after
     // authorization and before material preflight, consensus and dispatch.
-    let req =
+    let judged =
         medulla_server_graph_served_methods::dispatch::change_envelope_draft::compile_change_envelope_drafts(
             state,
-            req,
+            judged,
             verified_context,
         )
         .await?;
+    let req = judged.request();
 
     if let Err(error) = preflight_request_msgpack(&req.method) {
         return Err(Box::new(Response::err(req.id, error)));
@@ -425,28 +432,28 @@ pub async fn dispatch_preamble_checks(
     // A transaction id is a routing handle, never a bearer credential. Check an
     // open Commit owner before local or consensus routing; durable keyed replay
     // remains in the post-removal receipt boundary.
-    preflight_commit_owner(state, req.id, &req, verified_context).await?;
+    preflight_commit_owner(state, req.id, req, verified_context).await?;
 
-    check_submit_work_item_context(&req, verified_context, authority)?;
-    check_agent_run_delegation(state, &req, verified_context, authority).await?;
+    check_submit_work_item_context(req, verified_context, authority)?;
+    check_agent_run_delegation(state, req, verified_context, authority).await?;
 
     // Cluster writes cross consensus at the authenticated request boundary. The
     // complete mutation inventory is partitioned between graph commands and typed
     // native commands; a command constructor failure is returned before any local
     // saga or store mutation.
     #[cfg(feature = "raft")]
-    check_cluster_placement_before_consensus(state, &req).await?;
+    check_cluster_placement_before_consensus(state, req).await?;
 
     #[cfg(feature = "raft")]
-    let req = route_consensus_before_gateway(
+    let judged = route_consensus_before_gateway(
         state,
-        req,
+        judged,
         verified_context,
         authority.identity_bootstrap(),
     )
     .await?;
 
-    Ok((req, authority))
+    Ok((judged, authority))
 }
 
 #[cfg(test)]

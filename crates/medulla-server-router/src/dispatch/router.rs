@@ -14,7 +14,7 @@ use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_knowledge_stream;
 #[cfg(feature = "modality-serving")]
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_served_modality;
-use medulla_server_graph_request_boundary::dispatch::policy_door;
+use medulla_server_graph_request_boundary::dispatch::policy_door::Judged;
 #[cfg(feature = "sparql-http")]
 use medulla_server_graph_served_methods::dispatch::sparql_update::{
     coordinated_rdf_graph_write, coordinated_sparql_http_update,
@@ -298,7 +298,7 @@ impl MethodHandler for PlaneHandler {
 /// layout past the query depth limit with every newly served RPC.
 pub fn dispatch_request_method<'a>(
     state: &'a Arc<RwLock<ServerState>>,
-    req: Request,
+    req: Judged,
     verified_context: &'a VerifiedRequestContext,
     authority: DispatchAuthority,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Response> + Send + 'a>> {
@@ -383,10 +383,11 @@ fn analytical_query_job(
 
 async fn dispatch_request_method_inner(
     state: &Arc<RwLock<ServerState>>,
-    req: Request,
+    req: Judged,
     verified_context: &VerifiedRequestContext,
     authority: DispatchAuthority,
 ) -> Response {
+    let (req, ask_again) = req.into_parts();
     let method = analytical_query_job(req.method, &req.graph, verified_context);
     // MEDULLA-UNIFIED-DATA-PLANE-R795.1: an `IcvConfigure` that names another graph is
     // dispatched against that graph, so its write access is checked for the target and
@@ -413,23 +414,6 @@ async fn dispatch_request_method_inner(
             retargeted = Some(target.clone());
         }
     }
-    // MEDULLA-FEDERATED-QUERY-R706.13: a query policy that binds the caller stops every method that
-    // is not shown to keep it, before the method reads or writes.
-    let policed = retargeted.as_deref().unwrap_or(&req.graph).to_owned();
-    let door = if authority.state_machine_authorized() {
-        policy_door::Door::Open
-    } else {
-        policy_door::ask(state, &policed, verified_context, &method).await
-    };
-    let ask_again = match door {
-        policy_door::Door::Open => None,
-        policy_door::Door::Refused(refusal) => return Response::err(req.id, refusal),
-        // A write has waited for its graph at the request boundary.
-        policy_door::Door::Unknown if medulla_server_auth::access::requires_write(&method) => {
-            return Response::err(req.id, policy_door::unknown(&policed));
-        }
-        policy_door::Door::Unknown => Some(method.clone()),
-    };
     // MEDULLA-FEDERATED-QUERY-R752.1: an N-Quads or TriG body that names other graphs commits as
     // one atomic write across those graphs, through the SPARQL update coordinator.
     #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
@@ -528,15 +512,8 @@ async fn dispatch_request_method_inner(
             medulla_server_api::request_scope::VECTORS_UNREADABLE,
         );
     }
-    // The graph has opened since: what its policies hold back does not leave now either.
-    if let Some(method) = ask_again {
-        match policy_door::ask(state, &policed, verified_context, &method).await {
-            policy_door::Door::Refused(refusal) => return Response::err(req.id, refusal),
-            policy_door::Door::Unknown if response.error.is_none() => {
-                return Response::err(req.id, policy_door::unknown(&policed));
-            }
-            _ => {}
-        }
+    match ask_again {
+        Some(ask_again) => ask_again.settle(state, verified_context, response).await,
+        None => response,
     }
-    response
 }
