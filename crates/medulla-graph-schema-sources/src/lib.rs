@@ -19,6 +19,7 @@ use std::sync::{Arc, OnceLock};
 use medulla_types_contract::contract::Digest256;
 
 mod proof;
+pub mod stored;
 
 /// Exact legacy v2 graph-scoped integrity-policy shape, retained only by the
 /// read-old/write-current migration decoders.
@@ -504,8 +505,10 @@ fn validate_document_digest(
 }
 
 /// The schema sources of one graph: the immutable core catalog and the bounded dynamic sources.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
+///
+/// The encoded form ([`stored::StoredSchemaSources`]) names no core module: every reader takes
+/// the catalog of its own binary, so the documents would be written to be dropped.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GraphSchemaSources {
     /// Immutable engine-owned catalog. Not counted against `dynamic`'s quota.
     pub core: BTreeMap<String, GraphSchemaSource>,
