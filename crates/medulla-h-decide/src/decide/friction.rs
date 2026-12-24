@@ -136,7 +136,7 @@ mod served {
                 _ => "ACCESS_DENIED: the friction op needs a knowledge scope".to_string(),
             });
         }
-        let (view, _) = filtered_view_versioned(state, verified.agent_id(), &graph).await?;
+        let (view, _) = filtered_view_versioned(state, verified, &graph).await?;
         let tenant = verified.tenant();
         match op {
             FrictionOp::Report { report, .. } => file(graph, &view, verified, report),

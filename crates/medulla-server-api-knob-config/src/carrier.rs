@@ -407,6 +407,8 @@ pub struct GraphReadAuthority {
     /// (MEDULLA-IDENTITY-R023.3, R023.5). Distinct from `actor`, the agent that
     /// carries the request.
     principal: String,
+    /// Whether what is read outlives the request ([`Self::closed`]).
+    closed: bool,
     #[cfg(feature = "security")]
     actor: String,
     #[cfg(feature = "security")]
@@ -442,6 +444,7 @@ impl GraphReadAuthority {
             Ok(Self {
                 carrier,
                 principal: context.principal().to_string(),
+                closed: false,
                 actor,
                 isolation: Arc::new(isolation.clone()),
                 source: Arc::default(),
@@ -454,8 +457,24 @@ impl GraphReadAuthority {
             Ok(Self {
                 carrier,
                 principal: context.principal().to_string(),
+                closed: false,
             })
         }
+    }
+
+    /// This authority for a read whose result outlives the request, as a decision, a learned
+    /// artefact or a bundle does: it holds no marking and names no principal, so nothing of a
+    /// marked row but its id, and no row a principal keeps to itself, enters it, for a holder either
+    /// (MEDULLA-IDENTITY-R944). Owner, sharing, source, stewardship and tenant count as ever.
+    #[must_use]
+    pub fn closed(mut self) -> Self {
+        self.closed = true;
+        self
+    }
+
+    /// Whether this authority holds nothing beyond the request ([`Self::closed`]).
+    pub(crate) fn is_closed(&self) -> bool {
+        self.closed
     }
 
     /// Attach the graph this authority reads, once per request, so a point read resolves the
@@ -680,10 +699,34 @@ impl GraphReadAuthority {
         }
     }
 
+    /// Remove from `view`, a view of `core` that other rules have narrowed, the rows of the
+    /// tenants the reader does not reach: the tenant leg of [`Self::filter_view`], for a read
+    /// whose row rules a policy lease decides. `core` is the complete graph, since the rows of the
+    /// tenant tree may be gone from the view.
+    pub fn narrow_to_reached_tenants(&self, core: &GraphCore, view: &mut GraphView) {
+        #[cfg(feature = "security")]
+        if let Some(carrier) = self
+            .carrier
+            .as_ref()
+            .filter(|_| !self.isolation.is_system(&self.actor))
+        {
+            let tenant = carrier.log_owner().0;
+            let reach = self
+                .reach
+                .get_or_init(|| crate::read_scope::tenant_reach_of(core, tenant));
+            crate::read_scope::narrow_to_tenants(view, tenant, reach);
+        }
+        #[cfg(not(feature = "security"))]
+        let _ = (core, view);
+    }
+
     /// The verified principal the request reads for (MEDULLA-IDENTITY-R023.3).
     #[cfg(feature = "security")]
     fn read_principal(&self) -> Option<ReadPrincipal> {
-        self.carrier.as_ref().map(CarrierAuthority::read_principal)
+        self.carrier
+            .as_ref()
+            .filter(|_| !self.closed)
+            .map(CarrierAuthority::read_principal)
     }
 
     /// Whether another principal keeps the row to itself, also when the same agent carries both.
@@ -734,13 +777,14 @@ impl GraphReadAuthority {
     pub fn view_cache_key(&self) -> String {
         let markings: Vec<String> = self.held_markings().into_iter().collect();
         format!(
-            "{}\u{1f}{}\u{1f}{}\u{1f}{}",
+            "{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}",
             self.isolation.read_key(&self.actor),
             self.carrier
                 .as_ref()
                 .map_or("", CarrierAuthority::tenant_scope),
             markings.join("\0"),
-            self.principal
+            self.principal,
+            if self.closed { "closed" } else { "" }
         )
     }
 

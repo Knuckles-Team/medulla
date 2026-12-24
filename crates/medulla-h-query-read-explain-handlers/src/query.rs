@@ -130,6 +130,10 @@ pub mod base;
 pub use base::*;
 pub mod sql_read;
 pub use sql_read::*;
+#[cfg(feature = "query")]
+pub mod statement_policies;
+#[cfg(feature = "query")]
+pub use statement_policies::*;
 pub mod sql_write;
 pub use sql_write::*;
 pub mod explain_wire_a;

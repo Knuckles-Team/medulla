@@ -52,9 +52,12 @@ pub(super) fn call_limit(
 ) -> Result<Duration, String> {
     let attempt = client
         .get_config_value(&AmazonS3ConfigKey::Client(ClientConfigKey::Timeout))
-        .map(|timeout| humantime::parse_duration(&timeout))
+        .map(|timeout| {
+            let signed: jiff::SignedDuration = timeout.parse()?;
+            Duration::try_from(signed)
+        })
         .transpose()
-        .map_err(|error| format!("object-store request timeout: {error}"))?
+        .map_err(|error: jiff::Error| format!("object-store request timeout: {error}"))?
         .unwrap_or_default();
     let request = retry
         .retry_timeout

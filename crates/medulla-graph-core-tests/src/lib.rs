@@ -10,13 +10,28 @@
 #![deny(missing_docs)]
 #![cfg(test)]
 
+mod change_set_tests;
+mod core_readthrough_tests;
 mod edge_identity_tests;
 mod graph_concurrency_tests;
 mod graph_tests;
 mod index_tests;
+mod jsonpath_tests;
+mod lifecycle_tests;
+mod memory_snapshot_tests;
+#[cfg(feature = "security")]
+mod rls_projection_cache_tests;
+mod rls_tests;
+#[cfg(feature = "security")]
+mod rls_view_cache_tests;
 mod row_markings_tests;
 mod rows_image_tests;
 mod sealed_record_tests;
+mod snapshot_tests;
 #[cfg(feature = "security")]
 mod source_access_tests;
 mod test_threads;
+mod txn_maintenance_tests;
+mod unreadable_tests;
+mod version_commits_tests;
+mod view_tests;

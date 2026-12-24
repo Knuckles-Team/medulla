@@ -174,6 +174,11 @@ async fn two_writers_between_graphs_never_split_one_query_snapshot() {
                 n += 1;
                 put(&ga, "ctr", serde_json::json!({"type": "Counter", "n": n}));
                 put(&gb, "ctr", serde_json::json!({"type": "Counter", "n": n}));
+                // A dataset that commits without a pause answers no query (each one retries a
+                // bounded number of times), so the writer commits in bursts.
+                if n.is_multiple_of(8) {
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
             }
         })
     };

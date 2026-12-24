@@ -331,8 +331,8 @@ async fn resume_activates_once() {
     let items = judged_items(&h).await;
     let verified = VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT);
     let reader = LogReader::of(&verified);
-    let active = graph_vectors(&h.state, "decider", ACTIVE).await.unwrap();
-    let shadow = graph_vectors(&h.state, "decider", SHADOW).await.unwrap();
+    let active = graph_vectors(&h.state, &verified, ACTIVE).await.unwrap();
+    let shadow = graph_vectors(&h.state, &verified, SHADOW).await.unwrap();
     let gens = Generations {
         active: &active,
         shadow: &shadow,
@@ -644,8 +644,8 @@ async fn refusal_codes() {
     // A pointer that moved during the cycle is a conflict, never overwritten.
     let verified = VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT);
     let reader = LogReader::of(&verified);
-    let active = graph_vectors(&h.state, "decider", ACTIVE).await.unwrap();
-    let shadow = graph_vectors(&h.state, "decider", SHADOW).await.unwrap();
+    let active = graph_vectors(&h.state, &verified, ACTIVE).await.unwrap();
+    let shadow = graph_vectors(&h.state, &verified, SHADOW).await.unwrap();
     let gens = Generations {
         active: &active,
         shadow: &shadow,

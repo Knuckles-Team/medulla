@@ -129,6 +129,9 @@ async fn current_graph(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
 ) -> Result<(Arc<medulla_graph_core::graph::GraphCore>, u64), String> {
+    // A graph that left memory is opened first: a draft answers of it what it answers of a graph
+    // in memory (MEDULLA-DURABLE-KERNEL-R086.2).
+    medulla_server_api::api::reentry::ensure_graph_resident(state, graph).await;
     let (core, persistence) = {
         let s = timed_read(state).await;
         let core = s

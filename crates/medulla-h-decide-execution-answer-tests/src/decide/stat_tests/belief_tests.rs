@@ -21,7 +21,7 @@ fn tool_plan() -> medulla_query_types::wire::Plan {
 /// caller, sorted.
 async fn direct_ids(h: &Harness, ts: f64) -> Vec<String> {
     let view =
-        medulla_h_decide_base::decide::stat_support::filtered_view(&h.state, "decider", GRAPH)
+        medulla_h_decide_base::decide::stat_support::filtered_view(&h.state, &verified(), GRAPH)
             .await
             .unwrap();
     let mut plan = tool_plan();

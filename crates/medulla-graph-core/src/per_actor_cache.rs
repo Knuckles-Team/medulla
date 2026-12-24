@@ -19,7 +19,7 @@ use parking_lot::Mutex;
 /// unboundedly. Realistic concurrent-actor counts (service accounts, interactive users)
 /// are small; a capacity miss costs exactly what every call cost before the cache
 /// existed — never worse.
-pub(crate) const CAPACITY: usize = 64;
+pub const CAPACITY: usize = 64;
 
 /// One kept result.
 struct Kept<T> {
@@ -75,7 +75,7 @@ impl<T> Inner<T> {
 }
 
 /// One bounded per-actor cache of an expensive, RLS-filtered read result.
-pub(crate) struct PerActorCache<T>(Mutex<Inner<T>>);
+pub struct PerActorCache<T>(Mutex<Inner<T>>);
 
 impl<T> Default for PerActorCache<T> {
     fn default() -> Self {
@@ -105,7 +105,7 @@ impl<T> PerActorCache<T> {
     /// lock a concurrent rebuild's `put` also wants. Entries are unreachable past an
     /// [`Self::invalidate_all`] regardless (it clears them outright), so `get` never needs
     /// to consult `generation` itself.
-    pub(crate) fn get(&self, actor: &str, current_version: u64) -> Option<Arc<T>> {
+    pub fn get(&self, actor: &str, current_version: u64) -> Option<Arc<T>> {
         let mut inner = self.0.lock();
         let hit = match inner.entries.get(actor) {
             Some(kept)
@@ -125,7 +125,7 @@ impl<T> PerActorCache<T> {
     /// The current whole-image generation, to be captured by a caller BEFORE it starts an
     /// (unlocked, potentially slow) rebuild and handed back to [`Self::put`] once that
     /// rebuild finishes — see the `generation` field doc for why.
-    pub(crate) fn generation(&self) -> u64 {
+    pub fn generation(&self) -> u64 {
         self.0.lock().generation
     }
 
@@ -139,7 +139,7 @@ impl<T> PerActorCache<T> {
     /// simply re-triggers a fresh, now-current build). Checked and written under the SAME
     /// lock `invalidate_all` takes, so there is no window between the check and the store
     /// where a concurrent invalidation could sneak in.
-    pub(crate) fn put(
+    pub fn put(
         &self,
         actor: String,
         version: u64,
@@ -178,7 +178,7 @@ impl<T> PerActorCache<T> {
     /// build's eventual `put` either lands strictly before this call (and is then wiped by
     /// the `entries.clear()` below) or strictly after (and is then rejected by the
     /// generation check) — never both bypassed.
-    pub(crate) fn invalidate_all(&self) {
+    pub fn invalidate_all(&self) {
         let mut inner = self.0.lock();
         inner.generation += 1;
         inner.entries.clear();

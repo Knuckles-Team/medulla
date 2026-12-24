@@ -55,7 +55,7 @@ pub async fn read(
     if tasks.is_empty() {
         return Ok(BoundedVec::default());
     }
-    let core = topology_read::graph_core(state, graph, verified).await?;
+    let core = topology_read::rows_core(state, graph, verified).await?;
     let graph = graph.to_string();
     let tasks = tasks.to_vec();
     let steps = tokio::task::spawn_blocking(move || {

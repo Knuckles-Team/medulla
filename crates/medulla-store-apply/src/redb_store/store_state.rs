@@ -362,8 +362,9 @@ pub(crate) fn validate_mutation_batch_route_and_lowering(
             && !crossmodal_sentinel
         {
             return Err(format!(
-                "MutationBatch operation {} is not lowered to the atomic graph-row kernel",
-                operation.ordinal
+                "MutationBatch operation {} ({}) is not lowered to the atomic graph-row kernel",
+                operation.ordinal,
+                operation.method.tag_name()
             ));
         }
     }

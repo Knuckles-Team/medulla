@@ -94,7 +94,13 @@ pub fn agent_scope(
     core: &medulla_graph_core::graph::GraphCore,
     agent_ref: &str,
 ) -> Result<Option<KnowledgeScope>, ScopeRefusal> {
-    let Some(node) = node_props(core, agent_ref) else {
+    // A definition whose content the caller may not read says nothing about its scope, so it is as
+    // unknown as an absent one: without a scope the agent would read more, not less.
+    let Some(node) = node_props(core, agent_ref).filter(|_| {
+        !core
+            .get_node_properties(agent_ref)
+            .is_some_and(|row| medulla_graph_core::rls::is_withheld(&row))
+    }) else {
         return Err(refusal(
             "SCOPE_AGENT_UNKNOWN",
             format!("agent {agent_ref} has no definition node"),

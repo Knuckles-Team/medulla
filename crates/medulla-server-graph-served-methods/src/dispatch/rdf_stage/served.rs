@@ -523,6 +523,9 @@ fn build_rows(
         base.version(),
     )?);
     let rows = CallerRows::open(caller, AccessKeys::Held, &image, Arc::clone(&image))?;
+    // The segments of the commit carry rows only, so neither image keeps what it was.
+    image.keep_no_records();
+    rows.core().keep_no_records();
     if replace {
         rows.admit_clear()?;
     }

@@ -297,6 +297,7 @@ pub(crate) fn crossmodal_has_node_topology_methods(methods: &[Method]) -> bool {
         matches!(
             method,
             Method::AddNode { .. }
+                | Method::CreateNodeIfAbsent { .. }
                 | Method::RemoveNode { .. }
                 | Method::CompareAndSetNodeFields { .. }
                 | Method::BatchUpdate { .. }

@@ -57,3 +57,14 @@ mod observability;
 ))]
 mod stored_query_workspace_tests;
 mod tenant_separation_tests;
+#[cfg(all(
+    test,
+    unix,
+    feature = "redb",
+    feature = "blob",
+    feature = "query",
+    feature = "shacl",
+    feature = "security",
+    feature = "sparql-http"
+))]
+mod whole_graph_eviction_served_tests;

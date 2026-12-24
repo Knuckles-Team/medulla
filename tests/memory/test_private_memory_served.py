@@ -11,6 +11,7 @@ import asyncio
 from pathlib import Path
 from typing import Any
 
+import msgpack
 import pytest
 from conftest import TEST_TENANT, register_commons_agents, request_context
 
@@ -25,6 +26,7 @@ pytestmark = [
 ]
 FIRST, SECOND = "svc:first", "svc:second"
 SESSION = "talk-1"
+UNKNOWN = "INVALID_ARGUMENT invalid request encoding: a field this engine does not know"
 
 
 def _record(name: str, **more: Any) -> dict[str, Any]:
@@ -59,6 +61,24 @@ class _Agent:
                 await client.close()
 
         return asyncio.run(run())
+
+    def raw_remember(self, record: dict[str, Any]) -> str:
+        """The refusal of a frame no model of the client has seen; it is not signed, and
+        the engine reads a request before it looks at the signature."""
+        request = {
+            "id": 7,
+            "graph": "__commons__",
+            "auth_token": "",
+            "agent_id": self.context["agent_id"],
+            "method": "MemoryRemember",
+            "params": {"request": {"record": record, "embedding": [1.0, 0.0]}},
+        }
+        frame = msgpack.packb(request, use_bin_type=True)
+        answer = self._call(
+            lambda d: d.client._roundtrip(frame, req_id=7, method="MemoryRemember")
+        )
+        assert answer.get("result") is None
+        return f"{answer.get('error')} {answer.get('error_detail')}"
 
     def remember(self, record: dict[str, Any], **more: Any) -> Any:
         return self._call(lambda d: d.memory_remember(record, [1.0, 0.0], **more))
@@ -108,6 +128,10 @@ def test_an_agent_recalls_its_own_memories_and_another_only_shared_ones(
         for key, value in (("_owner_id", SECOND), ("_visibility", "public")):
             with pytest.raises(ValueError, match=f"unknown field `{key}`"):
                 first.remember(_record("named", **{key: value}))
+            # The engine itself refuses it, also for a client that checks nothing.
+            assert UNKNOWN not in first.raw_remember(_record("named"))
+            record = _record("named", **{key: value})
+            assert UNKNOWN in first.raw_remember(record)
             assert first.recalled() == (["one", "two"],) * 3
 
         client = server.client(first.context)

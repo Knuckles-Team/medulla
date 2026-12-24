@@ -41,6 +41,9 @@ pub enum MarkedRowWork {
     /// An operation of the server registry writes the record of somebody else, after its own
     /// check: a discovery, or the registration of a server (MEDULLA-TYPED-PACKS-R072).
     RegistryRecord,
+    /// An operation of the fleet catalog writes a record of its own caller under the id kept for
+    /// it, an override or an observation under a grant. It opens no row of somebody else.
+    CatalogRecord,
     /// An operation on participants writes the rows the engine keeps for them, after its own
     /// check (MEDULLA-DECISION-ENGINE-R617.10).
     ParticipantRecord,

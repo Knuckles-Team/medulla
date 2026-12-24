@@ -521,7 +521,7 @@ pub async fn with_program_candidates(
     if !exact {
         let resolved = resolve_policy(store, &request.tenant_id, &request.policy)?;
         let k = ProgramKnobs::from_policy(&resolved.policy).match_candidates;
-        let view = graph_vectors(state, verified.agent_id(), &graph).await?;
+        let view = graph_vectors(state, verified, &graph).await?;
         let embedder = view.embedder()?;
         candidates.space_digest = Some(embedder.space().digest.clone());
         if !view.admits_space(&embedder.space().digest) {

@@ -82,7 +82,7 @@ fn graph_param(request: &DecideRequest) -> Result<Option<&str>, String> {
 /// `PARAMETER_INVALID`.
 pub async fn intake_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    agent_id: &str,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<Option<GraphView>, String> {
     if !reads_graph(sources(request)?) {
@@ -90,7 +90,7 @@ pub async fn intake_view(
     }
     let graph = graph_param(request)?
         .ok_or_else(|| invalid("a graph source requires the graph parameter"))?;
-    medulla_h_decide_base::decide::stat_support::filtered_view(state, agent_id, graph)
+    medulla_h_decide_base::decide::stat_support::filtered_view(state, verified, graph)
         .await
         .map(Some)
 }

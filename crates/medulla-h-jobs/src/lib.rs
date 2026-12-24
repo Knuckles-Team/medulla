@@ -48,10 +48,6 @@ pub mod work_item;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod work_item_read;
 
-// MEDULLA-DECISION-ENGINE-R133.8: terminal commit with a run trace, through dispatch.
-#[cfg(all(test, feature = "redb"))]
-mod work_item_tests;
-
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).
 #[cfg(test)]
 use medulla_test_ambient_auth as _;

@@ -140,7 +140,7 @@ fn asked(request: &DecideRequest) -> Result<Asked, String> {
 /// caller's row-level filter.
 pub async fn disclosure_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    agent_id: &str,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<Option<GraphView>, String> {
     if event_mode(request)? {
@@ -149,7 +149,7 @@ pub async fn disclosure_view(
     let graph = text_param(request, PARAM_GRAPH)?
         .filter(|graph| !graph.trim().is_empty())
         .ok_or_else(|| invalid("an instruction_disclosure question requires a graph param"))?;
-    filtered_view(state, agent_id, graph).await.map(Some)
+    filtered_view(state, verified, graph).await.map(Some)
 }
 
 /// Whether the request asks for a disclosure event (a `trigger`, no `phase`)

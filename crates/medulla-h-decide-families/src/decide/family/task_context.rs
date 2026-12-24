@@ -97,6 +97,8 @@ pub(in crate::decide) async fn assemble_task_context(
         let guard = state.read().await;
         GraphReadAuthority::from_verified(verified, &guard.isolation)?
     };
+    // The tenant tree and the groups of a source are read from the graph of the rows.
+    authority.attach_source(&core);
     let (repo, row_id) = (repo.to_string(), row_id.to_string());
     tokio::task::spawn_blocking(move || {
         read_task_context(

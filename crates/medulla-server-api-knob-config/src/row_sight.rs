@@ -37,9 +37,11 @@ fn is_piece_of_a_row(core: &GraphCore, piece: &Piece) -> bool {
 
 impl GraphReadAuthority {
     /// The markings the request holds: one per `marking:<name>` scope of its verified token. A
-    /// wildcard scope holds none, and neither the System role nor an administrator is exempt.
+    /// wildcard scope holds none, and neither the System role nor an administrator is exempt. A
+    /// closed read holds none ([`GraphReadAuthority::closed`]).
     pub fn held_markings(&self) -> BTreeSet<String> {
         self.carrier()
+            .filter(|_| !self.is_closed())
             .map(|carrier| medulla_graph_core::rls::markings_of_scopes(carrier.scopes()))
             .unwrap_or_default()
     }

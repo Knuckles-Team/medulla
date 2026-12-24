@@ -1113,7 +1113,7 @@ async fn forget_unread_candidates(
     with_marked_row_work(MarkedRowWork::SourceSync, async {
         candidates
             .members
-            .retain(|id, _| sender.reads_row(&ctx.core, id));
+            .retain(|id, _| sender.may_be_told_of(&ctx.core, id));
     })
     .await;
 }

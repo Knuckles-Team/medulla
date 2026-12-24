@@ -3030,10 +3030,50 @@ def test_graph_core_tests_split_is_within_budget() -> None:
     graph = (origin / "src" / "graph.rs").read_text()
     assert "mod tests {" not in graph
     assert "mod concurrency_tests {" not in graph
-    assert '#[cfg(any(test, feature = "test-support"))]\nmod core_test_access;' in graph
-    assert "mod tests {" not in (origin / "src" / "index.rs").read_text()
+    assert (
+        '#[cfg(any(test, feature = "test-support"))]\npub mod core_test_access;'
+        in graph
+    )
+    for module in [
+        "index.rs",
+        "index/change_set.rs",
+        "index/lifecycle.rs",
+        "graph/core_readthrough.rs",
+        "graph/snapshot.rs",
+        "graph/txn_maintenance.rs",
+        "graph/version_commits.rs",
+        "graph/view.rs",
+        "jsonpath.rs",
+        "memory_snapshot.rs",
+        "rls.rs",
+        "rls_projection_cache.rs",
+        "rls_view_cache.rs",
+        "unreadable.rs",
+    ]:
+        assert "#[test]" not in (origin / "src" / module).read_text(), module
     assert not (origin / "src" / "test_threads.rs").exists()
     assert (new / "src" / "test_threads.rs").exists()
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_knob_config_tests_split_is_within_budget() -> None:
+    """The unit tests of the row rules of a caller, the node stamp, the identity
+    metadata, the terminal outcome and the knob registry moved from
+    medulla-server-api-knob-config into medulla-server-api-knob-config-tests. The
+    origin opens what they read only under its `test-support` feature and never names
+    the test crate."""
+    name = "medulla-server-api-knob-config"
+    new, origin = REPO / "crates" / f"{name}-tests", REPO / "crates" / name
+    _assert_split([name, f"{name}-tests"], budget=15_000)
+    manifest = tomllib.loads((new / "Cargo.toml").read_text())
+    assert manifest["package"]["publish"] is False
+    assert "test-support" in manifest["dependencies"][name]["features"]
+    assert "#![cfg(test)]" in (new / "src" / "lib.rs").read_text()
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert f"{name}-tests" not in origin_manifest["dependencies"]
+    assert f"{name}-tests" not in origin_manifest.get("dev-dependencies", {})
+    for module in ["caller_rows.rs", "knob_config.rs"]:
+        assert "#[test]" not in (origin / "src" / module).read_text(), module
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R077.3")

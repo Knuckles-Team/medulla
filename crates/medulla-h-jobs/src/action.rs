@@ -21,6 +21,7 @@ use medulla_protocol_types_result_contract::result_contract::coordination::{
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_work_types::action_spec::{
     ActionList, ActionRefusal, ActionRun, ActionSpec, ActionStatus, EffectDisposition, EffectKind,
     ParamValue, ResolvedEffect,
@@ -45,6 +46,16 @@ pub struct HandleContext<'a> {
     pub core: &'a Arc<GraphCore>,
 }
 
+impl HandleContext<'_> {
+    /// What the caller sees of a row of the graph (MEDULLA-IDENTITY-R944).
+    async fn reader(&self) -> Result<GraphReadAuthority, String> {
+        let isolation = &self.state.read().await.isolation;
+        let reader = GraphReadAuthority::from_verified(self.verified_context, isolation)?;
+        reader.attach_source(self.core);
+        Ok(reader)
+    }
+}
+
 /// Handle `ActionRegister` and `ActionSubmit`; hand any other method back.
 // Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
 #[allow(clippy::result_large_err)]
@@ -60,7 +71,10 @@ pub async fn try_handle(ctx: HandleContext<'_>, method: Method) -> Result<Respon
             handle_action_submit(&ctx, &action, params).await,
         )),
         // MEDULLA-UNIFIED-DATA-PLANE-R792: the registered actions, by name.
-        Method::ActionList {} => Ok(typed::<ActionListResult>(id, handle_action_list(&ctx))),
+        Method::ActionList {} => Ok(typed::<ActionListResult>(
+            id,
+            handle_action_list(&ctx).await,
+        )),
         other => Err(other),
     }
 }
@@ -100,14 +114,16 @@ async fn handle_action_register(
 }
 
 /// `ActionList`: every action spec registered in the request graph for the verified tenant (a
-/// spec stamped for another tenant is left out), sorted by name, with the schema of its
+/// spec stamped for another tenant or closed to the caller is left out), sorted by name, with the schema of its
 /// parameters. A node that does not decode as a spec is left out, never an error.
-fn handle_action_list(ctx: &HandleContext<'_>) -> Result<ActionList, String> {
+async fn handle_action_list(ctx: &HandleContext<'_>) -> Result<ActionList, String> {
+    let reader = ctx.reader().await?;
     let tenant = ctx.verified_context.tenant();
     let mut actions: Vec<_> = ctx
         .core
         .get_nodes_by_label("ActionSpec", MAX_ACTIONS_LISTED)
         .into_iter()
+        .filter(|(id, _)| reader.row_readable(ctx.core, id))
         .filter_map(|(_, blob)| medulla_types::msgpack::decode_property_value(&blob).ok())
         .filter(|node| {
             node.get("tenant_id")
@@ -129,7 +145,7 @@ async fn handle_action_submit(
     action: &str,
     params: BTreeMap<String, ParamValue>,
 ) -> Result<ActionRun, String> {
-    let spec = load_spec(ctx, action)?;
+    let spec = load_spec(ctx, action).await?;
     // No source is attached to an action graph yet: a `WriteBack` effect is
     // refused as unattached until the governed proposal path is wired.
     let run = spec.submit(params, &BTreeSet::new());
@@ -144,11 +160,15 @@ async fn handle_action_submit(
     }
 }
 
-fn load_spec(ctx: &HandleContext<'_>, action: &str) -> Result<ActionSpec, String> {
+async fn load_spec(ctx: &HandleContext<'_>, action: &str) -> Result<ActionSpec, String> {
     let not_registered = || format!("ACTION_NOT_REGISTERED: {action}");
+    // A spec the caller does not see answers like one nobody registered.
+    let id = format!("{SPEC_PREFIX}{action}");
+    let reader = ctx.reader().await?;
     let raw = ctx
         .core
-        .get_node_properties(&format!("{SPEC_PREFIX}{action}"))
+        .get_node_properties(&id)
+        .filter(|_| reader.row_readable(ctx.core, &id))
         .ok_or_else(not_registered)?;
     let node = medulla_types::msgpack::decode_property_value(&raw)
         .map_err(|e| format!("ACTION_SPEC_INVALID: {e:?}"))?;

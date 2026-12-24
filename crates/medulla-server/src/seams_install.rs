@@ -333,7 +333,9 @@ impl medulla_server_api::api::entailment_authority::EntailmentAuthority for Enta
             {
                 Ok((stale, _)) => Ok(!stale.is_empty()),
                 // A graph no reasoning pass has projected holds no materialization.
-                Err(error) if error == "reasoning projection is not initialized" => Ok(false),
+                Err(error) if error == medulla_h_retrieve::reasoning_projection::NOT_PROJECTED => {
+                    Ok(false)
+                }
                 Err(error) => Err(error),
             }
         })

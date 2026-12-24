@@ -64,10 +64,10 @@ fn required<'a>(request: &'a DecideRequest, name: &str) -> Result<&'a str, Strin
 /// caller's row-level filter.
 pub async fn admission_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    agent_id: &str,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<GraphView, String> {
-    filtered_view(state, agent_id, required(request, "graph")?).await
+    filtered_view(state, verified, required(request, "graph")?).await
 }
 
 impl DecisionFamily for ToolActionAdmissionFamily {

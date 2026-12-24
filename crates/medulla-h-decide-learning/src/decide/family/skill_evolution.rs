@@ -406,7 +406,7 @@ pub async fn with_skill_embeddings(
         return Ok(request);
     };
     let read = library_candidates(store, &request.tenant_id, scope)?;
-    let vectors = graph_vectors(state, verified.agent_id(), &graph).await?;
+    let vectors = graph_vectors(state, verified, &graph).await?;
     let mut embeddings: BTreeMap<String, Vec<i32>> = BTreeMap::new();
     for entry in &read.entries {
         let Some(vector) = vectors.stored_vector(&entry.component_id) else {

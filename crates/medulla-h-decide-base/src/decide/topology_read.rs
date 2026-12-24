@@ -13,7 +13,26 @@ use medulla_types_contract::contract::BoundedVec;
 use super::{capacity_premise, topology_schema, SharedState};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
-/// The request graph's core, behind the ordinary read ACL.
+/// The rows of the request graph a decision may read for its caller, behind the ordinary read
+/// ACL: a copy without the rows the caller does not see and without marked ones
+/// ([`super::stat_support::decision_authority`]). Every read of rows somebody else may have
+/// written goes through here.
+pub async fn rows_core(
+    state: &SharedState,
+    graph: &str,
+    verified: &VerifiedRequestContext,
+) -> Result<Arc<medulla_graph_core::graph::GraphCore>, String> {
+    let core = graph_core(state, graph, verified).await?;
+    let authority = super::stat_support::decision_authority(state, verified, &core).await?;
+    tokio::task::spawn_blocking(move || authority.project_core(&core))
+        .await
+        .map_err(|error| format!("graph row read task failed: {error}"))
+}
+
+/// The request graph's core, behind the ordinary read ACL, with every row in it. For what the
+/// engine itself needs to decide and tells no row of: the schema, the version, a stored policy,
+/// a pointer of the tenant and the head revision of a memory record. Rows are read through
+/// [`rows_core`].
 pub async fn graph_core(
     state: &SharedState,
     graph: &str,

@@ -73,11 +73,14 @@ pub struct TermPageRequest<'a> {
     pub limit: u32,
 }
 
-/// Answer one `GraphSchemaClasses` page for the request graph.
+/// Answer one `GraphSchemaClasses` page for the request graph. The schema is read from `core`, the
+/// nodes of a class are counted in `readable`, the copy of the rows the caller sees
+/// (MEDULLA-IDENTITY-R944).
 pub async fn handle_classes(
     req_id: u64,
     graph_name: &str,
     core: &Arc<GraphCore>,
+    readable: &Arc<GraphCore>,
     request: TermPageRequest<'_>,
 ) -> Response {
     match classes_page(
@@ -85,7 +88,7 @@ pub async fn handle_classes(
         &super::schema_read::disclosed_sources(core),
         &request,
     )
-    .and_then(|view| with_node_counts(view, core))
+    .and_then(|view| with_node_counts(view, readable))
     {
         Ok(view) => Response::ok(
             req_id,

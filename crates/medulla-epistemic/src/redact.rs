@@ -4,10 +4,9 @@
 //! believe X" with a full justification proof tree — every premise's id, inference
 //! rule, and confidence. That tree is a first-class read surface (KG-2.134, and
 //! EPI-P3-1's `proof_ids` column), so it must respect the SAME per-agent Row-Level
-//! Security every other read path enforces (`medulla_isolation::isolation`,
-//! CONCEPT:MEDULLA-KG.sharding.row-level-security): an agent who cannot see a given
-//! evidence NODE via [`IsolationLayer::filter_view`]/[`IsolationLayer::can_see_row`]
-//! must not learn its identity by asking `EXPLAIN BELIEF` instead.
+//! Security every other read path enforces
+//! (CONCEPT:MEDULLA-KG.sharding.row-level-security): an agent who cannot see a given
+//! evidence NODE must not learn its identity by asking `EXPLAIN BELIEF` instead.
 //!
 //! Unlike `filter_view` (which DROPS an invisible node from a `GraphView` entirely),
 //! a proof tree cannot simply drop a node without losing the argument's shape — the
@@ -20,11 +19,9 @@
 //! own per-node (not per-subtree) granularity: exactly the rows RLS would hide from a
 //! `GraphView` are the nodes redacted here, no more and no less.
 //!
-//! No second permission model: every visibility decision below is
-//! [`IsolationLayer::can_see_row`] evaluated against the same
-//! [`RowVisibility`](medulla_graph_core::rls::RowVisibility) `filter_view` reads off the
-//! node's property blob ([`BeliefGraph::node_visibility`], populated by
-//! [`BeliefGraph::from_graph_view`]).
+//! No second permission model: the caller hands in which rows the request sees, by the one rule
+//! that asks the owner, the source, the stewardship, the tenant and the principal of a row
+//! (MEDULLA-IDENTITY-R944). A rule of its own here would miss some of them.
 //!
 //! ## Selective disclosure levels
 //!
@@ -43,27 +40,14 @@
 //!   would still leak the shape of an argument the actor has no right to see. The
 //!   actor learns only the coarse [`ExistenceSignal`] (supported / contradicted /
 //!   uncertain), never the raw posterior float (a leak of structural detail in its
-//!   own right at this tier).
+//!   own right at this tier). A claim the actor does not see answers like one that does not
+//!   exist: `Uncertain`, whatever the stored claim says.
 
-use medulla_graph_core::rls::RowVisibility;
-use medulla_isolation::isolation::IsolationLayer;
 use serde::{Deserialize, Serialize};
 
 use crate::adapter::BeliefGraph;
 use crate::model::{AuthorityPolicy, JustRule, ProofNode};
 use crate::propagate::explain_belief;
-
-/// A node with no captured RLS metadata is untagged and therefore hidden by the
-/// same default-deny rule used by `IsolationLayer::filter_view`.
-fn untagged_hidden() -> RowVisibility {
-    RowVisibility {
-        owner: None,
-        public: true,
-        grants: Vec::new(),
-        tagged: false,
-        schema: false,
-    }
-}
 
 /// Selective-disclosure level for a redacted proof (see module docs). Derived from
 /// the actor's own access; never requested by the caller.
@@ -172,87 +156,50 @@ impl RedactedJustificationGraph {
     }
 }
 
-fn node_visible(bg: &BeliefGraph, id: &str, isolation: &IsolationLayer, actor_id: &str) -> bool {
-    let default_vis;
-    let vis = match bg.node_visibility.get(id) {
-        Some(v) => v,
-        None => {
-            default_vis = untagged_hidden();
-            &default_vis
-        }
-    };
-    isolation.can_see_row(actor_id, vis)
-}
-
-fn redact_node(
-    node: &ProofNode,
-    bg: &BeliefGraph,
-    isolation: &IsolationLayer,
-    actor_id: &str,
-) -> RedactedProofNode {
-    let visible = node_visible(bg, &node.claim, isolation, actor_id);
-    let premises = node
-        .premises
-        .iter()
-        .map(|p| redact_node(p, bg, isolation, actor_id))
-        .collect();
-    if visible {
-        RedactedProofNode {
-            claim: Some(node.claim.clone()),
-            redaction_label: None,
-            rule: node.rule,
-            confidence: node.confidence,
-            premises,
-        }
-    } else {
-        RedactedProofNode {
-            claim: None,
-            redaction_label: Some("redacted:restricted".to_string()),
-            rule: node.rule,
-            confidence: node.confidence,
-            premises,
-        }
+fn redact_node(node: &ProofNode, sees: &dyn Fn(&str) -> bool) -> RedactedProofNode {
+    let visible = sees(&node.claim);
+    RedactedProofNode {
+        claim: visible.then(|| node.claim.clone()),
+        redaction_label: (!visible).then(|| "redacted:restricted".to_string()),
+        rule: node.rule,
+        confidence: node.confidence,
+        premises: node
+            .premises
+            .iter()
+            .map(|premise| redact_node(premise, sees))
+            .collect(),
     }
 }
 
-/// Produce the policy-aware, selectively-disclosed proof for `seed` as seen by
-/// `actor_id` — the redaction-aware sibling of
-/// [`explain_belief`](crate::propagate::explain_belief). Reuses `isolation`'s
-/// existing [`IsolationLayer::can_see_row`] access check (the SAME one
-/// [`IsolationLayer::filter_view`] enforces on every other read path) per proof-tree
-/// node; invents no second permission model. See module docs for the three
-/// disclosure levels.
+/// Produce the policy-aware, selectively-disclosed proof for `seed` as seen by a reader who sees
+/// the rows `sees` names — the redaction-aware sibling of
+/// [`explain_belief`](crate::propagate::explain_belief). `sees` is the answer of the one row rule
+/// for the request (MEDULLA-IDENTITY-R944); this module holds no rule of its own. A root the
+/// reader does not see answers exactly like one that does not exist: neither the shape nor the
+/// existence signal of the stored claim is told. See module docs for the three disclosure levels.
 pub fn explain_belief_redacted(
     bg: &BeliefGraph,
     seed: &str,
     policy: &AuthorityPolicy,
-    isolation: &IsolationLayer,
-    actor_id: &str,
+    sees: &dyn Fn(&str) -> bool,
 ) -> RedactedJustificationGraph {
-    let full = explain_belief(bg, seed, policy);
-    let existence = ExistenceSignal::from_confidence(full.root.confidence);
-
-    if !node_visible(bg, seed, isolation, actor_id) {
-        // The claim itself is invisible to the actor: no structure at all — a
-        // redacted skeleton would still leak the argument's shape for a claim the
-        // actor has no right to see.
+    if !sees(seed) {
         return RedactedJustificationGraph {
             level: DisclosureLevel::ExistenceOnly,
-            existence,
+            existence: ExistenceSignal::Uncertain,
             root: None,
         };
     }
-
-    let redacted_root = redact_node(&full.root, bg, isolation, actor_id);
-    let level = if redacted_root.has_redactions() {
-        DisclosureLevel::Skeleton
-    } else {
-        DisclosureLevel::Full
-    };
+    let full = explain_belief(bg, seed, policy);
+    let root = redact_node(&full.root, sees);
     RedactedJustificationGraph {
-        level,
-        existence,
-        root: Some(redacted_root),
+        level: if root.has_redactions() {
+            DisclosureLevel::Skeleton
+        } else {
+            DisclosureLevel::Full
+        },
+        existence: ExistenceSignal::from_confidence(full.root.confidence),
+        root: Some(root),
     }
 }
 
@@ -277,11 +224,10 @@ pub fn explain_belief_redacted_capped(
     bg: &BeliefGraph,
     seed: &str,
     policy: &AuthorityPolicy,
-    isolation: &IsolationLayer,
-    actor_id: &str,
+    sees: &dyn Fn(&str) -> bool,
     cap: Option<DisclosureLevel>,
 ) -> RedactedJustificationGraph {
-    let earned = explain_belief_redacted(bg, seed, policy, isolation, actor_id);
+    let earned = explain_belief_redacted(bg, seed, policy, sees);
     let Some(cap) = cap else {
         return earned;
     };
@@ -309,6 +255,8 @@ pub fn explain_belief_redacted_capped(
 mod tests {
     use super::*;
     use crate::model::EdgeKind;
+    use medulla_graph_core::rls::RowVisibility;
+    use medulla_isolation::isolation::IsolationLayer;
     use {
         medulla_identity_core_types::acl::AgentIdentity,
         medulla_identity_core_types::acl::AgentRole,
@@ -347,6 +295,19 @@ mod tests {
         layer
     }
 
+    /// The rows `actor` sees by the row rules, as a request hands them over.
+    fn sees<'a>(
+        bg: &'a BeliefGraph,
+        layer: &'a IsolationLayer,
+        actor: &'a str,
+    ) -> impl Fn(&str) -> bool + 'a {
+        move |id| {
+            bg.node_visibility
+                .get(id)
+                .is_some_and(|row| layer.can_see_row(actor, row))
+        }
+    }
+
     // claim <- evidence (public) <- secret (private, owned by "owner")
     fn bg_with_secret_leaf() -> BeliefGraph {
         BeliefGraph::from_parts(
@@ -367,8 +328,12 @@ mod tests {
     fn empty_identity_store_still_redacts_private_evidence() {
         let bg = bg_with_secret_leaf();
         let layer = IsolationLayer::new();
-        let j =
-            explain_belief_redacted(&bg, "claim", &AuthorityPolicy::default(), &layer, "anyone");
+        let j = explain_belief_redacted(
+            &bg,
+            "claim",
+            &AuthorityPolicy::default(),
+            &sees(&bg, &layer, "anyone"),
+        );
         assert_eq!(j.level, DisclosureLevel::Skeleton);
         assert!(j.has_redactions());
         let root = j.root.unwrap();
@@ -380,7 +345,12 @@ mod tests {
     fn owner_sees_everything_full() {
         let bg = bg_with_secret_leaf();
         let layer = layer_with(&[("owner", AgentRole::Agent), ("stranger", AgentRole::Agent)]);
-        let j = explain_belief_redacted(&bg, "claim", &AuthorityPolicy::default(), &layer, "owner");
+        let j = explain_belief_redacted(
+            &bg,
+            "claim",
+            &AuthorityPolicy::default(),
+            &sees(&bg, &layer, "owner"),
+        );
         assert_eq!(j.level, DisclosureLevel::Full);
         assert!(!j.has_redactions());
     }
@@ -394,8 +364,7 @@ mod tests {
             &bg,
             "claim",
             &AuthorityPolicy::default(),
-            &layer,
-            "stranger",
+            &sees(&bg, &layer, "stranger"),
         );
         assert_eq!(j.level, DisclosureLevel::Skeleton);
         assert!(j.has_redactions());
@@ -449,13 +418,19 @@ mod tests {
             &bg,
             "claim",
             &AuthorityPolicy::default(),
-            &layer,
-            "stranger",
+            &sees(&bg, &layer, "stranger"),
         );
         assert_eq!(j.level, DisclosureLevel::ExistenceOnly);
         assert!(j.root.is_none());
-        // Confidence is high (0.9 prior + support) ⇒ Supported, but no float is exposed.
-        assert_eq!(j.existence, ExistenceSignal::Supported);
+        // Nor is it told that the claim is there and believed: it answers as an absent one.
+        let absent = explain_belief_redacted(
+            &bg,
+            "never-written",
+            &AuthorityPolicy::default(),
+            &sees(&bg, &layer, "stranger"),
+        );
+        assert_eq!(j, absent);
+        assert_eq!(j.existence, ExistenceSignal::Uncertain);
         assert!(!j.has_redactions());
     }
 
@@ -486,7 +461,12 @@ mod tests {
             teams: vec![],
             roles: vec![],
         });
-        let j = explain_belief_redacted(&bg, "claim", &AuthorityPolicy::default(), &layer, "root");
+        let j = explain_belief_redacted(
+            &bg,
+            "claim",
+            &AuthorityPolicy::default(),
+            &sees(&bg, &layer, "root"),
+        );
         assert_eq!(j.level, DisclosureLevel::Full);
         assert!(!j.has_redactions());
     }
@@ -501,15 +481,13 @@ mod tests {
             &bg,
             "claim",
             &AuthorityPolicy::default(),
-            &layer,
-            "stranger",
+            &sees(&bg, &layer, "stranger"),
         );
         let capped = explain_belief_redacted_capped(
             &bg,
             "claim",
             &AuthorityPolicy::default(),
-            &layer,
-            "stranger",
+            &sees(&bg, &layer, "stranger"),
             None,
         );
         assert_eq!(earned, capped);
@@ -525,8 +503,7 @@ mod tests {
             &bg,
             "claim",
             &AuthorityPolicy::default(),
-            &layer,
-            "stranger",
+            &sees(&bg, &layer, "stranger"),
             Some(DisclosureLevel::Full),
         );
         assert_eq!(capped.level, DisclosureLevel::Skeleton);
@@ -543,8 +520,7 @@ mod tests {
             &bg,
             "claim",
             &AuthorityPolicy::default(),
-            &layer,
-            "owner",
+            &sees(&bg, &layer, "owner"),
             Some(DisclosureLevel::ExistenceOnly),
         );
         assert_eq!(capped.level, DisclosureLevel::ExistenceOnly);
@@ -568,8 +544,7 @@ mod tests {
             &bg,
             "claim",
             &AuthorityPolicy::default(),
-            &layer,
-            "stranger",
+            &sees(&bg, &layer, "stranger"),
             Some(DisclosureLevel::Skeleton),
         );
         assert_eq!(capped.level, DisclosureLevel::Skeleton);
@@ -596,7 +571,12 @@ mod tests {
             teams: vec![],
             roles: vec![],
         });
-        let j = explain_belief_redacted(&bg, "claim", &AuthorityPolicy::default(), &layer, "boss");
+        let j = explain_belief_redacted(
+            &bg,
+            "claim",
+            &AuthorityPolicy::default(),
+            &sees(&bg, &layer, "boss"),
+        );
         assert_eq!(j.level, DisclosureLevel::Full);
         assert!(!j.has_redactions());
     }

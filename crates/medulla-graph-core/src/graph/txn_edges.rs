@@ -23,17 +23,21 @@ impl<'a> GraphTxn<'a> {
             target_idx,
             format!("{}:{}", source_id, target_id),
         );
-        let log = format!(
-            "ADD_EDGE|{}|{}|{}",
-            source_id,
-            target_id,
-            HexLedger(&properties_msgpack)
-        );
+        let log = (!self.node_history.is_off()).then(|| {
+            format!(
+                "ADD_EDGE|{}|{}|{}",
+                source_id,
+                target_id,
+                HexLedger(&properties_msgpack)
+            )
+        });
         self.edge_properties
             .entry((source_id.clone(), target_id.clone()))
             .or_default()
             .push(Arc::new(properties_msgpack));
-        self.push_ledger(log);
+        if let Some(log) = log {
+            self.push_ledger(log);
+        }
         Ok(())
     }
 

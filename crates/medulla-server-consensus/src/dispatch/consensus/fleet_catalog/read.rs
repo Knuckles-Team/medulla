@@ -7,9 +7,10 @@ use std::collections::BTreeMap;
 use medulla_agent_types::agent_component::{AgentComponentEntry, AgentComponentKind};
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_catalog_types::{
-    fleet_catalog::FleetCatalogKind, fleet_catalog::FleetCatalogListRequest,
-    fleet_catalog::FleetCatalogLookup, fleet_catalog::FleetCatalogLookupRequest,
-    fleet_catalog::FleetCatalogPage, fleet_catalog::FleetCatalogRow, fleet_catalog::SkillType,
+    fleet_catalog::is_catalog_record_id, fleet_catalog::FleetCatalogKind,
+    fleet_catalog::FleetCatalogListRequest, fleet_catalog::FleetCatalogLookup,
+    fleet_catalog::FleetCatalogLookupRequest, fleet_catalog::FleetCatalogPage,
+    fleet_catalog::FleetCatalogRow, fleet_catalog::SkillType,
     fleet_catalog::FLEET_CATALOG_SCHEMA_VERSION, fleet_catalog::MAX_FLEET_SNAPSHOT_ROWS,
 };
 use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogList;
@@ -61,6 +62,7 @@ fn visible_discoveries(
 ) -> Vec<VisibleDiscovery> {
     core.get_nodes_by_label(DISCOVERY_NODE_TYPE, 0)
         .into_iter()
+        .filter(|(id, _)| is_catalog_record_id(id))
         .filter_map(|(_, properties)| {
             decode_record::<DiscoveryBody>(DISCOVERY_NODE_TYPE, &properties)
         })
@@ -79,6 +81,7 @@ fn live_skill_overrides(
 ) -> BTreeMap<String, (SkillType, u64)> {
     core.get_nodes_by_label(OVERRIDE_NODE_TYPE, 0)
         .into_iter()
+        .filter(|(id, _)| is_catalog_record_id(id))
         .filter_map(|(_, properties)| {
             decode_record::<OverrideBody>(OVERRIDE_NODE_TYPE, &properties)
         })
@@ -96,6 +99,7 @@ fn live_enabled_overrides(
 ) -> BTreeMap<String, (bool, u64)> {
     core.get_nodes_by_label(OVERRIDE_NODE_TYPE, 0)
         .into_iter()
+        .filter(|(id, _)| is_catalog_record_id(id))
         .filter_map(|(_, properties)| {
             decode_record::<OverrideBody>(OVERRIDE_NODE_TYPE, &properties)
         })

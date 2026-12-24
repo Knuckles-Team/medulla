@@ -61,6 +61,8 @@ pub const REGISTRATION_ID_PREFIX: &str = "srv:";
 pub const REGISTRATION_NODE_TYPE: &str = "Server";
 /// The id prefix of a stored discovery.
 pub const DISCOVERY_ID_PREFIX: &str = "fleetobs:";
+/// The id prefix of a stored operator override.
+pub const OVERRIDE_ID_PREFIX: &str = "fleetovr:";
 /// The `node_type` of a stored discovery.
 pub const DISCOVERY_NODE_TYPE: &str = "ServerDiscovery";
 
@@ -84,6 +86,13 @@ pub fn registry_record_fields(node_id: &str, node_type: &str) -> Option<&'static
         }
         _ => None,
     }
+}
+
+/// Whether `node_id` is one of a record of the fleet catalog, an observation or an operator
+/// override. Only the operations of the catalog write such a row: what it says counts for the
+/// whole tenant (MEDULLA-TYPED-PACKS-R072).
+pub fn is_catalog_record_id(node_id: &str) -> bool {
+    node_id.starts_with(DISCOVERY_ID_PREFIX) || node_id.starts_with(OVERRIDE_ID_PREFIX)
 }
 
 /// Format identity (RF-ADR-006) of every fleet catalog page and record.

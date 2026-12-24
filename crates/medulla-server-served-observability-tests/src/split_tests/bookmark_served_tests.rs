@@ -586,6 +586,69 @@ async fn relations_hide_denied_edges_and_counts() {
         .relations(relations_request(node_ids.clone(), 100, None))
         .await;
     assert_eq!(edge_set(&admin_after.edges), expected_edges());
+
+    // A source record that a group opens is there for a member of the group, who sees no row
+    // of the group itself (MEDULLA-IDENTITY-R944).
+    let mut opened = journey
+        .served
+        .properties(DENIED)
+        .await
+        .expect("the row exists");
+    for key in ["_owner_id", "_shared_scope"] {
+        opened.remove(key);
+    }
+    opened.insert("source_access_public".to_string(), json!(false));
+    opened.insert("source_classification".to_string(), json!("internal"));
+    opened.insert("source_access_read_roles".to_string(), json!(["group:eng"]));
+    opened.insert("_brought_in_by".to_string(), json!("connector"));
+    write_row(&journey, DENIED, Value::Object(opened)).await;
+    let members = |members: &[&str]| {
+        json!({
+            "type": "SourceGroup", "group_id": "eng", "members": members,
+            "_brought_in_by": "connector",
+        })
+    };
+    for (member, expected) in [("somebody-else", &visible), (READER, &expected_edges())] {
+        write_row(&journey, "source_group:eng", members(&[member])).await;
+        let read = journey
+            .relations_for(READER, relations_request(node_ids.clone(), 100, None))
+            .await;
+        assert_eq!(&edge_set(&read.edges), expected, "the group holds {member}");
+    }
+
+    // The policies of the graph bind the reader, who does not see the row of the policy
+    // (MEDULLA-FEDERATED-QUERY-R706.4).
+    let policy_row = json!({
+        "type": "QueryPolicy", "kind": "mask", "tag": "pii.unregistered", "method": "redact",
+        "principals_exempt": [], "_shared_scope": "private", "_owner_id": "bookmark-owner",
+    });
+    write_row(&journey, "policy-closed", policy_row).await;
+    let bound = journey
+        .served
+        .verified_as(
+            READER,
+            TENANT,
+            &["kg:read"],
+            Method::BookmarkRelations {
+                request: Box::new(relations_request(node_ids.clone(), 100, None)),
+            },
+        )
+        .await;
+    assert!(refusal_of("a read under a broken policy", bound).contains("POLICY_TAG_UNKNOWN"));
+}
+
+/// Put the whole row `node_id` into the graph, as the engine holds it after its own write.
+async fn write_row(journey: &Journey, node_id: &str, properties: Value) {
+    let state = journey.served.state().read().await;
+    let core = state
+        .registry
+        .get(journey.served.graph())
+        .expect("the graph is loaded")
+        .core
+        .clone();
+    let row = rmp_serde::to_vec_named(&properties).expect("encode the row");
+    core.add_node(node_id.to_string(), row);
+    core.mark_dirty();
 }
 
 // spec: MEDULLA-MEDIA-VOCAB-R001.102.4

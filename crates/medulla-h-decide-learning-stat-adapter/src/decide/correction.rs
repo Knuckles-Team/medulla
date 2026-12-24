@@ -188,7 +188,7 @@ mod served {
         // The producer and the task class come from the corrected action record in the graph;
         // the corrector is the verified principal. The caller supplies neither.
         let (produced_by, task_class) = {
-            let (view, _) = filtered_view_versioned(state, verified.agent_id(), graph).await?;
+            let (view, _) = filtered_view_versioned(state, verified, graph).await?;
             action_of(&view, verified.tenant(), &input.target).ok_or_else(target_not_found)?
         };
         let actor = verified.agent_id().to_string();
@@ -227,7 +227,7 @@ mod served {
         }
         // The vector is embedded, and the graph's space checked, before any
         // operation is planned, so a refusal plans nothing.
-        let view = graph_vectors(state, verified.agent_id(), graph).await?;
+        let view = graph_vectors(state, verified, graph).await?;
         let embedder = view.embedder()?;
         if !view.admits_space(&embedder.space().digest) {
             return Err(invalid_parameter(
@@ -323,7 +323,7 @@ mod served {
             KnobValue::Integer(value) => usize::try_from(value).unwrap_or(1).clamp(1, 16),
             _ => 8,
         };
-        let view = graph_vectors(state, verified.agent_id(), graph).await?;
+        let view = graph_vectors(state, verified, graph).await?;
         let embedder = view.embedder()?;
         if !view.admits_space(&embedder.space().digest) {
             return Err(invalid_parameter(
@@ -365,7 +365,7 @@ mod served {
         graph: &str,
         receipt_id: &str,
     ) -> Result<PlannedWrite, String> {
-        let (view, _) = filtered_view_versioned(state, verified.agent_id(), graph).await?;
+        let (view, _) = filtered_view_versioned(state, verified, graph).await?;
         let read = read_correction(&view, verified.tenant(), receipt_id).ok_or_else(|| {
             format!(
                 "{}: no correction for receipt {receipt_id}",
@@ -385,7 +385,7 @@ mod served {
         graph: &str,
         rule_id: Option<&str>,
     ) -> Result<PlannedWrite, String> {
-        let (view, _) = filtered_view_versioned(state, verified.agent_id(), graph).await?;
+        let (view, _) = filtered_view_versioned(state, verified, graph).await?;
         let candidates = independent_outcomes(&view, verified.tenant(), rule_id);
         Ok(PlannedWrite {
             graph: graph.to_string(),

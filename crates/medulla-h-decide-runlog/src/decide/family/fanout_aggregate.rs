@@ -66,7 +66,7 @@ fn fanout(
 /// the same code, so the refusal never confirms a row exists.
 pub async fn fanout_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    agent_id: &str,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     tenant: &str,
     request: &DecideRequest,
 ) -> Result<GraphView, String> {
@@ -74,7 +74,7 @@ pub async fn fanout_view(
     let graph = text_param(request, PARAM_GRAPH)?
         .filter(|graph| !graph.trim().is_empty())
         .ok_or_else(|| invalid("a fanout_aggregate question requires a graph"))?;
-    let view = filtered_view(state, agent_id, graph).await?;
+    let view = filtered_view(state, verified, graph).await?;
     if let Some(receipt) = &body.final_artifact_receipt {
         // A readback that is not there, not visible or in another tenant is
         // one refusal: it never confirms the node exists.

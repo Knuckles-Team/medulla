@@ -74,10 +74,9 @@ impl IncrementalReasoningIndex {
         node_id: &str,
         expected_source_graph_version: u64,
     ) -> Result<u64, String> {
-        let current = self
-            .position
-            .as_ref()
-            .ok_or_else(|| "reasoning projection has no committed watermark".to_string())?;
+        let current = self.position.as_ref().ok_or_else(|| {
+            "ENGINE_UNAVAILABLE: reasoning projection has no committed watermark".to_string()
+        })?;
         if current.source_graph_version != expected_source_graph_version {
             return Err("STALE_RECOMPUTE_FENCE: projection watermark changed".to_string());
         }
@@ -86,7 +85,10 @@ impl IncrementalReasoningIndex {
             self.materializations.get(&node_ref),
             Some(MaterializationStatus::Stale | MaterializationStatus::Retracted)
         ) {
-            return Err("recompute requires a stale or retracted materialization".to_string());
+            return Err(
+                "INVALID_ARGUMENT: recompute requires a stale or retracted materialization"
+                    .to_string(),
+            );
         }
         self.recompute_epoch = self
             .recompute_epoch
@@ -106,10 +108,9 @@ impl IncrementalReasoningIndex {
         fence_epoch: u64,
         provenance: Option<(BTreeSet<String>, Option<String>)>,
     ) -> Result<ProjectedMaterialization, String> {
-        let current = self
-            .position
-            .as_ref()
-            .ok_or_else(|| "reasoning projection has no committed watermark".to_string())?;
+        let current = self.position.as_ref().ok_or_else(|| {
+            "ENGINE_UNAVAILABLE: reasoning projection has no committed watermark".to_string()
+        })?;
         if current.source_graph_version != expected_source_graph_version {
             return Err("STALE_RECOMPUTE_FENCE: projection watermark changed".to_string());
         }
@@ -163,7 +164,9 @@ impl IncrementalReasoningIndex {
         let current_version = self
             .position
             .as_ref()
-            .ok_or_else(|| "reasoning projection has no committed watermark".to_string())?
+            .ok_or_else(|| {
+                "ENGINE_UNAVAILABLE: reasoning projection has no committed watermark".to_string()
+            })?
             .source_graph_version;
         if current_version != expected_source_graph_version
             && current_version != committed_source_graph_version

@@ -22,8 +22,8 @@ import pytest
 from conftest import (
     TEST_AGENT_ID,
     TEST_SIGNER_KEY,
-    _prebuilt_test_binary,
     bootstrap_context,
+    find_server_binary,
     request_context,
     stop_server,
     strict_server_env,
@@ -47,13 +47,10 @@ def _probe(address: str, path: str) -> tuple[int, str]:
 
 
 def _binary() -> str:
-    prebuilt = _prebuilt_test_binary()
-    if prebuilt is not None:
-        return prebuilt
-    root = Path(__file__).resolve().parents[1]
-    subprocess.run(["cargo", "build", "--features", "full"], cwd=root, check=True)
-    target = os.environ.get("CARGO_TARGET_DIR", "target")
-    return str(root / target / "debug" / "medulla-server")
+    """The engine the suite was given; a test builds none."""
+    binary = find_server_binary()
+    assert binary is not None, "no built medulla-server was found"
+    return binary
 
 
 @pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R884.1", "MEDULLA-OBSERVE-R007.6")

@@ -90,10 +90,10 @@ fn required<'a>(request: &'a DecideRequest, name: &str) -> Result<&'a str, Strin
 /// Open the graph holding the delivery before any read, through the caller's row-level filter.
 pub async fn arming_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    agent_id: &str,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<GraphView, String> {
-    filtered_view(state, agent_id, required(request, PARAM_GRAPH)?).await
+    filtered_view(state, verified, required(request, PARAM_GRAPH)?).await
 }
 
 fn text(row: &Row, key: &str) -> Option<String> {

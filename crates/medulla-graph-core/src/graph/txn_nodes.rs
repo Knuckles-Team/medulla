@@ -73,7 +73,8 @@ impl<'a> GraphTxn<'a> {
             let new_idx = self.topo.graph.add_node(node_id.clone());
             self.topo.node_map.insert(node_id.clone(), new_idx);
         }
-        let log = format!("ADD_NODE|{}|{}", node_id, HexLedger(&properties_msgpack));
+        let log = (!self.node_history.is_off())
+            .then(|| format!("ADD_NODE|{}|{}", node_id, HexLedger(&properties_msgpack)));
         self.node_history.record_prior(
             &node_id,
             self.node_properties
@@ -85,7 +86,9 @@ impl<'a> GraphTxn<'a> {
         // CONCEPT:MEDULLA-KG.storage.bloom-negative-lookup-guard — record every id ever
         // added so a later durable-read-through miss can trust a bloom "no".
         self.node_bloom.read().insert(&node_id);
-        self.push_ledger(log);
+        if let Some(log) = log {
+            self.push_ledger(log);
+        }
     }
 
     /// Move the tenant's memory usage counter by one memory node's stored bytes: `removed` leaves

@@ -561,9 +561,7 @@ async fn steps_and_workflow(
 > {
     let (view, graph_version) =
         medulla_h_decide_base::decide::stat_support::filtered_view_versioned(
-            state,
-            verified.agent_id(),
-            graph,
+            state, verified, graph,
         )
         .await?;
     let view = union_visible_pack_views(state, graph, verified, view).await?;
@@ -1032,9 +1030,7 @@ pub async fn read_contract_tools(
     task_iri: &str,
 ) -> Result<Vec<(String, String)>, String> {
     let (view, _) = medulla_h_decide_base::decide::stat_support::filtered_view_versioned(
-        state,
-        verified.agent_id(),
-        graph,
+        state, verified, graph,
     )
     .await?;
     let max_rows = usize::try_from(

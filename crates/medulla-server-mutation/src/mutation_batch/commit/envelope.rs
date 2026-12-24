@@ -111,6 +111,12 @@ fn stage_operation<'a>(
             node_id,
             properties_msgpack,
         } => staged.add_node(node_id.clone(), properties_msgpack.clone()),
+        Method::CreateNodeIfAbsent {
+            node_id,
+            properties_msgpack,
+        } => {
+            let _ = staged.create_node_if_absent(node_id.clone(), properties_msgpack.clone());
+        }
         Method::RemoveNode { node_id } => {
             staged.remove_node(node_id.clone());
             vectors.removed.push(node_id);

@@ -36,7 +36,7 @@ pub async fn read_windows(
     verified: &VerifiedRequestContext,
     run_id: &str,
 ) -> Result<Vec<RunObservationWindow>, String> {
-    let core = topology_read::graph_core(state, graph, verified).await?;
+    let core = topology_read::rows_core(state, graph, verified).await?;
     let run_id = run_id.to_string();
     tokio::task::spawn_blocking(move || {
         windows_of(core.get_nodes_by_label(WINDOW_LABEL, 0), &run_id)

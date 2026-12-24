@@ -492,6 +492,7 @@ units = [
   "medulla-raft-xshard",
   "medulla-server-api",
   "medulla-server-api-knob-config",
+  "medulla-server-api-knob-config-tests",
   "medulla-server-auth",
   "medulla-server-blob",
   "medulla-server-cdc",

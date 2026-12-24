@@ -78,8 +78,16 @@ pub(super) struct HexLedger<'a>(pub(super) &'a [u8]);
 
 impl std::fmt::Display for HexLedger<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        for &b in self.0 {
-            write!(f, "{:02x}", b)?;
+        const DIGITS: &[u8; 16] = b"0123456789abcdef";
+        for bytes in self.0.chunks(128) {
+            let mut text = [0u8; 256];
+            for (pair, byte) in text.chunks_exact_mut(2).zip(bytes) {
+                pair[0] = DIGITS[usize::from(byte >> 4)];
+                pair[1] = DIGITS[usize::from(byte & 15)];
+            }
+            let text =
+                std::str::from_utf8(&text[..bytes.len() * 2]).map_err(|_| std::fmt::Error)?;
+            f.write_str(text)?;
         }
         Ok(())
     }

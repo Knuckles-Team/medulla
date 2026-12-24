@@ -752,12 +752,8 @@ pub async fn commit_graphs(
     let DecisionLogOp::Commit { record, .. } = op else {
         return Ok(GraphSnapshots::new());
     };
-    super::stat_support::historical_views(
-        state,
-        verified.agent_id(),
-        record.inputs.graph_rows.as_slice(),
-    )
-    .await
+    super::stat_support::historical_views(state, verified, record.inputs.graph_rows.as_slice())
+        .await
 }
 
 /// What the blocking half of a `DecisionLog` op produced.

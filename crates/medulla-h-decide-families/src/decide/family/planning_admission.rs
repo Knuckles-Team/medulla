@@ -113,13 +113,13 @@ fn graph_of(request: &DecideRequest) -> Option<&str> {
 /// snapshot a graph-sourced candidate plan gets.
 pub async fn planning_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    agent_id: &str,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<GraphView, String> {
     let graph = graph_of(request).ok_or_else(|| {
         invalid_parameter("a plan admission requires a graph param naming the repository graph")
     })?;
-    filtered_view(state, agent_id, graph).await
+    filtered_view(state, verified, graph).await
 }
 
 /// The digest of a view: SHA-256 of its canonical JSON. The containers and

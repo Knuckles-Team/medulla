@@ -271,7 +271,10 @@ mod health_ops_tests {
         let served = registry_served_ops();
         let build_gated = BUILD_GATED_OPS.iter().map(|(id, _)| *id);
         for id in backend_gated_ops() {
-            assert!(registry.contains(&id), "{id} is not a registry method");
+            // `Method.field` withholds one field of a served method.
+            let (method, field) = id.split_once('.').map_or((id, None), |(m, f)| (m, Some(f)));
+            assert!(registry.contains(&method), "{id} is not a registry method");
+            assert!(field.is_none() || served.contains(&method), "{id}");
             assert!(!served.contains(&id), "{id} is withheld but advertised");
         }
         for id in build_gated {

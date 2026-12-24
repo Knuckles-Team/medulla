@@ -1019,6 +1019,8 @@ mod classes_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 // MEDULLA-DECISION-ENGINE-R135.3: the served run-record commit and program lookup.
 pub mod program_store_tests;
+#[cfg(test)]
+mod row_sight_tests;
 // MEDULLA-DECISION-ENGINE-R134.14: branch outcome records and the fusion receipt, served.
 #[cfg(test)]
 mod branch_outcomes_tests;

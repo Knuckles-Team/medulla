@@ -173,7 +173,7 @@ pub async fn read_triage_facts(
     verified: &VerifiedRequestContext,
     defect_id: &str,
 ) -> Result<TriageFacts, String> {
-    let core = topology_read::graph_core(state, graph, verified).await?;
+    let core = topology_read::rows_core(state, graph, verified).await?;
     let (tenant, defect_id) = (verified.tenant().to_owned(), defect_id.to_owned());
     tokio::task::spawn_blocking(move || facts_of(&core, &tenant, &defect_id))
         .await

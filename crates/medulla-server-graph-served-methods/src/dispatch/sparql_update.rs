@@ -1954,10 +1954,14 @@ mod tests {
         )
         .unwrap();
         state.persistence = Some(Arc::new(backend));
-        state
-            .registry
-            .create_graph(GRAPH, GraphType::Global, None)
-            .unwrap();
+        // The creation of a graph an update misses is served by the router, which this crate does
+        // not link; `tests/federated` proves it. Here the graphs of the notes are there.
+        for graph in [GRAPH, LOG_IRI, ARCHIVE_IRI] {
+            state
+                .registry
+                .create_graph(graph, GraphType::Global, None)
+                .unwrap();
+        }
         let state = Arc::new(RwLock::new(state));
         let context =
             VerifiedRequestContext::verified_for_test_with_scopes(ACTOR, "tenant", &["*"]);
@@ -2067,6 +2071,7 @@ mod tests {
     }
 
     const LOG_IRI: &str = "http://ex/log";
+    const ARCHIVE_IRI: &str = "http://ex/archive";
 
     /// Write the note `text` to the graph [`LOG_IRI`].
     async fn write_note(
@@ -2289,7 +2294,6 @@ mod tests {
     // spec: MEDULLA-FEDERATED-QUERY-R749.3
     #[tokio::test]
     async fn a_restore_that_was_cut_off_is_finished_and_not_repeated() {
-        const ARCHIVE_IRI: &str = "http://ex/archive";
         let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let dir = tempfile::tempdir().unwrap();
         let (state, context) = state_with_pointer(dir.path()).await;

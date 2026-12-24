@@ -97,11 +97,11 @@ fn declared_trace(option: &DeclaredOption) -> Result<Option<String>, String> {
 /// RLS-filtered snapshot a graph-sourced candidate plan gets.
 pub async fn contrast_evidence_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    agent_id: &str,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<medulla_graph_core::graph::GraphView, String> {
     let graph = typed_param(request, PARAM_GRAPH, "text")?;
-    filtered_view(state, agent_id, graph).await
+    filtered_view(state, verified, graph).await
 }
 
 /// `Some` only for a `HarnessContrast` question: the executed decision to

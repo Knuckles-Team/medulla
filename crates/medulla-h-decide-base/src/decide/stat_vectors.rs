@@ -9,8 +9,8 @@ use std::sync::Arc;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_graph_core::graph::GraphCore;
 
-use super::stat_support::readable_graph;
-use medulla_isolation::isolation::IsolationLayer;
+use super::stat_support::{decision_authority, readable_graph};
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 
 /// Over-fetch factor of a visibility-filtered probe.
 const PROBE_OVERFETCH: usize = 4;
@@ -18,18 +18,16 @@ const PROBE_OVERFETCH: usize = 4;
 /// The stored vectors of one graph, as the caller may see them.
 pub struct GraphVectors {
     core: Arc<GraphCore>,
-    isolation: IsolationLayer,
-    caller: String,
+    reader: GraphReadAuthority,
     embedder: Option<Arc<dyn medulla_semantic_index::semantic::EmbeddingProvider>>,
 }
 
 impl GraphVectors {
-    /// A view of `core` as `caller` may see it.
-    pub fn from_parts(core: Arc<GraphCore>, isolation: IsolationLayer, caller: String) -> Self {
+    /// A view of `core` as `reader` may see it.
+    pub fn from_parts(core: Arc<GraphCore>, reader: GraphReadAuthority) -> Self {
         Self {
             core,
-            isolation,
-            caller,
+            reader: reader.closed(),
             embedder: None,
         }
     }
@@ -132,20 +130,10 @@ impl GraphVectors {
         self.core.semantic_store.read().len() as u64
     }
 
-    #[cfg(feature = "security")]
+    /// A learned artefact outlives the request it was made by, so `reader` is closed and no marked
+    /// row enters it (MEDULLA-IDENTITY-R944).
     fn visible(&self, id: &str) -> bool {
-        self.core.get_node_properties(id).is_some_and(|blob| {
-            // A learned artefact outlives the request it was made by, so no marked row enters it
-            // (MEDULLA-IDENTITY-R944).
-            self.isolation
-                .reads_content(&self.caller, &blob, &Default::default())
-        })
-    }
-
-    #[cfg(not(feature = "security"))]
-    fn visible(&self, id: &str) -> bool {
-        let _ = (&self.isolation, &self.caller);
-        self.core.get_node_properties(id).is_some()
+        self.core.get_node_properties(id).is_some() && self.reader.row_readable(&self.core, id)
     }
 
     /// A visible unit's stored vector; `None` when invisible or unembedded.
@@ -237,22 +225,18 @@ impl GraphVectors {
 /// `graph`, ACL-checked for `agent_id`, as that caller may see it.
 pub async fn graph_vectors(
     state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    agent_id: &str,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     graph: &str,
 ) -> Result<GraphVectors, String> {
-    let (core, isolation) = readable_graph(
+    let (core, _) = readable_graph(
         state,
-        agent_id,
+        verified.agent_id(),
         graph,
         StatisticalErrorCode::ParameterInvalid,
     )
     .await?;
-    GraphVectors {
-        core,
-        isolation,
-        caller: agent_id.to_string(),
-        embedder: None,
-    }
-    .with_embedder_of(state)
-    .await
+    let reader = decision_authority(state, verified, &core).await?;
+    GraphVectors::from_parts(core, reader)
+        .with_embedder_of(state)
+        .await
 }

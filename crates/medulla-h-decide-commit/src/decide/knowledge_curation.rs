@@ -150,7 +150,7 @@ mod served {
             ));
         }
         let graph = op.graph().to_string();
-        let (view, _) = filtered_view_versioned(state, verified.agent_id(), &graph).await?;
+        let (view, _) = filtered_view_versioned(state, verified, &graph).await?;
         let store = state.write().await.ensure_agent_library()?;
         let tenant = verified.tenant();
         match op {

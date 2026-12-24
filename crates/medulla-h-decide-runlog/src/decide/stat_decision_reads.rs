@@ -341,7 +341,11 @@ pub async fn provenance_graphs(
             medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode::ParameterInvalid,
         )
         .await?;
-        opened.push((name.to_string(), core));
+        // An action names whose decision it carries, so its rows are read as the caller sees them.
+        let authority =
+            medulla_h_decide_base::decide::stat_support::decision_authority(state, verified, &core)
+                .await?;
+        opened.push((name.to_string(), authority.project_core(&core)));
     }
     Ok(opened)
 }

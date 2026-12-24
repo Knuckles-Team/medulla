@@ -2,12 +2,18 @@
 //! Compiled only under `test` or the `test-support` feature, so production
 //! visibility of every field and helper below is unchanged.
 
+pub use super::txn_maintenance::{importance_update, ImportanceChange};
 use super::*;
 
 impl GraphCore {
     /// Whether the lazy label index is built (warm).
     pub fn label_index_built_for_test(&self) -> bool {
         self.label_index.read().is_some()
+    }
+
+    /// Whether nobody holds the lock of the durable read seam.
+    pub fn read_through_is_unlocked_for_test(&self) -> bool {
+        self.read_through.try_write().is_some()
     }
 
     /// Whether the lazy node-id index is built (warm).

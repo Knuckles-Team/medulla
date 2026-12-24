@@ -269,10 +269,12 @@ impl medulla_server_ops::api::ingest::JobsApi for JobsSeam {
     fn knowledge_stream_result(
         &self,
         persist_dir: &Option<String>,
+        authority: &CarrierAuthority,
         graph: &str,
         job_id: &str,
     ) -> Result<medulla_jobs::TypedJobResult, String> {
-        core::knowledge_stream_result(persist_dir, graph, job_id).map(|(_job, result)| result)
+        core::knowledge_stream_result(persist_dir, authority, graph, job_id)
+            .map(|(_job, result)| result)
     }
 }
 

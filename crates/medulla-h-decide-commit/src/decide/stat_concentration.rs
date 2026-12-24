@@ -78,10 +78,10 @@ fn iri_param<'a>(request: &'a DecideRequest, name: &str) -> Result<&'a str, Stri
 /// RLS-filtered snapshot a graph-sourced candidate plan gets.
 pub async fn concentration_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    agent_id: &str,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<GraphView, String> {
-    filtered_view(state, agent_id, iri_param(request, PARAM_GRAPH)?).await
+    filtered_view(state, verified, iri_param(request, PARAM_GRAPH)?).await
 }
 
 fn unsigned(row: &serde_json::Map<String, serde_json::Value>, key: &str) -> Option<u64> {
