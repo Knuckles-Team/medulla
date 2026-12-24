@@ -64,8 +64,9 @@ def test_two_threads_that_use_a_name_first_get_the_same_class() -> None:
 
 @pytest.mark.parametrize("module", [medulla, generated])
 def test_an_unknown_name_is_refused_as_in_any_module(module: ModuleType) -> None:
+    unknown = "nothing"
     with pytest.raises(AttributeError, match="has no attribute 'nothing'"):
-        module.nothing  # noqa: B018
+        getattr(module, unknown)
     with pytest.raises(ImportError, match="cannot import name 'nothing'"):
         exec(f"from {module.__name__} import nothing")
 
