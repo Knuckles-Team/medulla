@@ -25,12 +25,12 @@ pub fn validate_submit_work_item_identity(
         native_control::NativeControlSchemaVersion, native_control::MAX_SUBMIT_REF_BYTES,
     };
     if request.schema_version != NativeControlSchemaVersion::V1 {
-        return Err("SubmitWorkItem schema_version must be 1".to_string());
+        return Err("INVALID_ARGUMENT: SubmitWorkItem schema_version must be 1".to_string());
     }
     let context_tenant = request.context.tenant_id.as_str();
     let context_graph = request.context.graph.as_str();
     if context_tenant.trim().is_empty() || sanitize(context_graph) != graph {
-        return Err("SubmitWorkItem context graph/tenant is invalid".to_string());
+        return Err("INVALID_ARGUMENT: SubmitWorkItem context graph/tenant is invalid".to_string());
     }
     for (field, value) in [
         ("idempotency_key", request.idempotency_key.as_str()),
@@ -41,7 +41,9 @@ pub fn validate_submit_work_item_identity(
         ("model_digest", request.model_digest.as_str()),
     ] {
         if value.trim().is_empty() || value.len() > MAX_SUBMIT_REF_BYTES {
-            return Err(format!("SubmitWorkItem {field} is outside native bounds"));
+            return Err(format!(
+                "INVALID_ARGUMENT: SubmitWorkItem {field} is outside native bounds"
+            ));
         }
     }
     check_work_item_kind(request.kind.as_str())?;
@@ -60,13 +62,20 @@ pub fn validate_submit_work_item_refs(
             .bytes()
             .all(|byte| byte.is_ascii_hexdigit())
     {
-        return Err("SubmitWorkItem command_digest must be a SHA-256 hex value".to_string());
+        return Err(
+            "INVALID_ARGUMENT: SubmitWorkItem command_digest must be a SHA-256 hex value"
+                .to_string(),
+        );
     }
     if request.input_ref.len() > MAX_SUBMIT_REF_BYTES {
-        return Err("SubmitWorkItem input_ref exceeds native payload bound".to_string());
+        return Err(
+            "INVALID_ARGUMENT: SubmitWorkItem input_ref exceeds native payload bound".to_string(),
+        );
     }
     if request.depends_on.len() > MAX_SUBMIT_DEPENDENCIES {
-        return Err("SubmitWorkItem dependency count exceeds native bound".to_string());
+        return Err(
+            "INVALID_ARGUMENT: SubmitWorkItem dependency count exceeds native bound".to_string(),
+        );
     }
     Ok(())
 }
@@ -94,14 +103,14 @@ pub fn resolve_submit_work_item_max_inflight(
         || !(-1024..=1024).contains(&request.priority)
     {
         return Err(
-            "SubmitWorkItem admission/max_attempts/priority is outside native bounds".to_string(),
+            "INVALID_ARGUMENT: SubmitWorkItem admission/max_attempts/priority is outside native bounds".to_string(),
         );
     }
     if request
         .deadline_unix
         .is_some_and(|deadline| !deadline.is_finite() || deadline < 0.0)
     {
-        return Err("SubmitWorkItem deadline_unix is invalid".to_string());
+        return Err("INVALID_ARGUMENT: SubmitWorkItem deadline_unix is invalid".to_string());
     }
     Ok(max_inflight)
 }
@@ -119,11 +128,13 @@ pub fn validate_submit_work_item_provenance_and_metadata(
             .iter()
             .any(|reference| reference.trim().is_empty() || reference.len() > MAX_SUBMIT_REF_BYTES)
     {
-        return Err("SubmitWorkItem provenance_refs exceed native bounds".to_string());
+        return Err(
+            "INVALID_ARGUMENT: SubmitWorkItem provenance_refs exceed native bounds".to_string(),
+        );
     }
     let metadata_bytes = rmp_serde::to_vec_named(&request.metadata).map_err(|e| e.to_string())?;
     if metadata_bytes.len() > MAX_SUBMIT_METADATA_BYTES {
-        return Err("SubmitWorkItem metadata exceeds native bound".to_string());
+        return Err("INVALID_ARGUMENT: SubmitWorkItem metadata exceeds native bound".to_string());
     }
     Ok(())
 }
@@ -143,7 +154,7 @@ pub fn check_submit_work_item_dependencies_unique(
     dependencies.sort();
     dependencies.dedup();
     if dependencies.len() != request.depends_on.len() {
-        return Err("SubmitWorkItem dependencies must be unique".to_string());
+        return Err("INVALID_ARGUMENT: SubmitWorkItem dependencies must be unique".to_string());
     }
     Ok(dependencies)
 }
@@ -163,9 +174,12 @@ pub fn resolve_submit_work_item_dependency_row(
     crypto: DurableCrypto<'_>,
 ) -> Result<bool, String> {
     if dependency.trim().is_empty() || dependency.len() > 512 {
-        return Err("SubmitWorkItem dependency id is outside native bounds".to_string());
+        return Err(
+            "INVALID_ARGUMENT: SubmitWorkItem dependency id is outside native bounds".to_string(),
+        );
     }
-    let absent = || format!("SubmitWorkItem dependency '{dependency}' was not found");
+    let absent =
+        || format!("INVALID_ARGUMENT: SubmitWorkItem dependency '{dependency}' was not found");
     let value = nodes.get((graph, dependency))?.ok_or_else(absent)?;
     let props: serde_json::Map<String, serde_json::Value> =
         decode_durable(&crypto.unseal(value.value())?)?;
@@ -177,7 +191,7 @@ pub fn resolve_submit_work_item_dependency_row(
     }
     if property_string(&props, "node_type") != "WorkItem" {
         return Err(format!(
-            "SubmitWorkItem dependency '{dependency}' is not a WorkItem"
+            "INVALID_ARGUMENT: SubmitWorkItem dependency '{dependency}' is not a WorkItem"
         ));
     }
     if property_string(&props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
@@ -303,7 +317,9 @@ pub fn resolve_submit_work_item_id(
             format!("work-item:{}", hex::encode(digest.finalize()))
         });
     if work_item_id.trim().is_empty() || work_item_id.len() > 512 {
-        return Err("SubmitWorkItem work_item_id is outside native bounds".to_string());
+        return Err(
+            "INVALID_ARGUMENT: SubmitWorkItem work_item_id is outside native bounds".to_string(),
+        );
     }
     if nodes.get((graph, work_item_id.as_str()))?.is_some() {
         return Err("IDEMPOTENCY_CONFLICT: work_item_id is already present".to_string());
@@ -915,10 +931,10 @@ pub fn apply_submit_work_items_rows<'txn, 'crypto>(
         || request.requests.is_empty()
         || request.requests.len() > MAX_SUBMIT_BATCH
     {
-        return Err("SubmitWorkItems batch is outside native bounds".to_string());
+        return Err("INVALID_ARGUMENT: SubmitWorkItems batch is outside native bounds".to_string());
     }
     if request.idempotency_key.trim().is_empty() || sanitize(&request.context.graph) != graph {
-        return Err("SubmitWorkItems context/idempotency is invalid".to_string());
+        return Err("INVALID_ARGUMENT: SubmitWorkItems context/idempotency is invalid".to_string());
     }
     let changed_bound = request
         .requests
@@ -973,7 +989,7 @@ fn validate_batch_child(
         return Err("run admission requires a single SubmitWorkItem".into());
     }
     if child.context.tenant_id != tenant || sanitize(&child.context.graph) != graph {
-        return Err("SubmitWorkItems child context scope mismatch".to_string());
+        return Err("INVALID_ARGUMENT: SubmitWorkItems child context scope mismatch".to_string());
     }
     Ok(())
 }
