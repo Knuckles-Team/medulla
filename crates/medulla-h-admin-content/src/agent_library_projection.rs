@@ -653,7 +653,7 @@ pub mod worker {
         stream: Stream,
     ) -> Result<OutboxClaimOutcome, String> {
         let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-        let mut budget = OutboxClaimBudget::new(limit, LEASE_MS, now_ms)?;
+        let mut budget = OutboxClaimBudget::one_tenant(limit, LEASE_MS, now_ms)?;
         let (store, tenant) = (Arc::clone(store), tenant.to_string());
         medulla_server_api::api::dispatch_support::blocking_task(BLOCKING_TASK, move || {
             store.outbox_claim(&tenant, stream.consumer(), &mut budget)
