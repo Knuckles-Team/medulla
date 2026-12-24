@@ -220,7 +220,7 @@ def _tree(name: str) -> dict[str, str]:
             )
         )
         files["specs/demo/contracts/seam-01.md"] = (
-            "# Seam\n\nProvider: demo C-R002\n\n## Wire shape\n\nA request.\n"
+            "# Seam\n\nProvider: c C-R002\n\n## Wire shape\n\nA request.\n"
         )
         files["tests/test_C-R001.py"] = "# spec: C-R001\n"
         files["tests/test_C-R002.py"] = "# spec: C-R002\n"

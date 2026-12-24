@@ -178,11 +178,11 @@ def test_a_recompute_names_no_hidden_dependency(people: People) -> None:
     people.author.nodes.add("hidden", {"type": "Claim", **CLOSED["private"]})
     _derive(people, "open", "seen", OPEN)
     people.author.edges.add("open", "hidden", {"relationship": "DERIVED_FROM"})
-    people.author.nodes.add("seen", {"type": "Claim", "text": "b", **OPEN})
 
-    version = _projected(people)
-
-    def refs(client: SyncMedullaClient) -> str:
+    def refs(client: SyncMedullaClient, change: str) -> str:
+        # A changed premise makes the row stale, which a recompute needs.
+        people.author.nodes.add("seen", {"type": "Claim", "text": change, **OPEN})
+        version = _projected(people)
         return _text(
             people.ask(
                 client,
@@ -192,10 +192,10 @@ def test_a_recompute_names_no_hidden_dependency(people: People) -> None:
             )
         )
 
-    told = refs(people.reader)
+    told = refs(people.reader, "b")
     assert _opaque("seen") in told
     assert _opaque("hidden") not in told
-    assert _opaque("hidden") in refs(people.system)
+    assert _opaque("hidden") in refs(people.system, "c")
 
 
 LEVELS = (None, "Full", "Skeleton", "ExistenceOnly")
