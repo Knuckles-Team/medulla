@@ -48,6 +48,11 @@ use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 /// The native projection's one durable consumer name on every tenant's outbox.
 pub const NATIVE_CONSUMER: &str = "native-component-projection";
 
+const READER: super::Reader = (NATIVE_CONSUMER, AGENT_COMPONENT_OUTBOX_TOPIC);
+
+/// Rows a sweep claims: most events project nothing, so a page is cheap to work through.
+const CLAIM_LIMIT: u32 = 128;
+
 /// The projection source the gateway commit is attributed to.
 const NATIVE_SOURCE: &str = "native-component-projection";
 
@@ -111,21 +116,25 @@ pub async fn sweep(
         .await?;
         subscribed.store(true, Ordering::Release);
     }
-    let outcome = super::claim(&store, &tenant, NATIVE_CONSUMER, super::CLAIM_LIMIT).await?;
+    let outcome = super::claim(&store, &tenant, NATIVE_CONSUMER, CLAIM_LIMIT).await?;
     super::report(&outcome, NATIVE_CONSUMER, AGENT_COMPONENT_OUTBOX_TOPIC);
     let progressed = !outcome.claims.is_empty();
-    // The stream is strictly ordered: rows settle in claim order, and a row
-    // left unresolved holds the rows after it until its lease runs out.
+    // The stream is strictly ordered: rows settle in claim order, runs of projected ones in one
+    // transaction, and a row left unresolved holds the rows after it until its lease runs out.
+    // A crash before the acknowledgement redelivers rows whose node is there already.
+    let mut projected = Vec::new();
     for lease in outcome.claims {
         match project_row(state, &tenant, &lease).await {
-            Ok(()) => settle(&store, &tenant, lease, None).await,
+            Ok(()) => projected.push((lease, false)),
             Err(Settle::Reject(reason, error)) => {
                 tracing::warn!(
                     code = "NATIVE_COMPONENT_PROJECTION_REJECTED",
                     %error,
                     "native component projection refused one event"
                 );
-                settle(&store, &tenant, lease, Some(reason)).await;
+                let run = std::mem::take(&mut projected);
+                super::acknowledge(&store, &tenant, run, READER).await;
+                super::settle(&store, &tenant, lease, Some(reason), READER).await;
             }
             Err(Settle::Retry(error)) => {
                 tracing::warn!(
@@ -137,31 +146,8 @@ pub async fn sweep(
             }
         }
     }
+    super::acknowledge(&store, &tenant, projected, READER).await;
     Ok(progressed)
-}
-
-async fn settle(
-    store: &Arc<medulla_persistence_records::agent_library::AgentLibraryStore>,
-    tenant: &str,
-    lease: MutationOutboxLease,
-    reason: Option<OutboxRejectReason>,
-) {
-    if let Err(error) = super::resolve(
-        store,
-        tenant,
-        lease,
-        reason,
-        NATIVE_CONSUMER,
-        AGENT_COMPONENT_OUTBOX_TOPIC,
-    )
-    .await
-    {
-        tracing::warn!(
-            code = "NATIVE_COMPONENT_PROJECTION_SETTLE_FAILED",
-            %error,
-            "native component projection: one row could not be resolved; the sweep continues"
-        );
-    }
 }
 
 /// Project one claimed event.

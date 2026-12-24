@@ -123,6 +123,10 @@ pub mod worker {
         u32::try_from(cores).map_or(CLAIM_LIMIT, |cores| cores.min(CLAIM_LIMIT))
     }
 
+    /// A durable consumer and the topic it reads.
+    type Reader = (&'static str, &'static str);
+    const IMPORTS: Reader = (CONSUMER, CONNECTOR_PACK_IMPORT_TOPIC);
+
     /// What one row came to: the reason it is rejected, and whether a graph was committed.
     type Outcome = (Option<OutboxRejectReason>, bool);
 
@@ -180,7 +184,7 @@ pub mod worker {
                     continue;
                 };
                 self.acknowledge(std::mem::take(&mut acknowledged)).await;
-                settle(self.store, self.tenant, lease, Some(reason)).await;
+                settle(self.store, self.tenant, lease, Some(reason), IMPORTS).await;
             }
             self.acknowledge(acknowledged).await;
             self.report_head();
@@ -189,7 +193,7 @@ pub mod worker {
 
     impl ImportStream<'_> {
         async fn acknowledge(&mut self, rows: Vec<(MutationOutboxLease, bool)>) {
-            self.committed_graphs += acknowledge(self.store, self.tenant, rows).await;
+            self.committed_graphs += acknowledge(self.store, self.tenant, rows, IMPORTS).await;
         }
 
         /// The head of the stream is the oldest row this sweep still holds, also while it claims
@@ -325,10 +329,11 @@ pub mod worker {
     /// Acknowledge a run of projected rows in one store transaction. When the run is refused,
     /// its rows settle one by one, so one bad lease costs the others nothing. Returns how many
     /// of the settled rows committed a graph.
-    async fn acknowledge(
+    pub(super) async fn acknowledge(
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
         rows: Vec<(MutationOutboxLease, bool)>,
+        reader: Reader,
     ) -> usize {
         if rows.is_empty() {
             return 0;
@@ -347,7 +352,7 @@ pub mod worker {
             .is_ok();
         let mut committed = 0;
         for (lease, projected) in rows.iter() {
-            let settled = together || settle(store, tenant, lease.clone(), None).await;
+            let settled = together || settle(store, tenant, lease.clone(), None, reader).await;
             committed += usize::from(settled && *projected);
         }
         committed
@@ -355,24 +360,18 @@ pub mod worker {
 
     /// Settle one row, and say so when it could not be (MEDULLA-TYPED-PACKS-R096.2: one row's
     /// failure never ends the sweep; the rows after it keep flowing).
-    async fn settle(
+    pub(super) async fn settle(
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
         lease: MutationOutboxLease,
         reason: Option<OutboxRejectReason>,
+        (consumer, topic): Reader,
     ) -> bool {
-        let settled = resolve(
-            store,
-            tenant,
-            lease,
-            reason,
-            CONSUMER,
-            CONNECTOR_PACK_IMPORT_TOPIC,
-        )
-        .await;
+        let settled = resolve(store, tenant, lease, reason, consumer, topic).await;
         if let Err(error) = &settled {
             tracing::warn!(
                 code = "CONNECTOR_PACK_PROJECTION_SETTLE_FAILED",
+                consumer,
                 %error,
                 "connector pack projection: one row could not be resolved; the sweep continues"
             );
@@ -507,7 +506,7 @@ pub mod worker {
         }
     }
 
-    pub(super) async fn resolve(
+    async fn resolve(
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
         lease: MutationOutboxLease,
