@@ -94,6 +94,7 @@ fn every_refusal_code_has_a_vector_and_the_transition_record_names_its_fields() 
         codes.into_iter().collect::<Vec<_>>(),
         [
             "ACCESS_DENIED",
+            "CAPACITY_LEASES_FULL",
             "CAPACITY_UNAVAILABLE",
             "PRIORITY_NOT_ALLOWED_FOR_RESOURCE",
             "TRANSITION_REFUSED"

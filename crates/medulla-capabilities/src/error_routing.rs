@@ -93,7 +93,7 @@ const METHOD_PREFIXES: &[(&str, &[&str])] = &[
     // MEDULLA-PLACEMENT-R786.1; MEDULLA-PLACEMENT-R786.13: the bound on open leases.
     (
         "AcquireCapacity",
-        &["CAPACITY_UNAVAILABLE", "PRIORITY_NOT_ALLOWED_FOR_RESOURCE"],
+        &["CAPACITY_LEASES_FULL", "PRIORITY_NOT_ALLOWED_FOR_RESOURCE"],
     ),
     ("ArgumentMap", &["AIF_", "ARGUMENT_MAP_"]),
     ("LiveArtifact", &["LIVE_ARTIFACT_"]),

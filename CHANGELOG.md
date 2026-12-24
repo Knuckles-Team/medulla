@@ -98,7 +98,8 @@ is now withheld by its own id as well, as in a query.
   tenant now counts its open items only, and neither a submit nor a claim reads the other nodes
   (MEDULLA-DURABLE-KERNEL-R028.2.3).
 - A new capacity lease was refused once 4,096 leases had been issued in a graph. The bound now counts
-  the leases that hold or wait for capacity (MEDULLA-PLACEMENT-R786.13).
+  the leases that hold or wait for capacity. A request beyond it is refused as `CAPACITY_LEASES_FULL`,
+  which is worth repeating; a release and a sweep always work (MEDULLA-PLACEMENT-R786.13).
 - The reasoning projection of a graph whose rows another process still held repeated the same refused
   write twice a second. It now rebuilds once and waits until the rows are free
   (MEDULLA-FEDERATED-QUERY-R004).
