@@ -92,7 +92,9 @@ fn retire_predecessor_tables(
         // The same holds for the leases of the earlier capacity machine (MEDULLA-PLACEMENT-R786.2).
         medulla_storage_recovery::row_upgrade::capacity_lease_state::convert(write, row_cipher)?;
         // And for the stored queries written without an owner (MEDULLA-FEDERATED-QUERY-R708.13).
-        medulla_storage_recovery::row_upgrade::stored_query_owner::convert(write, row_cipher)?;
+        let nodes = medulla_storage_recovery::shard_tables::NODES;
+        let mut nodes = write.open_table(nodes).map_err(|error| error.to_string())?;
+        medulla_storage_recovery::row_upgrade::stored_query_owner::convert(&mut nodes, row_cipher)?;
     }
     Ok(())
 }

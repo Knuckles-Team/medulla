@@ -304,10 +304,10 @@ mod tests {
     fn dispatch_ordering_follows_graph_pipeline_children() {
         let dispatch = graph_dispatch();
         require_graph_dispatch_ordering(&dispatch).unwrap();
-        let broken = dispatch.replacen(
-            "capture_graph_dispatch(state, ctx",
-            "capture_without_acl(state, ctx",
-            1,
+        let broken = replace_once(
+            &dispatch,
+            "match capture_graph_dispatch(state, ctx",
+            "match capture_without_acl(state, ctx",
         );
         assert!(require_graph_dispatch_ordering(&broken)
             .unwrap_err()

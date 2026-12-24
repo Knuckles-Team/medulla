@@ -501,12 +501,18 @@ fn named_sequence_upgrade_refuses_serial_columns_without_a_served_scope() {
     }
     write.commit().unwrap();
     drop(db);
-    let token =
-        inspect_sql_named_sequence_upgrade(&path, identity(), None, options(&path)).unwrap();
-    let refusal = upgrade_sql_named_sequences(token).err().unwrap();
+    let stored = std::fs::read(&path).unwrap();
+    // The inspection refuses, so the store is refused before any store is upgraded
+    // (MEDULLA-DURABLE-KERNEL-R070.1), and no token to upgrade it exists.
+    let refusal = inspect_sql_named_sequence_upgrade(&path, identity(), None, options(&path))
+        .err()
+        .unwrap();
     assert!(refusal.contains("no tenant scope"), "{refusal}");
-    // The refused upgrade left the file in its predecessor layout.
-    assert!(inspect_sql_named_sequence_upgrade(&path, identity(), None, options(&path)).is_ok());
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        stored,
+        "a refused store keeps every byte"
+    );
 }
 
 // spec: MEDULLA-ENGINE-PARITY-R012.2
