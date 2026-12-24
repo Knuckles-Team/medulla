@@ -17,11 +17,12 @@ use medulla_catalog_source_types::ontology_diff::OntologyDiff;
 use medulla_catalog_types::connector_pack::contract_version::{
     ContractBreak, ContractBreakKind, PackContractError, PackContractVersion,
 };
+use medulla_catalog_types::connector_pack::release_machine::{
+    ReleaseEvent, ReleaseStatus, PACK_RELEASE_MACHINE,
+};
 use medulla_core::stewardship::{open_change_request, StewardshipError, TargetScopes};
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
-use medulla_types_contract::transition_refused::{
-    transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
-};
+use medulla_types_contract::transition_refused::TransitionRefused;
 use {
     medulla_catalog_source_types::stewardship::ChangeRequest,
     medulla_catalog_source_types::stewardship::StewardshipAssignment,
@@ -91,98 +92,6 @@ impl std::fmt::Display for ContractDiffError {
 }
 
 impl std::error::Error for ContractDiffError {}
-
-/// The closed set of release statuses: the states of `PackReleaseMachine`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ReleaseStatus {
-    /// Stored behind a change request; not served.
-    Pending,
-    /// The version queries resolve through.
-    Active,
-    /// Replaced by a later active version; readable by revision.
-    Superseded,
-    /// The change request was rejected; never served.
-    Rejected,
-}
-
-/// The closed set of events that move a release.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ReleaseEvent {
-    Activate,
-    Reject,
-    Supersede,
-}
-
-impl MachineState for ReleaseStatus {
-    fn stored(self) -> &'static str {
-        match self {
-            Self::Pending => "pending",
-            Self::Active => "active",
-            Self::Superseded => "superseded",
-            Self::Rejected => "rejected",
-        }
-    }
-}
-
-impl MachineEvent for ReleaseEvent {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Activate => "Activate",
-            Self::Reject => "Reject",
-            Self::Supersede => "Supersede",
-        }
-    }
-}
-
-/// `PackReleaseMachine`: the closed edge table. Every other pair is refused.
-pub static PACK_RELEASE_MACHINE: MachineDef<ReleaseStatus, ReleaseEvent, &'static str> =
-    MachineDef {
-        name: "PackReleaseMachine",
-        states: &[
-            ReleaseStatus::Pending,
-            ReleaseStatus::Active,
-            ReleaseStatus::Superseded,
-            ReleaseStatus::Rejected,
-        ],
-        initial: ReleaseStatus::Pending,
-        terminals: &[ReleaseStatus::Superseded, ReleaseStatus::Rejected],
-        events: &[
-            ReleaseEvent::Activate,
-            ReleaseEvent::Reject,
-            ReleaseEvent::Supersede,
-        ],
-        guards: &[],
-        edges: &[
-            Edge {
-                id: "P01",
-                from: ReleaseStatus::Pending,
-                event: ReleaseEvent::Activate,
-                guard: None,
-                to: ReleaseStatus::Active,
-            },
-            Edge {
-                id: "P02",
-                from: ReleaseStatus::Pending,
-                event: ReleaseEvent::Reject,
-                guard: None,
-                to: ReleaseStatus::Rejected,
-            },
-            Edge {
-                id: "P03",
-                from: ReleaseStatus::Active,
-                event: ReleaseEvent::Supersede,
-                guard: None,
-                to: ReleaseStatus::Superseded,
-            },
-        ],
-    };
-
-impl ReleaseStatus {
-    /// The one transition function of `PackReleaseMachine`.
-    pub fn apply(self, event: ReleaseEvent) -> Result<Self, TransitionRefused> {
-        transition(&PACK_RELEASE_MACHINE, self, event, |_| false).map(|edge| edge.to)
-    }
-}
 
 fn parse(label: &str, document: &str) -> Result<Vec<Triple>, ContractDiffError> {
     medulla_rdf::mapping::parse_turtle_bounded(

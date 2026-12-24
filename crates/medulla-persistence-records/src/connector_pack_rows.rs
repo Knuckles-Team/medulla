@@ -13,6 +13,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
+use medulla_catalog_types::connector_pack::contract_version::HeldPackRelease;
 use medulla_catalog_types::{
     connector_pack::ConnectorRelationshipMapping, connector_pack::ConnectorSchemaMapping,
     connector_pack::PackEntryKind, connector_pack::PackHeadView, connector_pack::PackImportReceipt,
@@ -58,16 +59,61 @@ pub struct ConnectorPackHeadRow {
     /// Rows written before it existed carry none and the next import has no baseline.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release: Option<medulla_catalog_types::connector_pack::contract_version::PackRelease>,
-    /// The one breaking release held behind a change request; the head never
-    /// moves for it. Cleared by the next import commit.
+    /// The one breaking release held behind a change request; the head never moves for it. The
+    /// next import ends the hold ([`Self::end_held_release`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_release:
         Option<medulla_catalog_types::connector_pack::contract_version::PendingPackRelease>,
+    /// Releases whose hold ended before they served, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ended_releases: Vec<HeldPackRelease>,
     /// What the host stated for the catalog and what was written of it
     /// (MEDULLA-TYPED-PACKS-R106.10). An import keeps it: the assets of the replaced pack stay
     /// until those of the new one are written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalog: Option<catalog_state::PackCatalogState>,
+}
+
+/// What ends the hold of a breaking release.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HoldEnd<'a> {
+    /// Its change request was applied: the release serves now.
+    Activated,
+    /// The release of this version took its place.
+    SupersededBy(&'a str),
+    /// Its change request was rejected, for this reason.
+    Rejected(&'a str),
+}
+
+impl ConnectorPackHeadRow {
+    /// End the hold of a breaking release, when there is one. A release that did not serve stays
+    /// visible with what ended it.
+    pub fn end_held_release(&mut self, end: HoldEnd<'_>) -> Result<(), String> {
+        use medulla_catalog_types::connector_pack::contract_version::MAX_ENDED_RELEASES;
+        use medulla_catalog_types::connector_pack::release_machine::{ReleaseEvent, ReleaseStatus};
+        let Some(held) = self.pending_release.take() else {
+            return Ok(());
+        };
+        let event = match end {
+            HoldEnd::Activated => ReleaseEvent::Activate,
+            HoldEnd::SupersededBy(_) => ReleaseEvent::Supersede,
+            HoldEnd::Rejected(_) => ReleaseEvent::Reject,
+        };
+        let mut ended = held.end(event).map_err(|refused| refused.to_string())?;
+        match end {
+            HoldEnd::Activated => return Ok(()),
+            HoldEnd::SupersededBy(next) => ended.superseded_by = Some(next.to_string()),
+            HoldEnd::Rejected(reason) => ended.reason = Some(reason.to_string()),
+        }
+        self.ended_releases.push(ended);
+        if self.ended_releases.len() > MAX_ENDED_RELEASES {
+            // A rejection still answers a later import, so a superseded one leaves first.
+            let superseded = |ended: &HeldPackRelease| ended.status == ReleaseStatus::Superseded;
+            let oldest = self.ended_releases.iter().position(superseded);
+            self.ended_releases.remove(oldest.unwrap_or(0));
+        }
+        Ok(())
+    }
 }
 
 /// One stored member of a connector's pack, keyed `(tenant, connector, uri)`.

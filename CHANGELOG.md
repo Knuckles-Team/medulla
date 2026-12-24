@@ -110,6 +110,16 @@ is now withheld by its own id as well, as in a query.
   capability is refused as `STORED_ROW_UNREADABLE` with its graph and id (MEDULLA-PLACEMENT-R786.13).
 - The approval of a live source ends when anything it covers changes, and stays ended until an operator
   puts a document that states it in place again (MEDULLA-SRC-AUTH-R003.8).
+- A projection that applied never turns into a failed one, and a catalog that fails no longer refuses
+  `AttachPack` of its pack (MEDULLA-TYPED-PACKS-R096.2).
+- `ConnectorPack.overview` answers `withdrawn` for a catalog that left the graph because nobody may import
+  the pack (MEDULLA-TYPED-PACKS-R106.10).
+- A held breaking release stays visible after another one superseded it, in `held_releases` of
+  `ConnectorPack.status` with `full`. Applying its change request then answers `PACK_PLAN_STALE`; before,
+  it answered success and installed nothing (MEDULLA-TYPED-PACKS-R107.2, R107.6).
+- Rejecting the change request of a held release ends the hold with the reason, and the same release is
+  refused with `CONTRACT_BREAK_REJECTED` afterwards. `Stewardship.review` takes a `reason`
+  (MEDULLA-TYPED-PACKS-R107.4).
 - The reasoning projection of a graph whose rows another process still held repeated the same refused
   write twice a second. It now rebuilds once and waits until the rows are free
   (MEDULLA-FEDERATED-QUERY-R004).

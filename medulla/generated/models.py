@@ -39278,6 +39278,7 @@ class StewardshipOpReview(BaseModel):
     op: Literal["review"]
     request_id: str
     approve: bool
+    reason: str | None = None
 
 
 class StewardshipOpApply(BaseModel):

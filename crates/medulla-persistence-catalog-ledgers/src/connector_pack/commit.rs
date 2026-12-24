@@ -33,6 +33,7 @@ use medulla_persistence_records::agent_revision::RevisionLayer;
 use medulla_persistence_records::connector_pack_rows::admitted::{
     PackOwnerWrite, PackWriteEffects, PackWriteIdentity, PackWriteJob, PackWriteStaged,
 };
+use medulla_persistence_records::connector_pack_rows::HoldEnd;
 use medulla_persistence_records::connector_pack_rows::{apply_holders, ConnectorPackHolderCommit};
 
 /// One component revision an import commits.
@@ -474,9 +475,25 @@ fn apply_head(
     receipt: &PackImportReceipt,
     prior: Option<ConnectorPackHeadRow>,
 ) -> Result<(), String> {
-    let (visible_record_id, catalog) = prior
-        .map(|row| (row.head.visible_record_id, row.catalog))
+    let mut prior = prior;
+    if let Some(row) = prior.as_mut() {
+        let next = plan.release.as_ref();
+        let next = next.map_or("", |release| release.version.version.as_str());
+        let approved = plan.release_evidence.as_ref();
+        let approved = approved.and_then(|evidence| evidence.change_request.as_ref());
+        let held = row.pending_release.as_ref().map(|held| held.view());
+        let activated = held.is_some_and(|held| approved == Some(&held.change_request));
+        row.end_held_release(if activated {
+            HoldEnd::Activated
+        } else {
+            HoldEnd::SupersededBy(next)
+        })?;
+    }
+    let (visible_record_id, catalog, ended_releases) = prior
+        .map(|row| (row.head.visible_record_id, row.catalog, row.ended_releases))
         .unwrap_or_default();
+    let catalog = catalog.map(|state| state.replace_pack()).transpose();
+    let catalog = catalog.map_err(|refused| refused.to_string())?;
     let tenant = plan.record.tenant_id.as_str();
     let connector = plan.record.connector.as_str();
     let head = ConnectorPackHeadRow {
@@ -504,6 +521,7 @@ fn apply_head(
         projection_retry: None,
         release: plan.release.clone(),
         pending_release: None,
+        ended_releases,
         catalog,
     };
     let bytes = medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;

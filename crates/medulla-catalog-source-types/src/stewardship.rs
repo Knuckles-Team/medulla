@@ -281,8 +281,14 @@ pub enum StewardshipOp {
         proposed_digest: String,
         scopes: StewardshipTarget,
     },
-    /// A reviewer approves or rejects an open request.
-    Review { request_id: String, approve: bool },
+    /// A reviewer approves or rejects an open request. `reason` says why and stays with the
+    /// verdict.
+    Review {
+        request_id: String,
+        approve: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
     /// A reviewer applies an approved request and records its evidence.
     Apply { request_id: String },
     /// A steward or owner certifies an asset at `level`.

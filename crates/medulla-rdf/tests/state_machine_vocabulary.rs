@@ -1848,6 +1848,33 @@ fn source_approval_machine_matches_edge_table() {
     sm::assert_extends_core("SourceApproval");
 }
 
+// spec: MEDULLA-TYPED-PACKS-R106.10
+#[test]
+fn pack_catalog_machine_matches_edge_table() {
+    sm::assert_matches(
+        &medulla_catalog_types::connector_pack::catalog_machine::PACK_CATALOG_MACHINE,
+    );
+    sm::assert_extends_core("PackCatalog");
+}
+
+// spec: MEDULLA-TYPED-PACKS-R107.2
+#[test]
+fn pack_release_machine_matches_edge_table() {
+    sm::assert_matches(
+        &medulla_catalog_types::connector_pack::release_machine::PACK_RELEASE_MACHINE,
+    );
+    sm::assert_extends_core("PackRelease");
+}
+
+// spec: MEDULLA-TYPED-PACKS-R041.6
+#[test]
+fn joined_import_machine_matches_edge_table() {
+    sm::assert_matches(
+        &medulla_catalog_types::connector_pack::joined_import::JOINED_IMPORT_MACHINE,
+    );
+    sm::assert_extends_core("JoinedImport");
+}
+
 // spec: MEDULLA-FEDERATED-QUERY-R004
 #[test]
 fn reasoning_pause_machine_matches_edge_table() {

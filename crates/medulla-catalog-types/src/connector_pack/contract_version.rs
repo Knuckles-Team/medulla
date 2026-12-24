@@ -9,7 +9,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_catalog_source_types::stewardship::ChangeRequest;
 use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::transition_refused::TransitionRefused;
 use serde::{Deserialize, Serialize};
+
+use super::release_machine::{ReleaseEvent, ReleaseStatus, PACK_RELEASE_MACHINE};
+use super::result::ChangeRequestRef;
 
 /// Longest connector name, version, IRI, reason or owner a record may carry.
 pub const MAX_CONTRACT_TEXT_BYTES: usize = 1024;
@@ -201,12 +205,15 @@ impl PackRelease {
 
 /// A breaking release held behind a change request. It sits beside the head
 /// row and never moves the head: queries keep resolving through the active
-/// release. Its presence is the `pending` state of `PackReleaseMachine`.
+/// release.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct PendingPackRelease {
     pub release: PackRelease,
+    /// Where it stands. A row of an earlier release states none: it held pending ones only.
+    #[serde(default = "held")]
+    pub status: ReleaseStatus,
     /// The pack the held release came from.
     pub pack_digest: Digest256,
     /// The first `catalog.contract_break_report_max` breaks.
@@ -219,6 +226,34 @@ pub struct PendingPackRelease {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub staged: Option<StagedPack>,
 }
+
+fn held() -> ReleaseStatus {
+    PACK_RELEASE_MACHINE.initial
+}
+
+/// A release that was held behind a change request, as readers see it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct HeldPackRelease {
+    /// The version the release would give the contract.
+    pub version: String,
+    /// `sha256:<64 lowercase hex>` of the contract.
+    pub contract_digest: String,
+    /// The change request it is held behind.
+    pub change_request: ChangeRequestRef,
+    /// Where it stands.
+    pub status: ReleaseStatus,
+    /// The version of the release that took its place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub superseded_by: Option<String>,
+    /// Why its change request was rejected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// The most ended releases a head remembers; the oldest leaves first.
+pub const MAX_ENDED_RELEASES: usize = 16;
 
 /// One engine body of a staged pack stream.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -241,6 +276,29 @@ pub struct StagedPack {
 }
 
 impl PendingPackRelease {
+    /// What readers see of it.
+    pub fn view(&self) -> HeldPackRelease {
+        HeldPackRelease {
+            version: self.release.version.version.clone(),
+            contract_digest: self.release.version.contract_digest.clone(),
+            change_request: ChangeRequestRef {
+                target: self.change_request.target.clone(),
+                proposed_digest: self.change_request.proposed_digest.clone(),
+            },
+            status: self.status,
+            superseded_by: None,
+            reason: None,
+        }
+    }
+
+    /// End the hold with `event`. Its contents are not kept: nothing can install them any more.
+    pub fn end(&self, event: ReleaseEvent) -> Result<HeldPackRelease, TransitionRefused> {
+        Ok(HeldPackRelease {
+            status: self.status.apply(event)?,
+            ..self.view()
+        })
+    }
+
     pub fn validate(&self) -> Result<(), PackContractError> {
         self.release.validate()?;
         if self

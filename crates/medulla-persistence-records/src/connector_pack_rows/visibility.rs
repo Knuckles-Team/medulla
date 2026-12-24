@@ -249,6 +249,7 @@ pub mod tests {
             catalog: None,
             release: None,
             pending_release: None,
+            ended_releases: Vec::new(),
         })
         .unwrap()
     }

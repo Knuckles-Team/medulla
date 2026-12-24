@@ -6,17 +6,25 @@
 //! its own durable retry state on its head row instead: the head record, the
 //! attempt count, the next-attempt time and the last refusal code. Retries
 //! run from that state. When the attempts run out the state becomes a
-//! recorded terminal failure that keeps its code; the head stays not visible
-//! and `AttachPack` refuses with that code at once.
+//! recorded failure that keeps its code; the head stays not visible
+//! and `AttachPack` refuses with that code at once. No further attempt is
+//! scheduled then, but a new event of the pack or an administrator may still
+//! have it projected.
 //!
 //! The lifecycle is `PackProjectionMachine` in `state-machines-v1.ttl`;
-//! [`PACK_PROJECTION_MACHINE`] is the same edge table and [`next_retry`] is the
-//! only function that produces a new retry state.
+//! [`PACK_PROJECTION_MACHINE`] is the same edge table. The graph of a pack is
+//! one instance of it, stored with the head and its import record and written
+//! by [`ConnectorPackHeadRow::end_projection`] alone; the catalog of a pack is
+//! another, stored with the statement it follows from. A projection that
+//! applied never becomes a failed one.
 
+use medulla_catalog_types::connector_pack::{PackImportRecord, PackProjectionState};
 use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
+
+use super::ConnectorPackHeadRow;
 
 /// Where one head record's projection stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -28,7 +36,7 @@ pub enum ProjectionPhase {
     Retrying,
     /// The projection applied; the head is visible.
     Applied,
-    /// Terminal: the attempts ran out or the failure is not retryable.
+    /// The attempts ran out or the failure is not retryable: nothing more is scheduled.
     Failed,
 }
 
@@ -79,7 +87,7 @@ pub static PACK_PROJECTION_MACHINE: MachineDef<ProjectionPhase, ProjectionEvent,
             ProjectionPhase::Failed,
         ],
         initial: ProjectionPhase::Pending,
-        terminals: &[ProjectionPhase::Applied, ProjectionPhase::Failed],
+        terminals: &[],
         events: &[
             ProjectionEvent::Apply,
             ProjectionEvent::FailRetryable,
@@ -143,6 +151,34 @@ pub static PACK_PROJECTION_MACHINE: MachineDef<ProjectionPhase, ProjectionEvent,
                 guard: None,
                 to: ProjectionPhase::Failed,
             },
+            Edge {
+                id: "P09",
+                from: ProjectionPhase::Failed,
+                event: ProjectionEvent::Apply,
+                guard: None,
+                to: ProjectionPhase::Applied,
+            },
+            Edge {
+                id: "P10",
+                from: ProjectionPhase::Failed,
+                event: ProjectionEvent::FailRetryable,
+                guard: None,
+                to: ProjectionPhase::Failed,
+            },
+            Edge {
+                id: "P11",
+                from: ProjectionPhase::Failed,
+                event: ProjectionEvent::Refuse,
+                guard: None,
+                to: ProjectionPhase::Failed,
+            },
+            Edge {
+                id: "P12",
+                from: ProjectionPhase::Applied,
+                event: ProjectionEvent::Apply,
+                guard: None,
+                to: ProjectionPhase::Applied,
+            },
         ],
     };
 
@@ -178,7 +214,7 @@ pub struct PackProjectionRetry {
 }
 
 impl PackProjectionRetry {
-    /// Whether the state is the recorded terminal failure.
+    /// Whether no further attempt is scheduled.
     pub fn is_terminal(&self) -> bool {
         self.phase == ProjectionPhase::Failed
     }
@@ -194,39 +230,147 @@ pub struct RetryKnobs {
     pub backoff_ms: u64,
 }
 
-/// The retry state after one more failure of `record_id`'s projection with
-/// `code`. `prior` is the state the head holds now; a state of another record
-/// does not count.
-pub fn next_retry(
+/// One attempt that failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FailedAttempt {
+    /// The refusal code.
+    pub code: String,
+    /// What went wrong, bounded and without control characters.
+    pub detail: Option<String>,
+    /// Whether another attempt may succeed.
+    pub retryable: bool,
+    /// When it failed.
+    pub now_ms: u64,
+    /// The knobs the next attempt follows.
+    pub knobs: RetryKnobs,
+}
+
+impl FailedAttempt {
+    /// A failure after which nothing more is scheduled.
+    pub fn last(code: String, detail: Option<String>) -> Self {
+        let knobs = RetryKnobs {
+            max_attempts: 0,
+            backoff_ms: 0,
+        };
+        Self {
+            code,
+            detail,
+            retryable: false,
+            now_ms: 0,
+            knobs,
+        }
+    }
+}
+
+/// The state after one more failure of the work on `record_id`, which stood at `from`. `prior`
+/// counts the attempts before; one of another record does not count.
+pub(super) fn next_retry(
+    from: ProjectionPhase,
     prior: Option<&PackProjectionRetry>,
     record_id: &str,
-    code: &str,
-    retryable: bool,
-    now_ms: u64,
-    knobs: RetryKnobs,
+    failed: &FailedAttempt,
 ) -> Result<PackProjectionRetry, TransitionRefused> {
-    let prior = prior.filter(|state| state.record_id == record_id);
-    let (from, made) = match prior {
-        Some(state) if state.is_terminal() => (ProjectionPhase::Failed, state.attempt),
-        Some(state) => (ProjectionPhase::Retrying, state.attempt),
-        None => (ProjectionPhase::Pending, 0),
-    };
+    let made = prior
+        .filter(|state| state.record_id == record_id)
+        .map_or(0, |state| state.attempt);
     let attempt = made.saturating_add(1);
-    let event = if retryable {
+    let event = if failed.retryable {
         ProjectionEvent::FailRetryable
     } else {
         ProjectionEvent::Refuse
     };
-    let to = from.apply(event, attempt < knobs.max_attempts)?;
+    let phase = from.apply(event, attempt < failed.knobs.max_attempts)?;
     let shift = attempt.saturating_sub(1).min(16);
-    let delay = knobs.backoff_ms.saturating_mul(1u64 << shift);
+    let delay = failed.knobs.backoff_ms.saturating_mul(1u64 << shift);
     Ok(PackProjectionRetry {
         record_id: record_id.to_string(),
         attempt,
-        next_attempt_ms: now_ms.saturating_add(delay),
-        code: code.to_string(),
-        phase: to,
+        next_attempt_ms: failed.now_ms.saturating_add(delay),
+        code: failed.code.clone(),
+        phase,
     })
+}
+
+/// How one attempt to project the graph of a pack ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProjectionOutcome {
+    /// The graph holds the pack at this version.
+    Applied {
+        /// The graph of the pack.
+        graph: String,
+        /// The version it holds the pack at.
+        graph_version: u64,
+    },
+    /// The attempt failed.
+    Failed(FailedAttempt),
+}
+
+impl ProjectionOutcome {
+    /// The outcome as the head, its receipt and its import record show it.
+    pub fn shown(&self) -> PackProjectionState {
+        match self {
+            Self::Applied {
+                graph,
+                graph_version,
+            } => PackProjectionState::Applied {
+                graph: graph.clone(),
+                graph_version: *graph_version,
+            },
+            Self::Failed(failed) => PackProjectionState::Failed {
+                code: failed.code.clone(),
+                detail: failed.detail.clone(),
+            },
+        }
+    }
+}
+
+impl ConnectorPackHeadRow {
+    /// The retry state of the current record's graph, when an attempt failed.
+    pub fn graph_retry(&self) -> Option<&PackProjectionRetry> {
+        self.projection_retry
+            .as_ref()
+            .filter(|retry| retry.record_id == self.head.record_id)
+            .filter(|_| self.projection_phase() != ProjectionPhase::Applied)
+    }
+
+    /// Where the graph of the current record stands. A pack that has no graph is at the end.
+    pub fn projection_phase(&self) -> ProjectionPhase {
+        let retry = self.projection_retry.as_ref();
+        let retry = retry.filter(|retry| retry.record_id == self.head.record_id);
+        match (&self.receipt.projection, retry) {
+            (PackProjectionState::None | PackProjectionState::Applied { .. }, _) => {
+                ProjectionPhase::Applied
+            }
+            (_, Some(retry)) => retry.phase,
+            (PackProjectionState::Pending, None) => ProjectionPhase::Pending,
+            (PackProjectionState::Failed { .. }, None) => ProjectionPhase::Failed,
+        }
+    }
+
+    /// End one attempt to project the graph of the current record: the only writer of its state
+    /// on the head, on the receipt and on `record`. An applied one turns the head visible.
+    pub fn end_projection(
+        &mut self,
+        record: &mut PackImportRecord,
+        outcome: &ProjectionOutcome,
+    ) -> Result<(), TransitionRefused> {
+        let from = self.projection_phase();
+        match outcome {
+            ProjectionOutcome::Applied { .. } => {
+                from.apply(ProjectionEvent::Apply, false)?;
+                self.projection_retry = None;
+                self.head.visible_record_id = Some(self.head.record_id.clone());
+            }
+            ProjectionOutcome::Failed(failed) => {
+                let prior = self.projection_retry.as_ref();
+                let next = next_retry(from, prior, &self.head.record_id, failed)?;
+                self.projection_retry = Some(next);
+            }
+        }
+        record.projection = outcome.shown();
+        self.receipt.projection = outcome.shown();
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -238,63 +382,68 @@ mod tests {
         backoff_ms: 100,
     };
 
-    // spec: MEDULLA-TYPED-PACKS-R096.2
-    #[test]
-    fn retries_back_off_and_end_in_a_terminal_failure_that_keeps_its_code() {
-        let first = next_retry(
-            None,
-            "r1",
-            "PACK_PROJECTION_BLOB_UNAVAILABLE",
-            true,
-            1000,
-            KNOBS,
-        )
-        .unwrap();
-        assert_eq!((first.attempt, first.next_attempt_ms), (1, 1100));
-        assert!(!first.is_terminal());
-        let second = next_retry(
-            Some(&first),
-            "r1",
-            "PACK_PROJECTION_STORE_BUSY",
-            true,
-            2000,
-            KNOBS,
-        )
-        .unwrap();
-        assert_eq!((second.attempt, second.next_attempt_ms), (2, 2200));
-        let third = next_retry(
-            Some(&second),
-            "r1",
-            "PACK_PROJECTION_STORE_BUSY",
-            true,
-            3000,
-            KNOBS,
-        )
-        .unwrap();
-        assert_eq!(third.attempt, 3);
-        assert!(third.is_terminal(), "the knob's attempts are used up");
-        assert_eq!(third.code, "PACK_PROJECTION_STORE_BUSY");
-        // A terminal failure accepts no further event.
-        assert!(next_retry(Some(&third), "r1", "X", true, 4000, KNOBS).is_err());
-        // A newer head record starts afresh.
-        let fresh = next_retry(Some(&third), "r2", "X", true, 4000, KNOBS).unwrap();
-        assert_eq!(fresh.attempt, 1);
-        // A failure that is not retryable is terminal at once.
-        assert!(next_retry(None, "r3", "BODY_MISSING", false, 0, KNOBS)
-            .unwrap()
-            .is_terminal());
+    fn failed(code: &str, retryable: bool, now_ms: u64) -> FailedAttempt {
+        FailedAttempt {
+            code: code.into(),
+            detail: None,
+            retryable,
+            now_ms,
+            knobs: KNOBS,
+        }
     }
 
+    // spec: MEDULLA-TYPED-PACKS-R096.2
     #[test]
-    fn the_edge_table_is_closed() {
-        assert_eq!(PACK_PROJECTION_MACHINE.edges.len(), 8);
-        for edge in PACK_PROJECTION_MACHINE.edges {
-            assert!(PACK_PROJECTION_MACHINE.states.contains(&edge.from));
-            assert!(PACK_PROJECTION_MACHINE.states.contains(&edge.to));
+    fn retries_back_off_and_end_in_a_failure_that_keeps_its_code() {
+        let busy = "PACK_PROJECTION_STORE_BUSY";
+        let next = |prior: Option<&PackProjectionRetry>, record: &str, failed: FailedAttempt| {
+            let from = prior.filter(|state| state.record_id == record);
+            let from = from.map_or(ProjectionPhase::Pending, |state| state.phase);
+            next_retry(from, prior, record, &failed).unwrap()
+        };
+        let first = next(None, "r1", failed("BODY", true, 1000));
+        assert_eq!((first.attempt, first.next_attempt_ms), (1, 1100));
+        assert!(!first.is_terminal());
+        let second = next(Some(&first), "r1", failed(busy, true, 2000));
+        assert_eq!((second.attempt, second.next_attempt_ms), (2, 2200));
+        let third = next(Some(&second), "r1", failed(busy, true, 3000));
+        assert_eq!(third.attempt, 3);
+        assert!(third.is_terminal(), "the knob's attempts are used up");
+        assert_eq!(third.code, busy);
+        // Another failure schedules nothing either; the state names the last code.
+        let fourth = next(Some(&third), "r1", failed("X", true, 4000));
+        assert!(fourth.is_terminal());
+        assert_eq!(fourth.code, "X");
+        // A newer head record starts afresh.
+        assert_eq!(next(Some(&third), "r2", failed("X", true, 4000)).attempt, 1);
+        // A failure that is not retryable is the last one at once.
+        assert!(next(None, "r3", failed("BODY_MISSING", false, 0)).is_terminal());
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R096.2
+    #[test]
+    fn every_edge_of_the_projection_and_every_refusal() {
+        use ProjectionEvent::{Apply, FailRetryable, Refuse};
+        use ProjectionPhase::{Applied, Failed, Pending, Retrying};
+        for from in [Pending, Retrying] {
+            assert_eq!(from.apply(Apply, false), Ok(Applied));
+            assert_eq!(from.apply(FailRetryable, true), Ok(Retrying));
+            assert_eq!(from.apply(FailRetryable, false), Ok(Failed));
+            assert_eq!(from.apply(Refuse, true), Ok(Failed));
         }
-        assert!(ProjectionPhase::Applied
-            .apply(ProjectionEvent::Apply, true)
-            .is_err());
+        for attempts_left in [true, false] {
+            assert_eq!(Failed.apply(Apply, attempts_left), Ok(Applied));
+            assert_eq!(Failed.apply(FailRetryable, attempts_left), Ok(Failed));
+            assert_eq!(Failed.apply(Refuse, attempts_left), Ok(Failed));
+            assert_eq!(Applied.apply(Apply, attempts_left), Ok(Applied));
+            for event in [FailRetryable, Refuse] {
+                let refused = Applied.apply(event, attempts_left).unwrap_err();
+                assert_eq!(
+                    (refused.from.as_str(), refused.event.as_str()),
+                    ("applied", event.name())
+                );
+            }
+        }
     }
 
     const MACHINES: &str = include_str!("../../../medulla-core/ontology/state-machines-v1.ttl");
