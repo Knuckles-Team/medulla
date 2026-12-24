@@ -345,16 +345,18 @@ pub fn stamp_staged_nodes(
     base_ids: &std::collections::HashSet<String>,
     writer: &NodeWriter<'_>,
 ) -> Result<(), String> {
-    stamp_staged_nodes_keeping(staged, base_ids, writer, None)
+    stamp_staged_nodes_keeping(staged, base_ids, writer, None, false)
 }
 
 /// [`stamp_staged_nodes`] for the call of a stored query: a result the engine keeps for the reader
-/// `results_of` stays without an owner.
+/// `results_of` stays without an owner. With `restores` the rows are those of an image that `System`
+/// or an administrator brings back, and each keeps the owner it names (MEDULLA-IDENTITY-R760.6).
 pub fn stamp_staged_nodes_keeping(
     staged: &medulla_graph_core::graph::GraphCore,
     base_ids: &std::collections::HashSet<String>,
     writer: &NodeWriter<'_>,
     results_of: Option<&str>,
+    restores: bool,
 ) -> Result<(), String> {
     let Some(principal) = writer.principal else {
         return Ok(());
@@ -371,7 +373,9 @@ pub fn stamp_staged_nodes_keeping(
             continue;
         };
         let mut map: Properties = map.into_iter().collect();
-        refuse_foreign_owner(&map, &node_id, principal)?;
+        if !restores {
+            refuse_foreign_owner(&map, &node_id, principal)?;
+        }
         if map
             .get(NODE_TENANT_PROPERTY)
             .and_then(Value::as_str)

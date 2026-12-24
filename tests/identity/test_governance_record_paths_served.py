@@ -166,7 +166,9 @@ def test_an_agent_changes_and_removes_no_record(
     target = scene.record(label)
     before = scene.system.nodes.properties(target.node)
     if write in ANSWER_LIKE_AN_ABSENT_ROW:
-        absent = Target(target.graph, f"<urn:absent:{uuid.uuid4().hex}>", uuid.uuid4().hex)
+        absent = Target(
+            target.graph, f"<urn:absent:{uuid.uuid4().hex}>", uuid.uuid4().hex
+        )
         assert _told(run(scene.agent, target)) == _told(run(scene.agent, absent))
         assert scene.system.nodes.has(target.node)
         assert scene.system.nodes.properties(target.node) == before
@@ -298,7 +300,6 @@ def test_only_the_system_removes_a_graph_that_holds_a_record() -> None:
             "clear": agent.graph.clear,
             "SPARQL drop": lambda: agent.apply_mutation(UPDATE, "DROP ALL"),
             "SPARQL clear": lambda: agent.apply_mutation(UPDATE, "CLEAR DEFAULT"),
-            "image": lambda: agent.lifecycle.from_msgpack(without_the_record),
         }
         for name, remove in removals.items():
             # A SPARQL clear by nobody who owns the graph is refused before (R760.9).
@@ -306,6 +307,11 @@ def test_only_the_system_removes_a_graph_that_holds_a_record() -> None:
             assert "POLICY_DENIED" in refusal or "holds rows of others" in refusal, name
             assert system.nodes.has(record), name
             assert agent.nodes.has("note"), name
+        # An import replaces the rows its caller reads and leaves every other one (R760.9).
+        kept = system.nodes.properties(record)
+        agent.lifecycle.from_msgpack(without_the_record)
+        assert system.nodes.properties(record) == kept
+        assert agent.nodes.has("note")
         # Without a record the graph is the administrator's to delete.
         system.nodes.remove(record)
         agent.tenants.delete(graph)

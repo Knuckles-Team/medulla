@@ -86,7 +86,8 @@ pub fn refuse_named_media_rows(method: &Method) -> Result<(), String> {
 }
 
 /// Refuse the row difference `operations` of a write by anyone but the media runtime when it
-/// changes or removes a media row of `stored`, or adds one the runtime did not seal. The image of
+/// changes or removes a media row of `stored`, adds one the runtime did not seal or adds an edge to
+/// one. The image of
 /// a graph that holds media records may so be imported into a graph that holds none of them.
 pub fn refuse_changed_media_rows(stored: &GraphCore, operations: &[Method]) -> Result<(), String> {
     for operation in operations {
@@ -103,6 +104,18 @@ pub fn refuse_changed_media_rows(stored: &GraphCore, operations: &[Method]) -> R
             {
                 (node_id, false)
             }
+            // No edge belongs to a media record, so an end that is one is refused.
+            Method::AddEdge {
+                source_id,
+                target_id,
+                ..
+            } => match [source_id, target_id]
+                .into_iter()
+                .find(|end| is_media_row(end))
+            {
+                Some(end) => (end, false),
+                None => continue,
+            },
             _ => continue,
         };
         if !admitted {
@@ -188,6 +201,14 @@ mod tests {
             node_id: media.clone(),
         };
         assert_eq!(judge(&core, removal), refused);
+        let edge = |source: &str, target: &str| Method::AddEdge {
+            source_id: source.into(),
+            target_id: target.into(),
+            properties_msgpack: blob(json!({})),
+        };
+        assert_eq!(judge(&core, edge("a", &media)), refused);
+        assert_eq!(judge(&core, edge(&media, "a")), refused);
+        assert_eq!(judge(&core, edge("a", "b")), Ok(()));
         assert_eq!(judge(&core, put("a", plain)), Ok(()));
     }
 }
