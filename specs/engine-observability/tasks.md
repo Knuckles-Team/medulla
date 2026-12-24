@@ -41,7 +41,7 @@ The first slice is slice A, then slice B. Slice C is two rows in MEDULLA-DURABLE
 - [ ] T015 [US4] MEDULLA-OBSERVE-R002.4 Spawned tasks inherit the trace context. Files: `crates/medulla-observe/src/spawn.rs`. Test: `crates/medulla-server-served-observability-tests/src/split_tests/observability.rs::one_trace_id_follows_a_request_into_its_spawned_task`.
 - [ ] T016 [US4] MEDULLA-OBSERVE-R002 Logs carry module targets and the caller's trace id (rollup). Files: none. Test: `crates/medulla-server-served-observability-tests/src/split_tests/observability.rs::one_trace_id_follows_a_request_into_its_spawned_task`.
 - [ ] T017 [US4] MEDULLA-OBSERVE-R002.5 The caller half sends the trace id (cross-repo consumer). Files: `medulla/client.py`, `specs/engine-observability/contracts/trace-correlation.md`. Test: `tests/test_trace_id_roundtrip.py::test_client_trace_id_appears_in_server_log`.
-- [ ] T018 [US3] MEDULLA-OBSERVE-R011 Every observability knob is in the knob registry. Files: `crates/medulla-server-api-knob-config/src/knob_config.rs`. Test: `crates/medulla-server-api-knob-config/src/knob_config.rs::tests::observe_knobs_have_defaults_bounds_and_units`.
+- [ ] T018 [US3] MEDULLA-OBSERVE-R011 Every observability knob is in the knob registry. Files: `crates/medulla-server-api-knob-config/src/knob_config.rs`. Test: `crates/medulla-server-api-knob-config-tests/src/knob_config_tests.rs::tests::observe_knobs_have_defaults_bounds_and_units`.
 
 ## Slice B: registry, state machines, introspection, readiness
 

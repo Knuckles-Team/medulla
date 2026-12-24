@@ -234,6 +234,14 @@ already use (no axum/hyper/websocket dependency).
   reference client shows a visible "no data" state, never an empty chart that
   reads as real.
 
+### Loopback only: the routes know no caller
+
+`GET /tile` and the `/graph_tile/*` routes carry no identity, so no row rule can narrow what they
+answer: whoever reaches the port reads the tiles of the whole graph. They are a tool for the operator
+at the machine itself. The listener therefore binds to a loopback address only; `serve` refuses any
+other address and the process starts without it. Do not publish the port through a proxy or a
+container port. A served answer about a graph goes through the authenticated protocol.
+
 ### Why a plain `GET`, not a WebSocket
 
 A per-request `GET /tile` (not a persistent WebSocket) is the standard shape
