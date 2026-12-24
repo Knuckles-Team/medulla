@@ -250,6 +250,8 @@ def _sql(columns: str = "email, note", where: str = "") -> Callable[[Doors], str
 
 #: The one form of a SQL read the policies are written into.
 PLAIN_SQL = _sql("id, email, note")
+#: The same in the spelling the engine reads as the same names.
+UPPER_SQL = _sql("ID, EMAIL, NOTE")
 #: Every other form a value can leave a SQL read in.
 OTHER_SQL: dict[str, Callable[[Doors], str]] = {
     "star": _sql("*"),
@@ -258,7 +260,7 @@ OTHER_SQL: dict[str, Callable[[Doors], str]] = {
     "qualified": lambda d: (
         f"SELECT n.note, n.email AS x FROM nodes n WHERE n.type = '{d.label}'"
     ),
-    "upper-case": _sql("NOTE, EMAIL"),
+    "upper-case": UPPER_SQL,
     "whole-row": _sql("props"),
     "either": _sql(where=" OR type = 'x' OR 1 = 1"),
     "union": lambda d: (
@@ -293,6 +295,7 @@ def _uql(d: Doors, text: str) -> Any:
 #: The doors that apply the policies and answer.
 KEEPING: dict[str, Callable[[Doors], Any]] = {
     "sql": lambda d: d.sql(PLAIN_SQL(d)),
+    "sql-upper-case": lambda d: d.sql(UPPER_SQL(d)),
     "uql": lambda d: _uql(d, f"MATCH (:{d.label})"),
     "plan": lambda d: d.native(
         "UnifiedQuery",
@@ -349,6 +352,7 @@ REFUSING: dict[str, Callable[[Doors], Any]] = {
     **{
         f"sql-{name}": lambda d, s=shape: d.sql(s(d))
         for name, shape in OTHER_SQL.items()
+        if shape is not UPPER_SQL
     },
     **{
         f"pg-{name}": lambda d, s=shape: d.pg(s(d)) for name, shape in OTHER_SQL.items()
@@ -606,6 +610,34 @@ def test_the_name_of_a_column_lifts_no_row_filter(doors: Doors, word: str) -> No
     assert doors.note["us"] not in told, told
 
 
+def test_a_view_in_another_case_is_a_view(doors: Doors) -> None:
+    name = f"open_{uuid.uuid4().hex[:8]}"
+    made = f"CREATE VIEW {name} AS SELECT email AS free FROM nodes"
+    doors.system._send("Sql", {"query": made, "params_msgpack": b""}, doors.graph)
+    BINDING["mask"](doors)
+    for text in (name, name.upper(), f'"{name}"', f"public.{name.upper()}"):
+        statement = f"SELECT free FROM {text}"
+        _refusal(doors, lambda d, t=statement: d.sql(t), REFUSED)
+
+
+@pytest.mark.parametrize("space", ["\u00a0", "\u2003", "\u3000"])
+@pytest.mark.parametrize("policy", ["mask", "row_filter"])
+def test_no_kind_of_space_goes_round_a_policy(
+    doors: Doors, space: str, policy: str
+) -> None:
+    BINDING[policy](doors)
+    where = f"id{space}is{space}not{space}null{space}or{space}id = 'x'"
+    for text in (
+        f"SELECT email{space}note FROM nodes",
+        f"SELECT note FROM nodes WHERE {where}",
+    ):
+        for ask in (
+            lambda d, t=text: d.sql(t),
+            lambda d, t=text: _stream(d, "sql", query=t),
+        ):
+            _refusal(doors, ask, REFUSED)
+
+
 @pytest.mark.parametrize("method", ["null", "hash", "partial", "redact"])
 def test_every_kind_of_mask_answers_its_own_value(doors: Doors, method: str) -> None:
     long, short = "a secret value ending in äöüß", "äöü"
@@ -728,7 +760,11 @@ def test_a_standing_query_answers_no_sum_a_policy_holds_back(
     doors: Doors, elsewhere: Callable[..., Any]
 ) -> None:
     _numbers(doors)
-    spec = {"graph": doors.graph, "label": doors.label, "agg": {"Sum": {"field": "pay"}}}
+    spec = {
+        "graph": doors.graph,
+        "label": doors.label,
+        "agg": {"Sum": {"field": "pay"}},
+    }
     asked = {"name": "pay", "spec_msgpack": msgpack.packb(spec)}
     elsewhere("RegisterContinuousQuery", **asked)
     assert elsewhere("ReadContinuousQuery", name="pay")["value"] == 40780.0
@@ -761,3 +797,87 @@ def test_a_pattern_over_every_graph_tells_nothing_of_a_held_back_row(
     ):
         _refusal(doors, lambda _d, m=method, p=params: elsewhere(m, **p), REFUSED)
     elsewhere("CepUnsubscribe", sub_id=standing)
+
+
+def _optimization(graph: str) -> bytes:
+    """The least request that decodes, with the scores of `graph` as its corpus."""
+
+    def ref(kind: str) -> str:
+        return f"eg:{kind}:{hashlib.sha256(kind.encode()).hexdigest()}"
+
+    def fields(role: str) -> dict[str, Any]:
+        return {"name": role, "role": role, "schema_ref": ref("schema")}
+
+    request = {
+        "schema_version": 1,
+        "request_ref": ref("request"),
+        "program": {
+            "schema_version": 1,
+            "program_ref": ref("program"),
+            "revision": 1,
+            "parent_ref": None,
+            "signature": {
+                "signature_ref": ref("signature"),
+                "instruction_ref": ref("instruction"),
+                "fields": [fields("input"), fields("output")],
+            },
+            "module": "predict",
+            "adapter": "chat",
+            "policy": {
+                "tenant_ref": ref("tenant"),
+                "access_policy_ref": ref("policy"),
+                "classification": "internal",
+                "retention_policy_ref": ref("retention"),
+                "deletion_policy_ref": ref("deletion"),
+                "legal_hold_ref": None,
+                "purpose_refs": [ref("purpose")],
+            },
+        },
+        "corpus": {
+            "corpus_ref": ref("corpus"),
+            "snapshot_version": 1,
+            "privacy": {
+                "scanner_ref": ref("scanner"),
+                "policy_version_ref": ref("version"),
+                "raw_pii_persisted": False,
+                "local_identifiers_persisted": False,
+            },
+            "examples": [],
+        },
+        "optimizer": "labeled_few_shot",
+        "baseline": {
+            "subject_ref": ref("program"),
+            "aggregate_score": 0.5,
+            "evidence_refs": [ref("evaluation")],
+        },
+        "score_source": {"graph": graph},
+    }
+    return msgpack.packb(request)
+
+
+def test_a_program_learns_from_no_score_a_policy_holds_back(doors: Doors) -> None:
+    free = f"free-{doors.graph}"
+    doors.system.tenants.create(free)
+    for action in ("Read", "Write"):
+        doors.system.rbac.add_grant(
+            f"graph-access:{doors.graph}", {"Graph": free}, action
+        )
+    # A score without a value: the refusal that names it shows that the scores are read.
+    doors.system.nodes.add(
+        f"{doors.label}-score", {"type": "Score", "_shared_scope": "org"}
+    )
+    person = doors.engine.client(free, agent_id=doors.who)
+
+    def submit(_doors: Doors) -> Any:
+        request = _optimization(doors.graph)
+        return person.jobs.submit_program_optimization(free, request)
+
+    try:
+        with pytest.raises(Exception, match=f"SCORE_OUT_OF_RANGE.*{doors.label}-score"):
+            submit(doors)
+        BINDING["mask"](doors)
+        with pytest.raises(Exception, match=REFUSED) as refused:
+            submit(doors)
+        assert f"{doors.label}-score" not in str(refused.value)
+    finally:
+        person.close()

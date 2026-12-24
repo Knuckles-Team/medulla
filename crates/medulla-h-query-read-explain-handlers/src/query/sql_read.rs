@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(feature = "query")]
+use medulla_sql_lang::sql::governed_read::ReadStatement;
 
 #[cfg(feature = "query")]
 #[derive(Clone, Copy)]
@@ -198,7 +200,7 @@ async fn handle_sql_read(scope: SqlReadScope<'_>, query: String) -> Response {
                     persist_dir,
                 )?,
             ),
-            None => Ok((query, None)),
+            None => Ok((ReadStatement::Text(query), None)),
         },
     );
     let (query, gate) = match governed {
@@ -743,12 +745,26 @@ pub async fn catalog_sql_response(
     snap: Arc<medulla_graph_core::graph::GraphView>,
     authority: medulla_server_api_knob_config::carrier::CarrierAuthority,
     persist_dir: std::path::PathBuf,
-    (query, graph): (String, medulla_server_auth::sql_catalog_acl::RequestGraph),
+    (statement, graph): (
+        ReadStatement,
+        medulla_server_auth::sql_catalog_acl::RequestGraph,
+    ),
     shapes: Option<SqlShapeGate>,
 ) -> Response {
+    // The catalog is told which table a governed read names; the read itself is run as judged
+    // (MEDULLA-FEDERATED-QUERY-R706.13).
+    let (query, governed) = match statement {
+        ReadStatement::Text(query) => (query, None),
+        ReadStatement::Governed(read) => {
+            let table = read.table.replace('"', "\"\"");
+            (format!("SELECT * FROM \"{table}\""), Some(read))
+        }
+    };
     // MEDULLA-TYPED-PACKS-R108.16: a statement that ranks assets gets the caller's usage counts
     // from the one usage store as the third argument of each `catalog_relevance` call.
-    let query = if medulla_catalog_source_types::catalog_relevance::ranks_assets(&query) {
+    let query = if governed.is_none()
+        && medulla_catalog_source_types::catalog_relevance::ranks_assets(&query)
+    {
         let usage = medulla_server_api::catalog_usage::load_reads_index(
             state,
             &graph.name,
@@ -781,7 +797,10 @@ pub async fn catalog_sql_response(
     let resp = match compute_off_lock(req_id, move || {
         // MEDULLA-FEDERATED-QUERY-R077.5: a `NEAREST` read probes its column's live generation
         // before the projection is built; any other statement has no probe.
-        let nearest = super::sql_nearest::plan_nearest(&authority, &persist_dir, &query)?;
+        let nearest = match governed {
+            None => super::sql_nearest::plan_nearest(&authority, &persist_dir, &query)?,
+            Some(_) => None,
+        };
         let authorized = medulla_server_auth::sql_catalog_acl::authorized_read_store_for_query(
             &authority,
             &persist_dir,
@@ -790,13 +809,19 @@ pub async fn catalog_sql_response(
             &graph,
             nearest.as_ref(),
         )?;
-        let mut typed = medulla_sql::sql::exec_sql_typed_with_tables_hive(
-            &snap,
-            authorized.store(),
-            &query,
-            &cancel_for_task,
-            hive_for_task,
-        )?;
+        let store = authorized.store();
+        let mut typed = match &governed {
+            Some(read) => {
+                medulla_sql::sql::exec_governed_read(&snap, store, read, &cancel_for_task)?
+            }
+            None => medulla_sql::sql::exec_sql_typed_with_tables_hive(
+                &snap,
+                store,
+                &query,
+                &cancel_for_task,
+                hive_for_task,
+            )?,
+        };
         // MEDULLA-FEDERATED-QUERY-R706.12: the shape policies rewrite the result after the
         // read ran, over the caller's own view.
         if let Some(gate) = &shapes {

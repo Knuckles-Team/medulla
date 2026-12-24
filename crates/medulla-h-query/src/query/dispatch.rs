@@ -903,7 +903,10 @@ async fn handle_sql_with_lease(
                     std::path::Path::new(&persist_dir),
                 )?,
             ),
-            None => Ok((query, None)),
+            None => Ok((
+                medulla_sql_lang::sql::governed_read::ReadStatement::Text(query),
+                None,
+            )),
         });
     let (query, gate) = match governed {
         Ok(governed) => governed,

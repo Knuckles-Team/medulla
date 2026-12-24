@@ -1134,6 +1134,17 @@ fn build_ctx_with(
     })
 }
 
+/// The session a governed read is planned in: the graph and the user tables, without views and
+/// system catalogs (MEDULLA-FEDERATED-QUERY-R706.13).
+pub(super) fn governed_session(
+    view: &GraphView,
+    store: &TableStore,
+) -> Result<SessionContext, String> {
+    let snap = Arc::new(view.clone());
+    let built = build_ctx(snap, infer_nodes(view)?, materialize_user_tables(store)?)?;
+    Ok(built.ctx)
+}
+
 /// Real pgvector ANN top-k pushdown (CONCEPT:MEDULLA-KG.query.real-pgvector-ann-top, RF-019). When
 /// `sql` is a covered nearest-neighbour read (see [`super::ann_pushdown`]), narrow the
 /// target relation to its nearest `LIMIT + OFFSET` rows BEFORE the query is planned; the

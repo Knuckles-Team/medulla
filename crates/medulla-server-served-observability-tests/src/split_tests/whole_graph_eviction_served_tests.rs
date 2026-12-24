@@ -759,7 +759,8 @@ async fn a_merge_is_refused_while_its_landing_policy_can_not_be_read() {
             LANDING_POLICY_RECORD_PROPERTY: record,
         });
         let id = landing_policy_node_id(GRAPH, branch);
-        accept(&state, ALICE, GRAPH, node(&id, row)).await;
+        // Only its operation or the System identity writes a policy (MEDULLA-IDENTITY-R760.24).
+        accept(&state, ROOT, GRAPH, node(&id, row)).await;
     }
     let check = |branch: &'static str| {
         let state = &state;

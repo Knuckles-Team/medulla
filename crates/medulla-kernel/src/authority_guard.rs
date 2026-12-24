@@ -167,6 +167,8 @@ fn as_written<'a>(
 pub struct WriteCaller<'a> {
     /// The verified agent id.
     pub agent_id: &'a str,
+    /// The persistence id of the principal the caller acts for.
+    pub principal: Option<&'a str>,
     /// The caller is `System` or holds the governance admin capability.
     pub privileged: bool,
     /// Whether the caller stewards the node and the changed access keys are only the fields
@@ -284,6 +286,14 @@ pub fn refuse_authority_forgery(
         if let Some(why) = landing_refusal(write.node_id(), current.as_ref(), after.as_ref()) {
             return denied(why);
         }
+        if let Some(why) = settings_refusal(
+            write.node_id(),
+            current.as_ref(),
+            after.as_ref(),
+            caller.principal,
+        ) {
+            return denied(why);
+        }
         if changes_the_engine_mark(current.as_ref(), after.as_ref()) {
             return denied("only the operation that keeps a record marks it as the engine's");
         }
@@ -335,42 +345,85 @@ fn is_promoted_claim(row: &Row) -> bool {
         && labels_of(row).any(|label| label_names(label, CLASSIFICATION_CLAIM_LABEL))
 }
 
-/// The ids of the landing policy of a branch and of the verdict of a gate. Both are read by id.
-const LANDING_PREFIXES: [&str; 2] = ["landing_policy:", "gate_verdict:"];
+/// The ids of the landing policy of a branch, of the verdict of a gate and of the mode of a
+/// project. All are read by id.
+const LANDING_PREFIXES: [&str; 3] = ["landing_policy:", "gate_verdict:", "projectmode:"];
+
+/// Whether `node_id` starts with one of `prefixes`, in the form of an IRI too.
+fn starts_with_any(node_id: &str, prefixes: &[&str]) -> bool {
+    let bare = node_id.trim().trim_start_matches('<').trim_start();
+    prefixes.iter().any(|prefix| {
+        bare.get(..prefix.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+    })
+}
+
+/// Whether `row` names one of `labels` under any key a reader could take its label from.
+fn is_any(row: &Row, labels: &[&str]) -> bool {
+    use medulla_mutation_types::governance_record::label_names;
+    labels_of(row).any(|label| labels.iter().any(|name| label_names(label, name)))
+}
+
+/// Why this write may not change a layer of settings or a detector of sensitive data
+/// (MEDULLA-IDENTITY-R760.25): the layer of a company or a team steers others, and a detector says
+/// what is protected, so an administrator writes them. A person writes the own layer: the one that
+/// names `principal` in its scope and in its id.
+fn settings_refusal(
+    node_id: &str,
+    current: Option<&Row>,
+    after: Option<&Row>,
+    principal: Option<&str>,
+) -> Option<&'static str> {
+    if current == after {
+        return None;
+    }
+    let rows = || [current, after].into_iter().flatten();
+    if rows().any(|row| is_any(row, &["SensitiveDetector"])) {
+        return Some("only an administrator writes a detector of sensitive data");
+    }
+    if !starts_with_any(node_id, &["config-layer:"])
+        && !rows().any(|row| is_any(row, &["ConfigLayer"]))
+    {
+        return None;
+    }
+    let own = principal.is_some_and(|principal| {
+        let text = |row: &Row, key: &str| {
+            row.get(key).and_then(serde_json::Value::as_str) == Some(principal)
+        };
+        node_id.ends_with(&format!(":user:{principal}"))
+            && rows().all(|row| {
+                row.get("layer").and_then(serde_json::Value::as_str) == Some("user")
+                    && text(row, "scope")
+            })
+    });
+    (!own).then_some("only an administrator writes a layer of settings that is not the caller's")
+}
 
 /// Why this write may not change a record a landing is decided from (MEDULLA-IDENTITY-R760.24):
-/// without its policy a branch takes every change, and a verdict, a delivery, an approval of the
-/// owner and a review arm a merge. The operations of the development lifecycle keep the first
-/// three under their own right; an approval and a review come from the source they were given in.
+/// without its policy a branch takes every change, a verdict, a delivery, an approval of the owner
+/// and a review arm a merge, and an evolving project takes proposals nobody asked for. The
+/// operations of the development lifecycle keep the first ones under their own right; an approval
+/// and a review come from the source they were given in.
 fn landing_refusal(
     node_id: &str,
     current: Option<&Row>,
     after: Option<&Row>,
 ) -> Option<&'static str> {
-    use medulla_mutation_types::governance_record::label_names;
     if current == after {
         return None;
     }
-    let bare = node_id.trim().trim_start_matches('<').trim_start();
-    let by_id = LANDING_PREFIXES.iter().any(|prefix| {
-        bare.get(..prefix.len())
-            .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
-    });
     let any = |holds: &dyn Fn(&Row) -> bool| [current, after].into_iter().flatten().any(holds);
-    let is = |row: &Row, labels: &[&str]| {
-        labels_of(row).any(|label| labels.iter().any(|name| label_names(label, name)))
-    };
     // A delivery and a review of another trade are ordinary rows.
-    let kept = by_id
+    let kept = starts_with_any(node_id, &LANDING_PREFIXES)
         || any(&|row| {
-            is(row, &["LandingPolicy", "GateVerdict"])
-                || (is(row, &["Delivery"]) && row.contains_key("delivery_record"))
+            is_any(row, &["LandingPolicy", "GateVerdict", "ProjectMode"])
+                || (is_any(row, &["Delivery"]) && row.contains_key("delivery_record"))
         });
     if kept && marked_row_work() != Some(MarkedRowWork::LandingRecord) {
         return Some("only its operation of the development lifecycle writes it");
     }
     let given =
-        any(&|row| is(row, &["OwnerApproval", "Review"]) && row.contains_key("proposal_id"));
+        any(&|row| is_any(row, &["OwnerApproval", "Review"]) && row.contains_key("proposal_id"));
     (given && marked_row_work() != Some(MarkedRowWork::SourceSync))
         .then_some("only the ingest of its source writes an approval or a review of a change")
 }
@@ -877,6 +930,7 @@ mod tests {
     fn caller(agent_id: &str, privileged: bool) -> WriteCaller<'_> {
         WriteCaller {
             agent_id,
+            principal: Some("p-alice").filter(|_| agent_id == "alice"),
             privileged,
             steward_may_change: &|_, _| false,
             own_metadata: &|_| false,
@@ -1115,6 +1169,8 @@ mod tests {
             ("urn:v", of("gateverdict", "x")),
             ("<LANDING_POLICY:r:dev>", of("Note", "x")),
             ("urn:d", of("Delivery", "delivery_record")),
+            ("projectmode:0", of("Note", "x")),
+            ("urn:m", of("ProjectMode", "mode")),
         ];
         let given = [
             ("urn:a", of("OwnerApproval", "proposal_id")),
@@ -1142,6 +1198,52 @@ mod tests {
             assert!(!kept.iter().any(|(id, row)| admits(id, row.clone(), false)));
         })
         .await;
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.25
+    #[test]
+    fn a_person_writes_the_own_layer_of_settings_and_no_other() {
+        let layer = |kind: &str, scope: &str| serde_json::json!({"type": "ConfigLayer", "layer": kind, "scope": scope});
+        let own = "config-layer:1:t:user:p-alice";
+        let rows = Rows(vec![
+            (own, blob(layer("user", "p-alice"))),
+            ("config-layer:1:t:company:", blob(layer("company", ""))),
+        ]);
+        let writes = |node: &str, row: serde_json::Value, who: WriteCaller<'_>| {
+            let method = Method::AddNode {
+                node_id: node.into(),
+                properties_msgpack: blob(row),
+            };
+            refuse_authority_forgery(&method, &rows, who).is_ok()
+        };
+        let removes = |node: &str| {
+            let node_id = node.into();
+            let method = Method::RemoveNode { node_id };
+            refuse_authority_forgery(&method, &rows, caller("alice", false)).is_ok()
+        };
+        let mut changed = layer("user", "p-alice");
+        changed["settings"] = serde_json::json!({"a": 1});
+        assert!(writes(own, changed.clone(), caller("alice", false)) && removes(own));
+        assert!(!writes(own, changed.clone(), caller("bob", false)));
+        assert!(!removes("config-layer:1:t:company:"));
+        for (node, row) in [
+            (own, layer("company", "")),
+            (own, layer("user", "p-bob")),
+            (own, serde_json::json!({"type": "Note"})),
+            ("config-layer:1:t:user:p-bob", layer("user", "p-alice")),
+            ("config-layer:1:t:team:p-alice", layer("team", "p-alice")),
+            ("config-layer:1:t:company:", layer("company", "all")),
+            (
+                "config-layer:1:t:company:",
+                serde_json::json!({"type": "Note"}),
+            ),
+            ("urn:x", layer("company", "")),
+            ("urn:d", serde_json::json!({"type": "sensitivedetector"})),
+        ] {
+            let told = format!("{node} {row}");
+            assert!(!writes(node, row.clone(), caller("alice", false)), "{told}");
+            assert!(writes(node, row, caller("alice", true)), "{told}");
+        }
     }
 
     // spec: MEDULLA-IDENTITY-R760.4
@@ -1240,6 +1342,7 @@ mod tests {
         refuse_authority_forgery(&other, &rows(), caller("mallory", false)).unwrap();
         let steward = WriteCaller {
             agent_id: "sam",
+            principal: None,
             privileged: false,
             steward_may_change: &|node, keys| node == "ds" && keys == ["_grants"],
             own_metadata: &|_| false,

@@ -31,13 +31,18 @@ that refusal; a graph without a policy is not concerned. A mask exempts a princi
 not by a role or a group. An `EXPLAIN` a policy binds shows the plan as written, without estimates;
 `Metrics` refuses, and `ListGraphs` leaves out the counts of such a graph. A `partial` mask keeps the
 last four characters. When the server stops, a read another protocol or listener serves at that moment
-may be missing in the audit log (MEDULLA-FEDERATED-QUERY-R706.13).
+may be missing in the audit log. The matches of a pattern that an operator sends to a broker exchange
+(`MEDULLA_CEP_BROKER_EXCHANGE`) are not judged by the policies: they carry attributes of rows of every graph to
+readers who need not be administrators, and a policy written later does not stop them. The log says so once
+(MEDULLA-FEDERATED-QUERY-R706.13).
 
 Only the System identity writes a query policy, and only the review of a classification claim or the
-System identity writes a promoted one (MEDULLA-IDENTITY-R760.8). A landing policy, a gate verdict and
-a delivery are written only by their own operations, which ask for `lifecycle:write`, and an approval or
+System identity writes a promoted one (MEDULLA-IDENTITY-R760.8). A landing policy, a gate verdict,
+the mode of a project and a delivery are written only by their own operations, which ask for `lifecycle:write`, and an approval or
 a review of a change only by the ingest of its source; a client that wrote one as a plain node uses
-`LandingPolicyPut`, `RecordGateVerdict` or `SourceIngest` (MEDULLA-IDENTITY-R760.24). `KnowledgeStream` gives the result of a
+`LandingPolicyPut`, `RecordGateVerdict` or `SourceIngest` (MEDULLA-IDENTITY-R760.24). The settings of a
+company or a team and a detector of sensitive data are written by an administrator; a person writes the own
+settings (MEDULLA-IDENTITY-R760.25). `KnowledgeStream` gives the result of a
 job to those who may read the job. A shared key-value entry needs the right to the graph it is shared
 in, and a schedule whose row its owner closes is not found by anybody else. The tile routes of the
 development viewer bind to a loopback address only. An override of the fleet catalog from 3.3.5 or

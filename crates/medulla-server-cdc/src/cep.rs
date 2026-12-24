@@ -386,17 +386,32 @@ fn publish_match_to_broker(
 /// `broadcast::Sender` its `StandingQuery` owns drops, so `recv` reports `Closed`). A
 /// forwarder that falls behind drops the oldest matches and logs the count — it never
 /// blocks CEP ingestion, matching the poll surface's own drop-oldest contract.
+///
+/// The operator who names the exchange decides who reads the matches; no query policy judges
+/// them. The first match that goes out while a graph in memory keeps a policy says so in the log.
 #[cfg(feature = "broker")]
 fn spawn_cep_broker_forwarder(
+    state: Arc<RwLock<ServerState>>,
     core: Arc<medulla_graph_core::graph::GraphCore>,
     exchange: String,
     sub_id: u64,
     mut rx: CepSubscription,
 ) {
     tokio::spawn(async move {
+        let mut told = false;
         loop {
             match rx.recv().await {
-                Ok(m) => publish_match_to_broker(&core, &exchange, sub_id, &m),
+                Ok(m) => {
+                    if !told && a_graph_keeps_a_policy(&state).await {
+                        told = true;
+                        tracing::warn!(
+                            sub_id,
+                            exchange,
+                            "CEP matches go to the broker unjudged by the query policies"
+                        );
+                    }
+                    publish_match_to_broker(&core, &exchange, sub_id, &m);
+                }
                 Err(broadcast::error::RecvError::Lagged(n)) => {
                     tracing::warn!(
                         sub_id,
@@ -409,6 +424,15 @@ fn spawn_cep_broker_forwarder(
             }
         }
     });
+}
+
+/// Whether a graph in memory keeps a query policy (MEDULLA-FEDERATED-QUERY-R706.13). A match does
+/// not say which graph its changes come from.
+#[cfg(feature = "broker")]
+async fn a_graph_keeps_a_policy(state: &Arc<RwLock<ServerState>>) -> bool {
+    let state = state.read().await;
+    let mut entries = state.registry.all_entries().into_iter();
+    entries.any(|entry| entry.core.names_policy())
 }
 
 /// If `MEDULLA_CEP_BROKER_EXCHANGE` is configured, start forwarding `sub_id`'s
@@ -453,7 +477,7 @@ async fn forward_to_broker(
     let Some(rx) = surface.resubscribe(sub_id).await else {
         return;
     };
-    spawn_cep_broker_forwarder(core, exchange.to_string(), sub_id, rx);
+    spawn_cep_broker_forwarder(Arc::clone(state), core, exchange.to_string(), sub_id, rx);
 }
 
 /// Reach the lazily-created CEP surface off the CDC hub (creating it on first use), or an

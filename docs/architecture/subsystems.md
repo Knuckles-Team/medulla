@@ -100,7 +100,11 @@ doors onto this one broker. A **live-CEP standing-query subscription** surface (
 register a CEP pattern and receive pushed matches fed by the same CDC bus (see the stream/CEP section).
 W4.10 adds the fourth: a standing query can ALSO forward its matches onto this broker
 (`MEDULLA_CEP_BROKER_EXCHANGE`, topic-routed by subscription id), so the same three wire
-adapters double as a genuine CEP push transport alongside `CepPoll`'s long-poll.
+adapters double as a genuine CEP push transport alongside `CepPoll`'s long-poll. The operator who sets the
+exchange decides who reads the matches: a match carries attributes of rows of every graph in memory, the readers
+of the exchange need not be administrators, and no query policy judges what goes out. A policy written later
+refuses `CepSubscribe` and `CepPoll`, and does not stop a standing query that already forwards. The log says so
+once for each of them (MEDULLA-FEDERATED-QUERY-R706.13).
 
 ---
 

@@ -26,7 +26,7 @@ def _body(payload):
     return payload
 
 
-def _layer(tenant: str, layer: str, scope: str, settings: dict, owner: str) -> dict:
+def _layer(tenant: str, layer: str, scope: str, settings: dict) -> dict:
     node_id = f"config-layer:{len(tenant)}:{tenant}:{layer}:{scope}"
     return {
         "op": "upsert_node",
@@ -38,14 +38,9 @@ def _layer(tenant: str, layer: str, scope: str, settings: dict, owner: str) -> d
             "scope": scope,
             "revision": 2,
             "settings": settings,
-            # The caller's own configuration layer, owned by the caller. A
-            # BatchUpdate write carries no owner stamp (BUG-193), and an
-            # unowned row with a bare `_visibility` tag grants nothing to a
-            # non-System caller (BUG-064), so `can_see_node` would drop the
-            # row and the read — deliberately no existence oracle — would
-            # answer nothing at all.
-            "_owner": owner,
-            "_visibility": "public",
+            # The whole tenant reads the layer; an unowned row with a bare `_visibility`
+            # grants nothing to a caller who is not System (BUG-064).
+            "_shared_scope": "org",
         },
     }
 
@@ -70,9 +65,22 @@ async def test_layers_are_company_member_teams_and_own_user_in_order(
     client = await MedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"], verified_context=context
     )
+    system = await MedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(),
+    )
     try:
         mine, other = f"team-mine-{suffix}", f"team-other-{suffix}"
         user_scope = client_persistence_id(person)
+        # An administrator sets the layers that steer others (MEDULLA-IDENTITY-R760.25).
+        await system.lifecycle.batch_update(
+            [
+                _layer(TEST_TENANT, "company", "", {"skills": ["a"]}),
+                _layer(TEST_TENANT, "team", mine, {"skills": ["b"]}),
+                _layer(TEST_TENANT, "team", other, {"skills": ["c"]}),
+                _layer("some-other-tenant", "company", "", {"skills": ["z"]}),
+            ]
+        )
         await client.lifecycle.batch_update(
             [
                 {"op": "upsert_node", "id": person, "properties": {"type": "Entity"}},
@@ -83,11 +91,7 @@ async def test_layers_are_company_member_teams_and_own_user_in_order(
                     "target": mine,
                     "properties": {"relationship": "memberOf"},
                 },
-                _layer(TEST_TENANT, "company", "", {"skills": ["a"]}, person),
-                _layer(TEST_TENANT, "team", mine, {"skills": ["b"]}, person),
-                _layer(TEST_TENANT, "team", other, {"skills": ["c"]}, person),
-                _layer("some-other-tenant", "company", "", {"skills": ["z"]}, person),
-                _layer(TEST_TENANT, "user", user_scope, {"hooks": []}, person),
+                _layer(TEST_TENANT, "user", user_scope, {"hooks": []}),
             ]
         )
         answer = _body(await client._send("ConfigLayers", {"request": {}}, GRAPH))
@@ -96,6 +100,7 @@ async def test_layers_are_company_member_teams_and_own_user_in_order(
         assert answer["layers"][0]["settings"] == {"skills": ["a"]}
         assert answer["layers"][0]["revision"] == 2
     finally:
+        await system.close()
         await client.close()
 
 

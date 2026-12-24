@@ -139,7 +139,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T3390 [US6] MEDULLA-IDENTITY-R760.22 An envelope write judges the rows it touches or reads, and no others (after T169)
 - [ ] T3394 [US6] MEDULLA-IDENTITY-R760.23 A channel admits whom its creator lets in
 - [x] T3395 [US6] MEDULLA-IDENTITY-R760.24 A record a landing is decided from is written by the operation that keeps it
-- [ ] T3396 [US6] MEDULLA-IDENTITY-R760.25 A settings layer and a detector are written by who may set them
+- [x] T3396 [US6] MEDULLA-IDENTITY-R760.25 A settings layer and a detector are written by who may set them
 - [ ] T147 [US6] MEDULLA-IDENTITY-R760.2 A steward approves a dataset share by a row rule (after T092)
 - [ ] T148 [US6] MEDULLA-IDENTITY-R761.1 A job acts with its originator's authority, re-checked at execution (after T101)
 - [ ] T149 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (after T102)

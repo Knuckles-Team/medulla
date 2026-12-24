@@ -63,6 +63,8 @@ mod ann_pushdown;
 /// psql/ORM caller never pre-embeds client-side. Fail-closed when unbound.
 mod embed_udf;
 mod exec;
+mod governed;
+pub use governed::exec_governed_read;
 pub(crate) mod filter_shape;
 mod half_even_avg;
 /// CA-19 (GOC-77 W01-W05, BUG-224) — the `iceberg('namespace.table'[, snapshot_id])`
