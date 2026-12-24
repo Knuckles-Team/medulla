@@ -12,9 +12,8 @@
 use std::collections::BTreeMap;
 
 use crate::physical::integrity::StoredRowCipher;
-use crate::shard_tables::NODES;
 use medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
-use redb::{ReadableTable, WriteTransaction};
+use redb::ReadableTable;
 use serde_json::{Map, Value};
 
 const VERSION_PREFIX: &str = "stored_query:";
@@ -22,7 +21,8 @@ const HEAD_PREFIX: &str = "stored_query_head:";
 const OWNER: &str = "_owner_id";
 const SCOPE: &str = "_shared_scope";
 
-type NodeTable<'a> = redb::Table<'a, (&'static str, &'static str), &'static [u8]>;
+/// The node rows of one shard, opened by the storage authority.
+pub type NodeTable<'a> = redb::Table<'a, (&'static str, &'static str), &'static [u8]>;
 type Row = Map<String, Value>;
 
 /// What the versions of one stored query say about its head.
@@ -32,16 +32,15 @@ struct Published {
     shared: bool,
 }
 
-/// Tag every stored-query row of the shard that has no owner.
+/// Tag every stored-query row of `table`, the node rows of the shard, that has no owner.
 pub fn convert(
-    write: &WriteTransaction,
+    table: &mut NodeTable<'_>,
     cipher: Option<&dyn StoredRowCipher>,
 ) -> Result<(), String> {
-    let mut table = write.open_table(NODES).map_err(|error| error.to_string())?;
-    for graph in graphs(&table)? {
+    for graph in graphs(table)? {
         let mut published: BTreeMap<String, Published> = BTreeMap::new();
         let mut tagged = Vec::new();
-        for (id, mut row) in rows_of(&table, &graph, VERSION_PREFIX, cipher)? {
+        for (id, mut row) in rows_of(table, &graph, VERSION_PREFIX, cipher)? {
             let Some((name, _)) = id[VERSION_PREFIX.len()..].rsplit_once(':') else {
                 continue;
             };
@@ -55,7 +54,7 @@ pub fn convert(
                 }
             }
         }
-        for (id, mut row) in rows_of(&table, &graph, HEAD_PREFIX, cipher)? {
+        for (id, mut row) in rows_of(table, &graph, HEAD_PREFIX, cipher)? {
             let Some(query) = published.get(&id[HEAD_PREFIX.len()..]) else {
                 continue;
             };
