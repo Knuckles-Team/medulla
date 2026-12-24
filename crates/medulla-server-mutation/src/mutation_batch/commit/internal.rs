@@ -886,6 +886,12 @@ pub trait StagedSegmentSet: Send + Sync {
     fn open(&self) -> Result<Box<dyn medulla_kernel::graph_delta::StagedDeltaSource>, String>;
 }
 
+impl<T: StagedSegmentSet + ?Sized> StagedSegmentSet for &T {
+    fn open(&self) -> Result<Box<dyn medulla_kernel::graph_delta::StagedDeltaSource>, String> {
+        (**self).open()
+    }
+}
+
 /// One staged graph commit (MEDULLA-DURABLE-KERNEL-R879.3). The staged operations are the
 /// segments of `segments`; with `replace` the stored rows are removed first, in the same
 /// transaction, so the result is exactly the staged graph.
@@ -899,7 +905,9 @@ pub struct StagedGraphCommitRequest<'a> {
     pub tenant: &'a str,
     pub batch_id: &'a str,
     pub result: &'a ResultPayload,
-    pub segments: &'a dyn StagedSegmentSet,
+    /// Dropped with the commit: a graph that stays in memory then takes the committed rows, and
+    /// both together would hold every row twice.
+    pub segments: Box<dyn StagedSegmentSet + 'a>,
     pub replace: bool,
     /// True in a deployment with a Raft group or a placement catalog.
     pub clustered: bool,
@@ -1274,6 +1282,7 @@ pub async fn commit_staged_graph_delta(
         entry.filter(|_| !left).map(|entry| Arc::clone(&entry.core))
     };
     // The commons never leaves memory, so it takes the committed rows in one step.
+    drop(request.segments);
     if let Some(core) = kept {
         let (mut snapshot, version) = persistence
             .read_authoritative_graph_snapshot(&graph_fname)
@@ -1586,7 +1595,7 @@ mod tests {
             tenant: "tenant-staged",
             batch_id: "staged-batch-1",
             result: &ResultPayload::Bool(true),
-            segments,
+            segments: Box::new(segments),
             replace,
             clustered,
             max_total_bytes,
@@ -1693,7 +1702,7 @@ mod tests {
             tenant: "tenant-staged",
             batch_id: "staged-batch-governance",
             result: &ResultPayload::Bool(true),
-            segments,
+            segments: Box::new(segments),
             replace,
             clustered: false,
             max_total_bytes: u64::MAX,
