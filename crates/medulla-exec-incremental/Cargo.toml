@@ -17,7 +17,7 @@ medulla-types = { path = "../medulla-types", features = ["query", "geo"] }
 medulla-query-types = { path = "../medulla-query-types", features = ["query", "geo"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-core = { path = "../medulla-core" }
-tracing = { version = "0.1", optional = true }
+tracing = "0.1"
 medulla-wasm = { path = "../medulla-wasm", optional = true }
 medulla-text = { path = "../medulla-text", optional = true }
 medulla-modality = { path = "../medulla-modality" }
@@ -59,7 +59,7 @@ numeric = ["query", "dep:medulla-numeric", "dep:medulla-numeric-business", "medu
 owl = ["query", "dep:medulla-rdf", "medulla-rdf/contract", "medulla-rdf/owl", "medulla-rdf/sparql", "dep:medulla-shacl", "medulla-types/owl-plan", "medulla-query-types/owl-plan", "medulla-reasoner/owl", "medulla-types/owl", "medulla-query-types/owl"]
 par-runtime = ["query", "dep:rayon"]
 probabilistic = ["query", "medulla-types/probabilistic", "medulla-query-types/probabilistic", "dep:medulla-compute-assemble", "medulla-compute-assemble/reasoning"]
-query = ["learned-cost", "medulla-sql/sql", "dep:medulla-compute-assemble", "dep:tracing", "medulla-result-types/query", "medulla-types/query", "medulla-query-types/query"]
+query = ["learned-cost", "medulla-sql/sql", "dep:medulla-compute-assemble", "medulla-result-types/query", "medulla-types/query", "medulla-query-types/query"]
 raft = []
 stream = ["query", "dep:medulla-stream", "medulla-stream/stream", "medulla-types/stream", "medulla-query-types/stream"]
 tensor = ["query", "dep:medulla-tensor", "medulla-types/tensor", "medulla-query-types/tensor"]
