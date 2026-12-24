@@ -1598,6 +1598,31 @@ mod schedule_lifecycle_tick_tests {
         (state, clock)
     }
 
+    // spec: MEDULLA-DURABLE-KERNEL-R082.9
+    /// Two states of one process, each with a directory of its own, share no jobs and no workers.
+    #[tokio::test]
+    async fn states_of_one_process_share_no_jobs_and_no_workers() {
+        let (state, clock) = Box::pin(ticked_state()).await;
+        let (other, _) = Box::pin(ticked_state()).await;
+        create(&state, &clock, "runs", "association.refresh", None).await;
+        let mut last_ms = clock.now_ms();
+        clock.advance_ms(EVERY_MS / 4);
+        let store = outbox_job_store(&state).await.unwrap();
+        assert!(other.read().await.seams.job_workers.get().is_none());
+        let other_store = outbox_job_store(&other).await.unwrap();
+        for served in [&state, &other] {
+            assert!(served.read().await.seams.job_workers.get().is_some());
+        }
+
+        let mut cache = ScheduleCache::default();
+        wake(&state, &mut cache, &mut last_ms, &clock).await;
+
+        let fired = ticks(&state, &clock, "runs").await.ticks;
+        let job = fired[0].work_item_id.as_deref().expect("a fired window");
+        assert!(store.get(job).is_ok());
+        assert!(other_store.get(job).is_err());
+    }
+
     // spec: MEDULLA-IDENTITY-R761.1.3
     /// A schedule that names no agent queues no task, whoever its record names as the owner.
     #[tokio::test]

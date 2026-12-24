@@ -152,7 +152,7 @@ fn job_store(persist_dir: Option<&str>) -> Result<Arc<JobStore>, String> {
         .ok_or_else(|| {
             "analytics jobs require a configured durable persistence directory".to_string()
         })?;
-    medulla_jobs::store::process_job_store(|| open_job_store(persist_path))
+    medulla_jobs::store::process_job_store(persist_path, || open_job_store(persist_path))
 }
 
 /// Say in the log how many unfinished jobs will end as failed because they carry no authority
