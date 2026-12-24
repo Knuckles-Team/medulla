@@ -1071,7 +1071,11 @@ fn write_and_publish_snapshot(
     index: &IncrementalReasoningIndex,
     max_bytes: u64,
 ) -> Result<(), String> {
-    if let Err(error) = encode_index_bounded(&mut file, index, max_bytes) {
+    // The encoder writes every value on its own.
+    let mut buffered = std::io::BufWriter::new(&mut file);
+    let encoded = encode_index_bounded(&mut buffered, index, max_bytes);
+    drop(buffered);
+    if let Err(error) = encoded {
         drop(file);
         cleanup_temporary_snapshot(temporary)?;
         return Err(error);
