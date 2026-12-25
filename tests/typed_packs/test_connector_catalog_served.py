@@ -169,13 +169,13 @@ def test_unresolved_class_unowned_resource_unpaired_edge_and_oversize_batch_refu
 # proves R106.5: Evidence
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R106.5")
 def test_asset_carries_digest_version_revision_and_class_counts(catalog_graph):
-    """Verifies MEDULLA-TYPED-PACKS-R106.5: the asset keeps its digest and pack version, and
-    GraphSchemaClasses reports the asset count per class."""
+    """Verifies MEDULLA-TYPED-PACKS-R106.5: the asset keeps its digest, finds the pack version on
+    its connector, and GraphSchemaClasses reports the asset count per class."""
     import msgpack
 
     admin = catalog_graph
     graph = admin._client._graph_name
-    version = _triple(TOOL, f"{CONNECTOR_PACK}packVersion", "rec-7", literal=True)
+    version = _triple(CONNECTOR, f"{CONNECTOR_PACK}packVersion", "rec-7", literal=True)
     admin.rdf.add_triples(turtle=_batch(with_digest=True) + version)
     # An RDF-loaded node's id is its term: `<iri>`, not the bare IRI.
     raw = admin._send("GetNodeProperties", {"node_id": f"<{TOOL}>"}, graph)
@@ -185,10 +185,14 @@ def test_asset_carries_digest_version_revision_and_class_counts(catalog_graph):
     # An RDF literal is stored as a typed cell: {value, datatype} (R106.5).
     xsd_string = "http://www.w3.org/2001/XMLSchema#string"
     assert node[f"{CONNECTOR_PACK}digest"] == {"value": DIGEST, "datatype": xsd_string}
-    assert node[f"{CONNECTOR_PACK}packVersion"] == {
-        "value": "rec-7",
-        "datatype": xsd_string,
-    }
+    assert f"{CONNECTOR_PACK}packVersion" not in node
+    rows = solution_values(
+        admin.rdf.sparql(
+            f"SELECT ?version WHERE {{ <{TOOL}> <{CONNECTOR_PACK}ofConnector> ?connector . "
+            f"?connector <{CONNECTOR_PACK}packVersion> ?version }}"
+        )
+    )
+    assert rows == [{"version": "rec-7"}]
     page = admin._send(
         "GraphSchemaClasses", {"kind": "class", "cursor": None, "limit": 1000}, graph
     )

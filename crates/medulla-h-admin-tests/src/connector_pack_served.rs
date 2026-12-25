@@ -49,6 +49,13 @@ mod content_model;
 mod contract;
 mod embedding_set;
 mod external_schema;
+#[cfg(all(
+    feature = "jobs",
+    feature = "owl",
+    feature = "shacl",
+    feature = "sparql"
+))]
+mod large_pack;
 mod model_input_capabilities;
 #[cfg(all(feature = "owl", feature = "shacl"))]
 mod ontology;
@@ -808,7 +815,6 @@ pub(crate) async fn seed_server_only_import(
         .connector_pack_members(TENANT, &index.connector)
         .unwrap();
     for member in &mut members {
-        member.last_record_id = record_id.clone();
         if member.uri == index.server.uri {
             member.entry_digest =
                 medulla_catalog_types::connector_pack::digest::entry_digest(&index.server).unwrap();

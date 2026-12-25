@@ -358,11 +358,36 @@ pub fn lock_graph(graph: &str) -> impl std::future::Future<Output = GraphLockGua
     static LOCKS: OnceLock<Vec<Arc<Mutex<()>>>> = OnceLock::new();
     let site = std::panic::Location::caller();
     async move {
+        if KEPT.try_with(|kept| *kept == lock_stripe(graph)) == Ok(true) {
+            let own = Arc::new(Mutex::new(())).lock_owned();
+            let name = format!("lock_graph:{graph}:kept");
+            return medulla_observe::locks()
+                .site(name)
+                .acquire_at(own, site)
+                .await;
+        }
         medulla_observe::locks()
             .site(format!("lock_graph:{graph}"))
             .acquire_at(striped_lock(&LOCKS, graph), site)
             .await
     }
+}
+
+tokio::task_local! {
+    /// The stripe whose lane this task keeps for the whole of its work.
+    static KEPT: usize;
+}
+
+/// Run `work` while this task keeps the lane of `graph`: each [`lock_graph`] of the graph that
+/// `work` itself makes passes at once, and every other task waits until `work` ends. It is for a
+/// write that lost its race against other writers, which must not lose it again
+/// (MEDULLA-TYPED-PACKS-R106.19).
+///
+/// The caller holds no lane. `work` takes the lane in one place at a time and waits for no other
+/// task that takes it.
+pub async fn with_graph_lane<F: Future>(graph: &str, work: F) -> F::Output {
+    let _lane = lock_graph(graph).await;
+    KEPT.scope(lock_stripe(graph), work).await
 }
 
 /// The lanes of every graph in `graphs`, held together. They are taken in the order of their
@@ -422,6 +447,22 @@ pub async fn striped_lock(
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    // spec: MEDULLA-TYPED-PACKS-R106.19
+    #[tokio::test]
+    async fn a_kept_lane_passes_its_own_work_and_no_other() {
+        const GRAPH: &str = "kept-lane";
+        with_graph_lane(GRAPH, async {
+            drop(lock_graph(GRAPH).await);
+            drop(lock_graph(GRAPH).await);
+            let other = tokio::spawn(async { drop(lock_graph(GRAPH).await) });
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            assert!(!other.is_finished());
+            other.abort();
+        })
+        .await;
+        drop(lock_graph(GRAPH).await);
+    }
 
     fn job(
         id: u64,

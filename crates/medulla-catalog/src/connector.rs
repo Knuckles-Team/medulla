@@ -242,6 +242,8 @@ pub fn connector_catalog(surface: &ConnectorSurface<'_>) -> Vec<Triple> {
     let node = catalog.node.clone();
     catalog.iri(&node, RDF_TYPE, &format!("{CP}Connector"));
     catalog.text(&node, RDFS_LABEL, surface.connector);
+    // Here and at no asset: a new pack changes the assets whose content is another, and no others.
+    catalog.text(&node, &format!("{CP}packVersion"), surface.pack_digest);
     for member in surface.members {
         catalog.member(member);
     }
@@ -294,13 +296,12 @@ impl Catalog<'_> {
     /// The node of one asset with what every asset carries.
     fn asset(&mut self, kind: &str, class: &str, name: &str, digest: &str) -> String {
         let node = asset_node(self.surface.connector, kind, name);
-        let (connector, pack) = (self.node.clone(), self.surface.pack_digest);
+        let connector = self.node.clone();
         self.iri(&node, RDF_TYPE, &format!("{CAT}{class}"));
         self.text(&node, RDFS_LABEL, name);
         self.text(&node, SKOS_PREF_LABEL, name);
         self.iri(&node, &format!("{CP}ofConnector"), &connector);
         self.text(&node, &format!("{CP}digest"), digest);
-        self.text(&node, &format!("{CP}packVersion"), pack);
         self.assets.insert(node.clone());
         node
     }
@@ -657,15 +658,15 @@ mod tests {
             let node = asset_node("demo", kind, name);
             let one = |local: &str| values(&triples, &node, &format!("{CP}{local}"));
             assert_eq!(one("ofConnector"), [connector_node("demo")]);
-            assert_eq!(
-                (one("digest"), one("packVersion")),
-                (vec![digest.to_string()], vec![PACK.to_string()])
-            );
+            assert_eq!(one("digest"), [digest]);
+            assert_eq!(one("packVersion"), [""; 0]);
             assert_eq!(
                 values(&triples, &node, &format!("{CAT}flag")),
                 [OWNER_MISSING_FLAG]
             );
         }
+        let version = format!("{CP}packVersion");
+        assert_eq!(values(&triples, &connector_node("demo"), &version), [PACK]);
         let shown = values(
             &triples,
             "urn:arbora:asset:demo:tool:list%20orders",

@@ -1,13 +1,15 @@
 //! The RDF operations of a change envelope as the rows they write (MEDULLA-ORCH-VOCAB-R003.6.1).
 //!
 //! The envelope kernel commits rows and a change cursor in one transaction; it does not read
-//! RDF. `AddTriples` and `RemoveTriples` are therefore evaluated here, under the graph lock the
-//! commit holds, against a copy of only the nodes and edges they name, and the envelope goes on
-//! with the row difference. The guards are the ones of the direct RDF write: the parse, the
-//! catalog guard, the integrity guard over the net change, the rows the caller may see and
-//! change (MEDULLA-IDENTITY-R760.9), and the writer's stamps.
+//! RDF. `AddTriples` and `RemoveTriples` are therefore evaluated here, against a copy of only the
+//! nodes and edges they name, and the envelope goes on with the row difference. The evaluation
+//! runs before the graph lock is taken; under it the result counts only when the graph is still
+//! the one it read, and is made again otherwise (MEDULLA-TYPED-PACKS-R106.19). The guards are
+//! the ones of the direct RDF write: the parse, the catalog guard, the integrity guard over the
+//! net change, the rows the caller may see and change (MEDULLA-IDENTITY-R760.9), and the writer's
+//! stamps.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -38,8 +40,7 @@ use tokio::sync::RwLock;
 
 use super::triples::{guard_refusal, parse_either, parse_one_of};
 
-/// The graph an envelope writes and the authority it writes under. The caller holds the graph
-/// lock.
+/// The graph an envelope writes and the authority it writes under.
 #[derive(Clone, Copy)]
 pub struct EnvelopeRdfWrite<'a> {
     /// The server the entailment status is read from.
@@ -71,6 +72,7 @@ impl RdfOperation {
 }
 
 /// An envelope whose operations are to be evaluated, with what was asked of the server for it.
+#[derive(PartialEq)]
 struct Unlowered {
     /// Its place among the envelopes of the commit.
     index: usize,
@@ -91,6 +93,60 @@ struct RdfRowStage {
     logged: bool,
 }
 
+/// The rows of the envelopes of one commit, evaluated before the graph lock was taken.
+pub struct Evaluated {
+    core: Arc<GraphCore>,
+    /// The version of the graph before any row of it was read.
+    version: u64,
+    open: Vec<Unlowered>,
+    rows: Result<Vec<GraphRowDelta>, (usize, String)>,
+}
+
+impl Evaluated {
+    /// Whether an evaluation of `open` over `core`, which nobody writes now, would give the same.
+    fn stands(&self, core: &Arc<GraphCore>, open: &[Unlowered]) -> bool {
+        Arc::ptr_eq(&self.core, core) && self.version == core.version() && self.open == open
+    }
+}
+
+/// Evaluate the RDF operations of `envelopes` without the graph lock, for [`lower_envelopes`] to
+/// take under it. `None` when there is nothing to gain: no envelope carries RDF, or one of them
+/// is a retry, expects another version or is malformed, which is judged under the lock.
+///
+/// `version` is that of the graph at a moment at which nobody wrote it: a writer that is at work
+/// may have counted its version already and not all of its rows.
+pub async fn evaluate_envelopes(
+    write: EnvelopeRdfWrite<'_>,
+    envelopes: &[ChangeEnvelope],
+    version: u64,
+) -> Option<Evaluated> {
+    let fname = medulla_kernel::persist::sanitize(write.graph);
+    let mut open = Vec::new();
+    for (index, envelope) in envelopes.iter().enumerate() {
+        if !carries_rdf(envelope).ok()? {
+            continue;
+        }
+        let expected = VersionExpectation::Graph(version.saturating_add(index as u64));
+        let stored = write
+            .backend
+            .read_change_envelope(&fname, &envelope.envelope_id);
+        if envelope.mutation.version_expectation != expected || stored.await.ok()?.is_some() {
+            return None;
+        }
+        open.push(unlowered(write, index, envelope).await.ok()?);
+    }
+    if open.is_empty() {
+        return None;
+    }
+    let rows = rows_of(write, envelopes, &open);
+    Some(Evaluated {
+        core: Arc::clone(write.core),
+        version,
+        open,
+        rows,
+    })
+}
+
 /// Rewrite the RDF operations of `envelopes`, one commit in this order, as rows, and answer the
 /// positions of the ones that carry such rows. They passed the row rule of the caller, and the
 /// engine's own rows among them were sent by no caller (MEDULLA-IDENTITY-R760.9). An envelope
@@ -104,11 +160,14 @@ struct RdfRowStage {
 /// The envelopes are evaluated side by side over the graph as it stands. One that read something
 /// an earlier one writes is evaluated again over what the earlier ones leave, so the rows are
 /// those of an evaluation one after the other (MEDULLA-TYPED-PACKS-R106.13).
+///
+/// The caller holds the graph lock. `ahead` is what [`evaluate_envelopes`] found before that.
 pub async fn lower_envelopes(
     write: EnvelopeRdfWrite<'_>,
     envelopes: &mut [ChangeEnvelope],
     current_version: u64,
     refuse_stale: bool,
+    ahead: Option<Evaluated>,
 ) -> Result<HashSet<usize>, (usize, String)> {
     let mut lowered = HashSet::new();
     let mut open = Vec::new();
@@ -135,7 +194,11 @@ pub async fn lower_envelopes(
         }
         open.push(unlowered(write, index, envelope).await.map_err(refused)?);
     }
-    lower_open(write, envelopes, &open)?;
+    let rows = match ahead {
+        Some(ahead) if ahead.stands(write.core, &open) => ahead.rows,
+        _ => rows_of(write, envelopes, &open),
+    }?;
+    put_rows(envelopes, &open, &rows)?;
     lowered.extend(open.iter().map(|one| one.index));
     Ok(lowered)
 }
@@ -185,23 +248,31 @@ async fn unlowered(
 /// An envelope evaluated by itself: the rows it loaded, what it read, and its rows.
 type Alone = (RdfRowStage, RowsRead, Result<GraphRowDelta, String>);
 
-/// Evaluate the envelopes `open` and put their rows in place of their operations.
-fn lower_open(
+/// The rows of the envelopes `open`.
+fn rows_of(
     write: EnvelopeRdfWrite<'_>,
-    envelopes: &mut [ChangeEnvelope],
+    envelopes: &[ChangeEnvelope],
     open: &[Unlowered],
-) -> Result<(), (usize, String)> {
+) -> Result<Vec<GraphRowDelta>, (usize, String)> {
     let alone = side_by_side(open, |one| {
         let mut stage = RdfRowStage::default();
         let (read, rows) = stage.lower(write, one, &envelopes[one.index]);
         (stage, read, rows)
     });
-    let rows = one_after_the_other(write, envelopes, open, alone)?;
+    one_after_the_other(write, envelopes, open, alone)
+}
+
+/// Put `rows` in place of the operations of the envelopes `open`.
+fn put_rows(
+    envelopes: &mut [ChangeEnvelope],
+    open: &[Unlowered],
+    rows: &[GraphRowDelta],
+) -> Result<(), (usize, String)> {
     let targets: Vec<_> = envelopes
         .iter_mut()
         .map(|one| Mutex::new(&mut one.mutation))
         .collect();
-    let work: Vec<_> = open.iter().zip(&rows).collect();
+    let work: Vec<_> = open.iter().zip(rows).collect();
     let replaced = side_by_side(&work, |(one, rows)| {
         let mut batch = targets[one.index].lock_or_panic("the batch of an envelope");
         replace_with_rows(
@@ -218,33 +289,73 @@ fn lower_open(
 }
 
 /// The rows of each envelope as an evaluation in order gives them. The result of an evaluation by
-/// itself stands, also a refusal, when no earlier envelope wrote what it read.
+/// itself stands, also a refusal, when no earlier envelope wrote what it read. The ones that did
+/// read such a row are evaluated again, side by side when they are several, over what the
+/// envelopes before the first of them leave (MEDULLA-TYPED-PACKS-R106.19).
 fn one_after_the_other(
     write: EnvelopeRdfWrite<'_>,
     envelopes: &[ChangeEnvelope],
     open: &[Unlowered],
     alone: Vec<Alone>,
 ) -> Result<Vec<GraphRowDelta>, (usize, String)> {
-    let mut written = RowsWritten::default();
+    // What was written since the graph was as an evaluation found it, per round of evaluations.
+    let mut written = vec![RowsWritten::default()];
+    let mut waiting: VecDeque<(usize, Alone)> = alone.into_iter().map(|one| (0, one)).collect();
     let mut together = RdfRowStage::default();
     let mut rows: Vec<GraphRowDelta> = Vec::with_capacity(open.len());
     // The evaluations whose rows `together` does not hold yet, by position in `rows`.
     let mut apart: Vec<(usize, RdfRowStage)> = Vec::new();
     let mut again = 0_usize;
-    for (one, (stage, read, result)) in open.iter().zip(alone) {
+    while let Some((round, (stage, read, result))) = waiting.pop_front() {
+        let position = rows.len();
+        let one = &open[position];
         let refused = |error: String| (one.index, error);
-        let mut own = RowsWritten::default();
-        if let Ok(delta) = &result {
-            own.add(delta.operations());
-        }
-        let depends = read.changed_by(&written) || (own.is_everything() && !written.is_empty());
-        let delta = if depends {
-            again += 1;
+        let depends = |round: usize, read: &RowsRead, result: &Result<GraphRowDelta, String>| {
+            let mut own = RowsWritten::default();
+            if let Ok(delta) = result {
+                own.add(delta.operations());
+            }
+            read.changed_by(&written[round]) || (own.is_everything() && !written[round].is_empty())
+        };
+        let delta = if depends(round, &read, &result) {
             for (position, stage) in apart.drain(..) {
                 together
                     .take_in(write.core, stage, &rows[position])
                     .map_err(refused)?;
             }
+            // The others that already have to be evaluated again.
+            let more: Vec<usize> = waiting
+                .iter()
+                .enumerate()
+                .filter(|(_, (round, (_, read, result)))| depends(*round, read, result))
+                .map(|(place, _)| place)
+                .collect();
+            if !more.is_empty() && together.staged.nodes.len() <= ROWS_TO_COPY {
+                let places: Vec<usize> = more.iter().map(|place| position + 1 + place).collect();
+                let work: Vec<&Unlowered> = std::iter::once(one)
+                    .chain(places.iter().map(|at| &open[*at]))
+                    .collect();
+                again += work.len();
+                let mut fresh = side_by_side(&work, |one| {
+                    let mut stage = together.copy()?;
+                    let (read, rows) = stage.lower(write, one, &envelopes[one.index]);
+                    Ok((stage, read, rows))
+                })
+                .into_iter()
+                .collect::<Result<VecDeque<Alone>, String>>()
+                .map_err(refused)?;
+                let round = written.len();
+                written.push(RowsWritten::default());
+                let first = fresh.pop_front();
+                for (place, one) in more.into_iter().zip(fresh) {
+                    waiting[place] = (round, one);
+                }
+                // Nothing was written since, so the first one stands.
+                waiting.extend(first.map(|one| (round, one)));
+                waiting.rotate_right(1);
+                continue;
+            }
+            again += 1;
             let delta = together
                 .lower(write, one, &envelopes[one.index])
                 .1
@@ -252,16 +363,19 @@ fn one_after_the_other(
             together.decide(write.core, &delta);
             delta
         } else {
-            apart.push((rows.len(), stage));
+            apart.push((position, stage));
             result.map_err(refused)?
         };
-        written.add(delta.operations());
+        for written in &mut written {
+            written.add(delta.operations());
+        }
         rows.push(delta);
     }
     tracing::debug!(
         graph = write.graph,
         envelopes = open.len(),
         again,
+        rounds = written.len(),
         "RDF envelopes evaluated side by side"
     );
     Ok(rows)
@@ -326,7 +440,26 @@ fn is_rdf(method: &Method) -> bool {
     )
 }
 
+/// How many rows the envelopes written so far may have touched for each of the next ones to get a
+/// copy of them. Above it the next ones are evaluated one after the other over the rows as they
+/// are.
+const ROWS_TO_COPY: usize = 20_000;
+
 impl RdfRowStage {
+    /// The same rows, of which a change stays with the copy.
+    fn copy(&self) -> Result<Self, String> {
+        let rows =
+            GraphCore::from_snapshot(self.staged.rows.snapshot(), self.staged.rows.version())?;
+        Ok(Self {
+            staged: StagedRows {
+                rows: Arc::new(rows),
+                nodes: self.staged.nodes.clone(),
+                edges: self.staged.edges.clone(),
+            },
+            logged: self.logged,
+        })
+    }
+
     /// The rows `envelope` writes over the graph and the rows this stage holds, and what was read
     /// of the graph for them.
     fn lower(
@@ -335,6 +468,8 @@ impl RdfRowStage {
         one: &Unlowered,
         envelope: &ChangeEnvelope,
     ) -> (RowsRead, Result<GraphRowDelta, String>) {
+        // Nobody reads a record of the writes of a stage.
+        self.staged.rows.keep_no_records();
         // The caller sees the rows this write touches or reads, judged one by one: its cost
         // follows the write and not the graph (MEDULLA-IDENTITY-R760.22).
         let visible = match SeenRows::of(write.read_authority, write.core, write.graph) {
@@ -466,7 +601,11 @@ impl RdfRowStage {
         rows.settle()?;
         stamp_staged_nodes(&self.staged.rows, &held, writer)?;
         log.apply(&self.staged.rows);
-        let mut delta = GraphRowDelta::between(&before, &self.staged.rows.snapshot())?;
+        // An envelope writes rows. A ledger would tie them to the stage they were found over, and
+        // the rows of two envelopes found over the same stage follow each other.
+        let mut after = self.staged.rows.snapshot();
+        after.ledger.clone_from(&before.ledger);
+        let mut delta = GraphRowDelta::between(&before, &after)?;
         if delta.operations().is_empty() {
             // The triples change nothing. The envelope still commits its cursor and content
             // version, and a batch commits at least one row: the graph marker, as it stands.
@@ -632,5 +771,36 @@ fn parse(
             parse_either(turtle, ntriples).map(|triples| vec![RdfOperation::Remove(triples)])
         }
         _ => Err("INVALID_ARGUMENT: the operation is not an RDF write".to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // spec: MEDULLA-TYPED-PACKS-R106.19
+    #[test]
+    fn rows_found_before_the_lock_count_for_the_same_graph_only() {
+        let open = |entailments| {
+            vec![Unlowered {
+                index: 0,
+                agent: Some("host".to_string()),
+                system: false,
+                entailments,
+            }]
+        };
+        let core = Arc::new(GraphCore::new());
+        let ahead = Evaluated {
+            core: Arc::clone(&core),
+            version: core.version(),
+            open: open(EntailmentFreshness::Fresh),
+            rows: Ok(Vec::new()),
+        };
+        let fresh = open(EntailmentFreshness::Fresh);
+        assert!(ahead.stands(&core, &fresh));
+        assert!(!ahead.stands(&core, &open(EntailmentFreshness::Behind)));
+        assert!(!ahead.stands(&Arc::new(GraphCore::new()), &fresh));
+        core.put_node("n".to_string(), Vec::new());
+        assert!(!ahead.stands(&core, &fresh));
     }
 }

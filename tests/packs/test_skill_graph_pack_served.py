@@ -327,9 +327,9 @@ async def test_graph_files_import_and_limit_refuses() -> None:
         assert plain["result"] == "imported", plain
 
         # A graph's files count toward the pack bounds. R023.1 WITHDREW the
-        # entry cap, so the real bound is bytes: 4,800 skill_file entries whose
+        # entry cap, so the real bound is bytes: 9,600 skill_file entries whose
         # paths carry the planted g2_index's 2,200-char padding push the encoded
-        # index past MAX_PACK_INDEX_BYTES (16 MiB), and preflight refuses the
+        # index past MAX_PACK_INDEX_BYTES (32 MiB), and preflight refuses the
         # import with PACK_TOO_LARGE at the early index-bound check -- before
         # any commit, so the durable head and its evidence stay unchanged.
         connector = f"graph-over-{uuid.uuid4().hex[:8]}"
@@ -338,12 +338,12 @@ async def test_graph_files_import_and_limit_refuses() -> None:
         pad = "p" * 2_200
         files = [
             synthetic_content.skill_file(skill, f"reference/{i:05d}.md{pad}", b"x")
-            for i in range(4_800)
+            for i in range(9_600)
         ]
         oversized = case(
             "G2",
             "graph_files_over_index_bound",
-            "4,800 padded skill_file entries over the 16 MiB index bound",
+            "9,600 padded skill_file entries over the 32 MiB index bound",
             added(spec, *files),
             ("PACK_TOO_LARGE",),
         )

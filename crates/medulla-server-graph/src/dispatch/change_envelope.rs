@@ -882,6 +882,11 @@ async fn apply_one_change_envelope_inner(
         return *resp;
     }
 
+    #[cfg(feature = "shacl")]
+    let ahead = match &held {
+        Some(_) => None,
+        None => evaluate_rdf_envelopes(&ctx, std::slice::from_ref(&envelope)).await,
+    };
     let _mutation_guard = match held {
         Some(guard) => guard,
         None => {
@@ -891,11 +896,11 @@ async fn apply_one_change_envelope_inner(
     // An envelope whose version is stale keeps its RDF operations; the version check below
     // refuses it.
     #[cfg(feature = "shacl")]
-    let lowered = match lower_rdf_envelopes(&ctx, std::slice::from_mut(&mut envelope), false).await
-    {
-        Ok(lowered) => lowered,
-        Err((_, error)) => return Response::err(req_id, error),
-    };
+    let lowered =
+        match lower_rdf_envelopes(&ctx, std::slice::from_mut(&mut envelope), false, ahead).await {
+            Ok(lowered) => lowered,
+            Err((_, error)) => return Response::err(req_id, error),
+        };
     #[cfg(not(feature = "shacl"))]
     let lowered = LoweredEnvelopes::new();
     // MEDULLA-ORCH-VOCAB-R801.3: the harness-component writes of this envelope are
@@ -1295,25 +1300,49 @@ type LoweredEnvelopes = std::collections::HashSet<usize>;
 /// Rewrite the RDF operations of `envelopes`, one commit in order, as rows. The caller holds
 /// the graph lock and the access check has passed. A stale envelope is refused here when
 /// `refuse_stale` is set and left to the caller's version check otherwise. A refusal names the
-/// envelope it is for.
+/// envelope it is for. `ahead` is what [`evaluate_rdf_envelopes`] found before the lock.
 #[cfg(feature = "shacl")]
 async fn lower_rdf_envelopes(
     ctx: &GraphOpRouting<'_>,
     envelopes: &mut [medulla_protocol_types::change_envelope::ChangeEnvelope],
     refuse_stale: bool,
+    ahead: Option<medulla_h_sparql::rdf::Evaluated>,
 ) -> Result<LoweredEnvelopes, (usize, String)> {
-    let Some(backend) = ctx.persistence.as_ref() else {
+    let Some(write) = rdf_write(ctx) else {
         return Ok(LoweredEnvelopes::new());
     };
-    let write = medulla_h_sparql::rdf::EnvelopeRdfWrite {
+    let version = ctx.core.version();
+    medulla_h_sparql::rdf::lower_envelopes(write, envelopes, version, refuse_stale, ahead).await
+}
+
+/// Evaluate the RDF operations of `envelopes` before the graph lock is taken, so that other
+/// writers of the graph wait for the commit only (MEDULLA-TYPED-PACKS-R106.19).
+#[cfg(feature = "shacl")]
+async fn evaluate_rdf_envelopes(
+    ctx: &GraphOpRouting<'_>,
+    envelopes: &[medulla_protocol_types::change_envelope::ChangeEnvelope],
+) -> Option<medulla_h_sparql::rdf::Evaluated> {
+    let write = rdf_write(ctx)?;
+    let version = {
+        let _writer_done =
+            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name)
+                .await;
+        ctx.core.version()
+    };
+    medulla_h_sparql::rdf::evaluate_envelopes(write, envelopes, version).await
+}
+
+#[cfg(feature = "shacl")]
+fn rdf_write<'a>(
+    ctx: &'a GraphOpRouting<'_>,
+) -> Option<medulla_h_sparql::rdf::EnvelopeRdfWrite<'a>> {
+    Some(medulla_h_sparql::rdf::EnvelopeRdfWrite {
         state: ctx.state,
         graph: ctx.graph_name,
         core: ctx.core,
         read_authority: ctx.read_authority.as_ref(),
-        backend: backend.as_ref(),
-    };
-    let version = ctx.core.version();
-    medulla_h_sparql::rdf::lower_envelopes(write, envelopes, version, refuse_stale).await
+        backend: ctx.persistence.as_ref()?.as_ref(),
+    })
 }
 
 async fn apply_change_envelope_batch(
@@ -1334,6 +1363,8 @@ async fn apply_change_envelope_batch(
             "CHANGE_BATCH_UNAVAILABLE_UNDER_PLACEMENT: use per-envelope ApplyChangeEnvelope",
         );
     }
+    #[cfg(feature = "shacl")]
+    let ahead = evaluate_rdf_envelopes(&ctx, &envelopes).await;
     let _mutation_guard =
         medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
     for envelope in &envelopes {
@@ -1346,7 +1377,7 @@ async fn apply_change_envelope_batch(
     }
     let mut envelopes = envelopes;
     #[cfg(feature = "shacl")]
-    let lowered = match lower_rdf_envelopes(&ctx, &mut envelopes, true).await {
+    let lowered = match lower_rdf_envelopes(&ctx, &mut envelopes, true, ahead).await {
         Ok(lowered) => lowered,
         Err((index, error)) => {
             return Response::ok(
