@@ -1894,7 +1894,7 @@ mod tests {
         assert!(reg.open_lazy("__commons__"));
         let core = Arc::clone(&reg.get("__commons__").unwrap().core);
         assert_eq!(
-            core.rows_image(["stored"], 1).err(),
+            core.rows_image(["stored"]).err(),
             Some(medulla_graph_core::graph::RowsImageRefusal::Evicted)
         );
     }

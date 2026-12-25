@@ -6653,6 +6653,7 @@ dependencies = [
  "medulla-shacl",
  "medulla-source-types",
  "medulla-source-types-machine",
+ "medulla-storage",
  "medulla-storage-recovery",
  "medulla-test-ambient-auth",
  "medulla-transaction",

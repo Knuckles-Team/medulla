@@ -7,7 +7,7 @@ use super::{
 };
 use crate::owner::registry::{
     predecessor_evidence, CAPABILITY_REWARD, CONCEPT_IDS, CONCEPT_LINEAGE_EDGES,
-    CONNECTOR_PACK_RELEASES, DECISION_RETRY_ALLOWANCES, KV_COLD,
+    CONNECTOR_PACK_RELEASES, DECISION_RETRY_ALLOWANCES, GRAPH_SHARD_LEDGER, KV_COLD,
     MCP_CATALOG_CONFIGS, MCP_CATALOG_SCOPES, RBAC_DATA_PRODUCT, RBAC_PROFILE_USE_GRANT,
     SEMANTIC_EMBEDDING_VERSION_TAGS, SEMANTIC_MODALITY_CHECKS, SEMANTIC_PROMOTION_VERDICTS,
     SEMANTIC_STAGE_RECEIPTS, TASK_DEAD_LETTERS, TASK_QUEUE_OLDEST, TASK_QUEUE_TOTALS,
@@ -88,6 +88,9 @@ fn retire_predecessor_tables(
     // field; each upgrade ends at the current layout, so each one converts them
     // (MEDULLA-PLACEMENT-R781.4).
     if matches!(target, UpgradeTarget::GraphShard(_)) {
+        write
+            .delete_table(GRAPH_SHARD_LEDGER)
+            .map_err(|error| error.to_string())?;
         medulla_storage_recovery::row_upgrade::reservation_tombstone::convert(write, row_cipher)?;
         // The same holds for the leases of the earlier capacity machine (MEDULLA-PLACEMENT-R786.2).
         medulla_storage_recovery::row_upgrade::capacity_lease_state::convert(write, row_cipher)?;

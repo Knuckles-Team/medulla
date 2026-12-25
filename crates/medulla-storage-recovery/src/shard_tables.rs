@@ -9,8 +9,6 @@ pub const NODES: TableDefinition<'static, (&str, &str), &[u8]> = TableDefinition
 /// The `edges` table of a graph shard file.
 pub const EDGES: TableDefinition<'static, (&str, &str, &str, u32), &[u8]> =
     TableDefinition::new("edges");
-/// The `ledger` table of a graph shard file.
-pub const LEDGER: TableDefinition<'static, (&str, u64), &str> = TableDefinition::new("ledger");
 /// The `semantic_store` table of a graph shard file.
 pub const SEMANTIC_STORE: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("semantic_store");

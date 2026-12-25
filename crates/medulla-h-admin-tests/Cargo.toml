@@ -33,6 +33,7 @@ medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-shacl = { path = "../medulla-shacl", optional = true }
+medulla-storage = { path = "../medulla-storage", optional = true }
 medulla-storage-recovery = { path = "../medulla-storage-recovery", optional = true }
 medulla-transaction = { path = "../medulla-transaction", optional = true }
 medulla-types = { path = "../medulla-types" }
@@ -74,7 +75,7 @@ matview = ["streaming", "medulla-server-ops/matview", "medulla-persistence/matvi
 owl = ["dep:medulla-rdf", "medulla-rdf/owl", "medulla-persistence/owl", "medulla-protocol-types/owl", "medulla-server-api/owl", "medulla-server-ops/owl", "medulla-types/owl", "medulla-query-types/owl", "rdf", "server", "sparql", "medulla-h-admin-schema/owl", "medulla-h-admin-content/owl", "medulla-h-admin/owl"]
 raft = ["redb", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-server-api/raft", "medulla-server-auth/raft", "server", "medulla-h-admin-schema/raft", "medulla-h-admin-content/raft", "medulla-h-admin/raft"]
 rdf = ["dep:medulla-rdf", "medulla-rdf/rdf", "medulla-kernel/rdf", "medulla-persistence-records/rdf", "medulla-persistence/rdf", "medulla-protocol-types/rdf", "medulla-server-api/rdf", "medulla-types/rdf", "server", "medulla-h-admin-schema/rdf", "medulla-h-admin-content/rdf", "medulla-h-admin/rdf", "medulla-persistence-catalog-ledgers/rdf"]
-redb = ["dep:medulla-transaction", "dep:medulla-storage-recovery", "medulla-kernel/redb", "medulla-persistence-records/redb", "medulla-persistence/redb", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-server-ops/redb", "medulla-h-admin-schema/redb", "medulla-h-admin-content/redb", "medulla-h-admin/redb", "medulla-persistence-catalog-ledgers/redb"]
+redb = ["dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-recovery", "medulla-kernel/redb", "medulla-persistence-records/redb", "medulla-persistence/redb", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-server-ops/redb", "medulla-h-admin-schema/redb", "medulla-h-admin-content/redb", "medulla-h-admin/redb", "medulla-persistence-catalog-ledgers/redb"]
 security = ["redb", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-blob/security", "medulla-server-ops/security", "medulla-types/security", "medulla-h-admin-schema/security", "medulla-h-admin-content/security", "medulla-h-admin/security"]
 server-tls = ["server", "medulla-h-admin-schema/server-tls", "medulla-h-admin-content/server-tls", "medulla-h-admin/server-tls"]
 shacl = ["dep:medulla-shacl", "rdf", "medulla-kernel/shacl", "medulla-persistence/shacl", "medulla-server-api/shacl", "medulla-server-blob/shacl", "medulla-server-ops/shacl", "owl", "owl-dl", "server", "sparql", "medulla-h-admin-schema/shacl", "medulla-h-admin-content/shacl", "medulla-h-admin/shacl"]

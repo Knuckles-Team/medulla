@@ -14,7 +14,6 @@ use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use serde::{Deserialize, Serialize};
 
 use super::super::*;
-use medulla_server_api::repository_enrichment::RepositoryEnrichmentPolicy as Policy;
 use medulla_compute::parser::enrichment_admission::native_admissions;
 use medulla_compute::parser::enrichment_admission::plan_enrichment_page;
 use medulla_compute::parser::enrichment_admission::AdmissionPlan;
@@ -27,6 +26,7 @@ use medulla_compute_assemble::parser::enrichment_snapshot::EligibleSnapshot;
 use medulla_compute_assemble::parser::enrichment_snapshot::EligibleUnit;
 use medulla_compute_assemble::parser::enrichment_snapshot::EnrichmentWorkStage;
 use medulla_compute_assemble::parser::enrichment_snapshot::MAX_ELIGIBLE_UNITS;
+use medulla_server_api::repository_enrichment::RepositoryEnrichmentPolicy as Policy;
 
 // The durable mutation record accepts at most 64 MiB. Keep the complete
 // snapshot far below that limit, including its envelope and source rows.

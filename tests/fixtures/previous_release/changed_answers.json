@@ -1228,6 +1228,9 @@
  "decode_rank_by_provenance": [
   "RankedResultWire.source_reliability is new"
  ],
+ "decode_rebalance_execute": [
+  "ShardReshardReport.ledger is gone"
+ ],
  "decode_reclaim_expired_capacity": [
   "CapacityReclaimResult.decision has the new value revoked",
   "CapacityReclaimResult.decision has the new value started"
@@ -1281,6 +1284,15 @@
  "decode_reserve_work_item_resources": [
   "ResourceReservationRecord.tombstone is gone",
   "ResourceReservationResult.tombstone is gone"
+ ],
+ "decode_reshard": [
+  "ShardReshardReport.ledger is gone"
+ ],
+ "decode_restore": [
+  "RestoreReceipt.dangling_references is new",
+  "RestoreReceipt.ledger is gone",
+  "RestoreReceipt.notices is new",
+  "RestoreReceipt.stores is new"
  ],
  "decode_revision_proposal_list": [
   "RevisionProposalRow.arm is new",

@@ -1533,7 +1533,6 @@ fn duplicate_checkpoint_graph_ids_are_rejected_before_pending_mutation() {
             ),
             nodes: Vec::new(),
             edges: Vec::new(),
-            ledger: Vec::new(),
             semantic: Vec::new(),
         })
     };
@@ -1566,7 +1565,6 @@ fn in_place_checkpoint_rejects_attached_native_authority_before_mutation() {
         ),
         nodes: Vec::new(),
         edges: Vec::new(),
-        ledger: Vec::new(),
         semantic: Vec::new(),
     });
     dump.native
@@ -3798,7 +3796,6 @@ fn staged_row_delta_updates_only_affected_durable_rows() {
         .unwrap()
         .unwrap();
     assert_eq!(dump.edges.len(), 1);
-    assert_eq!(dump.ledger, after.snapshot().ledger);
     let semantic: medulla_semantic_index::semantic::SemanticStore =
         decode_durable(&dump.semantic).unwrap();
     assert_eq!(

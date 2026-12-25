@@ -132,9 +132,12 @@ fn the_canonical_bootstrap_matches_the_declared_shard_census() {
     // (MEDULLA-DURABLE-KERNEL-R028.2.1).
     // 67 -> 68: the tenant observer event log `observer_events`
     // (MEDULLA-IDENTITY-R023.16).
-    assert_eq!(declared.len(), 68);
+    // 68 -> 67: the mutation ledger of a graph is kept in memory only
+    // (MEDULLA-DURABLE-KERNEL-R064.8).
+    assert_eq!(declared.len(), 67);
 
     for retired in [
+        "ledger",
         "mutation_batches",
         "mutation_idempotency",
         "mutation_outbox",

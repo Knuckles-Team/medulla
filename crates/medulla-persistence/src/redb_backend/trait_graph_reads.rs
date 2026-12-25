@@ -75,7 +75,7 @@ macro_rules! persistence_graph_reads {
                         .into_iter()
                         .map(|(source, target, properties)| (source, target, Arc::new(properties)))
                         .collect(),
-                    ledger: dump.ledger,
+                    ledger: Vec::new(),
                     semantic_store,
                 },
                 version,

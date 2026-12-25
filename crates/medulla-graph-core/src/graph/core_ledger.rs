@@ -146,19 +146,6 @@ impl GraphCore {
         self.ledger.lock().len()
     }
 
-    /// Replace only the changed suffix of an authenticated staged ledger image.
-    /// The graph-row delta validates its source length before any topology write.
-    #[doc(hidden)]
-    pub fn replace_ledger_suffix(&self, retain: usize, append: &[String]) -> Result<(), String> {
-        let mut ledger = self.ledger.lock();
-        if retain > ledger.len() {
-            return Err("graph row delta ledger prefix is invalid".to_string());
-        }
-        ledger.truncate(retain);
-        ledger.extend_from_slice(append);
-        Ok(())
-    }
-
     pub fn clear_ledger(&self) {
         self.ledger.lock().clear();
     }

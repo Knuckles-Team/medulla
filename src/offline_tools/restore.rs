@@ -289,7 +289,7 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
             let mig = &r.migration;
             println!(
                 "restore OK: label_ref={} K={} -> {} shards | \
-                 graphs={} nodes={} edges={} ledger={} semantic={} audit={} global={} \
+                 graphs={} nodes={} edges={} semantic={} audit={} global={} \
                  admin_batches={} encrypted_recovery_plans={} xshard_decisions={}",
                 m.label_ref,
                 m.shard_count,
@@ -297,7 +297,6 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
                 mig.graphs,
                 mig.nodes,
                 mig.edges,
-                mig.ledger,
                 mig.semantic,
                 mig.audit,
                 mig.global,

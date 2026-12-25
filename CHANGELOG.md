@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Changed (3.3.6): the store keeps no log of a graph beside its rows
+
+`GetLedger` reads the changes since the start of the engine, as before. The store no longer holds a copy
+of them, which halves what a load writes. `ledger` is gone from the answers of a restore and of a
+reshard (MEDULLA-DURABLE-KERNEL-R064.8).
+
 ## Changed (3.3.6): an idle engine reads no connector
 
 The projection worker looks for due retries after a commit and when the next one is due, no longer twice
@@ -810,6 +816,8 @@ These readers need the 3.3.6 client. Without it, read the raw result.
   `decode_release_capacity`, `decode_renew_capacity`, `decode_throttle_capacity_cell`,
   `decode_update_capacity_cell`, `send_agent_component_current`, `send_agent_component_search`,
   `send_decision_commit`, `send_graph_schema`, `send_graph_schema_list`, `send_ontology_inspect`.
+- A count of the stored log is gone from the answers of `Restore` and `Reshard`: `decode_rebalance_execute`,
+  `decode_reshard`, `decode_restore`.
 - The call is gone: `send_evict_below`, `decode_feature_ledger`.
 
 ## Changed (3.3.6): the markings of a row apply to every read and every write
