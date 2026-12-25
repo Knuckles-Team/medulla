@@ -1011,6 +1011,7 @@ pub fn recorded_state_operation(
 
 #[cfg(test)]
 mod tests {
+    use super::finish_helpers::PROJECTION_TOPIC;
     use super::*;
 
     // spec: MEDULLA-IDENTITY-R777
@@ -1261,8 +1262,60 @@ mod tests {
         );
     }
 
+    /// Every way to compile a batch ends in `finish_batch`, whose first event is the wake-up. A
+    /// batch without it would leave derived rows fresh for ever: no later event reads its rows.
+    // spec: MEDULLA-INCREMENTAL-VIEWS-R018
     #[test]
-    fn terminal_run_event_replaces_generic_projection_intent() {
+    fn every_way_to_compile_a_batch_wakes_the_projection() {
+        let opaque = |domain| {
+            let surface = MutationSurface::Transaction;
+            compile_opaque_method(source_context(), &source_method(), surface, domain, "write")
+        };
+        let digest = "a".repeat(64);
+        let batches = [
+            (
+                "methods",
+                compile_methods(source_context(), vec![source_method()]),
+            ),
+            (
+                "whole graph",
+                compile_methods(source_context(), vec![Method::ClearGraph]),
+            ),
+            (
+                "own events",
+                compile_methods_with_outbox(
+                    source_context(),
+                    vec![source_method()],
+                    vec![enrichment_intent()],
+                ),
+            ),
+            ("opaque graph", opaque(DurabilityDomain::GraphRows)),
+            ("opaque store", opaque(DurabilityDomain::KvStore)),
+            (
+                "opaque digest",
+                compile_opaque_digest(
+                    source_context(),
+                    &digest,
+                    MutationSurface::Transaction,
+                    DurabilityDomain::GraphRows,
+                    "opaque_write",
+                ),
+            ),
+            (
+                "crossmodal",
+                compile_crossmodal(source_context(), b"payload", 1, 1, 0, 0),
+            ),
+        ];
+        for (way, batch) in batches {
+            let batch = batch.unwrap_or_else(|error| panic!("{way}: {error}"));
+            assert_eq!(batch.outbox[0].topic, PROJECTION_TOPIC, "{way}");
+            assert!(!batch.outbox[0].payload.is_empty(), "{way}");
+        }
+    }
+
+    // spec: MEDULLA-INCREMENTAL-VIEWS-R018
+    #[test]
+    fn a_batch_that_ends_a_run_wakes_the_projection_beside_its_run_event() {
         let operation = MutationOperation {
             ordinal: 0,
             surface: MutationSurface::Transaction,
@@ -1306,18 +1359,15 @@ mod tests {
         )
         .expect("terminal outbox should produce a valid batch");
 
-        assert_eq!(batch.outbox.len(), 1);
-        assert_eq!(
-            batch.outbox[0].topic,
-            medulla_result_types::outcome_bundle::RUN_EVENT_OUTBOX_TOPIC
-        );
-        let expected_actor = principal_fingerprint("agent:terminal-test").unwrap();
-        assert_eq!(batch.outbox[0].headers.get("actor"), Some(&expected_actor));
-        let expected_scope = hex::encode(Sha256::digest(b"tenant-a\0graph-a"));
-        assert_eq!(
-            batch.outbox[0].headers.get("scope_sha256"),
-            Some(&expected_scope)
-        );
+        let topics: Vec<&str> = batch.outbox.iter().map(|i| i.topic.as_str()).collect();
+        let run_event = medulla_result_types::outcome_bundle::RUN_EVENT_OUTBOX_TOPIC;
+        assert_eq!(topics, ["engine.projection.rebuild", run_event]);
+        let actor = principal_fingerprint("agent:terminal-test").unwrap();
+        let scope = hex::encode(Sha256::digest(b"tenant-a\0graph-a"));
+        for intent in &batch.outbox {
+            assert_eq!(intent.headers.get("actor"), Some(&actor));
+            assert_eq!(intent.headers.get("scope_sha256"), Some(&scope));
+        }
     }
 }
 

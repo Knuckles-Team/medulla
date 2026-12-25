@@ -136,6 +136,8 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
 - An HTTP source that answers with an error status is told apart from one that cannot be reached.
 - An answer that is derived from a node becomes stale when the node changes, also when a second edge,
   such as `SUPPORTS`, links the same two nodes (MEDULLA-INCREMENTAL-VIEWS-R016).
+- An answer derived from a run becomes stale when the run ends, and one derived from a row that was only
+  just written is not missed (MEDULLA-INCREMENTAL-VIEWS-R018).
 - A graph that is created again under the name of a deleted one no longer reports the derived answers of
   the old one as its own (MEDULLA-INCREMENTAL-VIEWS-R018).
 - A work item that cannot be submitted answers `INVALID_ARGUMENT` with the reason instead of
