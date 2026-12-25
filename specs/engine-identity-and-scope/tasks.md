@@ -133,6 +133,9 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T146 [US6] MEDULLA-IDENTITY-R760.5 A write passes the same row rule as a read of the node it changes (with T100)
 - [ ] T114 [US6] MEDULLA-IDENTITY-R760.8 A governance record is written only by the System identity, by what it is, on every path (with T107)
 - [ ] T169 [US6] MEDULLA-IDENTITY-R760.9 A write statement sees and changes only what its caller may (after T146)
+- [ ] T3428 [US6] MEDULLA-IDENTITY-R760.10 Only the media runtime writes the rows of its records
+- [ ] T3431 [US6] MEDULLA-IDENTITY-R943 A changed right acts on the next read
+- [ ] T3432 [US6] MEDULLA-IDENTITY-R944 Every way to read or write a row asks one rule what the request sees of it
 - [ ] T323 [US6] MEDULLA-IDENTITY-R760.15 A row that names its readers is read by them and its owner only (after T169)
 - [ ] T3342 [US6] MEDULLA-IDENTITY-R760.17 An operation that keeps one record for several writers serves each of them (after T146)
 - [ ] T3344 [US6] MEDULLA-IDENTITY-R760.18 The engine knows its own records by a mark nobody can send (after T3342)
@@ -152,6 +155,8 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T191 [US6] MEDULLA-IDENTITY-R763.5 Only the submitter or an administrator cancels a WorkItem or lets another wait for it (after T190)
 - [ ] T192 [US6] MEDULLA-IDENTITY-R763.6 A reader of all items can ask when a lease ends (after T190)
 - [ ] T098 MEDULLA-IDENTITY-R023.16 Tenant observer event log
+- [ ] T3429 [US1] MEDULLA-IDENTITY-R023.17 A metadata label is judged where a label can stand, not in text
+- [ ] T3430 [US1] MEDULLA-IDENTITY-R023.18 Only a typed node write makes or changes the record of a person
 - [ ] T151 [US7] MEDULLA-IDENTITY-R737 A person ingests telemetry spans of its own sessions, attributed to the verified principal
 - [ ] T152 [US7] MEDULLA-IDENTITY-R738 A person's telemetry event omits the principal pseudonym and the engine derives it
 - [ ] T153 [US7] MEDULLA-IDENTITY-R730 API keys: list a principal's keys and issue as an administrator without a session token

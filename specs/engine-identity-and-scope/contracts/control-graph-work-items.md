@@ -1,7 +1,12 @@
 # Seam: tenant-scoped WorkItems on the control graph
 
 Provider: medulla MEDULLA-IDENTITY-R763
+Provider: medulla MEDULLA-IDENTITY-R763.3
+Provider: medulla MEDULLA-IDENTITY-R763.4
+Provider: medulla MEDULLA-IDENTITY-R763.5
+Provider: medulla MEDULLA-IDENTITY-R763.6
 Consumer: arbora ARBORA-OPS-R021.4.5.1.2
+Consumer: arbora ARBORA-OPS-R021.4.5.1.2.1
 
 ## Wire shape
 
