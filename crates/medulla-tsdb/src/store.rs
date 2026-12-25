@@ -1243,6 +1243,10 @@ impl SeriesStore {
                     write.abort().map_err(redb_err)?;
                     return Err(refusal);
                 }
+                // Points of the same time stay side by side; a derived series has its checkpoint.
+                if request.derived.is_none() {
+                    medulla_semantic_index::unreadable::note_doubles("time series");
+                }
                 let owner_write = write.owner_rows(&owner, batch).map_err(redb_err)?;
                 let staged = stage_scoped_append(&owner_write, &storage_key, &request);
                 // Always close the owner capability: dropping it unfinished poisons

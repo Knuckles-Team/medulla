@@ -524,7 +524,7 @@ impl SqlAuthority {
             write,
             batch: batch.clone(),
             source_version: None,
-            step: matches!(begun, Begin::Apply { .. }).then_some("SQL tables"),
+            step: matches!(begun, Begin::Apply { .. }).then_some(SQL_STEP),
         };
         // MEDULLA-IDENTITY-R760.29: the write is its turn now. A replay writes nothing.
         if matches!(begun, Begin::Apply { .. }) {
@@ -553,6 +553,9 @@ impl SqlAuthority {
         Ok(outcome)
     }
 }
+
+/// The place the commits of this store have in the answer of a request.
+pub(super) const SQL_STEP: &str = "SQL tables";
 
 /// One admitted SQL mutation, open on the bootstrap scope.
 ///

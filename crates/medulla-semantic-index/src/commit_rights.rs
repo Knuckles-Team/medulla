@@ -4,7 +4,7 @@
 //! goes with a commit to whatever thread makes it, and it keeps what the request stored so far,
 //! so that a refusal in the middle of a request says which steps stand.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -27,6 +27,14 @@ struct Held {
     refused: Mutex<Option<String>>,
     /// The places the request stored something in, with the number of its commits there.
     stored: Mutex<BTreeMap<String, u64>>,
+    doubles: Mutex<Doubles>,
+}
+
+/// The places whose writes a second request with the same content would store once more.
+#[derive(Default)]
+struct Doubles {
+    staged: BTreeSet<String>,
+    stored: BTreeSet<String>,
 }
 
 /// The question whether the rights of a request still stand, to be asked where its commit
@@ -41,6 +49,7 @@ impl RightsAtCommit {
             settled: AtomicBool::new(false),
             refused: Mutex::default(),
             stored: Mutex::default(),
+            doubles: Mutex::default(),
         })))
     }
 
@@ -71,10 +80,22 @@ impl RightsAtCommit {
         Ok(())
     }
 
+    /// Note that the commit being made in `place` is not safe to repeat: nothing it writes has a
+    /// key a second write would meet.
+    pub(crate) fn doubles(&self, place: &str) {
+        if let Some(held) = &self.0 {
+            held.doubles.lock().staged.insert(place.to_string());
+        }
+    }
+
     /// Note a commit of the request in `place`.
     pub fn stored(&self, place: &str) {
         if let Some(held) = &self.0 {
             *held.stored.lock().entry(place.to_string()).or_default() += 1;
+            let mut doubles = held.doubles.lock();
+            if let Some(place) = doubles.staged.take(place) {
+                doubles.stored.insert(place);
+            }
         }
     }
 
@@ -91,8 +112,16 @@ impl RightsAtCommit {
         if stored.is_empty() {
             return Some(refusal);
         }
+        let doubles: Vec<String> = held.doubles.lock().stored.iter().cloned().collect();
+        let warning = match doubles.is_empty() {
+            true => String::new(),
+            false => format!(
+                ". Stored already, and would be stored twice by a new request: {}",
+                doubles.join(", ")
+            ),
+        };
         Some(format!(
-            "{refusal}. The request stored other steps, which stand (commits by place): {}",
+            "{refusal}. The request stored other steps, which stand (commits by place): {}{warning}",
             stored.join(", ")
         ))
     }
@@ -130,6 +159,17 @@ mod tests {
             rights.refusal().unwrap(),
             "WRITE_CONFLICT: lost. The request stored other steps, which stand (commits by \
              place): graph a (1), graph b (2)"
+        );
+        // A write that did not commit is not named; one that did is.
+        rights.doubles("time series");
+        rights.doubles("SQL tables");
+        rights.stored("SQL tables");
+        rights.stored("SQL tables");
+        assert_eq!(
+            rights.refusal().unwrap(),
+            "WRITE_CONFLICT: lost. The request stored other steps, which stand (commits by \
+             place): SQL tables (2), graph a (1), graph b (2). Stored already, and would be \
+             stored twice by a new request: SQL tables"
         );
     }
 }
