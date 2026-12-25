@@ -503,6 +503,12 @@ pub fn is_engine_topic(topic: &str) -> bool {
     topic.starts_with("engine.") || topic.starts_with("medulla.") || ENGINE_TOPICS.contains(&topic)
 }
 
+/// Whether this is one of the topics listed here, and not a name a caller made up under a reserved
+/// beginning. Only such a name is repeated in an answer.
+pub fn is_listed_engine_topic(topic: &str) -> bool {
+    ENGINE_TOPICS.contains(&topic)
+}
+
 /// The seal over every outbox intent of a batch.
 pub fn outbox_digest(outbox: &[MutationOutboxIntent]) -> Result<Digest256, String> {
     digest_outbox(outbox.iter())

@@ -6,7 +6,7 @@ use super::finish_helpers::{
 use super::graph_source_dirty::{graph_source_dirty_input, SourceDirtyBasis};
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_protocol_types::mutation_batch::{
-    identity_normalized_operations, is_engine_topic, MutationBatch, PROJECTION_TOPIC,
+    identity_normalized_operations, is_engine_topic, is_listed_engine_topic, MutationBatch,
 };
 
 /// The events the engine adds to a graph batch of these operations. The caller they name is the
@@ -88,12 +88,11 @@ pub fn require_engine_events(batch: &MutationBatch) -> Result<(), String> {
 
 fn refusal(topic: &str) -> String {
     // A topic the caller made up is not repeated.
-    let topic =
-        if is_engine_topic(topic) && !topic.starts_with("engine.") || topic == PROJECTION_TOPIC {
-            topic
-        } else {
-            "engine."
-        };
+    let topic = if is_listed_engine_topic(topic) {
+        topic
+    } else {
+        "engine."
+    };
     format!(
         "INVALID_ARGUMENT: the engine event '{topic}' of the envelope is not the one its \
          operations give"
@@ -146,7 +145,13 @@ mod tests {
     fn a_finished_batch_carries_the_engine_events_of_its_operations_and_no_other() {
         assert_eq!(require_engine_events(&batch()), Ok(()));
         type Forge = fn(&mut MutationBatch);
-        let forged: [(&str, Forge); 10] = [
+        let forged: [(&str, Forge); 12] = [
+            ("a made-up name of the engine", |b| {
+                b.outbox[1].topic = "medulla.doc:9".into();
+            }),
+            ("a made-up name of the engine's own", |b| {
+                b.outbox[1].topic = "engine.doc:9".into();
+            }),
             ("the follow-on work of another's index", |b| {
                 b.outbox[1].topic = "repository.enrich.code".into();
             }),

@@ -81,7 +81,8 @@ fn source_envelope_matches(
     authority: &SourceBudgetAuthority,
     intent: &medulla_mutation_types::mutation_scope::MutationOutboxIntent,
 ) -> bool {
-    authority.tenant_id == envelope.mutation.identity.tenant().as_str()
+    let tenant = envelope.mutation.identity.tenant().as_str();
+    medulla_types::tenant_identity::same_tenant(&authority.tenant_id, tenant)
         && authority.source_envelope == envelope.envelope_id
         && intent.key == envelope.envelope_id
         && valid_digest(&authority.snapshot_digest)
