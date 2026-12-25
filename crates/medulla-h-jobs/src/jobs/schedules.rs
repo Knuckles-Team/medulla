@@ -54,13 +54,6 @@ fn typed<M: MethodResult>(req_id: u64, result: Result<M::Body, String>) -> Respo
     }
 }
 
-impl ScheduleCall<'_> {
-    /// Whether the engine has sign-in. One without it runs every schedule as the one local caller.
-    fn signed_in(&self) -> bool {
-        self.verified_context.is_authenticated()
-    }
-}
-
 /// What a person asks a schedule to do.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Switch {
@@ -91,19 +84,16 @@ pub(super) fn names_its_owner(record: &ScheduleRecord) -> bool {
     medulla_row_guards::authority_guard::names_agent(&record.owner, &record.originator)
 }
 
-/// The stored `body` of a schedule. A record of a release without the state `awaiting_owner`, and
-/// one written while the engine had no sign-in, moves to it here when it does not name its owner;
-/// its next write stores that. Without sign-in the one local caller owns every schedule.
-pub(super) fn read_body(body: &str, signed_in: bool) -> Result<ScheduleRecord, String> {
+/// The stored `body` of a schedule. A record that does not name its owner moves to the state
+/// `awaiting_owner` here, with sign-in and without it; its next write stores that.
+pub(super) fn read_body(body: &str) -> Result<ScheduleRecord, String> {
     let mut record: ScheduleRecord =
         serde_json::from_str(body).map_err(|e| format!("INTERNAL: schedule body invalid: {e}"))?;
-    let waits = record.state == ScheduleState::AwaitingOwner;
-    let event = match signed_in {
-        true if !waits && !names_its_owner(&record) => ScheduleEvent::OwnerLost,
-        false if waits => ScheduleEvent::OwnerRecorded,
-        _ => return Ok(record),
-    };
-    record.transition(event).map_err(|e| e.to_string())?;
+    if record.state != ScheduleState::AwaitingOwner && !names_its_owner(&record) {
+        record
+            .transition(ScheduleEvent::OwnerLost)
+            .map_err(|e| e.to_string())?;
+    }
     Ok(record)
 }
 
@@ -112,7 +102,7 @@ pub(super) fn read_body(body: &str, signed_in: bool) -> Result<ScheduleRecord, S
 fn record_owner(call: &ScheduleCall<'_>, record: &mut ScheduleRecord) -> Result<(), String> {
     record.originator = schedule_originator(call.authority);
     let waits = record.state == ScheduleState::AwaitingOwner;
-    let event = match call.signed_in() && !names_its_owner(record) {
+    let event = match !names_its_owner(record) {
         true if !waits => ScheduleEvent::OwnerLost,
         false if waits => ScheduleEvent::OwnerRecorded,
         _ => return Ok(()),
@@ -326,7 +316,6 @@ fn schedule_originator(authority: &CarrierAuthority) -> String {
 struct SeenSchedules {
     core: Arc<medulla_graph_core::graph::GraphCore>,
     reader: GraphReadAuthority,
-    signed_in: bool,
 }
 
 impl SeenSchedules {
@@ -337,11 +326,7 @@ impl SeenSchedules {
             &call.state.read().await.isolation,
         )?;
         reader.attach_source(&core);
-        Ok(Self {
-            core,
-            reader,
-            signed_in: call.signed_in(),
-        })
+        Ok(Self { core, reader })
     }
 
     /// The schedule `name` of `tenant`, refused as an absent one when the caller does not see it.
@@ -358,7 +343,7 @@ impl SeenSchedules {
         }
         let raw = self.core.get_node_properties(&id).ok_or_else(not_found)?;
         let body = stored_body(&raw)?;
-        Ok((read_body(&body, self.signed_in)?, body))
+        Ok((read_body(&body)?, body))
     }
 
     fn all(&self, tenant: &str) -> Result<Vec<ScheduleRecord>, String> {
@@ -373,7 +358,7 @@ impl SeenSchedules {
                 continue;
             }
             if let Some(raw) = self.core.get_node_properties(id) {
-                records.push(read_body(&stored_body(&raw)?, self.signed_in)?);
+                records.push(read_body(&stored_body(&raw)?)?);
             }
         }
         records.sort_by(|a, b| a.name.cmp(&b.name));
@@ -742,17 +727,15 @@ mod tests {
             ("enabled", ScheduleState::Enabled),
             ("paused", ScheduleState::Paused),
         ] {
-            let read = read_body(&stored(state, ""), true).unwrap();
+            let read = read_body(&stored(state, "")).unwrap();
             assert_eq!(read.state, ScheduleState::AwaitingOwner);
             assert_eq!(read.before_wait, Some(before));
 
             // Its next write stores that, and a later read finds it as it is.
             let written = serde_json::to_string(&read).unwrap();
-            assert_eq!(read_body(&written, true).unwrap(), read);
-            // The one caller of an engine without sign-in owns every schedule.
-            assert_eq!(read_body(&written, false).unwrap().state, before);
+            assert_eq!(read_body(&written).unwrap(), read);
 
-            let named = read_body(&stored(state, "alice"), true).unwrap();
+            let named = read_body(&stored(state, "alice")).unwrap();
             assert_eq!((named.state, named.before_wait), (before, None));
         }
     }
@@ -762,7 +745,7 @@ mod tests {
     fn a_waiting_record_is_not_started_by_the_names_it_holds() {
         let mut waiting: Value = serde_json::from_str(&stored("awaiting_owner", "alice")).unwrap();
         waiting["before_wait"] = "enabled".into();
-        let read = read_body(&waiting.to_string(), true).unwrap();
+        let read = read_body(&waiting.to_string()).unwrap();
         assert_eq!(read.state, ScheduleState::AwaitingOwner);
     }
 }

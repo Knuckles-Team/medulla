@@ -104,6 +104,11 @@ of its own is judged by that name, also for governance records, connector packs 
 request without a name is the owner's: the host sends the name with every request of a program
 (MEDULLA-IDENTITY-R760.8, MEDULLA-IDENTITY-R003.9).
 
+Work that the engine does later, a window of a schedule, an impact watch and the catalog of a connector pack,
+runs as the one who asked for it and with the rights it has at that moment, without sign-in too. A record
+that does not say who asked is refused by name and noted in the log
+(MEDULLA-IDENTITY-R761.1.3, MEDULLA-TYPED-PACKS-R106.8).
+
 ## Security (3.3.6): the prompt of a connector pack starts agents with its present limits only
 
 A new pack may give a prompt more limits. Only the present revision of its agent template starts an agent

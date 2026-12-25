@@ -243,6 +243,7 @@ class HeldPack(BaseModel):
     content_digest: Digest256
     evidence_digest: Digest256 | None = None
     failed_attempt: str | None = None
+    failed_detail: str | None = None
     pack_digest: Digest256
     projection: PackProjectionState
     server_package_version: str

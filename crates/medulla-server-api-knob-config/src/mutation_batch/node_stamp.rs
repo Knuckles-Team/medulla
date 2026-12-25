@@ -30,7 +30,8 @@ pub enum OwnerStamp {
     /// the write of a caller, who could name a tenant to leave no owner (MEDULLA-IDENTITY-R760.18).
     WithTenant,
     /// Never: a `System` writer is not a per-agent owner (BUG-193), and a record the engine keeps
-    /// for several writers belongs to none of them. Only the tenant is stamped.
+    /// for several writers belongs to none of them. Only the tenant is stamped. An impact watch is
+    /// the one exception: it names its writer always.
     Never,
 }
 
@@ -83,6 +84,17 @@ fn stamp_properties(
     owned || !had_tenant
 }
 
+/// The label of a standing impact watch.
+pub const IMPACT_WATCH_LABEL: &str = "ImpactWatch";
+
+#[cfg(feature = "security")]
+fn is_impact_watch(map: &Properties) -> bool {
+    ["type", "node_type", "label"]
+        .into_iter()
+        .find_map(|key| map.get(key).and_then(Value::as_str))
+        == Some(IMPACT_WATCH_LABEL)
+}
+
 /// Name the writer as the owner of a node that names none, under its [`OwnerStamp`] rule.
 /// A node the graph already holds (`exists`) is never re-owned here: the stamp names the
 /// writer only on what its write creates (MEDULLA-IDENTITY-R760.6, amendment 2026-12-17).
@@ -97,7 +109,8 @@ fn stamp_owner(
     let owns = match writer.owner {
         OwnerStamp::Always => !exists,
         OwnerStamp::WithTenant => !had_tenant && !exists,
-        OwnerStamp::Never => false,
+        // The engine acts for the writer of a watch later, so `System` is named on it too.
+        OwnerStamp::Never => !exists && is_impact_watch(map),
     };
     if !owns || map.contains_key(RLS_OWNER_KEY) || map.contains_key(RLS_OWNER_ID_KEY) {
         return false;
