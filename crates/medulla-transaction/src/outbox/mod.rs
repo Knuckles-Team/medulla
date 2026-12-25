@@ -75,6 +75,7 @@ macro_rules! delivery_at_position {
     }};
 }
 
+pub(crate) mod arrivals;
 mod claim;
 mod cursor;
 mod dead_letters;
@@ -88,6 +89,7 @@ mod stream;
 mod supersede;
 mod views;
 
+pub use arrivals::Arrivals as OutboxArrivals;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use rows::{decode_row, encode_row};
 pub use rows::{OutboxClaimCursor, OutboxConsumerState, OutboxDelivery, OutboxPosition};

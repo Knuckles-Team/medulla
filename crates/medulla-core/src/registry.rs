@@ -532,6 +532,8 @@ pub struct GraphRegistry {
     /// Per-name lifecycle/materialization state. The value itself is shared so
     /// background page publication updates a stable health/readiness view.
     materialization: DashMap<String, Arc<RwLock<MaterializationManifest>>>,
+    /// How many graphs have become resident so far.
+    entered: u64,
 }
 
 impl Default for GraphRegistry {
@@ -592,6 +594,7 @@ impl GraphRegistry {
             secondary_index_factory: None,
             materializer: None,
             materialization,
+            entered: 1,
         }
     }
 
@@ -754,6 +757,7 @@ impl GraphRegistry {
                 Some(source_snapshot_version),
             ))),
         );
+        self.entered += 1;
         self.graphs.insert(
             name.to_string(),
             GraphEntry {
@@ -824,6 +828,7 @@ impl GraphRegistry {
                 Some(committed_version),
             ))),
         );
+        self.entered += 1;
         self.graphs.insert(
             name.to_string(),
             GraphEntry {
@@ -915,6 +920,12 @@ impl GraphRegistry {
             cancellation: record.cancellation,
             materializer: self.materializer.clone(),
         })
+    }
+
+    /// How many graphs have become resident so far. While it is unchanged no graph was added or
+    /// opened, so a worker that follows the graphs has none to look for.
+    pub fn entered(&self) -> u64 {
+        self.entered
     }
 
     /// Return a generation-safe handle to the current resident incarnation.
@@ -1104,6 +1115,7 @@ impl GraphRegistry {
 
     /// Make `core` the resident graph for the ticket's name, under the ticket's identity.
     fn install_graph(&mut self, ticket: &LazyOpenTicket, core: Arc<GraphCore>) {
+        self.entered += 1;
         self.graphs.insert(
             ticket.name.clone(),
             GraphEntry {
