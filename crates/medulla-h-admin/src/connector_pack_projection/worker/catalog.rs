@@ -31,7 +31,7 @@ use medulla_persistence_catalog_ledgers::connector_pack::describe::{
 };
 use medulla_persistence_catalog_ledgers::connector_pack::importer::require_importer;
 use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionExt;
-use medulla_persistence_catalog_ledgers::connector_pack::withdrawn::member_name;
+use medulla_persistence_catalog_ledgers::connector_pack::withdrawn::{entry_name, member_name};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::catalog_state::{
     CatalogWork, StatedCatalog, WrittenCatalog,
@@ -42,7 +42,7 @@ use medulla_persistence_records::connector_pack_rows::{
 };
 use medulla_protocol_types::change_envelope::{
     admits_identifier, redacted_attested_text, ChangeEnvelopeDraft, ChangeMutationDraft,
-    MaterialClass, REDACTED_HOST_IDENTITY,
+    MaterialClass,
 };
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::{Method, Request};
@@ -344,20 +344,13 @@ fn redact(triples: &mut Vec<medulla_catalog::emit::Triple>) -> RedactedTexts {
     redacted
 }
 
-/// `tool:<name>.description` for the description of a tool. A name that itself holds what the
-/// store refuses is replaced as well.
+/// `tool:<name>.description` for the description of a tool. The node of an asset whose name holds
+/// what the store refuses names its digest.
 fn place_of(subject: &str, predicate: &str) -> String {
     let asset = subject
         .strip_prefix("urn:arbora:asset:")
         .and_then(|rest| rest.split_once(':'))
         .map_or(subject, |(_, asset)| asset);
-    // The node writes every character of a name that is not plain by its number.
-    let mut plain = asset.to_string();
-    for (number, character) in [("%40", "@"), ("%2F", "/"), ("%5C", "\\"), ("%3A", ":")] {
-        plain = plain.replace(number, character);
-    }
-    let named = redacted_attested_text(&plain).is_none();
-    let asset = if named { asset } else { REDACTED_HOST_IDENTITY };
     let field = predicate.rsplit(['#', '/']).next().unwrap_or(predicate);
     let field = if field == "comment" {
         "description"
@@ -428,11 +421,8 @@ fn asset(
     targets: Vec<String>,
     stricter: &BTreeMap<&str, ToolAction>,
 ) -> Result<Member, String> {
-    // A resource is asked for by its whole URI.
-    let name = match member.kind {
-        PackEntryKind::Resource => member.uri.clone(),
-        kind => member_name(kind, &member.uri)?,
-    };
+    let name = member_name(member.kind, &member.uri)?;
+    let title = entry_name(&member.component_id);
     let kind = match member.kind {
         PackEntryKind::Prompt => MemberKind::Prompt(targets),
         PackEntryKind::Skill => MemberKind::Skill,
@@ -446,7 +436,9 @@ fn asset(
         kind,
         digest: member.body_sha256.to_hex(),
         // A member without a description carries its own name as its summary.
-        description: Some(entry.summary.clone()).filter(|text| *text != name),
+        description: Some(entry.summary.clone())
+            .filter(|text| *text != name && Some(text) != title.as_ref()),
+        title,
         name,
     })
 }
@@ -974,6 +966,7 @@ mod tests {
     #[test]
     fn a_refused_text_is_redacted_and_its_place_is_named_without_it() {
         use medulla_catalog::connector::asset_node;
+        use medulla_protocol_types::change_envelope::{asset_name, REDACTED_HOST_IDENTITY};
         let place = |name: &str| asset_node("one", "tool", name);
         let triple = |subject: String, field: &str, object: Object| medulla_catalog::emit::Triple {
             subject,
@@ -1003,7 +996,8 @@ mod tests {
         ];
         let redacted = redact(&mut triples);
         assert_eq!(redacted.count, 3);
-        let marked = format!("{REDACTED_HOST_IDENTITY}.label");
+        let name = asset_name("dev@vendor.net", "dev@vendor.net");
+        let marked = format!("tool:{name}.label");
         let places = ["tool:mail.description", &marked, "tool:read.seeAlso"];
         assert_eq!(redacted.names, places);
         assert_eq!(triples.len(), 5);

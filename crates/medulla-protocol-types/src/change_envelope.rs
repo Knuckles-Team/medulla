@@ -33,6 +33,8 @@ pub fn admits_repository_text(value: &str) -> bool {
     material::validate_repository_text(value).is_ok()
 }
 
+pub use material::{asset_name, names_a_node, shown_address};
+
 /// Whether `value` passes the caller-attested material rule. Engine producers
 /// that commit through the public envelope method use it to redact a value
 /// before lowering instead of having the whole envelope refused.

@@ -16,6 +16,7 @@ use medulla_catalog_types::connector_pack::ids::unescape_pack_name;
 use medulla_catalog_types::connector_pack::PACK_COMPONENT_ID_PREFIX;
 use medulla_persistence_records::agent_library::{shared_agent_library, AgentLibraryStore};
 use medulla_persistence_records::catalog_snapshot::CatalogSnapshot;
+use medulla_protocol_types::change_envelope::shown_address;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_tables::schema::{Cell, Column, ColumnType, TableSchema};
 use medulla_tables::system_relation::{SystemRelations, SystemScan};
@@ -241,7 +242,12 @@ impl CatalogRelations {
                 let count = entry.attributes.get(key).and_then(|n| n.parse().ok());
                 vec![count.map_or(Cell::Null, Cell::Int)]
             }
-            "resource" => vec![attribute("mcp.uri"), attribute("mcp.media_type")],
+            "resource" => {
+                // The address of a server can name its user and hold a secret in its query.
+                let uri = entry.attributes.get("mcp.uri");
+                let uri = uri.map(|uri| shown_address(uri));
+                vec![optional(uri), attribute("mcp.media_type")]
+            }
             _ => {
                 let tags = entry.attributes.get("skill.tags");
                 let tags: Vec<&str> = tags.map_or(Vec::new(), |tags| tags.split(',').collect());
@@ -254,8 +260,8 @@ impl CatalogRelations {
         };
         let mut row = vec![
             Cell::Text(connector.to_string()),
-            Cell::Text(name),
-            Cell::Text(entry.summary),
+            Cell::Text(shown_address(&name)),
+            Cell::Text(shown_address(&entry.summary)),
             Cell::Text(entry.component_id),
             Cell::Text(entry.version),
             Cell::Text(origin.unwrap_or_else(|| "stated".to_string())),

@@ -264,6 +264,68 @@ async fn every_resource_of_a_pack_is_an_asset() {
     let (names, count) = browse(&served).await;
     assert_eq!(count, 2);
     assert!(!names.contains(&one.to_string()), "{names:?}");
+
+    // Retired alone, it is in no read before a worker has run.
+    let key = "retire:resource";
+    let uris = vec![two.to_string()];
+    let request = ConnectorPackRetireRequest {
+        context: context(key),
+        connector: ResourceId::new(name).unwrap(),
+        uri_pages: medulla_catalog_types::connector_pack::paginate(uris).unwrap(),
+    };
+    let _: serde_json::Value = ok(
+        "Retire",
+        served.pack(key, ConnectorPackOp::Retire { request }).await,
+    );
+    assert_eq!(browse(&served).await, (vec!["list".to_string()], 1));
+}
+
+/// The address of a resource can name a user and hold a secret. Neither is in the graph or in SQL,
+/// and two such resources stay two assets.
+// spec: MEDULLA-TYPED-PACKS-R106.8
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_address_of_a_resource_is_stored_without_its_secrets() {
+    use medulla_catalog_types::connector_pack::{PackAnnotations, PackEntryKind};
+    let resource = |uri: &str, name: &str| Content {
+        kind: PackEntryKind::Resource,
+        uri: uri.to_string(),
+        name: name.to_string(),
+        media_type: "application/json",
+        body: b"{}".to_vec(),
+        input_schema: None,
+        annotations: PackAnnotations::default(),
+        references: Vec::new(),
+    };
+    let (served, _guard) = served().await;
+    let name = "pack-addresses";
+    bind(&served, name, ADMIN).await;
+    let pack = build_pack(
+        name,
+        &[
+            tool(name, "list", "l"),
+            resource("https://ann:hidden@host/a", "orders-a"),
+            resource("https://host/b?token=hidden", "orders-b"),
+            resource("data://demo/%2Fhome%2Fhidden", "orders-c"),
+        ],
+    );
+    imported(&served, &pack, None).await;
+    describe(&served, "addresses:1", vec![statement(&pack.0)]).await;
+    work(&served).await;
+    let (names, count) = browse(&served).await;
+    assert_eq!(count, 4, "{names:?}");
+    for shown in ["orders-a", "orders-b", "orders-c"] {
+        assert!(names.contains(&shown.to_string()), "{names:?}");
+    }
+    let held = stored(&served).await;
+    assert!(held.iter().all(|t| !t.contains("hidden")), "{held:?}");
+    let query = "SELECT uri FROM connector_resources ORDER BY name";
+    let found = super::catalog_sql::read(&served, "addresses:sql", query).await;
+    let shown = [
+        "https://host/a",
+        "https://host/b?token=",
+        "data://demo/%2Fhome%2Fhidden",
+    ];
+    assert_eq!(found, shown.map(|uri| serde_json::json!({ "uri": uri })));
 }
 
 /// The first catalog is written alone and the others, which wait for it, in one commit. Each is
