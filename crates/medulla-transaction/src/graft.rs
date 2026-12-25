@@ -1017,19 +1017,24 @@ fn markers_in<D: OwnerDomain>(
 ///
 /// Phase A is the last write a source admits, so the marker in force stands at
 /// the scope's current version. A finished graft put the fence back at its
-/// destination and names another file as its source, so its marker is history:
-/// the scope may be moved again. A marker of this file without the maximum
-/// fence is damage and is still returned, so that nothing treats it as absent.
+/// destination, so its marker is history: the scope may be moved again. The
+/// source a marker names does not tell the two apart, because the file system
+/// gives the number of a removed file to a new one. A marker of this file under
+/// a fence that is neither the maximum nor the one it restores is damage and is
+/// still returned, so that nothing treats it as absent.
 fn source_marker_in<D: OwnerDomain>(
     write: &AdmittedMutation<'_, D>,
     identity: &MutationScopeIdentity,
     source_digest: &str,
 ) -> Result<Option<GraftIntent>, String> {
     let version = crate::ledger::bound_scope_version(write, identity)?;
-    let fenced = current_fence(write, identity)? == (GRAFT_FENCE, GRAFT_FENCE);
+    let fence = current_fence(write, identity)?;
+    let fenced = fence == (GRAFT_FENCE, GRAFT_FENCE);
     let mut found = None;
     for intent in markers_in(write, identity)? {
-        let in_force = intent.version == version && (fenced || intent.source == source_digest);
+        let finished = fence == (intent.restore_epoch, intent.restore_token);
+        let damaged = intent.source == source_digest && !finished;
+        let in_force = intent.version == version && (fenced || damaged);
         if in_force && found.replace(intent).is_some() {
             return Err("graft source carries multiple durable markers".to_string());
         }
