@@ -52,12 +52,12 @@ streaming = ["medulla-protocol-types/streaming", "medulla-server-api/streaming",
 medulla-core = { path = "../medulla-core" }
 medulla-persistence = { path = "../medulla-persistence", features = ["test-support"] }
 tempfile = "3"
-medulla-server = { path = "../medulla-server", features = ["ann", "ann-redb", "ast", "blob", "compute-dist", "cypher", "datascience", "decide", "epistemic", "federation", "finance", "full", "graphlearn", "graphql", "jobs", "knowledge-batch", "matview", "metrics", "mining", "ml-pipeline", "modality-serving", "oidc", "query", "raft", "rdf", "redb", "security", "server", "shacl", "sparql", "sparql-http", "streaming", "test-support", "tsdb", "wasm-udf"] }
+medulla-server = { path = "../medulla-server", features = ["ann", "ann-redb", "ast", "blob", "cypher", "datascience", "decide", "epistemic", "federation", "finance", "full", "graphlearn", "graphql", "jobs", "knowledge-batch", "matview", "metrics", "mining", "ml-pipeline", "modality-serving", "oidc", "query", "rdf", "redb", "security", "server", "shacl", "sparql", "sparql-http", "streaming", "test-support", "tsdb", "wasm-udf"] }
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["contract-schema", "test-support"] }
 # The schema of every method of the engine, so its texts do not depend on what else is built.
-medulla-capabilities = { path = "../medulla-capabilities", features = ["asr-native", "quantum", "statechart", "viz"] }
+medulla-capabilities = { path = "../medulla-capabilities", features = ["statechart", "viz"] }
 schemars = "1.2.3"
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }

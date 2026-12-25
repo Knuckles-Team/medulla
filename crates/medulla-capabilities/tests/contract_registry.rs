@@ -1,6 +1,7 @@
 //! Served engine-contract registry invariants (MEDULLA-CONTRACT-R054).
 
 use medulla_capabilities::{catalog::catalog_json, contract_catalog_digest, method_policy_entries};
+use medulla_protocol_types::protocol::Method;
 
 #[test]
 fn served_descriptors_cover_all_fields() {
@@ -236,9 +237,18 @@ fn every_wire_variant_has_exactly_one_descriptor_and_vice_versa() {
         "a descriptor id is registered twice"
     );
     let (without_descriptor, without_variant) = parity_gaps(&variants, &ids);
+    // A build without the feature of a variant has no descriptor for it, and refuses to read it.
+    let unknown = |name: &&String| {
+        let request = serde_json::from_value::<Method>(serde_json::json!({ "method": name }));
+        request.is_err_and(|error| error.to_string().starts_with("unknown variant"))
+    };
+    let served: Vec<_> = without_descriptor
+        .iter()
+        .filter(|name| !unknown(name))
+        .collect();
     assert!(
-        without_descriptor.is_empty(),
-        "variants without a descriptor: {without_descriptor:?}"
+        served.is_empty(),
+        "variants without a descriptor: {served:?}"
     );
     assert!(
         without_variant.is_empty(),
