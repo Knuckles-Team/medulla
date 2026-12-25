@@ -242,6 +242,9 @@ async fn resolve_admin_authority(
         .persistence
         .clone()
         .ok_or_else(|| "placement admin mutations require a durable backend".to_string())?;
+    drop(current);
+    // What follows is proposed (MEDULLA-IDENTITY-R760.29).
+    medulla_server_api::request_scope::admit_rights()?;
     Ok((multi, backend))
 }
 

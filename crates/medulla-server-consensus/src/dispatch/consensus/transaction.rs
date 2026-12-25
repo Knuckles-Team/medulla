@@ -38,6 +38,7 @@ pub struct CarrierNativeCommand<'a> {
 pub async fn commit_carrier_native_command(
     proposal: CarrierNativeCommand<'_>,
 ) -> Result<medulla_raft::raft::RaftResponse, String> {
+    let asks = asks_the_caller(&proposal.command);
     let committed_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let mutation = medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
         proposal.batch_id,
@@ -62,10 +63,30 @@ pub async fn commit_carrier_native_command(
         committed_at_ms,
         mutation,
     };
+    if asks {
+        medulla_server_api::request_scope::admit_rights()?;
+    }
     proposal
         .multi
         .client_write_group(proposal.group_id, request)
         .await
+}
+
+/// Whether `command` is proposed on the rights its caller still holds
+/// (MEDULLA-IDENTITY-R760.29). What ends a transaction or a publication that was decided is not:
+/// it has to finish on every group, whoever began it.
+#[cfg(feature = "raft")]
+fn asks_the_caller(command: &medulla_raft_command::command::NativeMutationCommand) -> bool {
+    use medulla_raft_command::command::NativeMutationCommand as Command;
+    use medulla_server_api::api::reentry::TransactionParticipantPhase as Phase;
+    match command {
+        Command::TransactionParticipant { phase, .. } => matches!(phase, Phase::Prepare),
+        Command::TransactionDecision { commit, .. } => *commit,
+        Command::TransactionFinalize { .. } => false,
+        #[cfg(feature = "jobs")]
+        Command::JobPublicationFinalize { .. } => false,
+        _ => true,
+    }
 }
 
 #[cfg(feature = "raft")]

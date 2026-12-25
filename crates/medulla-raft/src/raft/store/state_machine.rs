@@ -1,4 +1,5 @@
 use super::*;
+use medulla_server_api::request_scope::apply_of_the_log;
 
 fn decode_snapshot(
     meta: &SnapshotMetaOf<TypeConfig>,
@@ -146,7 +147,9 @@ impl RaftStateMachine<TypeConfig> for Arc<MedullaStore> {
                     applied: false,
                     ..Default::default()
                 },
-                EntryPayload::Normal(req) => self.apply_request(req).await.map_err(ioerr)?,
+                EntryPayload::Normal(req) => apply_of_the_log(self.apply_request(req))
+                    .await
+                    .map_err(ioerr)?,
                 EntryPayload::Membership(mem) => {
                     let mut sm = self.sm.write().await;
                     sm.last_membership = StoredMembership::new(Some(entry.log_id), mem.clone());
@@ -208,10 +211,13 @@ impl RaftStateMachine<TypeConfig> for Arc<MedullaStore> {
         self.validate_snapshot_graphs(&body.graphs).map_err(ioerr)?;
         let server_secret = self.ctx.state.read().await.auth_secret.clone();
         self.validate_snapshot_history(&body, &server_secret)?;
-        let native_history = self.replay_snapshot_history(&body.native_history).await?;
+        let replay = self.replay_snapshot_history(&body.native_history);
+        let native_history = apply_of_the_log(replay).await?;
         // Materialize the final graph image after native replay. This overwrites
         // graph projections affected by replay with the exact committed prefix.
-        self.install_graphs(&body.graphs).await.map_err(ioerr)?;
+        apply_of_the_log(self.install_graphs(&body.graphs))
+            .await
+            .map_err(ioerr)?;
         self.finalize_snapshot_install(meta, data, &body, native_history)
             .await
     }

@@ -50,6 +50,16 @@ pub struct Member {
     cleanup_error: Option<String>,
 }
 
+/// Propose `req` through `handle` as the work of the harness: it drives the log itself, and no
+/// request stands behind it whose rights could be asked.
+pub async fn proposed(
+    handle: &medulla_raft::raft::RaftHandle,
+    req: RaftRequest,
+) -> Result<medulla_raft::raft::RaftResponse, String> {
+    medulla_server_api::request_scope::engine_work("cluster harness", handle.client_write(req))
+        .await
+}
+
 impl Member {
     /// The one writer of the member's server-state handle: `None` once the node's
     /// backend is stopped, `Some` while it runs.
@@ -551,8 +561,7 @@ impl Cluster {
             .get(&leader)
             .and_then(|m| m.started.as_ref())
             .ok_or_else(|| format!("node {leader} not running"))?;
-        m.handle
-            .client_write(Self::add_node_req(seq))
+        proposed(&m.handle, Self::add_node_req(seq))
             .await
             .map(|_| ())
     }
@@ -625,7 +634,7 @@ impl Cluster {
             .get(&leader)
             .and_then(|m| m.started.as_ref())
             .ok_or_else(|| format!("node {leader} not running"))?;
-        m.handle.client_write(req).await.map(|_| ())
+        proposed(&m.handle, req).await.map(|_| ())
     }
 
     /// Applied node-count for an ARBITRARY graph on node `id` (0 if killed/absent/

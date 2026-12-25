@@ -107,7 +107,9 @@ async fn write_via_owner(multi: &Arc<MultiRaft>, graph: &str, node_id: &str) -> 
             "placement-test",
         )?,
     };
-    routed.handle.client_write(req).await.map(|_| ())
+    medulla_raft_xshard::harness::cluster::proposed(&routed.handle, req)
+        .await
+        .map(|_| ())
 }
 
 fn epoch_cas_request(

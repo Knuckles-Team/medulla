@@ -232,8 +232,8 @@ fn the_applier_judges_the_rows_of_a_commit_unless_it_is_admitted() {
     refuse_generic_row_write(&note, &stored(), RecordWrites::REFUSED).unwrap();
 }
 
-/// What decides, carries or states that a commit may write governance records, and the one
-/// call that makes a consensus log entry.
+/// What decides, carries or states that a commit may write governance records, the one call that
+/// makes a consensus log entry, and what names the work of a replica that applies one.
 const RECORD_WRITER_NAMES: &[&str] = &[
     "RecordWrites::of_system(",
     "RecordWrites::ADMITTED",
@@ -244,6 +244,10 @@ const RECORD_WRITER_NAMES: &[&str] = &[
     "as_record_writer(",
     "with_admitted_records(",
     "raft.client_write(",
+    "apply_of_the_log(",
+    "Admitted::Replicated",
+    "Admission::Replicated",
+    "REPLICATED_APPLY.scope(",
 ];
 
 /// Every place outside tests that decides or carries what a commit may write.
@@ -288,6 +292,43 @@ const RECORD_WRITERS: &[(&str, &str, usize)] = &[
         1,
     ),
     ("medulla-raft/src/raft/mod.rs", "raft.client_write(", 1),
+    // The work of a replica that applies a committed entry, which asks no rights: the state
+    // machine, for an entry and the two halves of an image, and a request it dispatches again.
+    (
+        "medulla-raft/src/raft/store/state_machine.rs",
+        "apply_of_the_log(",
+        3,
+    ),
+    (
+        "medulla-server-router/src/dispatch/router.rs",
+        "Admission::Replicated",
+        1,
+    ),
+    (
+        "medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/in_scope.rs",
+        "Admission::Replicated",
+        1,
+    ),
+    (
+        "medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/in_scope.rs",
+        "Admitted::Replicated",
+        1,
+    ),
+    (
+        "medulla-server-api/src/request_scope.rs",
+        "Admitted::Replicated",
+        1,
+    ),
+    (
+        "medulla-server-consensus/src/dispatch/consensus/replicated.rs",
+        "REPLICATED_APPLY.scope(",
+        7,
+    ),
+    (
+        "medulla-kernel/src/kernel/dispatch_support.rs",
+        "REPLICATED_APPLY.scope(",
+        1,
+    ),
     (
         "medulla-raft/src/raft/store/apply.rs",
         "with_record_writes(",
