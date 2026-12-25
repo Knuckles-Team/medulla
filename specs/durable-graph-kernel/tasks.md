@@ -1526,6 +1526,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Release: 3.3.6.
   - Accept: `cargo nextest run -p medulla-persistence-ops catalog_rebuild_tests`.
 - [ ] T3183 [US1] MEDULLA-DURABLE-KERNEL-R007.3 Empty every table of a deleted graph from the one registry list.
+- [ ] T3494 [US1] MEDULLA-DURABLE-KERNEL-R877.6 Write the marker of an import in the commit that creates the graph (planned for 3.3.7)
   - Files: new: `crates/medulla-store-apply/src/redb_store/graph_scope_rows.rs`, `crates/medulla-store-apply/src/redb_store/store_batch.rs`, `crates/medulla-store-apply/src/redb_store/store_control.rs`, `crates/medulla-store-apply/src/redb_store/crossmodal.rs`, `crates/medulla-store-apply/src/redb_store/store_retirement.rs`.
   - Outcome: The tests must cover each way of deleting, the rows of an earlier version and a neighbour graph.
   - Refusal triggers: none.

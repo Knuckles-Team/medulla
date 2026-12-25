@@ -4,12 +4,13 @@
 //! import is verified there and committed here: each target graph is created through the graph
 //! lifecycle path, its triples commit through the `AddTriples` gateway, and its provenance rows
 //! and embeddings commit as one `BatchUpdate`. The import is one `importing` control-graph record
-//! and each graph it creates carries the import id on its durable registry row, written with the
-//! creation: `check_graph_access` hides the graph until the import clears that marker, and the
-//! import's own steps run under the import id (`importing::within_import`). The record is set
-//! `ready` last. A refused step deletes every graph this import created. A crash leaves the record
-//! `importing` and the marked graphs hidden, in this process and after a restart, and the leader
-//! tick (`medulla_h_jobs`, bundle import recovery) deletes the graphs the record names.
+//! and each graph it creates carries the marker of the import on its durable registry row, written
+//! with the creation: `check_graph_access` hides the graph until the import clears that marker, and
+//! the import's own steps run under the marker (`importing::within_import`). The record is set
+//! `written` before the first marker goes and `ready` last. A refused step deletes every graph this
+//! import created. A crash leaves the marked graphs hidden, in this process and after a restart, and
+//! the leader tick (`medulla_h_jobs`, bundle import recovery) deletes those of an import that was
+//! `importing` and makes those of one that was `written` readable.
 
 use super::*;
 #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
@@ -100,7 +101,7 @@ pub async fn serve_bundle_import(
         // leader tick deletes the graphs it names.
         let record = ImportRecord::begin(
             verified.tenant(),
-            verified.principal(),
+            verified.agent_id(),
             &bundle_ref,
             &target_graph_prefix,
             verified.idempotency_key(),
@@ -135,20 +136,32 @@ pub async fn serve_bundle_import(
             verified,
         };
         let agent = verified.agent_id();
-        let write_record = |record: ImportRecord| {
-            let operation = record.node_operation(agent);
-            let target = &target;
+        // The record as it is stored. Its writer holds it for the whole write, so a renewal of the
+        // lease never puts an earlier state back.
+        let stored = tokio::sync::Mutex::new(record.clone());
+        let write_record = |change: RecordChange| {
+            let (stored, target) = (&stored, &target);
             async move {
+                let mut stored = stored.lock().await;
+                let next = match change {
+                    RecordChange::Begin => stored.clone(),
+                    RecordChange::Renew(now_ms) => stored.renewed(now_ms),
+                    RecordChange::Move(event) => {
+                        stored.apply(event).map_err(|refusal| refusal.to_string())?
+                    }
+                };
                 medulla_server_graph::dispatch::graph_client::write_batch(
                     state,
                     target,
-                    &[operation],
+                    &[next.node_operation(agent)],
                 )
-                .await
+                .await?;
+                *stored = next;
+                Ok::<(), String>(())
             }
         };
         // The importing record is durable before any graph exists.
-        if let Err(refusal) = write_record(record.clone()).await {
+        if let Err(refusal) = write_record(RecordChange::Begin).await {
             return Response::err(req.id, refusal);
         }
         // The importer's lease lives in the record: it is renewed every grace/3 through the engine
@@ -158,35 +171,23 @@ pub async fn serve_bundle_import(
             loop {
                 tokio::time::sleep(std::time::Duration::from_millis(IMPORT_RENEW_MS)).await;
                 let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-                let _ = write_record(record.renewed(now_ms)).await;
+                let _ = write_record(RecordChange::Renew(now_ms)).await;
             }
         };
         let work = async {
             let mut created: Vec<String> = Vec::new();
-            let committed =
-                commit_plan(state, req, verified, &plan, &record.import_id, &mut created).await;
-            // Every graph's marker clears first and the record is set `ready` last, so a crash
-            // between the two finds the record `importing` and the recovery pass deletes the
-            // whole import, never a part of it.
-            let committed = match committed {
-                Ok(()) => {
-                    let mut cleared = Ok(());
-                    for graph in &targets {
-                        if let Err(error) = mark_graph_ready(state, graph).await {
-                            cleared = Err(error);
-                            break;
-                        }
-                    }
-                    match cleared {
-                        Ok(()) => match record.apply(ImportEvent::Commit) {
-                            Ok(next) => write_record(next).await,
-                            Err(refusal) => Err(refusal.to_string()),
-                        },
-                        Err(refusal) => Err(refusal),
-                    }
+            let committed = async {
+                commit_plan(state, req, verified, &plan, &record.marker(), &mut created).await?;
+                // The record says that everything is written before the first marker goes. A crash
+                // after that leaves a whole import, which the recovery pass makes readable; a
+                // crash before it leaves marked graphs only, which the pass deletes.
+                write_record(RecordChange::Move(ImportEvent::Write)).await?;
+                for graph in &targets {
+                    medulla_persistence::import_marker::clear(state, graph).await?;
                 }
-                Err(refusal) => Err(refusal),
-            };
+                write_record(RecordChange::Move(ImportEvent::Commit)).await
+            }
+            .await;
             if committed.is_err() {
                 // Every graph this import created goes again, newest first.
                 for graph in created.iter().rev() {
@@ -194,14 +195,11 @@ pub async fn serve_bundle_import(
                         let _ = delete_graph(state, request, state_machine_authorized, graph).await;
                     }
                 }
-                let _ = match record.apply(ImportEvent::Abort) {
-                    Ok(next) => write_record(next).await,
-                    Err(refusal) => Err(refusal.to_string()),
-                };
+                let _ = write_record(RecordChange::Move(ImportEvent::Abort)).await;
             }
             committed
         };
-        let outcome = importing::within_import(record.import_id.clone(), async {
+        let outcome = importing::within_import(record.marker(), async {
             tokio::select! {
                 outcome = work => outcome,
                 _ = renew_lease => Err("the import lease renewal ended".to_string()),
@@ -236,6 +234,14 @@ pub async fn serve_bundle_import(
             "BundleImport requires the `rdf`, `blob` and `redb` features",
         )
     }
+}
+
+/// One write of the record of an import.
+#[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
+enum RecordChange {
+    Begin,
+    Renew(u64),
+    Move(ImportEvent),
 }
 
 #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
@@ -291,11 +297,11 @@ async fn commit_plan(
     req: &DispatchHeader,
     verified: &VerifiedRequestContext,
     plan: &medulla_h_admin_content::knowledge_bundle::ImportPlan,
-    import_id: &str,
+    marker: &str,
     created: &mut Vec<String>,
 ) -> Result<(), String> {
     for graph in plan.graphs.iter().filter(|graph| !graph.skip) {
-        let request = graph_request(req, verified, "create", &graph.target)?.importing(import_id);
+        let request = graph_request(req, verified, "create", &graph.target)?.importing(marker);
         let response = dispatch_boxed(create_graph(
             state,
             request,

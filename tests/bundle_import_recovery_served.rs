@@ -48,12 +48,12 @@ async fn read(state: &test_support::SharedState, id: u64, graph: &str) -> Respon
     .await
 }
 
-/// Mark `graph` as written by import `import_id`, on its durable registry row only.
-async fn mark_durably(backend: &test_support::SharedPersistence, graph: &str, import_id: &str) {
+/// Mark `graph` as made by the import `marker` names, on its durable registry row only.
+async fn mark_durably(backend: &test_support::SharedPersistence, graph: &str, marker: &str) {
     backend
         .as_redb()
         .expect("a redb backend")
-        .set_graph_importing(&medulla_kernel::persist::sanitize(graph), Some(import_id))
+        .set_graph_importing(&medulla_kernel::persist::sanitize(graph), Some(marker))
         .await
         .expect("the import marker is written");
 }
@@ -96,7 +96,7 @@ async fn a_crashed_import_is_deleted_by_the_recovery_pass() {
         vec![TARGET.to_string()],
         STARTED_MS,
     );
-    let operation = record.node_operation("importer");
+    let operation = record.node_operation(common::TEST_AGENT);
     let control_core = state
         .read()
         .await
@@ -114,12 +114,12 @@ async fn a_crashed_import_is_deleted_by_the_recovery_pass() {
         !is_denied(&read(&state, 3, TARGET).await),
         "an unmarked graph answers"
     );
-    mark_durably(&backend, TARGET, &record.import_id).await;
+    mark_durably(&backend, TARGET, &record.marker()).await;
     state
         .write()
         .await
         .registry
-        .set_importing(TARGET, Some(record.import_id.clone()));
+        .set_importing(TARGET, Some(record.marker()));
 
     // A live lease is never deleted, and the marked graph is hidden from every read.
     let live = record.lease_until_ms - 1;
@@ -130,7 +130,7 @@ async fn a_crashed_import_is_deleted_by_the_recovery_pass() {
         "a half-written graph is hidden from every read"
     );
     // The import's own work, under its own id, reaches the graph.
-    let own = importing::within_import(record.import_id.clone(), read(&state, 5, TARGET)).await;
+    let own = importing::within_import(record.marker(), read(&state, 5, TARGET)).await;
     assert!(!is_denied(&own));
     // Another import's work does not.
     let other = importing::within_import("another".to_string(), read(&state, 6, TARGET)).await;
@@ -140,7 +140,7 @@ async fn a_crashed_import_is_deleted_by_the_recovery_pass() {
     // the graph alone: the lease is durable state any node reads, not a process set.
     let renewed_at = STARTED_MS + IMPORT_GRACE_MS / 3;
     let renewed = record.renewed(renewed_at);
-    let renewal = renewed.node_operation("importer");
+    let renewal = renewed.node_operation(common::TEST_AGENT);
     control_core.add_node(
         renewal["id"].as_str().unwrap().to_string(),
         rmp_serde::to_vec_named(&renewal["properties"]).unwrap(),
@@ -228,4 +228,165 @@ async fn a_restarted_process_hides_a_marked_graph_before_any_recovery_pass() {
             .and_then(|record| record.importing),
         Some("crashed-import".to_string())
     );
+}
+
+/// The clean-up judges each graph by itself and acts for the one who wrote the record, without
+/// sign-in too: it touches only what the import itself marked and its writer may delete now.
+// spec: MEDULLA-DURABLE-KERNEL-R877.3
+#[tokio::test(flavor = "multi_thread")]
+async fn the_recovery_touches_only_what_the_import_marked() {
+    use medulla_identity_core_types::acl::{
+        AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+    };
+    use medulla_types::knowledge_bundle::ImportEvent;
+    const PROGRAM: &str = "agent:importer";
+    const OWNER: &str = "anonymous";
+    let control = medulla_server_api_knob_config::knob_config::default_ingest_graph();
+    let (_dir, backend, state) = test_support::durable_graph_state(
+        SECRET,
+        ENCRYPTION_KEY,
+        "bundle-import-each-graph",
+        common::current_isolation(),
+        control,
+    )
+    .await;
+    let graphs = [
+        "planted",
+        "own",
+        "foreign",
+        "of-another",
+        "cut-off",
+        "no-right",
+        "cleared",
+        "marked",
+        "half-there",
+    ];
+    for (id, graph) in (2..).zip(graphs) {
+        let create = Method::CreateGraph {
+            graph_name: graph.to_string(),
+            graph_type: GraphType::Global,
+        };
+        test_support::call_ok(&state, SECRET, id, graph, create).await;
+    }
+    {
+        let mut state = state.write().await;
+        state.local_anonymous = true;
+        // The program may write the control graph, so it can put any record there.
+        state.isolation.add_role(Role::new("control-writer"));
+        for action in [RbacAction::Read, RbacAction::Write] {
+            state.isolation.add_grant(Grant {
+                role: "control-writer".to_string(),
+                resource: ResourceSelector::Graph(control.to_string()),
+                action,
+                effect: GrantEffect::Allow,
+            });
+        }
+        for (agent_id, role, roles) in [
+            (OWNER, AgentRole::System, vec![]),
+            (
+                PROGRAM,
+                AgentRole::Agent,
+                vec!["control-writer".to_string()],
+            ),
+        ] {
+            state.isolation.register_agent(AgentIdentity {
+                agent_id: agent_id.to_string(),
+                role,
+                teams: Vec::new(),
+                roles,
+            });
+        }
+    }
+    let record = |principal: &str, graphs: &[&str]| {
+        ImportRecord::begin(
+            "local",
+            principal,
+            "cas:sha256:00",
+            graphs[0],
+            "crash",
+            graphs.iter().map(ToString::to_string).collect(),
+            STARTED_MS,
+        )
+    };
+    let planted = record(OWNER, &["planted"]);
+    let mixed = record(OWNER, &["own", "foreign"]);
+    let of_another = record(OWNER, &["of-another"]);
+    let cut_off = record(OWNER, &["cut-off"]);
+    let no_right = record(PROGRAM, &["no-right"]);
+    let written = record(OWNER, &["cleared", "marked"])
+        .apply(ImportEvent::Write)
+        .unwrap();
+    let half_there = record(OWNER, &["half-there", "gone"])
+        .apply(ImportEvent::Write)
+        .unwrap();
+    for (graph, marker) in [
+        ("planted", planted.marker()),
+        ("own", mixed.marker()),
+        ("of-another", mixed.marker()),
+        ("no-right", no_right.marker()),
+        ("marked", written.marker()),
+        ("half-there", half_there.marker()),
+    ] {
+        mark_durably(&backend, graph, &marker).await;
+        let mut state = state.write().await;
+        state.registry.set_importing(graph, Some(marker));
+    }
+    let core = state
+        .read()
+        .await
+        .registry
+        .get(control)
+        .expect("control graph")
+        .core
+        .clone();
+    for (record, writer) in [
+        (&planted, PROGRAM),
+        (&mixed, OWNER),
+        (&of_another, OWNER),
+        (&cut_off, OWNER),
+        (&no_right, PROGRAM),
+        (&written, OWNER),
+        (&half_there, OWNER),
+    ] {
+        let operation = record.node_operation(writer);
+        core.add_node(
+            record.node_id(),
+            rmp_serde::to_vec_named(&operation["properties"]).unwrap(),
+        );
+    }
+
+    let late = mixed.lease_until_ms;
+    assert_eq!(recover_bundle_imports(&state, late).await.expect("pass"), 3);
+    let ended = |record: &ImportRecord| {
+        let raw = core
+            .get_node_properties(&record.node_id())
+            .expect("the record stays");
+        let properties = medulla_types::msgpack::decode_property_value(&raw).unwrap();
+        let ended = ImportRecord::from_properties(&properties).expect("a record");
+        let left: Vec<String> = ended.left.iter().map(|left| left.graph.clone()).collect();
+        (ended.state, left)
+    };
+    let names = |graphs: &[&str]| graphs.iter().map(ToString::to_string).collect::<Vec<_>>();
+    {
+        let state = state.read().await;
+        for graph in graphs {
+            assert_eq!(state.registry.exists(graph), graph != "own", "{graph}");
+        }
+        let marker = |graph: &str| state.registry.catalog_record(graph).unwrap().importing;
+        assert_eq!(marker("marked"), None, "a whole import is readable");
+        assert!(marker("no-right").is_some() && marker("half-there").is_some());
+    }
+    assert_eq!(ended(&planted), (ImportState::Importing, vec![]));
+    assert_eq!(ended(&mixed), (ImportState::Aborted, names(&["foreign"])));
+    assert_eq!(
+        ended(&of_another),
+        (ImportState::Aborted, names(&["of-another"]))
+    );
+    assert_eq!(ended(&cut_off), (ImportState::Aborted, names(&["cut-off"])));
+    assert_eq!(
+        ended(&no_right),
+        (ImportState::Importing, names(&["no-right"]))
+    );
+    assert_eq!(ended(&written), (ImportState::Ready, vec![]));
+    assert_eq!(ended(&half_there), (ImportState::Written, names(&["gone"])));
 }
