@@ -65,7 +65,7 @@ mod served {
             }
         };
         let tenant = verified.tenant().to_string();
-        match tokio::task::spawn_blocking(move || {
+        match medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             registry.principal_path_grants(&tenant, &request.principal, request.repo.as_deref())
         })
         .await

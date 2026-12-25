@@ -239,11 +239,12 @@ mod served {
         let text = correction_text(&correction.target, &correction.after);
         let tenant = verified.tenant().to_string();
         let digest = resolved.digest.clone();
-        let (mut vectors, _calls) = tokio::task::spawn_blocking(move || {
-            embed_texts(&*embedder, &tenant, &digest, &[text.as_str()])
-        })
-        .await
-        .map_err(|error| invalid_parameter(format!("embedding task failed: {error}")))??;
+        let (mut vectors, _calls) =
+            medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+                embed_texts(&*embedder, &tenant, &digest, &[text.as_str()])
+            })
+            .await
+            .map_err(|error| invalid_parameter(format!("embedding task failed: {error}")))??;
         let vector = vectors.remove(0);
 
         let mut operations: Vec<Value> = Vec::new();
@@ -334,11 +335,12 @@ mod served {
         let tenant = verified.tenant().to_string();
         let digest = resolved.digest.clone();
         let text = target.to_string();
-        let (mut vectors, _calls) = tokio::task::spawn_blocking(move || {
-            embed_texts(&*embedder, &tenant, &digest, &[text.as_str()])
-        })
-        .await
-        .map_err(|error| invalid_parameter(format!("embedding task failed: {error}")))??;
+        let (mut vectors, _calls) =
+            medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+                embed_texts(&*embedder, &tenant, &digest, &[text.as_str()])
+            })
+            .await
+            .map_err(|error| invalid_parameter(format!("embedding task failed: {error}")))??;
         let query = vectors.remove(0);
         let class_and_tenant = |id: &str| {
             let node = view.visible_properties(id)?;

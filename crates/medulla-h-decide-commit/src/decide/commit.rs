@@ -120,10 +120,12 @@ async fn commit(
         ));
     }
     let checked = record.clone();
-    tokio::task::spawn_blocking(move || medulla_compute_assemble::assemble::replay_check(&checked))
-        .await
-        .map_err(|error| format!("decision replay task failed: {error}"))?
-        .map_err(|error| error.to_string())?;
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        medulla_compute_assemble::assemble::replay_check(&checked)
+    })
+    .await
+    .map_err(|error| format!("decision replay task failed: {error}"))?
+    .map_err(|error| error.to_string())?;
     medulla_h_decide_base::decide::shape::check_decision_shape(&record)?;
     // MEDULLA-DECISION-ENGINE-R113.2.1 and R113.2.5: the library and the capacity ledger have
     // separate owners. A capacity-backed topology decision (a solved plan with positive lease

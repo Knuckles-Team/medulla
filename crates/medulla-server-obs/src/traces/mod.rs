@@ -93,9 +93,10 @@ async fn handle_ingest(
         Err(refused) => return refused,
     };
     let store = state.trace_store();
-    let accepted = tokio::task::spawn_blocking(move || store.add_spans(spans))
-        .await
-        .unwrap_or(0);
+    let accepted =
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || store.add_spans(spans))
+            .await
+            .unwrap_or(0);
     (
         "200 OK",
         "application/json",
@@ -105,9 +106,11 @@ async fn handle_ingest(
 
 async fn handle_dependencies(state: &Arc<ObsState>) -> TraceResponse {
     let store = state.trace_store();
-    let edges = tokio::task::spawn_blocking(move || store.service_dependencies())
-        .await
-        .unwrap_or_default();
+    let edges = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        store.service_dependencies()
+    })
+    .await
+    .unwrap_or_default();
     ("200 OK", "application/json", dependencies_response(&edges))
 }
 
@@ -121,10 +124,11 @@ async fn handle_single_trace(state: &Arc<ObsState>, trace_id: &str) -> TraceResp
     }
     let trace_id = trace_id.to_string();
     let store = state.trace_store();
-    let assembled = tokio::task::spawn_blocking(move || store.assemble(&trace_id))
-        .await
-        .ok()
-        .flatten();
+    let assembled =
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || store.assemble(&trace_id))
+            .await
+            .ok()
+            .flatten();
     match assembled {
         Some(t) => ("200 OK", "application/json", single_trace_response(&t)),
         None => ("404 Not Found", "text/plain", "unknown trace".to_string()),
@@ -142,7 +146,7 @@ async fn handle_search(
         Err(e) => return ("400 Bad Request", "text/plain", e),
     };
     let store = state.trace_store();
-    let hits = tokio::task::spawn_blocking(move || store.search(&q))
+    let hits = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || store.search(&q))
         .await
         .unwrap_or_default();
     ("200 OK", "application/json", search_response(&hits))

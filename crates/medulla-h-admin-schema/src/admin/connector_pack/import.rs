@@ -88,7 +88,7 @@ pub async fn check_before_lock(
     archive: Vec<u8>,
 ) -> Result<(Box<ConnectorPackImportRequest>, CheckedArchive), String> {
     let cancel = medulla_server_api::request_scope::current();
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let checked = interruptible(&cancel, || check_pack(&request, &archive))?;
         CHECKED_BEFORE_LOCK.fetch_add(1, std::sync::atomic::Ordering::Release);
         let checked = Some(checked);
@@ -128,7 +128,7 @@ pub async fn validate_and_commit(
     // The import record names the verified agent, which the projection commits as
     // (MEDULLA-TYPED-PACKS-R074.2).
     let importer = verified.agent_id().to_string();
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let _held = pack_guard;
         let CheckedArchive { archive, checked } = archive;
         let source = ImportSource {

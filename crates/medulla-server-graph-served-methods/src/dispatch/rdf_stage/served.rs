@@ -128,7 +128,7 @@ pub async fn handle_rdf_stage_chunk(
     let graph = graph.to_string();
     let graph_for_audit = graph.clone();
     let seq = chunk.seq;
-    let outcome = tokio::task::spawn_blocking(move || {
+    let outcome = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let now = now_secs();
         expire_stale(&root, now, limits.ttl_secs);
         let held = append_chunk(
@@ -213,7 +213,7 @@ pub async fn handle_rdf_stage_commit(
             commit.sha256.clone(),
         );
         let chunk_count = commit.chunk_count;
-        tokio::task::spawn_blocking(move || {
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             seal_stage(
                 &root,
                 &principal,
@@ -244,8 +244,10 @@ pub async fn handle_rdf_stage_commit(
     let landed = result.is_ok();
     let closed = {
         let (root, principal, stage_id) = (root, principal, commit.stage_id.clone());
-        tokio::task::spawn_blocking(move || finish_stage(&root, &principal, &stage_id, landed))
-            .await
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            finish_stage(&root, &principal, &stage_id, landed)
+        })
+        .await
     };
     match closed {
         Ok(Ok(_)) => {}
@@ -467,7 +469,7 @@ async fn prepare_and_commit(
         };
         let max_bytes =
             medulla_server_api_knob_config::knob_config::knobs().graph_staged_commit_max_bytes;
-        tokio::task::spawn_blocking(move || {
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             let image_core = Arc::new(medulla_graph_core::graph::GraphCore::from_snapshot(
                 (*image).clone(),
                 version,

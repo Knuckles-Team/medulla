@@ -287,7 +287,7 @@ pub async fn execute_claim(
 
         let cancellation = Arc::new(AtomicBool::new(false));
         let kernel_token = cancellation.clone();
-        let mut kernel = tokio::task::spawn_blocking(move || {
+        let mut kernel = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             association::mine_labeled_cancellable(
                 &transactions,
                 min_support,

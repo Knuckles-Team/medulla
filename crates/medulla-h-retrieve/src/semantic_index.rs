@@ -166,7 +166,7 @@ pub async fn run_s6_worker(
         return;
     };
     let service = Arc::clone(service);
-    let outcome = tokio::task::spawn_blocking(move || {
+    let outcome = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let Some(binding) = service.binding()? else {
             return Ok(None);
         };
@@ -442,7 +442,7 @@ where
         + Send
         + 'static,
 {
-    match tokio::task::spawn_blocking(work).await {
+    match medulla_kernel::kernel::dispatch_support::spawn_blocking(work).await {
         Ok(Ok(value)) => Ok(value),
         Ok(Err(error)) => Err(semantic_failure_response(req_id, error)),
         Err(_) => Err(Response::err(

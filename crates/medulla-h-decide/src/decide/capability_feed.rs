@@ -214,7 +214,7 @@ pub async fn sweep(
                         generation.clone(),
                         Arc::clone(embedder),
                     );
-                    tokio::task::spawn_blocking(move || {
+                    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
                         let (index, store, tenant, payload, generation, embedder) = work;
                         if consumer == COMPONENT_CONSUMER {
                             component_row(&index, &tenant, &payload, &generation, embedder.as_ref())
@@ -302,7 +302,7 @@ async fn reseat(
     let generation = generation.clone();
     let reseated_from = held.pin().map(|pin| pin.embedding_version.clone());
     let embedder = Arc::clone(embedder);
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let texts: Vec<String> = published
             .iter()
             .map(|(component, _)| embedding_text(component))
@@ -384,7 +384,7 @@ async fn hydrate(
     let generation = generation.clone();
     let index = shared_capability_index(&*state.read().await);
     let embedder = Arc::clone(embedder);
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let texts: Vec<String> = published
             .iter()
             .map(|(component, _)| embedding_text(component))

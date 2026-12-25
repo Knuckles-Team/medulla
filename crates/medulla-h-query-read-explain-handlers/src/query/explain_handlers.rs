@@ -623,7 +623,7 @@ async fn rows_of_identities<'a>(
     if asked.is_empty() {
         return Ok(rows);
     }
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         for id in core.node_ids() {
             let identity = medulla_epistemic::projection_identity(&id);
             if asked.contains(&identity) && sees(&core, &id) {

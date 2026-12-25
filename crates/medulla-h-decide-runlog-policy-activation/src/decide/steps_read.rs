@@ -58,7 +58,7 @@ pub async fn read(
     let core = topology_read::rows_core(state, graph, verified).await?;
     let graph = graph.to_string();
     let tasks = tasks.to_vec();
-    let steps = tokio::task::spawn_blocking(move || {
+    let steps = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let triples = medulla_rdf::mapping::export_triples(&core, &graph)?;
         steps_of(&facts_of_triples(&triples), &tasks)
     })

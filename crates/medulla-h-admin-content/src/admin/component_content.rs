@@ -79,7 +79,7 @@ pub async fn read_verified_body(
         None => return Err("AgentComponent.content Blob substrate disabled".to_string()),
     };
     let tenant_id = tenant_id.to_string();
-    let read = tokio::task::spawn_blocking(move || {
+    let read = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         medulla_server_blob::blob::engine_bodies::read_engine_body(
             blob.store.as_ref(),
             &tenant_id,

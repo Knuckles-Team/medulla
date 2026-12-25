@@ -294,16 +294,17 @@ impl ReasoningCascade {
         // CPU-bound EL⁺/RL fixpoint work off the tokio reactor thread (matches
         // `medulla_server::compute::compute_off_lock`'s convention for reasoning/
         // analysis passes — this sweep task must never stall other work).
-        let (reasoner, classification) = tokio::task::spawn_blocking(move || {
-            let mut reasoner = reasoner;
-            if !removed_triples.is_empty() {
-                reasoner.retract_axioms(&removed_triples);
-            }
-            let cls = reasoner.add_axioms(parse_ontology(&new_triples));
-            (reasoner, cls)
-        })
-        .await
-        .expect("reasoning cascade blocking task panicked");
+        let (reasoner, classification) =
+            medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+                let mut reasoner = reasoner;
+                if !removed_triples.is_empty() {
+                    reasoner.retract_axioms(&removed_triples);
+                }
+                let cls = reasoner.add_axioms(parse_ontology(&new_triples));
+                (reasoner, cls)
+            })
+            .await
+            .expect("reasoning cascade blocking task panicked");
 
         let closure_delta = pair_count(&classification).saturating_sub(prev_pairs);
         let refreshed_at = Instant::now();

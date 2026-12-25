@@ -318,11 +318,12 @@ async fn materialize_projection_documents(
     let store = Arc::clone(&blob.store);
     let tenant_id = plan.tenant_id.clone();
     let bodies = plan.bodies.clone();
-    let (mut documents, declaration) = tokio::task::spawn_blocking(move || {
-        projection_documents_from_store(store.as_ref(), &tenant_id, &bodies)
-    })
-    .await
-    .map_err(|error| format!("connector pack projection body task failed: {error}"))??;
+    let (mut documents, declaration) =
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            projection_documents_from_store(store.as_ref(), &tenant_id, &bodies)
+        })
+        .await
+        .map_err(|error| format!("connector pack projection body task failed: {error}"))??;
     documents.seed_receipt = plan.seed.clone();
     documents.surface =
         surface::surface_triples(plan, &documents.ontologies, declaration.as_deref())?;

@@ -284,7 +284,7 @@ where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
 {
-    tokio::task::spawn_blocking(medulla_kernel::kernel::dispatch_support::carry_engine_clock(job))
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(job)
         .await
         .map_err(|_| format!("SQLite {operation} task failed"))?
 }

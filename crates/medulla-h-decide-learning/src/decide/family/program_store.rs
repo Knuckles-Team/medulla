@@ -530,7 +530,7 @@ pub async fn with_program_candidates(
         } else {
             let tenant = request.tenant_id.clone();
             let policy_digest = resolved.digest.clone();
-            let embedded = tokio::task::spawn_blocking(move || {
+            let embedded = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
                 embed_texts(
                     &*embedder,
                     &tenant,

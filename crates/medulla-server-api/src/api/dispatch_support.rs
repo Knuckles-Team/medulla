@@ -12,7 +12,7 @@ pub async fn blocking_task<T: Send + 'static>(
     task: &str,
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
-    tokio::task::spawn_blocking(work)
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(work)
         .await
         .map_err(|error| format!("{task} task failed: {error}"))?
 }

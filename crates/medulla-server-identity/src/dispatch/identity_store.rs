@@ -73,7 +73,7 @@ pub async fn stamp_identity(
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     #[cfg(any(test, feature = "test-support"))]
     let pause = pause::take(state);
-    let derived = tokio::task::spawn_blocking(move || {
+    let derived = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let env = stamp::StampEnv {
             store: &store,
             service_secret: &service_secret,

@@ -607,7 +607,7 @@ impl ObsState {
             return Ok(());
         };
         let traces = self.traces.clone();
-        ::tokio::task::spawn_blocking(move || {
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             write_snapshot_atomically_blocking(traces_snapshot_path(&base), move || {
                 Ok(traces.snapshot())
             })

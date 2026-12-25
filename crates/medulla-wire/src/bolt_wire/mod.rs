@@ -637,7 +637,7 @@ async fn commit_writes(
         &method,
         true,
         move |staged| async move {
-            tokio::task::spawn_blocking(move || {
+            medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
                 commit_cypher_writes(staged, writes, expected_version)
             })
             .await
@@ -674,7 +674,7 @@ async fn run_read(
         read_authority.filter_view(&mut view);
         view
     };
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         medulla_cypher::cypher::exec_cypher_params(&view, &query, &params)
     })
     .await
@@ -711,7 +711,7 @@ async fn run_transaction_statement(
     let prior = transaction.writes.clone();
     let current = statement.clone();
     let owner = context.owner.clone();
-    let result = tokio::task::spawn_blocking(move || {
+    let result = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         // A statement that writes matches the rows its caller may read, as one that reads does.
         let complete = Arc::new(GraphCore::from_snapshot(snapshot, version)?);
         let caller =

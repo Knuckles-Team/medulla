@@ -2445,7 +2445,7 @@ impl WireSession {
             name: graph.to_string(),
             core: Arc::clone(&core),
         };
-        let projection = tokio::task::spawn_blocking(move || {
+        let projection = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             medulla_server_auth::sql_catalog_acl::authorized_read_store_for_query(
                 &authority,
                 &persist_dir,
@@ -2479,7 +2479,7 @@ impl WireSession {
         let cancel = self.statement_cancel_token();
         let read_sql = sql.clone();
         let sessions = self.visible_sessions();
-        let mut result = tokio::task::spawn_blocking(move || {
+        let mut result = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             medulla_sql::sql::exec_sql_typed_with_tables_in_graph_sessions(
                 &snap,
                 projection.store(),
@@ -2970,7 +2970,7 @@ impl WireSession {
     ) -> WireResult<String> {
         let (authority, persist_dir) = self.catalog_authority().await?;
         let query = query.clone();
-        tokio::task::spawn_blocking(move || {
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             medulla_server_auth::sql_catalog_acl::authorized_graph_table_sql(
                 &authority,
                 &persist_dir,
@@ -3634,7 +3634,7 @@ impl WireSession {
     async fn start_copy(&self, plan: CopyPlan) -> WireResult<WireOutcome> {
         let (authority, persist_dir) = self.catalog_authority().await?;
         let table = plan.table.clone();
-        let schema = tokio::task::spawn_blocking(move || {
+        let schema = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             medulla_server_auth::sql_catalog_acl::open_authorized_table(
                 &authority,
                 &persist_dir,
@@ -5154,11 +5154,9 @@ impl WireSession {
                 attempt_nonce,
             ),
         );
-        let result = tokio::task::spawn_blocking(
-            medulla_kernel::kernel::dispatch_support::carry_engine_clock(move || {
-                commit_table_txn_blocking(authority, persist_dir, commit)
-            }),
-        )
+        let result = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            commit_table_txn_blocking(authority, persist_dir, commit)
+        })
         .await
         .map_err(|error| user_err(format!("SQL MutationBatch task failed: {error}")))?;
         result.map_err(user_err)
@@ -5554,7 +5552,7 @@ impl WireSession {
         // `semantic_overlay` clone is paid ONLY when the txn actually staged embeddings.
         let core_for_ctx = core.clone();
         let query_api = self.query_api().await?;
-        let rows = tokio::task::spawn_blocking(move || {
+        let rows = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             query_api.run_unified_staged_rows(
                 plan,
                 &view,

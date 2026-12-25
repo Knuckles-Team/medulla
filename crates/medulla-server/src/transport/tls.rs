@@ -133,9 +133,11 @@ fn load_server_identity(config: TcpTlsConfig) -> std::io::Result<rustls::ServerC
 #[cfg(feature = "server-tls")]
 pub async fn prepare_tcp_tls(config: TcpTlsConfig) -> std::io::Result<PreparedTcpTls> {
     let mutual_tls = config.client_ca_path.is_some();
-    let server_config = ::tokio::task::spawn_blocking(move || load_server_identity(config))
-        .await
-        .map_err(|_| std::io::Error::other("native TCP TLS preparation worker failed"))??;
+    let server_config = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        load_server_identity(config)
+    })
+    .await
+    .map_err(|_| std::io::Error::other("native TCP TLS preparation worker failed"))??;
 
     Ok(PreparedTcpTls {
         acceptor: tokio_rustls::TlsAcceptor::from(Arc::new(server_config)),

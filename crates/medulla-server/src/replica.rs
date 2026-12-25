@@ -545,7 +545,10 @@ pub async fn run_replica_follower(
             continue; // breaker OPEN — skip this tick (fail fast)
         }
         let cfg2 = cfg.clone();
-        let pull = tokio::task::spawn_blocking(move || pull_replication_tail(&cfg2, cursor)).await;
+        let pull = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            pull_replication_tail(&cfg2, cursor)
+        })
+        .await;
         match pull {
             Ok(Ok(ops)) => {
                 breaker.on_success(Instant::now());

@@ -77,9 +77,11 @@ async fn read_committed_graph_version(
 /// nothing, and every miss goes on to it.
 async fn store_holds_no_row(backend: &Arc<dyn PersistenceBackend>, graph_fname: &str) -> bool {
     let (backend, fname) = (Arc::clone(backend), graph_fname.to_string());
-    tokio::task::spawn_blocking(move || backend.read_graph_material_page_blocking(&fname, None, 1))
-        .await
-        .is_ok_and(|page| matches!(page, Ok(Some(page)) if page.nodes.is_empty()))
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        backend.read_graph_material_page_blocking(&fname, None, 1)
+    })
+    .await
+    .is_ok_and(|page| matches!(page, Ok(Some(page)) if page.nodes.is_empty()))
 }
 
 /// The caller identity a graph lifecycle request commits under.

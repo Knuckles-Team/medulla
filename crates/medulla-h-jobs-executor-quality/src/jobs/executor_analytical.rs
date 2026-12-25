@@ -69,9 +69,11 @@ pub(super) async fn execute_analytical_claim(
         .ok_or_else(|| "analytics target graph is unavailable".to_string())?;
     let rows_of_actor = ActorRows::of(state, &target.agent).await;
     let AnalyticalTarget { query, .. } = target;
-    let ran = tokio::task::spawn_blocking(move || run_analytical(&core, &rows_of_actor, query))
-        .await
-        .map_err(|_| "analytical query task failed".to_string())?;
+    let ran = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        run_analytical(&core, &rows_of_actor, query)
+    })
+    .await
+    .map_err(|_| "analytical query task failed".to_string())?;
     let (found, read_version) = match ran {
         Ok(found) => found,
         Err(error) => {

@@ -147,7 +147,7 @@ pub async fn author_bookmark_binding(
     .map_err(|_| "ENGINE_UNAVAILABLE: semantic index storage is unavailable".to_string())?;
     let existing = {
         let service = Arc::clone(&service);
-        tokio::task::spawn_blocking(move || service.binding())
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || service.binding())
             .await
             .map_err(|_| "ENGINE_UNAVAILABLE: semantic index task failed".to_string())?
             .map_err(|error| crate::semantic_index_runtime::semantic_failure_message(&error))?
@@ -159,10 +159,12 @@ pub async fn author_bookmark_binding(
             let admitted = binding.clone();
             let now_ms = inputs.now_ms;
             let service = Arc::clone(&service);
-            tokio::task::spawn_blocking(move || service.admit_binding(&admitted, now_ms))
-                .await
-                .map_err(|_| "ENGINE_UNAVAILABLE: semantic index task failed".to_string())?
-                .map_err(|error| crate::semantic_index_runtime::semantic_failure_message(&error))?;
+            medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+                service.admit_binding(&admitted, now_ms)
+            })
+            .await
+            .map_err(|_| "ENGINE_UNAVAILABLE: semantic index task failed".to_string())?
+            .map_err(|error| crate::semantic_index_runtime::semantic_failure_message(&error))?;
             (binding, true)
         }
     };

@@ -173,7 +173,7 @@ async fn run_program_kernel(
     let front_max_size =
         usize::try_from(medulla_server_api_knob_config::knob_config::knobs().front_max_size)
             .unwrap_or(usize::MAX);
-    let mut kernel = tokio::task::spawn_blocking(move || {
+    let mut kernel = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         NativeCompiler::compile_with_front_bound(&request, &kernel_token, front_max_size)
     });
     let began = Instant::now();

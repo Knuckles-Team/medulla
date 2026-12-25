@@ -152,25 +152,28 @@ mod served {
             let request = Arc::clone(&request);
             let store = Arc::clone(&store);
             let owner = owner.clone();
-            tokio::task::spawn_blocking(move || -> Result<_, String> {
-                let bytes = read_owned_blob(
-                    store.as_ref(),
-                    &owner,
-                    &format!("cas:sha256:{}", request.pack_digest),
-                    medulla_work_types::scheduler_config::DEFAULT_CHANGESET_MAX_BLOB_BYTES as usize,
-                )
-                .map_err(|error| refusal(ChangesetRefusal::BlobNotFound, &error))?;
-                let objects =
-                    decode_pack(request.object_format, &bytes).map_err(|error| error.message())?;
-                plan_import(
-                    request.object_format,
-                    &objects,
-                    &request.head,
-                    &branch_head,
-                    medulla_work_types::scheduler_config::HISTORY_KNOBS[0].2,
-                )
-                .map_err(|error| error.message())
-            })
+            medulla_kernel::kernel::dispatch_support::spawn_blocking(
+                move || -> Result<_, String> {
+                    let bytes = read_owned_blob(
+                        store.as_ref(),
+                        &owner,
+                        &format!("cas:sha256:{}", request.pack_digest),
+                        medulla_work_types::scheduler_config::DEFAULT_CHANGESET_MAX_BLOB_BYTES
+                            as usize,
+                    )
+                    .map_err(|error| refusal(ChangesetRefusal::BlobNotFound, &error))?;
+                    let objects = decode_pack(request.object_format, &bytes)
+                        .map_err(|error| error.message())?;
+                    plan_import(
+                        request.object_format,
+                        &objects,
+                        &request.head,
+                        &branch_head,
+                        medulla_work_types::scheduler_config::HISTORY_KNOBS[0].2,
+                    )
+                    .map_err(|error| error.message())
+                },
+            )
             .await
         };
         let plan = match planned {
@@ -243,7 +246,7 @@ mod served {
                 let owner = owner.clone();
                 let request = Arc::clone(&request);
                 let base_head = chain_head.clone();
-                tokio::task::spawn_blocking(move || {
+                medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
                     materialize(
                         &planned,
                         &ChunkStoreBlobs(store.as_ref(), &owner),

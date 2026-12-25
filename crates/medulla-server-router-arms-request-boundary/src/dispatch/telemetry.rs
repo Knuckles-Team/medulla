@@ -95,7 +95,7 @@ async fn derive(
     collect::require_tenant_streams(&tenant, &request.streams)?;
     let obs = observability_store(state).await?;
     let streams = request.streams;
-    let signals = tokio::task::spawn_blocking(move || {
+    let signals = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         collect::tenant_signals(&obs, &tenant, &window, &streams)
     })
     .await

@@ -34,7 +34,7 @@ async fn register_udf(call: OwnerScopedCall<'_>, id: String, wasm: Vec<u8>) -> R
     let registry = call.state.read().await.udf_registry.clone();
     // Compile off-reactor (cranelift codegen is CPU-bound).
     let id_for_task = id.clone();
-    let res = tokio::task::spawn_blocking(move || {
+    let res = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         registry.register(
             &owner,
             &id_for_task,
@@ -65,7 +65,10 @@ async fn run_udf(call: OwnerScopedCall<'_>, id: String, input: Vec<u8>) -> Respo
     let registry = call.state.read().await.udf_registry.clone();
     // Run off-reactor: a fuel-killed infinite loop traps here without stalling
     // the Tokio runtime. The sandbox enforces fuel + memory + no-host-caps.
-    let res = tokio::task::spawn_blocking(move || registry.run(&caller, &id, &input)).await;
+    let res = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        registry.run(&caller, &id, &input)
+    })
+    .await;
     match res {
         Ok(Ok(out)) => Response::ok(
             req_id,

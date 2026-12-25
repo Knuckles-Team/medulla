@@ -507,7 +507,7 @@ impl<'a> StreamingRequest<'a> {
             medulla_persistence_records::agent_library::shared_agent_library(self.state).await?;
         let tenant = self.carrier.log_owner().0.to_string();
         let named = graph.to_string();
-        tokio::task::spawn_blocking(move || {
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             store.connector_pack_projection_watermark(&tenant, &named)
         })
         .await
