@@ -498,6 +498,7 @@ impl SqlAuthority {
             write,
             batch,
             source_version,
+            step: None,
         })
     }
 
@@ -523,7 +524,15 @@ impl SqlAuthority {
             write,
             batch: batch.clone(),
             source_version: None,
+            step: matches!(begun, Begin::Apply { .. }).then_some("SQL tables"),
         };
+        // MEDULLA-IDENTITY-R760.29: the write is its turn now. A replay writes nothing.
+        if matches!(begun, Begin::Apply { .. }) {
+            if let Err(refusal) = medulla_semantic_index::unreadable::admit_rights() {
+                mutation.abort()?;
+                return Err(refusal);
+            }
+        }
         Ok((mutation, begun))
     }
 
@@ -558,6 +567,8 @@ pub(crate) struct SqlMutation<'a> {
     write: AdmittedMutation<'a, SqlOwner>,
     batch: MutationBatch,
     source_version: Option<u64>,
+    /// The step of a request this write is; a replay and a maintenance write are none.
+    step: Option<&'static str>,
 }
 
 impl SqlMutation<'_> {
@@ -619,7 +630,11 @@ impl SqlMutation<'_> {
 
     /// Commit an already-finished write.
     pub(crate) fn commit_finished(self) -> Result<(), String> {
-        self.authority.mutations.commit(self.write, &self.batch)
+        self.authority.mutations.commit(self.write, &self.batch)?;
+        self.step
+            .into_iter()
+            .for_each(medulla_semantic_index::unreadable::note_stored);
+        Ok(())
     }
 
     /// Persist the batch's terminal metadata and commit the write.

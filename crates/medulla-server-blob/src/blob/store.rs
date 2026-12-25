@@ -639,7 +639,19 @@ impl RedbChunkStore {
         let owner = self.scope_handle(&batch.identity)?;
         let owner = owner.as_ref();
         let (txn, begun) = self.mutations.admit(owner, batch)?;
-        self.complete_write(owner, txn, batch, begun, committed_at_ms, apply)
+        // MEDULLA-IDENTITY-R760.29: the write is its turn now. A replay writes nothing.
+        let applies = matches!(begun, Begin::Apply { .. });
+        if applies {
+            if let Err(refusal) = medulla_server_api::request_scope::admit_rights() {
+                txn.abort()?;
+                return Err(refusal);
+            }
+        }
+        let answer = self.complete_write(owner, txn, batch, begun, committed_at_ms, apply)?;
+        if applies {
+            medulla_server_api::request_scope::note_stored("blobs");
+        }
+        Ok(answer)
     }
 
     /// Stage an ALREADY admitted batch's owner rows, persist the exact verdict as the

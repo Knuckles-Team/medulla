@@ -624,7 +624,14 @@ async fn commit_writes(
         materialization_manifest: graph_context.materialization_manifest.as_ref(),
         write_coalescer: None,
     };
-    let response = medulla_server_mutation::mutation::commit_conditional_mutation_async(
+    // MEDULLA-IDENTITY-R760.29: the store asks these again when the write is its turn.
+    let rights = medulla_server_api::request_scope::admitted_rights(
+        &session.state,
+        verified.agent_id(),
+        Some(&verified),
+    )
+    .await;
+    let commit = medulla_server_mutation::mutation::commit_conditional_mutation_async(
         &ctx,
         &plan,
         &method,
@@ -636,8 +643,8 @@ async fn commit_writes(
             .await
             .map_err(|_| "Cypher commit task failed".to_string())?
         },
-    )
-    .await;
+    );
+    let (response, _) = medulla_server_api::request_scope::watched_on(rights, commit).await;
     response_query_result(response)
 }
 

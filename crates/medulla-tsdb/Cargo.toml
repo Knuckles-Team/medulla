@@ -23,7 +23,7 @@ default = []
 # the finance kernels (medulla-compute) for the primitive reuse. The native TS
 # primitives (ASOF / gap-fill / time_bucket / OHLC / decay_weighted_mean) need
 # NOTHING but this — no DataFusion (the Pi contract).
-redb-store = ["dep:redb", "dep:medulla-storage", "dep:medulla-transaction"]
+redb-store = ["dep:redb", "dep:medulla-semantic-index", "dep:medulla-storage", "dep:medulla-transaction"]
 # The development/test composition root for the store's scope grants
 # (`dev_scope_grant`). OFF by default and deliberately folded into NO tier
 # aggregate: the benchmark binary and the integration tests need a
@@ -83,6 +83,7 @@ medulla-numeric-risk = { path = "../medulla-numeric-risk" }
 # are gated behind the SAME `redb-store` feature redb itself is behind, so the
 # lean/Pi build links none of them.
 medulla-storage = { path = "../medulla-storage", optional = true }
+medulla-semantic-index = { path = "../medulla-semantic-index", optional = true }
 medulla-transaction = { path = "../medulla-transaction", optional = true }
 arrow = { version = "58.4", optional = true }
 datafusion = { version = "54", default-features = false, optional = true }

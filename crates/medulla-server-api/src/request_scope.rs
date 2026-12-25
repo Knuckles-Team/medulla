@@ -31,6 +31,75 @@ pub async fn watched<F: Future>(request: F) -> (F::Output, bool) {
     medulla_semantic_index::unreadable::Watched::new(request).await
 }
 
+/// [`watched`], with every commit of `request` held against `rights` (MEDULLA-IDENTITY-R760.29).
+pub async fn watched_on<F: Future>(
+    rights: Option<Arc<dyn medulla_semantic_index::commit_rights::CommitRights>>,
+    request: F,
+) -> (F::Output, bool) {
+    medulla_semantic_index::unreadable::Watched::new(request)
+        .on_rights(rights)
+        .await
+}
+
+/// Ask the rights of the running request for the last time, before it ends them itself.
+pub fn settle_rights() -> Result<(), String> {
+    medulla_semantic_index::unreadable::settle_rights()
+}
+
+/// Refuse the write of the running request when its caller lost a right while it waited. A store
+/// asks this once the write is its turn, before the first row (MEDULLA-IDENTITY-R760.29).
+pub fn admit_rights() -> Result<(), String> {
+    medulla_semantic_index::unreadable::admit_rights()
+}
+
+/// The end of a refusal that another try may get past.
+pub const JUDGED_ANEW: &str = medulla_semantic_index::commit_rights::JUDGED_ANEW;
+
+/// Note that the running request stored something in `place`.
+pub fn note_stored(place: &str) {
+    medulla_semantic_index::unreadable::note_stored(place);
+}
+
+/// Why a commit of the running request was refused for its rights, with what it stored before.
+pub fn refused_for_rights() -> Option<String> {
+    medulla_semantic_index::unreadable::refused_for_rights()
+}
+
+/// The rights `agent` is admitted on now (MEDULLA-IDENTITY-R760.29). `context` is the signed
+/// request it sent; a login of a wire has none.
+#[cfg(feature = "security")]
+pub async fn admitted_rights(
+    state: &tokio::sync::RwLock<crate::state::ServerState>,
+    agent: &str,
+    context: Option<&medulla_server_api_knob_config::authority_context::VerifiedRequestContext>,
+) -> Option<Arc<dyn medulla_semantic_index::commit_rights::CommitRights>> {
+    use medulla_isolation::rbac_persist::kept_rights::ActingDelegation;
+    let acting = context.filter(|context| context.acting_host().is_some());
+    let delegation = acting.and_then(|context| {
+        Some(ActingDelegation {
+            id: context.delegation_claim()?.to_string(),
+            tenant: context.tenant().to_string(),
+            scopes: &medulla_capabilities::scopes::ScopeRegistry,
+        })
+    });
+    let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+    state
+        .read()
+        .await
+        .isolation
+        .admitted_rights(agent, delegation, now_ms)
+}
+
+/// A build without the policy store admits nobody on a stored right.
+#[cfg(not(feature = "security"))]
+pub async fn admitted_rights(
+    _state: &tokio::sync::RwLock<crate::state::ServerState>,
+    _agent: &str,
+    _context: Option<&medulla_server_api_knob_config::authority_context::VerifiedRequestContext>,
+) -> Option<Arc<dyn medulla_semantic_index::commit_rights::CommitRights>> {
+    None
+}
+
 /// Run `work`, whose result is stored, and refuse it if it read vectors that can not be read.
 pub fn refuse_unreadable<T>(work: impl FnOnce() -> T) -> Result<T, String> {
     medulla_semantic_index::unreadable::refuse_if_read(work)

@@ -287,6 +287,16 @@ fn handle_cmd(
     // op on whichever path it took — don't assert a specific path was taken).
     stats: &RedbCommitStats,
 ) -> bool {
+    let cmd = match cmd {
+        Cmd::Held { rights, write } => match rights.ask() {
+            Ok(()) => *write,
+            Err(refusal) => {
+                write.refuse(refusal);
+                return false;
+            }
+        },
+        cmd => cmd,
+    };
     // Every `commit_and_notify` call in this function MUST go through this helper so
     // the batch is recorded before it is committed+acked, exactly like `run`'s
     // `commit_now` — same ordering guarantee (record happens-before the oneshot

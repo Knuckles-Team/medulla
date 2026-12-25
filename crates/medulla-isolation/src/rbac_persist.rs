@@ -463,6 +463,7 @@ pub trait RbacPolicyStore: Send + Sync {
 mod data_product;
 mod durable_write;
 mod kept_image;
+pub mod kept_rights;
 mod memory_store;
 mod profile_grant;
 mod reservation;

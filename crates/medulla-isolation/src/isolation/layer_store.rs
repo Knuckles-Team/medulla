@@ -87,6 +87,21 @@ impl IsolationLayer {
         self.persist.clone()
     }
 
+    /// The rights `agent` is admitted on at `now_ms`, to be asked again where its write commits
+    /// (MEDULLA-IDENTITY-R760.29); `None` without a policy store, where nothing is admitted.
+    #[cfg(feature = "security")]
+    pub fn admitted_rights(
+        &self,
+        agent: &str,
+        delegation: Option<crate::rbac_persist::kept_rights::ActingDelegation>,
+        now_ms: u64,
+    ) -> Option<std::sync::Arc<dyn medulla_semantic_index::commit_rights::CommitRights>> {
+        let store = self.persist.clone()?;
+        Some(crate::rbac_persist::kept_rights::admitted(
+            store, agent, delegation, now_ms,
+        ))
+    }
+
     /// MEDULLA-DECISION-ENGINE-R036.103: a reservation or its release moves the durable
     /// revision without changing the policy or the identities. Adopt the new revision only
     /// when the durable image still equals this layer's, so the next checked save is not

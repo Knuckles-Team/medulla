@@ -83,6 +83,7 @@ security = ["oidc", "medulla-server-api/security", "medulla-graph-core/security"
 test-support = ["medulla-server-api/test-support", "medulla-kernel/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-agent-types/test-support", "medulla-catalog-types/test-support", "medulla-identity-core-types/test-support", "medulla-identity-core-types-store/test-support", "medulla-protocol-types/test-support", "medulla-exec/test-support"]
 wasm-udf = ["dep:medulla-wasm", "dep:medulla-plan", "medulla-server-api/wasm-udf", "medulla-exec/wasm-udf", "medulla-plan?/wasm-udf", "medulla-protocol-types/wasm-udf", "medulla-types/wasm-udf", "medulla-query-types/wasm-udf", "medulla-wasm?/wasm-udf"]
 [dev-dependencies]
+medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-query-types = { path = "../medulla-query-types", features = ["test-support"] }

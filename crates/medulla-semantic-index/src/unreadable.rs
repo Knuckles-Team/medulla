@@ -8,7 +8,11 @@
 //! which a caller could take for "nothing found". So a request runs in a [`Watched`] scope that
 //! keeps a note of such a read: the request answers [`REFUSAL`] in place of its result, and
 //! [`admit_commit`] refuses a commit that would store something derived from that read.
+//!
+//! The rights of the caller (MEDULLA-IDENTITY-R760.29): the scope also carries what the request
+//! was admitted on ([`CommitRights`]), and a commit is refused when that no longer stands.
 
+use crate::commit_rights::{CommitRights, RightsAtCommit};
 use std::cell::RefCell;
 use std::future::Future;
 use std::pin::Pin;
@@ -64,15 +68,20 @@ struct Notes {
     read: AtomicBool,
     committed: AtomicBool,
     rows: Arc<Rows>,
+    rights: RightsAtCommit,
 }
 
 impl Notes {
-    /// The notes of work that starts inside the current one: vectors of its own, the same rows.
+    /// The notes of work that starts inside the current one: vectors of its own, the same rows
+    /// and the same rights.
     fn inner() -> Arc<Self> {
+        let outer = current();
         Arc::new(Self {
-            rows: current()
+            rows: outer
+                .as_ref()
                 .map(|outer| Arc::clone(&outer.rows))
                 .unwrap_or_default(),
+            rights: outer.map(|outer| outer.rights.clone()).unwrap_or_default(),
             ..Self::default()
         })
     }
@@ -153,6 +162,36 @@ pub fn refused_for_rows() -> Option<&'static str> {
         .filter(|_| rows.refused.load(Ordering::Acquire))
 }
 
+/// The rights of the running request, for a commit another thread starts.
+pub fn rights_at_commit() -> RightsAtCommit {
+    current()
+        .map(|notes| notes.rights.clone())
+        .unwrap_or_default()
+}
+
+/// Refuse a commit of the running request when the caller lost a right the request was admitted
+/// on. A store asks this once the write is its turn, before the first row.
+pub fn admit_rights() -> Result<(), String> {
+    rights_at_commit().ask()
+}
+
+/// Ask the rights of the running request for the last time: the request ends them itself, and
+/// what it began must be able to finish.
+pub fn settle_rights() -> Result<(), String> {
+    rights_at_commit().settle()
+}
+
+/// Note that the running request stored something in `place`.
+pub fn note_stored(place: &str) {
+    rights_at_commit().stored(place);
+}
+
+/// Why a commit of the running request was refused for its rights, with what the request stored
+/// before.
+pub fn refused_for_rights() -> Option<String> {
+    rights_at_commit().refusal()
+}
+
 /// Admit one durable commit of the running request, or refuse it because the request read an
 /// unreadable store and would store what it derived without the vectors, or because it met an
 /// unreadable row.
@@ -199,6 +238,22 @@ impl<F: Future> Watched<F> {
             request: Box::pin(request),
             notes: Some(Notes::inner()),
         }
+    }
+
+    /// Hold every commit of the request against `rights`.
+    #[must_use]
+    pub fn on_rights(mut self, rights: Option<Arc<dyn CommitRights>>) -> Self {
+        let rows = self
+            .notes
+            .take()
+            .map(|notes| Arc::clone(&notes.rows))
+            .unwrap_or_default();
+        self.notes = Some(Arc::new(Notes {
+            rows,
+            rights: rights.map(RightsAtCommit::held).unwrap_or_default(),
+            ..Notes::default()
+        }));
+        self
     }
 
     /// Run `request`, which another task drives, in the scope of the caller.
@@ -270,6 +325,73 @@ mod tests {
         assert_eq!(commit_then_read, Ok(Ok(())));
         note();
         assert_eq!(admit_commit(), Ok(()), "no scope, no note");
+    }
+
+    struct Until(AtomicBool);
+
+    impl CommitRights for Until {
+        fn still_stand(&self) -> Result<(), String> {
+            match self.0.load(Ordering::Acquire) {
+                true => Err("WRITE_CONFLICT: lost".to_string()),
+                false => Ok(()),
+            }
+        }
+    }
+
+    fn finished<F: Future>(request: Watched<F>) -> F::Output {
+        let mut request = std::pin::pin!(request);
+        let waker = std::task::Waker::noop();
+        match request.as_mut().poll(&mut Context::from_waker(waker)) {
+            Poll::Ready((output, _)) => output,
+            Poll::Pending => panic!("the request waits for nothing"),
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.29
+    #[test]
+    fn a_lost_right_refuses_every_commit_of_its_request_on_every_thread_until_it_is_settled() {
+        let lost = Arc::new(Until(AtomicBool::new(false)));
+        let rights: Arc<dyn CommitRights> = lost.clone();
+        let refused = Err("WRITE_CONFLICT: lost".to_string());
+        let seen = finished(
+            Watched::new(async {
+                let held = admit_rights();
+                let elsewhere = rights_at_commit();
+                lost.0.store(true, Ordering::Release);
+                let elsewhere = std::thread::spawn(move || elsewhere.ask());
+                let inner = refuse_if_read(admit_rights);
+                let settled = settle_rights();
+                (
+                    held,
+                    admit_rights(),
+                    elsewhere.join().unwrap(),
+                    inner,
+                    settled,
+                )
+            })
+            .on_rights(Some(Arc::clone(&rights))),
+        );
+        assert_eq!(
+            seen,
+            (
+                Ok(()),
+                refused.clone(),
+                refused.clone(),
+                Ok(refused.clone()),
+                refused
+            )
+        );
+        lost.0.store(false, Ordering::Release);
+        let seen = finished(
+            Watched::new(async {
+                let settled = settle_rights();
+                lost.0.store(true, Ordering::Release);
+                (settled, admit_rights(), refuse_if_read(admit_rights))
+            })
+            .on_rights(Some(rights)),
+        );
+        assert_eq!(seen, (Ok(()), Ok(()), Ok(Ok(()))));
+        assert_eq!(admit_rights(), Ok(()), "no scope, no rights to ask for");
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R086.13

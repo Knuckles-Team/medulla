@@ -32,6 +32,13 @@ pub(crate) fn current_write_count(graph_fname: &str) -> Result<Option<WriteCount
     }))
 }
 
+/// The answer of a commit in `graph_fname`, noted for the running request when it stands.
+pub(crate) fn noted<T, E>(graph_fname: &str, committed: Result<T, E>) -> Result<T, E> {
+    committed.inspect(|_| {
+        medulla_semantic_index::unreadable::note_stored(&format!("graph {graph_fname}"));
+    })
+}
+
 impl RedbBackend {
     /// Record `principal` as the creator of `graph_fname`; a graph with a creator keeps it.
     pub async fn record_graph_creator(
@@ -183,6 +190,63 @@ mod tests {
             backend.graph_creator(GRAPH).await.expect("creator"),
             Some("first".to_string())
         );
+    }
+
+    struct Asked(std::sync::atomic::AtomicBool);
+
+    impl medulla_semantic_index::commit_rights::CommitRights for Asked {
+        fn still_stand(&self) -> Result<(), String> {
+            match self.0.load(std::sync::atomic::Ordering::Acquire) {
+                true => Err("WRITE_CONFLICT: lost".to_string()),
+                false => Ok(()),
+            }
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.29
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_writer_asks_the_rights_when_the_write_is_its_turn() {
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let backend =
+            RedbBackend::open_with_shards(dir.path().to_string_lossy().to_string(), 64, 1)
+                .expect("open");
+        let rights = Arc::new(Asked(std::sync::atomic::AtomicBool::new(false)));
+        let write = |node: &'static str| {
+            let method = Method::AddNode {
+                node_id: node.to_string(),
+                properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({}))
+                    .expect("encode"),
+            };
+            let (backend, rights) = (&backend, rights.clone());
+            async move {
+                medulla_server_api::request_scope::watched_on(Some(rights), async move {
+                    backend.record_durable(GRAPH, &method).await
+                })
+                .await
+                .0
+            }
+        };
+        assert_eq!(write("n1").await, Ok(()));
+        rights.0.store(true, std::sync::atomic::Ordering::Release);
+        assert_eq!(write("n2").await, Err("WRITE_CONFLICT: lost".to_string()));
+        // The native commands of a caller wait for the same writer.
+        let native = medulla_server_api::request_scope::watched_on(Some(rights.clone()), async {
+            let lane = backend
+                .commit_development_lane(GRAPH, Method::Ping, 1)
+                .await;
+            let cell = backend.commit_capacity_lease(GRAPH, Method::Ping).await;
+            let topic = backend.subscribe_mutation_outbox(GRAPH, "c", "t").await;
+            [lane.err(), cell.err(), topic.err()]
+        });
+        for refusal in native.await.0 {
+            assert_eq!(refusal.as_deref(), Some("WRITE_CONFLICT: lost"));
+        }
+        rights.0.store(false, std::sync::atomic::Ordering::Release);
+        assert_eq!(write("n3").await, Ok(()), "the writer goes on");
+        let version = PersistenceBackend::read_mutation_graph_version(&backend, GRAPH).await;
+        assert_eq!(version, Ok(Some(2)), "the refused write moved nothing");
+        assert!(backend.write_days(GRAPH, 0).await.expect("days").is_empty());
     }
 
     // spec: MEDULLA-IDENTITY-R700.7

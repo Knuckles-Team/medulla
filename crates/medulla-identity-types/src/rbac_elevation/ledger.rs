@@ -377,6 +377,17 @@ impl ElevationLedger {
             .map(|lease| lease.elevation_id.as_str())
     }
 
+    /// Every lease that grants something to `agent_id` at `now_ms`.
+    pub fn active_for<'a>(
+        &'a self,
+        agent_id: &'a str,
+        now_ms: u64,
+    ) -> impl Iterator<Item = &'a ElevationLease> {
+        self.leases.values().filter(move |lease| {
+            lease.grantee == agent_id && lease.effective_status(now_ms) == ElevationStatus::Active
+        })
+    }
+
     /// Leases visible to `actor` at `now_ms`, with their effective status.
     pub fn visible_to(&self, actor: &ElevationActor, now_ms: u64) -> Vec<ElevationLease> {
         self.leases
