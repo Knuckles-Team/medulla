@@ -23,7 +23,7 @@ use medulla_protocol_types::protocol::Method;
 use medulla_types_contract::contract::Digest256;
 use redb::ReadableTable;
 
-use super::{ConnectorPackHeadRow, ConnectorPackMemberRow};
+use super::{ConnectorPackHeadRow, ConnectorPackMemberRow, ConnectorPackReleaseRow};
 use crate::connector_pack::undecodable::ConnectorPackUndecodableExt;
 use medulla_agent_types::agent_component::MAX_EVENT_REVISIONS;
 use medulla_persistence_records::agent_component::component_tables;
@@ -595,9 +595,7 @@ fn apply_head(
             committed_at_ms: plan.record.committed_at_ms,
         },
         receipt: receipt.clone(),
-        conformance_evidence: Some(issue_conformance_evidence(plan)),
         projection_retry: None,
-        release: plan.release.clone(),
         pending_release: None,
         ended_releases,
         catalog,
@@ -607,7 +605,12 @@ fn apply_head(
         .open_table(medulla_storage::CONNECTOR_PACK_HEADS)?
         .insert((tenant, connector), bytes.as_slice())
         .map_err(|error| error.to_string())?;
-    Ok(())
+    let release = ConnectorPackReleaseRow {
+        binding_revision: plan.record.binding_revision,
+        release: plan.release.clone(),
+        conformance_evidence: issue_conformance_evidence(plan),
+    };
+    super::release::write_release_row(write, tenant, connector, &release)
 }
 
 /// The evidence the import issues: one fingerprint per tool the committed pack serves (a
@@ -698,7 +701,7 @@ mod tests {
         // The bound stays real: a holder past the archive total matches nothing.
         assert_eq!(
             matching_body_holders(
-                &[holder((16 << 20) + 1)],
+                &[holder(super::MAX_PACK_ARCHIVE_BYTES + 1)],
                 "component:ontology-large",
                 1,
                 &body

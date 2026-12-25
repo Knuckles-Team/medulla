@@ -7,10 +7,10 @@ use super::{
 };
 use crate::owner::registry::{
     predecessor_evidence, CAPABILITY_REWARD, CONCEPT_IDS, CONCEPT_LINEAGE_EDGES,
-    DECISION_RETRY_ALLOWANCES, KV_COLD, MCP_CATALOG_CONFIGS, MCP_CATALOG_SCOPES, RBAC_DATA_PRODUCT,
-    RBAC_PROFILE_USE_GRANT, SEMANTIC_EMBEDDING_VERSION_TAGS, SEMANTIC_MODALITY_CHECKS,
-    SEMANTIC_PROMOTION_VERDICTS, SEMANTIC_STAGE_RECEIPTS, TASK_DEAD_LETTERS, TASK_QUEUE_OLDEST,
-    TASK_QUEUE_TOTALS,
+    CONNECTOR_PACK_RELEASES, DECISION_RETRY_ALLOWANCES, KV_COLD,
+    MCP_CATALOG_CONFIGS, MCP_CATALOG_SCOPES, RBAC_DATA_PRODUCT, RBAC_PROFILE_USE_GRANT,
+    SEMANTIC_EMBEDDING_VERSION_TAGS, SEMANTIC_MODALITY_CHECKS, SEMANTIC_PROMOTION_VERDICTS,
+    SEMANTIC_STAGE_RECEIPTS, TASK_DEAD_LETTERS, TASK_QUEUE_OLDEST, TASK_QUEUE_TOTALS,
 };
 use crate::owner::sql_checkpoint_upgrade::{
     begin_immediate_upgrade_write, read_upgrade_write_manifest, stage_upgrade_manifest,
@@ -179,6 +179,9 @@ fn open_agent_library_tables(
     if source != AgentLibrarySource::RetryAllowances {
         open_capability_reward_table(write)?;
     }
+    write
+        .open_table(CONNECTOR_PACK_RELEASES)
+        .map_err(|error| error.to_string())?;
     write
         .open_table(DECISION_RETRY_ALLOWANCES)
         .map(|_| ())

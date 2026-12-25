@@ -87,6 +87,8 @@ pub struct AgentLibraryStore {
     serving_principal: String,
     /// How many commits have added outbox rows since this store was opened.
     arrivals: tokio::sync::watch::Sender<u64>,
+    /// How many commits this store has made since it was opened.
+    commits: std::sync::atomic::AtomicU64,
     /// The pack imports that wait for a commit.
     pub(crate) joined_imports: crate::connector_pack_rows::joined::JoinedImports,
     /// Derived, rebuildable per-process state that callers keep beside the
@@ -137,6 +139,7 @@ impl AgentLibraryStore {
             scopes: Mutex::new(HashMap::new()),
             serving_principal,
             arrivals: tokio::sync::watch::Sender::new(0),
+            commits: Default::default(),
             joined_imports: Default::default(),
             derived: Mutex::new(HashMap::new()),
         })

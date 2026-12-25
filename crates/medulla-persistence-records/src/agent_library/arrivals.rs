@@ -2,6 +2,7 @@
 //! (MEDULLA-DURABLE-KERNEL-R004.5). Every commit of this store passes
 //! [`AgentLibraryStore::commit_batch`], which counts the commits that add outbox rows.
 
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -21,10 +22,17 @@ impl AgentLibraryStore {
         batch: &MutationBatch,
     ) -> Result<(), String> {
         self.mutations.commit(txn, batch)?;
+        self.commits.fetch_add(1, Ordering::Release);
         if !batch.outbox.is_empty() {
             self.arrivals.send_modify(|commits| *commits += 1);
         }
         Ok(())
+    }
+
+    /// The commits made so far. A reader that takes the count before it reads the store knows
+    /// from an unchanged count that its answer still stands.
+    pub fn commits(&self) -> u64 {
+        self.commits.load(Ordering::Acquire)
     }
 }
 

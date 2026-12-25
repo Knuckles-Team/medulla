@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Changed (3.3.6): an idle engine reads no connector
+
+The projection worker looks for due retries after a commit and when the next one is due, no longer twice
+a second. A question about the state of a connector no longer reads its tools
+(MEDULLA-TYPED-PACKS-R106.22).
+
 ## Added (3.3.6): the resources of a connector are assets of the catalog
 
 Each resource of a pack is a `cat:ResourceAsset` with its URI as its name, beside the tools, prompts and
