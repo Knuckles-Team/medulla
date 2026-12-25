@@ -27,7 +27,12 @@ async fn resolve_union_cores(
             return Err(denied);
         }
     }
-    let cores = medulla_server_api::api::reentry::open_graphs(state, graphs.to_vec()).await?;
+    let tenant = read_authority
+        .carrier()
+        .map_or("", |carrier| carrier.log_owner().0);
+    let cores =
+        medulla_server_api::api::reentry::open_graphs_to_read(state, tenant, graphs.to_vec())
+            .await?;
     Ok(cores
         .iter()
         .map(|(_, core)| read_authority.project_core(core))

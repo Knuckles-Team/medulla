@@ -69,6 +69,18 @@
       ]
     },
     {
+      "call": "Restore",
+      "changes": [
+        "answer RestoreReceipt.ledger removed"
+      ]
+    },
+    {
+      "call": "Reshard",
+      "changes": [
+        "answer ShardReshardReport.ledger removed"
+      ]
+    },
+    {
       "call": "SemanticIndex",
       "changes": [
         "answer SemanticIndexResponse.outcome type",
@@ -257,6 +269,14 @@
         "request AgentLibraryEntryDraft as TemplateBase.model_profile removed",
         "request AgentLibraryEntryDraft as TemplateBase.policy required",
         "request AgentLibraryEntryDraft as TemplateBase.policy_digest removed"
+      ]
+    },
+    {
+      "call": "FleetCatalog",
+      "changes": [
+        "answer FleetCatalogCursor.after_name removed",
+        "request FleetCatalogCursor.after_name removed",
+        "request FleetCatalogCursor.total required"
       ]
     }
   ],

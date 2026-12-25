@@ -159,7 +159,10 @@ mod tests {
                 b.outbox[1].topic = "catalog.trust_flag".into();
             }),
             ("left out", |b| drop(b.outbox.remove(0))),
-            ("sent twice", |b| b.outbox.push(b.outbox[0].clone())),
+            ("sent twice", |b| {
+                let first = b.outbox[0].clone();
+                b.outbox.push(first);
+            }),
             ("another payload", |b| b.outbox[0].payload.push(0)),
             ("another key", |b| b.outbox[0].key.push('x')),
             ("another graph", |b| {

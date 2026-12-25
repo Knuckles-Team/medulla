@@ -7,7 +7,7 @@
 
 use medulla_catalog_types::connector_pack::catalog_machine::PackCatalogEvent;
 use medulla_catalog_types::connector_pack::describe::{ConnectorStatement, PackAgreement};
-use medulla_catalog_types::connector_pack::overview::PackCatalogProgress;
+use medulla_catalog_types::connector_pack::overview::{PackCatalogProgress, RedactedTexts};
 use medulla_catalog_types::connector_pack::PackHeadView;
 use medulla_types_contract::contract::Digest256;
 use medulla_types_contract::transition_refused::TransitionRefused;
@@ -66,6 +66,9 @@ pub struct WrittenCatalog {
     pub pack_digest: Digest256,
     /// The digest of its triples. An empty catalog has none, so nothing stands for it.
     pub content_digest: Option<Digest256>,
+    /// The texts that lack what the graph refuses to store.
+    #[serde(default, skip_serializing_if = "RedactedTexts::is_empty")]
+    pub redacted: RedactedTexts,
 }
 
 /// How the work on a catalog ended.
@@ -220,6 +223,7 @@ mod tests {
             graph: "catalog".into(),
             pack_digest: digest(pack),
             content_digest: Some(digest(content)),
+            redacted: RedactedTexts::default(),
         }
     }
 

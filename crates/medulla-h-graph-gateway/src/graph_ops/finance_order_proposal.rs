@@ -545,7 +545,7 @@ fn admit_promote(
         policy_digest: snapshot.policy_digest.clone(),
         gate_manifest_digest: request.required_gate_manifest_digest.clone(),
         gate_receipt_digests: gate_digests,
-        transaction_revision: core.ledger_len() as u64 + 1,
+        transaction_revision: core.version() + 1,
     };
     let receipt_digest = digest::of_json(RECEIPT_DOMAIN, &receipt);
     let receipt_id = receipt_node_id(&receipt.proposal_id, receipt.revision);

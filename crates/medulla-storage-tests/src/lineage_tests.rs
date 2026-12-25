@@ -63,16 +63,18 @@ fn every_layout_digest_is_pinned() {
 #[test]
 fn graph_shard_before_policy_revisions_matches_the_previous_pin() {
     let predecessor = &GRAPH_SHARD_BEFORE_POLICY_REVISIONS;
-    let mut contracts: Vec<_> =
-        medulla_storage::owner::contract::expected_table_contracts(OwnerLayout::GraphShard)
-            .into_iter()
-            .filter(|contract| {
-                contract.ownership == medulla_storage::physical::manifest::TableOwnership::Ledger
-                    || predecessor
-                        .owner_tables
-                        .contains(&contract.table_id.as_str())
-            })
-            .collect();
+    let mut contracts: Vec<_> = medulla_storage::owner::contract::predecessor_table_contracts(
+        OwnerLayout::GraphShard,
+        predecessor.owner_tables,
+    )
+    .into_iter()
+    .filter(|contract| {
+        contract.ownership == medulla_storage::physical::manifest::TableOwnership::Ledger
+            || predecessor
+                .owner_tables
+                .contains(&contract.table_id.as_str())
+    })
+    .collect();
     medulla_storage::owner::contract::freeze_logical_revisions(predecessor, &mut contracts);
     let digest: String = layout_digest_over(OwnerLayout::GraphShard, &contracts)
         .iter()
@@ -512,16 +514,17 @@ fn agent_library_before_retry_allowances_is_a_frozen_predecessor() {
         AGENT_LIBRARY_PRE_RETRY_ALLOWANCES_DIGEST,
         medulla_storage::test_access::layout_digest(OwnerLayout::AgentLibrary)
     );
-    // The predecessor lacks exactly the new table and has every other one.
+    // The predecessor lacks exactly the two tables of this layout and has every other one.
+    let added = ["connector_pack_releases", "decision_retry_allowance"];
     let current = owner_table_names(OwnerLayout::AgentLibrary);
-    assert!(current.contains(&"decision_retry_allowance"));
-    assert!(!predecessor
-        .owner_tables
-        .contains(&"decision_retry_allowance"));
+    for table in added {
+        assert!(current.contains(&table));
+        assert!(!predecessor.owner_tables.contains(&table));
+    }
     let mut expected: Vec<&str> = current
         .iter()
         .copied()
-        .filter(|table| *table != "decision_retry_allowance")
+        .filter(|table| !added.contains(table))
         .collect();
     expected.sort_unstable();
     let mut declared: Vec<&str> = predecessor.owner_tables.to_vec();
@@ -552,12 +555,14 @@ fn agent_library_before_retry_allowances_is_a_frozen_predecessor() {
 
 /// The current GraphShard census without `removed`, as a sorted set. The shared census macro
 /// fills its insertion slot with each generation's tables, so a table added to the current
-/// layout does not sit at the end of the list: a predecessor is the current set minus the
-/// tables its successors added, compared by name, not by position.
+/// layout does not sit at the end of the list: a predecessor is the current set with the retired
+/// `ledger` and minus the tables its successors added, compared by name, not by position.
 fn graph_shard_census_without(removed: &[&str]) -> Vec<&'static str> {
     let mut tables: Vec<&'static str> = owner_table_names(OwnerLayout::GraphShard)
         .iter()
         .copied()
+        // The table every earlier generation had and the current one retired.
+        .chain(["ledger"])
         .filter(|table| !removed.contains(table))
         .collect();
     tables.sort_unstable();

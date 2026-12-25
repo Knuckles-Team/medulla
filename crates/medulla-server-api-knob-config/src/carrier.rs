@@ -45,6 +45,8 @@ pub struct CarrierAuthority {
     admin: bool,
     can_read: bool,
     can_write: bool,
+    /// Whether the verified token may list the components of its tenant.
+    reads_components: bool,
     /// The verified token's scopes, sorted (MEDULLA-FEDERATED-QUERY-R724).
     scopes: Vec<String>,
     /// The verified request principal, as knowledge units name their owner.
@@ -158,6 +160,7 @@ impl CarrierAuthority {
             admin,
             can_read,
             can_write,
+            reads_components: context.allows_method("agent:component-read", false),
             scopes: sorted_scopes,
             #[cfg(feature = "security")]
             principal: context.principal().to_string(),
@@ -321,6 +324,12 @@ impl CarrierAuthority {
                 .any(|scope| scope == "security:admin" || scope == "security:*")
     }
 
+    /// Whether the token may read the components of its tenant, by the rule of the served
+    /// component reads (MEDULLA-TYPED-PACKS-R106.17).
+    pub fn reads_agent_components(&self) -> bool {
+        self.reads_components
+    }
+
     /// Coarse read capability (`kg:read` or admin). See the field's doc
     /// comment in [`Self::from_verified`] for why this is `true` for every
     /// pre-existing carrier-minting site and only meaningfully varies for the
@@ -459,6 +468,32 @@ impl GraphReadAuthority {
                 principal: context.principal().to_string(),
                 closed: false,
             })
+        }
+    }
+
+    /// The revision of the stored roles, grants and identities this authority judges by. `None`
+    /// when they have no store, so that nothing tells whether they changed.
+    pub fn policy_revision(&self) -> Option<u64> {
+        #[cfg(feature = "security")]
+        {
+            Some(self.isolation.policy_revision()).filter(|revision| *revision != 0)
+        }
+        #[cfg(not(feature = "security"))]
+        {
+            Some(0)
+        }
+    }
+
+    /// Whether `isolation` still holds the policy this authority judges by.
+    pub fn stands_in(&self, isolation: &IsolationLayer) -> bool {
+        #[cfg(feature = "security")]
+        {
+            self.policy_revision() == Some(isolation.policy_revision())
+        }
+        #[cfg(not(feature = "security"))]
+        {
+            let _ = isolation;
+            true
         }
     }
 

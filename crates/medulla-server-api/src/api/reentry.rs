@@ -492,19 +492,38 @@ pub async fn open_graphs(
     state: &Arc<RwLock<ServerState>>,
     names: Vec<String>,
 ) -> Result<Vec<(String, Arc<medulla_graph_core::graph::GraphCore>)>, String> {
+    load_side_by_side(state, &names).await;
+    let current = state.read().await;
     let mut cores = Vec::with_capacity(names.len());
     for name in names {
-        ensure_graph_resident(state, &name).await;
-        let core = {
-            let current = state.read().await;
-            let entry = current.registry.loaded(&name)?;
-            entry.map(|entry| entry.core.clone())
-        };
-        if let Some(core) = core {
-            cores.push((name, core));
+        if let Some(entry) = current.registry.loaded(&name)? {
+            cores.push((name, entry.core.clone()));
         }
     }
     Ok(cores)
+}
+
+/// [`open_graphs`] for a read that holds no lane: it also waits, within what its call may wait,
+/// for the graphs whose further pages are still read (MEDULLA-DURABLE-KERNEL-R086.18). `tenant` is
+/// the verified tenant of the caller, whose places among the waiting calls it takes.
+pub async fn open_graphs_to_read(
+    state: &Arc<RwLock<ServerState>>,
+    tenant: &str,
+    names: Vec<String>,
+) -> Result<Vec<(String, Arc<medulla_graph_core::graph::GraphCore>)>, String> {
+    load_side_by_side(state, &names).await;
+    crate::opening_wait::until_loaded(state, tenant, &names).await;
+    open_graphs(state, names).await
+}
+
+/// Load the first page of each graph of `names` that is not in memory, as many at a time as the
+/// processor ceiling allows.
+async fn load_side_by_side(state: &Arc<RwLock<ServerState>>, names: &[String]) {
+    use futures_util::StreamExt as _;
+    let width = medulla_resource::detect_capacity().reserved_cpus().max(1);
+    futures_util::stream::iter(names)
+        .for_each_concurrent(width, |name| ensure_graph_resident(state, name))
+        .await;
 }
 
 /// Create an internal global graph through the authoritative lifecycle path.

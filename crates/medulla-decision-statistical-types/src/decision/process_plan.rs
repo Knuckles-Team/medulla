@@ -6,10 +6,12 @@
 
 use serde::{Deserialize, Serialize};
 
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types_contract::refusal_code::RefusalCode;
 
 use super::knobs::{KnobSafety, KnobSpec, KnobValue};
 use super::policy::DecisionPolicy;
+use super::tool_set::{ToolSet, MAX_ASKED_SERVERS, MAX_ASKED_TOOLS};
 
 /// A step the plan needs a binding for has none (MEDULLA-CQ-ORCH-R704.6).
 pub const PROCESS_STEP_UNBOUND: &str = "PROCESS_STEP_UNBOUND";
@@ -107,6 +109,20 @@ impl ProcessPlanKnobs {
 pub struct ProcessPlanRequest {
     pub workflow_id: String,
     pub version: u32,
+    /// The servers whose tools take part, and single tools beside them, by id. Absent together
+    /// they ask the whole tenant, which only the System identity may (`TOOL_SET_REQUIRED`); an
+    /// empty list names no tool. The answer, its reasons and its premises name no tool outside.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub servers: Option<BoundedVec<String, MAX_ASKED_SERVERS>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<BoundedVec<String, MAX_ASKED_TOOLS>>,
+}
+
+impl ProcessPlanRequest {
+    /// The tools the question may see.
+    pub fn tool_set(&self) -> ToolSet {
+        ToolSet::of(&self.servers, &self.tools)
+    }
 }
 
 /// What one workflow step runs.
@@ -162,6 +178,8 @@ mod tests {
         let request = ProcessPlanRequest {
             workflow_id: "workflow:triage".to_string(),
             version: 3,
+            servers: None,
+            tools: Some(BoundedVec::new(vec!["mail.send".to_string()]).unwrap()),
         };
         let json = serde_json::to_string(&request).unwrap();
         assert_eq!(

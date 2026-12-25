@@ -1083,6 +1083,23 @@ fn row_level_column(acl: &TableStore, table: &str) -> Result<Option<String>, Str
 
 // ── table creation (registers ownership) ────────────────────────────────────
 
+/// A table with one text column `id` that `authority` owns, under any `name`: how a store looks
+/// whose table took the name of a relation of the engine before that relation existed.
+#[cfg(any(test, feature = "test-support"))]
+pub fn plant_owned_table(
+    authority: &CarrierAuthority,
+    persist_dir: &Path,
+    name: &str,
+) -> Result<(), String> {
+    let id = Column::new("id", ColumnType::Text, false, false);
+    with_source_authority_write(persist_dir, authority, |source| {
+        let store = sql_tables::tenant_table_store(authority.tenant_scope(), persist_dir)?;
+        store.create_table(&TableSchema::new(name, vec![id]), false)?;
+        let operation = owner_operation_id(authority, name);
+        ensure_owner_locked(source._guard, &source.acl, authority, name, operation)
+    })
+}
+
 /// `CREATE TABLE` against the tenant-shared catalog: creates the physical table
 /// (via [`sql_tables::tenant_table_store`]) and, only when this call is the one
 /// that actually created it, registers `authority` as its owner. An
@@ -1096,7 +1113,7 @@ pub fn create_owned_table(
     if_not_exists: bool,
 ) -> Result<bool, String> {
     #[cfg(feature = "security")]
-    identity_view::refuse_reserved_name(&schema.name)?;
+    medulla_tables::system_relation::refuse_reserved_relation(&schema.name)?;
     with_source_authority_write(persist_dir, authority, |source| {
         let tenant_store = sql_tables::tenant_table_store(authority.tenant_scope(), persist_dir)?;
         let created = tenant_store.create_table(schema, if_not_exists)?;
@@ -2213,7 +2230,20 @@ impl AuthorizedReadStore {
     pub fn store(&self) -> &TableStore {
         &self.store
     }
+
+    /// This view, with the relations the engine answers this caller from its own records.
+    #[must_use]
+    pub fn with_system_relations(mut self, relations: Option<SharedSystemRelations>) -> Self {
+        if let Some(relations) = relations {
+            self.store = self.store.with_system_relations(relations);
+        }
+        self
+    }
 }
+
+/// The relations of the engine for one caller and one statement.
+pub type SharedSystemRelations =
+    std::sync::Arc<dyn medulla_tables::system_relation::SystemRelations>;
 
 /// Build the single shared authorized SQL projection used by every served SQL
 /// surface. Tables carry RLS-filtered rows; property graphs are re-admitted
@@ -2557,7 +2587,10 @@ pub(crate) fn selectable_tables(
         cluster_source_ordering_required(),
     )?;
     let tenant_store = sql_tables::tenant_table_store(authority.tenant_scope(), persist_dir)?;
-    let all = tenant_store.list_tables()?;
+    // A table that stands under the name of a relation of the engine is not read: the relation
+    // has the name in every statement, and the table can be renamed or dropped.
+    let mut all = tenant_store.list_tables()?;
+    all.retain(|name| !medulla_tables::system_relation::is_reserved_relation(name));
     if authority.is_admin() {
         return Ok(all);
     }
@@ -2818,6 +2851,43 @@ mod tests {
         }
     }
 
+    /// A table that stands under the name of a relation of the engine is left out of every
+    /// projection, for its owner and for an administrator, so it fails no statement of theirs.
+    // spec: MEDULLA-TYPED-PACKS-R106.17
+    #[test]
+    fn a_table_under_a_reserved_name_is_not_projected() {
+        let dir = test_persist_dir();
+        let owner = authority("alice", "tenant-reserved");
+        let admin = CarrierAuthority::from_verified(
+            &VerifiedRequestContext::verified_for_test_with_scopes(
+                "root",
+                "tenant-reserved",
+                &["*"],
+            ),
+        )
+        .unwrap();
+        let names = [
+            "nodes",
+            "Edges",
+            "connectors",
+            "AGENT_TEMPLATES",
+            "decisions",
+        ];
+        for name in names.iter().chain(&["mine"]) {
+            plant_owned_table(&owner, &dir, name).unwrap();
+        }
+        assert!(admin.is_admin());
+        for reader in [&owner, &admin] {
+            assert_eq!(selectable_tables(reader, &dir).unwrap(), ["mine"]);
+            let read = authorized_read_store(reader, &dir).unwrap();
+            assert_eq!(read.store().list_tables().unwrap(), ["mine"]);
+        }
+        for name in names {
+            let table = schema(name, vec![text_col("id")]);
+            let refused = create_owned_table(&owner, &dir, &table, true).unwrap_err();
+            assert!(refused.contains("reserved table"), "{refused}");
+        }
+    }
     // ── two actors in one tenant share a granted table ──────────────────────
 
     // ── revoke takes effect immediately ─────────────────────────────────────

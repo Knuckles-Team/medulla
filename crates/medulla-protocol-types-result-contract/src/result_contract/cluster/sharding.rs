@@ -11,7 +11,6 @@ pub struct ShardReshardReport {
     pub to_shard: u64,
     pub nodes: u64,
     pub edges: u64,
-    pub ledger: u64,
     pub semantic: u64,
     pub audit: u64,
     pub delta_nodes: u64,

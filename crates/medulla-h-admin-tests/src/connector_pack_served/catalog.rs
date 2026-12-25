@@ -13,13 +13,15 @@ use medulla_catalog_types::connector_pack::{
     ConnectorPackIndex, ConnectorPackOp, ConnectorPackRetireRequest, ConnectorPackUnbindRequest,
 };
 use medulla_h_admin::connector_pack_projection::worker::sweep;
+use medulla_persistence_catalog_ledgers::connector_pack::describe::ConnectorPackDescribeExt;
+use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types::protocol::Method;
 use medulla_types_contract::contract::{Digest256, ResourceId};
 
 use super::{bind, build_pack, context, head_of, imported, ok, refused, skill, tool};
-use super::{Content, Served, ADMIN};
+use super::{Content, Served, ADMIN, TENANT};
 
-const GRAPH: &str = "catalog-of-packs";
+pub(super) const GRAPH: &str = "catalog-of-packs";
 
 pub(super) async fn served() -> (Served, medulla_kernel::crypto::TestEnvReadGuard) {
     let served = Served::new();
@@ -185,7 +187,7 @@ async fn the_catalog_follows_from_the_pack_and_a_new_pack_takes_its_place_at_onc
     assert_eq!(browse(&served).await, (expected.clone(), 3));
     let held = stored(&served).await;
     let digest = first.0.pack_digest.to_hex();
-    assert_eq!(held.iter().filter(|t| t.contains(&digest)).count(), 3);
+    assert_eq!(held.iter().filter(|t| t.contains(&digest)).count(), 1);
     assert!(held
         .iter()
         .any(|t| t.contains("tool:remove") && t.contains("DeleteAction")));
@@ -215,6 +217,141 @@ async fn the_catalog_follows_from_the_pack_and_a_new_pack_takes_its_place_at_onc
     assert!(!held
         .iter()
         .any(|t| t.contains(&digest) || t.contains("tool:remove")));
+}
+
+/// Every resource of a pack is an asset under its URI and
+/// leaves with the pack that no longer has it.
+// spec: MEDULLA-TYPED-PACKS-R106.8
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn every_resource_of_a_pack_is_an_asset() {
+    use medulla_catalog_types::connector_pack::{PackAnnotations, PackEntryKind};
+    let resource = |uri: &str| Content {
+        kind: PackEntryKind::Resource,
+        uri: uri.to_string(),
+        name: uri.rsplit('/').next().unwrap_or(uri).to_string(),
+        media_type: "application/json",
+        body: b"{}".to_vec(),
+        input_schema: None,
+        annotations: PackAnnotations::default(),
+        references: Vec::new(),
+    };
+    let (served, _guard) = served().await;
+    let name = "pack-resources";
+    bind(&served, name, ADMIN).await;
+    let (one, two) = ("config://demo/limits", "data://demo/orders");
+    let first = build_pack(
+        name,
+        &[tool(name, "list", "l"), resource(one), resource(two)],
+    );
+    let receipt = imported(&served, &first, None).await;
+    describe(&served, "resources:1", vec![statement(&first.0)]).await;
+    work(&served).await;
+    let shown = ["list", one, two].map(str::to_string).to_vec();
+    let (mut names, count) = browse(&served).await;
+    names.sort_by_key(|name| shown.iter().position(|other| other == name));
+    assert_eq!((names, count), (shown, 3));
+    let held = stored(&served).await;
+    let typed = |t: &&String| t.contains("catalog#ResourceAsset");
+    assert_eq!(held.iter().filter(typed).count(), 2);
+
+    let second = build_pack(name, &[tool(name, "list", "l"), resource(two)]);
+    let (mut index, archive) = second.clone();
+    index.archive.blob_digest = served.upload(&archive).await;
+    let landed = super::import_uploaded_with(&served, index, Some(head_of(&receipt)), true).await;
+    let _: serde_json::Value = ok("the second import", landed);
+    describe(&served, "resources:2", vec![statement(&second.0)]).await;
+    work(&served).await;
+    let (names, count) = browse(&served).await;
+    assert_eq!(count, 2);
+    assert!(!names.contains(&one.to_string()), "{names:?}");
+
+    // Retired alone, it is in no read before a worker has run.
+    let key = "retire:resource";
+    let uris = vec![two.to_string()];
+    let request = ConnectorPackRetireRequest {
+        context: context(key),
+        connector: ResourceId::new(name).unwrap(),
+        uri_pages: medulla_catalog_types::connector_pack::paginate(uris).unwrap(),
+    };
+    let _: serde_json::Value = ok(
+        "Retire",
+        served.pack(key, ConnectorPackOp::Retire { request }).await,
+    );
+    assert_eq!(browse(&served).await, (vec!["list".to_string()], 1));
+}
+
+/// The address of a resource can name a user and hold a secret. Neither is in the graph or in SQL,
+/// and two such resources stay two assets.
+// spec: MEDULLA-TYPED-PACKS-R106.8
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_address_of_a_resource_is_stored_without_its_secrets() {
+    use medulla_catalog_types::connector_pack::{PackAnnotations, PackEntryKind};
+    let resource = |uri: &str, name: &str| Content {
+        kind: PackEntryKind::Resource,
+        uri: uri.to_string(),
+        name: name.to_string(),
+        media_type: "application/json",
+        body: b"{}".to_vec(),
+        input_schema: None,
+        annotations: PackAnnotations::default(),
+        references: Vec::new(),
+    };
+    let (served, _guard) = served().await;
+    let name = "pack-addresses";
+    bind(&served, name, ADMIN).await;
+    let pack = build_pack(
+        name,
+        &[
+            tool(name, "list", "l"),
+            resource("https://ann:hidden@host/a", "orders-a"),
+            resource("https://host/b?token=hidden", "orders-b"),
+            resource("data://demo/%2Fhome%2Fhidden", "orders-c"),
+        ],
+    );
+    imported(&served, &pack, None).await;
+    describe(&served, "addresses:1", vec![statement(&pack.0)]).await;
+    work(&served).await;
+    let (names, count) = browse(&served).await;
+    assert_eq!(count, 4, "{names:?}");
+    for shown in ["orders-a", "orders-b", "orders-c"] {
+        assert!(names.contains(&shown.to_string()), "{names:?}");
+    }
+    let held = stored(&served).await;
+    assert!(held.iter().all(|t| !t.contains("hidden")), "{held:?}");
+    let query = "SELECT uri FROM connector_resources ORDER BY name";
+    let found = super::catalog_sql::read(&served, "addresses:sql", query).await;
+    let shown = [
+        "https://host/a",
+        "https://host/b?token=",
+        "data://demo/%2Fhome%2Fhidden",
+    ];
+    assert_eq!(found, shown.map(|uri| serde_json::json!({ "uri": uri })));
+}
+
+/// The first catalog is written alone and the others, which wait for it, in one commit. Each is
+/// written at its first attempt.
+// spec: MEDULLA-TYPED-PACKS-R106.13
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn catalogs_of_one_commit_are_written_at_once() {
+    let (served, _guard) = served().await;
+    let names: Vec<String> = (0..8).map(|at| format!("pack-beside-{at}")).collect();
+    let mut statements = Vec::new();
+    for name in &names {
+        bind(&served, name, ADMIN).await;
+        let pack = build_pack(name, &tools(name));
+        imported(&served, &pack, None).await;
+        statements.push(statement(&pack.0));
+    }
+    describe(&served, "describe:beside", statements).await;
+    work(&served).await;
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    for name in &names {
+        let connector = ResourceId::new(name).unwrap();
+        let head = store.described_connector_pack(TENANT, &connector).unwrap();
+        let catalog = head.unwrap().catalog.unwrap();
+        assert_eq!(catalog.state(), PackCatalogProgress::Written, "{name}");
+        assert!(catalog.retry().is_none(), "{catalog:?}");
+    }
 }
 
 // spec: MEDULLA-TYPED-PACKS-R106.10

@@ -272,7 +272,7 @@ pub(super) fn batch_in_tenant(
         batch_id: format!("batch-{key}"),
         identity,
         envelope,
-        operations: vec![publication],
+        operations: vec![publication].into(),
         version_expectation: VersionExpectation::Native(expected),
         placement_epoch: 0,
         fencing_token: None,
@@ -282,7 +282,8 @@ pub(super) fn batch_in_tenant(
             key: "issues".into(),
             payload: vec![1],
             headers: BTreeMap::from([("actor".into(), dev_scope_grant::DEV_PRINCIPAL.into())]),
-        }],
+        }]
+        .into(),
         created_at_ms: 100,
     };
     batch

@@ -20,7 +20,8 @@ fn emit(fixture: &Fixture, owner: &OwnedStoreHandle<LedgerOnlyOwner>, count: u64
             key: format!("batch-{version}"),
             payload: b"snapshot".to_vec(),
             headers: BTreeMap::new(),
-        }];
+        }]
+        .into();
         value
             .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
@@ -158,7 +159,8 @@ fn replacement_claim_and_prune_retain_old_supersession_receipt() {
         key: "batch-1".into(),
         payload: b"funded-snapshot".to_vec(),
         headers: BTreeMap::new(),
-    }];
+    }]
+    .into();
     replacement
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],

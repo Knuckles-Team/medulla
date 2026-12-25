@@ -294,6 +294,8 @@ knobs! {
     connector_pack_projection_max_attempts: u64 = "connector_pack.projection_max_attempts", U64(5), [1, 50], "attempts", Tunable;
     /// Connector-pack projection: delay before the first retry; each later retry doubles it (MEDULLA-TYPED-PACKS-R096.2).
     connector_pack_projection_backoff_ms: u64 = "connector_pack.projection_backoff_ms", U64(1_000), [10, 600_000], "milliseconds", Tunable;
+    /// Connector-pack projection: how long one projection may run before it is given up and its pack waits for the next attempt (MEDULLA-TYPED-PACKS-R096.4).
+    connector_pack_projection_longest_s: u64 = "connector_pack.projection_longest_s", U64(900), [60, 1_500], "seconds", Tunable;
     /// Executor schedule tick: seconds between passes over the due schedule windows.
     jobs_schedule_poll_s: u64 = "jobs.schedule_poll_s", U64(1), [1, 60], "seconds", Tunable;
     /// Schedule budget: default most run seconds one schedule's runs may use per budget period.

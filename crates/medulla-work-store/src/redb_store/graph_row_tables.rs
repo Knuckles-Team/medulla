@@ -23,7 +23,6 @@ pub struct GraphRowTables<'g> {
         ScopedOwnerTableMut<'g, (&'static str, &'static str, u64), &'static [u8]>,
     pub edges:
         ScopedOwnerTableMut<'g, (&'static str, &'static str, &'static str, u32), &'static [u8]>,
-    pub ledger: ScopedOwnerTableMut<'g, (&'static str, u64), &'static str>,
     pub semantic: ScopedOwnerTableMut<'g, &'static str, &'static [u8]>,
     pub command_sequences: ScopedOwnerTableMut<'g, &'static str, u64>,
     pub native_work_items: ScopedOwnerTableMut<'g, (&'static str, &'static str), &'static [u8]>,
@@ -35,11 +34,10 @@ pub struct GraphRowTables<'g> {
 /// table guards open for resource and lane operations. It lets the shared graph
 /// row applier enforce the same scope boundary without opening a second handle
 /// to any table that the caller owns.
-pub struct GraphRowTablesRef<'a, 'n, 'e, 'l, 's, 'w>
+pub struct GraphRowTablesRef<'a, 'n, 'e, 's, 'w>
 where
     'n: 'a,
     'e: 'a,
-    'l: 'a,
     's: 'a,
     'w: 'a,
 {
@@ -51,7 +49,6 @@ where
         (&'static str, &'static str, &'static str, u32),
         &'static [u8],
     >,
-    pub ledger: &'a mut ScopedOwnerTableMut<'l, (&'static str, u64), &'static str>,
     pub semantic: &'a mut ScopedOwnerTableMut<'s, &'static str, &'static [u8]>,
     pub native_work_items:
         &'a mut ScopedOwnerTableMut<'w, (&'static str, &'static str), &'static [u8]>,
@@ -73,7 +70,6 @@ impl<'g> GraphRowTables<'g> {
             current_plans: member
                 .open_scoped_table(super::work_item::current_plan::CURRENT_PLANS)?,
             edges: member.open_scoped_table(EDGES)?,
-            ledger: member.open_scoped_table(LEDGER)?,
             semantic: member.open_scoped_table(SEMANTIC)?,
             command_sequences: member.open_scoped_table(WORK_ITEM_COMMAND_SEQUENCE)?,
             native_work_items: member

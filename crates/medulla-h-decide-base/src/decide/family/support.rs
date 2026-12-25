@@ -3,13 +3,20 @@
 //! returns.
 
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
+use medulla_decision_statistical_types::decision::tool_set::{
+    AskedTools, ToolSet, TOOL_SET_PARAM, TOOL_SET_REQUIRED,
+};
 use medulla_decision_stats::decision::ladder::LadderResult;
+use medulla_decision_types::decision::request::LibraryCandidateScope;
+pub use medulla_persistence_catalog_ledgers::decision_record::{is_connector_kind, within};
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode,
     medulla_decision_types::decision::statistical::DecideRequest,
     medulla_decision_types::decision::statistical::ScoredOption,
     medulla_decision_types::decision::statistical::StatisticalOutcome,
+    medulla_decision_types::decision::statistical::TypedParam,
     medulla_decision_types::decision::statistical::TypedValue,
 };
 use {
@@ -19,6 +26,7 @@ use {
 
 use crate::decide::stat_executor::Executed;
 use crate::decide::stat_support::refusal;
+use crate::decide::SharedState;
 
 /// The Q32 fixed-point value for "chosen".
 const CHOSEN_SCORE: i64 = 1i64 << 32;
@@ -36,6 +44,63 @@ pub fn param<'a>(request: &'a DecideRequest, name: &str) -> Result<Option<&'a Ty
         return Err(invalid(format!("parameter {name} is given more than once")));
     }
     Ok(first.map(|p| &p.value))
+}
+
+/// The set of tools the parameter `tool_set` of a question names, if it has one
+/// (MEDULLA-DECISION-ENGINE-R134.110.8). The guard of `Decide` and every reader of the library
+/// take the set from here.
+pub fn named_tools(params: &[TypedParam]) -> Result<Option<ToolSet>, String> {
+    let mut found = params.iter().filter(|param| {
+        param.name == TOOL_SET_PARAM || matches!(param.value, TypedValue::ToolSet(_))
+    });
+    let Some(param) = found.next() else {
+        return Ok(None);
+    };
+    match (&param.value, found.next()) {
+        (TypedValue::ToolSet(asked), None) if param.name == TOOL_SET_PARAM => {
+            Ok(Some(asked.tool_set()))
+        }
+        _ => Err(invalid(format!(
+            "a question has at most one tool_set, in the parameter {TOOL_SET_PARAM}"
+        ))),
+    }
+}
+
+/// Refuse a request that reads the tools or connectors of the tenant and names no set of them,
+/// which `whole` says, unless the System identity asks (MEDULLA-DECISION-ENGINE-R134.110.8). Only
+/// the host knows which servers and tools a person or a run may use, so an answer over the whole
+/// tenant would name tools the asker has no right to.
+pub async fn require_tool_set(
+    state: &SharedState,
+    verified: &VerifiedRequestContext,
+    whole: bool,
+) -> Result<(), String> {
+    if !whole {
+        return Ok(());
+    }
+    // The owner of an instance without sign-in is registered as System; a program that such an
+    // instance admits under a name of its own is not.
+    let state = state.read().await;
+    if state.isolation.is_system(verified.agent_id()) {
+        return Ok(());
+    }
+    Err(format!(
+        "{}: a question about tools names the servers or the tools that the asker may use",
+        TOOL_SET_REQUIRED.as_str()
+    ))
+}
+
+/// The set a request states beside the library scope it reads, admitted for this asker.
+pub async fn scoped_tool_set(
+    state: &SharedState,
+    verified: &VerifiedRequestContext,
+    scope: &LibraryCandidateScope,
+    asked: Option<&AskedTools>,
+) -> Result<ToolSet, String> {
+    let set = asked.map(AskedTools::tool_set).unwrap_or_default();
+    let of_connectors = scope.kinds.iter().any(|kind| is_connector_kind(*kind));
+    require_tool_set(state, verified, of_connectors && set.is_whole()).await?;
+    Ok(set)
 }
 
 /// The integer parameter `name`, if present; any other type refuses.

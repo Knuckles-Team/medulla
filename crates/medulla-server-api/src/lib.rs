@@ -59,8 +59,12 @@ pub mod read_audit;
 /// Work that runs once inside the System bootstrap request (MEDULLA-REPO-INGEST-R006.6).
 pub mod system_bootstrap;
 
-/// The short wait of a call for its own graph (MEDULLA-DURABLE-KERNEL-R086.12).
+/// The short wait of a call for its graphs (MEDULLA-DURABLE-KERNEL-R086.12).
 pub mod opening_wait;
+
+/// The joined views of the graphs a question reads together (MEDULLA-FEDERATED-QUERY-R768.1).
+#[cfg(feature = "sparql")]
+pub mod joined_views;
 
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)

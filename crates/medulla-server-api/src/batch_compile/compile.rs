@@ -771,6 +771,10 @@ fn finish_batch(
         &actor,
         ctx.batch_id,
     )?;
+    let (operations, outbox) = (
+        medulla_protocol_types::mutation_batch::BatchList::from(operations),
+        medulla_protocol_types::mutation_batch::BatchList::from(outbox),
+    );
     let envelope = compiled_envelope(&ctx, &identity, &actor, &principal, &operations, &outbox)?;
     let mut batch = MutationBatch {
         graph_owner_tenant: None,
@@ -782,8 +786,8 @@ fn finish_batch(
         version_expectation,
         fencing_token,
         authoritative_state: ctx.authoritative_state,
-        operations,
-        outbox,
+        operations: operations.into(),
+        outbox: outbox.into(),
         created_at_ms: ctx.created_at_ms,
     };
     batch.validate()?;
@@ -811,8 +815,8 @@ fn compiled_envelope(
     identity: &MutationScopeIdentity,
     actor: &str,
     serving_principal: &str,
-    operations: &[MutationOperation],
-    outbox: &[MutationOutboxIntent],
+    operations: &medulla_protocol_types::mutation_batch::BatchList<MutationOperation>,
+    outbox: &medulla_protocol_types::mutation_batch::BatchList<MutationOutboxIntent>,
 ) -> Result<medulla_protocol_types::mutation_batch::MutationEnvelope, String> {
     let content = medulla_protocol_types::mutation_batch::BatchContent {
         operations,

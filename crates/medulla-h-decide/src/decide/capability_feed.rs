@@ -28,7 +28,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use medulla_agent_types::agent_component::{
-    AgentComponentEntry, AgentComponentKind, AgentComponentMutationKind, AgentComponentOutboxEvent,
+    AgentComponentEntry, AgentComponentKind, AgentComponentMutationKind,
 };
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_catalog_types::connector_pack::{
@@ -37,6 +37,7 @@ use medulla_catalog_types::connector_pack::{
 use medulla_decision_memory::memory::capability_index::{CapabilityIndex, IndexRefusal};
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
+use medulla_persistence_records::agent_component::events::{Applied, EventFault};
 use medulla_persistence_records::agent_component::AGENT_COMPONENT_OUTBOX_TOPIC;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_transaction::OutboxWrite;
@@ -217,7 +218,14 @@ pub async fn sweep(
                     medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
                         let (index, store, tenant, payload, generation, embedder) = work;
                         if consumer == COMPONENT_CONSUMER {
-                            component_row(&index, &tenant, &payload, &generation, embedder.as_ref())
+                            component_rows(
+                                &index,
+                                &store,
+                                &tenant,
+                                &payload,
+                                &generation,
+                                embedder.as_ref(),
+                            )
                         } else {
                             surface_row(
                                 &index,
@@ -234,7 +242,14 @@ pub async fn sweep(
                 }
             };
             let deferred = matches!(outcome, Err(Settle::Retry(_)));
-            settle(&store, tenant, consumer, lease, outcome).await?;
+            settle(
+                &store,
+                tenant,
+                consumer,
+                (lease, knobs.feed_lease_ms),
+                outcome,
+            )
+            .await?;
             if deferred {
                 // The rows after a deferred one cannot be acknowledged before
                 // it resolves; they are redelivered with it.
@@ -430,6 +445,13 @@ enum Settle {
     Reject(OutboxRejectReason, String),
 }
 
+impl Settle {
+    /// Whether the fault may be gone at the next delivery.
+    fn passes(&self) -> bool {
+        matches!(self, Self::Retry(_))
+    }
+}
+
 async fn claim(
     store: &Arc<AgentLibraryStore>,
     tenant: &str,
@@ -451,10 +473,12 @@ async fn settle(
     store: &Arc<AgentLibraryStore>,
     tenant: &str,
     consumer: &'static str,
-    lease: MutationOutboxLease,
+    (lease, lease_ms): (MutationOutboxLease, u64),
     outcome: Result<(), Settle>,
 ) -> Result<(), String> {
-    let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+    // The row settles at the instant its lease was granted: the lease is fenced by its epoch, so
+    // a row that took longer than one lease still resolves when nobody claimed it again.
+    let now_ms = lease.lease_until_ms.saturating_sub(lease_ms);
     let (store, tenant) = (Arc::clone(store), tenant.to_string());
     match outcome {
         Ok(()) => {
@@ -532,19 +556,36 @@ fn embed_one(
     text: String,
     generation: &(String, u16),
 ) -> Result<Vec<f32>, Settle> {
-    let vectors = embedder.embed(&[text]).map_err(Settle::Retry)?;
-    let vector = vectors
-        .into_iter()
-        .next()
-        .ok_or_else(|| Settle::Retry("EMBEDDING_UNAVAILABLE: no vector returned".to_string()))?;
-    if vector.len() != usize::from(generation.1) {
+    let vectors = embed_all(embedder, vec![text], generation)?;
+    Ok(vectors.into_iter().flatten().collect())
+}
+
+/// Embed `texts` in one call under the generation's dimension, one vector for each.
+fn embed_all(
+    embedder: &dyn Reembedder,
+    texts: Vec<String>,
+    generation: &(String, u16),
+) -> Result<Vec<Vec<f32>>, Settle> {
+    if texts.is_empty() {
+        return Ok(Vec::new());
+    }
+    let vectors = embedder.embed(&texts).map_err(Settle::Retry)?;
+    if vectors.len() != texts.len() {
+        return Err(Settle::Retry(format!(
+            "EMBEDDING_UNAVAILABLE: {} vectors returned for {} texts",
+            vectors.len(),
+            texts.len()
+        )));
+    }
+    let wrong = |vector: &&Vec<f32>| vector.len() != usize::from(generation.1);
+    if let Some(vector) = vectors.iter().find(wrong) {
         return Err(Settle::Retry(format!(
             "EMBEDDING_UNAVAILABLE: the embedder returned {} dimensions; the active generation has {}",
             vector.len(),
             generation.1
         )));
     }
-    Ok(vector)
+    Ok(vectors)
 }
 
 /// Apply one upsert, mapping an index refusal to how the row ends.
@@ -577,53 +618,73 @@ fn upsert(
         })
 }
 
-fn component_row(
+/// Apply the revisions one event names. Each is tried: one that fails holds none of the others
+/// back, and an event delivered again leaves what is in the index as it is.
+fn component_rows(
     index: &CapabilityIndex,
+    store: &AgentLibraryStore,
     tenant: &str,
     payload: &[u8],
     generation: &(String, u16),
     embedder: &dyn Reembedder,
 ) -> Result<(), Settle> {
-    let event: AgentComponentOutboxEvent =
-        medulla_storage_recovery::codec::decode_ledger_record(payload)
-            .map_err(|error| Settle::Reject(OutboxRejectReason::InvalidEvent, error.to_string()))?;
-    let component = &event.component;
-    if component.tenant_id != tenant {
-        return Err(Settle::Reject(
-            OutboxRejectReason::InvalidEvent,
-            "the component event names another tenant than its outbox".to_string(),
-        ));
-    }
-    let Some(kind) = entity_kind(component.kind) else {
-        return Ok(());
-    };
-    let tenant_id = TenantId::new(tenant)
-        .map_err(|error| Settle::Reject(OutboxRejectReason::InvalidEvent, error))?;
-    let entity_id = OpaqueId::new(component.component_id.as_str())
-        .map_err(|error| Settle::Reject(OutboxRejectReason::InvalidEvent, error))?;
-    match (event.kind, component.lifecycle) {
-        (AgentComponentMutationKind::Retire | AgentComponentMutationKind::Withdraw, _)
-        | (_, AgentLibraryLifecycle::Retired | AgentLibraryLifecycle::Withdrawn) => {
-            match index.tombstone(Some(&tenant_id), &entity_id) {
-                Ok(_) | Err(IndexRefusal::UnknownEntity { .. }) => Ok(()),
-                Err(other) => Err(Settle::Retry(format!("{}: {other:?}", other.code()))),
+    let invalid = |error: String| Settle::Reject(OutboxRejectReason::InvalidEvent, error);
+    let (_, components) = store
+        .components_of_event(tenant, payload, |kind| entity_kind(kind).is_some())
+        .map_err(|fault| match fault {
+            EventFault::Invalid(error) => invalid(error),
+            EventFault::Unreadable(error) => Settle::Retry(error),
+        })?;
+    let tenant_id = TenantId::new(tenant).map_err(invalid)?;
+    let mut applied = Applied::default();
+    let mut live = Vec::new();
+    for (change, component) in components {
+        let named = component.map_err(invalid).and_then(|component| {
+            let entity_id = OpaqueId::new(component.component_id.as_str()).map_err(invalid)?;
+            Ok((entity_id, component))
+        });
+        let (entity_id, component) = match named {
+            Ok(named) => named,
+            Err(fault) => {
+                applied.note(Err(fault), Settle::passes);
+                continue;
             }
+        };
+        let gone = matches!(
+            change,
+            AgentComponentMutationKind::Retire | AgentComponentMutationKind::Withdraw
+        ) || component.lifecycle != AgentLibraryLifecycle::Published;
+        if !gone {
+            live.push((entity_id, component));
+            continue;
         }
-        _ => {
-            let mut record = record_of(component, kind, generation)?;
+        let removed = match index.tombstone(Some(&tenant_id), &entity_id) {
+            Ok(_) | Err(IndexRefusal::UnknownEntity { .. }) => Ok(()),
+            Err(other) => Err(Settle::Retry(format!("{}: {other:?}", other.code()))),
+        };
+        applied.note(removed, Settle::passes);
+    }
+    let texts = live.iter().map(|(_, one)| embedding_text(one)).collect();
+    let vectors = embed_all(embedder, texts, generation)?;
+    for ((entity_id, component), vector) in live.iter().zip(vectors) {
+        let Some(kind) = entity_kind(component.kind) else {
+            continue;
+        };
+        let indexed = record_of(component, kind, generation).and_then(|mut record| {
             // Pack facts arrive on the surface stream; a republish keeps them.
             if let Some(held) = index
                 .shard(Some(&tenant_id))
-                .and_then(|shard| shard.snapshot().record(&entity_id).cloned())
+                .and_then(|shard| shard.snapshot().record(entity_id).cloned())
             {
                 record.applies_to = held.applies_to;
                 record.executes = held.executes;
                 record.pack = held.pack;
             }
-            let vector = embed_one(embedder, embedding_text(component), generation)?;
             upsert(index, record, vector)
-        }
+        });
+        applied.note(indexed, Settle::passes);
     }
+    applied.end()
 }
 
 fn surface_row(

@@ -514,7 +514,6 @@ fn checkpoint_replacement_purges_private_capability_state_and_requires_new_claim
                 schema_sources: std::sync::Arc::clone(&dump.schema_sources),
                 nodes: dump.nodes.clone(),
                 edges: dump.edges.clone(),
-                ledger: dump.ledger.clone(),
                 semantic: dump.semantic.clone(),
             },
         );
@@ -572,7 +571,6 @@ fn checkpoint_replacement_purges_private_capability_state_and_requires_new_claim
                 schema_sources: dump.schema_sources,
                 nodes,
                 edges: dump.edges,
-                ledger: dump.ledger,
                 semantic: dump.semantic,
             },
         );

@@ -54,13 +54,15 @@ pub fn batch(index: u64) -> MutationBatch {
                 properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"n": index}))
                     .unwrap(),
             },
-        }],
+        }]
+        .into(),
         outbox: vec![MutationOutboxIntent {
             topic: "projection.replay".to_string(),
             key: batch_id,
             payload: rmp_serde::to_vec_named(&serde_json::json!({"event": index})).unwrap(),
             headers: std::collections::BTreeMap::from([(MUTATION_ACTOR_HEADER.to_string(), actor)]),
-        }],
+        }]
+        .into(),
         created_at_ms: 10,
     };
     let schema_digest = batch

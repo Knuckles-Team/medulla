@@ -103,7 +103,8 @@ fn authority_batch(
                 query: format!("sha256:{digest}"),
                 idempotency_key: None,
             },
-        }],
+        }]
+        .into(),
         outbox: vec![
             medulla_mutation_types::mutation_scope::MutationOutboxIntent {
                 topic: "engine.security.committed".to_string(),
@@ -111,7 +112,8 @@ fn authority_batch(
                 payload: digest.as_bytes().to_vec(),
                 headers: BTreeMap::new(),
             },
-        ],
+        ]
+        .into(),
         created_at_ms: 0,
     }
 }

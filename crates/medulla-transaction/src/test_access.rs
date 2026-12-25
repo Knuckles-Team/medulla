@@ -10,6 +10,8 @@ use redb::TableDefinition;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
+pub use crate::outbox::arrivals::lose_one as lose_one_arrival;
+
 pub use crate::graft::{graft_copy_for_test, graft_reserve_for_test, grafted_table_names};
 
 /// The fence a graft writes on its source scope (`crate::graft::GRAFT_FENCE`).

@@ -93,7 +93,7 @@
 
 :Task a owl:Class ;
     rdfs:label "Task"@en ;
-    rdfs:comment "A unit of work a prompt, skill or agent is applied to. BFO:Process."@en ;
+    rdfs:comment "A unit of work that a person, a team, a service or an agent does or is asked to do; a prompt or a skill can be applied to it. BFO:Process."@en ;
     rdfs:subClassOf bfo:0000015 .
 
 # -- Edges ------------------------------------------------------------------------------

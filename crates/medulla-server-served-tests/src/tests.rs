@@ -1224,7 +1224,7 @@ async fn test_served_change_envelope_admits_document_text_and_codes_refusals() {
     };
     // The refusal runs first: it commits nothing, so the admitted envelope
     // below is the envelope id's first commit.
-    let address = "dev@example.com";
+    let address = "dev@vendor.net";
     let refused = dispatch_on_heap(&state, apply(330, &format!("mail {address} now"))).await;
     assert_eq!(
         refused.error.as_deref(),
@@ -1236,6 +1236,7 @@ async fn test_served_change_envelope_admits_document_text_and_codes_refusals() {
         .expect("a coded refusal keeps its detail");
     assert!(detail.contains("persistence privacy policy"), "{detail}");
     assert!(detail.contains("e-mail address"), "{detail}");
+    assert!(detail.contains("operation 0 on "), "{detail}");
     assert!(!detail.contains(address), "{detail}");
 
     let admitted = dispatch_on_heap(

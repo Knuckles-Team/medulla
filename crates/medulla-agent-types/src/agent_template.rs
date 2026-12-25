@@ -753,6 +753,7 @@ impl AgentTemplateEntry {
     pub fn looser_than_head(
         &self,
         tools: &[ComponentDependency],
+        skills: &[ComponentDependency],
         conduct: &AgentConduct,
     ) -> Option<String> {
         if !self.lifecycle_facts().pack_member {
@@ -770,22 +771,34 @@ impl AgentTemplateEntry {
         if let Some(limit) = conduct.looser_than(&self.base.runtime.conduct) {
             return Some(limit);
         }
-        let named: BTreeSet<&str> = self
-            .base
-            .tools
-            .iter()
-            .map(|pin| pin.component_id.as_str())
-            .collect();
-        let gone = |id: &str| {
-            let name = id.split_once("/tool/").map(|(_, name)| name);
-            name.is_some_and(|name| self.missing_tools.iter().any(|missing| missing == name))
-        };
-        let more = tools
-            .iter()
-            .map(|pin| pin.component_id.as_str())
-            .find(|id| !named.contains(id) && !gone(id))?;
-        Some(format!("its prompt gives the tool '{more}' no more"))
+        let more = [
+            ("tool", tools, &self.base.tools, &self.missing_tools),
+            ("skill", skills, &self.base.skills, &self.missing_skills),
+        ];
+        more.into_iter().find_map(|(kind, own, named, missing)| {
+            let id = one_more(kind, own, named, missing)?;
+            Some(format!("its prompt gives the {kind} '{id}' no more"))
+        })
     }
+}
+
+/// The first component of `own` that the prompt does not name. One whose name is in `missing` is
+/// named still, although the pack does not hold it now.
+fn one_more<'a>(
+    kind: &str,
+    own: &'a [ComponentDependency],
+    named: &[ComponentDependency],
+    missing: &[String],
+) -> Option<&'a str> {
+    let named: BTreeSet<&str> = named.iter().map(|pin| pin.component_id.as_str()).collect();
+    let between = format!("/{kind}/");
+    let gone = |id: &str| {
+        let name = id.split_once(&between).map(|(_, name)| name);
+        name.is_some_and(|name| missing.iter().any(|missing| missing == name))
+    };
+    own.iter()
+        .map(|pin| pin.component_id.as_str())
+        .find(|id| !named.contains(id) && !gone(id))
 }
 
 /// Refuse a template that is not published now.
@@ -2006,6 +2019,7 @@ mod tests {
         let made = |change: &dyn Fn(&mut AgentTemplateDraft)| {
             let mut draft = open_template();
             draft.base.tools = vec![dep("mcp:a/tool/list", AgentComponentKind::Tool, '1')];
+            draft.base.skills = vec![dep("mcp:a/skill/how", AgentComponentKind::Skill, '2')];
             change(&mut draft);
             AgentTemplateEntry::publish(draft, 1, 1_000).unwrap()
         };
@@ -2013,10 +2027,14 @@ mod tests {
         let judge = |head: &AgentTemplateEntry| {
             let refused = head.refuse_other_than_head(&old.definition_digest);
             let conduct = &old.base.runtime.conduct;
-            (refused, head.looser_than_head(&old.base.tools, conduct))
+            let base = &old.base;
+            (
+                refused,
+                head.looser_than_head(&base.tools, &base.skills, conduct),
+            )
         };
         assert_eq!(judge(&old), (Ok(()), None));
-        let cases: [(&str, &dyn Fn(&mut AgentTemplateDraft), Option<&str>); 6] = [
+        let cases: [(&str, &dyn Fn(&mut AgentTemplateDraft), Option<&str>); 8] = [
             (
                 "a limit more",
                 &|d| d.base.runtime.conduct.guardrails.never.push("pay".into()),
@@ -2053,6 +2071,19 @@ mod tests {
                 None,
             ),
             (
+                "a skill less",
+                &|d| d.base.skills.clear(),
+                Some("gives the skill"),
+            ),
+            (
+                "a skill the pack lost",
+                &|d| {
+                    d.base.skills.clear();
+                    d.missing_skills = vec!["how".into()];
+                },
+                None,
+            ),
+            (
                 "an unknown word",
                 &|d| {
                     d.blocked = Some(TemplateBlock::UnknownWord);
@@ -2078,7 +2109,8 @@ mod tests {
         let few = made(&|d| d.base.runtime.conduct.data.reads = vec!["a".into()]);
         let many = made(&|d| d.base.runtime.conduct.data.reads = vec!["a".into(), "b".into()]);
         let looser = |head: &AgentTemplateEntry, of: &AgentTemplateEntry| {
-            head.looser_than_head(&of.base.tools, &of.base.runtime.conduct)
+            let base = &of.base;
+            head.looser_than_head(&base.tools, &base.skills, &base.runtime.conduct)
         };
         assert_eq!(looser(&many, &few), None);
         assert_eq!(looser(&few, &many).as_deref(), Some("data reads: b"));

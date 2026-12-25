@@ -465,3 +465,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Refusal triggers: n/a: the row states no refusal.
   - Release: 3.3.7.
   - Accept: `pytest tests/ingest/test_paper_intake_schedule_served.py::test_the_schedule_the_server_registers_fires_on_a_new_signed_in_engine -q`.
+- [ ] T3511 [US1] MEDULLA-REPO-INGEST-R006.9 The time to ingest a repository is measured

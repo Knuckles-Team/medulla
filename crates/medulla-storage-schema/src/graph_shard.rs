@@ -17,12 +17,16 @@ use crate::{CAP_DELETE, CAP_INSERT, CAP_READ, CAP_UPDATE};
 /// audit-append idempotency index. A later table is therefore named by the
 /// invocation of the layout that has it and never by this shared body, so a
 /// historical table set cannot pick it up.
+///
+/// `current;` before the list names the current census, which has no `ledger` table: the
+/// mutation ledger of a graph is kept in memory only (MEDULLA-DURABLE-KERNEL-R064.8). Every
+/// frozen census still has it.
 #[macro_export]
 macro_rules! graph_shard_table_names {
-    ($($enrichment:expr),* $(,)?) => { &[
+    (@census [$($retired:literal,)*] $($enrichment:expr),* $(,)?) => { &[
     "nodes",
     "edges",
-    "ledger",
+    $($retired,)*
     "semantic_store",
     "audit_chain",
     "provenance_anchor_members",
@@ -76,10 +80,17 @@ macro_rules! graph_shard_table_names {
     "series_projection_state",
     "storage_scrub_cursor",
     ] };
+    (current; $($enrichment:expr),* $(,)?) => {
+        $crate::graph_shard_table_names!(@census [] $($enrichment),*)
+    };
+    ($($enrichment:expr),* $(,)?) => {
+        $crate::graph_shard_table_names!(@census ["ledger",] $($enrichment),*)
+    };
 }
 
 /// The current census, in the same order `medulla-storage`'s visit macro walks it.
 pub const GRAPH_SHARD_TABLES: &[&str] = graph_shard_table_names!(
+    current;
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
@@ -260,7 +271,8 @@ pub fn is_derived_index(name: &str) -> bool {
 pub fn capabilities(name: &str) -> Option<u16> {
     match name {
         "raft_log" => Some(CAP_READ | CAP_INSERT | CAP_DELETE),
-        name if GRAPH_SHARD_TABLES.contains(&name) => {
+        // `ledger` is retired; only the contract of an earlier generation still names it.
+        name if name == "ledger" || GRAPH_SHARD_TABLES.contains(&name) => {
             Some(CAP_READ | CAP_INSERT | CAP_UPDATE | CAP_DELETE)
         }
         _ => None,

@@ -1786,8 +1786,9 @@ mod tests {
                     node_id: "node-a".to_string(),
                     properties_msgpack: Vec::new(),
                 },
-            }],
-            outbox: Vec::new(),
+            }]
+            .into(),
+            outbox: Default::default(),
             created_at_ms: 1,
         };
         batch
@@ -1846,8 +1847,9 @@ mod tests {
                     node_id: "node-a".to_string(),
                     properties_msgpack: Vec::new(),
                 },
-            }],
-            outbox: Vec::new(),
+            }]
+            .into(),
+            outbox: Default::default(),
             created_at_ms: 1,
         };
         batch

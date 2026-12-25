@@ -162,13 +162,15 @@ impl NativeLaneFixture {
                 surface,
                 domain,
                 method,
-            }],
+            }]
+            .into(),
             outbox: vec![MutationOutboxIntent {
                 topic: "native-lane.test".into(),
                 key: batch_id,
                 payload: Vec::new(),
                 headers: Default::default(),
-            }],
+            }]
+            .into(),
             created_at_ms: committed_at_ms,
         };
         batch

@@ -234,6 +234,13 @@ class PackCatalogProgress(str, Enum):
     WITHDRAWN = "withdrawn"
 
 
+class RedactedTexts(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    count: Annotated[int, Field(ge=0)] = 0
+    names: list[str] = Field(default_factory=list)
+
+
 class HeldPack(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -244,8 +251,10 @@ class HeldPack(BaseModel):
     evidence_digest: Digest256 | None = None
     failed_attempt: str | None = None
     failed_detail: str | None = None
+    next_attempt_ms: int | None = None
     pack_digest: Digest256
     projection: PackProjectionState
+    redacted: RedactedTexts = Field(default_factory=RedactedTexts)
     server_package_version: str
 
 
@@ -1079,6 +1088,8 @@ ConnectorPackOverviewRow.model_rebuild()
 
 HeldPack.model_rebuild()
 
+RedactedTexts.model_rebuild()
+
 ConnectorStatement.model_rebuild()
 
 StatementOutcomeAccepted.model_rebuild()
@@ -1243,6 +1254,7 @@ __all__ = [
     "ConnectorPackOverviewRequest",
     "ConnectorPackOverviewRow",
     "HeldPack",
+    "RedactedTexts",
     "PackCatalogProgress",
     "ConnectorStatement",
     "StatementOutcomeAccepted",

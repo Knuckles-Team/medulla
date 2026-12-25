@@ -3,9 +3,11 @@
 //! (PB3, ruling D7).
 //!
 //! All three run under `admin:connector-pack`, which the request boundary
-//! gates behind the RBAC admin capability (never bare `kg:admin`). Each takes
-//! the tenant's pack lock, so none of them interleaves with an import between
-//! its planning snapshot and its catalog commit.
+//! gates behind the RBAC admin capability (never bare `kg:admin`), and asks for
+//! that capability again under its lock. A retirement takes the tenant's pack
+//! lock alone, a binding change the lock of its connector, so none of them
+//! interleaves with an import of that connector between its planning snapshot
+//! and its catalog commit.
 
 use std::sync::Arc;
 
@@ -82,6 +84,7 @@ async fn bind(
             verified,
             context,
             purpose: "connector-pack:bind",
+            lock: PackLock::Connector(connector.clone()),
         },
         move |store, context| {
             store.change_connector_pack_binding(
@@ -112,6 +115,7 @@ async fn unbind(
             verified,
             context,
             purpose: "connector-pack:unbind",
+            lock: PackLock::Connector(connector.clone()),
         },
         move |store, context| {
             store.change_connector_pack_binding(context, &connector, binding::BindingChange::Unbind)
@@ -140,6 +144,7 @@ async fn retire(
             verified,
             context,
             purpose: "connector-pack:retire",
+            lock: PackLock::Tenant,
         },
         move |store, context| {
             medulla_catalog_types::connector_pack::verify_pages(&uri_pages)
@@ -229,9 +234,20 @@ struct AdminWrite<'a> {
     verified: &'a VerifiedRequestContext,
     context: medulla_agent_types::agent_library::AgentLibraryMutationContext,
     purpose: &'static str,
+    lock: PackLock,
 }
 
-/// Bind the verified context, take the tenant's pack lock, and run `write`
+/// What a write must not run beside.
+#[cfg(feature = "redb")]
+enum PackLock {
+    /// Every other pack write of the tenant.
+    Tenant,
+    /// The writes of this connector, and those that hold the tenant alone
+    /// (MEDULLA-TYPED-PACKS-R106.25).
+    Connector(medulla_types_contract::contract::ResourceId),
+}
+
+/// Bind the verified context, take the lock of the write, and run `write`
 /// on the blocking pool, answering with `M`'s declared result.
 #[cfg(feature = "redb")]
 async fn admin_write<M, F>(request: AdminWrite<'_>, write: F) -> Response
@@ -268,7 +284,24 @@ where
         + Send
         + 'static,
 {
-    let tenant_pack_guard = super::tenant_pack_lock(request.verified.tenant()).await?;
+    let tenant = request.verified.tenant();
+    let guard: Box<dyn Send> = match &request.lock {
+        PackLock::Tenant => Box::new(super::tenant_pack_lock(tenant).await?),
+        PackLock::Connector(name) => {
+            Box::new(super::import_lock(tenant, [name.as_str(), name.as_str()]).await?)
+        }
+    };
+    // The right was asked for before the wait, and it may have been taken meanwhile.
+    {
+        let state = request.state.read().await;
+        if !state.local_anonymous {
+            medulla_server_auth::access::require_admin_capability(
+                &state.isolation,
+                Some(request.verified.agent_id()),
+                "admin:connector-pack",
+            )?;
+        }
+    }
     let store = super::agent_library_store(request.state).await?;
     let context = medulla_persistence_records::agent_library::context::bind_agent_library_context(
         &store,
@@ -281,7 +314,7 @@ where
     // The blocking write owns the lock: a dropped dispatch future cannot free
     // the tenant while the write still runs (EH-536).
     medulla_server_api::api::dispatch_support::blocking_task("connector pack admin", move || {
-        let _held = tenant_pack_guard;
+        let _held = guard;
         write(&store, context)
     })
     .await

@@ -1,14 +1,17 @@
 //! MEDULLA-TYPED-PACKS-R107.3: the active release summary and the one pending
 //! breaking release of a connector pack.
 //!
-//! Both live on the connector's head row. The import commit writes the active
-//! summary with the head it moves. A breaking release never moves the head: it
-//! is stored here as the head's pending release, by the one write
+//! The import commit writes the active summary, in a row of its own, with the head
+//! it moves. A breaking release never moves the head: it is stored as the head's
+//! pending release, by the one write
 //! [`AgentLibraryStore::hold_connector_pack_release`]. The next release, whether
 //! it serves or is held as well, ends the hold through `PackReleaseMachine`, and
 //! the head remembers what the ended one was.
 
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
+use medulla_catalog_types::connector_pack::conformance_evidence::{
+    ConformanceEvidence, ConformanceEvidenceEvent,
+};
 use medulla_catalog_types::connector_pack::contract_version::{
     HeldPackRelease, HoldDecision, HoldRequest, PackRelease, PendingPackRelease,
 };
@@ -17,12 +20,15 @@ use medulla_types_contract::contract::{Digest256, ResourceId};
 use redb::ReadableTable;
 
 use super::undecodable::UndecodableRows;
-use super::ConnectorPackHeadRow;
+use super::{ConnectorPackHeadRow, ConnectorPackReleaseRow};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::admitted::{
-    PackWriteEffects, PackWriteIdentity,
+    PackOwnerWrite, PackWriteEffects, PackWriteIdentity,
 };
-use medulla_persistence_records::connector_pack_rows::HoldEnd;
+use medulla_persistence_records::connector_pack_rows::{
+    decode_stored, HoldEnd, PACK_RECORD_UNDECODABLE,
+};
+use medulla_storage::{AgentLibraryOwner, ScopedRead};
 
 const RELEASE_HOLD_RESULT_SCHEMA_ID: &str = "connector-pack-release-hold-result.v1";
 
@@ -97,10 +103,10 @@ impl ConnectorPackReleaseExt for AgentLibraryStore {
         tenant_id: &str,
         connector: &ResourceId,
     ) -> Result<Option<PackRelease>, String> {
-        Ok(
-            connector_pack_head_row(self, tenant_id, connector, UndecodableRows::Replace)?
-                .and_then(|head| head.release),
-        )
+        medulla_agent_types::agent_library::validate_key(tenant_id, connector.as_str())?;
+        let read = self.read()?;
+        let row = release_row(&read, tenant_id, connector, UndecodableRows::Replace)?;
+        Ok(row.and_then(|row| row.release))
     }
 
     fn connector_pack_pending_release(
@@ -250,11 +256,7 @@ fn change_release(
             .get((tenant, connector.as_str()))
             .map_err(|error| error.to_string())?
             .ok_or_else(|| "PACK_HEAD_CONFLICT: connector pack head is absent".to_string())?;
-        let mut head: ConnectorPackHeadRow =
-            medulla_persistence_records::connector_pack_rows::decode_stored(
-                current.value(),
-                "connector pack head",
-            )?;
+        let mut head: ConnectorPackHeadRow = decode_stored(current.value(), "connector pack head")?;
         drop(current);
         change(&mut head)?;
         let bytes = medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;
@@ -272,7 +274,124 @@ fn connector_pack_head_row(
     mode: UndecodableRows,
 ) -> Result<Option<ConnectorPackHeadRow>, String> {
     medulla_agent_types::agent_library::validate_key(tenant_id, connector.as_str())?;
-    let read = store.read()?;
+    head_row(&store.read()?, tenant_id, connector, mode)
+}
+
+/// What the current head of `connector` is compared and judged by, or none without a head. The
+/// two rows are of one read. `mode` is for the head alone: see [`committed_release`].
+pub(super) fn release_row(
+    read: &ScopedRead<'_, AgentLibraryOwner>,
+    tenant_id: &str,
+    connector: &ResourceId,
+    mode: UndecodableRows,
+) -> Result<Option<ConnectorPackReleaseRow>, String> {
+    let Some(head) = head_row(read, tenant_id, connector, mode)? else {
+        return Ok(None);
+    };
+    let rows = read.open_owner_table(medulla_storage::CONNECTOR_PACK_RELEASES)?;
+    let row = rows
+        .get((tenant_id, connector.as_str()))
+        .map_err(|error| error.to_string())?;
+    committed_release(&head, connector, row.as_ref().map(|row| row.value())).map(Some)
+}
+
+/// The release row that was committed with `head`. A head never exists without it, so a row that
+/// is absent, belongs to another revision or does not decode is damage: it is refused by name,
+/// also for an import, and never read as a connector without a release. An import that did so
+/// would pass the check of a breaking change (MEDULLA-TYPED-PACKS-R106.22).
+pub(super) fn committed_release(
+    head: &ConnectorPackHeadRow,
+    connector: &ResourceId,
+    stored: Option<&[u8]>,
+) -> Result<ConnectorPackReleaseRow, String> {
+    let what = format!(
+        "connector pack release of connector '{}'",
+        connector.as_str()
+    );
+    let revision = head.head.binding_revision;
+    let damaged = |found: &str| {
+        format!(
+            "{PACK_RECORD_UNDECODABLE}: stored {what} {found}, but the head is of revision \
+             {revision}: restore the store from a backup, or take the importer of the connector \
+             away (Unbind), bind it again and import the pack anew"
+        )
+    };
+    let bytes = stored.ok_or_else(|| damaged("is absent"))?;
+    let row: ConnectorPackReleaseRow = decode_stored(bytes, &what)?;
+    if row.binding_revision != revision {
+        return Err(damaged(&format!("is of revision {}", row.binding_revision)));
+    }
+    Ok(row)
+}
+
+/// End a release row that [`committed_release`] refuses, in the write that takes the importer of
+/// `connector` away: the row that follows has no release and revoked evidence, so nothing serves
+/// or compares by what was lost, and the next import, which an administrator has to allow by a new
+/// binding, has no baseline. A row that is as it was committed stays.
+pub(super) fn end_damaged_release(
+    write: &PackOwnerWrite<'_>,
+    context: &AgentLibraryMutationContext,
+    connector: &ResourceId,
+) -> Result<(), String> {
+    let key = (context.tenant_id.as_str(), connector.as_str());
+    let head: Option<ConnectorPackHeadRow> = {
+        let heads = write.open_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
+        let row = heads.get(key).map_err(|error| error.to_string())?;
+        // An import replaces a head that does not decode, together with its release.
+        row.and_then(|row| decode_stored(row.value(), "connector pack head").ok())
+    };
+    let Some(head) = head else {
+        return Ok(());
+    };
+    let sound = {
+        let rows = write.open_table(medulla_storage::CONNECTOR_PACK_RELEASES)?;
+        let row = rows.get(key).map_err(|error| error.to_string())?;
+        committed_release(&head, connector, row.as_ref().map(|row| row.value())).is_ok()
+    };
+    if sound {
+        return Ok(());
+    }
+    let at_ms = context.created_at_ms;
+    let mut evidence = ConformanceEvidence::issue(
+        context.tenant_id.clone(),
+        connector.clone(),
+        head.head.binding_revision,
+        head.head.pack_digest,
+        Default::default(),
+        at_ms,
+        0,
+    );
+    let revoked = evidence.apply(ConformanceEvidenceEvent::Revoke, at_ms);
+    revoked.map_err(|refused| refused.to_string())?;
+    let row = ConnectorPackReleaseRow {
+        binding_revision: head.head.binding_revision,
+        release: None,
+        conformance_evidence: evidence,
+    };
+    write_release_row(write, key.0, key.1, &row)
+}
+
+/// Write the row beside the head of `connector`, in the write that changes either.
+pub(super) fn write_release_row(
+    write: &PackOwnerWrite<'_>,
+    tenant: &str,
+    connector: &str,
+    row: &ConnectorPackReleaseRow,
+) -> Result<(), String> {
+    let bytes = medulla_storage_recovery::codec::encode_bounded(row, "connector pack release")?;
+    write
+        .open_table(medulla_storage::CONNECTOR_PACK_RELEASES)?
+        .insert((tenant, connector), bytes.as_slice())
+        .map(drop)
+        .map_err(|error| error.to_string())
+}
+
+fn head_row(
+    read: &ScopedRead<'_, AgentLibraryOwner>,
+    tenant_id: &str,
+    connector: &ResourceId,
+    mode: UndecodableRows,
+) -> Result<Option<ConnectorPackHeadRow>, String> {
     let heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
     let Some(row) = heads
         .get((tenant_id, connector.as_str()))
@@ -280,10 +399,7 @@ fn connector_pack_head_row(
     else {
         return Ok(None);
     };
-    match medulla_persistence_records::connector_pack_rows::decode_stored(
-        row.value(),
-        "connector pack head",
-    ) {
+    match decode_stored(row.value(), "connector pack head") {
         Ok(head) => Ok(Some(head)),
         Err(_) if mode == UndecodableRows::Replace => Ok(None),
         Err(error) => Err(error),

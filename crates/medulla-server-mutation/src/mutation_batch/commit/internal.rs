@@ -737,8 +737,6 @@ fn canonical_graph_image_digest(
         &snapshot.schema_sources,
         nodes,
         edges,
-        // The ledger is an append-ordered log: its order IS its content.
-        &snapshot.ledger,
         embeddings,
     );
     let bytes = rmp_serde::to_vec(&canonical)

@@ -262,12 +262,8 @@ pub(crate) fn resolve_mutation_authoritative_state(
                             },
                         )?,
                     )),
-                    medulla_kernel::graph_delta::ROW_DELTA_ALGORITHM
-                    | medulla_kernel::graph_delta::LEGACY_ROW_DELTA_ALGORITHM => {
-                        AuthoritativeGraphState::RowDelta(decode_authoritative_row_delta(
-                            bytes,
-                            &descriptor.algorithm,
-                        )?)
+                    medulla_kernel::graph_delta::ROW_DELTA_ALGORITHM => {
+                        AuthoritativeGraphState::RowDelta(decode_authoritative_row_delta(bytes)?)
                     }
                     _ => return Err("unsupported authoritative state algorithm".to_string()),
                 };
@@ -288,18 +284,12 @@ pub(crate) fn resolve_mutation_authoritative_state(
 
 fn decode_authoritative_row_delta(
     bytes: &[u8],
-    algorithm: &str,
 ) -> Result<medulla_kernel::graph_delta::GraphRowDelta, String> {
     let delta =
         decode_durable::<medulla_kernel::graph_delta::GraphRowDelta>(bytes).map_err(|_| {
             "authoritative graph row delta is invalid or exceeds resource limits".to_string()
         })?;
     delta.validate()?;
-    if !delta.matches_algorithm(algorithm) {
-        return Err(
-            "authoritative graph row delta algorithm does not match its wire version".to_string(),
-        );
-    }
     Ok(delta)
 }
 
@@ -618,20 +608,10 @@ fn apply_snapshot_graph_rows(
         .graph(graph_fname)?
         .open_scoped_table(EDGES)
         .map_err(|e| e.to_string())?;
-    let mut ledger = write
-        .graph(graph_fname)?
-        .open_scoped_table(LEDGER)
-        .map_err(|e| e.to_string())?;
     let mut transitions = write
         .graph(graph_fname)?
         .open_scoped_table(WORK_ITEM_TRANSITIONS)?;
-    clear_graph_rows(
-        graph_fname,
-        &mut nodes,
-        &mut transitions,
-        &mut edges,
-        &mut ledger,
-    )?;
+    clear_graph_rows(graph_fname, &mut nodes, &mut transitions, &mut edges)?;
     for (node_id, properties) in &snapshot.nodes {
         insert_snapshot_node(
             &mut nodes,
@@ -651,12 +631,8 @@ fn apply_snapshot_graph_rows(
             crypto,
         )?;
     }
-    for (sequence, line) in snapshot.ledger.iter().enumerate() {
-        insert_snapshot_ledger(&mut ledger, graph_fname, sequence as u64, line)?;
-    }
     drop(nodes);
     drop(edges);
-    drop(ledger);
     Ok(())
 }
 
@@ -685,17 +661,6 @@ fn insert_snapshot_edge(
     let sealed = crypto.seal_kept_edge(source, target, properties)?;
     edges
         .insert((graph_fname, source, target, ordinal), sealed.as_ref())
-        .map_err(|e| e.to_string())
-}
-
-fn insert_snapshot_ledger(
-    ledger: &mut ScopedOwnerTableMut<'_, (&str, u64), &str>,
-    graph_fname: &str,
-    sequence: u64,
-    line: &str,
-) -> Result<(), String> {
-    ledger
-        .insert((graph_fname, sequence), line)
         .map_err(|e| e.to_string())
 }
 
@@ -795,12 +760,9 @@ pub(crate) fn apply_segmented_delta_state(
                     "STAGED_COMMIT_TOO_LARGE: a staged commit may hold {limit} bytes (knob graph.staged_commit_max_bytes)"
                 ));
             }
-            let delta = decode_authoritative_row_delta(
-                &bytes,
-                medulla_kernel::graph_delta::ROW_DELTA_ALGORITHM,
-            )?;
+            let delta = decode_authoritative_row_delta(&bytes)?;
             drop(bytes);
-            if delta.ledger_patch().is_some() || delta.schema_sources_update().is_some() {
+            if delta.clears_ledger() || delta.schema_sources_update().is_some() {
                 return Err("a staged delta segment may carry operations only".to_string());
             }
             for method in delta.operations() {
@@ -870,41 +832,6 @@ pub(crate) fn apply_row_delta_state(
     };
     for method in delta.operations() {
         apply_method_rows_with_origin(graph_fname, method, &mut tables, crypto, origin)?;
-    }
-    if let Some((_, retain, append)) = delta.ledger_patch() {
-        let suffix_keys: Vec<u64> = tables
-            .ledger
-            .scope_rows()
-            .map_err(|error| error.to_string())?
-            .map(|row| {
-                let (key, _) = row.map_err(|error| error.to_string())?;
-                let (row_graph, sequence) = key.value();
-                if row_graph != graph_fname {
-                    return Err("graph row delta ledger escaped its scope".to_string());
-                }
-                Ok(sequence)
-            })
-            .filter_map(|row| match row {
-                Ok(sequence) if sequence >= retain => Some(Ok(sequence)),
-                Ok(_) => None,
-                Err(error) => Some(Err(error)),
-            })
-            .collect::<Result<_, _>>()?;
-        for sequence in suffix_keys {
-            tables
-                .ledger
-                .remove((graph_fname, sequence))
-                .map_err(|error| error.to_string())?;
-        }
-        for (offset, line) in append.iter().enumerate() {
-            let sequence = retain
-                .checked_add(offset as u64)
-                .ok_or_else(|| "graph row delta ledger sequence overflow".to_string())?;
-            tables
-                .ledger
-                .insert((graph_fname, sequence), line.as_str())
-                .map_err(|error| error.to_string())?;
-        }
     }
     drop(tables);
     development_lane::validate_current_lane_links_in_wtx(write, graph_fname, crypto)?;

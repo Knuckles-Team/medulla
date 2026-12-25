@@ -137,6 +137,7 @@ async fn evidence_streams_are_sealed_and_read_back() {
                 prompts: Default::default(),
                 step_contracts: Default::default(),
                 template_key: None,
+                tool_set: Some(Default::default()),
             };
             req.evidence_streams = BoundedVec::new(streams).unwrap();
             let response = medulla_h_decide_runlog::decide::assemble::handle_agent_assemble(

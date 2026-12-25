@@ -30,6 +30,9 @@ pub const MAX_TOOL_CAPABILITIES: usize = 64;
 pub const MAX_TASK_EMBEDDING: usize = 4096;
 /// Most capabilities one request may require.
 pub const MAX_REQUIRED_CAPABILITIES: usize = 64;
+pub use medulla_decision_statistical_types::decision::tool_set::{
+    ToolSet, MAX_ASKED_SERVERS, MAX_ASKED_TOOLS, TOOL_SET_REQUIRED,
+};
 
 /// Refusal: `top_k` outside `1..=50`.
 pub const TOP_K_OUT_OF_RANGE: RefusalCode = RefusalCode::new("TOP_K_OUT_OF_RANGE");
@@ -50,10 +53,6 @@ pub const EMPTY_CATALOG: RefusalCode = RefusalCode::new("EMPTY_CATALOG");
 /// (MEDULLA-DECISION-ENGINE-R134.110.4).
 pub const BUDGET_BELOW_MINIMUM: RefusalCode = RefusalCode::new("BUDGET_BELOW_MINIMUM");
 
-/// Refusal: the visible catalog is larger than `tool_subset.max_tools`
-/// (MEDULLA-DECISION-ENGINE-R134.110.4).
-pub const CATALOG_TOO_LARGE: RefusalCode = RefusalCode::new("CATALOG_TOO_LARGE");
-
 /// Refusal: `agent_role_iri` names no published toolset of the tenant
 /// (MEDULLA-DECISION-ENGINE-R134.110.4).
 pub const UNKNOWN_ROLE: RefusalCode = RefusalCode::new("UNKNOWN_ROLE");
@@ -68,8 +67,8 @@ pub const REFUSALS: &[RefusalCode] = &[
     NO_RELEVANT_TOOL,
     EMPTY_CATALOG,
     BUDGET_BELOW_MINIMUM,
-    CATALOG_TOO_LARGE,
     UNKNOWN_ROLE,
+    TOOL_SET_REQUIRED,
 ];
 
 /// The `tool_relevance.*` knobs: the reciprocal-rank-fusion constant, in rank
@@ -95,31 +94,12 @@ pub const KNOBS: &[KnobSpec] = &[
     KnobSpec {
         name: "tool_relevance.top_k",
         unit: "count",
-        default: KnobValue::Integer(12),
+        default: KnobValue::Integer(50),
         min: KnobValue::Integer(1),
         max: KnobValue::Integer(50),
         safety: KnobSafety::Tunable,
     },
-    KnobSpec {
-        name: "tool_subset.max_tools",
-        unit: "tools",
-        default: KnobValue::Integer(10_000),
-        min: KnobValue::Integer(100),
-        max: KnobValue::Integer(50_000),
-        safety: KnobSafety::Tunable,
-    },
 ];
-
-/// The resolved `tool_subset.max_tools`, clamped to `[100, 50000]`
-/// (MEDULLA-DECISION-ENGINE-R134.110.4): the largest visible catalog one
-/// request may rank.
-pub fn max_tools_from_policy(policy: &DecisionPolicy) -> usize {
-    let value = match policy.knob(&KNOBS[3]) {
-        KnobValue::Integer(v) | KnobValue::DecimalMicros(v) => v,
-        KnobValue::DurationMs(v) => i64::try_from(v).unwrap_or(i64::MAX),
-    };
-    usize::try_from(value.clamp(100, 50_000)).unwrap_or(10_000)
-}
 
 /// The resolved ranking knobs of one request (MEDULLA-DECISION-ENGINE-R134.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,7 +124,7 @@ impl ToolRankingKnobs {
         Self {
             relevance_floor_micros: u64::try_from(floor.clamp(0, 1_000_000)).unwrap_or(200_000),
             top_k: u32::try_from(top_k.clamp(i64::from(MIN_TOP_K), i64::from(MAX_TOP_K)))
-                .unwrap_or(12),
+                .unwrap_or(MAX_TOP_K),
         }
     }
 }
@@ -259,6 +239,16 @@ pub struct ToolAssignmentRequest {
     pub context_budget_tokens: u32,
     #[serde(default)]
     pub required_capabilities: BoundedVec<String, MAX_REQUIRED_CAPABILITIES>,
+    /// The servers whose tools the asker may see for this task. Absent together with `tools`
+    /// asks the whole catalog, which only the System identity may (`TOOL_SET_REQUIRED`); an empty
+    /// list asks nothing. A tool that neither list names takes no part, so it moves no score and
+    /// takes no place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub servers: Option<BoundedVec<String, MAX_ASKED_SERVERS>>,
+    /// Single tools, by id, that take part beside the tools of `servers`: the part of a server
+    /// that the asker may see, or a group of its tools.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<BoundedVec<String, MAX_ASKED_TOOLS>>,
 }
 
 /// One ranked tool with the evidence behind its rank.
@@ -344,6 +334,11 @@ impl std::fmt::Display for ToolRelevanceError {
 impl std::error::Error for ToolRelevanceError {}
 
 impl ToolAssignmentRequest {
+    /// The tools the question may see.
+    pub fn tool_set(&self) -> ToolSet {
+        ToolSet::of(&self.servers, &self.tools)
+    }
+
     /// Decode a wire value. A `top_k` outside `1..=50` is `TOP_K_OUT_OF_RANGE`,
     /// whatever else is wrong with the request.
     pub fn from_value(value: serde_json::Value) -> Result<Self, ToolRelevanceError> {
@@ -376,6 +371,8 @@ mod tests {
             top_k,
             context_budget_tokens: 2000,
             required_capabilities: BoundedVec::new(vec!["cap:export".to_string()]).unwrap(),
+            servers: Some(BoundedVec::new(vec!["git".to_string()]).unwrap()),
+            tools: None,
         }
     }
 

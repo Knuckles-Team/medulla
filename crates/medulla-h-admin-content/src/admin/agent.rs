@@ -1141,6 +1141,14 @@ fn library_retire(
     }
 }
 
+/// Whether the caller may hear what a template says: they may read templates themselves.
+#[cfg(feature = "redb")]
+fn names_limits(
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+) -> bool {
+    verified.allows_method("agent:template-read", false)
+}
+
 #[cfg(feature = "redb")]
 fn library_current(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
@@ -1155,7 +1163,7 @@ fn library_current(
             "ACCESS_DENIED: Agent Library tenant must match verified request tenant",
         );
     }
-    match store.current(&tenant_id, &agent_id) {
+    match store.current_with_stop(&tenant_id, &agent_id, names_limits(verified)) {
         Ok(result) => Response::ok(
             req_id,
             ResultPayload::of_ref::<
@@ -1214,7 +1222,9 @@ fn library_list(
         );
     }
     let page = match kind {
-        AgentLibraryKind::Agent => store.list(tenant_id, lifecycle, limit, cursor),
+        AgentLibraryKind::Agent => {
+            store.list(tenant_id, lifecycle, limit, cursor, names_limits(verified))
+        }
         // The tool library is the component library's tool heads, paged by the one component
         // scan (MEDULLA-TYPED-PACKS-R011.2).
         AgentLibraryKind::Tool => store
@@ -1275,8 +1285,13 @@ fn library_get(
     }
     let head: Result<Option<AgentLibraryListEntry>, String> = match kind {
         AgentLibraryKind::Agent => store
-            .current(tenant_id, id)
-            .map(|entry| entry.as_ref().map(AgentLibraryListEntry::from)),
+            .current_with_stop(tenant_id, id, names_limits(verified))
+            .map(|entry| {
+                entry.map(|current| AgentLibraryListEntry {
+                    takes_no_new_work: current.takes_no_new_work,
+                    ..AgentLibraryListEntry::from(&current.entry)
+                })
+            }),
         AgentLibraryKind::Tool => store.current_component(tenant_id, id).map(|entry| {
             entry
                 .filter(|entry| {

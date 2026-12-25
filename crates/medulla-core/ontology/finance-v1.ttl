@@ -494,7 +494,7 @@
 
 :Account a owl:Class ;
     rdfs:label "Account"@en ;
-    rdfs:comment "A brokerage, exchange or custodial account holding positions and recording activity for one portfolio owner. BFO:GenericallyDependentContinuant."@en ;
+    rdfs:comment "A financial account in which money, positions or a budget are held and activity is recorded for its owner: a bank, card, brokerage, exchange, custodial, ledger or budget account. It is not the account a person signs in with; that is an identity user. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q676459 .
 

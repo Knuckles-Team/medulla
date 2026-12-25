@@ -53,11 +53,13 @@ async fn the_core_of_a_deleted_graph_makes_no_image_for_the_next_one() {
     let mut budget =
         OutboxClaimBudget::new(CLAIM_SWEEP_LIMIT, CLAIM_LEASE_MS, current_time_ms()).unwrap();
     for old in [&deleted, &replaced] {
-        assert!(!process_graph(&context, old, &mut budget).await);
+        assert!(!process_graph(&context, old, &mut budget).await.progressed());
         let image = super::super::read_index(served()).await;
         assert_eq!(image.unwrap_err(), NOT_PROJECTED);
     }
-    assert!(process_graph(&context, &own, &mut budget).await);
+    assert!(process_graph(&context, &own, &mut budget)
+        .await
+        .progressed());
     let image = super::super::read_index(served()).await.unwrap();
     assert!(image.status_of("retired-derived").is_none());
     assert!(image.status_of("fresh-derived").is_some());
@@ -91,7 +93,9 @@ async fn an_image_ahead_of_its_graph_is_made_again() {
     };
     let mut budget =
         OutboxClaimBudget::new(CLAIM_SWEEP_LIMIT, CLAIM_LEASE_MS, current_time_ms()).unwrap();
-    assert!(process_graph(&context, &newer, &mut budget).await);
+    assert!(process_graph(&context, &newer, &mut budget)
+        .await
+        .progressed());
     let image = super::super::read_index(served()).await.unwrap();
     assert_eq!(image.position.unwrap().source_graph_version, 1);
 

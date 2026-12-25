@@ -4,8 +4,8 @@
 use std::sync::atomic::AtomicBool;
 
 use medulla_agent_types::agent_component::{
-    AgentComponentDraft, AgentComponentFacts, AgentComponentKind, AgentComponentOp,
-    AgentComponentPublishRequest, ComponentDependency,
+    AgentComponentDraft, AgentComponentFacts, AgentComponentKind, AgentComponentMutationKind,
+    AgentComponentOp, AgentComponentPublishRequest, AgentComponentRevisionRef, ComponentDependency,
 };
 use medulla_agent_types::agent_library::{
     AgentLibraryEntry, AgentLibraryEntryDraft, AgentLibraryOp, AgentLibraryPublishRequest,
@@ -20,7 +20,9 @@ use medulla_mutation_types::mutation_outbox::{
     MutationOutboxOp, MutationOutboxStatusView, NativeOutboxScope, NativeOutboxStore,
     OutboxDeadLetterPage, OutboxRewindReceipt, OutboxTarget, RewindTarget,
 };
-use medulla_persistence_records::agent_component::seed_draft_components_for_test;
+use medulla_persistence_records::agent_component::{
+    seed_component_for_test, seed_draft_components_for_test,
+};
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types::change_envelope::{
     ChangeEnvelopeDraft, ChangeMutationDraft, MaterialClass, CHANGE_ENVELOPE_VERSION,
@@ -205,7 +207,11 @@ async fn standing(served: &Served, key: &str) -> (u64, u64, u64) {
     consumer_standing(served, key, CONSUMER).await
 }
 
-async fn consumer_standing(served: &Served, key: &str, consumer: &str) -> (u64, u64, u64) {
+pub(super) async fn consumer_standing(
+    served: &Served,
+    key: &str,
+    consumer: &str,
+) -> (u64, u64, u64) {
     let op = MutationOutboxOp::Status {
         target: target(),
         consumer: consumer.to_string(),
@@ -413,6 +419,63 @@ async fn published_components_project_and_their_warnings_are_reported() {
     assert_eq!(about("projected-profile"), 3, "{reported:?}");
     assert_eq!(about("projected-rule"), 1, "{reported:?}");
     assert_eq!(about("projected-card"), 0, "{reported:?}");
+}
+
+/// The first revision of a component, as an event names it.
+pub(super) fn named(id: &str, kind: AgentComponentKind, digest: &str) -> AgentComponentRevisionRef {
+    AgentComponentRevisionRef {
+        change: AgentComponentMutationKind::Publish,
+        component_id: id.to_string(),
+        kind,
+        entry_revision: 1,
+        definition_digest: digest.to_string(),
+    }
+}
+
+// spec: MEDULLA-DECISION-ENGINE-R073.1
+/// A revision that is gone ends its event as one named rejection. Those before and after it in
+/// the event are projected, once, also when the event is delivered again.
+#[tokio::test]
+async fn a_revision_that_is_gone_holds_none_of_its_event_back() {
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    register(&served, MEMBER, vec![member_role()]).await;
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let kind = AgentComponentKind::ModelProfile;
+    // Nobody the engine knows seeded these two, so their own events project nothing.
+    let revisions = ["event-first", "event-last"].map(|id| {
+        let pin = seed_component_for_test(&store, TENANT, id, kind, id.len() as u8);
+        named(id, kind, &pin.definition_digest)
+    });
+    let [first, last] = revisions;
+    let gone = named("event-gone", kind, &digest('4'));
+    let other = named("event-first", kind, &digest('5'));
+    store.emit_component_event_for_test(
+        TENANT,
+        &super::persistence_id(MEMBER),
+        77,
+        vec![first, gone, other, last],
+    );
+
+    let subscribed = AtomicBool::new(false);
+    while sweep_components(&served.state, &subscribed).await.unwrap() {}
+    let (_, pending, dead) = consumer_standing(&served, "gone:1", COMPONENT_CONSUMER).await;
+    assert_eq!((pending, dead), (0, 3), "two events of nobody and this one");
+    let held = triples(&served, &tenant_graph(), "contextWindowTokens").await;
+    assert_eq!(held.0.len(), 2, "{held:?}");
+
+    let rewind = MutationOutboxOp::Rewind {
+        target: target(),
+        consumer: COMPONENT_CONSUMER.to_string(),
+        to: RewindTarget::Start,
+    };
+    let rewound: OutboxRewindReceipt = ok("Rewind", outbox(&served, "gone:2", rewind).await);
+    assert!(rewound.completed);
+    // A worker that starts anew subscribes again.
+    let subscribed = AtomicBool::new(false);
+    while sweep_components(&served.state, &subscribed).await.unwrap() {}
+    let again = triples(&served, &tenant_graph(), "contextWindowTokens").await;
+    assert_eq!(again, held, "no second write");
 }
 
 /// The stored properties of the node of `agent_id` in the tenant graph.

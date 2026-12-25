@@ -10,7 +10,7 @@
 # AgentAsset is an Agent Library asset governed by R108 and is intentionally
 # outside this connector requirement.
 cat:ConnectorAssetShape a sh:NodeShape ;
-    sh:targetClass cat:ToolAsset, cat:PromptAsset, cat:SkillAsset, cat:DataResource, cat:Field ;
+    sh:targetClass cat:ToolAsset, cat:PromptAsset, cat:SkillAsset, cat:ResourceAsset, cat:DataResource, cat:Field ;
     sh:property [ sh:path cp:ofConnector ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ],
     [ sh:path cp:digest ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{64}$" ] .
 
@@ -94,7 +94,7 @@ cat:LineageEdgePairShape a sh:NodeShape ;
 # Each connector-backed asset has a stewardship assignment or carries the owner_missing flag
 # (MEDULLA-TYPED-PACKS-R106.2). A pack with no declared owner imports flagged, never refused.
 cat:ConnectorAssetOwnerShape a sh:NodeShape ;
-    sh:targetClass cat:ToolAsset, cat:PromptAsset, cat:SkillAsset, cat:DataResource, cat:Field ;
+    sh:targetClass cat:ToolAsset, cat:PromptAsset, cat:SkillAsset, cat:ResourceAsset, cat:DataResource, cat:Field ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "A connector asset needs a cat:StewardshipAssignment or the owner_missing flag." ;

@@ -233,12 +233,14 @@ mod tests {
                     )
                     .unwrap(),
                 },
-            }],
+            }]
+            .into(),
             outbox: vec![
                 intent("t1", "c-first"),
                 intent("t2", "c-foreign"),
                 intent("t1", "c-last"),
-            ],
+            ]
+            .into(),
             created_at_ms: 10,
         };
         let schema_digest = batch

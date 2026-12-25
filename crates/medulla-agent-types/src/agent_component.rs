@@ -1919,14 +1919,62 @@ pub struct AgentComponentCommittedResult {
     pub prompt_identity: Option<PromptBlueprintIdentity>,
 }
 
-/// The outbox event one committed component revision emits.
+/// Most revisions one outbox event names; a commit of more emits several events.
+pub const MAX_EVENT_REVISIONS: usize = 256;
+
+/// One committed component revision, as an outbox event names it. The revision itself is a row of
+/// the library, which never changes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct AgentComponentRevisionRef {
+    pub change: AgentComponentMutationKind,
+    pub component_id: String,
+    pub kind: AgentComponentKind,
+    pub entry_revision: u64,
+    pub definition_digest: String,
+}
+
+impl AgentComponentRevisionRef {
+    /// The reference to `component`, which `change` brought to where it is.
+    pub fn of(
+        change: AgentComponentMutationKind,
+        component: &AgentComponentEntry,
+    ) -> Result<Self, String> {
+        component.validate()?;
+        // Exhaustive, and deliberately not a `_` arm: a new lifecycle must be
+        // given an outbox kind here rather than silently inheriting one.
+        let allowed: &[AgentComponentMutationKind] = match component.lifecycle {
+            AgentLibraryLifecycle::Published => &[
+                AgentComponentMutationKind::Publish,
+                AgentComponentMutationKind::Republish,
+            ],
+            AgentLibraryLifecycle::Retired => &[AgentComponentMutationKind::Retire],
+            AgentLibraryLifecycle::Withdrawn => &[AgentComponentMutationKind::Withdraw],
+        };
+        if !allowed.contains(&change) {
+            return Err(
+                "agent component outbox kind does not match the entry's lifecycle".to_string(),
+            );
+        }
+        Ok(Self {
+            change,
+            component_id: component.component_id.clone(),
+            kind: component.kind,
+            entry_revision: component.entry_revision,
+            definition_digest: component.definition_digest.clone(),
+        })
+    }
+}
+
+/// The outbox event of the component revisions one commit wrote, in their order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct AgentComponentOutboxEvent {
     pub schema_version: u16,
-    pub kind: AgentComponentMutationKind,
-    pub component: AgentComponentEntry,
+    pub tenant_id: String,
+    pub revisions: Vec<AgentComponentRevisionRef>,
     pub performing_actor: String,
     pub action_actor_scope: String,
 }
@@ -1936,22 +1984,19 @@ impl AgentComponentOutboxEvent {
         if self.schema_version != AGENT_COMPONENT_SCHEMA_VERSION {
             return Err("agent component outbox schema version is unsupported".to_string());
         }
-        self.component.validate()?;
-        // Exhaustive, and deliberately not a `_` arm: a new lifecycle must be
-        // given an outbox kind here rather than silently inheriting one.
-        let allowed: &[AgentComponentMutationKind] = match self.component.lifecycle {
-            AgentLibraryLifecycle::Published => &[
-                AgentComponentMutationKind::Publish,
-                AgentComponentMutationKind::Republish,
-            ],
-            AgentLibraryLifecycle::Retired => &[AgentComponentMutationKind::Retire],
-            AgentLibraryLifecycle::Withdrawn => &[AgentComponentMutationKind::Withdraw],
-        };
-        if !allowed.contains(&self.kind) {
-            return Err(
-                "agent component outbox kind does not match the entry's lifecycle".to_string(),
-            );
+        if self.revisions.is_empty() || self.revisions.len() > MAX_EVENT_REVISIONS {
+            return Err(format!(
+                "an agent component outbox event names 1..={MAX_EVENT_REVISIONS} revisions"
+            ));
         }
+        for revision in &self.revisions {
+            validate_text("component_id", &revision.component_id)?;
+            validate_digest("definition_digest", &revision.definition_digest)?;
+            if revision.entry_revision == 0 {
+                return Err("agent component entry revision must start at one".to_string());
+            }
+        }
+        validate_text("tenant_id", &self.tenant_id)?;
         validate_text("performing_actor", &self.performing_actor)?;
         validate_text("action_actor_scope", &self.action_actor_scope)
     }

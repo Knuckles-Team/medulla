@@ -69,8 +69,8 @@ class FleetCatalogCursor(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     after_id: str
-    after_name: str
     snapshot_digest: Digest256
+    total: Annotated[int, Field(ge=0, le=4294967295)]
 
 
 class FleetCatalogKind(str, Enum):
