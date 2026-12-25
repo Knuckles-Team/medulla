@@ -231,6 +231,10 @@ committed after that. Before, a changed setting applied to the next index. The s
   the conflict family with the first conflict of the tenant. Before, such a merge was refused until somebody
   published it. If it can not be published, the merge answers `CONFLICT_SCHEMA_MISSING` and changes nothing
   (MEDULLA-BRANCH-MERGE-R005).
+- `medulla-server identity-mode set --to local` counts, before it converts, the graph rows that stay
+  private to the local person, and names the call that makes the process identity of the host the System
+  identity of the engine. Without `--confirm` it changes nothing and reads no password
+  (MEDULLA-IDENTITY-R003.7).
 - The server does not start with a tenant name that the engine keeps for itself, such as `__shard__`,
   and refuses it in a request (MEDULLA-IDENTITY-R777).
 - A held engine leaves a configured object root and a bucket with file content alone. Its release is

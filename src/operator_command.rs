@@ -52,7 +52,8 @@ pub(super) enum IdentityModeVerb {
         /// The bootstrap administrator's username.
         #[arg(long)]
         admin_username: String,
-        /// Required: confirm that the store may be converted.
+        /// Convert the store. Without it the command changes nothing, says which rows stay
+        /// private to the local person and what has to be done next, and refuses.
         #[arg(long)]
         confirm: bool,
     },
@@ -321,7 +322,13 @@ fn run_identity_mode(verb: IdentityModeVerb) -> i32 {
         confirm,
     } = verb;
     let mut line = String::new();
-    if let Err(error) = std::io::stdin().read_line(&mut line) {
+    // Without the confirmation the command only says what it would do and needs no password.
+    let read = if confirm {
+        std::io::stdin().read_line(&mut line)
+    } else {
+        Ok(0)
+    };
+    if let Err(error) = read {
         eprintln!("error: identity-mode set could not read the password from stdin: {error}");
         return 1;
     }

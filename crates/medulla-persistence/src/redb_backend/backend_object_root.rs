@@ -145,6 +145,20 @@ impl RedbBackend {
             .and_then(|record| record.owner))
     }
 
+    /// The storage key and the name of every graph that has a catalog row.
+    pub fn stored_graphs(&self) -> Result<Vec<(String, String)>, String> {
+        let mut graphs = Vec::new();
+        for writer in &self.shards {
+            let shard = writer
+                .shard
+                .upgrade()
+                .ok_or_else(|| "redb writer thread is gone".to_string())?;
+            let rows = medulla_store_apply::redb_store::dump::read_all_graph_meta(&shard)?;
+            graphs.extend(rows.into_iter().map(|row| (row.0, row.1)));
+        }
+        Ok(graphs)
+    }
+
     /// The incarnation a graph's catalog row records; `None` when the graph has no row.
     pub fn graph_incarnation(&self, graph_fname: &str) -> Result<Option<String>, String> {
         Ok(self
