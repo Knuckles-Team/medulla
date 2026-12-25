@@ -66,6 +66,8 @@ pub mod stat_session_note;
 ))]
 #[allow(missing_docs)]
 pub mod stat_test_support;
+#[cfg(feature = "decide")]
+mod tool_guard;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(feature = "decide")]
 pub mod triage;

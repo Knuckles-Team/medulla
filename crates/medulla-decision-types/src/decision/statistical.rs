@@ -216,6 +216,9 @@ pub enum TypedValue {
     /// The two candidates of one branch-merge conflict record
     /// (MEDULLA-DECISION-ENGINE-R828).
     ResolveConflict(Box<medulla_decision_statistical_types::decision::statistical::declared::ConflictCandidates>),
+    /// The servers and the tools the asker may use, read from the param `tool_set`
+    /// (MEDULLA-DECISION-ENGINE-R134.110.8).
+    ToolSet(Box<medulla_decision_statistical_types::decision::tool_set::AskedTools>),
 }
 
 /// One named parameter of a question.

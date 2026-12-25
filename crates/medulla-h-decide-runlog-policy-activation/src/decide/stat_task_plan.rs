@@ -4,11 +4,13 @@ use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_agent_types::agent_library::lifecycle::AgentLibraryLifecycle;
 use medulla_decision_policy_types::decision::task_plan::skill_binding::SKILL_BINDING_PARAM;
 use medulla_decision_program_types::decision::task_plan::trajectory::TRAJECTORY_PARAM;
+use medulla_decision_statistical_types::decision::tool_set::ToolSet;
 use medulla_decision_stats::decision::skill_plan::{
     plan_over_skills, relevance_reaches, skill_relevances, SkillDocument,
 };
 use medulla_decision_types::decision::code_registry;
 use medulla_decision_types::decision::statistical::TypedParam;
+use medulla_h_decide_base::decide::family::support::named_tools;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_support::invalid_parameter;
 use medulla_h_decide_families::decide::candidates::library_candidates;
@@ -168,6 +170,7 @@ fn proposed(result: Result<TaskPlanProposal, String>, param: &str) -> Result<Pro
 fn proposal_of(
     ctx: &ExecutionContext,
     param: &TypedParam,
+    set: &ToolSet,
     policy: &DecisionPolicy,
 ) -> Result<Proposal, String> {
     match (param.name.as_str(), &param.value) {
@@ -191,7 +194,7 @@ fn proposal_of(
             other => other,
         }),
         ("skill_query", TypedValue::SkillPlanQuery(query)) => {
-            let (skills, _) = visible_skills(ctx)?;
+            let (skills, _) = visible_skills(ctx, set)?;
             let planned = plan_over_skills(query, &skills, &SkillPlanKnobs::from_policy(policy));
             let relevance = planned
                 .as_ref()
@@ -227,13 +230,16 @@ fn proposal_of(
 
 /// The published skills the tenant sees, as the text relevance scores against:
 /// the summary and the declared capabilities, nothing else of the component;
-/// and the `parent` each declares.
-fn visible_skills(ctx: &ExecutionContext) -> Result<(Vec<SkillDocument>, SkillHierarchy), String> {
+/// and the `parent` each declares. `set` names the connectors whose skills take part.
+fn visible_skills(
+    ctx: &ExecutionContext,
+    set: &ToolSet,
+) -> Result<(Vec<SkillDocument>, SkillHierarchy), String> {
     let scope = LibraryCandidateScope {
         kinds: BoundedVec::new(vec![AgentComponentKind::Skill]).map_err(invalid_parameter)?,
         classification_under: None,
     };
-    let read = library_candidates(ctx.store, ctx.tenant_id, &scope)?;
+    let read = library_candidates(ctx.store, ctx.tenant_id, &scope, set)?;
     let mut hierarchy = SkillHierarchy::default();
     let mut documents = Vec::new();
     for entry in read
@@ -372,7 +378,8 @@ pub fn with_skill_trees(
     }) else {
         return Ok(plan);
     };
-    let (skills, hierarchy) = visible_skills(ctx)?;
+    let set = named_tools(request.params.as_slice())?.unwrap_or_default();
+    let (skills, hierarchy) = visible_skills(ctx, &set)?;
     let plan_knobs = SkillPlanKnobs::from_policy(policy);
     let rows = skill_relevances(query, &skills, &plan_knobs).map_err(invalid_parameter)?;
     let context = context_digest_of(&request.question.question_id, request.params.as_slice());
@@ -590,11 +597,17 @@ pub fn task_plan(
             && named(BODY_PARAM) == 1,
     );
     let graph_param = usize::from(admission == 1 || !bindings.is_empty() || context == 1);
+    let set = named_tools(request.params.as_slice())?;
     if request.params.len()
-        != 1 + admission + graph_param + trajectories.len() + bindings.len() + 4 * context
+        != 1 + usize::from(set.is_some())
+            + admission
+            + graph_param
+            + trajectories.len()
+            + bindings.len()
+            + 4 * context
     {
         return Err(invalid_parameter(
-            "task_plan takes its one proposer parameter and no other, besides a plan to admit, the graph it reads, one trajectory query, one skill binding and, together, the run-context carrier's row, repository, digest and body",
+            "task_plan takes its one proposer parameter and no other, besides the tools the asker may use, a plan to admit, the graph it reads, one trajectory query, one skill binding and, together, the run-context carrier's row, repository, digest and body",
         ));
     }
     let param = request
@@ -602,7 +615,7 @@ pub fn task_plan(
         .iter()
         .find(|p| is_plan_param(&p.value))
         .ok_or_else(|| invalid_parameter("task_plan carries no proposer parameter"))?;
-    let proposal = match proposal_of(ctx, param, policy)? {
+    let proposal = match proposal_of(ctx, param, &set.unwrap_or_default(), policy)? {
         Proposal::Plan(proposal, notes) => (proposal, notes),
         Proposal::Abstain(planned) => return Ok(Some(planned)),
     };

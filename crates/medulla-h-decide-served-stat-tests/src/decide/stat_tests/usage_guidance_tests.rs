@@ -462,3 +462,65 @@ async fn steps_cite_triples() {
         .iter()
         .any(|premise| premise.fact.starts_with("knob:usage.min_trials=")));
 }
+
+/// Guidance names the tools and the prompts of a connector, so a person or a run names the servers
+/// and tools it may use, and what is outside is answered as if nobody had imported it.
+// spec: MEDULLA-DECISION-ENGINE-R134.110.8
+#[tokio::test(flavor = "multi_thread")]
+async fn guidance_names_only_the_tools_the_asker_named() {
+    use medulla_decision_statistical_types::decision::tool_set::{
+        AskedTools, ToolSet, TOOL_SET_PARAM,
+    };
+    let h = Harness::with_isolation(ServerState::test_isolation("root")).await;
+    let pin = schema_pin(&h);
+    fn names<const N: usize>(of: &[&str]) -> BoundedVec<String, N> {
+        BoundedVec::new(of.iter().map(|name| name.to_string()).collect()).unwrap()
+    }
+    let ask = |servers: &[&str], tools: &[&str]| {
+        let mut request = guidance_request(&pin, CONNECTOR, JOB);
+        let mut params = request.params.as_slice().to_vec();
+        params.push(TypedParam {
+            name: TOOL_SET_PARAM.to_string(),
+            value: TypedValue::ToolSet(Box::new(AskedTools {
+                servers: Some(names(servers)),
+                tools: Some(names(tools)),
+            })),
+        });
+        request.params = BoundedVec::new(params).unwrap();
+        request
+    };
+    // Served: no set, no answer.
+    let refused = decide(&h, guidance_request(&pin, CONNECTOR, JOB))
+        .await
+        .unwrap_err();
+    assert!(refused.contains("TOOL_SET_REQUIRED"), "{refused}");
+
+    let answer = |servers: &[&str], tools: &[&str]| {
+        let request = ask(servers, tools);
+        let question =
+            medulla_h_decide_base::decide::stat_usage_guidance::question_of(&request).unwrap();
+        let mut read = read_of(pack(vec![]), &[]);
+        read.facts = read.facts.within(&question.tools, CONNECTOR);
+        decide_with_read(&h, &request, read)
+    };
+    let whole = answer(&["notes"], &[]).unwrap();
+    assert_eq!(guidance_of(&whole).steps.len(), 3);
+    assert_eq!(guidance_of(&whole).prompts.len(), 1);
+
+    // One tool of the connector: no other tool and no prompt shows.
+    let one = answer(&[], &[&tool_id("find")]).unwrap();
+    let shown = format!("{one:?}");
+    for hidden in ["tool/read", "tool/label", "notes-triage"] {
+        assert!(!shown.contains(hidden), "{hidden}: {shown}");
+    }
+    // Another connector: the words of one that nobody has imported.
+    let outside = answer(&["elsewhere"], &[]).unwrap_err();
+    let unknown = decide_with_read(
+        &h,
+        &guidance_request(&pin, CONNECTOR, JOB),
+        read_of(Vec::new(), &[]),
+    )
+    .unwrap_err();
+    assert_eq!(outside, unknown);
+    assert!(ToolSet::default().is_whole());
+}

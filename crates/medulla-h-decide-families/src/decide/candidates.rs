@@ -47,6 +47,8 @@ use {
     medulla_decision_types::decision::request::LibraryCandidateScope,
 };
 
+use medulla_decision_statistical_types::decision::tool_set::ToolSet;
+use medulla_h_decide_base::decide::family::support::{named_tools, within};
 use medulla_h_decide_base::decide::family::DecisionFamily;
 use medulla_h_decide_base::decide::stat_classes::{current_rules, derive, DerivedClasses};
 use medulla_h_decide_base::decide::stat_support::refusal;
@@ -129,6 +131,7 @@ fn read_library(
     store: &AgentLibraryStore,
     tenant_id: &str,
     scope: &LibraryCandidateScope,
+    set: &ToolSet,
 ) -> Result<(Vec<AgentComponentEntry>, DerivedClasses), String> {
     let mut entries = Vec::new();
     let mut derived = DerivedClasses {
@@ -142,7 +145,10 @@ fn read_library(
             .map_err(|detail| refusal(StatisticalErrorCode::ParameterInvalid, detail))?;
         let classes = derive(&page.entries);
         for entry in page.entries {
-            if under_root(&entry, &classes, scope.classification_under.as_deref()) {
+            // Before the bound on candidates, so a component outside the set takes no place.
+            if within(set, &entry.component_id, entry.kind)
+                && under_root(&entry, &classes, scope.classification_under.as_deref())
+            {
                 let own = classes
                     .by_component
                     .get(&entry.component_id)
@@ -253,13 +259,14 @@ pub fn filter_by_slot_kind(
         .collect())
 }
 
-/// Read library candidates for `tenant_id`.
+/// Read library candidates for `tenant_id`, of the connectors and tools in `set`.
 pub fn library_candidates(
     store: &AgentLibraryStore,
     tenant_id: &str,
     scope: &LibraryCandidateScope,
+    set: &ToolSet,
 ) -> Result<ReadCandidates, String> {
-    let (mut entries, derived) = read_library(store, tenant_id, scope)?;
+    let (mut entries, derived) = read_library(store, tenant_id, scope, set)?;
     entries.sort_by(|a, b| a.component_id.cmp(&b.component_id));
     Ok(ReadCandidates {
         views: entries
@@ -605,7 +612,10 @@ pub fn read_candidates(
         policy,
     } = *read;
     match source {
-        CandidateSource::AgentLibrary { scope } => library_candidates(store, tenant_id, scope),
+        CandidateSource::AgentLibrary { scope } => {
+            let set = named_tools(params)?.unwrap_or_default();
+            library_candidates(store, tenant_id, scope, &set)
+        }
         CandidateSource::Declared { options } => {
             declared_candidates(options.as_slice(), principal, family)
         }
