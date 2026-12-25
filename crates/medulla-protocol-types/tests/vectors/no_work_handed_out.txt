@@ -198,7 +198,9 @@ ConnectorPack/catalog_owner_principal
 ConnectorPack/catalog_reconciliation_receipt
 ConnectorPack/catalog_request_owner_principal
 ConnectorPack/conformance_evidence
+ConnectorPack/describe
 ConnectorPack/import
+ConnectorPack/overview
 ConnectorPack/reconcile_bodies
 ConnectorPack/reconcile_catalog
 ConnectorPack/reproject
