@@ -6,6 +6,10 @@
 //! grant with both bits false is stored as an explicit deny and never deleted, so
 //! it still wins as the longest matching prefix. Source methods deny by default,
 //! so a repository is unreadable and unwritable until a grant exists.
+//!
+//! A grant hands a right to somebody, so it asks the right that sharing a graph
+//! asks: the admin capability, after the door has asked the read and the write
+//! right to the graph of the repository (MEDULLA-SCM-R007.2).
 
 use super::*;
 
@@ -49,6 +53,13 @@ mod served {
         };
         let registry = {
             let s = state.read().await;
+            if let Err(refused) = medulla_server_auth::access::require_admin_capability(
+                &s.isolation,
+                Some(verified.agent_id()),
+                "graph:admin",
+            ) {
+                return Response::err(req.id, refused);
+            }
             match shared_branch_registry(&s) {
                 Ok(registry) => registry,
                 Err(error) => return Response::err(req.id, error),

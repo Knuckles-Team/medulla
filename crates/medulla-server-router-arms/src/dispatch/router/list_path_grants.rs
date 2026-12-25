@@ -6,7 +6,9 @@
 //! The caller's own grants need the read scope the method is admitted under;
 //! another principal's grants need `graph:admin`. A principal with no grants
 //! answers an empty list, whether the tenant never heard of it or it holds
-//! nothing, so the answer is not an existence oracle. Reads only.
+//! nothing, so the answer is not an existence oracle. A grant opens nothing without
+//! the read right to the graph of its repository, so the grants the caller lacks that
+//! right for are left out (MEDULLA-SCM-R007.2). Reads only.
 
 use super::*;
 
@@ -18,7 +20,9 @@ pub struct ListPathGrantsFields {
 #[cfg(feature = "redb")]
 mod served {
     use super::*;
+    use medulla_isolation::isolation::AccessLevel;
     use medulla_persistence_auxiliary_stores::branch_registry_store::shared_branch_registry;
+    use medulla_server_auth::access::graph_right_refusal;
     use medulla_source_types_machine::source_path_grant::{PathGrantList, PathGrantRefusal};
 
     /// Whether `verified` may read the grants of `principal`: its own always, anyone
@@ -70,7 +74,15 @@ mod served {
         })
         .await
         {
-            Ok(Ok(grants)) => receipt_response(req.id, PathGrantList { grants }),
+            Ok(Ok(mut grants)) => {
+                let s = state.read().await;
+                let caller = Some(verified.agent_id());
+                grants.retain(|grant| {
+                    graph_right_refusal(&s, caller, &grant.repo, AccessLevel::Read).is_none()
+                });
+                drop(s);
+                receipt_response(req.id, PathGrantList { grants })
+            }
             Ok(Err(error)) => Response::err(req.id, error),
             Err(error) => Response::err(req.id, error.to_string()),
         }

@@ -200,7 +200,7 @@ def test_a_branch_answers_nobody_without_a_share_in_its_graph():
 async def _member_scenario(stem: str) -> None:
     graph, member_id = f"share-{stem}", f"service:member-{stem}"
     owner = await _client(TEST_AGENT_ID)
-    member = None
+    member: MedullaClient | None = None
     try:
         at = await _fill(owner, graph)
         await asyncio.to_thread(register_commons_agents, member_id, graph=graph)
@@ -227,3 +227,50 @@ async def _member_scenario(stem: str) -> None:
 @pytest.mark.spec("MEDULLA-IDENTITY-R779.3")
 def test_a_path_grant_narrows_a_share():
     asyncio.run(_member_scenario(uuid.uuid4().hex[:8]))
+
+
+async def _self_grant_scenario(stem: str) -> None:
+    """Neither a stranger nor a member with every right to the graph grants a path."""
+    graph, stranger_id = f"grant-{stem}", f"service:stranger-{stem}"
+    member_id = f"service:member-{stem}"
+    await asyncio.to_thread(register_commons_agents, stranger_id)
+    owner, stranger = await _client(TEST_AGENT_ID), await _client(stranger_id)
+    member: MedullaClient | None = None
+    try:
+        at = await _fill(owner, graph)
+        await asyncio.to_thread(register_commons_agents, member_id, graph=graph)
+        member = await _client(member_id)
+        read_tree = _reads(graph, at)["ReadTree"]
+        for client, principal in ((stranger, stranger_id), (member, member_id)):
+            refused = await _answer(
+                client, "SetPathGrant", _grant(graph, principal, True, True)
+            )
+            assert "ACCESS_DENIED" in refused, refused
+            listed = await owner._send(
+                "ListPathGrants", _source(graph, principal=principal)
+            )
+            assert listed["grants"] == []
+            told = await _answer(client, "ReadTree", read_tree)
+            assert at["blob"] not in told, told
+        # A person cannot take a grant of another away either.
+        refused = await _answer(
+            member, "SetPathGrant", _grant(graph, TEST_AGENT_ID, False, False)
+        )
+        assert "ACCESS_DENIED" in refused, refused
+        assert at["blob"] in repr(await owner._send("ReadTree", read_tree))
+        # A grant to somebody without a share is not even listed to that person.
+        await owner._send("SetPathGrant", _grant(graph, stranger_id, True, True))
+        listing = {"request": {"principal": stranger_id}}
+        assert (await stranger._send("ListPathGrants", listing))["grants"] == []
+        assert len((await owner._send("ListPathGrants", listing))["grants"]) == 1
+        await owner.tenants.delete(graph)
+    finally:
+        for opened in (member, stranger, owner):
+            if opened is not None:
+                await opened.close()
+
+
+# spec: MEDULLA-SCM-R007.2
+@pytest.mark.spec("MEDULLA-SCM-R007.2")
+def test_nobody_grants_paths_without_the_right_to_share_the_graph():
+    asyncio.run(_self_grant_scenario(uuid.uuid4().hex[:8]))

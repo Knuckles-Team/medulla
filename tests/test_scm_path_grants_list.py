@@ -13,7 +13,7 @@ import os
 import uuid
 
 import pytest
-from conftest import request_context
+from conftest import register_commons_agents, request_context
 
 from medulla.client import MedullaClient
 
@@ -52,6 +52,10 @@ async def _scenario(stem: str) -> None:
         timeout=30,
     )
     one, two = f"grants-a-{stem}", f"grants-b-{stem}"
+    for repo in (one, two):
+        await admin.tenants.create(repo, "Global")
+    await asyncio.to_thread(register_commons_agents, READER, graph=one)
+    await admin.rbac.add_grant(f"graph-access:{one}", {"Graph": two}, "Read")
     try:
         # Nothing is granted yet: the list is empty, not an error.
         empty = await admin._send("ListPathGrants", _list(READER))
@@ -70,8 +74,8 @@ async def _scenario(stem: str) -> None:
         assert all(g["principal"] == READER for g in everything["grants"])
         narrowed = await reader._send("ListPathGrants", _list(READER, one))
         assert {g["prefix"] for g in narrowed["grants"]} == {"src", "docs"}
-        none = await reader._send("ListPathGrants", _list(READER, f"absent-{stem}"))
-        assert none["grants"] == []
+        with pytest.raises(Exception, match="ACCESS_DENIED"):
+            await reader._send("ListPathGrants", _list(READER, f"absent-{stem}"))
 
         # A principal nobody granted reads empty for the administrator.
         assert (await admin._send("ListPathGrants", _list(f"nobody-{stem}")))[

@@ -29,6 +29,12 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T022 [US2] MEDULLA-SCM-R014 Served git export of wants and haves
 - [ ] T023 MEDULLA-SCM-R851 Served git ref listing
 - [ ] T024 [US2] MEDULLA-SCM-R007.1 Read a principal's path grants.
+- [ ] T3411 [US2] MEDULLA-SCM-R007.2 Give a path grant only with the right to share the graph (after T024)
+  - Files: `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/set_path_grant.rs`, `crates/medulla-server-router-arms/src/dispatch/router/list_path_grants.rs`, new: `tests/test_branch_graph_right.py`.
+  - Outcome: The test must try a self-grant as a stranger and as a member and then read a path.
+  - Refusal triggers: ACCESS_DENIED.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/test_branch_graph_right.py -q`.
 - [ ] T052 [US2] MEDULLA-SCM-R006.1 Embeddings follow the changeset
   - Files: `crates/medulla-h-ingest-repository/src/repository_index/changeset.rs`, new: `crates/medulla-h-ingest-repository/src/repository_index/embed_queue.rs`, `crates/medulla-h-ingest-repository/src/repository_index.rs`, `crates/medulla-source-types/src/source_changeset.rs`, `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/submit_changeset.rs`, `docs/capabilities.md`, new: `tests/test_scm_embedding_freshness.py`.
   - Types: in `embed_queue.rs`: `pub struct EmbeddingKey { pub symbol: String, pub body_digest: String, pub embedding_model_id: String }`; `pub struct SymbolBody { pub symbol: String, pub body: Vec<u8> }`; `pub struct EmbedPlan { pub to_embed: Vec<EmbeddingKey>, pub reused: u32 }`; `pub fn body_digest(body: &[u8]) -> String` (lowercase hex SHA-256 of the first 32768 bytes); `pub fn plan_embeddings(symbols: &[SymbolBody], stored: &BTreeMap<String, EmbeddingKey>, model_id: &str) -> EmbedPlan`; `pub fn embedding_job(tenant: &str, repo: &str, commit_id: &str) -> IngestJobEnvelope` (`job_id` = `embed:<repo>:<commit_id>`, `kind` = `IngestJobKind::Codebase`, `target` = `embed:<repo>/<commit_id>`, `attempt` = 1, `page` = `None`); `pub enum EmbeddingState { Pending, Current }`; `pub enum EmbeddingEvent { BodyChanged, ModelChanged, VectorWritten }`; `pub fn embedding_next(state: Option<EmbeddingState>, event: EmbeddingEvent, written_digest_matches: bool) -> Option<EmbeddingState>`. `ReindexOutcome` of `changeset.rs` gains `pub embeddings: EmbedPlan`. `ChangesetIndex::Indexed` gains `#[serde(default)] embeddings_queued: u32`.
