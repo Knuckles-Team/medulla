@@ -494,3 +494,195 @@ fn a_revision_moved_outside_the_layer_refuses_typed_until_the_layer_adopts_it() 
     drop(store);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// Whether `reader` may read the graph `ledger`, decided by a layer over `store`.
+fn reader_may_read(layer: &IsolationLayer) -> bool {
+    layer.check_access(
+        "reader",
+        "ledger",
+        medulla_protocol_types_result_contract::support_04::GraphType::Team,
+        None,
+        crate::isolation::AccessLevel::Read,
+    )
+}
+
+/// Save the image in which `reader` holds the roles `roles`, and `reads` lets the graph `ledger`
+/// be read.
+fn save_reader(store: &dyn RbacPolicyStore, roles: &[&str]) {
+    let before = store.authority_snapshot().unwrap();
+    let mut policy = RbacPolicy::new();
+    policy.add_role(Role::new("reads"));
+    policy.add_grant(medulla_identity_core_types::acl::Grant {
+        role: "reads".into(),
+        resource: medulla_identity_core_types::acl::ResourceSelector::Graph("ledger".into()),
+        action: medulla_identity_core_types::acl::RbacAction::Read,
+        effect: medulla_identity_core_types::acl::GrantEffect::Allow,
+    });
+    let reader = AgentIdentity {
+        agent_id: "reader".into(),
+        role: AgentRole::Agent,
+        teams: vec![],
+        roles: roles.iter().map(ToString::to_string).collect(),
+    };
+    store
+        .compare_and_save(
+            before.revision(),
+            &policy,
+            &BTreeMap::from([("reader".into(), reader)]),
+            IdentityBootstrapState::Consumed,
+        )
+        .unwrap();
+}
+
+/// Whether both snapshots carry the one image that was decoded.
+fn decoded_once(first: &RbacAuthoritySnapshot, second: &RbacAuthoritySnapshot) -> bool {
+    std::ptr::eq(first.policy(), second.policy())
+}
+
+/// A hundred decisions decode the image once, and a withdrawn role counts with the next one, also
+/// when another holder of the store withdrew it.
+// spec: MEDULLA-IDENTITY-R765.10
+#[test]
+fn decisions_decode_an_image_once_and_a_withdrawn_role_counts_at_once() {
+    let dir = directory("kept");
+    let store = Arc::new(test_support::open_test_store(&dir).unwrap());
+    save_reader(store.as_ref(), &["reads"]);
+    let layer = IsolationLayer::with_policy_store(store.clone()).unwrap();
+    let first = store.authority_snapshot().unwrap();
+    for _ in 0..100 {
+        assert!(reader_may_read(&layer));
+        assert!(decoded_once(&first, &store.authority_snapshot().unwrap()));
+    }
+
+    save_reader(store.as_ref(), &[]);
+    assert!(!reader_may_read(&layer), "the role is withdrawn");
+    let second = store.authority_snapshot().unwrap();
+    assert_eq!(second.revision(), first.revision() + 1);
+    save_reader(store.as_ref(), &["reads"]);
+    assert!(reader_may_read(&layer), "the role is given back");
+    drop((layer, store));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// A store that cannot be read refuses, although its image was decoded before.
+// spec: MEDULLA-IDENTITY-R765.10
+#[test]
+fn a_store_that_cannot_be_read_refuses_despite_a_decoded_image() {
+    let dir = directory("unreadable");
+    let store = Arc::new(test_support::open_test_store(&dir).unwrap());
+    save_reader(store.as_ref(), &["reads"]);
+    let layer = IsolationLayer::with_policy_store(store.clone()).unwrap();
+    assert!(reader_may_read(&layer));
+    let (file, aside) = (dir.join("rbac.redb"), dir.join("aside"));
+
+    std::fs::rename(&file, &aside).unwrap();
+    std::fs::copy(&aside, &file).unwrap();
+    assert!(!reader_may_read(&layer), "the file was replaced");
+    std::fs::rename(&aside, &file).unwrap();
+    assert!(reader_may_read(&layer));
+
+    store
+        .remove_mandatory_record_for_test(IDENTITIES_KEY)
+        .unwrap();
+    assert!(!reader_may_read(&layer), "a record of the image is missing");
+    drop((layer, store));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Two stores at the same revision answer each from their own image, also when one is put in the
+/// place of the other.
+// spec: MEDULLA-IDENTITY-R765.10
+#[test]
+fn a_store_at_the_same_revision_is_not_taken_for_another() {
+    let (open, closed) = (directory("open"), directory("closed"));
+    let layer = |dir: &std::path::Path| {
+        let store = Arc::new(test_support::open_test_store(dir).unwrap());
+        (
+            IsolationLayer::with_policy_store(store.clone()).unwrap(),
+            store,
+        )
+    };
+    let revision;
+    {
+        let ((may, first), (may_not, second)) = (layer(&open), layer(&closed));
+        save_reader(first.as_ref(), &["reads"]);
+        save_reader(second.as_ref(), &[]);
+        revision = first.current_version().unwrap();
+        assert_eq!(second.current_version().unwrap(), revision);
+        assert!(reader_may_read(&may));
+        assert!(!reader_may_read(&may_not));
+        let bundled = open.join("bundled");
+        second.backup_into(&bundled).unwrap();
+        drop((may, first));
+        std::fs::rename(&bundled, open.join("rbac.redb")).unwrap();
+    }
+    let (restored, store) = layer(&open);
+    assert_eq!(store.current_version().unwrap(), revision);
+    assert!(!reader_may_read(&restored), "the restored image decides");
+    drop((restored, store));
+    std::fs::remove_dir_all(open).unwrap();
+    std::fs::remove_dir_all(closed).unwrap();
+}
+
+/// The stored bytes decide, not the revision: a reservation moves the revision and keeps the
+/// image, and equal rights written again keep it too.
+// spec: MEDULLA-IDENTITY-R765.10
+#[test]
+fn a_write_that_leaves_the_records_alone_keeps_the_decoded_image() {
+    let dir = directory("moves");
+    let store = test_support::open_test_store(&dir).unwrap();
+    save_reader(&store, &["reads"]);
+    let before = store.authority_snapshot().unwrap();
+    store
+        .reserve_authority(before.revision(), "txn-1")
+        .unwrap()
+        .unwrap();
+    let reserved = store.authority_snapshot().unwrap();
+    assert!(reserved.revision() > before.revision());
+    assert!(decoded_once(&before, &reserved));
+    store
+        .release_authority(
+            "txn-1",
+            Some(medulla_types::reservation_machine::ReservationEvent::Abort),
+        )
+        .unwrap();
+    save_reader(&store, &["reads"]);
+    assert!(decoded_once(&before, &store.authority_snapshot().unwrap()));
+    drop(store);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// A decision that is under way keeps the image it opened; the next one, also of the same
+/// request, reads the changed right. Readers beside the writer never see an old image after the
+/// write returned.
+// spec: MEDULLA-IDENTITY-R765.10
+#[test]
+fn a_right_changed_between_two_parts_of_a_call_counts_for_the_second() {
+    let dir = directory("parts");
+    let store = Arc::new(test_support::open_test_store(&dir).unwrap());
+    save_reader(store.as_ref(), &["reads"]);
+    let layer = Arc::new(IsolationLayer::with_policy_store(store.clone()).unwrap());
+    let part = store.authority_snapshot().unwrap();
+    assert!(reader_may_read(&layer));
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut readers = BoundedThreads::new("RBAC image readers", 2);
+    for _ in 0..2 {
+        let (layer, stop) = (Arc::clone(&layer), Arc::clone(&stop));
+        readers.spawn(move || {
+            while !stop.load(std::sync::atomic::Ordering::Acquire) {
+                reader_may_read(&layer);
+            }
+        });
+    }
+    for _ in 0..20 {
+        save_reader(store.as_ref(), &[]);
+        assert!(!reader_may_read(&layer), "the role is withdrawn");
+        save_reader(store.as_ref(), &["reads"]);
+        assert!(reader_may_read(&layer), "the role is given back");
+    }
+    stop.store(true, std::sync::atomic::Ordering::Release);
+    readers.finish();
+    assert_eq!(part.identities()["reader"].roles, ["reads"]);
+    drop((part, layer, store));
+    std::fs::remove_dir_all(dir).unwrap();
+}

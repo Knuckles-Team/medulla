@@ -22,6 +22,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
+use std::sync::Arc;
 
 use medulla_storage::{
     backup_strict_recovery_store, OwnedStoreHandle, PhysicalStoreIdentity, RbacOwner,
@@ -31,6 +32,7 @@ use medulla_transaction::MutationKernel;
 use redb::TableDefinition;
 use sha2::{Digest, Sha256};
 
+use self::kept_image::{AuthorityImage, KeptImage};
 use crate::rbac::RbacPolicy;
 use medulla_identity_core_types::acl::AgentIdentity;
 use {
@@ -198,11 +200,7 @@ impl From<serde_json::Error> for RbacPersistError {
 /// this object from separate `load` and `current_version` calls.
 pub struct RbacAuthoritySnapshot {
     revision: u64,
-    policy_digest: String,
-    identity_digest: String,
-    policy: RbacPolicy,
-    identities: BTreeMap<String, AgentIdentity>,
-    bootstrap: IdentityBootstrapState,
+    image: Arc<AuthorityImage>,
 }
 
 impl RbacAuthoritySnapshot {
@@ -214,16 +212,12 @@ impl RbacAuthoritySnapshot {
     ) -> Result<Self, RbacPersistError> {
         Ok(Self {
             revision,
-            policy_digest: authority_policy_digest(&policy)?,
-            identity_digest: authority_identity_digest(&identities)?,
-            policy,
-            identities,
-            bootstrap,
+            image: Arc::new(AuthorityImage::new(policy, identities, bootstrap)?),
         })
     }
 
     pub fn bootstrap(&self) -> IdentityBootstrapState {
-        self.bootstrap
+        self.image.bootstrap
     }
 
     pub fn revision(&self) -> u64 {
@@ -231,19 +225,19 @@ impl RbacAuthoritySnapshot {
     }
 
     pub fn policy_digest(&self) -> &str {
-        &self.policy_digest
+        &self.image.policy_digest
     }
 
     pub fn identity_digest(&self) -> &str {
-        &self.identity_digest
+        &self.image.identity_digest
     }
 
     pub fn policy(&self) -> &RbacPolicy {
-        &self.policy
+        &self.image.policy
     }
 
     pub fn identities(&self) -> &BTreeMap<String, AgentIdentity> {
-        &self.identities
+        &self.image.identities
     }
 }
 
@@ -284,43 +278,6 @@ pub(crate) fn authority_identity_digest(
     Ok(hex::encode(hasher.finalize()))
 }
 
-fn read_authority_image(
-    read: &ScopedRead<'_, RbacOwner>,
-) -> Result<
-    (
-        RbacPolicy,
-        BTreeMap<String, AgentIdentity>,
-        IdentityBootstrapState,
-    ),
-    RbacPersistError,
-> {
-    let state = read
-        .open_owner_table(RBAC_TABLE)
-        .map_err(RbacPersistError::Redb)?;
-    let policy = state
-        .get(POLICY_KEY)
-        .map_err(|error| RbacPersistError::Redb(error.to_string()))?
-        .ok_or(RbacPersistError::IncompleteState(
-            "mandatory policy record is absent",
-        ))
-        .and_then(|value| serde_json::from_slice(value.value()).map_err(RbacPersistError::Serde))?;
-    let identities = state
-        .get(IDENTITIES_KEY)
-        .map_err(|error| RbacPersistError::Redb(error.to_string()))?
-        .ok_or(RbacPersistError::IncompleteState(
-            "mandatory identities record is absent",
-        ))
-        .and_then(|value| serde_json::from_slice(value.value()).map_err(RbacPersistError::Serde))?;
-    let bootstrap: IdentityBootstrapState = state
-        .get(BOOTSTRAP_KEY)
-        .map_err(|error| RbacPersistError::Redb(error.to_string()))?
-        .ok_or(RbacPersistError::IncompleteState(
-            "mandatory identity bootstrap record is absent",
-        ))
-        .and_then(|value| serde_json::from_slice(value.value()).map_err(RbacPersistError::Serde))?;
-    Ok((policy, identities, bootstrap))
-}
-
 /// A durable, kernel-backed image of the RBAC policy + registered identities
 /// (CONCEPT:MEDULLA-KG.compute.durable-rbac-identity-persistence).
 ///
@@ -350,6 +307,7 @@ pub struct RbacStore {
     kernel: StorageKernel,
     mutations: MutationKernel,
     owner: OwnedStoreHandle<RbacOwner>,
+    kept: KeptImage,
 }
 
 /// Adapter seam for durable identity/RBAC policy state.  Production uses
@@ -504,6 +462,7 @@ pub trait RbacPolicyStore: Send + Sync {
 
 mod data_product;
 mod durable_write;
+mod kept_image;
 mod memory_store;
 mod profile_grant;
 mod reservation;
@@ -603,6 +562,7 @@ impl RbacStore {
             kernel,
             mutations,
             owner,
+            kept: KeptImage::default(),
         };
         store.bootstrap_current_state()?;
         Ok(store)
@@ -725,9 +685,9 @@ impl RbacStore {
     /// bytes from one commit with the revision or identities from another.
     pub fn authority_snapshot(&self) -> Result<RbacAuthoritySnapshot, RbacPersistError> {
         let read = self.scoped_read()?;
-        let (policy, identities, bootstrap) = read_authority_image(&read)?;
+        let image = self.kept.read_authority_image(&read)?;
         let revision = medulla_transaction::version(&read).map_err(RbacPersistError::Redb)?;
-        RbacAuthoritySnapshot::from_parts(revision, policy, identities, bootstrap)
+        Ok(RbacAuthoritySnapshot { revision, image })
     }
 
     /// Unversioned writes fail closed. Use the snapshot revision with
