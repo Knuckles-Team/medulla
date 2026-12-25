@@ -1398,6 +1398,12 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: n/a: the row states no refusal.
   - Release: 3.3.7.
   - Accept: `pytest tests/test_outbox_fairness_served.py::test_a_pull_does_not_walk_the_rows_of_other_tenants -q`.
+- [ ] T3406 [US1] MEDULLA-DURABLE-KERNEL-R862.25 Ask for one pass over the content after a restore.
+  - Files: `crates/medulla-persistence-shardops/src/restore_run.rs`.
+  - Outcome: The test must finish a restore of a bundle without the mark and find the mark in the store.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.6.
+  - Accept: `cargo test -p medulla-persistence-shardops a_finished_restore_asks_for_one_pass_over_its_content`.
 - [ ] T3405 [US1] MEDULLA-DURABLE-KERNEL-R953 Open a graph when one of its schedules comes due.
   - Files: `crates/medulla-h-jobs/src/jobs/schedule_tick.rs`, new: `tests/test_schedule_cold_graph_served.py`.
   - Outcome: The test must restart an engine, open no graph, and see the schedule fire.

@@ -127,14 +127,13 @@ impl EngineRecord {
 
     /// The record of a store that lost its own: held, with `reason`.
     fn lost(reason: String) -> Self {
-        let duplicate = EngineHoldState::default().apply(EngineHoldEvent::Duplicate, |_| false);
-        Self {
-            state: duplicate.expect("a duplicate is always held"),
-            origin: StoreOrigin::Copy,
-            reason: Some(reason),
-            left_out: LeftOut::Unknown,
-            ..Self::first(0)
-        }
+        let mut record = Self::first(0)
+            .after(EngineHoldEvent::Duplicate, |_| false)
+            .expect("a duplicate is always held");
+        record.origin = StoreOrigin::Copy;
+        record.reason = Some(reason);
+        record.left_out = LeftOut::Unknown;
+        record
     }
 
     /// The state of the engine.

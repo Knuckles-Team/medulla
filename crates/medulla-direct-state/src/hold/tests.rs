@@ -193,7 +193,6 @@ fn only_the_transition_function_changes_the_state() {
         [
             "state: EngineHoldState,",
             "state: EngineHoldState::default(),",
-            "state: duplicate.expect(\"a duplicate is always held\"),",
             "self.state = self.state.apply(event, holds)?;",
         ]
     );
