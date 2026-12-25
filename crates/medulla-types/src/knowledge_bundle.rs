@@ -503,6 +503,8 @@ pub const IMPORT_RENEW_MS: u64 = IMPORT_GRACE_MS / 3;
 pub enum ImportState {
     /// The target graphs are being written and are hidden from every read.
     Importing,
+    /// Every target graph is written; their markers are being cleared.
+    Written,
     /// Every target graph committed and is readable.
     Ready,
     /// A step refused or the importer crashed; the graphs were deleted.
@@ -514,17 +516,21 @@ impl ImportState {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Importing => "importing",
+            Self::Written => "written",
             Self::Ready => "ready",
             Self::Aborted => "aborted",
         }
     }
 }
 
-/// The lifecycle events of an import: `Commit` readies a record whose every target graph
-/// committed, `Abort` abandons one whose step refused or whose importer crashed.
+/// The lifecycle events of an import: `Write` records that every target graph committed, `Commit`
+/// readies the record once they are all readable, `Abort` abandons one whose step refused or whose
+/// importer crashed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImportEvent {
     /// Every target graph committed.
+    Write,
+    /// Every target graph is readable.
     Commit,
     /// A step refused or the importer crashed; the graphs were deleted.
     Abort,
@@ -534,35 +540,49 @@ impl ImportEvent {
     /// The event name a refusal carries.
     pub fn name(self) -> &'static str {
         match self {
+            Self::Write => "write",
             Self::Commit => "commit",
             Self::Abort => "abort",
         }
     }
 }
 
+/// A graph the clean-up of an import left as it was, and why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LeftGraph {
+    /// The graph the record names.
+    pub graph: String,
+    /// Why it was neither deleted nor made readable.
+    pub reason: String,
+}
+
 /// One import as the control graph holds it: the graphs it created and its state.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ImportRecord {
-    /// Names this import: a digest of the tenant, the bundle, the prefix and the idempotency key.
+    /// Names this import: a digest of the tenant, the agent that imports, the bundle, the prefix and
+    /// the idempotency key.
     pub import_id: String,
     /// The tenant that imports.
     pub tenant_id: String,
-    /// The principal that imports: the verified originator the recovery pass acts as
-    /// (MEDULLA-PLACEMENT-R790.3, the Bundle-import-recovery row). A record written
-    /// before the field landed reads as empty, and the recovery pass leaves it alone:
-    /// an originator-caused actor never runs without an originator.
+    /// The agent that imports: the verified originator the recovery pass acts as
+    /// (MEDULLA-PLACEMENT-R790.3, the Bundle-import-recovery row). It is the `_owner` of the
+    /// record's node; the pass leaves a record alone that names anybody else or nobody.
     #[serde(default)]
     pub principal: String,
     /// The graphs this import created (graphs it skipped are not listed).
     pub graphs: Vec<String>,
     /// Where the import stands.
     pub state: ImportState,
+    /// The graphs the clean-up left alone, with the reason.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<LeftGraph>,
     /// When the import began, in milliseconds.
     pub started_ms: u64,
     /// The importer's lease: the engine-clock millisecond until which the import counts as
-    /// running. The importer renews it every `IMPORT_RENEW_MS`; recovery deletes only an
-    /// `importing` record whose lease has lapsed.
+    /// running. The importer renews it every `IMPORT_RENEW_MS`; recovery ends only a record that is
+    /// not terminal and whose lease has lapsed.
     pub lease_until_ms: u64,
 }
 
@@ -577,13 +597,14 @@ impl ImportRecord {
         graphs: Vec<String>,
         started_ms: u64,
     ) -> Self {
-        let seed = format!("{tenant_id}\n{bundle_ref}\n{prefix}\n{idempotency_key}");
+        let seed = format!("{tenant_id}\n{principal}\n{bundle_ref}\n{prefix}\n{idempotency_key}");
         Self {
             import_id: Digest256::sha256(seed.as_bytes()).to_hex(),
             tenant_id: tenant_id.to_string(),
             principal: principal.to_string(),
             graphs,
             state: ImportState::Importing,
+            left: Vec::new(),
             started_ms,
             lease_until_ms: started_ms.saturating_add(IMPORT_GRACE_MS),
         }
@@ -597,6 +618,11 @@ impl ImportRecord {
         }
     }
 
+    /// What marks a graph as one this import made: the import and the agent that runs it.
+    pub fn marker(&self) -> String {
+        format!("{}:{}", self.import_id, self.principal)
+    }
+
     /// The control-graph node id of an import.
     pub fn node_id_of(import_id: &str) -> String {
         format!("bundle_import:{import_id}")
@@ -607,19 +633,27 @@ impl ImportRecord {
         Self::node_id_of(&self.import_id)
     }
 
-    /// The same import after `event` moves it through the import machine: `Commit` readies
-    /// a record that is `importing`, `Abort` abandons it; a terminal record refuses with
+    /// The same import after `event` moves it through the import machine: `Write` records that
+    /// everything is written, `Commit` readies such a record, `Abort` abandons it; a terminal
+    /// record and a `Commit` before the `Write` refuse with
     /// `TRANSITION_REFUSED`.
     pub fn apply(&self, event: ImportEvent) -> Result<Self, TransitionRefused> {
         let state = match (self.state, event) {
-            (ImportState::Importing, ImportEvent::Commit) => ImportState::Ready,
-            (ImportState::Importing, ImportEvent::Abort) => ImportState::Aborted,
+            (ImportState::Importing, ImportEvent::Write) => ImportState::Written,
+            (ImportState::Written, ImportEvent::Commit) => ImportState::Ready,
+            (ImportState::Importing | ImportState::Written, ImportEvent::Abort) => {
+                ImportState::Aborted
+            }
             (from, event) => {
                 return Err(TransitionRefused {
                     machine: "ImportRecord".to_string(),
                     from: from.as_str().to_string(),
                     event: event.name().to_string(),
-                    reason: TransitionRefusalReason::TerminalState,
+                    reason: if self.is_open() {
+                        TransitionRefusalReason::IllegalTransition
+                    } else {
+                        TransitionRefusalReason::TerminalState
+                    },
                 })
             }
         };
@@ -649,10 +683,15 @@ impl ImportRecord {
         serde_json::from_str(properties.get("import_record")?.as_str()?).ok()
     }
 
-    /// Whether the recovery pass may delete this import at `now_ms`: it is still `importing`
-    /// and its lease has lapsed.
+    /// Whether the import has not come to its end.
+    pub fn is_open(&self) -> bool {
+        matches!(self.state, ImportState::Importing | ImportState::Written)
+    }
+
+    /// Whether the recovery pass may end this import at `now_ms`: it is open and its lease has
+    /// lapsed.
     pub fn lease_lapsed(&self, now_ms: u64) -> bool {
-        self.state == ImportState::Importing && now_ms >= self.lease_until_ms
+        self.is_open() && now_ms >= self.lease_until_ms
     }
 }
 
@@ -765,20 +804,17 @@ mod tests {
         let renewed = record.renewed(2_000);
         assert!(!renewed.lease_lapsed(2_000 + IMPORT_GRACE_MS - 1));
         assert!(renewed.lease_lapsed(2_000 + IMPORT_GRACE_MS));
-        assert!(!record
-            .apply(ImportEvent::Commit)
-            .unwrap()
-            .lease_lapsed(u64::MAX));
+        assert!(record.apply(ImportEvent::Commit).is_err(), "not written");
+        let written = record.apply(ImportEvent::Write).unwrap();
+        assert!(written.lease_lapsed(1_000 + IMPORT_GRACE_MS));
+        let ready = written.apply(ImportEvent::Commit).unwrap();
+        assert!(!ready.lease_lapsed(u64::MAX));
         assert!(!record
             .apply(ImportEvent::Abort)
             .unwrap()
             .lease_lapsed(u64::MAX));
         assert!(
-            record
-                .apply(ImportEvent::Commit)
-                .unwrap()
-                .apply(ImportEvent::Abort)
-                .is_err(),
+            ready.apply(ImportEvent::Abort).is_err(),
             "a ready import is terminal"
         );
         let other = ImportRecord::begin(

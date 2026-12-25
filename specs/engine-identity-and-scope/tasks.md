@@ -290,6 +290,8 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T3489 [US1] MEDULLA-IDENTITY-R765.12 Admit a caller to the identity store by its scope and a standing, in `crates/medulla-identity-core-types-store/src/store/authority.rs`, and bind `tests/identity/test_identity_admission_served.py::test_a_scope_admits_nobody_without_a_standing`
 - [ ] T3490 [US1] MEDULLA-IDENTITY-R765.14 Refuse a provider setting that holds a secret, in `crates/medulla-identity-core-types/src/identity/provider_settings.rs`, and bind `tests/identity/test_identity_admission_served.py::test_a_provider_setting_that_holds_a_secret_is_refused_by_its_name`
 - [ ] T3491 [US1] MEDULLA-IDENTITY-R765.15 Take only the known settings of each kind of provider (planned for 3.3.7), and bind `crates/medulla-identity-core-types/src/identity/provider_settings.rs::tests::a_field_outside_the_list_of_the_kind_is_refused`
+- [ ] T3492 [US1] MEDULLA-IDENTITY-R765.16 Answer a registration without a signature with a declared code (planned for 3.3.7)
+- [ ] T3493 [US6] MEDULLA-IDENTITY-R761.1.6 Write a projection without sign-in as the recorded actor (planned for 3.3.7)
 - [ ] T3487 [US1] MEDULLA-IDENTITY-R765.11 Write the tenant id into the graph name so that it can be read back, in `crates/medulla-identity-core-types-relations/src/tenancy.rs` and `medulla/tenancy.py`, and bind `tests/test_tenant_graph_names.py::test_a_tenant_id_and_its_graph_name_belong_to_each_other`
 - [ ] T141 MEDULLA-IDENTITY-R767 The engine scope catalog holds one `workspace:exec` scope.
   - Files: `crates/medulla-capabilities/src/scopes.rs`, `crates/medulla-server-api/tests/engine_scope_catalog.rs`, `crates/medulla-identity-core-types-store/src/store/modes.rs`.

@@ -1,16 +1,18 @@
 //! The recovery pass of knowledge-bundle imports (MEDULLA-DURABLE-KERNEL-R877.3).
 //!
 //! An import writes one `BundleImport` record in the control graph in the `importing` state before
-//! it creates any target graph, naming the principal that imports on the record. Each graph it
-//! creates carries the import id on its durable
-//! registry row, so `check_graph_access` hides it from every read, and the import sets the record
-//! `ready` after the last step. A process that stopped in between leaves the record `importing`
-//! and the graphs marked: they stay hidden after a restart with no help from this pass, because
-//! the marker is loaded with the registry. This pass, run by the leader tick, finds such records
-//! and, for one whose lease has lapsed, deletes the graphs and
-//! records the import `aborted` — acting as the import's own recorded principal, the
-//! originator MEDULLA-PLACEMENT-R790.3 names for this actor. A live lease is never deleted, by any node. It is idempotent: a second pass finds the record `aborted` and
-//! does nothing. The clock is an input.
+//! it creates any target graph, naming the agent that imports. Each graph it creates carries the
+//! marker of the import on its durable registry row, so `check_graph_access` hides it from every
+//! read. When everything is written the record says `written`, the markers go, and the record
+//! becomes `ready`. A process that stopped in between leaves the record open and the marked graphs
+//! hidden, also after a restart, because the marker is loaded with the registry.
+//!
+//! This pass, run by the leader tick, ends the open records whose lease has lapsed, as the agent
+//! each names, the originator MEDULLA-PLACEMENT-R790.3 gives this actor, and with the rights that
+//! agent has now. It judges each graph by itself: only one that carries the marker of this import
+//! is deleted or made readable. The marker is written right after the graph, so a crash between
+//! the two leaves an empty graph without it; that one stays and is named on the record. The clock
+//! is an input.
 
 use std::sync::Arc;
 
@@ -18,12 +20,13 @@ use medulla_protocol_types::protocol::{Method, Request};
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_auth::access::importing;
-use medulla_types::knowledge_bundle::{ImportEvent, ImportRecord, ImportState, IMPORT_NODE_TYPE};
+use medulla_types::knowledge_bundle::{
+    ImportEvent, ImportRecord, ImportState, LeftGraph, IMPORT_NODE_TYPE,
+};
 use serde_json::Value;
 use tokio::sync::RwLock;
 
-/// The engine's own recovery name: the session key prefix and the `_owner` stamp of the
-/// `aborted` record.
+/// The engine's own recovery name: the session key prefix.
 const SERVICE: &str = "bundle-recovery";
 
 /// The acting host the recovery's captured contexts record (MEDULLA-PLACEMENT-R790.3):
@@ -40,14 +43,26 @@ async fn originator_context(
     record: &ImportRecord,
     session: String,
 ) -> Result<VerifiedRequestContext, String> {
-    let anonymous = state.read().await.local_anonymous;
-    if anonymous {
-        return Ok(VerifiedRequestContext::anonymous_local(Some(session)));
+    let scopes = medulla_jobs::actor_authority::BUNDLE_IMPORT_RECOVERY_SCOPES;
+    let without_sign_in = {
+        let state = state.read().await;
+        state
+            .local_anonymous
+            .then(|| state.isolation.registered_agent_ids())
+    };
+    if let Some(registered) = without_sign_in {
+        return VerifiedRequestContext::without_sign_in(
+            &record.principal,
+            &registered,
+            &record.tenant_id,
+            scopes.iter().map(|scope| (*scope).to_string()).collect(),
+            session,
+        );
     }
     let authority = medulla_jobs::actor_authority::actor_authority(
         &record.principal,
         &record.tenant_id,
-        medulla_jobs::actor_authority::BUNDLE_IMPORT_RECOVERY_SCOPES,
+        scopes,
     )
     .map_err(|error| format!("the bundle recovery authority was not captured: {error:?}"))?;
     Ok(VerifiedRequestContext::acting_for_job(
@@ -80,23 +95,36 @@ async fn dispatch(
     response.refusal_text().map_or(Ok(()), Err)
 }
 
-/// The import records of the control graph that are still `importing`.
-fn importing_records(core: &medulla_graph_core::graph::GraphCore) -> Vec<ImportRecord> {
+/// The import records of the control graph that have not come to their end.
+fn open_records(core: &medulla_graph_core::graph::GraphCore) -> Vec<ImportRecord> {
     core.nodes_by_property("type", IMPORT_NODE_TYPE)
         .unwrap_or_default()
         .into_iter()
         .filter_map(|id| {
             let raw = core.get_node_properties(&id)?;
             let properties: Value = medulla_types::msgpack::decode_property_value(&raw).ok()?;
-            ImportRecord::from_properties(&properties)
+            let record = ImportRecord::from_properties(&properties)?;
+            // Everybody who may write the graph can write such a node, and the write gate lets
+            // nobody but `System` name another owner: a record counts for its own writer only.
+            let owner = properties.get("_owner").and_then(Value::as_str);
+            let sent = owner == Some(record.principal.as_str());
+            if record.is_open() && !(sent && id == record.node_id()) {
+                eprintln!(
+                    "BUNDLE_IMPORT_RECOVERY_NO_ORIGINATOR: {id} does not name its writer as the \
+                     one who imports; left alone"
+                );
+                return None;
+            }
+            Some(record)
         })
-        .filter(|record| record.state == ImportState::Importing)
+        .filter(ImportRecord::is_open)
         .collect()
 }
 
-/// Delete the graphs of every `importing` import whose lease has lapsed at `now_ms` and record it
-/// `aborted`; return how many imports were aborted. Graphs of an `importing` import stay hidden
-/// by their registry marker.
+/// End every import whose lease has lapsed at `now_ms`; return how many were aborted. One that was
+/// `importing` loses the graphs it marked and becomes `aborted`; one that was `written` is whole,
+/// its graphs become readable and it becomes `ready`. A graph without the marker of the import is
+/// never touched. What was left alone, and why, is on the record.
 pub async fn recover_bundle_imports(
     state: &Arc<RwLock<ServerState>>,
     now_ms: u64,
@@ -110,56 +138,112 @@ pub async fn recover_bundle_imports(
         return Ok(0);
     };
     let mut aborted = 0;
-    for record in importing_records(&core) {
+    for record in open_records(&core) {
         if !record.lease_lapsed(now_ms) {
             continue;
         }
-        if record.principal.is_empty() {
-            // A record written before the principal field landed names no originator:
-            // an originator-caused actor never runs without one (MEDULLA-PLACEMENT-R790.3),
-            // so the pass leaves the record and its graphs alone.
-            eprintln!(
-                "BUNDLE_IMPORT_RECOVERY_NO_ORIGINATOR: import {} names no principal; left alone",
+        match recover(state, &record, control).await {
+            Ok(ended) => aborted += usize::from(ended == ImportState::Aborted),
+            // A record its importer may not end does not keep the others from their recovery.
+            Err(refusal) => eprintln!(
+                "BUNDLE_IMPORT_RECOVERY_REFUSED: import {}: {refusal}",
                 record.import_id
-            );
-            continue;
+            ),
         }
-        let session = format!("{SERVICE}:{}", record.import_id);
-        importing::within_import(record.import_id.clone(), async {
-            for graph in record.graphs.iter().rev() {
-                medulla_server_api::api::reentry::ensure_graph_resident(state, graph).await;
-                if !state.read().await.registry.exists(graph) {
-                    continue;
-                }
-                dispatch(
-                    state,
-                    &record,
-                    "__commons__",
-                    session.clone(),
-                    Method::DeleteGraph {
-                        graph_name: graph.clone(),
-                    },
-                )
-                .await?;
-            }
-            Ok::<(), String>(())
-        })
-        .await?;
-        let operation = record
-            .apply(ImportEvent::Abort)
-            .map_err(|refusal| refusal.to_string())?
-            .node_operation(SERVICE);
-        let operations_msgpack = rmp_serde::to_vec_named(&vec![operation])
-            .map_err(|error| format!("import record encoding failed: {error}"))?;
-        dispatch(
-            state,
-            &record,
-            control,
-            session,
-            Method::BatchUpdate { operations_msgpack },
-        )
-        .await?;
-        aborted += 1;
     }
     Ok(aborted)
+}
+
+/// Take one import whose lease has lapsed as far to its end as the one who began it may; where it
+/// stands then.
+async fn recover(
+    state: &Arc<RwLock<ServerState>>,
+    record: &ImportRecord,
+    control: &str,
+) -> Result<ImportState, String> {
+    // Each step is a request of its own, never an answer to an earlier pass.
+    let session = || {
+        let nonce = medulla_types_contract::contract::Nonce::minted().to_hex();
+        format!("{SERVICE}:{}:{nonce}", record.import_id)
+    };
+    let marker = record.marker();
+    let written = record.state == ImportState::Written;
+    let mut left = Vec::new();
+    // Whether a graph of this import still waits, for its deletion or for its readers.
+    let mut waits = false;
+    let mut leave = |graph: &String, reason: String| {
+        left.push(LeftGraph {
+            graph: graph.clone(),
+            reason,
+        });
+    };
+    if written {
+        let state = state.read().await;
+        for graph in &record.graphs {
+            if !state.registry.exists(graph) {
+                leave(graph, "the graph is not there any more".to_string());
+                waits = true;
+            }
+        }
+    }
+    let whole = !waits;
+    for graph in record.graphs.iter().rev() {
+        let entry = state.read().await.registry.catalog_record(graph);
+        let Some(entry) = entry else { continue };
+        if entry.importing.as_deref() != Some(marker.as_str()) {
+            // A written import has cleared this one already.
+            if !written {
+                leave(graph, "the graph is not marked by this import".to_string());
+            }
+            continue;
+        }
+        if !whole {
+            continue;
+        }
+        let ended = importing::within_import(marker.clone(), async {
+            // The right is asked now: the one who imports may have lost it since.
+            medulla_server_auth::access::open_named_graph(
+                state,
+                Some(&record.principal),
+                graph,
+                medulla_isolation::isolation::AccessLevel::Write,
+            )
+            .await?;
+            if written {
+                return medulla_persistence::import_marker::clear(state, graph).await;
+            }
+            let graph_name = graph.clone();
+            let delete = Method::DeleteGraph { graph_name };
+            dispatch(state, record, "__commons__", session(), delete).await
+        })
+        .await;
+        if let Err(refusal) = ended {
+            leave(graph, refusal);
+            waits = true;
+        }
+    }
+    let mut next = match (waits, written) {
+        (true, _) => record.clone(),
+        (false, true) => record
+            .apply(ImportEvent::Commit)
+            .map_err(|refusal| refusal.to_string())?,
+        (false, false) => record
+            .apply(ImportEvent::Abort)
+            .map_err(|refusal| refusal.to_string())?,
+    };
+    next.left = left;
+    if next == *record {
+        return Ok(next.state);
+    }
+    for left in &next.left {
+        eprintln!(
+            "BUNDLE_IMPORT_GRAPH_LEFT: import {} left graph '{}' as it is: {}",
+            record.import_id, left.graph, left.reason
+        );
+    }
+    let operations_msgpack = rmp_serde::to_vec_named(&vec![next.node_operation(&record.principal)])
+        .map_err(|error| format!("import record encoding failed: {error}"))?;
+    let write = Method::BatchUpdate { operations_msgpack };
+    dispatch(state, record, control, session(), write).await?;
+    Ok(next.state)
 }

@@ -170,10 +170,10 @@ impl GraphLifecycleRequest {
 }
 
 impl GraphLifecycleRequest {
-    /// Create the graph in the `importing` state of import `import_id`: hidden from every read
-    /// by `check_graph_access` from the moment it is published, until [`mark_graph_ready`].
-    pub fn importing(mut self, import_id: &str) -> Self {
-        self.importing = Some(import_id.to_string());
+    /// Create the graph in the `importing` state of the import that `marker` names: hidden from every read
+    /// by `check_graph_access` from the moment it is published, until its marker is cleared.
+    pub fn importing(mut self, marker: &str) -> Self {
+        self.importing = Some(marker.to_string());
         self
     }
 }
@@ -189,32 +189,6 @@ impl GraphLifecycleRequest {
         self
     }
 }
-/// End the `importing` state of `graph_name` (MEDULLA-DURABLE-KERNEL-R877.3): clear the marker on
-/// its durable registry row, then on its registry entry, so the graph answers reads again. The
-/// durable row goes first: a crash between the two leaves the graph hidden, never half-visible.
-#[cfg(feature = "redb")]
-pub async fn mark_graph_ready(
-    state: &Arc<RwLock<ServerState>>,
-    graph_name: &str,
-) -> Result<(), String> {
-    use medulla_persistence::AsRedb;
-    let backend = timed_read(state).await.persistence.clone();
-    let Some(backend) = backend else {
-        return Err(
-            "ENGINE_UNAVAILABLE: ending an import requires durable persistence".to_string(),
-        );
-    };
-    if let Some(redb) = backend.as_redb() {
-        redb.set_graph_importing(&medulla_kernel::persist::sanitize(graph_name), None)
-            .await?;
-    }
-    timed_write(state)
-        .await
-        .registry
-        .set_importing(graph_name, None);
-    Ok(())
-}
-
 pub async fn create_graph(
     state: &Arc<RwLock<ServerState>>,
     request: GraphLifecycleRequest,
@@ -390,13 +364,10 @@ async fn create_declared_graph(
     // The import marker lands on the graph's durable registry row before the registry publishes
     // the graph, so no reader and no restart ever sees it unmarked.
     #[cfg(feature = "redb")]
-    if let Some(import_id) = importing.as_deref() {
+    if let Some(marker) = importing.as_deref() {
         use medulla_persistence::AsRedb;
         if let Some(redb) = backend.as_redb() {
-            if let Err(error) = redb
-                .set_graph_importing(&graph_fname, Some(import_id))
-                .await
-            {
+            if let Err(error) = redb.set_graph_importing(&graph_fname, Some(marker)).await {
                 return Response::err(
                     req_id,
                     medulla_protocol_types_result_contract::error_registry::classify_refusal(
