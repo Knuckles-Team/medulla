@@ -246,6 +246,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T203 [US4] MEDULLA-TYPED-PACKS-R106.6 Hot-path proof
 - [x] T204 [US4] MEDULLA-TYPED-PACKS-R106.7 Competency queries
 - [ ] T3446 [US4] MEDULLA-TYPED-PACKS-R106.13 The catalogs of several connectors are evaluated side by side for one commit
+- [ ] T3501 [US4] MEDULLA-TYPED-PACKS-R106.8 The engine derives the catalog of a connector from its pack
+- [ ] T3502 [US4] MEDULLA-TYPED-PACKS-R106.11 One read tells a host what the engine holds
 - [ ] T3450 [US4] MEDULLA-TYPED-PACKS-R106.14 The prompts of a pack make agent templates in its import
 - [ ] T3460 [US4] MEDULLA-TYPED-PACKS-R106.15 A pack holds each schema once
 - [ ] T205 [US4] MEDULLA-TYPED-PACKS-R107.1 Model

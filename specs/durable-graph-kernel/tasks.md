@@ -408,6 +408,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3450 [US1] MEDULLA-DURABLE-KERNEL-R879.7 A staged commit stands on the graph and the rights of its commit.
 - [ ] T3451 [US1] MEDULLA-DURABLE-KERNEL-R070.10 A store of another store format is refused by its number, before a record is read or a file is written.
 - [ ] T3452 [US1] MEDULLA-DURABLE-KERNEL-R070.11 From 3.3.6 on, a store of the last release is carried over (planned for 3.3.7).
+- [ ] T3496 [US1] MEDULLA-DURABLE-KERNEL-R070.7 A start and the store commands change no row of a graph
 - [ ] T3453 [US1] MEDULLA-DURABLE-KERNEL-R070.12 Conversions that only a store of 3.3.5 could need are removed (planned for 3.3.7).
 - [ ] T327 [US2] MEDULLA-DURABLE-KERNEL-R028.7 A claimed WorkItem answers the identity it was submitted with.
 - [ ] T329 [US6] MEDULLA-DURABLE-KERNEL-R083.9.1 Model: rendition precision and the attention report
