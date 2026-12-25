@@ -48,9 +48,7 @@ pub fn append_policy_evaluation(
         params_sha256: hex::encode(Sha256::digest(
             medulla_types_contract::contract::canonical_json(&line).as_bytes(),
         )),
-        status: medulla_store::redb_store::audit_status::AuditStatus::settled(
-            medulla_store::redb_store::audit_machine::AuditEvent::Succeed,
-        ),
+        status: medulla_store::redb_store::audit_machine::AUDIT_MACHINE.initial,
         request_id: format!("policy-{req_id}-{nanos}"),
         audit_class: "event".to_owned(),
         subject_iri: None,
@@ -61,27 +59,6 @@ pub fn append_policy_evaluation(
         &event.tenant,
         &medulla_kernel::persist::sanitize(graph_name),
     );
-    // A line that is tried again does not repeat a reservation that is written.
-    let reserved = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    medulla_server_api::read_audit::ReadAuditSink::global().enqueue(Box::new(move || {
-        use medulla_persistence::AsRedb;
-        use std::sync::atomic::Ordering;
-        let (persistence, chain, event) = (persistence.clone(), chain.clone(), event.clone());
-        let reserved = reserved.clone();
-        Box::pin(async move {
-            let Some(redb) = persistence.as_redb() else {
-                return Ok(());
-            };
-            if !reserved.load(Ordering::SeqCst) {
-                // An outcome links to the reservation it closes.
-                let reservation = medulla_store::redb_store::OperationAuditEvent {
-                    status: medulla_store::redb_store::audit_machine::AUDIT_MACHINE.initial,
-                    ..event.clone()
-                };
-                redb.audit_append(&chain, reservation).await?;
-                reserved.store(true, Ordering::SeqCst);
-            }
-            redb.audit_append(&chain, event).await.map(|_| ())
-        })
-    }))
+    let outcome = medulla_store::redb_store::audit_machine::AuditEvent::Succeed;
+    medulla_persistence::redb_backend::queue_audit(&persistence, chain, &event, outcome)
 }

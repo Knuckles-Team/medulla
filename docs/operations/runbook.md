@@ -437,6 +437,14 @@ itself. The refusal remains when that read fails too, and when the store writes 
 read. Look for a second engine on the same root and stop it. Then restart this one: it takes the commits of the root over and accepts writes again. The write that
 was answered with an error is then in the graph, so read before you send it again.
 
+**When audited reads are refused with `AUDIT_UNAVAILABLE`,** look at the entry `audit_chain` in `Health`
+or `/readyz`. In the state `failed` it names the store files that do not take their audit lines and the code
+of the last refusal; the log has each refusal. Repair that cause, for example a full disk. The engine
+writes the queued lines by itself, at the latest 30 seconds later, and takes the reads again. When the
+code is `STORAGE_FAULT_LATCHED`, the file is refused until the next start: a stop gives up on its queued
+lines after 10 seconds, and they are lost, so note the time and the number of the log. Do not restart for
+another cause. Without the entry the queue was full for a moment: send the read again.
+
 **What an object root does not hold.** The read-audit chains and the observer log are only in the data
 directory. An engine that starts from the root with an empty directory begins them anew. `AuditVerify`
 then answers `ok`, because an empty chain has no broken link: compare `read_entries` with the number you

@@ -66,6 +66,8 @@ use medulla_persistence_shardops::shard_layout::{shard_index, RAFT_META};
 use medulla_persistence_shardops::shard_layout::{ENCRYPTION_CANARY, ENCRYPTION_KEY_BINDING_KEY};
 use medulla_store::redb_store::shard::Shard;
 
+#[cfg(feature = "security")]
+pub use audit_queue::{queue_audit, OpenAudit};
 pub use backend_effect_audit::{AdminAudit, EffectAudit};
 #[cfg(feature = "security")]
 pub use backend_effect_audit::{AttemptRecord, SealedWriteAudit};
@@ -74,6 +76,8 @@ pub use backend_effect_audit::{AttemptRecord, SealedWriteAudit};
 pub mod audit_append_tests;
 #[cfg(feature = "object-store")]
 mod backend_archive;
+#[cfg(feature = "security")]
+mod audit_queue;
 mod backend_audit;
 mod backend_backup;
 mod backend_effect_audit;

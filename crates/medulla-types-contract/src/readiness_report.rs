@@ -155,83 +155,102 @@ pub fn cores_entry() -> Option<Warmup> {
 /// The name the report lists refused audit lines under.
 pub const REFUSED_AUDITS_NAME: &str = "audit_chain";
 
-/// The audit lines the store refused since the start.
-#[derive(Clone)]
-struct RefusedAudits {
-    count: u64,
-    /// The time of the first refusal after the last line that was written.
+/// What became of the audit lines that were not written at their first try, since the start.
+#[derive(Clone, Default)]
+struct AuditTrouble {
+    /// How often a store file did not take a line, and the code of the last refusal.
+    refused: u64,
+    refusal: String,
+    /// How many lines were replaced for their content, and the code of the last one.
+    replaced: u64,
+    replacement: String,
+    /// The store files that did not take their last line, by index.
+    refusing: std::collections::BTreeSet<usize>,
+    /// The time of the first refusal while no file was refusing, or of the first replacement.
     since_unix_ms: u64,
-    /// The code of the last refusal.
-    code: String,
-    /// No line was written since.
-    refused_now: bool,
 }
 
-static REFUSED_AUDITS: std::sync::Mutex<Option<RefusedAudits>> = std::sync::Mutex::new(None);
+static AUDIT_TROUBLE: std::sync::Mutex<Option<AuditTrouble>> = std::sync::Mutex::new(None);
 
-const REFUSED_AUDITS_POISONED: &str = "the count of refused audit lines is poisoned";
+const AUDIT_TROUBLE_POISONED: &str = "the count of refused audit lines is poisoned";
 
-/// Note that the store refused an audit line, with its refusal and the time.
-pub fn note_audit_refused(refusal: &str, at_unix_ms: u64) {
-    let code = refusal.split(':').next().unwrap_or_default().to_string();
-    let mut noted = REFUSED_AUDITS.lock().expect(REFUSED_AUDITS_POISONED);
-    let (count, since_unix_ms) = match noted.as_ref() {
-        Some(known) if known.refused_now => (known.count, known.since_unix_ms),
-        Some(known) => (known.count, at_unix_ms),
-        None => (0, at_unix_ms),
-    };
-    *noted = Some(RefusedAudits {
-        count: count + 1,
-        since_unix_ms,
-        code,
-        refused_now: true,
-    });
+fn code_of(refusal: &str) -> String {
+    refusal.split(':').next().unwrap_or_default().to_string()
 }
 
-/// Note that the store took an audit line.
-pub fn note_audit_written() {
-    let mut noted = REFUSED_AUDITS.lock().expect(REFUSED_AUDITS_POISONED);
+/// Note that store file `store` did not take an audit line, with its refusal and the time.
+pub fn note_audit_refused(store: usize, refusal: &str, at_unix_ms: u64) {
+    let mut noted = AUDIT_TROUBLE.lock().expect(AUDIT_TROUBLE_POISONED);
+    let known = noted.get_or_insert_with(AuditTrouble::default);
+    if known.refusing.is_empty() {
+        known.since_unix_ms = at_unix_ms;
+    }
+    known.refused += 1;
+    known.refusal = code_of(refusal);
+    known.refusing.insert(store);
+}
+
+/// Note that store file `store` took an audit line again.
+pub fn note_audit_written(store: usize) {
+    let mut noted = AUDIT_TROUBLE.lock().expect(AUDIT_TROUBLE_POISONED);
     if let Some(known) = noted.as_mut() {
-        known.refused_now = false;
+        known.refusing.remove(&store);
     }
 }
 
-/// Whether the store refused the last audit line. No audited read is taken then
-/// (MEDULLA-IDENTITY-R610.5).
-pub fn audit_is_refused() -> bool {
-    let noted = REFUSED_AUDITS.lock().expect(REFUSED_AUDITS_POISONED);
-    noted.as_ref().is_some_and(|known| known.refused_now)
+/// Note that an audit line was replaced, since its content was refused with `code`.
+pub fn note_audit_replaced(code: &str, at_unix_ms: u64) {
+    let mut noted = AUDIT_TROUBLE.lock().expect(AUDIT_TROUBLE_POISONED);
+    let known = noted.get_or_insert_with(|| AuditTrouble {
+        since_unix_ms: at_unix_ms,
+        ..AuditTrouble::default()
+    });
+    known.replaced += 1;
+    known.replacement = code_of(code);
 }
 
-/// The entry that counts the refusals of audit lines in this run of the engine, or `None`: failed
-/// while audited reads are refused, ready after the store took a line again. It does not make the
-/// engine not ready (MEDULLA-IDENTITY-R610.5).
+/// The entry that counts the audit lines refused and replaced in this run of the engine, or
+/// `None`: failed while a store file refuses its lines, ready after each file took a line again.
+/// It does not make the engine not ready (MEDULLA-IDENTITY-R610.5).
 pub fn refused_audits_entry() -> Option<Warmup> {
-    let noted = REFUSED_AUDITS
+    let known = AUDIT_TROUBLE
         .lock()
-        .expect(REFUSED_AUDITS_POISONED)
-        .clone();
-    noted.map(|known| {
-        let (state, now) = if known.refused_now {
-            ("failed", "Audited reads are refused until it takes one")
-        } else {
-            ("ready", "It has taken every line since")
-        };
-        Warmup {
-            name: REFUSED_AUDITS_NAME.to_string(),
-            state_text: state.to_string(),
-            since_unix_ms: known.since_unix_ms,
-            took_ms: None,
-            waiting: 0,
-            waited_calls: 0,
-            waited_ms: 0,
-            gave_up: 0,
-            reason: Some(format!(
-                "the store refused an audit line; refusals since this start: {}, the last one: \
-                 {}. {now}",
-                known.count, known.code
-            )),
-        }
+        .expect(AUDIT_TROUBLE_POISONED)
+        .clone()?;
+    let mut said = Vec::new();
+    if known.refused > 0 {
+        said.push(format!(
+            "a store file did not take an audit line; refusals since this start: {}, the last \
+             one: {}",
+            known.refused, known.refusal
+        ));
+    }
+    if known.replaced > 0 {
+        said.push(format!(
+            "lines replaced for their content since this start: {}, the last one: {}",
+            known.replaced, known.replacement
+        ));
+    }
+    let state = if known.refusing.is_empty() {
+        "ready"
+    } else {
+        let files: Vec<String> = known.refusing.iter().map(usize::to_string).collect();
+        said.push(format!(
+            "audited requests whose line goes to store file {} are refused until it takes one",
+            files.join(", ")
+        ));
+        "failed"
+    };
+    Some(Warmup {
+        name: REFUSED_AUDITS_NAME.to_string(),
+        state_text: state.to_string(),
+        since_unix_ms: known.since_unix_ms,
+        took_ms: None,
+        waiting: 0,
+        waited_calls: 0,
+        waited_ms: 0,
+        gave_up: 0,
+        reason: Some(said.join(". ")),
     })
 }
 

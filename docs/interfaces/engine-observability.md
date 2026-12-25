@@ -66,19 +66,24 @@ ready, 503 with the blockers otherwise. `GET /healthz` stays liveness.
 
 ### Audit lines that the store refuses
 
-The line of an audited read is queued when the read is admitted and written shortly after. When the
-store refuses a line, audited reads and requests under a delegation are refused with
-`AUDIT_UNAVAILABLE`. Writes, and reads that are not audited, go on. The engine tries the line again by
-itself, first after 250 milliseconds and then at most every 30 seconds, and takes audited reads again as
-soon as the store has the line. No line is left out.
+The line of an audited read is queued when the read is admitted and written shortly after, into the
+store file that holds the audit chain of the tenant and the graph. When that file does not take a line,
+the audited reads and the requests under a delegation whose line goes there are refused with
+`AUDIT_UNAVAILABLE`. Requests whose lines go to another file, writes, and reads that are not audited go
+on. The engine tries the line again by itself, first after 250 milliseconds and then at most every 30
+seconds, and takes the requests again as soon as the file has the line. No line is left out.
 
-`Health` and `/readyz` list the entry `audit_chain` under `warmups`: `failed` while audited reads are
-refused, `ready` afterwards, with the number of refusals and the code of the last one. The engine stays
-ready. The number counts this run only: the next start begins without the entry.
+A line that is refused for its content is not tried again. Two lines with `op=audit_line_replaced` take
+its place, with who, when, which operation, the digest of the line and the code of the refusal.
+
+`Health` and `/readyz` list the entry `audit_chain` under `warmups`: `failed` with the numbers of the
+store files that refuse their lines, `ready` afterwards, with the number of refusals and of replaced
+lines and the last code of each. The engine stays ready. The numbers count this run only: the next start
+begins without the entry.
 
 A normal stop writes the queued lines before the stores close. It gives up after 10 seconds when the
 store refuses them, and the log then says how many are missing. When the process ends without a stop,
-the queued lines are lost, at most `identity.read_audit_queue_depth` (4,096 by default).
+the queued lines are lost, at most `identity.read_audit_queue_depth` (4,096 by default) for each store file.
 
 ### A store that takes no more writes
 

@@ -85,13 +85,10 @@ impl RedbBackend {
         // exactly one reservation+outcome pair (MEDULLA-DURABLE-KERNEL-R820.5).
         #[cfg(feature = "security")]
         {
-            let outcome = effect_audit_event(&entry);
-            let reservation = medulla_store::redb_store::OperationAuditEvent {
-                status: medulla_store::redb_store::audit_machine::AUDIT_MACHINE.initial,
-                ..outcome.clone()
-            };
-            self.audit_append(graph_fname, reservation).await?;
-            self.audit_append(graph_fname, outcome).await?;
+            let event = effect_audit_event(&entry);
+            let outcome = medulla_store::redb_store::audit_machine::AuditEvent::Succeed;
+            self.audit_append_settled(graph_fname, &event, outcome)
+                .await?;
         }
         #[cfg(not(feature = "security"))]
         let _ = (graph_fname, entry);

@@ -406,13 +406,8 @@ async fn audit_chunk(
     let Some(redb) = persistence.as_ref().and_then(|backend| backend.as_redb()) else {
         return Ok(());
     };
-    // The operation audit is two-phase: an outcome links to the reservation it closes.
-    let reservation = medulla_store::redb_store::OperationAuditEvent {
-        status: medulla_store::redb_store::audit_machine::AUDIT_MACHINE.initial,
-        ..event.clone()
-    };
-    redb.audit_append(&chain, reservation).await?;
-    redb.audit_append(&chain, event).await.map(|_| ())
+    redb.audit_append_settled(&chain, &event, AuditEvent::Succeed)
+        .await
 }
 
 #[cfg(not(all(feature = "security", feature = "redb")))]

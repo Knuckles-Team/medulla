@@ -157,7 +157,7 @@ pub use audit::{
 };
 #[cfg(feature = "security")]
 pub use operation_audit::{
-    audit_error_on_wire, audit_writer_unavailable, operation_audit_append, operation_audit_list,
+    audit_error_on_wire, audit_refusal_of_event, audit_writer_unavailable, operation_audit_append, operation_audit_list,
     operation_audit_read, read_audit_chain_scope, AuditScope, OperationAuditEvent, ReadAuditChain,
 };
 pub use shard::{Shard, ShardWrite};

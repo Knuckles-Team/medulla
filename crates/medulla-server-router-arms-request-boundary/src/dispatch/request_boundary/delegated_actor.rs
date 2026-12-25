@@ -166,9 +166,7 @@ fn acting_event(
             "{:x}",
             Sha256::digest(format!("{delegation}\0{method}").as_bytes())
         ),
-        status: medulla_store::redb_store::audit_status::AuditStatus::settled(
-            medulla_store::redb_store::audit_machine::AuditEvent::Succeed,
-        ),
+        status: medulla_store::redb_store::audit_machine::AUDIT_MACHINE.initial,
         request_id: format!("delegated-{attempt}"),
         audit_class: "event".to_string(),
         subject_iri: None,
@@ -189,7 +187,7 @@ async fn audit_acting(
     use medulla_types_contract::contract::ServerErrorCode;
     let unavailable = ServerErrorCode::AuditUnavailable;
     let event = acting_event(req, acting, delegation_id).ok_or(unavailable)?;
-    event.validate().map_err(|_| unavailable)?;
+    event.named().validate().map_err(|_| unavailable)?;
     // A deployment without durable persistence holds no audit chain; the read audit, which
     // this queue is, passes it through the same way.
     let Some(persistence) = timed_read(state).await.persistence.clone() else {
@@ -202,16 +200,8 @@ async fn audit_acting(
         &event.tenant,
         &medulla_kernel::persist::sanitize(&req.graph),
     );
-    medulla_server_api::read_audit::ReadAuditSink::global().enqueue(Box::new(move || {
-        use medulla_persistence::AsRedb;
-        let (persistence, chain, event) = (persistence.clone(), chain.clone(), event.clone());
-        Box::pin(async move {
-            match persistence.as_redb() {
-                Some(redb) => redb.audit_append(&chain, event).await.map(|_| ()),
-                None => Err("AUDIT_WRITER_UNAVAILABLE: no durable audit writer".to_string()),
-            }
-        })
-    }))
+    let outcome = medulla_store::redb_store::audit_machine::AuditEvent::Succeed;
+    medulla_persistence::redb_backend::queue_audit(&persistence, chain, &event, outcome)
 }
 
 /// Without the durable audit writer - or without the security feature that resolves the

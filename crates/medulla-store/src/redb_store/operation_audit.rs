@@ -203,6 +203,54 @@ fn token(value: &str, max: usize) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"._:-/".contains(&b))
 }
 
+const TENANT_MAX: usize = 128;
+const PRINCIPAL_MAX: usize = 256;
+
+/// The name of a tenant in an audit line: the tenant id, or its scope when the id is no bounded
+/// token (MEDULLA-IDENTITY-R610.5).
+fn tenant_name(tenant: &str) -> String {
+    if token(tenant, TENANT_MAX) {
+        tenant.to_string()
+    } else {
+        medulla_types::tenant_identity::tenant_scope_of(tenant)
+    }
+}
+
+/// The name of a principal in an audit line: the principal, or its persistence id when it is no
+/// bounded token. An identity provider may name a person by a mail address.
+fn principal_name(principal: &str) -> String {
+    if token(principal, PRINCIPAL_MAX) {
+        principal.to_string()
+    } else {
+        format!(
+            "principal:sha256:{}",
+            hex::encode(Sha256::digest(principal.as_bytes()))
+        )
+    }
+}
+
+/// The operation, the surface and the class of the event that stands for one the store refuses.
+const REPLACED_OP: &str = "audit_line_replaced";
+const REPLACED_SURFACE: &str = "engine";
+const REPLACED_CLASS: &str = "event";
+
+/// The code of a refusal that the event itself causes, so that the same event is refused at
+/// each try; `None` for a refusal of the store or of its writer.
+pub fn audit_refusal_of_event(error: &str) -> Option<&'static str> {
+    if error == AUDIT_FIELDS_INVALID {
+        return Some(AUDIT_FIELDS_INVALID_CODE);
+    }
+    [
+        AUDIT_CLASS_REQUIRED,
+        AUDIT_CLASS_UNKNOWN,
+        AUDIT_RESERVATION_REQUIRED,
+        AUDIT_RESERVATION_MISMATCH,
+        AUDIT_IDEMPOTENCY_CONFLICT,
+    ]
+    .into_iter()
+    .find(|code| *code == error)
+}
+
 /// The bound of the optional audit-IRI fields (MEDULLA-IDENTITY-R008.5):
 /// absent, or 1 to 2048 bytes with no ASCII control character and no
 /// whitespace. Anything else is not a privacy-safe audit field.
@@ -256,10 +304,60 @@ fn bounded_iri(value: &Option<String>) -> bool {
 }
 
 impl OperationAuditEvent {
+    /// The event with its tenant and its principal as an audit line names them.
+    pub fn named(&self) -> Self {
+        Self {
+            tenant: tenant_name(&self.tenant),
+            principal: principal_name(&self.principal),
+            ..self.clone()
+        }
+    }
+
+    /// The reservation and the outcome that take the place of this event in its chain, after the
+    /// store refused it with `code`: who and when, the operation, its status, the digest of the
+    /// line and the code (MEDULLA-IDENTITY-R610.5). Every field is bounded, so the store takes
+    /// them. The same event, code and time give the same pair.
+    pub fn replacement(&self, code: &str, at_unix_ms: u64) -> [Self; 2] {
+        let named = self.named();
+        let digest = hex::encode(Sha256::digest(named.line(None).as_bytes()));
+        let op = if token(&self.op, EVIDENCE_FIELD_MAX) {
+            self.op.clone()
+        } else {
+            format!("sha256:{}", hex::encode(Sha256::digest(&self.op)))
+        };
+        let evidence = [
+            ("at_unix_ms", at_unix_ms.to_string()),
+            ("op", op),
+            ("reason", code.to_string()),
+            ("status", self.status.as_str().to_string()),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_string(), value))
+        .collect();
+        let outcome = Self {
+            tenant: named.tenant,
+            principal: named.principal,
+            op: REPLACED_OP.to_string(),
+            surface: REPLACED_SURFACE.to_string(),
+            request_id: hex::encode(Sha256::digest(format!("{digest}\0{at_unix_ms}"))),
+            params_sha256: digest,
+            status: AuditStatus::settled(super::audit_machine::AuditEvent::Fail),
+            audit_class: REPLACED_CLASS.to_string(),
+            subject_iri: None,
+            policy_iri: None,
+            evidence,
+        };
+        let reservation = Self {
+            status: super::audit_machine::AUDIT_MACHINE.initial,
+            ..outcome.clone()
+        };
+        [reservation, outcome]
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         self.validate_class()?;
-        if !token(&self.tenant, 128)
-            || !token(&self.principal, 256)
+        if !token(&self.tenant, TENANT_MAX)
+            || !token(&self.principal, PRINCIPAL_MAX)
             || !token(&self.op, 128)
             || !token(&self.surface, 32)
             || !token(&self.request_id, 128)
@@ -516,7 +614,8 @@ fn apply_event(
 
 /// Append the event and its replay index in one admitted graph group. A retry
 /// with the same request identity and payload returns its original receipt;
-/// changed payload under that identity fails closed.
+/// changed payload under that identity fails closed. The line names a tenant or a principal
+/// that is no bounded token by its digest.
 pub fn operation_audit_append(
     shard: &Shard,
     tail: &mut AuditTailCache,
@@ -526,6 +625,7 @@ pub fn operation_audit_append(
     medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt,
     String,
 > {
+    let event = &event.named();
     event.validate()?;
     let AuditScope { key, kind } = scope.into();
     let graph = key.as_str();
@@ -584,7 +684,7 @@ pub fn operation_audit_list(
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
     let audit = read.scoped_owner_table(AUDIT)?;
-    let prefix = format!("OP_AUDIT|v1|tenant={verified_tenant}|");
+    let prefix = format!("OP_AUDIT|v1|tenant={}|", tenant_name(verified_tenant));
     let op_field = op.map(|name| format!("op={name}"));
     let request_field = request_id.map(|id| format!("request_id={id}"));
     let mut records: Vec<AuditListRecord> = Vec::new();
@@ -656,8 +756,10 @@ pub fn operation_audit_read(
         .ok_or_else(|| "AUDIT_EVENT_CORRUPT".to_string())?;
     let event_line = std::str::from_utf8(line).map_err(|_| "AUDIT_EVENT_CORRUPT")?;
     // An operator-class record is never returned to the tenant's own audit read.
-    if !event_line.starts_with(&format!("OP_AUDIT|v1|tenant={verified_tenant}|"))
-        || is_operator_line(event_line)
+    if !event_line.starts_with(&format!(
+        "OP_AUDIT|v1|tenant={}|",
+        tenant_name(verified_tenant)
+    )) || is_operator_line(event_line)
     {
         return Err("AUDIT_EVENT_NOT_FOUND".to_string());
     }
@@ -687,6 +789,58 @@ pub fn operation_audit_read(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Whatever the event holds, its replacement is one the store takes.
+    // spec: MEDULLA-IDENTITY-R610.5
+    #[test]
+    fn a_replacement_is_bounded_and_names_what_it_replaces() {
+        let odd = OperationAuditEvent {
+            tenant: "Müller & Co|x".into(),
+            principal: "jo@example.org".into(),
+            op: "read a|b".repeat(100),
+            surface: String::new(),
+            params_sha256: "no digest".into(),
+            status: AuditStatus::Ok,
+            request_id: "r 1".into(),
+            audit_class: "other".into(),
+            subject_iri: Some("a b".into()),
+            policy_iri: Some("\n".into()),
+            evidence: [("k|".to_string(), "v;".repeat(300))].into(),
+        };
+        assert!(odd.named().validate().is_err());
+        let [reservation, outcome] = odd.replacement(AUDIT_CLASS_UNKNOWN, 7);
+        for event in [&reservation, &outcome] {
+            assert_eq!(event.validate(), Ok(()));
+            assert_eq!(event.evidence["reason"], AUDIT_CLASS_UNKNOWN);
+            assert_eq!(event.evidence["at_unix_ms"], "7");
+            assert_eq!(event.evidence["status"], "ok");
+            assert_eq!(event.principal, principal_name("jo@example.org"));
+        }
+        assert!(reservation.is_reservation() && !outcome.is_reservation());
+        assert_eq!(
+            outcome.as_reserved(&[]).context_fingerprint(),
+            reservation.context_fingerprint()
+        );
+        let long = OperationAuditEvent {
+            op: "x".repeat(200),
+            tenant: "t".into(),
+            ..odd
+        };
+        let [first, _] = long.replacement(AUDIT_FIELDS_INVALID_CODE, 7);
+        assert_eq!((first.validate(), first.tenant.as_str()), (Ok(()), "t"));
+        assert_eq!(first.evidence["op"], "x".repeat(200));
+    }
+
+    // spec: MEDULLA-IDENTITY-R610.5
+    #[test]
+    fn a_refusal_of_the_store_is_none_of_the_event() {
+        for error in [AUDIT_FIELDS_INVALID, AUDIT_CLASS_UNKNOWN] {
+            assert!(audit_refusal_of_event(error).is_some(), "{error}");
+        }
+        for error in ["STORAGE_FAULT_LATCHED: x", AUDIT_WRITER_UNAVAILABLE] {
+            assert_eq!(audit_refusal_of_event(error), None);
+        }
+    }
 
     /// The request record of 3.3.3 to 3.3.5: four fields and no evidence keys.
     #[derive(serde::Serialize)]

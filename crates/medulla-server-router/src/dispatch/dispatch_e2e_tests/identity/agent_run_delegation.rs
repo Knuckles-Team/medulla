@@ -247,6 +247,13 @@ async fn an_envelope_naming_a_delegation_runs_as_its_principal_bounded_to_its_op
         .expect_err("the host needs identity:delegate");
     let denied = denied.error.unwrap_or_default();
 
+    let dir = tempfile::tempdir().unwrap();
+    let store = medulla_persistence::redb_backend::RedbBackend::open(
+        dir.path().to_string_lossy().into_owned(),
+        16,
+    );
+    state.write().await.persistence = Some(Arc::new(store.unwrap()));
+
     // The claim runs the request as the principal, bounded to the delegation's operations.
     let acting = resolve_delegated_actor(&state, &request, claiming(&host, DELEGATION))
         .await
@@ -275,6 +282,23 @@ async fn an_envelope_naming_a_delegation_runs_as_its_principal_bounded_to_its_op
     .expect("the engine has a policy store");
     assert_eq!(rights.still_stand(), Ok(()));
 
+    // The audit chain holds who acted for whom: the reservation and the outcome.
+    let written = std::time::Duration::from_secs(20);
+    assert!(medulla_server_api::read_audit::settle(written).await);
+    let chain = medulla_store::redb_store::read_audit_chain_scope(host.tenant(), "__commons__");
+    let persistence = state.read().await.persistence.clone().unwrap();
+    let page = medulla_persistence::AsRedb::as_redb(&*persistence)
+        .unwrap()
+        .audit_list(chain.as_str(), host.tenant(), None, None, None, 10)
+        .await
+        .unwrap();
+    assert_eq!(page.records.len(), 2, "{page:?}");
+    for (record, status) in page.records.iter().zip(["reserved", "ok"]) {
+        let line = &record.event_line;
+        assert!(line.contains("|op=delegated_acting|"), "{line}");
+        assert!(line.contains(&acting.principal_persistence_id()), "{line}");
+        assert!(line.contains(&format!("|status={status}|")), "{line}");
+    }
     // Every way the delegation is unusable refuses the same text.
     let same = |response: Box<Response>| response.error.unwrap_or_default();
     let unknown = same(

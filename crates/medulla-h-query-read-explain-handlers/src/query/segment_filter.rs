@@ -16,19 +16,11 @@ pub struct ReadScope {
     pub graph_name: String,
     #[cfg(all(feature = "security", feature = "redb"))]
     pub persistence: Option<Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>,
-    /// The read's audit outcome, owed once the read has run: the reservation
+    /// The audit of the read, open until the read has run: the reservation
     /// was queued when the read was admitted ([`Self::narrow`]), and
-    /// [`Self::close`] queues this outcome against it.
+    /// [`Self::close`] queues the outcome against it.
     #[cfg(all(feature = "security", feature = "redb"))]
-    pub pending: std::sync::Mutex<Option<PendingReadAudit>>,
-}
-
-/// One read's audit outcome, waiting for the read to finish.
-#[cfg(all(feature = "security", feature = "redb"))]
-pub struct PendingReadAudit {
-    outcome: medulla_store::redb_store::OperationAuditEvent,
-    chain: medulla_store::redb_store::ReadAuditChain,
-    persistence: Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
+    pub pending: std::sync::Mutex<Option<medulla_persistence::redb_backend::OpenAudit>>,
 }
 
 impl ReadScope {
@@ -122,15 +114,13 @@ impl ReadScope {
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        let outcome = medulla_store::redb_store::OperationAuditEvent {
+        let event = medulla_store::redb_store::OperationAuditEvent {
             tenant: line.tenant,
             principal: line.principal,
             op: format!("SegmentReadAudit.hidden-{}", line.hidden_count),
             surface: "read".to_owned(),
             params_sha256: digest,
-            status: medulla_store::redb_store::audit_status::AuditStatus::settled(
-                medulla_store::redb_store::audit_machine::AuditEvent::Succeed,
-            ),
+            status: medulla_store::redb_store::audit_machine::AUDIT_MACHINE.initial,
             request_id: format!("read-{req_id}-{nanos}"),
             audit_class: "event".to_owned(),
             subject_iri: None,
@@ -142,23 +132,16 @@ impl ReadScope {
         // advances the graph's version and a later write never meets
         // `STALE_VERSION` because a read happened.
         let chain = medulla_store::redb_store::read_audit_chain_scope(
-            &outcome.tenant,
+            &event.tenant,
             &medulla_kernel::persist::sanitize(&self.graph_name),
         );
         // The operation audit is two-phase: the reservation is queued now, at
         // admission, before the read runs; `close` queues the outcome that
         // links to it. One drain task appends in queue order.
-        let reservation = medulla_store::redb_store::OperationAuditEvent {
-            status: medulla_store::redb_store::audit_machine::AUDIT_MACHINE.initial,
-            ..outcome.clone()
-        };
-        enqueue_append(Arc::clone(&persistence), chain.clone(), reservation)?;
+        let open =
+            medulla_persistence::redb_backend::OpenAudit::reserve(persistence, chain, event)?;
         if let Ok(mut pending) = self.pending.lock() {
-            *pending = Some(PendingReadAudit {
-                outcome,
-                chain,
-                persistence,
-            });
+            *pending = Some(open);
         }
         Ok(())
     }
@@ -175,20 +158,13 @@ impl ReadScope {
             .lock()
             .ok()
             .and_then(|mut pending| pending.take());
-        let Some(PendingReadAudit {
-            mut outcome,
-            chain,
-            persistence,
-        }) = pending
-        else {
-            return Ok(());
+        use medulla_store::redb_store::audit_machine::AuditEvent;
+        let outcome = if answered {
+            AuditEvent::Succeed
+        } else {
+            AuditEvent::Fail
         };
-        if !answered {
-            outcome.status = medulla_store::redb_store::audit_status::AuditStatus::settled(
-                medulla_store::redb_store::audit_machine::AuditEvent::Fail,
-            );
-        }
-        enqueue_append(persistence, chain, outcome)
+        pending.map_or(Ok(()), |open| open.close(outcome))
     }
 
     #[cfg(not(all(feature = "security", feature = "redb")))]
@@ -229,25 +205,6 @@ impl ReadScope {
     fn audit(&self, _: u64, _: u64, _: &ScopedView) -> Result<(), ServerErrorCode> {
         Ok(())
     }
-}
-
-/// Queue one append to a read-audit chain on the shared sink (MEDULLA-IDENTITY-R610.5).
-#[cfg(all(feature = "security", feature = "redb"))]
-fn enqueue_append(
-    persistence: Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
-    chain: medulla_store::redb_store::ReadAuditChain,
-    event: medulla_store::redb_store::OperationAuditEvent,
-) -> Result<(), ServerErrorCode> {
-    medulla_server_api::read_audit::ReadAuditSink::global().enqueue(Box::new(move || {
-        use medulla_persistence::AsRedb;
-        let (persistence, chain, event) = (persistence.clone(), chain.clone(), event.clone());
-        Box::pin(async move {
-            match persistence.as_redb() {
-                Some(redb) => redb.audit_append(&chain, event).await.map(|_| ()),
-                None => Ok(()),
-            }
-        })
-    }))
 }
 
 /// Narrow `view` to the caller's tenant and the knowledge units its principal may
