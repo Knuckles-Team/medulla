@@ -340,7 +340,7 @@ pub fn refuse_authority_forgery(
 /// The records that hold a decision or what it was taken from: the label, the key every one of
 /// them holds, and the keys that say what is decided. A term that came from a source holds no
 /// `record` and has no review here, and a revision without `held_out` is evidence of nothing.
-const REVIEWED_RECORDS: [(&str, &str, &[&str]); 10] = [
+const REVIEWED_RECORDS: [(&str, &str, &[&str]); 12] = [
     (
         "CatalogChangeRequest",
         "request_id",
@@ -421,6 +421,17 @@ const REVIEWED_RECORDS: [(&str, &str, &[&str]); 10] = [
         "ProgramRevision",
         "held_out",
         &["program_ref", "revision_ref", "content_digest", "policy"],
+    ),
+    // Names a credential and where it is used, so a reader acts on it.
+    (
+        "SourceConnection",
+        "connection_id",
+        &["provider", "settings", "credential_ref", "state"],
+    ),
+    (
+        "SourceMapping",
+        "connection_id",
+        &["mapping", "digest", "state"],
     ),
 ];
 

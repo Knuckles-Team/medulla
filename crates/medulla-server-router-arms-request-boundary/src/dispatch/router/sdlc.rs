@@ -2281,6 +2281,21 @@ async fn commit_landing(
     .await
 }
 
+/// [`commit`] of a connection to a source or of its mapping, which only its operation writes: both
+/// say which credential a reader uses and what it may bring in (MEDULLA-TYPED-PACKS-R802.12).
+async fn commit_review(
+    state: &Arc<RwLock<ServerState>>,
+    target: &SdlcTarget<'_>,
+    operations: Vec<Value>,
+) -> Result<(), String> {
+    use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
+    with_marked_row_work(
+        MarkedRowWork::ReviewRecord,
+        commit(state, target, operations),
+    )
+    .await
+}
+
 /// Commit `operations` as ONE `BatchUpdate` through the ordinary graph gateway.
 async fn commit(
     state: &Arc<RwLock<ServerState>>,

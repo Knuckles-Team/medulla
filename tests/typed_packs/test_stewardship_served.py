@@ -458,6 +458,47 @@ def test_a_plain_write_makes_no_decision(served) -> None:
         assigner.close()
 
 
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.12")
+def test_a_plain_write_makes_no_connection_to_a_source(served) -> None:
+    """Which credential a source uses, and its mapping, come from their operations."""
+    graph, client = served
+    writer = support.connect(graph, agent_id=REVIEWER)
+    connection = {
+        "connection_id": "tickets",
+        "provider": "jira",
+        "label": "Tickets",
+        "settings": {"url": "https://tickets.example.test"},
+        "credential_ref": "openbao://kv/tickets",
+    }
+
+    def control(method: str, op: dict[str, Any]) -> Any:
+        return _decode(writer._send(method, {"op": op}, graph))
+
+    try:
+        control("SourceConnectionControl", {"operation": "put", "connection": connection})
+        mapping = {"operation": "propose", "connection_id": "tickets", "mapping": {"a": 1}}
+        control("SourceMappingControl", mapping)
+        for label, change in (
+            ("SourceConnection", {"credential_ref": "env://OTHER"}),
+            ("SourceMapping", {"state": "approved"}),
+        ):
+            ((node_id, _),) = client.nodes.list_by_label(label)
+            before = _decode(client.nodes.properties(node_id))
+            for target in (node_id, f"forged-{uuid.uuid4().hex}"):
+                row = msgpack.packb({**before, **change})
+                body = {"node_id": target, "properties_msgpack": row}
+                with pytest.raises(Exception, match="ACCESS_DENIED.*confers authority"):
+                    writer._send("AddNode", body, graph)
+            assert _decode(client.nodes.properties(node_id)) == before
+        listed = _decode(writer._send("SourceConnectionList", {}, graph))["connections"]
+        assert [c["credential_ref"] for c in listed] == [connection["credential_ref"]]
+        # The operations themselves change both.
+        paused = {**connection, "state": "paused"}
+        control("SourceConnectionControl", {"operation": "put", "connection": paused})
+    finally:
+        writer.close()
+
+
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.11")
 def test_only_the_owner_of_a_row_puts_it_into_a_domain(served) -> None:
     """An edge, a batch and an RDF write that put a row of somebody else into a domain are
