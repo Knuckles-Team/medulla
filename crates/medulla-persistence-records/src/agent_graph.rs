@@ -187,11 +187,25 @@ impl AgentLibraryStore {
         tenant_id: &str,
         graph: &medulla_agent_graph_types::agent_graph::AgentGraphDraft,
     ) -> Result<medulla_agent_graph_types::agent_graph::CompositionFacts, String> {
+        let seen = super::agent_component::pins::SeenPins::default();
+        self.admit_graph_references_seen(write, tenant_id, graph, &seen)
+    }
+
+    /// [`Self::admit_graph_references_in_write`] for a caller that resolved the pins of the graph
+    /// before it began the write.
+    pub(crate) fn admit_graph_references_seen(
+        &self,
+        write: &super::agent_pin_resolution::Write<'_>,
+        tenant_id: &str,
+        graph: &medulla_agent_graph_types::agent_graph::AgentGraphDraft,
+        seen: &super::agent_component::pins::SeenPins,
+    ) -> Result<medulla_agent_graph_types::agent_graph::CompositionFacts, String> {
         self.resolve_component_pins_in_write(
             write,
             tenant_id,
             "agent graph",
             &graph.pinned_components(),
+            seen,
         )?;
         super::agent_pin_resolution::resolve_agent_pins_in_write(
             write,

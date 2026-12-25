@@ -1336,6 +1336,7 @@ TemplateOrigin = Annotated[
 class TemplateBlock(str, Enum):
     """Why no agent can be made of a template."""
 
+    UNKNOWN_WORD = "unknown_word"
     PROMPT_ARGUMENTS = "prompt_arguments"
     NO_TOOL = "no_tool"
     NO_SKILL = "no_skill"
@@ -1380,6 +1381,9 @@ class AgentTemplateDraft(BaseModel):
     base: TemplateBase
     blocked: TemplateBlock | None = None
     goal: str | None = None
+    missing_tools: list[str] = Field(default_factory=list)
+    missing_skills: list[str] = Field(default_factory=list)
+    unknown_words: list[str] = Field(default_factory=list)
     origin: TemplateOrigin = Field(default_factory=TemplateOriginRequest)
     params: list[TemplateParam]
     policy_digest: str
@@ -1401,6 +1405,9 @@ class AgentTemplateEntry(BaseModel):
     entry_revision: Annotated[int, Field(ge=0)]
     lifecycle: AgentLibraryLifecycle
     goal: str | None = None
+    missing_tools: list[str] = Field(default_factory=list)
+    missing_skills: list[str] = Field(default_factory=list)
+    unknown_words: list[str] = Field(default_factory=list)
     origin: TemplateOrigin = Field(default_factory=TemplateOriginRequest)
     params: list[TemplateParam]
     policy_digest: str
@@ -1411,6 +1418,7 @@ class AgentTemplateEntry(BaseModel):
     title: str | None = None
     updated_at_ms: Annotated[int, Field(ge=0)]
     version: str
+    withdrawn_because: str | None = None
 
 
 class AgentTemplateInstantiateRequest(BaseModel):
@@ -26421,9 +26429,24 @@ class PackRetiredPage(BaseModel):
     previous_page_digest: Digest256
 
 
+class PackRetiredAgent(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    agent_id: str
+    entry_revision: Annotated[int, Field(ge=0)]
+
+
+class PackRetiredAgents(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    count: Annotated[int, Field(ge=0)]
+    first: list[PackRetiredAgent]
+
+
 class PackRetireResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    agents: PackRetiredAgents | None = None
     batch_id: str
     committed_version: Annotated[int, Field(ge=0)]
     connector: str
@@ -53715,6 +53738,8 @@ __all__ = [
     "PackPromptRole",
     "PackRef",
     "PackRetireResult",
+    "PackRetiredAgent",
+    "PackRetiredAgents",
     "PackRetiredPage",
     "PackSection",
     "PackSourceApproval",

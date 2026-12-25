@@ -56,6 +56,7 @@ pub fn declared_error_code(code: &str) -> bool {
             .any(|item| item.code() == code),
         medulla_agent_types::agent_component::facts::PROMPT_REFUSALS.contains(&code),
         medulla_agent_types::agent_component::PROMPT_SERVED_REFUSALS.contains(&code),
+        medulla_agent_types::agent_component::AGENT_PROMPT_RETIRED == code,
         medulla_types::numeric_kernel::KernelCode::ALL
             .iter()
             .any(|item| item.as_str() == code),

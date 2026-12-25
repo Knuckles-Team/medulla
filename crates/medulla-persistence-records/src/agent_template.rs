@@ -32,7 +32,8 @@ use medulla_agent_types::{
     agent_template::AgentTemplateCommittedResult, agent_template::AgentTemplateEntry,
     agent_template::AgentTemplateMutationKind, agent_template::AgentTemplateOutboxEvent,
     agent_template::AgentTemplatePublishRequest, agent_template::AgentTemplateRetireRequest,
-    agent_template::AgentTemplateStatusRequest, agent_template::AGENT_TEMPLATE_SCHEMA_VERSION,
+    agent_template::AgentTemplateStatusRequest, agent_template::ResolvedDefaults,
+    agent_template::AGENT_TEMPLATE_SCHEMA_VERSION,
 };
 
 use super::agent_library::AgentLibraryStore;
@@ -42,6 +43,8 @@ use super::agent_revision::{
 };
 
 mod write;
+
+pub(crate) use write::require_instance;
 
 const AGENT_TEMPLATE_OUTBOX_TOPIC: &str = "medulla.agent-template.revision.v1";
 const AGENT_TEMPLATE_RESULT_SCHEMA_ID: &str = "agent-template-result.v1";
@@ -244,6 +247,9 @@ impl AgentLibraryStore {
 
         /// Most heads one page may examine, whatever the limit.
         const MAX_TEMPLATE_LIST_SCAN: usize = 4_096;
+        /// A page ends once its templates reach this many stored bytes. The first one always
+        /// fits: a template may name thousands of tools.
+        const TEMPLATE_PAGE_BYTES: usize = 4 * 1024 * 1024;
         request.validate()?;
         let tenant_id = request.tenant_id.as_str();
         let resume_after = request
@@ -256,7 +262,7 @@ impl AgentLibraryStore {
         let heads = read.open_owner_table(medulla_storage::AGENT_TEMPLATE_HEADS)?;
         let revisions = read.open_owner_table(medulla_storage::AGENT_TEMPLATE_REVISIONS)?;
         let mut templates = Vec::new();
-        let mut scanned = 0usize;
+        let (mut scanned, mut bytes) = (0usize, 0usize);
         let mut last_consumed: Option<String> = None;
         let mut truncated = false;
         for row in heads
@@ -282,6 +288,11 @@ impl AgentLibraryStore {
                 .get((tenant_id, template_id, head_revision))
                 .map_err(|error| error.to_string())?
                 .ok_or_else(|| "agent template head points to a missing revision".to_string())?;
+            bytes += value.value().len();
+            if bytes > TEMPLATE_PAGE_BYTES && !templates.is_empty() {
+                truncated = true;
+                break;
+            }
             let entry = decode_revision::<TemplateLayer>(value.value())?;
             require_physical_key::<TemplateLayer>(&entry, tenant_id, template_id, head_revision)?;
             templates.push(entry);
@@ -367,11 +378,21 @@ impl AgentLibraryStore {
             &request.template_id,
             revision,
         )?;
-        entry.instantiate(
-            &request.agent_id,
-            &request.bindings,
-            request.defaults.as_ref(),
-        )
+        let mut given = ResolvedDefaults::from(request.defaults.as_ref());
+        let named = |pin: &mut _| {
+            super::agent_component::pins::name_model_now(self, &request.tenant_id, pin)
+        };
+        if entry.base.model_profile().is_none() {
+            given.model.as_mut().map_or(Ok(()), named)?;
+        }
+        let mut agent = entry.instantiate(&request.agent_id, &request.bindings, &given)?;
+        let noted = agent.instantiated_from.as_ref();
+        medulla_agent_types::agent_template::refuse_stale_policy(
+            noted.and_then(|noted| noted.resolved.policy_digest.as_deref()),
+            &super::agent_library::current_agent_library_policy_digest()?,
+        )?;
+        entry.name_bound_model(&mut agent, named)?;
+        Ok(agent)
     }
 }
 

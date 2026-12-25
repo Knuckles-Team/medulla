@@ -1870,6 +1870,9 @@ pub const PROMPT_SERVED_REFUSALS: &[&str] = &[
     PROPOSAL_SELF_APPROVED,
 ];
 
+/// No new work for an agent whose system prompt was retired (MEDULLA-TYPED-PACKS-R106.14).
+pub const AGENT_PROMPT_RETIRED: &str = "AGENT_PROMPT_RETIRED";
+
 /// The answer to a receipt check that passed. A receipt that fails is refused
 /// with [`PROMPT_RECEIPT_INVALID`] instead.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

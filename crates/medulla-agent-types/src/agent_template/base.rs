@@ -17,6 +17,8 @@ use crate::agent_library::{
 
 /// The refusal of a start that brings no value for what the template leaves to the installation.
 pub(super) const DEFAULT_CODE: &str = "TEMPLATE_DEFAULT_UNRESOLVED";
+/// The refusal of a start whose policy is not the one the engine is under.
+pub(super) const STALE_CODE: &str = "TEMPLATE_DEFAULT_STALE";
 /// The refusal of a template that can not be started.
 pub(super) const BLOCKED_CODE: &str = "TEMPLATE_NOT_STARTABLE";
 
@@ -57,7 +59,9 @@ pub enum TemplatePolicy {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct TemplateDefaults {
+    /// The engine takes the name of the model from the published profile, whatever is named here.
     pub model: TemplateModelPin,
+    /// The policy the engine is under now; another one is refused.
     pub policy_digest: String,
 }
 
@@ -77,6 +81,8 @@ pub struct ResolvedDefaults {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub enum TemplateBlock {
+    /// Its prompt describes the agent with a word the engine does not know. The template names it.
+    UnknownWord,
     /// Its prompt takes arguments, and a template has no place for them.
     PromptArguments,
     /// The pack holds none of the tools its prompt names.
@@ -90,6 +96,7 @@ pub enum TemplateBlock {
 impl TemplateBlock {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::UnknownWord => "unknown_word",
             Self::PromptArguments => "prompt_arguments",
             Self::NoTool => "no_tool",
             Self::NoSkill => "no_skill",
@@ -173,6 +180,11 @@ impl TemplateBase {
         })
     }
 
+    /// The model profile the base pins; none when it leaves the model to the installation.
+    pub fn model_profile(&self) -> Option<&ComponentDependency> {
+        self.model_pin().map(|pin| &pin.model_profile)
+    }
+
     fn model_pin(&self) -> Option<&TemplateModelPin> {
         match &self.model {
             TemplateModel::Pinned(pin) => Some(pin),
@@ -224,12 +236,12 @@ impl TemplateBase {
         self.parts().validate(!startable)
     }
 
-    /// The agent of this base, with the installation's values where the base leaves them open,
-    /// and which of them were used.
+    /// The agent of this base, with the values of `given` where the base leaves them open, and
+    /// which of them were used.
     pub(super) fn bind(
         &self,
         agent_id: &str,
-        defaults: Option<&TemplateDefaults>,
+        given: &ResolvedDefaults,
     ) -> Result<(AgentLibraryEntryDraft, ResolvedDefaults), String> {
         let missing = |what: &str| {
             format!(
@@ -241,17 +253,16 @@ impl TemplateBase {
         let model = match self.model_pin() {
             Some(pin) => pin.clone(),
             None => {
-                let given = defaults.ok_or_else(|| missing("model"))?.model.clone();
-                resolved.model = Some(given.clone());
-                given
+                resolved.model.clone_from(&given.model);
+                given.model.clone().ok_or_else(|| missing("model"))?
             }
         };
         let policy_digest = match self.policy_pin() {
             Some(pinned) => pinned.to_string(),
             None => {
-                let given = defaults.ok_or_else(|| missing("policy"))?;
-                resolved.policy_digest = Some(given.policy_digest.clone());
-                given.policy_digest.clone()
+                resolved.policy_digest.clone_from(&given.policy_digest);
+                let policy = given.policy_digest.clone();
+                policy.ok_or_else(|| missing("policy"))?
             }
         };
         let draft = AgentLibraryEntryDraft {
@@ -283,6 +294,15 @@ impl TemplateBase {
         let mut hasher = Sha256::new();
         self.parts().put(&mut hasher);
         hasher.finalize().into()
+    }
+}
+
+impl From<Option<&TemplateDefaults>> for ResolvedDefaults {
+    fn from(given: Option<&TemplateDefaults>) -> Self {
+        Self {
+            model: given.map(|given| given.model.clone()),
+            policy_digest: given.map(|given| given.policy_digest.clone()),
+        }
     }
 }
 

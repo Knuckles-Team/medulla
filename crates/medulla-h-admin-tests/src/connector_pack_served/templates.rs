@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_agent_types::agent_library::{
-    AgentLibraryLifecycle, AgentLibraryOp, AgentLibraryPublishRequest, AgentLibraryWriteResult,
+    AgentLibraryEntry, AgentLibraryLifecycle, AgentLibraryOp, AgentLibraryPublishRequest,
+    AgentLibraryWriteResult,
 };
 use medulla_agent_types::agent_template::{
     AgentTemplateEntry, AgentTemplateInstantiateRequest, TemplateBlock, TemplateDefaults,
@@ -14,10 +15,12 @@ use medulla_agent_types::agent_template::{
 };
 use medulla_catalog_types::connector_pack::{
     paginate, ConnectorPackIndex, ConnectorPackOp, ConnectorPackRetireRequest, PackAnnotations,
-    PackEntryKind, PackEntryOrigin, PackImportReceipt, PackWarningCode,
+    PackEntryKind, PackEntryOrigin, PackImportReceipt, PackRetireResult, PackWarningCode,
 };
 use medulla_persistence_records::agent_component::seed_component_for_test;
-use medulla_persistence_records::agent_library::{AgentLibraryStateExt, AgentLibraryStore};
+use medulla_persistence_records::agent_library::{
+    current_agent_library_policy_digest, AgentLibraryStateExt, AgentLibraryStore,
+};
 use medulla_protocol_types::protocol::Method;
 use medulla_types_contract::contract::ResourceId;
 
@@ -113,6 +116,8 @@ async fn a_prompt_makes_a_template_and_a_new_pack_changes_only_what_it_touches()
     let first = imported(&served, &one, None).await;
     let made = template(&served, &clerk).await;
     assert_eq!((names(&made), made.blocked), (vec!["list", "remove"], None));
+    assert_eq!(made.missing_tools, ["later"]);
+    assert!(made.missing_skills.is_empty());
     assert_eq!(made.base.role, "Order clerk");
     assert_eq!(made.title.as_deref(), Some("Orders"));
     assert_eq!(made.goal.as_deref(), Some("Every order is right"));
@@ -142,6 +147,7 @@ async fn a_prompt_makes_a_template_and_a_new_pack_changes_only_what_it_touches()
     let now = template(&served, &clerk).await;
     assert_eq!(now.entry_revision, 2);
     assert_eq!(names(&now), ["later", "list", "remove"]);
+    assert!(now.missing_tools.is_empty());
     assert_eq!(template(&served, &reader).await.entry_revision, 1);
 
     // The template goes with its prompt and comes back with it.
@@ -229,7 +235,7 @@ async fn an_agent_is_made_of_the_template_of_a_pack() {
             model_profile,
             model_identity: "local".to_string(),
         },
-        policy_digest: format!("sha256:{}", "7".repeat(64)),
+        policy_digest: current_agent_library_policy_digest().unwrap(),
     };
     for (prompt, why) in [
         ("alone", TemplateBlock::NoTool),
@@ -243,6 +249,10 @@ async fn an_agent_is_made_of_the_template_of_a_pack() {
     }
     let error = start("clerk", None).unwrap_err();
     assert!(error.starts_with("TEMPLATE_DEFAULT_UNRESOLVED"), "{error}");
+    let mut stale = defaults.clone();
+    stale.policy_digest = format!("sha256:{}", "7".repeat(64));
+    let error = start("clerk", Some(stale)).unwrap_err();
+    assert!(error.starts_with("TEMPLATE_DEFAULT_STALE"), "{error}");
 
     let publish = |key: &'static str, draft| {
         let served = &served;
@@ -268,9 +278,21 @@ async fn an_agent_is_made_of_the_template_of_a_pack() {
     let error = answer.refusal_text().unwrap_or_default();
     assert!(error.contains("without arguments"), "{error}");
 
+    // An agent that takes out a limit is its publisher's own, not one of the template.
+    let mut looser = agent.clone();
+    looser.agent_id = "agent:looser".to_string();
+    looser.runtime.conduct.guardrails.never.clear();
+    let answer = publish("agent:looser", looser.clone()).await;
+    let error = answer.refusal_text().unwrap_or_default();
+    assert!(error.contains("INSTANCE_DIFFERS_FROM_TEMPLATE"), "{error}");
+    looser.instantiated_from = None;
+    let own: AgentLibraryWriteResult = ok("Publish", publish("agent:own", looser).await);
+    assert_eq!(own.entry.instantiated_from, None);
+
     let made: AgentLibraryWriteResult = ok("Publish", publish("agent:clerk", agent).await);
     let noted = made.entry.instantiated_from.unwrap().resolved;
-    assert_eq!(noted.model.unwrap().model_identity, "local");
+    // The profile says how the model is called, not the request.
+    assert_eq!(noted.model.unwrap().model_identity, "model:seed");
     assert_eq!(made.entry.runtime.conduct.guardrails.never, ["Send mail."]);
 
     // The catalog leads from the template to the prompt and on to its tools.
@@ -285,26 +307,133 @@ async fn an_agent_is_made_of_the_template_of_a_pack() {
     assert!(has("template:clerk", "prompt:clerk"), "{held:?}");
     assert!(has("prompt:clerk", "tool:list"));
     assert!(!has("prompt:alone", "tool:gone"));
+
+    // The prompt that goes for good takes its agents out of work, and the answer names them.
+    let clerk = store.current(TENANT, "agent:clerk").unwrap().unwrap();
+    let framed = |agent: &AgentLibraryEntry| {
+        store.refuse_retired_prompt(TENANT, &agent.agent_id, &agent.system_prompt)
+    };
+    framed(&clerk).unwrap();
+    let key = "retire:clerk-agents";
+    let request = ConnectorPackRetireRequest {
+        context: context(key),
+        connector: ResourceId::new(name).unwrap(),
+        uri_pages: paginate(vec![format!("prompt://{name}/clerk")]).unwrap(),
+    };
+    let retired: PackRetireResult = ok(
+        "Retire",
+        served.pack(key, ConnectorPackOp::Retire { request }).await,
+    );
+    let agents = retired.agents.unwrap();
+    let named: Vec<&str> = agents
+        .first
+        .iter()
+        .map(|one| one.agent_id.as_str())
+        .collect();
+    assert_eq!(
+        (agents.count, named),
+        (2, vec!["agent:clerk", "agent:looser"])
+    );
+    let error = framed(&clerk).unwrap_err();
+    assert!(error.starts_with("AGENT_PROMPT_RETIRED"), "{error}");
 }
 
-/// The written limits are never dropped: a pack with one the engine does not know is refused.
+/// A template never stays startable with less than its prompt says now.
 // spec: MEDULLA-TYPED-PACKS-R106.14
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_limit_the_engine_can_not_keep_refuses_the_pack() {
+async fn a_tighter_prompt_never_leaves_the_looser_template() {
+    let (served, _guard) = served().await;
+    let name = "pack-tightens";
+    bind(&served, name, ADMIN).await;
+    let id = format!("{name}/clerk");
+    let with = |change: &dyn Fn(&mut serde_json::Value)| {
+        let mut clerk = prompt(name, "clerk", &["list"]);
+        let mut body: serde_json::Value = serde_json::from_slice(&clerk.body).unwrap();
+        change(&mut body);
+        clerk.body = serde_json::to_vec(&body).unwrap();
+        build_pack(name, &parts(name, &["list"], vec![clerk]))
+    };
+    let tighter = |body: &mut serde_json::Value| {
+        let never = serde_json::json!(["Send mail.", "Delete an order."]);
+        body["agent"]["guardrails"]["never"] = never;
+    };
+    let first = imported(&served, &with(&|_| {}), None).await;
+
+    // A role over two lines is one line in the template.
+    let two = with(&|body| {
+        tighter(body);
+        body["identity"]["role"] = "Order\nclerk".into();
+    });
+    let second = next(&served, &two, &first).await;
+    let now = template(&served, &id).await;
+    assert_eq!(now.base.role, "Order clerk");
+    let never = &now.base.runtime.conduct.guardrails.never;
+    assert_eq!(never, &["Delete an order.", "Send mail."]);
+
+    // A prompt no template can be made of withdraws the one there is, and says why.
+    let three = with(&|body| {
+        tighter(body);
+        body["agent"]["tools"] = serde_json::json!(["list", "bad\nname"]);
+    });
+    let third = next(&served, &three, &second).await;
+    let gone = template(&served, &id).await;
+    assert_eq!(gone.lifecycle, AgentLibraryLifecycle::Withdrawn);
+    let why = gone.withdrawn_because.unwrap();
+    assert!(why.contains("missing_tools"), "{why}");
+    let warned = third.warnings.iter();
+    let warned = warned.filter(|warning| warning.code == PackWarningCode::TemplateNotDerived);
+    assert_eq!(warned.count(), 1, "{:?}", third.warnings);
+
+    // The next readable one brings it back.
+    let fourth = next(&served, &two, &third).await;
+    let back = template(&served, &id).await;
+    assert_eq!(back.lifecycle, AgentLibraryLifecycle::Published);
+    assert_eq!(back.withdrawn_because, None);
+
+    // A prompt whose template is withdrawn can still be retired.
+    next(&served, &three, &fourth).await;
+    let key = "retire:clerk";
+    let request = ConnectorPackRetireRequest {
+        context: context(key),
+        connector: ResourceId::new(name).unwrap(),
+        uri_pages: paginate(vec![format!("prompt://{name}/clerk")]).unwrap(),
+    };
+    let _: PackRetireResult = ok(
+        "Retire",
+        served.pack(key, ConnectorPackOp::Retire { request }).await,
+    );
+    let gone = template(&served, &id).await;
+    assert_eq!(gone.lifecycle, AgentLibraryLifecycle::Withdrawn);
+}
+
+/// The written limits are never dropped: a word the engine does not know blocks its template, and
+/// the rest of the pack is there.
+// spec: MEDULLA-TYPED-PACKS-R106.14
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_word_the_engine_does_not_know_blocks_the_one_template() {
     let served = Served::new();
     let name = "pack-limits";
     bind(&served, name, ADMIN).await;
     let mut clerk = prompt(name, "clerk", &["list"]);
     let mut body: serde_json::Value = serde_json::from_slice(&clerk.body).unwrap();
     body["agent"]["guardrails"]["only_on_weekdays"] = serde_json::json!(["remove"]);
+    body["agent"]["guardrail"] = serde_json::json!({"never": ["Send mail."]});
     clerk.body = serde_json::to_vec(&body).unwrap();
-    let pack = build_pack(name, &parts(name, &["list"], vec![clerk]));
-    let answer: serde_json::Value = ok("Import", super::import(&served, &pack, None).await);
-    let said = answer.to_string();
-    assert!(said.contains("only_on_weekdays"), "{said}");
-    let store = library(&served).await;
-    let found = store.current_template(TENANT, &format!("{name}/clerk"));
-    assert_eq!(found.unwrap(), None);
+    let prompts = vec![clerk, prompt(name, "reader", &["list"])];
+    imported(
+        &served,
+        &build_pack(name, &parts(name, &["list"], prompts)),
+        None,
+    )
+    .await;
+    let clerk = template(&served, &format!("{name}/clerk")).await;
+    assert_eq!(clerk.blocked, Some(TemplateBlock::UnknownWord));
+    let words = ["'guardrail'", "guardrails.'only_on_weekdays'"];
+    assert_eq!(clerk.unknown_words, words);
+    assert_eq!(
+        template(&served, &format!("{name}/reader")).await.blocked,
+        None
+    );
 }
 
 /// Fifty tools that a running release lists later are fifty new components, and the 270 the pack

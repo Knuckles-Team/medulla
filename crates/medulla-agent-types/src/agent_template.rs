@@ -89,6 +89,13 @@ pub const BINDING_WIDENS_TEMPLATE: RefusalCode = RefusalCode::new(WIDENS_CODE);
 /// A template leaves its model or its policy to the installation, and the request that binds it
 /// brings no default (MEDULLA-TYPED-PACKS-R106.14).
 pub const TEMPLATE_DEFAULT_UNRESOLVED: RefusalCode = RefusalCode::new(base::DEFAULT_CODE);
+/// The request that binds a template names a policy the engine is not under
+/// (MEDULLA-TYPED-PACKS-R106.14).
+pub const TEMPLATE_DEFAULT_STALE: RefusalCode = RefusalCode::new(base::STALE_CODE);
+const DIFFERS_CODE: &str = "INSTANCE_DIFFERS_FROM_TEMPLATE";
+/// An agent says it was made of a template and is not what the template gives
+/// (MEDULLA-TYPED-PACKS-R106.14).
+pub const INSTANCE_DIFFERS_FROM_TEMPLATE: RefusalCode = RefusalCode::new(DIFFERS_CODE);
 /// The template states why no agent can be made of it (MEDULLA-TYPED-PACKS-R106.14).
 pub const TEMPLATE_NOT_STARTABLE: RefusalCode = RefusalCode::new(base::BLOCKED_CODE);
 const PACK_OWNED_CODE: &str = "TEMPLATE_OF_A_PACK";
@@ -100,6 +107,8 @@ pub const TEMPLATE_OF_A_PACK: RefusalCode = RefusalCode::new(PACK_OWNED_CODE);
 pub const REFUSALS: &[RefusalCode] = &[
     BINDING_WIDENS_TEMPLATE,
     TEMPLATE_DEFAULT_UNRESOLVED,
+    TEMPLATE_DEFAULT_STALE,
+    INSTANCE_DIFFERS_FROM_TEMPLATE,
     TEMPLATE_NOT_STARTABLE,
     TEMPLATE_OF_A_PACK,
 ];
@@ -112,6 +121,31 @@ pub fn refuse_pack_owned(template_id: &str, origin: &TemplateOrigin) -> Result<(
             "{PACK_OWNED_CODE}: agent template '{template_id}' belongs to the pack of connector \
              '{connector}'; only an import of the pack changes it"
         )),
+    }
+}
+
+/// Refuse a request that publishes a template a pack could hold: one of a pack, or one whose id
+/// has the form `<connector>/<prompt>`, which belongs to the packs.
+pub fn refuse_pack_form(template_id: &str, origin: &TemplateOrigin) -> Result<(), String> {
+    refuse_pack_owned(template_id, origin)?;
+    if template_id.contains('/') {
+        return Err(format!(
+            "{PACK_OWNED_CODE}: agent template '{template_id}' has the id of a prompt of a \
+             connector pack; an id a request publishes has no '/'"
+        ));
+    }
+    Ok(())
+}
+
+/// The defaults of a request name `given` where the engine is under `current`.
+pub fn refuse_stale_policy(given: Option<&str>, current: &str) -> Result<(), String> {
+    match given {
+        Some(given) if given != current => Err(format!(
+            "{}: the agent is made under policy '{given}', and the engine is under '{current}'; \
+             make it of its template again",
+            base::STALE_CODE
+        )),
+        _ => Ok(()),
     }
 }
 
@@ -292,6 +326,17 @@ pub struct AgentTemplateDraft {
     /// Its job in a sentence, as plain text.
     #[serde(default)]
     pub goal: Option<String>,
+    /// The tools its prompt names and the pack does not hold, in order. The template pins the
+    /// others.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_tools: Vec<String>,
+    /// The skills its prompt names and the pack does not hold, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_skills: Vec<String>,
+    /// The words of its prompt's `agent` block the engine does not know, in order. A template
+    /// with one is blocked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unknown_words: Vec<String>,
 }
 
 /// One durable, published template revision.
@@ -320,6 +365,21 @@ pub struct AgentTemplateEntry {
     /// Its job in a sentence, as plain text.
     #[serde(default)]
     pub goal: Option<String>,
+    /// The tools its prompt names and the pack does not hold, in order. The template pins the
+    /// others.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_tools: Vec<String>,
+    /// The skills its prompt names and the pack does not hold, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_skills: Vec<String>,
+    /// The words of its prompt's `agent` block the engine does not know, in order. A template
+    /// with one is blocked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unknown_words: Vec<String>,
+    /// Why an import withdrew it although its pack holds the prompt; absent otherwise. No part
+    /// of the definition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withdrawn_because: Option<String>,
     pub entry_revision: u64,
     pub lifecycle: AgentLibraryLifecycle,
     pub definition_digest: String,
@@ -371,6 +431,10 @@ impl AgentTemplateEntry {
             blocked: draft.blocked,
             title: draft.title,
             goal: draft.goal,
+            missing_tools: draft.missing_tools,
+            missing_skills: draft.missing_skills,
+            unknown_words: draft.unknown_words,
+            withdrawn_because: None,
             entry_revision,
             lifecycle,
             definition_digest,
@@ -396,6 +460,22 @@ impl AgentTemplateEntry {
         self.moved(AgentLibraryEvent::Withdraw, entry_revision, withdrawn_at_ms)
     }
 
+    /// The template of a prompt no template can be derived of any more. It must not stay
+    /// startable with what an earlier pack said.
+    pub fn withdraw_for(
+        &self,
+        reason: &str,
+        entry_revision: u64,
+        withdrawn_at_ms: u64,
+    ) -> Result<Self, String> {
+        let withdrawn = Self {
+            withdrawn_because: Some(one_line(reason, MAX_TEMPLATE_PROSE_CHARS)),
+            ..self.withdraw(entry_revision, withdrawn_at_ms)?
+        };
+        withdrawn.validate()?;
+        Ok(withdrawn)
+    }
+
     /// The same definition at a newer revision, in the state `event` leads to.
     fn moved(
         &self,
@@ -411,6 +491,7 @@ impl AgentTemplateEntry {
             .apply(event, &self.lifecycle_facts())
             .map_err(|refused| lifecycle_refusal_text(&refused))?;
         let moved = Self {
+            withdrawn_because: None,
             entry_revision,
             lifecycle,
             updated_at_ms: at,
@@ -428,6 +509,12 @@ impl AgentTemplateEntry {
             crate::agent_library::refuse_withdrawn("agent template", self.lifecycle)?;
         }
         self.as_draft().validate()?;
+        if let Some(reason) = &self.withdrawn_because {
+            validate_prose("withdrawn_because", reason)?;
+            if self.lifecycle != AgentLibraryLifecycle::Withdrawn {
+                return Err("only a withdrawn agent template says why it was".to_string());
+            }
+        }
         if self.entry_revision == 0 {
             return Err("agent template entry revision must start at one".to_string());
         }
@@ -454,6 +541,9 @@ impl AgentTemplateEntry {
             blocked: self.blocked,
             title: self.title.clone(),
             goal: self.goal.clone(),
+            missing_tools: self.missing_tools.clone(),
+            missing_skills: self.missing_skills.clone(),
+            unknown_words: self.unknown_words.clone(),
         }
     }
 
@@ -479,7 +569,7 @@ impl AgentTemplateEntry {
         &self,
         agent_id: &str,
         bindings: &BTreeMap<String, ComponentDependency>,
-        defaults: Option<&TemplateDefaults>,
+        defaults: &ResolvedDefaults,
     ) -> Result<AgentLibraryEntryDraft, String> {
         self.validate()?;
         refuse_not_published(self.lifecycle)?;
@@ -569,6 +659,67 @@ impl AgentTemplateEntry {
     }
 }
 
+impl AgentTemplateEntry {
+    /// Refuse `agent` when it is not what this template gives with the bindings and the defaults
+    /// the agent notes. `named` puts the name of a published model profile into the pins. Who
+    /// made the agent and for what is its own, so neither is compared.
+    pub fn require_instance(
+        &self,
+        agent: &AgentLibraryEntryDraft,
+        named: impl Fn(&mut TemplateModelPin) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let Some(noted) = &agent.instantiated_from else {
+            return Ok(());
+        };
+        let mut given = noted.resolved.clone();
+        if let Some(pin) = &mut given.model {
+            named(pin)?;
+        }
+        let mut made = self.instantiate(&agent.agent_id, &noted.bindings, &given)?;
+        self.name_bound_model(&mut made, named)?;
+        made.actor_scope.clone_from(&agent.actor_scope);
+        made.purpose_id.clone_from(&agent.purpose_id);
+        if made == *agent {
+            return Ok(());
+        }
+        let fields = |draft: &AgentLibraryEntryDraft| match serde_json::to_value(draft) {
+            Ok(serde_json::Value::Object(fields)) => fields,
+            _ => serde_json::Map::new(),
+        };
+        let (made, says) = (fields(&made), fields(agent));
+        let differ: Vec<&str> = made
+            .iter()
+            .filter(|(field, value)| says.get(*field) != Some(value))
+            .map(|(field, _)| field.as_str())
+            .collect();
+        Err(format!(
+            "{DIFFERS_CODE}: agent '{}' is not what template '{}' gives: {}; an agent of its own \
+             names no template",
+            agent.agent_id,
+            self.template_id,
+            differ.join(", ")
+        ))
+    }
+
+    /// Give the agent the name of the model a binding put in the place of the template's.
+    pub fn name_bound_model(
+        &self,
+        agent: &mut AgentLibraryEntryDraft,
+        named: impl Fn(&mut TemplateModelPin) -> Result<(), String>,
+    ) -> Result<(), String> {
+        if self.base.model_profile() == Some(&agent.model_profile) {
+            return Ok(());
+        }
+        let mut pin = TemplateModelPin {
+            model_profile: agent.model_profile.clone(),
+            model_identity: agent.model_identity.clone(),
+        };
+        named(&mut pin)?;
+        agent.model_identity = pin.model_identity;
+        Ok(())
+    }
+}
+
 /// Refuse a template that is not published now.
 pub fn refuse_not_published(lifecycle: AgentLibraryLifecycle) -> Result<(), String> {
     match lifecycle {
@@ -637,11 +788,25 @@ impl AgentTemplateDraft {
         }
         for (field, text) in [("title", &self.title), ("goal", &self.goal)] {
             if let Some(text) = text {
-                validate_text(field, text)?;
-                if text.chars().count() > MAX_TEMPLATE_PROSE_CHARS {
-                    return Err(format!("agent template {field} is too long"));
-                }
+                validate_prose(field, text)?;
             }
+        }
+        for (field, names) in [
+            ("missing_tools", &self.missing_tools),
+            ("missing_skills", &self.missing_skills),
+            ("unknown_words", &self.unknown_words),
+        ] {
+            for name in names {
+                validate_text(field, name)?;
+            }
+            if !names.is_sorted_by(|before, after| before < after) {
+                return Err(format!(
+                    "agent template {field} does not name each once, in order"
+                ));
+            }
+        }
+        if (self.blocked == Some(TemplateBlock::UnknownWord)) == self.unknown_words.is_empty() {
+            return Err("agent template names unknown words exactly when they block it".into());
         }
         if self.params.len() > MAX_PARAMS {
             return Err("agent template declares too many parameters".to_string());
@@ -732,6 +897,17 @@ fn definition_digest(draft: &AgentTemplateDraft) -> String {
     crate::agent_library::put_opt_text(&mut hasher, blocked);
     crate::agent_library::put_opt_text(&mut hasher, draft.title.as_deref());
     crate::agent_library::put_opt_text(&mut hasher, draft.goal.as_deref());
+    for (field, names) in [
+        ("missing_tools", &draft.missing_tools),
+        ("missing_skills", &draft.missing_skills),
+        ("unknown_words", &draft.unknown_words),
+    ] {
+        if !names.is_empty() {
+            put_text(&mut hasher, field);
+            hasher.update((names.len() as u64).to_be_bytes());
+            names.iter().for_each(|name| put_text(&mut hasher, name));
+        }
+    }
     format!("{DIGEST_PREFIX}{}", hex::encode(hasher.finalize()))
 }
 
@@ -748,6 +924,22 @@ fn is_digest(value: &str) -> bool {
         && encoded
             .bytes()
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn validate_prose(field: &str, text: &str) -> Result<(), String> {
+    validate_text(field, text)?;
+    if text.chars().count() > MAX_TEMPLATE_PROSE_CHARS {
+        return Err(format!("agent template {field} is too long"));
+    }
+    Ok(())
+}
+
+/// `written` on one line, without control characters and of at most `chars` characters.
+pub fn one_line(written: &str, chars: usize) -> String {
+    let words = written.split(|c: char| c.is_whitespace() || c.is_control());
+    let words: Vec<&str> = words.filter(|word| !word.is_empty()).collect();
+    let text: String = words.join(" ").chars().take(chars).collect();
+    text.trim_end().to_string()
 }
 
 fn validate_digest(field: &str, value: &str) -> Result<(), String> {
@@ -945,7 +1137,7 @@ impl AgentTemplateOp {
         match self {
             Self::Publish { request } => {
                 request.context.validate()?;
-                refuse_pack_owned(&request.template.template_id, &request.template.origin)?;
+                refuse_pack_form(&request.template.template_id, &request.template.origin)?;
                 request.template.validate()?;
                 if request.context.tenant_id != request.template.tenant_id {
                     return Err(
@@ -1108,6 +1300,9 @@ mod tests {
             blocked: None,
             title: None,
             goal: None,
+            missing_tools: Vec::new(),
+            missing_skills: Vec::new(),
+            unknown_words: Vec::new(),
         }
     }
 
@@ -1128,7 +1323,11 @@ mod tests {
         // template always has a working default, so instantiating with nothing
         // bound is meaningful rather than an error.
         let instance = template()
-            .instantiate("agent:researcher-default", &BTreeMap::new(), None)
+            .instantiate(
+                "agent:researcher-default",
+                &BTreeMap::new(),
+                &ResolvedDefaults::default(),
+            )
             .expect("instantiates");
         assert_eq!(instance.model_profile.component_id, "model:opus");
         assert_eq!(instance.tools[0].component_id, "tool:web-search");
@@ -1144,7 +1343,11 @@ mod tests {
             dep("model:haiku", AgentComponentKind::ModelProfile, 'a'),
         )]);
         let instance = template()
-            .instantiate("agent:researcher-cheap", &bindings, None)
+            .instantiate(
+                "agent:researcher-cheap",
+                &bindings,
+                &ResolvedDefaults::default(),
+            )
             .expect("instantiates");
         let entry = AgentLibraryEntry::publish(instance, 1, 2_000)
             .expect("an instance publishes exactly like a hand-authored agent");
@@ -1170,7 +1373,7 @@ mod tests {
                     "model".to_string(),
                     dep("model:haiku", AgentComponentKind::ModelProfile, 'a'),
                 )]),
-                None,
+                &ResolvedDefaults::default(),
             )
             .unwrap();
         let big = template()
@@ -1180,7 +1383,7 @@ mod tests {
                     "model".to_string(),
                     dep("model:opus", AgentComponentKind::ModelProfile, 'b'),
                 )]),
-                None,
+                &ResolvedDefaults::default(),
             )
             .unwrap();
         assert_ne!(
@@ -1204,7 +1407,7 @@ mod tests {
                     "nonexistent".to_string(),
                     dep("model:haiku", AgentComponentKind::ModelProfile, 'a'),
                 )]),
-                None,
+                &ResolvedDefaults::default(),
             )
             .expect_err("must be refused");
         assert!(
@@ -1223,7 +1426,7 @@ mod tests {
                     "nonexistent".to_string(),
                     dep("model:haiku", AgentComponentKind::ModelProfile, 'a'),
                 )]),
-                None,
+                &ResolvedDefaults::default(),
             )
             .expect_err("an undeclared parameter widens the template");
         assert!(
@@ -1237,7 +1440,7 @@ mod tests {
                     "model".to_string(),
                     dep("tool:other", AgentComponentKind::Tool, 'a'),
                 )]),
-                None,
+                &ResolvedDefaults::default(),
             )
             .expect_err("a component of another kind widens the template");
         assert!(wrong_kind.starts_with("BINDING_WIDENS_TEMPLATE: "));
@@ -1273,7 +1476,7 @@ mod tests {
         source.params[0].required = true;
         let entry = AgentTemplateEntry::publish(source, 1, 1_000).unwrap();
         let error = entry
-            .instantiate("agent:x", &BTreeMap::new(), None)
+            .instantiate("agent:x", &BTreeMap::new(), &ResolvedDefaults::default())
             .expect_err("must be refused");
         assert!(error.contains("is required"), "got: {error}");
     }
@@ -1287,7 +1490,7 @@ mod tests {
                     "model".to_string(),
                     dep("tool:other", AgentComponentKind::Tool, 'a'),
                 )]),
-                None,
+                &ResolvedDefaults::default(),
             )
             .expect_err("must be refused");
         assert!(
@@ -1395,7 +1598,7 @@ mod tests {
                     "search".to_string(),
                     dep("tool:summarize", AgentComponentKind::Tool, '4'),
                 )]),
-                None,
+                &ResolvedDefaults::default(),
             )
             .expect_err("must be refused");
         assert!(error.contains("duplicate"), "got: {error}");
@@ -1405,7 +1608,7 @@ mod tests {
     fn a_retired_template_cannot_be_instantiated() {
         let retired = template().retire(2, 2_000).expect("retires");
         let error = retired
-            .instantiate("agent:x", &BTreeMap::new(), None)
+            .instantiate("agent:x", &BTreeMap::new(), &ResolvedDefaults::default())
             .expect_err("must be refused");
         assert!(error.contains("retired"), "got: {error}");
     }
@@ -1624,6 +1827,9 @@ mod tests {
             blocked: _,
             title: _,
             goal: _,
+            missing_tools: _,
+            missing_skills: _,
+            unknown_words: _,
         } = draft();
 
         type Mutator = (&'static str, fn(&mut AgentTemplateDraft));
@@ -1666,6 +1872,12 @@ mod tests {
             }),
             ("title", |d| d.title = Some("Researcher".into())),
             ("goal", |d| d.goal = Some("Finds sources.".into())),
+            ("missing_tools", |d| d.missing_tools = vec!["gone".into()]),
+            ("missing_skills", |d| d.missing_skills = vec!["gone".into()]),
+            ("unknown_words", |d| {
+                d.unknown_words = vec!["guardrail".into()];
+                d.blocked = Some(TemplateBlock::UnknownWord)
+            }),
             ("base.model", |d| {
                 d.params.remove(0);
                 d.base.model = TemplateModel::InstallationDefault;
@@ -1723,13 +1935,15 @@ mod tests {
     fn what_a_template_leaves_open_is_put_in_and_noted_at_the_start() {
         let open = AgentTemplateEntry::publish(open_template(), 1, 1_000).unwrap();
         let none = BTreeMap::new();
-        let refused = open.instantiate("agent:x", &none, None).unwrap_err();
+        let refused = open
+            .instantiate("agent:x", &none, &ResolvedDefaults::default())
+            .unwrap_err();
         assert!(
             refused.starts_with(TEMPLATE_DEFAULT_UNRESOLVED.as_str()),
             "{refused}"
         );
         let agent = open
-            .instantiate("agent:x", &none, Some(&defaults()))
+            .instantiate("agent:x", &none, &Some(&defaults()).into())
             .unwrap();
         assert_eq!(agent.model_identity, "local");
         assert_eq!(agent.policy_digest, digest('c'));
@@ -1741,7 +1955,9 @@ mod tests {
         // Another default is another agent.
         let mut other = defaults();
         other.policy_digest = digest('d');
-        let other = open.instantiate("agent:x", &none, Some(&other)).unwrap();
+        let other = open
+            .instantiate("agent:x", &none, &Some(&other).into())
+            .unwrap();
         let published = |draft| {
             AgentLibraryEntry::publish(draft, 1, 1)
                 .unwrap()
@@ -1750,7 +1966,7 @@ mod tests {
         assert_ne!(published(agent), published(other));
         // A pin of the template is not replaced by a default, and nothing is noted.
         let pinned = template()
-            .instantiate("agent:x", &none, Some(&defaults()))
+            .instantiate("agent:x", &none, &Some(&defaults()).into())
             .unwrap();
         assert_eq!(pinned.model_identity, "claude-opus-5");
         assert_eq!(
@@ -1767,13 +1983,106 @@ mod tests {
         AgentTemplateEntry::publish(bare.clone(), 1, 1_000).expect_err("it does not say why");
         bare.blocked = Some(TemplateBlock::NoTool);
         let kept = AgentTemplateEntry::publish(bare, 1, 1_000).unwrap();
-        let refused = kept.instantiate("agent:x", &BTreeMap::new(), Some(&defaults()));
+        let refused = kept.instantiate("agent:x", &BTreeMap::new(), &Some(&defaults()).into());
         let refused = refused.unwrap_err();
         assert!(
             refused.starts_with(TEMPLATE_NOT_STARTABLE.as_str()),
             "{refused}"
         );
         assert!(refused.ends_with("no_tool"), "{refused}");
+    }
+
+    /// The names of the published model profiles.
+    fn local(pin: &mut TemplateModelPin) -> Result<(), String> {
+        pin.model_identity = "local".into();
+        Ok(())
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.14
+    #[test]
+    fn an_agent_that_names_a_template_is_what_the_template_gives() {
+        let open = AgentTemplateEntry::publish(open_template(), 1, 1_000).unwrap();
+        let agent = open
+            .instantiate("agent:x", &BTreeMap::new(), &Some(&defaults()).into())
+            .unwrap();
+        open.require_instance(&agent, local).unwrap();
+        // Who makes it, and for what, is the maker's.
+        let mut mine = agent.clone();
+        mine.actor_scope = "agent:maker".into();
+        mine.purpose_id = "orders".into();
+        open.require_instance(&mine, local).unwrap();
+
+        type Change = fn(&mut AgentLibraryEntryDraft);
+        let changes: [(&str, Change); 5] = [
+            ("runtime", |agent| {
+                agent.runtime.conduct.guardrails.never.clear()
+            }),
+            ("tools", |agent| {
+                let more = dep("tool:more", AgentComponentKind::Tool, 'e');
+                agent.tools.push(more);
+            }),
+            ("role", |agent| agent.role = "another".into()),
+            ("model_identity", |agent| {
+                agent.model_identity = "another".into()
+            }),
+            ("instantiated_from", |agent| {
+                let noted = agent.instantiated_from.as_mut().unwrap();
+                noted.resolved.model.as_mut().unwrap().model_identity = "another".into();
+            }),
+        ];
+        for (field, change) in changes {
+            let mut other = agent.clone();
+            change(&mut other);
+            let refused = open.require_instance(&other, local).unwrap_err();
+            assert!(
+                refused.starts_with(INSTANCE_DIFFERS_FROM_TEMPLATE.as_str())
+                    && refused.contains(field),
+                "{refused}"
+            );
+            // The same agent is anybody's own when it names no template.
+            other.instantiated_from = None;
+            open.require_instance(&other, local).unwrap();
+        }
+        // A template that can not be started gives no agent, whoever wrote one.
+        let mut blocked = open_template();
+        blocked.blocked = Some(TemplateBlock::PromptArguments);
+        let blocked = AgentTemplateEntry::publish(blocked, 1, 1_000).unwrap();
+        let refused = blocked.require_instance(&agent, local).unwrap_err();
+        assert!(
+            refused.starts_with(TEMPLATE_NOT_STARTABLE.as_str()),
+            "{refused}"
+        );
+        // A start under another policy than the engine's.
+        refuse_stale_policy(None, "now").unwrap();
+        refuse_stale_policy(Some("now"), "now").unwrap();
+        let refused = refuse_stale_policy(Some("before"), "now").unwrap_err();
+        assert!(
+            refused.starts_with(TEMPLATE_DEFAULT_STALE.as_str()),
+            "{refused}"
+        );
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.14
+    #[test]
+    fn a_template_names_the_words_that_block_it_and_why_it_was_withdrawn() {
+        let mut unknown = open_template();
+        unknown.unknown_words = vec!["guardrail".into()];
+        assert!(unknown.validate().is_err(), "a word that blocks nothing");
+        unknown.blocked = Some(TemplateBlock::UnknownWord);
+        unknown.validate().unwrap();
+        let none = AgentTemplateEntry::publish(open_template(), 1, 1).unwrap();
+        let named = AgentTemplateEntry::publish(unknown, 1, 1).unwrap();
+        assert_ne!(named.definition_digest, none.definition_digest);
+
+        let gone = none.withdraw_for("no\nrole", 2, 2).unwrap();
+        assert_eq!(gone.withdrawn_because.as_deref(), Some("no role"));
+        assert_eq!(gone.definition_digest, none.definition_digest);
+        let mut lying = none.clone();
+        lying.withdrawn_because = Some("no role".into());
+        assert!(
+            lying.validate().is_err(),
+            "a published template says no reason"
+        );
     }
 
     // spec: MEDULLA-TYPED-PACKS-R106.14
@@ -1785,10 +2094,18 @@ mod tests {
         let withdrawn = packed.withdraw(2, 2_000).unwrap();
         assert_eq!(withdrawn.lifecycle, AgentLibraryLifecycle::Withdrawn);
         withdrawn
-            .instantiate("agent:x", &BTreeMap::new(), Some(&defaults()))
+            .instantiate("agent:x", &BTreeMap::new(), &Some(&defaults()).into())
             .expect_err("a withdrawn template makes no agent");
         // A request may not write it.
         let refused = refuse_pack_owned(&packed.template_id, &packed.origin).unwrap_err();
+        assert!(
+            refused.starts_with(TEMPLATE_OF_A_PACK.as_str()),
+            "{refused}"
+        );
+        // Nor take the form of its id.
+        let own = TemplateOrigin::Request;
+        refuse_pack_form("template:clerk", &own).unwrap();
+        let refused = refuse_pack_form("connector-a/clerk", &own).unwrap_err();
         assert!(
             refused.starts_with(TEMPLATE_OF_A_PACK.as_str()),
             "{refused}"
