@@ -1415,7 +1415,7 @@ pub struct ShardWrite<'g> {
     control: AdmittedOwnerWrite<'g, GraphShardOwner>,
     graphs: BTreeMap<String, AdmittedOwnerWrite<'g, GraphShardOwner>>,
     /// The graphs whose batch may write governance records (MEDULLA-IDENTITY-R760.8).
-    record_writers: std::collections::BTreeSet<String>,
+    record_writers: BTreeMap<String, RecordWrites>,
 }
 
 impl<'g> ShardWrite<'g> {
@@ -1437,11 +1437,9 @@ impl<'g> ShardWrite<'g> {
         }
         let control = group.control().owner_rows(shard.control(), &batches[0])?;
         let mut graphs = BTreeMap::new();
-        let mut record_writers = std::collections::BTreeSet::new();
+        let mut record_writers = BTreeMap::new();
         for (index, (graph, handle)) in members.iter().enumerate() {
-            if batches[index + 1].record_writes().admitted() {
-                record_writers.insert(graph.clone());
-            }
+            record_writers.insert(graph.clone(), batches[index + 1].record_writes());
             let write = group
                 .member(index + 1)?
                 .owner_rows(handle, &batches[index + 1])?;
@@ -1456,10 +1454,12 @@ impl<'g> ShardWrite<'g> {
         })
     }
 
-    /// Whether the batch admitted on `graph_fname` may write governance records
-    /// (MEDULLA-IDENTITY-R760.8).
+    /// What the batch admitted on `graph_fname` may write (MEDULLA-IDENTITY-R760.8, R760.24).
     pub fn record_writes(&self, graph_fname: &str) -> RecordWrites {
-        RecordWrites::of_system(self.record_writers.contains(graph_fname))
+        self.record_writers
+            .get(graph_fname)
+            .copied()
+            .unwrap_or_default()
     }
 
     /// The control member's owner-row write: the 12 file-wide shard tables.

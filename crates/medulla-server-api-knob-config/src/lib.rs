@@ -221,6 +221,8 @@ impl RaftMutationContext {
         medulla_mutation_types::governance_record::RecordWrites::of_system(
             self.admits_records.unwrap_or(true),
         )
+        // The leader has judged the states when it accepted the request.
+        .with_states(medulla_mutation_types::governance_record::StateWrites::AsStored)
     }
 
     /// The same authority naming `principal` as the counted writer the replicas record.

@@ -1,5 +1,6 @@
 use super::*;
 use medulla_kernel::test_rendezvous::{join_bounded, meet};
+use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_mutation_types::mutation_scope::CommittedVersion;
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::IncarnationId;
@@ -519,6 +520,7 @@ fn seed_and_claim_terminal_work_item(
         [1_u8; 32],
     ))
     .unwrap();
+    seed.mark_record_writes(RecordWrites::AS_STORED);
     commit_at(shard, &seed, None).unwrap();
     commit_native_claim(
         shard,
@@ -1729,6 +1731,7 @@ fn commit_work_item_result_co_commits_provenance_add_node_operations() {
         [1_u8; 32],
     ))
     .expect("bundle seed fixture reseals its final body");
+    seed.mark_record_writes(RecordWrites::AS_STORED);
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,
@@ -1840,6 +1843,7 @@ fn commit_work_item_result_batch_rejects_a_disallowed_accompanying_method() {
         [1_u8; 32],
     ))
     .expect("disallowed seed fixture reseals its final body");
+    seed.mark_record_writes(RecordWrites::AS_STORED);
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,
@@ -1944,6 +1948,7 @@ fn commit_work_item_result_batch_rejects_more_than_one_terminal_operation() {
         [1_u8; 32],
     ))
     .expect("double terminal seed fixture reseals its final body");
+    seed.mark_record_writes(RecordWrites::AS_STORED);
     commit_at(&db, &seed, None).unwrap();
     // Seed is ONE batch creating two ready WorkItems (3->4); each claim is
     // its own batch and bumps the version once more (4->5, then 5->6).
@@ -2069,6 +2074,7 @@ fn generic_work_item_claim_enforces_tenant_in_flight_limit() {
         [1_u8; 32],
     ))
     .expect("quota seed fixture reseals its final body");
+    seed.mark_record_writes(RecordWrites::AS_STORED);
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,
@@ -2163,6 +2169,7 @@ fn exact_work_item_claim_cannot_bypass_tenant_in_flight_limit() {
         [1_u8; 32],
     ))
     .expect("exact quota seed fixture reseals its final body");
+    seed.mark_record_writes(RecordWrites::AS_STORED);
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,
@@ -2250,6 +2257,7 @@ fn expired_exhausted_work_item_is_terminalized_without_an_over_ceiling_claim() {
         [1_u8; 32],
     ))
     .expect("expired seed fixture reseals its final body");
+    seed.mark_record_writes(RecordWrites::AS_STORED);
     commit_at(&db, &seed, None).unwrap();
     let first = commit_native_claim(
         &db,
@@ -2350,6 +2358,7 @@ fn generic_claim_reaps_exhausted_lease_then_claims_a_different_ready_item() {
         [1_u8; 32],
     ))
     .expect("generic expiry seed fixture reseals its final body");
+    seed.mark_record_writes(RecordWrites::AS_STORED);
     commit_at(&db, &seed, None).unwrap();
     assert!(
         commit_native_claim(
@@ -2515,6 +2524,7 @@ fn renew_lease_that_is_fenced_still_carries_changed_work_item_ids() {
         [1_u8; 32],
     ))
     .expect("fenced renewal seed fixture reseals its final body");
+    seed.mark_record_writes(RecordWrites::AS_STORED);
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,
@@ -2597,6 +2607,7 @@ fn last_permitted_reclaim_survives_restart_but_the_next_reclaim_dead_letters() {
             [1_u8; 32],
         ))
         .expect("attempt boundary seed fixture reseals its final body");
+        seed.mark_record_writes(RecordWrites::AS_STORED);
         commit_at(&db, &seed, None).unwrap();
         assert!(
             commit_native_claim(
@@ -2697,6 +2708,7 @@ fn cas_work_item_metadata_deterministic_conflict_never_silently_overwrites() {
         [1_u8; 32],
     ))
     .expect("CAS seed fixture reseals its final body");
+    seed.mark_record_writes(RecordWrites::AS_STORED);
     commit_at(&db, &seed, None).unwrap();
 
     let claim = commit_native_claim(
@@ -2839,6 +2851,7 @@ fn cas_work_item_metadata_real_concurrent_race_has_exactly_one_winner() {
         [1_u8; 32],
     ))
     .expect("concurrent CAS seed fixture reseals its final body");
+    seed.mark_record_writes(RecordWrites::AS_STORED);
     commit_at(&db, &seed, None).unwrap();
 
     let claim = commit_native_claim(
@@ -3071,6 +3084,7 @@ fn cas_work_item_metadata_applied_write_survives_restart() {
             [1_u8; 32],
         ))
         .expect("restart CAS seed fixture reseals its final body");
+        seed.mark_record_writes(RecordWrites::AS_STORED);
         commit_at(&db, &seed, None).unwrap();
 
         let claim = commit_native_claim(
@@ -3170,6 +3184,7 @@ fn work_item_status_commits_atomically_across_kill9() {
             [1_u8; 32],
         ))
         .expect("work-item seed fixture reseals its final body");
+        seed.mark_record_writes(RecordWrites::AS_STORED);
         commit_at(shard, &seed, None).unwrap();
     };
 
@@ -3554,7 +3569,7 @@ fn staged_state_commit_replaces_rows_and_replays_without_reexecution() {
         ))
         .unwrap();
     // Only an admitted commit applies a whole image.
-    mutation.mark_record_writes(medulla_mutation_types::governance_record::RecordWrites::Admitted);
+    mutation.mark_record_writes(medulla_mutation_types::governance_record::RecordWrites::AS_STORED);
     #[cfg(feature = "security")]
     let mut audit = AuditTailCache::new();
     let committed = commit_mutation_batch_state(
@@ -5000,6 +5015,7 @@ fn defer_work_item_returns_leased_item_to_ready_with_bumped_epoch() {
         [1_u8; 32],
     ))
     .expect("defer seed fixture reseals its final body");
+    seed.mark_record_writes(RecordWrites::AS_STORED);
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,
@@ -5092,6 +5108,7 @@ fn cancel_work_item_marks_ready_item_cancelled_and_replay_is_a_noop() {
         [1_u8; 32],
     ))
     .expect("cancel seed fixture reseals its final body");
+    seed.mark_record_writes(RecordWrites::AS_STORED);
     commit_at(&db, &seed, None).unwrap();
 
     let mut cancel = batch("work-item-cancel-op", "work-item-cancel-op-key");
@@ -5207,6 +5224,7 @@ fn terminal_extension_commits_rows_outbox_and_replays_after_reopen() {
         [1_u8; 32],
     ))
     .unwrap();
+    seed.mark_record_writes(RecordWrites::AS_STORED);
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,
@@ -5622,6 +5640,7 @@ fn prepare_negative_terminal_case(
                 [1_u8; 32],
             ))
             .unwrap();
+            seed.mark_record_writes(RecordWrites::AS_STORED);
             commit_at(shard, &seed, None).unwrap();
             commit_native_claim(
                 shard,
@@ -5831,6 +5850,7 @@ fn terminal_extension_rejects_preexisting_receipt_ids_atomically() {
         [1_u8; 32],
     ))
     .unwrap();
+    seed.mark_record_writes(RecordWrites::AS_STORED);
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,
@@ -5979,7 +5999,7 @@ fn every_commit_path_publishes_at_the_chokepoint_and_a_lost_fence_rolls_back() {
             ))
             .unwrap();
         mutation
-            .mark_record_writes(medulla_mutation_types::governance_record::RecordWrites::Admitted);
+            .mark_record_writes(medulla_mutation_types::governance_record::RecordWrites::AS_STORED);
         mutation
     };
     let commit_staged = |mutation: &MutationBatch| {

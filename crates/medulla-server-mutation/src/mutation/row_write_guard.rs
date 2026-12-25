@@ -11,8 +11,8 @@ use std::sync::Arc;
 use medulla_capabilities::rows::{method_rows, RowsOf};
 use medulla_graph_core::graph::GraphCore;
 use medulla_kernel::kernel::dispatch_support::MarkedRowWork;
-use medulla_kernel::state_guard::{refuse_moved_state, StatefulRecord};
-use medulla_mutation_types::governance_record::RecordWrites;
+use medulla_kernel::state_guard::refuse_moved_state;
+use medulla_mutation_types::governance_record::{RecordWrites, StateWrites};
 use medulla_protocol_types::protocol::{Method, MethodWriteFamily};
 use medulla_query_types::wire::BatchOperation;
 use medulla_server_api_knob_config::caller_rows::{
@@ -22,48 +22,24 @@ use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 
 use super::MutationCtx;
 
-/// The records whose state is one stored field, each with its machine
-/// (MEDULLA-IDENTITY-R760.24).
-fn stateful_records() -> [StatefulRecord; 2] {
-    use medulla_source_types::project_mode_machine::PROJECT_MODE_MACHINE;
-    use medulla_source_types::proposal_machine::PROPOSAL_MACHINE;
-    use medulla_types_contract::transition_refused::MachineState;
-    [
-        StatefulRecord {
-            machine: PROPOSAL_MACHINE.name,
-            label: "Proposal",
-            id_prefix: None,
-            marks: &["evidence", "project"],
-            field: "status",
-            initial: PROPOSAL_MACHINE.initial.stored(),
-            work: MarkedRowWork::LandingRecord,
-        },
-        StatefulRecord {
-            machine: PROJECT_MODE_MACHINE.name,
-            label: "ProjectMode",
-            id_prefix: Some("projectmode:"),
-            marks: &["mode"],
-            field: "mode",
-            initial: PROJECT_MODE_MACHINE.initial.stored(),
-            work: MarkedRowWork::LandingRecord,
-        },
-    ]
-}
-
 /// Refuse a generic node write that forges authority, changes a node the caller cannot see or
 /// moves the state of a record past its machine. The last one holds for `System` and without
 /// sign-in too, and it is judged last, so it tells nothing of a row the caller cannot see.
 pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Result<(), String> {
     refuse_foreign_row_writes(ctx, method)?;
-    refuse_moved_states(ctx.core, std::slice::from_ref(method))
+    refuse_moved_states(ctx.core.as_ref(), [method])
 }
 
 /// Refuse a write of `methods` that moves the state of a record past its machine, whoever sends it.
-pub fn refuse_moved_states(core: &GraphCore, methods: &[Method]) -> Result<(), String> {
-    let records = stateful_records();
-    methods
-        .iter()
-        .try_for_each(|method| refuse_moved_state(method, core, &records))
+pub fn refuse_moved_states<'a>(
+    rows: &dyn medulla_kernel::sealed_guard::StoredNodeRows,
+    methods: impl IntoIterator<Item = &'a Method>,
+) -> Result<(), String> {
+    refuse_moved_state(
+        methods,
+        rows,
+        medulla_kernel::kernel::dispatch_support::record_writes(),
+    )
 }
 
 fn refuse_foreign_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Result<(), String> {
@@ -226,7 +202,7 @@ pub(super) fn refuse_staged_row_writes(
     if super::consensus_apply_is_authorized() || restores_an_image(ctx, method) {
         return Ok(());
     }
-    refuse_moved_states(ctx.core, operations)
+    refuse_moved_states(ctx.core.as_ref(), operations)
 }
 
 fn refuse_foreign_staged_rows(
@@ -456,6 +432,18 @@ pub(super) fn record_writes(ctx: &MutationCtx<'_>) -> RecordWrites {
         medulla_kernel::kernel::dispatch_support::record_writes()
     } else {
         RecordWrites::of_system(writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous))
+            .with_states(medulla_kernel::kernel::dispatch_support::record_writes().states())
+    }
+}
+
+/// What the commit of `methods` may write: [`record_writes`], and the states of the image that
+/// `System` or an administrator brings back.
+pub(super) fn commit_writes(ctx: &MutationCtx<'_>, methods: &[Method]) -> RecordWrites {
+    let records = record_writes(ctx);
+    if methods.iter().any(|method| restores_an_image(ctx, method)) {
+        records.with_states(StateWrites::AsStored)
+    } else {
+        records
     }
 }
 

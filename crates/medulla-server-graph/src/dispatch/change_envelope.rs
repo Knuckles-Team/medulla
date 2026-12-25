@@ -708,6 +708,14 @@ async fn admit_envelope_rows(
             }
         }
     }
+    // Judged last and for every writer, so it tells nothing of a row the caller cannot see.
+    let operations = envelopes
+        .iter()
+        .flat_map(|envelope| &envelope.mutation.operations);
+    medulla_server_mutation::mutation::refuse_moved_states(
+        core.as_ref(),
+        operations.map(|operation| &operation.method),
+    )?;
     Ok(ends)
 }
 

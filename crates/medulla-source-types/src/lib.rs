@@ -60,6 +60,8 @@ pub mod defect_machine;
 pub mod project_mode_machine;
 /// The state machine of the review of a proposal (MEDULLA-SDLC-R017.6).
 pub mod proposal_machine;
+/// The records whose state a machine keeps in one stored field (MEDULLA-IDENTITY-R760.24).
+pub mod stateful_records;
 // MEDULLA-SDLC-R030.4 — the requirement-row state machine.
 pub mod spec_machine;
 // MEDULLA-UNIFIED-DATA-PLANE-R038.7.1 — the web metasearch capability and its result record.

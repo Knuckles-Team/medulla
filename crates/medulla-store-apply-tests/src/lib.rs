@@ -29,6 +29,7 @@ mod governance_record_tests;
 mod graph_image_tests;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 mod mutation_batch_tests;
+mod node_row_writers_tests;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 mod resource_reservation_tests;
 #[cfg(feature = "security")]

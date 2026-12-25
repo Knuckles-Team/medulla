@@ -472,7 +472,7 @@ impl ObjectStoreBackend {
                 }
                 // The entry was judged when it was first committed; its copy is applied as it is.
                 medulla_kernel::kernel::dispatch_support::with_record_writes(
-                    RecordWrites::Admitted,
+                    RecordWrites::AS_STORED,
                     self.replay_entry(redb, &graph_fname, entry),
                 )
                 .await?;
@@ -517,7 +517,7 @@ impl ObjectStoreBackend {
         use medulla_store::redb_store::commit_publish::CommitMaterial;
 
         let mut record = entry.record.clone();
-        record.batch.mark_record_writes(RecordWrites::Admitted);
+        record.batch.mark_record_writes(RecordWrites::AS_STORED);
         match &entry.material {
             CommitMaterial::Compact => {
                 redb.commit_mutation_batch(

@@ -76,32 +76,68 @@ pub const GOVERNANCE_RECORD_KINDS: &[GovernanceKind] = &[
     },
 ];
 
-/// Whether one commit may write governance records.
+/// What one commit may write besides ordinary rows: governance records, and the state of a record
+/// past its machine.
 ///
 /// The engine sets it from the verified identity of the writer and carries it beside the
 /// commit. No request can state it, and a commit that does not carry it is refused.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum RecordWrites {
-    /// The commit writes no governance record.
+pub struct RecordWrites {
+    governance: bool,
+    states: StateWrites,
+}
+
+/// Who answers for the states of the records one commit writes (MEDULLA-IDENTITY-R760.24).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum StateWrites {
+    /// Nobody: a write that moves a state is refused.
     #[default]
-    Refused,
-    /// The System identity, or the owner of a store that has no callers, writes the commit.
-    Admitted,
+    Judged,
+    /// The operation of the record, which applied an event to its machine.
+    ByMachine,
+    /// The content was judged when it was first written: a restored image, the entry of a log.
+    AsStored,
 }
 
 impl RecordWrites {
+    /// The commit writes neither.
+    pub const REFUSED: Self = Self {
+        governance: false,
+        states: StateWrites::Judged,
+    };
+    /// The System identity, or the owner of a store that has no callers, writes the commit.
+    pub const ADMITTED: Self = Self {
+        governance: true,
+        states: StateWrites::Judged,
+    };
+    /// The store writes again what it has judged before.
+    pub const AS_STORED: Self = Self {
+        governance: true,
+        states: StateWrites::AsStored,
+    };
+
     /// The verdict for a writer that is, or is not, the System identity.
     pub fn of_system(system: bool) -> Self {
         if system {
-            Self::Admitted
+            Self::ADMITTED
         } else {
-            Self::Refused
+            Self::REFUSED
         }
+    }
+
+    /// The same commit with somebody who answers for the states it writes.
+    pub fn with_states(self, states: StateWrites) -> Self {
+        Self { states, ..self }
     }
 
     /// Whether the commit may write governance records.
     pub fn admitted(self) -> bool {
-        self == Self::Admitted
+        self.governance
+    }
+
+    /// Who answers for the states of the records it writes.
+    pub fn states(self) -> StateWrites {
+        self.states
     }
 }
 

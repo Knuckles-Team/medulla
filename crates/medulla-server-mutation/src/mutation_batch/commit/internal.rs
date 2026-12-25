@@ -27,6 +27,13 @@ use medulla_server_api::{
     batch_compile::compile::SourceDirtyBasis,
 };
 
+/// What a commit of a writer that is, or is not, the System identity may write; who answers for
+/// the states of its records is what the served request says.
+fn writes_of(system: bool) -> RecordWrites {
+    RecordWrites::of_system(system)
+        .with_states(medulla_kernel::kernel::dispatch_support::record_writes().states())
+}
+
 /// The serialization lane for one transaction coordinator (a Commit parent
 /// receipt id). It is a SEPARATE stripe table from [`lock_graph`], and that is
 /// load-bearing: Commit holds this lane and then takes `lock_graph(txn.graph)`.
@@ -616,7 +623,7 @@ async fn prepare_fresh_internal_graph(
             replaces_existing_node: row_delta.replaces_existing_node(),
         },
     )?;
-    batch.mark_record_writes(RecordWrites::of_system(governance_system));
+    batch.mark_record_writes(writes_of(governance_system));
     let result_msgpack = rmp_serde::to_vec_named(result).map_err(|error| error.to_string())?;
     Ok(PreparedInternalGraphCommit {
         persistence,
@@ -1135,7 +1142,7 @@ pub async fn commit_staged_graph_delta(
             Vec::new(),
             basis,
         )?;
-        batch.mark_record_writes(RecordWrites::of_system(request.governance_system));
+        batch.mark_record_writes(writes_of(request.governance_system));
         Ok(batch)
     };
     let no_segments: medulla_kernel::graph_delta::StagedDeltaHandle =
@@ -1202,8 +1209,12 @@ pub async fn commit_staged_graph_delta(
     let mut counted = request.segments.open()?;
     while let Some(segment) = counted.next_segment()? {
         digest.push(&segment)?;
-        // MEDULLA-IDENTITY-R760.8: the digest binds these bytes to what commits, so judging
-        // each segment here judges the commit.
+        // MEDULLA-IDENTITY-R760.8, R760.24: the digest binds these bytes to what commits, so
+        // judging each segment here judges the commit.
+        crate::mutation::refuse_moved_states(
+            request.base_rows,
+            medulla_kernel::graph_delta::GraphRowDelta::from_msgpack(&segment)?.operations(),
+        )?;
         medulla_kernel::governance_guard::refuse_governance_segment(
             &segment,
             request.base_rows,
