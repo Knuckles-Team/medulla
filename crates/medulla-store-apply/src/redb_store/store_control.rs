@@ -60,7 +60,6 @@ pub struct InPlaceCoreCheckpoint {
     pub schema_sources: std::sync::Arc<medulla_graph_schema_sources::GraphSchemaSources>,
     pub nodes: Vec<(String, Vec<u8>)>,
     pub edges: Vec<(String, String, Vec<u8>)>,
-    pub ledger: Vec<String>,
     pub semantic: Vec<u8>,
 }
 
@@ -79,7 +78,6 @@ pub struct GraphDump {
     pub schema_sources: std::sync::Arc<medulla_graph_schema_sources::GraphSchemaSources>,
     pub nodes: Vec<(String, Vec<u8>)>,
     pub edges: Vec<(String, String, Vec<u8>)>,
-    pub ledger: Vec<String>,
     pub semantic: Vec<u8>,
     /// Diagnostic/read-only native `development_lane_*`/`resource_*` rows for
     /// this graph (BUG-CX-096). They make omissions observable to readers; they
@@ -100,7 +98,6 @@ impl GraphDump {
             schema_sources: checkpoint.schema_sources,
             nodes: checkpoint.nodes,
             edges: checkpoint.edges,
-            ledger: checkpoint.ledger,
             semantic: checkpoint.semantic,
             native: NativeOperationDumpRows::default(),
         }

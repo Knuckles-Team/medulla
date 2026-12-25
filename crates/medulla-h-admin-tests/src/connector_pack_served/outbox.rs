@@ -914,6 +914,84 @@ fn ontologies(schema: &str, length: usize) -> Vec<Content> {
         .collect()
 }
 
+// spec: MEDULLA-DURABLE-KERNEL-R064.8
+/// The files as they lie while the engine runs are what a crash leaves. A start from them has the
+/// rows, the edges, the schema and the version of every graph in memory, and a second start the
+/// same, although no graph has kept a line of its log.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_start_after_a_crash_has_the_graphs_of_the_load() {
+    use medulla_server_api::api::persistence::PersistenceBackend;
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let entries = [tool(CONNECTOR, "b", "Tool b."), ontology_entry(CONNECTOR)];
+    bind(&served, CONNECTOR, ADMIN).await;
+    imported(&served, &build_pack(CONNECTOR, &entries), None).await;
+    sweep(&served.state, &AtomicBool::new(false)).await.unwrap();
+    assert!(searchable_ids(&served)
+        .await
+        .contains(&format!("mcp:{CONNECTOR}/tool/b")));
+
+    let left = served.dir.path().join("crashed");
+    std::fs::create_dir_all(&left).unwrap();
+    for file in std::fs::read_dir(served.dir.path().join("graphs")).unwrap() {
+        let file = file.unwrap();
+        if file.file_type().unwrap().is_file() {
+            std::fs::copy(file.path(), left.join(file.file_name())).unwrap();
+        }
+    }
+    let crypto = medulla_kernel::crypto::AtRestConfig::from_env().unwrap();
+    let live: Vec<_> = {
+        let state = served.state.read().await;
+        let names = state.registry.list().into_iter().map(|(name, _)| name);
+        names
+            .filter_map(|name| Some((name.clone(), state.registry.get(&name)?.core.clone())))
+            .collect()
+    };
+    // A copy is no store of this engine before it is bound to its own files.
+    for file in std::fs::read_dir(&left).unwrap() {
+        let copy = file.unwrap().path();
+        if copy.extension().is_some_and(|kind| kind == "redb") {
+            let source = served.dir.path().join("graphs");
+            let source = source.join(copy.file_name().unwrap());
+            medulla_storage::rebind_copied_store(&copy, &source).unwrap();
+        }
+    }
+    let mut compared = 0;
+    for _ in 0..2 {
+        let backend = medulla_persistence::redb_backend::RedbBackend::open_with_crypto(
+            left.to_string_lossy().into_owned(),
+            64,
+            &crypto,
+        )
+        .unwrap();
+        for (name, core) in &live {
+            let file = medulla_kernel::persist::sanitize(name);
+            let Some((stored, version)) = backend
+                .read_authoritative_graph_snapshot(&file)
+                .await
+                .unwrap()
+            else {
+                assert_eq!(core.node_count(), 0, "{name} was never stored");
+                continue;
+            };
+            let mut memory = core.snapshot();
+            let mut stored_rows = (stored.nodes, stored.edges);
+            memory.nodes.sort();
+            memory.edges.sort();
+            stored_rows.0.sort();
+            stored_rows.1.sort();
+            assert_eq!(stored_rows, (memory.nodes, memory.edges), "{name}");
+            assert_eq!(stored.schema_sources, memory.schema_sources, "{name}");
+            assert_eq!(version, core.version(), "{name}");
+            assert!(stored.ledger.is_empty(), "{name}");
+            compared += 1;
+        }
+        backend.shutdown();
+    }
+    // The graph of the pack, after each of the two starts.
+    assert_eq!(compared, 2);
+}
+
 /// Import `entries` over the current head and run the worker until its outbox is empty.
 async fn import_and_project(
     served: &Served,

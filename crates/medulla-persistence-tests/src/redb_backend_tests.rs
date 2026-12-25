@@ -3139,9 +3139,9 @@ async fn online_reshard_moves_graph_live_no_loss() {
     // refill is complete.
     let core = medulla_graph_core::graph::GraphCore::new();
     core.hibernate();
-    assert!(core.rows_image(["post"], 1).is_err());
+    assert!(core.rows_image(["post"]).is_err());
     rehydrate_core_from_dump(&core, &dump2).unwrap();
-    let (image, _) = core.rows_image(["post"], 1).unwrap();
+    let (image, _) = core.rows_image(["post"]).unwrap();
     assert_eq!(image.nodes.len(), 1);
 
     // The unrelated graph is completely unaffected.

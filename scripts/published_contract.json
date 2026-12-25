@@ -69,6 +69,18 @@
       ]
     },
     {
+      "call": "Restore",
+      "changes": [
+        "answer RestoreReceipt.ledger removed"
+      ]
+    },
+    {
+      "call": "Reshard",
+      "changes": [
+        "answer ShardReshardReport.ledger removed"
+      ]
+    },
+    {
       "call": "SemanticIndex",
       "changes": [
         "answer SemanticIndexResponse.outcome type",

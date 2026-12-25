@@ -21,8 +21,8 @@ use crate::owner::layout::{layout_digest_over, OwnerLayout};
 use crate::owner::manifest_io::{read_manifest_slot, write_new_manifest};
 use crate::owner::offline_upgrade::{registered_offline_upgrade, OFFLINE_UPGRADE_APPLY_COMMAND};
 use crate::owner::registry::{
-    dropped_owner_table_names, owner_table_names, renamed_owner_table_names,
-    ANALYTICS_JOBS_BEFORE_JOB_MACHINE, KV_COLD,
+    dropped_owner_table_names, insert_dropped_contract, owner_table_names,
+    renamed_owner_table_names, ANALYTICS_JOBS_BEFORE_JOB_MACHINE, GRAPH_SHARD_LEDGER, KV_COLD,
 };
 use crate::physical::manifest::{OwnerManifest, TableOwnership};
 use medulla_storage_recovery::physical::read_only::open_read_only;
@@ -201,15 +201,18 @@ pub fn reduce_to_predecessor(path: &Path, predecessor: &LayoutPredecessor) -> Re
             || predecessor.owner_tables.contains(&table.table_id.as_str())
     });
     // A predecessor may carry a table the current layout retired: it is not in the
-    // current manifest, so its contract is added after the kept ones.
+    // current manifest, so its contract is put back where that generation had it.
     let retired_tables: Vec<&str> = dropped_owner_table_names(predecessor.layout)
         .into_iter()
         .filter(|name| predecessor.owner_tables.contains(name))
         .collect();
     for name in &retired_tables {
-        manifest
-            .tables
-            .push(table_contract(name, Some(predecessor.layout)));
+        insert_dropped_contract(&mut manifest.tables, predecessor.layout, name);
+    }
+    if retired_tables.contains(&"ledger") {
+        write
+            .open_table(GRAPH_SHARD_LEDGER)
+            .map_err(|error| error.to_string())?;
     }
     if retired_tables.contains(&"eg_kvcache_cold") {
         write

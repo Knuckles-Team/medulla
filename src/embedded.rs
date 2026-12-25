@@ -372,7 +372,7 @@ impl EmbeddedEngine {
     /// Delete a named graph (cannot delete `__commons__`).
     ///
     /// Under the durable store this also PURGES the graph's redb rows (nodes/edges/
-    /// ledger/semantic + the `graph_meta` identity, CONCEPT:MEDULLA-KG.backend.tenant-delete-recreate-same) so a recreate
+    /// semantic + the `graph_meta` identity, CONCEPT:MEDULLA-KG.backend.tenant-delete-recreate-same) so a recreate
     /// of the SAME name starts from a clean durable slate instead of inheriting the
     /// deleted incarnation's rows on the next `load_all` — the embedded analogue of
     /// the server's tenant-delete teardown.
@@ -743,7 +743,7 @@ impl EmbeddedEngine {
 
     // ── durability control ───────────────────────────────────────────────
 
-    /// Snapshot the WHOLE registry (nodes, edges, ledger, semantic vectors) into
+    /// Snapshot the WHOLE registry (nodes, edges, semantic vectors) into
     /// redb in one durable transaction per the server's checkpoint discipline. A
     /// no-op for an in-memory engine. Returns the number of graphs written.
     pub fn checkpoint(&self) -> Result<usize, String> {
@@ -765,7 +765,6 @@ impl EmbeddedEngine {
                                 schema_sources: e.core.schema_sources(),
                                 nodes: e.core.get_nodes(),
                                 edges: e.core.get_edges(),
-                                ledger: e.core.get_ledger(),
                                 semantic: rmp_serde::to_vec_named(&*e.core.semantic_store.read())
                                     .unwrap_or_default(),
                             },

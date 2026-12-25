@@ -63,16 +63,18 @@ fn every_layout_digest_is_pinned() {
 #[test]
 fn graph_shard_before_policy_revisions_matches_the_previous_pin() {
     let predecessor = &GRAPH_SHARD_BEFORE_POLICY_REVISIONS;
-    let mut contracts: Vec<_> =
-        medulla_storage::owner::contract::expected_table_contracts(OwnerLayout::GraphShard)
-            .into_iter()
-            .filter(|contract| {
-                contract.ownership == medulla_storage::physical::manifest::TableOwnership::Ledger
-                    || predecessor
-                        .owner_tables
-                        .contains(&contract.table_id.as_str())
-            })
-            .collect();
+    let mut contracts: Vec<_> = medulla_storage::owner::contract::predecessor_table_contracts(
+        OwnerLayout::GraphShard,
+        predecessor.owner_tables,
+    )
+    .into_iter()
+    .filter(|contract| {
+        contract.ownership == medulla_storage::physical::manifest::TableOwnership::Ledger
+            || predecessor
+                .owner_tables
+                .contains(&contract.table_id.as_str())
+    })
+    .collect();
     medulla_storage::owner::contract::freeze_logical_revisions(predecessor, &mut contracts);
     let digest: String = layout_digest_over(OwnerLayout::GraphShard, &contracts)
         .iter()
@@ -553,12 +555,14 @@ fn agent_library_before_retry_allowances_is_a_frozen_predecessor() {
 
 /// The current GraphShard census without `removed`, as a sorted set. The shared census macro
 /// fills its insertion slot with each generation's tables, so a table added to the current
-/// layout does not sit at the end of the list: a predecessor is the current set minus the
-/// tables its successors added, compared by name, not by position.
+/// layout does not sit at the end of the list: a predecessor is the current set with the retired
+/// `ledger` and minus the tables its successors added, compared by name, not by position.
 fn graph_shard_census_without(removed: &[&str]) -> Vec<&'static str> {
     let mut tables: Vec<&'static str> = owner_table_names(OwnerLayout::GraphShard)
         .iter()
         .copied()
+        // The table every earlier generation had and the current one retired.
+        .chain(["ledger"])
         .filter(|table| !removed.contains(table))
         .collect();
     tables.sort_unstable();

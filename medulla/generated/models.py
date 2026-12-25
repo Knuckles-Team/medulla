@@ -28805,7 +28805,6 @@ class RestoreReceipt(BaseModel):
     encrypted_recovery_plans: Annotated[int, Field(ge=0)]
     global_: Annotated[int, Field(ge=0)] = Field(..., alias="global")
     graphs: Annotated[int, Field(ge=0)]
-    ledger: Annotated[int, Field(ge=0)]
     nodes: Annotated[int, Field(ge=0)]
     notices: list[str] = []
     prepared_parents: Annotated[int, Field(ge=0)]
@@ -31616,7 +31615,6 @@ class ShardReshardReport(BaseModel):
     edges: Annotated[int, Field(ge=0)]
     from_shard: Annotated[int, Field(ge=0)]
     graph: str
-    ledger: Annotated[int, Field(ge=0)]
     no_op: bool
     nodes: Annotated[int, Field(ge=0)]
     semantic: Annotated[int, Field(ge=0)]

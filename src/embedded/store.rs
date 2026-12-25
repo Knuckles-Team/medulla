@@ -183,7 +183,7 @@ impl EmbeddedRedbStore {
         medulla_store_apply::redb_store::dump::read_all_dumps(&self.shard, self.crypto())
     }
 
-    /// Durably PURGE every row for a deleted graph (nodes/edges/ledger/semantic +
+    /// Durably PURGE every row for a deleted graph (nodes/edges/semantic +
     /// the `graph_meta` identity) in one immediate transaction (CONCEPT:MEDULLA-KG.backend.tenant-delete-recreate-same).
     /// Reuses the SHARED `purge_graph_rows`, so a recreate of the same name starts
     /// from a clean durable slate — the embedded analogue of the server's

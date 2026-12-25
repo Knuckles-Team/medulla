@@ -26,8 +26,8 @@ pub fn expected_table_contracts(layout: OwnerLayout) -> Vec<TableContract> {
 }
 
 /// The contracts of a declared predecessor of `layout` whose owner tables are `owner_tables`:
-/// the current ones, then the tables the current layout retired (see
-/// `dropped_owner_table_names`), so a predecessor's frozen digest is reproduced exactly. A
+/// the current ones and the tables the current layout retired (see
+/// `insert_dropped_contract`), so a predecessor's frozen digest is reproduced exactly. A
 /// table renamed in place keeps its position under its retired name only in a predecessor
 /// that still carries the retired name; a later predecessor already has the current one.
 pub fn predecessor_table_contracts(
@@ -46,11 +46,9 @@ pub fn predecessor_table_contracts(
             *slot = table_contract(retired, Some(layout));
         }
     }
-    contracts.extend(
-        super::registry::dropped_owner_table_names(layout)
-            .iter()
-            .map(|name| table_contract(name, Some(layout))),
-    );
+    for name in super::registry::dropped_owner_table_names(layout) {
+        super::registry::insert_dropped_contract(&mut contracts, layout, name);
+    }
     contracts
 }
 

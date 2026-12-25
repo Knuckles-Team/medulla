@@ -1,5 +1,6 @@
 use crate::owner::contract::expected_owner_table_contract;
 use crate::owner::layout::OwnerLayout;
+use crate::physical::manifest::TableContract;
 use crate::physical::root::is_retired_prototype_table;
 use crate::recovery::evidence::{
     copy_table, HashSnapshot, StrictRecoveryEvidence, StrictTableEvidence,
@@ -78,6 +79,11 @@ pub const KV: TableDefinition<'static, (&str, &str), &[u8]> = TableDefinition::n
 /// is a namespace of the `kv` table. The definition stays only so the offline upgrade can
 /// hash and delete the table of a `KV_BEFORE_NAMESPACE_COLD` file.
 pub const KV_COLD: TableDefinition<'static, &[u8], &[u8]> = TableDefinition::new("eg_kvcache_cold");
+/// The retired mutation-ledger table of a graph shard. No current layout declares it: the
+/// ledger of a graph is kept in memory only (MEDULLA-DURABLE-KERNEL-R064.8). The definition
+/// stays only so the offline upgrade can hash and delete the table of an earlier generation.
+pub(crate) const GRAPH_SHARD_LEDGER: TableDefinition<'static, (&str, u64), &str> =
+    TableDefinition::new("ledger");
 const PATH_INDEX: TableDefinition<'static, &str, &[u8]> = TableDefinition::new("path_index");
 /// The ANN code buffers of one semantic index generation.
 ///
@@ -778,6 +784,9 @@ pub(crate) fn predecessor_evidence(
     if layout == OwnerLayout::Jobs {
         hash_predecessor!(ANALYTICS_JOBS_BEFORE_JOB_MACHINE);
     }
+    if layout == OwnerLayout::GraphShard {
+        hash_predecessor!(GRAPH_SHARD_LEDGER);
+    }
     Ok(StrictRecoveryEvidence {
         ledger_rows,
         owner_rows: rows - ledger_rows,
@@ -802,8 +811,28 @@ pub(crate) fn retired_owner_table_names(layout: OwnerLayout) -> &'static [&'stat
     match layout {
         OwnerLayout::Kv => &["eg_kvcache_cold"],
         OwnerLayout::Jobs => &["analytics_jobs"],
+        OwnerLayout::GraphShard => &["ledger"],
         _ => &[],
     }
+}
+
+/// Put the contract of the dropped table `name` where the earlier generations had it. The
+/// layout digest hashes the contracts in order, so a frozen digest needs the old position: the
+/// ledger of a graph shard stood before `semantic_store`, any other dropped table at the end.
+pub(crate) fn insert_dropped_contract(
+    contracts: &mut Vec<TableContract>,
+    layout: OwnerLayout,
+    name: &str,
+) {
+    let at = (layout == OwnerLayout::GraphShard && name == "ledger")
+        .then(|| {
+            contracts
+                .iter()
+                .position(|contract| contract.table_id == "semantic_store")
+        })
+        .flatten()
+        .unwrap_or(contracts.len());
+    contracts.insert(at, super::contract::table_contract(name, Some(layout)));
 }
 
 /// The retired tables a predecessor carries in addition to its contract list's current

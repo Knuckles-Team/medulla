@@ -247,7 +247,6 @@ pub(crate) fn read_native_operation_dump_rows(
 struct GraphCoreRows {
     nodes: OnePartRows<Vec<u8>>,
     edges: Vec<(String, String, Vec<u8>)>,
-    ledger: Vec<String>,
     semantic: Vec<u8>,
 }
 
@@ -274,12 +273,6 @@ fn read_graph_core_rows(
             crypto.unseal(v.value())?,
         ));
     }
-    let ledger_table = read.scoped_owner_table(LEDGER)?;
-    let mut ledger = Vec::new();
-    for row in ledger_table.scope_rows()? {
-        let (_, v) = row?;
-        ledger.push(v.value().to_string());
-    }
     // `semantic_store` is one row per graph keyed by the graph name itself, so
     // the scope bound makes the key a lookup rather than a scan.
     let semantic = read
@@ -291,7 +284,6 @@ fn read_graph_core_rows(
     Ok(GraphCoreRows {
         nodes,
         edges,
-        ledger,
         semantic,
     })
 }
@@ -366,7 +358,6 @@ pub fn read_graph_dump(
         schema_sources: meta_record.schema_sources,
         nodes: core.nodes,
         edges: core.edges,
-        ledger: core.ledger,
         semantic: core.semantic,
         native,
     }))
@@ -708,7 +699,6 @@ mod keyset_page_tests {
                 ),
                 nodes: nodes.clone(),
                 edges: edges.clone(),
-                ledger: Vec::new(),
                 semantic: Vec::new(),
             })],
             DurableCrypto::none(),
@@ -791,7 +781,6 @@ pub fn read_all_dumps(shard: &Shard, crypto: DurableCrypto<'_>) -> Result<Vec<Gr
             schema_sources: record.schema_sources,
             nodes: core.nodes,
             edges: core.edges,
-            ledger: core.ledger,
             semantic: core.semantic,
             native: Default::default(),
         });

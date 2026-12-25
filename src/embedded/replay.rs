@@ -54,7 +54,6 @@ fn install_commons_dump(reg: &mut GraphRegistry, dump: GraphDump) -> Result<(), 
         schema_sources,
         nodes,
         edges,
-        ledger,
         ..
     } = dump;
     let snapshot = GraphSnapshot {
@@ -68,7 +67,7 @@ fn install_commons_dump(reg: &mut GraphRegistry, dump: GraphDump) -> Result<(), 
             .collect(),
         schema_version: GRAPH_SNAPSHOT_SCHEMA_VERSION,
         schema_sources,
-        ledger,
+        ledger: Vec::new(),
         semantic_store,
     };
     reg.install_committed_graph(
