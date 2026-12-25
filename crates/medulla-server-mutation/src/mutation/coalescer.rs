@@ -505,13 +505,6 @@ where
     let plan = plan.clone();
     let method = method.clone();
     let apply: BoxedApplyFn = Box::new(apply);
-    // MEDULLA-IDENTITY-R700.7: the write ledger's principal is a task-local the
-    // dispatch scopes with `with_writer`; the worker task that eventually runs
-    // this job is outside that scope. Capture the verified principal here,
-    // where the dispatch scope is still alive, and re-scope the commit inside
-    // the job so its durable commit still counts the write under its own
-    // writer instead of committing uncounted.
-    let ledger_writer = medulla_server_api::request_scope::current_writer();
     // MEDULLA-IDENTITY-R760.4: the assignment of the owner role and an operation of the server
     // registry, on participants or on a landing name their write in a task-local scope, after their own checks. The write is
     // judged on the worker task, so the scope goes along. No request can set it, and no other
@@ -527,25 +520,20 @@ where
         )
     });
 
-    let run: std::pin::Pin<Box<dyn std::future::Future<Output = Response> + Send>> =
-        Box::pin(medulla_server_api::request_scope::carried(async move {
+    // The rights of the request and the writer its write counts for go along
+    // (MEDULLA-IDENTITY-R760.29, MEDULLA-IDENTITY-R700.7).
+    let run: std::pin::Pin<Box<dyn std::future::Future<Output = Response> + Send>> = Box::pin(
+        super::planned_on::carried(medulla_server_api::request_scope::carried(async move {
             // Never re-enqueue from inside a job that is the dequeued unit of
             // work; this context is only used for the direct commit below.
             let owned_ctx = owned.borrow();
-            let commit = async {
-                let commit = commit_mutation_body(&owned_ctx, &plan, &method, apply);
-                match named {
-                    Some(work) => with_marked_row_work(work, commit).await,
-                    None => commit.await,
-                }
-            };
-            match ledger_writer {
-                Some(principal) => {
-                    medulla_server_api::request_scope::with_writer(principal, commit).await
-                }
+            let commit = commit_mutation_body(&owned_ctx, &plan, &method, apply);
+            match named {
+                Some(work) => with_marked_row_work(work, commit).await,
                 None => commit.await,
             }
-        }));
+        })),
+    );
 
     let (reply, reply_rx) = tokio::sync::oneshot::channel();
     let writer = coalescer.writer_for(ctx.graph_name);

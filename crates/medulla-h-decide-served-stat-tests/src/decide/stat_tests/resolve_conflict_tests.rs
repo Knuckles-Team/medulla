@@ -6,6 +6,7 @@
 
 use super::*;
 use medulla_decision_types::decision::record::AbstainReason;
+use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_server_api::api::conflict_decider::ConflictDecider;
 use medulla_types_contract::contract::BoundedVec;
 use {
@@ -195,4 +196,30 @@ async fn winner_by_margin_tie_and_abstain_codes() {
         .await
         .unwrap_err()
         .starts_with("ACCESS_DENIED"));
+}
+
+// spec: MEDULLA-BRANCH-MERGE-R005
+#[tokio::test]
+async fn seeded_schema_pins_a_conflict_decision_in_a_fresh_tenant() {
+    let h = Harness::new().await;
+    let seam = medulla_h_decide::decide::stat_decide::ConflictDeciderSeam;
+    let id = medulla_decision_statistical_types::decision::resolve_conflict::conflict_feature_schema_component_id();
+    let store = h.state.write().await.ensure_agent_library().unwrap();
+    assert!(store.component_revisions(TENANT, &id).unwrap().is_empty());
+
+    let verified = verified();
+    let first = seam.feature_schema(&h.state, &verified).await.unwrap();
+    assert_eq!(first.component_id, id);
+    assert_eq!(first.kind, AgentComponentKind::FeatureSchema);
+    let again = seam.feature_schema(&h.state, &verified).await.unwrap();
+    assert_eq!(again, first);
+    assert_eq!(store.component_revisions(TENANT, &id).unwrap().len(), 1);
+    let elsewhere = store.component_revisions("tenant-b", &id).unwrap();
+    assert!(elsewhere.is_empty(), "another tenant brings its own");
+
+    let policy = pinned(&h, "conflict-policy-seeded", &[]);
+    let clear = pair(side(0.9, 0.9, 10, None), side(0.5, 0.5, 20, None));
+    let asked = request(&first, policy, clear);
+    let record = seam.decide_conflict(&h.state, &verified, asked).await;
+    assert_eq!(winner(&record.unwrap()), "candidate_a");
 }

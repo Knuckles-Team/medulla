@@ -514,6 +514,19 @@ pub async fn commit_labelled_write_set_if(
     if let Err(refusal) = ready() {
         return Response::err(ctx.req_id, refusal);
     }
+    commit_write_set_under_lane(ctx, held, write_set, labels, placement_epoch, fencing_token).await
+}
+
+/// [`commit_labelled_write_set`] of a write-set that was planned under `held`, the graph's write
+/// lane.
+pub async fn commit_write_set_under_lane(
+    ctx: GraphOpRouting<'_>,
+    held: crate::dispatch::change_envelope::GraphWriteGuard,
+    write_set: medulla_h_ingest_repository::repository_index::IndexWriteSet,
+    labels: &medulla_h_ingest_repository::repository_index::EnvelopeLabels,
+    placement_epoch: u64,
+    fencing_token: Option<u64>,
+) -> Response {
     let commit_ctx = match commit_context(&ctx, placement_epoch, fencing_token).await {
         Ok(commit_ctx) => commit_ctx,
         Err(error) => return Response::err(ctx.req_id, error),

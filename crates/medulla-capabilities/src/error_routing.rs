@@ -1783,6 +1783,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "BRANCH_TENANT_DENIED",
             "BRANCH_UNKNOWN",
             // MEDULLA-SCM-R008: a required gate with no, a failed or a stale verdict.
+            // MEDULLA-BRANCH-MERGE-R005: a row both sides changed needs the conflict family.
+            "CONFLICT_DECIDER_MISSING",
+            "CONFLICT_SCHEMA_MISSING",
             "LANDING_GATE_BLOCKED",
             "MERGE_ACTOR_UNKNOWN",
             "MERGE_ADOPTION_INVALID",

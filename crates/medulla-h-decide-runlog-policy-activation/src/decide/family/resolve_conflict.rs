@@ -12,8 +12,12 @@
 //! through the `ConflictDecider` seam, writes the resolution.
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
+use medulla_decision_program_types::decision::statistical::features::{
+    FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
+};
 use medulla_graph_core::graph::GraphView;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseRef,
@@ -42,6 +46,22 @@ use {
     medulla_decision_types::decision::statistical::StatisticalOutcome,
     medulla_decision_types::decision::statistical::TypedValue,
 };
+
+/// The feature schema of the family: the two numbers it scores a candidate by. The family reads
+/// them from the candidates of the request, not from a feature matrix.
+pub fn conflict_feature_schema_body() -> Result<FeatureSchemaBody, String> {
+    let number = |name: &str| FeatureSpec {
+        name: name.to_string(),
+        kind: FeatureKind::Number {
+            key: name.to_string(),
+        },
+        missing: MissingValue::Abstain,
+    };
+    Ok(FeatureSchemaBody {
+        schema_version: FEATURE_SCHEMA_VERSION,
+        features: BoundedVec::new(vec![number("source_reliability"), number("confidence")])?,
+    })
+}
 
 use {
     medulla_h_decide_base::decide::stat_executor::Executed,

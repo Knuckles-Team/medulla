@@ -110,6 +110,10 @@ closed_error_codes! {
         MergeAdoptionInvalid => "MERGE_ADOPTION_INVALID",
         /// MEDULLA-BRANCH-MERGE-R005: a conflict side has no readable evidence; an open-conflict code, not a merge refusal.
         ConflictEvidenceMissing => "CONFLICT_EVIDENCE_MISSING",
+        /// MEDULLA-BRANCH-MERGE-R005: this build has no conflict decider; nothing is merged.
+        ConflictDeciderMissing => "CONFLICT_DECIDER_MISSING",
+        /// MEDULLA-BRANCH-MERGE-R005: the conflict family has no feature schema and could not publish it; nothing is merged.
+        ConflictSchemaMissing => "CONFLICT_SCHEMA_MISSING",
         BranchTenantDenied => "BRANCH_TENANT_DENIED",
         BranchUnknown => "BRANCH_UNKNOWN",
         BranchVersionNotOnChain => "BRANCH_VERSION_NOT_ON_CHAIN",
