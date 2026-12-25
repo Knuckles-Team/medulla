@@ -237,8 +237,8 @@ pub fn predicate_from_syntax(text: &str) -> Option<Pred> {
 /// - Each projected column whose name carries a [`MaskPolicy`] tag takes the mask
 ///   expression (`Project` channel rewrite), unless `principals_exempt` lists the
 ///   principal.
-/// - Each [`RowFilterPolicy::predicate`] becomes a `Filter` of its own directly after the
-///   plan's first (source) op, so every later op, a `RequireNonEmpty` too, meets only the
+/// - Each [`RowFilterPolicy::predicate`] becomes a `Filter` of its own directly after every op
+///   that may bring in rows, so every later op, a `RequireNonEmpty` too, meets only the
 ///   rows that remain. A row filter guards every row the plan touches; the
 ///   table-scoped narrowing arrives with the R706.7 loader.
 ///
@@ -299,11 +299,26 @@ pub fn apply_policies(
     applied
 }
 
-/// Put a row-filter predicate directly after the first op, the source op of every canonical plan; a
-/// non-source head filters an empty row set, fail closed.
+/// Put a row-filter predicate directly after every op that may bring in rows of its own, wherever
+/// it stands: a second scan drops the rows of the first one and reads the graph again. Only the
+/// ops that pass on some of the rows they are given need none, so an op added later is filtered.
 fn join_row_filter(plan: &mut Plan, pred: Pred) {
-    if !plan.ops.is_empty() {
-        plan.ops.insert(1, Op::Filter { preds: vec![pred] });
+    let filter = Op::Filter { preds: vec![pred] };
+    let ops = std::mem::take(&mut plan.ops);
+    for (position, op) in ops.into_iter().enumerate() {
+        let passes_on = matches!(
+            op,
+            Op::Filter { .. }
+                | Op::Order { .. }
+                | Op::Skip { .. }
+                | Op::Limit { .. }
+                | Op::Project { .. }
+                | Op::RequireNonEmpty { .. }
+        );
+        plan.ops.push(op);
+        if position == 0 || !passes_on {
+            plan.ops.push(filter.clone());
+        }
     }
 }
 

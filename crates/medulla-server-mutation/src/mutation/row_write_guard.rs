@@ -437,10 +437,10 @@ pub(super) fn record_writes(ctx: &MutationCtx<'_>) -> RecordWrites {
 }
 
 /// What the commit of `methods` may write: [`record_writes`], and the states of the image that
-/// `System` or an administrator brings back.
+/// `System` or an administrator brings back, when the image is all the commit brings.
 pub(super) fn commit_writes(ctx: &MutationCtx<'_>, methods: &[Method]) -> RecordWrites {
     let records = record_writes(ctx);
-    if methods.iter().any(|method| restores_an_image(ctx, method)) {
+    if matches!(methods, [method] if restores_an_image(ctx, method)) {
         records.with_states(StateWrites::AsStored)
     } else {
         records

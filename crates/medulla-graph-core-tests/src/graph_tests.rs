@@ -1464,6 +1464,20 @@ fn vf2_match_finds_every_candidate_with_generous_defaults() {
     assert!(!truncated, "generous defaults must not truncate 10 matches");
 }
 
+/// The time a stored pattern was written is no condition on the host.
+#[test]
+fn vf2_match_reads_no_condition_from_the_stamp_of_a_row() {
+    let row = |class: &str, at: u64| props(serde_json::json!({"type": class, "tx_from": at}));
+    let host = GraphCore::new();
+    host.add_node("a".into(), row("class", 1));
+    host.add_node("b".into(), row("function", 1));
+    let pattern = GraphCore::new();
+    pattern.add_node("p".into(), row("class", 2));
+    let (matches, _) = host.vf2_subgraph_match(&pattern.analysis_snapshot(), 0, 0);
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0]["p"], "a");
+}
+
 /// CONCEPT:MEDULLA-KG.mining.gspan-frequent-subgraph — `max_results` stops the backtracking search the moment it
 /// has collected enough matches, reporting `truncated: true` for the
 /// caller-visible partial result.

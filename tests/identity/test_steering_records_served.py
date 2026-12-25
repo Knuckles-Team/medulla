@@ -10,10 +10,12 @@ import hashlib
 import json
 import uuid
 from dataclasses import replace
+from typing import Any
 
 import msgpack
 import pytest
 from conftest import TEST_AGENT_ID
+from sdlc._landing_fixture import content_digest
 
 from ._write_paths import (
     CHANGES,
@@ -194,6 +196,57 @@ def test_the_approver_of_a_change_is_its_caller(scene: Scene) -> None:
         send(scene.system, method, request)
     stored = scene.system.nodes.properties(f"landing_policy:{repo}:main")
     assert stored["approver"] == TEST_AGENT_ID and stored["approved_at_ms"] > 1
+
+
+def _proposed(scene: Scene) -> dict[str, Any]:
+    """A proposal that cites a stored fact, in a project that takes proposals."""
+    project = f"project-{uuid.uuid4().hex[:8]}"
+    mode = {"request": {"project": project, "mode": "development"}}
+    send(scene.system, "ProjectModeSet", mode)
+    fact = f"fact:{project}"
+    scene.system.nodes.add(fact, {"type": "CodeFact", "_shared_scope": "org"})
+    digest = content_digest(scene.system.nodes.properties(fact))
+    cited = {"kind": "code_graph_fact", "record_id": fact, "digest": digest}
+    return {
+        **{"project": project, "kind": "row_add", "target": "ROW-1"},
+        **{"statement": "Add the row.", "evidence": [cited]},
+    }
+
+
+def _proposal_id(proposal: dict[str, Any]) -> str:
+    names = ("project", "kind", "target", "statement")
+    key = "|".join(proposal[name] for name in names)
+    return f"proposal:{hashlib.sha256(key.encode()).hexdigest()[:32]}"
+
+
+def test_no_row_lends_a_proposal_its_state(scene: Scene) -> None:
+    """Its id can be computed, so a row may stand there before the proposal does."""
+    refused = "ACCESS_DENIED: only an event of ProposalMachine"
+    for client in (scene.agent, scene.system):
+        proposal = _proposed(scene)
+        node = _proposal_id(proposal)
+        row = {"type": "Proposal", "status": "approved", "project": proposal["project"]}
+        assert refused in _refusal(lambda c=client, n=node, r=row: c.nodes.add(n, r))
+        # Another trade may have such an id; its row lends no state either.
+        client.nodes.add(node, {**row, "type": "Card", "_shared_scope": "org"})
+        put = send(scene.system, "ProposalPut", {"proposal": proposal})
+        assert put["node_id"] == node
+        assert scene.system.nodes.properties(node)["status"] == "proposed"
+        decision = {"id": node, "decision": "approve", "reason": "it holds"}
+        wrong = {"request": {**decision, "reviewer": "operator"}}
+        told = _refusal(lambda w=wrong: send(scene.system, "ProposalDecide", w))
+        assert "INVALID_ARGUMENT" in told, told
+        for reviewer in (AGENT, TEST_AGENT_ID):
+            own = {"request": {**decision, "reviewer": reviewer}}
+            assert _refusal(lambda o=own: send(scene.agent, "ProposalDecide", o))
+        assert scene.system.nodes.properties(node)["status"] == "proposed"
+        decided = {"request": {**decision, "reviewer": TEST_AGENT_ID}}
+        send(scene.system, "ProposalDecide", decided)
+        stored = scene.system.nodes.properties(node)
+        assert (stored["status"], stored["reviewer"]) == ("approved", TEST_AGENT_ID)
+        # Brought again, it keeps its place in review.
+        send(scene.system, "ProposalPut", {"proposal": proposal})
+        assert scene.system.nodes.properties(node)["status"] == "approved"
 
 
 #: The records with a state: a label, what makes a row the record, the field and a state

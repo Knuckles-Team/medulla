@@ -45,13 +45,16 @@ company or a team and a detector of sensitive data are written by an administrat
 settings (MEDULLA-IDENTITY-R760.25). `merge_arming` counts an owner approval and a review only when the agent
 brought them in that the landing policy names as `approval_source`; a policy without one arms no merge
 (MEDULLA-SDLC-R019.10). The approver of a landing policy and of a project mode is the caller itself: another
-name in the request is refused, and a service or an agent can not approve (MEDULLA-SCM-R008,
-MEDULLA-SDLC-R012.8). A proposal, the lease and the effects of an assignment are written by their operations, a
+name in the request is refused. A service or an agent approves only when it is an administrator; an agent
+that acts under the principal of a person counts as that person (MEDULLA-SCM-R008, MEDULLA-SDLC-R012.8). The
+same holds for the `reviewer` of `ProposalDecide`, which is stored as the principal of the caller
+(MEDULLA-SDLC-R017.6). A proposal, the lease and the effects of an assignment are written by their operations, a
 changeset of a proposal and a connector by the ingest of their source, and nobody writes the state of a
 proposal or of a project mode past its state machine (MEDULLA-IDENTITY-R760.24). No plain write makes or changes a
 work item, or a row under an id that starts with `work-item:`; use the operations on work items.
 
-The row filters of a query policy are judged before anything the caller asks, so an error, a sort or an
+The row filters of a query policy bind every scan of a plan, wherever it stands, and are judged before
+anything the caller asks, so an error, a sort or an
 assertion tells nothing of a hidden row; a row filter is one plain condition on one row. A statement that
 a policy binds may use a fixed list of functions and forms and refuses others. `SELECT ID, EMAIL` in
 another case than the column is masked like `SELECT id, email`. A branch keeps the policies of its graph

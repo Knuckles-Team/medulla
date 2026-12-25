@@ -17,10 +17,12 @@ type Row = serde_json::Map<String, serde_json::Value>;
 
 /// Whether the row is a record of `kind`.
 fn is_a(kind: &StatefulRecord, node_id: &str, row: &Row) -> bool {
-    kind.id_prefix
-        .is_some_and(|prefix| crate::authority_guard::starts_with_any(node_id, &[prefix]))
-        || (crate::authority_guard::is_any(row, &[kind.label])
-            && kind.marks.iter().all(|key| row.contains_key(*key)))
+    let by_id = kind
+        .id_prefix
+        .is_some_and(|prefix| crate::authority_guard::starts_with_any(node_id, &[prefix]));
+    let labelled = crate::authority_guard::is_any(row, &[kind.label]);
+    let marked = || kind.marks.iter().all(|key| row.contains_key(*key));
+    (by_id && (kind.id_alone || labelled)) || (labelled && marked())
 }
 
 /// Judge the row `node_id` before and after a write by the machine of `kind`.
@@ -229,9 +231,12 @@ mod tests {
         );
         assert!(judged(None, &add(row("approved"))).is_err());
         assert!(judged(None, &add(row("proposed"))).is_ok());
-        // A row that becomes the record by its second write is a new one.
+        // The label is enough under the id of a proposal; other trades use such ids too.
         let half = serde_json::json!({"type": "Proposal", "project": "p", "status": "approved"});
+        assert!(judged(None, &add(half)).is_err());
+        let half = serde_json::json!({"type": "Card", "status": "approved"});
         assert!(judged(None, &add(half.clone())).is_ok());
+        // A row that becomes the record by its second write is a new one.
         assert!(judged(Some(half), &add(row("approved"))).is_err());
         // The second write of one commit is judged on the row the first one leaves.
         let both = [add(row("proposed")), approve.clone()];

@@ -229,7 +229,7 @@ async def _decide(client, proposal_id: str, decision: str) -> dict:
     request = {
         "id": proposal_id,
         "decision": decision,
-        "reviewer": "reviewer-1",
+        "reviewer": TEST_AGENT_ID,
         "reason": f"{decision} after reading the evidence",
     }
     return _body(await client._send("ProposalDecide", {"request": request}, GRAPH))
@@ -265,7 +265,7 @@ async def test_review_list_and_decision_round_trip(start_medulla_server) -> None
         assert [entry["id"] for entry in listed] == [first["node_id"]]
         assert await _list(client, {"repo": project, "state": "open"}) == []
         stored = await _node(client, first["node_id"])
-        assert stored["reviewer"] == "reviewer-1"
+        assert stored["reviewer"] == TEST_AGENT_ID
         assert stored["evidence"]
 
         # A decided proposal is not decided again; an unknown id is not found.
@@ -407,7 +407,7 @@ async def test_proposal_lands_only_through_changeset_and_gates(
                     "request": {
                         "id": proposal_id,
                         "decision": "approve",
-                        "reviewer": "reviewer-1",
+                        "reviewer": TEST_AGENT_ID,
                         "reason": "the evidence holds",
                     }
                 },
@@ -583,7 +583,7 @@ async def test_goal_drives_typed_proposal_to_pull_request(start_medulla_server) 
                     "request": {
                         "id": raised["node_id"],
                         "decision": "approve",
-                        "reviewer": "reviewer-1",
+                        "reviewer": TEST_AGENT_ID,
                         "reason": "the failure is repeated",
                     }
                 },

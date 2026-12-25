@@ -18,7 +18,7 @@ from typing import Any
 
 import msgpack
 import pytest
-from conftest import TEST_TENANT, request_context
+from conftest import TEST_AGENT_ID, TEST_TENANT, request_context
 
 from medulla.generated.digest import framed_sha256
 
@@ -77,7 +77,7 @@ async def _decide(client: Any, proposal_id: str, decision: str, **extra: Any) ->
     request = {
         "id": proposal_id,
         "decision": decision,
-        "reviewer": "reviewer-1",
+        "reviewer": TEST_AGENT_ID,
         "reason": f"{decision} after reading the evidence",
         **extra,
     }

@@ -1324,8 +1324,10 @@ async fn proposal_put(
             check_cited_tools(state, &target, &proposal).await?;
         }
         let write = handle_proposal_put(proposal, &resolved).map_err(|e| e.to_string())?;
-        // A proposal brought again keeps its place in review: only a decision moves it.
+        // A proposal brought again keeps its place in review: only a decision moves it. Another
+        // row under its id is no proposal and lends it no state.
         let held = visible_node(state, &target, &write.node_id).await?;
+        let held = held.and_then(|row| proposal_of(&write.node_id, &row, target.verified.tenant()));
         let operations = proposal_operations(&write, held.is_none(), &target)?;
         commit_landing(state, &target, operations).await?;
         Ok(ProposalReceipt {
@@ -1463,6 +1465,11 @@ struct StoredProposal {
 /// shape this method did not write.
 fn stored_proposal(node_id: &str, properties: &[u8], tenant: &str) -> Option<StoredProposal> {
     let node = medulla_types::msgpack::decode_property_value(properties).ok()?;
+    proposal_of(node_id, &node, tenant)
+}
+
+/// [`stored_proposal`] of a decoded row.
+fn proposal_of(node_id: &str, node: &Value, tenant: &str) -> Option<StoredProposal> {
     if node.get("type").and_then(Value::as_str) != Some(PROPOSAL_TYPE)
         || node.get("tenant_id").and_then(Value::as_str) != Some(tenant)
     {
@@ -1619,6 +1626,16 @@ async fn proposal_decide(
             .ok_or_else(|| LifecycleRefusal::ProposalNotFound(request.id.clone()).to_string())?;
         let next =
             handle_proposal_decide(stored.entry.state, &request).map_err(|e| e.to_string())?;
+        // The reviewer is the caller, and an agent approves nothing by its own word.
+        let named = ProjectModeApproval {
+            approver: request.reviewer.clone(),
+            approved_at_ms: 0,
+            reason: request.reason.clone(),
+        };
+        let review = callers_approval(state, &target, Some(named))
+            .await
+            .map_err(|why| LifecycleRefusal::InvalidArgument(why).to_string())?
+            .ok_or("INVALID_ARGUMENT: a decision names its reviewer")?;
         if let Some(pull_request) = &request.pull_request {
             check_pull_request_target(pull_request).map_err(|e| e.to_string())?;
         }
@@ -1626,7 +1643,7 @@ async fn proposal_decide(
         properties.insert("type".into(), PROPOSAL_TYPE.into());
         properties.insert("tenant_id".into(), target.verified.tenant().into());
         properties.insert("status".into(), next.stored().into());
-        properties.insert("reviewer".into(), request.reviewer.clone().into());
+        properties.insert("reviewer".into(), review.approver.into());
         properties.insert("review_reason".into(), request.reason.clone().into());
         let operations = bounded(vec![
             json!({"op": "upsert_node", "id": request.id, "properties": properties}),
