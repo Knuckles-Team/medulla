@@ -21,7 +21,7 @@ use medulla_types_contract::contract::{Digest256, ResourceId};
 use super::{bind, build_pack, context, head_of, imported, ok, refused, skill, tool};
 use super::{Content, Served, ADMIN, TENANT};
 
-const GRAPH: &str = "catalog-of-packs";
+pub(super) const GRAPH: &str = "catalog-of-packs";
 
 pub(super) async fn served() -> (Served, medulla_kernel::crypto::TestEnvReadGuard) {
     let served = Served::new();
@@ -187,7 +187,7 @@ async fn the_catalog_follows_from_the_pack_and_a_new_pack_takes_its_place_at_onc
     assert_eq!(browse(&served).await, (expected.clone(), 3));
     let held = stored(&served).await;
     let digest = first.0.pack_digest.to_hex();
-    assert_eq!(held.iter().filter(|t| t.contains(&digest)).count(), 3);
+    assert_eq!(held.iter().filter(|t| t.contains(&digest)).count(), 1);
     assert!(held
         .iter()
         .any(|t| t.contains("tool:remove") && t.contains("DeleteAction")));

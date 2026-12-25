@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Connectors of any size (3.3.6): the catalog is written in parts
+
+A connector whose catalog holds more triples than one write takes was refused with
+`CATALOG_BATCH_TOO_LARGE`. Its catalog is now written in parts that take effect together, and a new
+pack writes only the assets that changed. For that `cp:packVersion` stands once, on the connector: a
+query for the version of a tool goes over `cp:ofConnector`. A pack may hold 32 MiB (it was 16) and its
+index as much (MEDULLA-TYPED-PACKS-R106.16, MEDULLA-TYPED-PACKS-R106.19).
+
 ## Component events (3.3.6): one event names up to 256 revisions
 
 Every event of the topic `medulla.agent-component.revision.v1` has a new form, and the old one is not

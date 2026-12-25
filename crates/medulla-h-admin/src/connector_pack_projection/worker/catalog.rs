@@ -55,19 +55,29 @@ use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_rdf::oxrdf::Triple;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::routed_write_coalescer::with_graph_lane;
 use medulla_server_blob::blob::BlobStateExt;
 use medulla_types_contract::contract::{Digest256, ResourceId};
+
+mod parts;
 
 /// How often one connector is written again after another writer changed the graph first.
 const ATTEMPTS: usize = 5;
 
+/// How often a change may lose its race against the other writers of the graph. The next time it
+/// keeps the lane of the graph while it is evaluated, so that it is written for certain.
+const RACES: usize = 2;
+
 /// The difference between what a graph holds of one connector and what it should hold.
 #[derive(Clone)]
 struct Change {
+    connector: String,
     graph: String,
     stated_by: String,
     added: Vec<Triple>,
     removed: Vec<Triple>,
+    /// How often another writer came first.
+    overtaken: usize,
 }
 
 impl Change {
@@ -141,7 +151,8 @@ pub(super) async fn follow(
     let mut attempt = 0;
     while !holds {
         attempt += 1;
-        let change = difference(state, connector.as_str(), stated, &desired).await?;
+        let mut change = difference(state, connector.as_str(), stated, &desired).await?;
+        change.overtaken = attempt - 1;
         if change.added.is_empty() && change.removed.is_empty() {
             break;
         }
@@ -430,6 +441,7 @@ async fn difference(
             owned(&connector, &subject) || (subject == node && connector_part(triple))
         };
         Ok(Change {
+            connector: connector.clone(),
             graph,
             stated_by,
             added: desired
@@ -440,6 +452,7 @@ async fn difference(
                 .into_iter()
                 .filter(|triple| ours(triple) && !wanted.contains(&triple.to_string()))
                 .collect(),
+            overtaken: 0,
         })
     })
     .await
@@ -449,13 +462,14 @@ fn owned(connector: &str, id: &str) -> bool {
     owns_node(connector, id.trim_start_matches('<').trim_end_matches('>'))
 }
 
-/// What the catalog itself writes on the node of a connector: its label, its type and the
-/// lineage to its tools. Other records may say more about a connector.
+/// What the catalog itself writes on the node of a connector: its label, its type, the digest of
+/// its pack and the lineage to its tools. Other records may say more about a connector.
 fn connector_part(triple: &Triple) -> bool {
     let predicate = triple.predicate.as_str();
     predicate == medulla_rdf::oxrdf::vocab::rdfs::LABEL.as_str()
         || (predicate == medulla_rdf::oxrdf::vocab::rdf::TYPE.as_str()
             && triple.object.to_string() == format!("<{CP}Connector>"))
+        || predicate == format!("{CP}packVersion")
         || predicate == format!("{CAT}lineageTo")
 }
 
@@ -622,7 +636,8 @@ fn triples_of_a_turn() -> usize {
 }
 
 /// Changes that can share a commit: one graph, one writer, no more connectors than one commit
-/// takes and no more than `bound` triples. A larger change has a commit of its own.
+/// takes and no more than `bound` triples. A larger change has a commit of its own, after the
+/// others.
 fn groups(waiting: Vec<Waiting>, bound: usize) -> Vec<Vec<Waiting>> {
     let mut groups: Vec<(usize, Vec<Waiting>)> = Vec::new();
     for (change, answer) in waiting {
@@ -641,12 +656,14 @@ fn groups(waiting: Vec<Waiting>, bound: usize) -> Vec<Vec<Waiting>> {
             None => groups.push((size, vec![(change, answer)])),
         }
     }
+    groups.sort_by_key(|(held, _)| *held > bound);
     groups.into_iter().map(|(_, group)| group).collect()
 }
 
-/// One commit with one served change envelope for each change: its outdated triples leave and its
-/// new ones arrive. The envelopes are evaluated side by side (MEDULLA-TYPED-PACKS-R106.13), and
-/// nothing is written when one is refused.
+/// One commit with one served change envelope for each change, or for each part of a large one
+/// (MEDULLA-TYPED-PACKS-R106.19): its outdated triples leave and its new ones arrive. The
+/// envelopes are evaluated side by side (MEDULLA-TYPED-PACKS-R106.13), and nothing is written
+/// when one is refused.
 async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[Arc<Change>]) -> Result<(), Refused> {
     let Some(first) = changes.first() else {
         return Ok(());
@@ -657,11 +674,17 @@ async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[Arc<Change>]) -> Re
         .attempt_nonce()
         .ok_or_else(|| "the writer of a catalog has no attempt identity".to_string())?
         .to_hex();
-    let mut drafts = changes
-        .iter()
-        .enumerate()
-        .map(|(place, change)| draft(&context, change, &format!("{attempt}:{place}")))
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut drafts = Vec::new();
+    // Per envelope, the place of its change.
+    let mut places = Vec::new();
+    for (place, change) in changes.iter().enumerate() {
+        for part in parts::parts(&change.connector, &change.added, &change.removed) {
+            let attempt = format!("{attempt}:{}", drafts.len());
+            drafts.push(draft(&context, &change.graph, &part, &attempt)?);
+            places.push(place);
+        }
+    }
+    let batch = drafts.len() > 1;
     let method = match drafts.pop() {
         Some(draft) if drafts.is_empty() => Method::ApplyChangeEnvelopeDraft {
             draft: Box::new(draft),
@@ -671,7 +694,6 @@ async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[Arc<Change>]) -> Re
             Method::ApplyChangeEnvelopeDrafts { drafts }
         }
     };
-    let batch = changes.len() > 1;
     let request = Request {
         id: 0,
         graph: first.graph.clone(),
@@ -680,13 +702,21 @@ async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[Arc<Change>]) -> Re
         method,
         trace_id: None,
     };
-    let response =
-        medulla_server_api::api::reentry::dispatch_verified_request(state, request, context).await;
+    let answer =
+        medulla_server_api::api::reentry::dispatch_verified_request(state, request, context);
+    let response = if changes.iter().any(|change| change.overtaken >= RACES) {
+        with_graph_lane(&first.graph, answer).await
+    } else {
+        answer.await
+    };
     if let Some(refusal) = response.refusal_text() {
         return Err(refusal.to_string().into());
     }
     if batch {
-        written(response.result)?;
+        written(response.result).map_err(|refused| Refused {
+            place: refused.place.and_then(|part| places.get(part).copied()),
+            error: refused.error,
+        })?;
     }
     Ok(())
 }
@@ -717,21 +747,18 @@ fn written(result: Option<ResultPayload>) -> Result<(), Refused> {
     stopped.map_or(Ok(()), Err)
 }
 
-/// The envelope of one change.
+/// The envelope of one part of a change.
 fn draft(
     context: &VerifiedRequestContext,
-    change: &Change,
+    graph: &str,
+    (added, removed): &parts::Part,
     attempt: &str,
 ) -> Result<ChangeEnvelopeDraft, String> {
-    let removed = medulla_rdf::mapping::to_ntriples(&change.removed)?;
-    let added = medulla_rdf::mapping::to_ntriples(&change.added)?;
+    let removed = medulla_rdf::mapping::to_ntriples(removed)?;
+    let added = medulla_rdf::mapping::to_ntriples(added)?;
     let digest = Digest256::framed(
         b"eg/connector-catalog-write/v1",
-        &[
-            change.graph.as_bytes(),
-            removed.as_bytes(),
-            added.as_bytes(),
-        ],
+        &[graph.as_bytes(), removed.as_bytes(), added.as_bytes()],
     )?
     .to_hex();
     let mut methods = Vec::new();
@@ -750,7 +777,7 @@ fn draft(
             replace_named: false,
         });
     }
-    Ok(envelope(context, &change.graph, &digest, attempt, methods))
+    Ok(envelope(context, graph, &digest, attempt, methods))
 }
 
 fn envelope(
@@ -855,21 +882,51 @@ async fn record(
 
 #[cfg(test)]
 mod tests {
+    use medulla_protocol_types_result_contract::result_contract::transactions::{
+        ApplyChangeEnvelopeDrafts, ChangeEnvelopeConflict,
+    };
+
     use super::*;
 
     fn waiting_of(graph: &str, size: usize) -> Waiting {
         let triple = "<urn:a> <urn:p> <urn:b> .";
         let one = medulla_rdf::mapping::parse_ntriples(triple).unwrap();
         let change = Change {
+            connector: "one".to_string(),
             graph: graph.to_string(),
             stated_by: "host".to_string(),
             added: vec![one[0].clone(); size],
             removed: Vec::new(),
+            overtaken: 0,
         };
         (Arc::new(change), oneshot::channel().0)
     }
 
     // spec: MEDULLA-TYPED-PACKS-R106.13
+    /// The answer is read in the form the engine gives it, and the refusal that stopped a batch
+    /// is told from those it took with it.
+    // spec: MEDULLA-TYPED-PACKS-R106.13
+    #[test]
+    fn the_answer_of_a_batch_is_read_as_the_engine_gives_it() {
+        let answer = |errors: &[&str]| {
+            let conflict = |error: &&str| {
+                ChangeEnvelopeOutcome::Conflict(ChangeEnvelopeConflict {
+                    envelope_id: None,
+                    error: (*error).to_string(),
+                })
+            };
+            let results = errors.iter().map(conflict).collect();
+            let batch = ChangeEnvelopeBatch { results };
+            Some(ResultPayload::of::<ApplyChangeEnvelopeDrafts>(batch).unwrap())
+        };
+        assert!(written(answer(&[])).is_ok());
+        let aborted = "ABORTED_ATOMIC_GRAPH_BATCH: envelope 1 failed";
+        let refused = written(answer(&[aborted, "TERM_UNKNOWN: t", aborted])).unwrap_err();
+        assert_eq!(refused.place, Some(1));
+        assert_eq!(refused.error, "TERM_UNKNOWN: t");
+        assert!(written(None).is_err());
+    }
+
     #[test]
     fn a_commit_takes_no_more_than_its_turn() {
         let sizes = |waiting: Vec<Waiting>, bound| -> Vec<usize> {
@@ -877,7 +934,7 @@ mod tests {
         };
         let small = (0..40).map(|_| waiting_of("catalog", 1)).collect();
         assert_eq!(sizes(small, 100), [16, 16, 8]);
-        let by_size = [60, 50, 40, 500].map(|size| waiting_of("catalog", size));
+        let by_size = [500, 60, 50, 40].map(|size| waiting_of("catalog", size));
         assert_eq!(sizes(by_size.into(), 100), [2, 1, 1]);
         let apart = ["catalog", "other"].map(|graph| waiting_of(graph, 1));
         assert_eq!(sizes(apart.into(), 100), [1, 1]);

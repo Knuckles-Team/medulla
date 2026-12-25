@@ -1,0 +1,164 @@
+//! One connector with one tool for each operation of a large API, from its import to its catalog
+//! (MEDULLA-TYPED-PACKS-R106.16, MEDULLA-TYPED-PACKS-R106.19).
+
+use std::time::Instant;
+
+use medulla_catalog_types::connector_pack::overview::PackCatalogProgress;
+use medulla_catalog_types::connector_pack::{
+    describe::StatementOutcome, ConnectorPackIndex, PackImportResult, PackViolationCode,
+};
+use medulla_h_admin::connector_pack_projection::worker::test_access::native_sweep;
+use medulla_persistence_catalog_ledgers::connector_pack::describe::ConnectorPackDescribeExt;
+use medulla_persistence_records::agent_library::AgentLibraryStateExt;
+use medulla_types_contract::contract::ResourceId;
+
+use super::agent_library_projection::consumer_standing;
+use super::catalog::{describe, served, statement, stored, work, GRAPH};
+use super::templates::prompt;
+use super::{
+    bind, build_pack, head_of, import, imported, ok, skill, tool, Content, Served, ADMIN, TENANT,
+};
+use medulla_protocol_types::protocol::Method;
+
+/// No connector known today has half as many.
+const TOOLS: usize = 25_000;
+const NAME: &str = "large-pack";
+const NATIVE: &str = "native-component-projection";
+
+/// The tools, the first `changed` of them in a second form, with a skill and a prompt.
+fn entries(tools: usize, changed: usize) -> Vec<Content> {
+    let mut all: Vec<Content> = (0..tools)
+        .map(|at| {
+            let version = if at < changed { "Second" } else { "First" };
+            let said = format!("{version} form of operation {at} on the records it is made for.");
+            tool(NAME, &format!("operation_{at:05}"), &said)
+        })
+        .collect();
+    all.push(skill(NAME, &format!("{NAME}-how"), &[]));
+    all.push(prompt(NAME, "clerk", &["operation_00999"]));
+    all
+}
+
+/// The revision of each tool.
+async fn members(served: &Served) -> Vec<u64> {
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    store
+        .component_heads_with_prefix(TENANT, &format!("mcp:{NAME}/tool/"), usize::MAX)
+        .unwrap()
+        .iter()
+        .map(|entry| entry.entry_revision)
+        .collect()
+}
+
+/// State the pack and give how many tools its catalog holds.
+async fn described(served: &Served, key: &str, index: &ConnectorPackIndex) -> usize {
+    let said = describe(served, key, vec![statement(index)]).await;
+    assert!(matches!(said[..], [StatementOutcome::Accepted { .. }]));
+    work(served).await;
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let connector = ResourceId::new(NAME).unwrap();
+    let head = store.described_connector_pack(TENANT, &connector).unwrap();
+    let catalog = head.and_then(|head| head.catalog).unwrap();
+    assert_eq!(catalog.state(), PackCatalogProgress::Written, "{catalog:?}");
+    let held = stored(served).await;
+    let version = format!("#packVersion> \"{}\"", index.pack_digest.to_hex());
+    assert_eq!(
+        held.iter().filter(|line| line.contains(&version)).count(),
+        1
+    );
+    let digest = |line: &&String| {
+        line.starts_with(&format!("<urn:arbora:asset:{NAME}:tool:")) && line.contains("#digest>")
+    };
+    held.iter().filter(digest).count()
+}
+
+// spec: MEDULLA-TYPED-PACKS-R106.16
+// spec: MEDULLA-TYPED-PACKS-R106.19
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_connector_of_25_000_tools_is_loaded_whole() {
+    let (served, _guard) = served().await;
+    bind(&served, NAME, ADMIN).await;
+    let first = build_pack(NAME, &entries(TOOLS, 0));
+    let begin = Instant::now();
+    let receipt = imported(&served, &first, None).await;
+    let loaded = begin.elapsed();
+    assert_eq!(members(&served).await, vec![1; TOOLS]);
+    // The server, the tools, the skill and the prompt, named 256 at a time.
+    let subscribed = std::sync::atomic::AtomicBool::new(false);
+    while native_sweep(&served.state, &subscribed).await.unwrap() {}
+    let standing = consumer_standing(&served, "large:events", NATIVE).await;
+    let events = (TOOLS + 3).div_ceil(256) as u64;
+    assert_eq!(standing, (events, 0, 0));
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let id = format!("{NAME}/clerk");
+    let template = store.current_template(TENANT, &id).unwrap().unwrap();
+    assert_eq!(template.base.tools.len(), 1);
+    let begin = Instant::now();
+    assert_eq!(described(&served, "large:first", &first.0).await, TOOLS);
+    let shown = begin.elapsed();
+
+    // A changed tool gives a new revision of this tool; the others stay as they are.
+    let second = build_pack(NAME, &entries(TOOLS, 50));
+    let begin = Instant::now();
+    imported(&served, &second, Some(head_of(&receipt))).await;
+    let again = begin.elapsed();
+    let revisions = members(&served).await;
+    assert_eq!(revisions.iter().filter(|at| **at == 2).count(), 50);
+    assert_eq!(revisions.len(), TOOLS);
+    assert_eq!(described(&served, "large:second", &second.0).await, TOOLS);
+    println!("import {loaded:?}, catalog {shown:?}, 50 changed tools {again:?}");
+}
+
+/// The next bound a growing connector meets is the size of its index. It is refused by name and
+/// whole: no part of it is there afterwards.
+// spec: MEDULLA-TYPED-PACKS-R106.16
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_connector_over_the_bound_of_the_index_is_refused_whole() {
+    let (served, _guard) = served().await;
+    bind(&served, NAME, ADMIN).await;
+    let answer = import(&served, &build_pack(NAME, &entries(4 * TOOLS, 0)), None).await;
+    let codes: Vec<_> = match ok("Import", answer) {
+        PackImportResult::Rejected { violations, .. } => {
+            println!("{} tools: {:?}", 4 * TOOLS, violations.iter().next());
+            violations.iter().map(|one| one.code).collect()
+        }
+        other => panic!("the pack is refused: {other:?}"),
+    };
+    assert_eq!(codes, [PackViolationCode::PackTooLarge]);
+    assert!(members(&served).await.is_empty());
+}
+
+/// Without a kept lane each evaluation of the large catalog would lose its race.
+// spec: MEDULLA-TYPED-PACKS-R106.19
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_large_catalog_is_written_beside_a_steady_stream_of_other_writes() {
+    const MANY: usize = 5_000;
+    let (served, _guard) = served().await;
+    bind(&served, NAME, ADMIN).await;
+    let pack = build_pack(NAME, &entries(MANY, 0));
+    imported(&served, &pack, None).await;
+    let loaded = async {
+        let held = described(&served, "stream:large", &pack.0).await;
+        assert_eq!(held, MANY);
+    };
+    let stream = async {
+        for number in 0_u64.. {
+            let write = Method::AddTriples {
+                turtle: String::new(),
+                ntriples: format!("<urn:other:{number}> <urn:p:label> \"{number}\" ."),
+                nquads: String::new(),
+                trig: String::new(),
+                replace_named: false,
+            };
+            let key = format!("stream:{number}");
+            let answer = served.call_on(GRAPH, &key, write).await;
+            assert!(answer.error.is_none(), "{answer:?}");
+        }
+    };
+    let bound = std::time::Duration::from_secs(300);
+    tokio::time::timeout(bound, async {
+        tokio::select! { () = loaded => {}, () = stream => {} }
+    })
+    .await
+    .expect("the catalog is written");
+}
