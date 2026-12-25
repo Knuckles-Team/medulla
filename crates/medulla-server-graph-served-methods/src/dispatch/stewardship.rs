@@ -1050,15 +1050,11 @@ async fn certify_asset(
     properties.insert("by".into(), certification.by.clone().into());
     properties.insert("expires_at".into(), certification.expires_at.into());
     properties.insert(TENANT_PROPERTY.into(), tenant.into());
-    write(
-        state,
-        target,
-        Method::AddNode {
+    let record = Method::AddNode {
             node_id: id.clone(),
             properties_msgpack: encode(&properties)?,
-        },
-    )
-    .await?;
+        };
+    with_marked_row_work(MarkedRowWork::ReviewRecord, write(state, target, record)).await?;
     receipt(state, target, id, &scopes, None, Some(certification)).await
 }
 
@@ -1164,15 +1160,11 @@ async fn mark_critical(
     properties.insert("marked_by".into(), principal.into());
     properties.insert("gaps".into(), gaps.join(",").into());
     properties.insert(TENANT_PROPERTY.into(), tenant.into());
-    write(
-        state,
-        target,
-        Method::AddNode {
+    let record = Method::AddNode {
             node_id: id.clone(),
             properties_msgpack: encode(&properties)?,
-        },
-    )
-    .await?;
+        };
+    with_marked_row_work(MarkedRowWork::ReviewRecord, write(state, target, record)).await?;
     receipt(state, target, id, &scopes, None, None).await
 }
 
@@ -1365,7 +1357,10 @@ async fn write_trust_flag(
     // The asset is written back whole, so its owner, its sharing and every other field must
     // still be the ones that were read.
     let rows = vec![asset.to_string(), format!("<{asset}>")];
-    let write = write_batch(state, target, &plan.operations);
+    let write = with_marked_row_work(
+        MarkedRowWork::ReviewRecord,
+        write_batch(state, target, &plan.operations),
+    );
     match planned_on(target.graph, version, rows, write).await {
         Some(written) => written.map(|_| Some(plan.id)),
         None => Ok(None),

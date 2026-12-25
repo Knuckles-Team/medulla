@@ -119,7 +119,7 @@ pub(super) async fn put(
             let operations = bounded(vec![
                 json!({"op": "upsert_node", "id": node_id, "properties": properties}),
             ])?;
-            commit(state, &target, operations).await?;
+            commit_landing(state, &target, operations).await?;
         }
         Ok(write.receipt(node_id))
     }
