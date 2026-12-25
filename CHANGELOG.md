@@ -138,6 +138,9 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
   such as `SUPPORTS`, links the same two nodes (MEDULLA-INCREMENTAL-VIEWS-R016).
 - An answer derived from a run becomes stale when the run ends, and one derived from a row that was only
   just written is not missed (MEDULLA-INCREMENTAL-VIEWS-R018).
+- From this release on, a request that is repeated under its idempotency key after an upgrade returns the
+  first answer: neither the method catalog of a version nor the events the engine adds count as part of the
+  request (MEDULLA-DURABLE-KERNEL-R909, MEDULLA-DURABLE-KERNEL-R909.1).
 - A graph that is created again under the name of a deleted one no longer reports the derived answers of
   the old one as its own (MEDULLA-INCREMENTAL-VIEWS-R018).
 - A work item that cannot be submitted answers `INVALID_ARGUMENT` with the reason instead of
@@ -623,6 +626,7 @@ too: a program that reads one of the old names needs the 3.3.6 client.
 | `Consolidate`; `SyncMemorySnapshot` over existing content | request | no receipts | `admit_receipt_digests` is needed (`MEMORY_RECEIPT_REQUIRED`) | Name the admission receipts. |
 | `ConnectorPack` import | request | `entries` | `pages` | Import with the 3.3.6 client. |
 | `ConnectorPack` retire | request | `uris` | `uri_pages` | Retire with the 3.3.6 client. |
+| `ApplyChangeEnvelope` with a sealed batch | request | no `outbox_digest` | `outbox_digest` is needed | Upgrade the client, or send the draft form: the engine seals it. |
 | `EncodeDocument` with a policy | request | no `space` | `space` is needed | Name the embedding space. |
 | `AnalyticsJob` `WorkerCheckpoint` | request | `stage` | `label` | Upgrade the client. |
 | `FinanceMarket` `signal_advance` | request | `state` | `checkpoint` | Upgrade the client. |

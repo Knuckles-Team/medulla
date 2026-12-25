@@ -153,7 +153,17 @@ fn same_idempotency_key_different_batch_is_a_conflict() {
         .commit_txn_batch(&insert_txn(), &first, 100)
         .expect("first commit");
 
-    let second = batch(&store, "batch-b", "shared-idem-key");
+    let mut second = batch(&store, "batch-b", "shared-idem-key");
+    second.operations[0].method = medulla_protocol_types::protocol::Method::ApplyMutation {
+        event_type: "sql_catalog_operation".to_string(),
+        query: format!("sha256:{}", "1".repeat(64)),
+        idempotency_key: None,
+    };
+    second
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [0_u8; 32],
+        ))
+        .expect("the changed batch reseals its envelope");
     let err = store
         .commit_txn_batch(&insert_txn(), &second, 100)
         .expect_err("different batch under the same idempotency key must conflict");
@@ -214,6 +224,7 @@ fn fixture_envelope(
             canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
             ),
+            outbox_digest: medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]),
         },
     )
     .unwrap()

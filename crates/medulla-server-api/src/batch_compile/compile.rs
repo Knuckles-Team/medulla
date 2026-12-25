@@ -717,14 +717,8 @@ fn finish_batch(
     // every backend) carries no cfg of its own. The pure encoder is available
     // in both redb-only and server-only builds, without importing either
     // feature-gated module into the other.
-    // The projection payload is folded into the SAME `canonical_payload_digest`
-    // as the operations themselves (`digest_outbox` hashes `intent.payload`
-    // verbatim), so it has to be derived from the same identity-normalized
-    // operations, or the batch identity varies per attempt through the outbox
-    // half even while the operations half is stable. That is not hypothetical:
-    // it is what still refused a legitimate `ReserveWorkItemResources` retry
-    // after `digest_operations` alone was normalized. One rule, one helper --
-    // `medulla_protocol_types::mutation_batch::identity_normalized_operations`.
+    // The payload is derived from the identity-normalized operations, so it holds nothing that
+    // changes with an attempt.
     let identity_operations =
         medulla_protocol_types::mutation_batch::identity_normalized_operations(&operations)?;
     let summary =
@@ -1311,6 +1305,38 @@ mod tests {
             assert_eq!(batch.outbox[0].topic, PROJECTION_TOPIC, "{way}");
             assert!(!batch.outbox[0].payload.is_empty(), "{way}");
         }
+    }
+
+    /// What the engine adds to a batch is sealed, and says nothing about which request it is; what
+    /// the caller asked for does.
+    // spec: MEDULLA-DURABLE-KERNEL-R909.1
+    #[test]
+    fn a_request_is_identified_by_what_its_caller_sent() {
+        let identity = |batch: &MutationBatch| {
+            batch.validate().unwrap();
+            let envelope = batch.envelope.operation().unwrap();
+            envelope.operation_identity().unwrap()
+        };
+        let schema = medulla_types_contract::contract::Digest256::from_bytes([1; 32]);
+        let send = |outbox| {
+            compile_methods_with_outbox(source_context(), vec![source_method()], outbox).unwrap()
+        };
+        let mut today = send(vec![enrichment_intent()]);
+        today.reseal_envelope(schema).unwrap();
+        let mut tomorrow = today.clone();
+        tomorrow.outbox[0].payload.push(0);
+        assert!(tomorrow.validate().is_err(), "the seal covers the event");
+        tomorrow.reseal_envelope(schema).unwrap();
+        assert_eq!(identity(&today), identity(&tomorrow));
+        let mut without = send(Vec::new());
+        without.reseal_envelope(schema).unwrap();
+        assert_ne!(identity(&today), identity(&without));
+
+        let mut posing = enrichment_intent();
+        posing.topic = PROJECTION_TOPIC.to_string();
+        let refused =
+            compile_methods_with_outbox(source_context(), vec![source_method()], vec![posing]);
+        assert!(refused.unwrap_err().starts_with("INVALID_ARGUMENT"));
     }
 
     // spec: MEDULLA-INCREMENTAL-VIEWS-R018

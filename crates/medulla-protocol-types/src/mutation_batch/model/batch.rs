@@ -252,6 +252,7 @@ impl MutationBatch {
         envelope.method_schema_id = resealed.method_schema_id;
         envelope.method_schema_digest = resealed.method_schema_digest;
         envelope.canonical_payload_digest = resealed.canonical_payload_digest;
+        envelope.outbox_digest = resealed.outbox_digest;
         Ok(())
     }
 
