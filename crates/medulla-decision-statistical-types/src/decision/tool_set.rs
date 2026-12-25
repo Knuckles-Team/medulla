@@ -6,6 +6,8 @@
 
 use std::collections::BTreeSet;
 
+use serde::{Deserialize, Serialize};
+
 use medulla_types_contract::contract::BoundedVec;
 use medulla_types_contract::refusal_code::RefusalCode;
 
@@ -16,6 +18,29 @@ pub const MAX_ASKED_TOOLS: usize = 4096;
 
 /// A question about tools names no set, and the asker is not the System identity.
 pub const TOOL_SET_REQUIRED: RefusalCode = RefusalCode::new("TOOL_SET_REQUIRED");
+
+/// The parameter of a question that carries its set by itself: [`AskedTools`].
+pub const TOOL_SET_PARAM: &str = "tool_set";
+
+/// The value of [`TOOL_SET_PARAM`], for a question whose own parameters have no place for a set.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct AskedTools {
+    /// The servers all of whose tools, prompts, resources and skills take part.
+    #[serde(default)]
+    pub servers: Option<BoundedVec<String, MAX_ASKED_SERVERS>>,
+    /// Single tools that take part beside them.
+    #[serde(default)]
+    pub tools: Option<BoundedVec<String, MAX_ASKED_TOOLS>>,
+}
+
+impl AskedTools {
+    /// The set these fields name.
+    pub fn tool_set(&self) -> ToolSet {
+        ToolSet::of(&self.servers, &self.tools)
+    }
+}
 
 /// The servers and the single tools a question names. Without both it is the whole tenant; an
 /// empty list names no tool.

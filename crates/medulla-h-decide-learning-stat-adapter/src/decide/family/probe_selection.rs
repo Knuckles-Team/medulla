@@ -111,7 +111,8 @@ fn conclude_selection(ctx: &ExecutionContext, request: &DecideRequest) -> Result
         classification_under: None,
     };
     // The tenant's own components only: the read is keyed by the verified tenant.
-    let entries = library_candidates(ctx.store, ctx.tenant_id, &scope)?.entries;
+    let entries =
+        library_candidates(ctx.store, ctx.tenant_id, &scope, &Default::default())?.entries;
     let mut attacks = Vec::new();
     let mut transforms = Vec::new();
     for entry in &entries {

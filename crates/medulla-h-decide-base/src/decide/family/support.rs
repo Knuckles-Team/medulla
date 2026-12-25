@@ -2,14 +2,18 @@
 //! one-declared-option gate and the advisory answer every plan-shaped family
 //! returns.
 
+use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
+use medulla_decision_statistical_types::decision::tool_set::{ToolSet, TOOL_SET_PARAM};
 use medulla_decision_stats::decision::ladder::LadderResult;
+use medulla_persistence_records::connector_pack_rows::pack_connector;
 use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode,
     medulla_decision_types::decision::statistical::DecideRequest,
     medulla_decision_types::decision::statistical::ScoredOption,
     medulla_decision_types::decision::statistical::StatisticalOutcome,
+    medulla_decision_types::decision::statistical::TypedParam,
     medulla_decision_types::decision::statistical::TypedValue,
 };
 use {
@@ -36,6 +40,58 @@ pub fn param<'a>(request: &'a DecideRequest, name: &str) -> Result<Option<&'a Ty
         return Err(invalid(format!("parameter {name} is given more than once")));
     }
     Ok(first.map(|p| &p.value))
+}
+
+/// The set of tools the parameter `tool_set` of a question names, if it has one
+/// (MEDULLA-DECISION-ENGINE-R134.110.8). The guard of `Decide` and every reader of the library
+/// take the set from here.
+pub fn named_tools(params: &[TypedParam]) -> Result<Option<ToolSet>, String> {
+    let mut found = params.iter().filter(|param| {
+        param.name == TOOL_SET_PARAM || matches!(param.value, TypedValue::ToolSet(_))
+    });
+    let Some(param) = found.next() else {
+        return Ok(None);
+    };
+    match (&param.value, found.next()) {
+        (TypedValue::ToolSet(asked), None) if param.name == TOOL_SET_PARAM => {
+            Ok(Some(asked.tool_set()))
+        }
+        _ => Err(invalid(format!(
+            "a question has at most one tool_set, in the parameter {TOOL_SET_PARAM}"
+        ))),
+    }
+}
+
+/// Whether a component of `kind` is a part of a connector or names one.
+pub fn is_connector_kind(kind: AgentComponentKind) -> bool {
+    matches!(
+        kind,
+        AgentComponentKind::Tool
+            | AgentComponentKind::Toolset
+            | AgentComponentKind::McpServer
+            | AgentComponentKind::McpPrompt
+            | AgentComponentKind::McpResource
+            | AgentComponentKind::SystemPrompt
+            | AgentComponentKind::Skill
+    )
+}
+
+/// Whether `set` lets the asker see a component of the library. A part of a connector is seen when
+/// the set names the connector or the part. A prompt or a skill that no connector brought is not a
+/// tool, so every set lets it through; a tool, a toolset or a server is seen only when named.
+pub fn within(set: &ToolSet, component_id: &str, kind: AgentComponentKind) -> bool {
+    match pack_connector(component_id) {
+        Some(connector) => set.holds(component_id, connector),
+        None => {
+            let usable = matches!(
+                kind,
+                AgentComponentKind::Tool
+                    | AgentComponentKind::Toolset
+                    | AgentComponentKind::McpServer
+            );
+            !usable || set.holds(component_id, component_id)
+        }
+    }
 }
 
 /// The integer parameter `name`, if present; any other type refuses.

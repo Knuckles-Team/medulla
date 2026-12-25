@@ -77,6 +77,7 @@ fn evolution_request(
         },
     ];
     params.extend(extra);
+    params.push(tool_set(&[]));
     let mut request = declared_request(
         schema,
         tenant,
@@ -373,12 +374,17 @@ async fn candidates_are_proposals_only() {
             kinds: BoundedVec::new(vec![AgentComponentKind::Skill]).unwrap(),
             classification_under: None,
         };
-        medulla_h_decide_families::decide::candidates::library_candidates(&h.store, tenant, &scope)
-            .unwrap()
-            .entries
-            .iter()
-            .map(|e| (e.component_id.clone(), e.definition_digest.clone()))
-            .collect::<Vec<_>>()
+        medulla_h_decide_families::decide::candidates::library_candidates(
+            &h.store,
+            tenant,
+            &scope,
+            &Default::default(),
+        )
+        .unwrap()
+        .entries
+        .iter()
+        .map(|e| (e.component_id.clone(), e.definition_digest.clone()))
+        .collect::<Vec<_>>()
     };
     let before = (library(TENANT), library(OTHER_TENANT));
 

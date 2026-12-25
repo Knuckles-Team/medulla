@@ -62,20 +62,18 @@ const MAX_NAMED_LEFT_OUT: usize = 5;
 /// The family of the `tool_relevance` question kind.
 pub struct ToolRelevanceFamily;
 
-fn assignment(request: &DecideRequest) -> Result<&ToolAssignmentRequest, String> {
-    let mut found = request
-        .params
-        .iter()
-        .filter(|param| param.name == PARAM_ASSIGNMENT);
-    match (found.next(), found.next()) {
-        (Some(param), None) => match &param.value {
+/// The assignment a tool_relevance question asks for: its one parameter. The guard of `Decide` and
+/// the ranking read the same one, so a second parameter can not stand for the set of the first.
+pub fn assignment(request: &DecideRequest) -> Result<&ToolAssignmentRequest, String> {
+    match request.params.as_slice() {
+        [param] if param.name == PARAM_ASSIGNMENT => match &param.value {
             TypedValue::ToolAssignment(assignment) => Ok(assignment.as_ref()),
             _ => Err(invalid(format!(
                 "parameter {PARAM_ASSIGNMENT} is not a tool_assignment"
             ))),
         },
         _ => Err(invalid(format!(
-            "a tool_relevance question requires exactly one {PARAM_ASSIGNMENT} parameter"
+            "a tool_relevance question requires exactly one parameter, {PARAM_ASSIGNMENT}"
         ))),
     }
 }

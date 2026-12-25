@@ -138,6 +138,14 @@ def tool_set(
     return {field: list(names) for field, names in named.items() if names is not None}
 
 
+def tool_set_params(
+    servers: Sequence[str] | None, tools: Sequence[str] | None
+) -> list[dict[str, Any]]:
+    """The parameter ``tool_set`` of a question whose own parameters hold no set."""
+    named = tool_set(servers, tools)
+    return [param("tool_set", "tool_set", named)] if named else []
+
+
 def capability_designation_request(
     tenant_id: str,
     question_id: str,
@@ -346,6 +354,8 @@ def usage_guidance_request(
     feature_schema: Mapping[str, Any],
     *,
     graph: str | None = None,
+    servers: Sequence[str] | None = None,
+    tools: Sequence[str] | None = None,
     policy: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """A ``usage_guidance`` ``Decide`` request: how and when to use a connector.
@@ -353,7 +363,8 @@ def usage_guidance_request(
     ``connector`` is the pack's connector node (``mcp-server://<name>``) and
     ``job_class`` the class whose ``:hasStep`` chain is ordered. The engine
     reads the pack and the tenant's tool outcomes itself, so the one declared
-    candidate is the question id.
+    candidate is the question id. ``servers`` and ``tools`` name what the asker
+    may use (:func:`tool_set`).
     """
     params = [
         param("connector", "iri", connector),
@@ -361,6 +372,7 @@ def usage_guidance_request(
     ]
     if graph is not None:
         params.append(param("graph", "text", graph))
+    params.extend(tool_set_params(servers, tools))
     return decide_request(
         tenant_id,
         (question_id, "usage_guidance", "ordinary"),
@@ -485,6 +497,8 @@ def skill_plan_request(
     query: Mapping[str, Any],
     feature_schema: Mapping[str, Any],
     *,
+    servers: Sequence[str] | None = None,
+    tools: Sequence[str] | None = None,
     policy: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build an automatic ``TaskPlan`` question over the tenant's published skills.
@@ -492,6 +506,7 @@ def skill_plan_request(
     ``query`` is the ``SkillPlanQuery`` wire shape: ``output_task_id`` and
     ``subtasks`` (``id``, ``text``, ``depends_on``). The engine covers each
     subtask with a published skill and returns the dependency-ordered plan.
+    ``servers`` names the connectors whose skills take part (:func:`tool_set`).
     """
     return decide_request(
         tenant_id,
@@ -499,7 +514,10 @@ def skill_plan_request(
         declared(DeclaredOption(task["id"]) for task in query["subtasks"]),
         feature_schema,
         policy=policy,
-        params=[param("skill_query", "skill_plan_query", query)],
+        params=[
+            param("skill_query", "skill_plan_query", query),
+            *tool_set_params(servers, tools),
+        ],
         max_records=1,
     )
 

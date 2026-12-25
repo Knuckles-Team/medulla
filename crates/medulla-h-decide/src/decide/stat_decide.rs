@@ -186,37 +186,17 @@ async fn within_visibility<T>(
     read.await
 }
 
-/// Refuse a question about tools that names no set, unless the System identity asks
-/// (MEDULLA-DECISION-ENGINE-R134.110.8). Only the host knows which servers and tools a person or a
-/// run may use, so an answer over the whole tenant would name tools the asker has no right to.
+/// Refuse a question that reads the tools or connectors of the tenant and names no set, unless the
+/// System identity asks (MEDULLA-DECISION-ENGINE-R134.110.8). Only the host knows which servers and
+/// tools a person or a run may use, so an answer over the whole tenant would name tools the asker
+/// has no right to.
 async fn named_tool_set(
     state: &Arc<RwLock<ServerState>>,
     verified: &VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<(), String> {
-    use medulla_decision_statistical_types::decision::process_plan::ProcessPlanRequest;
     use medulla_decision_statistical_types::decision::tool_set::TOOL_SET_REQUIRED;
-    use medulla_decision_types::decision::statistical::TypedValue;
-    use medulla_h_decide_base::decide::family::support::json_param;
-    use medulla_h_decide_learning::decide::family::process_plan::PARAM_REQUEST;
-    let set = match request.question.kind {
-        // A question that is malformed is refused as such by its family.
-        QuestionKind::ProcessPlan => json_param::<ProcessPlanRequest>(request, PARAM_REQUEST)
-            .ok()
-            .map(|asked| asked.tool_set()),
-        QuestionKind::ToolRelevance
-        | QuestionKind::LoadSet
-        | QuestionKind::CapabilityDesignation => {
-            request.params.iter().find_map(|param| match &param.value {
-                TypedValue::ToolAssignment(asked) => Some(asked.tool_set()),
-                TypedValue::LoadSet(asked) => Some(asked.tool_set()),
-                TypedValue::CapabilityDesignation(asked) => Some(asked.tool_set()),
-                _ => None,
-            })
-        }
-        _ => None,
-    };
-    if !set.is_some_and(|set| set.is_whole()) {
+    if !super::tool_guard::reads_the_whole_tenant(request)? {
         return Ok(());
     }
     // The owner of an instance without sign-in is registered as System; a program that such an

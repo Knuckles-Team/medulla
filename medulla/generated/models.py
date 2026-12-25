@@ -34543,6 +34543,13 @@ class ThoughtNode(BaseModel):
     tokens: Annotated[int, Field(ge=0)]
 
 
+class AskedTools(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    servers: BoundedVec_string_1024 | None = Field(default=None)
+    tools: BoundedVec_string_4096 | None = Field(default=None)
+
+
 class ToolAssignmentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -34796,6 +34803,13 @@ class TypedValueToolAssignment(BaseModel):
     value: ToolAssignmentRequest
 
 
+class TypedValueToolSet(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    type: Literal["tool_set"]
+    value: AskedTools
+
+
 class TypedValueTopology(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -34987,6 +35001,7 @@ TypedValue = Annotated[
     | TypedValueTemporalQuery
     | TypedValueThoughtSearch
     | TypedValueToolAssignment
+    | TypedValueToolSet
     | TypedValueTopology
     | TypedValueRewardDecomposition
     | TypedValueCurriculumPromotion
@@ -50082,6 +50097,7 @@ __all__ = [
     "AsrOpTranscribeFileBody",
     "AsrTranscriptSegment",
     "AsrTranscription",
+    "AskedTools",
     "AssemblyConstraints",
     "AssemblyRequest",
     "AssemblyRequirements",
@@ -56111,6 +56127,7 @@ __all__ = [
     "TypedValueTemporalQuery",
     "TypedValueThoughtSearch",
     "TypedValueToolAssignment",
+    "TypedValueToolSet",
     "TypedValueTopology",
     "UniquenessProof",
     "UniquenessScope",

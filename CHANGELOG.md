@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Security (3.3.6): every question that reads tools names them
+
+`UsageGuidance`, a plan over published skills and every question whose candidates are the tools, servers,
+prompts, resources or skills of the library answer only within the parameter `tool_set`; without it they
+refuse `TOOL_SET_REQUIRED`, except for the System identity. `ToolRelevance` refuses a second parameter,
+which could stand for the set of the first (MEDULLA-DECISION-ENGINE-R134.110.8).
+
 ## Fixed (3.3.6): an engine with room keeps every graph in memory
 
 Each connector has a graph of its own, and the memory budget counted each as a tenant. The graph of the

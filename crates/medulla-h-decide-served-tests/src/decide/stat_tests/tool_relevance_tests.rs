@@ -704,3 +704,100 @@ async fn a_named_program_of_an_instance_without_sign_in_names_its_tools() {
     let refused = decode::<DecisionBatch>(answer.await).unwrap_err();
     assert!(refused.contains("TOOL_SET_REQUIRED"), "{refused}");
 }
+
+/// The guard and the ranking read the same parameter. A second one, with an empty set, does not
+/// open the tenant: not before the assignment, not behind it, not for a person and not for a run.
+// spec: MEDULLA-DECISION-ENGINE-R134.110.8
+#[tokio::test]
+async fn a_second_parameter_never_stands_for_the_set_of_the_assignment() {
+    use medulla_decision_statistical_types::decision::tool_set::{AskedTools, TOOL_SET_PARAM};
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+
+    let mut isolation = ServerState::test_isolation("root");
+    for agent_id in ["alice", "host"] {
+        isolation.register_agent(AgentIdentity {
+            agent_id: agent_id.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        });
+    }
+    let h = Harness::with_isolation(isolation).await;
+    publish_catalog(&h, TENANT);
+    let person = VerifiedRequestContext::verified_for_test_in_tenant("alice", TENANT);
+    let run = VerifiedRequestContext::verified_for_test_in_tenant("host", TENANT)
+        .acting_under_delegation("alice", Vec::new(), vec!["kg:read".to_string()])
+        .unwrap();
+    assert!(run.acting_host().is_some());
+
+    let whole = || assignment("", 10, u32::MAX, &[], None);
+    let mut renamed = whole();
+    renamed.name = "other".to_string();
+    if let TypedValue::ToolAssignment(asked) = &mut renamed.value {
+        asked.servers = Some(BoundedVec::default());
+    }
+    let empty = TypedParam {
+        name: TOOL_SET_PARAM.to_string(),
+        value: TypedValue::ToolSet(Box::new(AskedTools {
+            servers: Some(BoundedVec::default()),
+            tools: None,
+        })),
+    };
+    for asker in [&person, &run] {
+        for second in [&renamed, &empty] {
+            for params in [vec![whole(), second.clone()], vec![second.clone(), whole()]] {
+                let mut asked = relevance_request(&h, TENANT, DecisionPolicyRef::Default, whole());
+                asked.params = BoundedVec::new(params).unwrap();
+                let answer =
+                    medulla_h_decide::decide::statistical::handle_decide(&h.state, 1, asker, asked);
+                let refused = decode::<DecisionBatch>(answer.await).unwrap_err();
+                assert!(refused.contains("PARAMETER_INVALID"), "{refused}");
+                assert!(!refused.contains("report"), "{refused}");
+            }
+        }
+    }
+}
+
+/// Any question can take its candidates from the library. Without a set it would list the tools of
+/// the tenant, whatever its kind is called.
+// spec: MEDULLA-DECISION-ENGINE-R134.110.8
+#[tokio::test]
+async fn a_question_of_another_kind_lists_only_the_tools_it_names() {
+    use medulla_decision_statistical_types::decision::tool_set::{AskedTools, TOOL_SET_PARAM};
+    use medulla_decision_types::decision::request::LibraryCandidateScope;
+    let h = Harness::with_isolation(ServerState::test_isolation("root")).await;
+    publish_catalog(&h, TENANT);
+    let scope = LibraryCandidateScope {
+        kinds: BoundedVec::new(vec![AgentComponentKind::Tool]).unwrap(),
+        classification_under: None,
+    };
+    let schema = publish_route_schema_in(&h, TENANT);
+    let ask = |params: Vec<TypedParam>| {
+        let mut asked = request(
+            &schema,
+            None,
+            DecisionPolicyRef::Default,
+            QuestionSafety::Ordinary,
+        );
+        asked.candidates = CandidateSource::AgentLibrary {
+            scope: scope.clone(),
+        };
+        asked.params = BoundedVec::new(params).unwrap();
+        asked
+    };
+    let refused = decide(&h, ask(Vec::new())).await.unwrap_err();
+    assert!(refused.contains("TOOL_SET_REQUIRED"), "{refused}");
+
+    let none = TypedParam {
+        name: TOOL_SET_PARAM.to_string(),
+        value: TypedValue::ToolSet(Box::new(AskedTools {
+            servers: Some(BoundedVec::default()),
+            tools: None,
+        })),
+    };
+    // Nothing is named, so the answer or its refusal shows no tool of the tenant.
+    let answer = format!("{:?}", decide(&h, ask(vec![none])).await);
+    assert!(!answer.contains("TOOL_SET_REQUIRED"), "{answer}");
+    assert!(!answer.contains("tool-"), "{answer}");
+}
