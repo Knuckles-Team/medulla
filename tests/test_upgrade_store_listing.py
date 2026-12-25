@@ -1,4 +1,4 @@
-"""A reopened store lists its graphs after a patch upgrade
+"""A reopened store lists its graphs
 (MEDULLA-DURABLE-KERNEL-R861.2).
 
 A writer engine bootstraps a store, registers an identity with no grants and creates a
@@ -10,21 +10,17 @@ none, and dropped every graph without an access decision, on any restart.
 The stored policy still decides: the System identity sees both graphs, and the
 registered identity with no grants, or an unregistered principal, sees neither.
 
-The writer is this build, and also the previous patch's published engine when
-`MEDULLA_PREVIOUS_PATCH_BINARY` names it (the `medulla/_bin/medulla-server` of `pip
-install medulla==<previous>`). A store binds to its files' device and inode, so a
-copied store cannot be committed as a fixture; the writer creates it in place.
-Between writer and reader the test runs `store-upgrade apply`, the documented
-offline step.
+A store binds to the device and inode of its files, so a copied store cannot be
+committed as a fixture; the test writes it in place.
 """
 
 import asyncio
 import json
 import os
-import subprocess
 from pathlib import Path
 
 import pytest
+from _earlier_store import answered, contents
 from conftest import find_server_binary, spawn_server, stop_server, wait_for_server
 
 from medulla.client import MedullaClient
@@ -145,16 +141,16 @@ class _Store:
         self.log = root / "engine.log"
         self.persist.mkdir()
 
-    def upgrade(self, binary: str) -> None:
-        """The operator's offline step between patches; a no-op on a current store."""
+    def start(self, binary: str) -> list[str]:
+        """The command that serves this store."""
 
-        upgraded = subprocess.run(
-            [binary, "store-upgrade", "apply", str(self.persist), "--confirm"],
-            capture_output=True,
-            text=True,
-            timeout=300,
-        )
-        assert upgraded.returncode == 0, upgraded.stdout + upgraded.stderr
+        return [
+            binary,
+            "--socket-path",
+            self.socket,
+            "--persist-dir",
+            str(self.persist),
+        ]
 
     def run(self, binary: str, check, *, hard: bool = False, **extra: str) -> str:
         """Serve the store once with `extra` environment; return the engine log.
@@ -164,7 +160,7 @@ class _Store:
         if os.path.exists(self.socket):
             os.remove(self.socket)
         process = spawn_server(
-            [binary, "--socket-path", self.socket, "--persist-dir", str(self.persist)],
+            self.start(binary),
             env={**_env(self.state), **extra},
             log_path=self.log,
         )
@@ -181,8 +177,14 @@ class _Store:
         return self.log.read_text(errors="replace")
 
 
+def _previous_patch() -> str:
+    return os.environ.get(PREVIOUS_PATCH_ENV, "").strip()
+
+
 def _writers() -> list:
-    previous = os.environ.get(PREVIOUS_PATCH_ENV, "").strip()
+    """This build, and the release that `MEDULLA_PREVIOUS_PATCH_BINARY` names."""
+
+    previous = _previous_patch()
     return [
         pytest.param("", id="written-by-this-build"),
         pytest.param(
@@ -196,11 +198,15 @@ def _writers() -> list:
     ]
 
 
-@pytest.mark.parametrize("writer", _writers())
-def test_reopened_store_lists_graphs_for_the_stored_policy(writer, tmp_path):
+def _binary() -> str:
     binary = find_server_binary()
     if binary is None:
         pytest.skip("build the full-featured engine binary before this served test")
+    return binary
+
+
+def test_reopened_store_lists_graphs_for_the_stored_policy(tmp_path):
+    binary = _binary()
     store = _Store(tmp_path)
 
     async def reopened() -> None:
@@ -209,21 +215,33 @@ def test_reopened_store_lists_graphs_for_the_stored_policy(writer, tmp_path):
             listed = await _listed(store.socket, stranger)
             assert not isinstance(listed, list) or listed == [], (stranger, listed)
 
-    store.run(writer or binary, lambda: _written(store.socket))
-    store.upgrade(binary)
+    store.run(binary, lambda: _written(store.socket))
     store.run(binary, reopened)
-    # A second restart of the upgraded store still lists both graphs.
+    # A second restart still lists both graphs.
     store.run(binary, reopened)
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R070.10")
+def test_a_store_of_this_format_passes_inspect_and_apply_unchanged(tmp_path):
+    """Later releases carry this format over, so the commands that do it stay proven."""
+
+    binary = _binary()
+    store = _Store(tmp_path)
+    store.run(binary, lambda: _written(store.socket))
+    before = contents(store.persist)
+    for verb in (["inspect"], ["apply", "--confirm"], ["inspect"]):
+        code, output = answered(
+            [binary, "store-upgrade", verb[0], str(store.persist), *verb[1:]]
+        )
+        assert code == 0, (verb, output)
+        assert contents(store.persist) == before, verb
+    assert "result: ready" in output, output
+    store.run(binary, lambda: _lists_both(store.socket))
 
 
 @pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R862.20")
-@pytest.mark.parametrize("writer", _writers())
-def test_the_first_start_on_a_store_of_the_last_release_serves(writer, tmp_path):
-    """The last release keeps no engine record. Its store serves and is not held."""
-
-    binary = find_server_binary()
-    if binary is None:
-        pytest.skip("build the full-featured engine binary before this served test")
+def test_a_store_that_lost_its_engine_record_is_held(tmp_path):
+    binary = _binary()
     store = _Store(tmp_path)
     record = store.persist / "ENGINE_STATE.json"
     held: list[bool] = []
@@ -235,11 +253,10 @@ def test_the_first_start_on_a_store_of_the_last_release_serves(writer, tmp_path)
         finally:
             await client.close()
 
-    store.run(writer or binary, lambda: _written(store.socket))
-    assert record.exists() == (not writer)
+    store.run(binary, lambda: _written(store.socket))
     store.run(binary, asks)
     assert json.loads(record.read_text())["state"] == "serving"
-    # The present layout of the graph store shows that there was a record.
+    # The layout of the graph store shows that there was a record.
     record.unlink()
     store.run(binary, asks)
     assert held == [False, True]

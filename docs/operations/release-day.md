@@ -84,8 +84,8 @@ Name each file that follows later, with the date of the decision from `.github/r
 
 ```bash
 publish record --set set --smoke smoke.json --out evidence.json \
-  --follows "medulla-$VERSION-cp39-abi3-macosx_11_0_arm64.whl=2026-12-22" \
-  --follows "medulla-$VERSION.tar.gz=2026-12-22"
+  --follows "medulla-$VERSION-cp39-abi3-macosx_11_0_arm64.whl=<date>" \
+  --follows "medulla-$VERSION.tar.gz=<date>"
 ```
 
 ## 6. Sign off

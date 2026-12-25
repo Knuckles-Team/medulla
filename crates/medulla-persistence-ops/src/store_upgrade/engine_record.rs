@@ -135,9 +135,10 @@ pub(super) fn ensure_record(
     write_first_record(data_dir, now_ms(), lost)
 }
 
-/// Admit an engine to its data directory, before it opens or upgrades a store: no restore was cut
-/// off there, the engine was not moved away, and the directory has an engine record.
+/// Admit an engine to its data directory, before it opens or upgrades a store: every store has the
+/// format of this build, no restore was cut off there, the engine was not moved away, and the directory has an engine record.
 pub fn admit_engine(data_dir: &Path, _lock: &PersistDirLock) -> Result<(), String> {
+    super::format_gate::refuse_other_formats(data_dir)?;
     medulla_persistence_shardops::restore_run::refuse_interrupted_restore(data_dir)?;
     refuse_retired(data_dir)?;
     ensure_record(data_dir, || evidence(data_dir))

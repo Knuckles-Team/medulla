@@ -2,6 +2,7 @@ use crate::owner::identity::PhysicalStoreIdentity;
 use crate::owner::layout::OwnerLayout;
 use crate::physical::manifest::OwnerManifest;
 use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
+use medulla_storage_recovery::physical::format_mark::{admit_format, declared_format};
 use medulla_storage_recovery::tables::OWNER_MANIFEST;
 use redb::{ReadTransaction, ReadableTable, WriteTransaction};
 
@@ -95,6 +96,8 @@ where
     Ok(manifest)
 }
 
+/// The manifest row of another store format is refused by its number, before it is decoded.
+///
 /// Decode the single manifest row WITHOUT validating it against this build's
 /// layouts, so a predecessor file can be identified rather than refused as a
 /// generic mismatch. Callers that serve the store use [`read_manifest`];
@@ -110,7 +113,10 @@ where
         table,
         MANIFEST_KEY,
         "mutation store must contain exactly one owner manifest",
-        decode_ledger_record::<OwnerManifest>,
+        |row| {
+            admit_format(declared_format(row)?)?;
+            decode_ledger_record::<OwnerManifest>(row)
+        },
     )?
     .ok_or_else(|| "mutation owner manifest is missing".to_string())
 }

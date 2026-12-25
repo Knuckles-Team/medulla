@@ -15,6 +15,7 @@ use medulla_storage::{
 
 use super::auto_migrate::{refuse_emptied, AutoMigration, AutoMigrationError};
 use super::discover::StoreFile;
+use super::format_gate::admit_store;
 use super::owner_record::{self, OwnerRecords};
 use super::progress::told;
 use super::report::{Closed, StoreReport};
@@ -103,6 +104,9 @@ pub(super) fn classify_stores<'a>(
         if std::fs::metadata(&store.path).is_ok_and(|file| file.len() == 0) {
             return Format::Empty;
         }
+        if let Err(refusal) = admit_store(store, false) {
+            return Format::Other(refusal);
+        }
         match classify_owner_store_format(&store.path) {
             Ok(format) => Format::Declared(format),
             Err(reason) => match redb::ReadOnlyDatabase::open(&store.path) {
@@ -128,6 +132,9 @@ pub(super) fn classify_stores<'a>(
 /// The format of one store file, as a read-only look finds it.
 pub(super) enum Format {
     Declared(OwnerStoreFormat),
+    /// Another release wrote the file in its store format; the refusal of that number. The gate of
+    /// the run meets most of them; this one is a file that had to be recovered first.
+    Other(String),
     /// The file was not closed cleanly; its manifest can not be read without a recovery.
     Unclean,
     /// The file opens but declares no owner manifest.
@@ -148,7 +155,7 @@ impl Format {
             }
             Self::Declared(_) | Self::Undeclared(_) => Some(Closed::WithoutMarker),
             Self::Unclean => Some(Closed::NotCleanly),
-            Self::Damaged(_) | Self::Empty => None,
+            Self::Other(_) | Self::Damaged(_) | Self::Empty => None,
         }
     }
 }
@@ -259,6 +266,13 @@ pub(super) fn check_store(store: &StoreFile, format: Format, staging: &Staging) 
             check_unclean(store, staging)
         }),
         Format::Undeclared(reason) => Finding::Unread(reason),
+        Format::Other(refusal) => Finding::refusal(
+            StoreReport::classified(&store.name, &Err(refusal.clone())),
+            AutoMigrationError::OtherFormat {
+                file: store.name.clone(),
+                refusal,
+            },
+        ),
         Format::Damaged(detail) => Finding::refusal(
             StoreReport::classified(&store.name, &Err(detail.clone())),
             AutoMigrationError::Damaged {

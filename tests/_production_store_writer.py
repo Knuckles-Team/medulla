@@ -1,4 +1,4 @@
-"""Write a representative store with the last production release.
+"""Write a representative store with the last 2.x release, or read it back.
 
 Spec: MEDULLA-DURABLE-KERNEL-R070.4. `test_store_upgrade_from_production.py`
 runs this file under the interpreter that holds the production client, so it
@@ -11,9 +11,10 @@ empty data directory and writes, through authenticated requests:
   its own idempotency key (every commit persists a signed authority record);
 * one content-addressed blob.
 
-It stops the engine cleanly and prints a JSON manifest of what it wrote.
+It stops the engine cleanly and prints a JSON manifest of what it wrote. With `read` it
+opens the store again, reads all of that and prints the manifest of what it found.
 
-Usage: python _production_store_writer.py <pin.json> <server> <root> <settings.json>
+Usage: _production_store_writer.py <pin.json> <server> <root> <settings.json> [read]
 """
 
 from __future__ import annotations
@@ -89,6 +90,18 @@ def _write_graph(client, graph: str) -> dict:
     return {"nodes": nodes, "edges": edges}
 
 
+def _read_graph(client, graph: str) -> dict:
+    nodes, edges = {}, []
+    for commit in range(COMMITS_PER_GRAPH):
+        source, target = f"{graph}-s{commit}", f"{graph}-t{commit}"
+        for node in (source, target):
+            stored = client.nodes.properties(node) or {}
+            nodes[node] = {key: stored.get(key) for key in ("kind", "commit")}
+        if client.edges.has(source, target):
+            edges.append([source, target])
+    return {"nodes": nodes, "edges": edges}
+
+
 def main() -> None:
     pin_path, server, root, settings_path = sys.argv[1:5]
     with open(pin_path, encoding="utf-8") as handle:
@@ -101,31 +114,41 @@ def main() -> None:
         importlib.import_module(pin["client_module"]), pin["client_class"]
     )
     process, socket = _start(server, root, _environment(pin, settings, persist, state))
+    reading = sys.argv[5:] == ["read"]
+
+    def connect(**context):
+        graph = context.pop("graph_name", "__commons__")
+        return client_class.connect(
+            socket_path=socket,
+            auth_secret=settings["auth_secret"],
+            verified_context={**settings["context"], **context},
+            graph_name=graph,
+        )
+
     try:
-        bootstrap = client_class.connect(
-            socket_path=socket,
-            auth_secret=settings["auth_secret"],
-            verified_context={
-                **settings["context"],
-                "roles": [],
-                "scopes": ["security:bootstrap"],
-            },
-        )
-        bootstrap.consensus.bootstrap_system_identity(
-            agent_id=settings["agent"],
-            signer_id=settings["agent"],
-            signer_key=settings["signer_key"],
-        )
-        bootstrap.close()
-        client = client_class.connect(
-            socket_path=socket,
-            auth_secret=settings["auth_secret"],
-            verified_context=settings["context"],
-        )
-        for graph in GRAPHS:
-            client.tenants.create(graph, "Agent")
-        written = {graph: _write_graph(client, graph) for graph in GRAPHS}
-        blob_digest = client.blob.store(BLOB)
+        if not reading:
+            bootstrap = connect(roles=[], scopes=["security:bootstrap"])
+            bootstrap.consensus.bootstrap_system_identity(
+                agent_id=settings["agent"],
+                signer_id=settings["agent"],
+                signer_key=settings["signer_key"],
+            )
+            bootstrap.close()
+        client = connect()
+        if reading:
+            written = {}
+            for graph in GRAPHS:
+                reader = connect(graph_name=graph)
+                written[graph] = _read_graph(reader, graph)
+                reader.close()
+            blob_digest = sys.stdin.read().strip()
+            if client.blob.fetch(blob_digest) != BLOB:
+                sys.exit("the blob of the store is not the one that was written")
+        else:
+            for graph in GRAPHS:
+                client.tenants.create(graph, "Agent")
+            written = {graph: _write_graph(client, graph) for graph in GRAPHS}
+            blob_digest = client.blob.store(BLOB)
         client.close()
     finally:
         process.terminate()

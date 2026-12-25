@@ -1148,7 +1148,7 @@ jobs:
           echo "MEDULLA_DIST_INFO_DIR=$RUNNER_TEMP/medulla-dist-info" >> "$GITHUB_ENV"
       - name: Fetch the pinned production engine and client
         run: python3 -I scripts/fetch_production_engine.py "$RUNNER_TEMP/production"
-      - name: Prove a production store migrates and serves
+      - name: Prove a store of the last 2.x release is refused and kept
         run: |
           # The migration refuses a store under /tmp; keep the base outside it.
           BT="$RUNNER_TEMP/production-upgrade"
@@ -1158,9 +1158,9 @@ jobs:
             MEDULLA_REQUIRE_PRODUCTION_UPGRADE=1 \
             PYTHONPATH="$MEDULLA_DIST_INFO_DIR${PYTHONPATH:+:$PYTHONPATH}" \
             python3 -m pytest tests/test_store_upgrade_from_production.py -p no:cacheprovider --timeout=900 --basetemp="$BT" -q -rfEs
-      - name: Fetch the last published release
+      - name: Fetch the last release of the earlier store format
         run: python3 -I scripts/fetch_last_release.py "$RUNNER_TEMP/last-release"
-      - name: Prove every kind of the last release reads and changes
+      - name: Prove a store of that release is refused and kept
         run: |
           BT="$RUNNER_TEMP/last-release-store"
           MEDULLA_TEST_BINARY="$PWD/target-isolated/debug/medulla-server" \

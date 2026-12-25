@@ -1,36 +1,29 @@
-"""A previous-patch store migrates when this build opens it (R070.2).
+"""A directory of an earlier store format is refused, and the earlier release keeps it.
 
-Spec row: MEDULLA-DURABLE-KERNEL-R070.2. A writer engine bootstraps a store and creates
-a
-tenant graph the way arbora does. This build then opens the same store with no offline
-step in between. It migrates every older but supported store under its own lock, then
-serves: `ListGraphs` returns both graphs for the System identity. A second restart
-finds nothing to migrate. With `MEDULLA_STORE_AUTO_MIGRATE=false` the engine
-keeps the offline refusal. It exits with the store's named format error and the
-`store-upgrade apply` command, and that command still works.
+Spec rows: MEDULLA-DURABLE-KERNEL-R070.2, MEDULLA-DURABLE-KERNEL-R070.10. The last
+release of the earlier store format writes a store in place, the way arbora does. This
+build refuses a start and the store commands by the name of the format, reads no
+record for it and changes no file. The earlier release then opens the directory again.
+The same holds when that release was killed, when one of its stores lies among those
+of this build, and when only the security state of it is left.
 
-The writer is this build, and also the previous patch's published engine when
-`MEDULLA_PREVIOUS_PATCH_BINARY` names it (the `medulla/_bin/medulla-server`
-of `pip install medulla==<previous>`). A store binds to its files' device and inode, so
-the writer creates it in place. The migration stages its scratch copy inside the data
-directory.
+`MEDULLA_PREVIOUS_PATCH_BINARY` names the engine of that release, the
+`medulla/_bin/medulla-server` that `scripts/fetch_last_release.py <dir>` prepares.
 """
 
-import os
-import re
-import subprocess
+import shutil
 
 import pytest
-from conftest import (
-    find_server_binary,
-    server_timeout,
-)
+from _earlier_store import EARLIER_FORMAT, TOO_OLD, answered, assert_refused, contents
 from test_upgrade_store_listing import (
     PREVIOUS_PATCH_ENV,
+    _binary,
+    _connect,
+    _context,
     _env,
     _lists_both,
+    _previous_patch,
     _Store,
-    _writers,
     _written,
 )
 
@@ -39,84 +32,105 @@ pytestmark = [
     pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R070.2"),
 ]
 
-SWITCH = "MEDULLA_STORE_AUTO_MIGRATE"
-ANSI = re.compile(r"\x1b\[[0-9;]*m")
-
-
-class _MigratingStore(_Store):
-    """A `_Store` an engine must also be able to refuse."""
-
-    def refused(self, binary: str, **extra: str) -> tuple[int, str]:
-        """Start an engine that must refuse the store; return its exit and output."""
-
-        if os.path.exists(self.socket):
-            os.remove(self.socket)
-        completed = subprocess.run(
-            [binary, "--socket-path", self.socket, "--persist-dir", str(self.persist)],
-            env={**_env(self.state), **extra},
-            capture_output=True,
-            text=True,
-            timeout=server_timeout(),
-        )
-        return completed.returncode, completed.stdout + completed.stderr
-
-
-def _previous_patch() -> str:
-    return os.environ.get(PREVIOUS_PATCH_ENV, "").strip()
-
-
-def _binary() -> str:
-    binary = find_server_binary()
-    if binary is None:
-        pytest.skip("build the full-featured engine binary before this served test")
-    return binary
-
-
-@pytest.mark.parametrize("writer", _writers())
-def test_open_migrates_a_previous_patch_store_and_serves(writer, tmp_path):
-    binary = _binary()
-    store = _MigratingStore(tmp_path)
-
-    def reopened():
-        return _lists_both(store.socket)
-
-    store.run(writer or binary, lambda: _written(store.socket))
-    first = ANSI.sub("", store.run(binary, reopened))
-    assert "store migration: finished" in first, first
-    if writer:
-        # A previous-patch store needs at least one registered upgrade.
-        assert "store migration: journal written" in first, first
-        assert 'outcome="migrated"' in first, first
-    assert "FORMAT_UPGRADE_REQUIRED" not in first, first
-    # Idempotent: the next open finds nothing to migrate and still serves.
-    second = ANSI.sub("", store.run(binary, reopened))
-    assert "store migration: journal written" not in second, second
-    assert 'outcome="nothing_to_do"' in second, second
-    assert not (
-        store.persist / ".store-upgrade-staging" / "auto-migrate.journal.json"
-    ).exists()
-
-
-@pytest.mark.skipif(
-    not _previous_patch(), reason=f"set {PREVIOUS_PATCH_ENV} to a previous-patch engine"
+earlier = pytest.mark.skipif(
+    not _previous_patch(),
+    reason=f"set {PREVIOUS_PATCH_ENV} to an engine of the earlier format",
 )
-def test_switch_off_keeps_the_offline_refusal_and_the_manual_command(tmp_path):
-    binary = _binary()
-    store = _MigratingStore(tmp_path)
 
-    store.run(_previous_patch(), lambda: _written(store.socket))
-    code, output = store.refused(binary, **{SWITCH: "false"})
+
+@earlier
+@pytest.mark.parametrize("killed", [False, True], ids=["closed", "killed"])
+def test_a_store_of_the_earlier_format_is_refused_and_stays_as_it_was(killed, tmp_path):
+    binary, before = _binary(), _previous_patch()
+    store = _Store(tmp_path)
+    store.run(before, lambda: _written(store.socket), hard=killed)
+    assert_refused(
+        binary, store.persist, store.start(binary), _env(store.state), store.state
+    )
+    # The release that wrote it opens it again and reads its graphs.
+    store.run(before, lambda: _lists_both(store.socket))
+
+
+@earlier
+def test_one_earlier_store_among_the_stores_of_this_build_refuses_the_start(tmp_path):
+    binary = _binary()
+    (tmp_path / "earlier").mkdir()
+    (tmp_path / "current").mkdir()
+    source, store = _Store(tmp_path / "earlier"), _Store(tmp_path / "current")
+    source.run(_previous_patch(), lambda: _written(source.socket))
+    store.run(binary, lambda: _written(store.socket))
+    before = contents(store.persist)
+    for name in ("s3-index/kv.redb", "sql-catalog/earlier.redb", "blob.redb"):
+        placed = store.persist / name
+        kept = placed.with_suffix(".kept")
+        folder = placed.parent
+        made = not folder.exists()
+        folder.mkdir(exist_ok=True)
+        if placed.exists():
+            placed.rename(kept)
+        shutil.copyfile(source.persist / "rbac.redb", placed)
+        mixed = contents(store.persist, store.state)
+        code, output = answered(store.start(binary), _env(store.state))
+        assert code == 1, output
+        assert TOO_OLD in output and EARLIER_FORMAT in output, output
+        assert f"Stores: {name}\n" in output + "\n", output
+        assert contents(store.persist, store.state) == mixed, name
+        placed.unlink()
+        if kept.exists():
+            kept.rename(placed)
+        if made:
+            folder.rmdir()
+    assert contents(store.persist) == before
+    store.run(binary, lambda: _lists_both(store.socket))
+
+
+@earlier
+def test_the_security_state_of_the_earlier_format_is_refused_too(tmp_path):
+    binary, before = _binary(), _previous_patch()
+    store = _Store(tmp_path)
+    store.run(before, lambda: _written(store.socket))
+    kept = store.persist.rename(tmp_path / "kept")
+    store.persist.mkdir()
+    state = contents(store.state)
+    code, output = answered(store.start(binary), _env(store.state))
     assert code != 0, output
-    assert "GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED" in output, output
-    assert "store-upgrade apply" in output, output
-    # The manual command stays, and the store then serves with the switch off.
-    store.upgrade(binary)
-    store.run(binary, lambda: _lists_both(store.socket), **{SWITCH: "false"})
+    assert TOO_OLD in output and EARLIER_FORMAT in output, output
+    assert contents(store.state) == state
+    shutil.rmtree(store.persist)
+    kept.rename(store.persist)
+    store.run(before, lambda: _lists_both(store.socket))
+
+
+@earlier
+def test_a_backup_of_the_earlier_format_is_refused_and_restores_nothing(tmp_path):
+    binary, before = _binary(), _previous_patch()
+    store = _Store(tmp_path)
+    bundles = tmp_path / "bundles"
+    bundles.mkdir(mode=0o700)
+
+    async def backed_up() -> None:
+        await _written(store.socket)
+        client = await _connect(store.socket, _context())
+        try:
+            await client.admin.backup("earlier")
+        finally:
+            await client.close()
+
+    store.run(before, backed_up, MEDULLA_BACKUP_ROOT=str(bundles))
+    bundle, target = bundles / "earlier", tmp_path / "target"
+    held = contents(bundle)
+    command = [binary, "restore", "--bundle", str(bundle), "--persist-dir", str(target)]
+    code, output = answered([*command, "--shards", "1"], _env(store.state))
+    assert code != 0, output
+    assert TOO_OLD in output and EARLIER_FORMAT in output, output
+    assert contents(bundle) == held
+    assert not list(target.rglob("*.redb")), output
 
 
 def test_an_invalid_switch_value_is_refused_by_name(tmp_path):
     binary = _binary()
-    store = _MigratingStore(tmp_path)
-    code, output = store.refused(binary, **{SWITCH: "sometimes"})
+    store = _Store(tmp_path)
+    env = {**_env(store.state), "MEDULLA_STORE_AUTO_MIGRATE": "sometimes"}
+    code, output = answered(store.start(binary), env)
     assert code != 0, output
     assert "STORE_AUTO_MIGRATE_INVALID_SWITCH" in output, output

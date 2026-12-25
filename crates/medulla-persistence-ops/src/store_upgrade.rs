@@ -34,6 +34,7 @@ mod catalog_rebuild;
 mod check;
 mod discover;
 mod engine_record;
+mod format_gate;
 #[cfg(feature = "graph-copy")]
 pub mod graph_copy;
 /// MEDULLA-IDENTITY-R765.6: the one content upgrade step that records the
@@ -158,6 +159,7 @@ fn inspect_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Str
                 .to_string(),
         );
     }
+    format_gate::refuse_other_formats(&data_dir)?;
     let staging = Staging::new(&data_dir, options);
     let stores = discover_complete(&data_dir, false)?;
     let mut problems = auto_migrate::AutoMigration::default();
@@ -219,6 +221,7 @@ fn apply_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Strin
 
 /// [`apply`] for the holder of the lock of `data_dir`.
 fn apply_locked(data_dir: &Path, options: &ApplyOptions) -> Result<Report, String> {
+    format_gate::refuse_other_formats(data_dir)?;
     let staging = Staging::new(data_dir, options);
     let stores = discover_complete(data_dir, false)?;
     let mut checks = auto_migrate::AutoMigration::default();
