@@ -56,6 +56,10 @@ pub mod stack_frame;
 pub mod delivery;
 // MEDULLA-SDLC-R030.1 — the defect machine: edge table D01 to D09 and its one transition function.
 pub mod defect_machine;
+/// The state machine of the mode of a project (MEDULLA-SDLC-R012.8).
+pub mod project_mode_machine;
+/// The state machine of the review of a proposal (MEDULLA-SDLC-R017.6).
+pub mod proposal_machine;
 // MEDULLA-SDLC-R030.4 — the requirement-row state machine.
 pub mod spec_machine;
 // MEDULLA-UNIFIED-DATA-PLANE-R038.7.1 — the web metasearch capability and its result record.

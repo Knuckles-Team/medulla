@@ -44,6 +44,7 @@ medulla-result-types = { path = "../medulla-result-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-retrieval = { path = "../medulla-retrieval" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
+medulla-source-types = { path = "../medulla-source-types" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-sql = { path = "../medulla-sql" }

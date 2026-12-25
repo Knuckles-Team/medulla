@@ -105,7 +105,7 @@ fn masks_and_filters_rewrite_the_plan() {
 
     // All four methods land as mask expressions; the exempt column and the
     // untagged column stand raw.
-    let channels = match &plan.ops[2] {
+    let channels = match &plan.ops[3] {
         Op::Project { channels } => channels.clone(),
         _ => panic!("projection lost"),
     };
@@ -121,11 +121,13 @@ fn masks_and_filters_rewrite_the_plan() {
         ]
     );
 
-    // The row filter AND-joins the existing (tenant) predicate.
-    let preds = match &plan.ops[1] {
-        Op::Filter { preds } => preds.clone(),
-        _ => panic!("filter lost"),
-    };
-    assert_eq!(preds.len(), 2);
-    assert!(matches!(&preds[1], Pred::Eq { prop, value } if prop == "region" && value == "eu"));
+    // The row filter stands next to the source, before the (tenant) filter of the plan.
+    for (at, column, wanted) in [(1, "region", "eu"), (2, "tenant", "acme")] {
+        let Op::Filter { preds } = &plan.ops[at] else {
+            panic!("filter lost")
+        };
+        assert!(
+            matches!(preds.as_slice(), [Pred::Eq { prop, value }] if prop == column && value == wanted)
+        );
+    }
 }

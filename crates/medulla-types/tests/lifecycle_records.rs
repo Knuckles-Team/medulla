@@ -11,6 +11,7 @@ use medulla_source_types::{
     lifecycle::SpecRowState, lifecycle::SpecState, lifecycle::SpecStatusAnswer, lifecycle::Symptom,
     lifecycle::TraceLimits,
 };
+use medulla_types_contract::transition_refused::MachineState;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,
     medulla_decision_statistical_types::decision::knobs::KnobValue,

@@ -10,6 +10,8 @@ use std::sync::Arc;
 
 use medulla_capabilities::rows::{method_rows, RowsOf};
 use medulla_graph_core::graph::GraphCore;
+use medulla_kernel::kernel::dispatch_support::MarkedRowWork;
+use medulla_kernel::state_guard::{refuse_moved_state, StatefulRecord};
 use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_protocol_types::protocol::{Method, MethodWriteFamily};
 use medulla_query_types::wire::BatchOperation;
@@ -20,8 +22,51 @@ use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 
 use super::MutationCtx;
 
-/// Refuse a generic node write that forges authority or changes a node the caller cannot see.
+/// The records whose state is one stored field, each with its machine
+/// (MEDULLA-IDENTITY-R760.24).
+fn stateful_records() -> [StatefulRecord; 2] {
+    use medulla_source_types::project_mode_machine::PROJECT_MODE_MACHINE;
+    use medulla_source_types::proposal_machine::PROPOSAL_MACHINE;
+    use medulla_types_contract::transition_refused::MachineState;
+    [
+        StatefulRecord {
+            machine: PROPOSAL_MACHINE.name,
+            label: "Proposal",
+            id_prefix: None,
+            marks: &["evidence", "project"],
+            field: "status",
+            initial: PROPOSAL_MACHINE.initial.stored(),
+            work: MarkedRowWork::LandingRecord,
+        },
+        StatefulRecord {
+            machine: PROJECT_MODE_MACHINE.name,
+            label: "ProjectMode",
+            id_prefix: Some("projectmode:"),
+            marks: &["mode"],
+            field: "mode",
+            initial: PROJECT_MODE_MACHINE.initial.stored(),
+            work: MarkedRowWork::LandingRecord,
+        },
+    ]
+}
+
+/// Refuse a generic node write that forges authority, changes a node the caller cannot see or
+/// moves the state of a record past its machine. The last one holds for `System` and without
+/// sign-in too, and it is judged last, so it tells nothing of a row the caller cannot see.
 pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Result<(), String> {
+    refuse_foreign_row_writes(ctx, method)?;
+    refuse_moved_states(ctx.core, std::slice::from_ref(method))
+}
+
+/// Refuse a write of `methods` that moves the state of a record past its machine, whoever sends it.
+pub fn refuse_moved_states(core: &GraphCore, methods: &[Method]) -> Result<(), String> {
+    let records = stateful_records();
+    methods
+        .iter()
+        .try_for_each(|method| refuse_moved_state(method, core, &records))
+}
+
+fn refuse_foreign_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Result<(), String> {
     // MEDULLA-IDENTITY-R760.8: a governance record is written by a System identity only. The
     // admin capability does not stand for it, so this runs before the privileged shortcut,
     // and a write with no verified caller is not a System write: it fails closed.
@@ -173,6 +218,18 @@ pub fn reads_row(ctx: &MutationCtx<'_>, id: &str) -> bool {
 /// (MEDULLA-IDENTITY-R760.5). The rows are read from the live graph, which stands at the version
 /// the image was staged from; the image itself may hold only a part.
 pub(super) fn refuse_staged_row_writes(
+    ctx: &MutationCtx<'_>,
+    method: &Method,
+    operations: &[Method],
+) -> Result<(), String> {
+    refuse_foreign_staged_rows(ctx, method, operations)?;
+    if super::consensus_apply_is_authorized() || restores_an_image(ctx, method) {
+        return Ok(());
+    }
+    refuse_moved_states(ctx.core, operations)
+}
+
+fn refuse_foreign_staged_rows(
     ctx: &MutationCtx<'_>,
     method: &Method,
     operations: &[Method],
@@ -341,7 +398,7 @@ pub(super) fn staged_owner(
     ctx: &MutationCtx<'_>,
     method: &Method,
 ) -> medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp {
-    use medulla_kernel::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
+    use medulla_kernel::kernel::dispatch_support::marked_row_work;
     use medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp;
     use medulla_types::edit_machine::StatusWriter;
     let keeps_records = matches!(

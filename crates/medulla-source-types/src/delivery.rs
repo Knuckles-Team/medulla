@@ -101,15 +101,76 @@ pub enum AssignmentState {
     Ended,
 }
 
+/// An event of `DeliveryAssignmentMachine`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AssignmentEvent {
+    /// The run of the assignment sent its first report.
+    Start,
+    /// The delivery ended, or the lease of the run expired.
+    End,
+}
+
+impl MachineState for AssignmentState {
+    fn stored(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Running => "running",
+            Self::Ended => "ended",
+        }
+    }
+}
+
+impl MachineEvent for AssignmentEvent {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Start => "Start",
+            Self::End => "End",
+        }
+    }
+}
+
+/// `DeliveryAssignmentMachine`: the closed edge table. Every other pair is refused.
+pub static DELIVERY_ASSIGNMENT_MACHINE: MachineDef<AssignmentState, AssignmentEvent, &'static str> =
+    MachineDef {
+        name: "DeliveryAssignmentMachine",
+        states: &[
+            AssignmentState::Pending,
+            AssignmentState::Running,
+            AssignmentState::Ended,
+        ],
+        initial: AssignmentState::Pending,
+        terminals: &[AssignmentState::Ended],
+        events: &[AssignmentEvent::Start, AssignmentEvent::End],
+        guards: &[],
+        edges: &[
+            Edge {
+                id: "DA01",
+                from: AssignmentState::Pending,
+                event: AssignmentEvent::Start,
+                guard: None,
+                to: AssignmentState::Running,
+            },
+            Edge {
+                id: "DA02",
+                from: AssignmentState::Pending,
+                event: AssignmentEvent::End,
+                guard: None,
+                to: AssignmentState::Ended,
+            },
+            Edge {
+                id: "DA03",
+                from: AssignmentState::Running,
+                event: AssignmentEvent::End,
+                guard: None,
+                to: AssignmentState::Ended,
+            },
+        ],
+    };
+
 impl AssignmentState {
-    /// Whether `self -> next` is a legal transition of the assignment machine.
-    pub fn can_move_to(self, next: Self) -> bool {
-        matches!(
-            (self, next),
-            (Self::Pending, Self::Running)
-                | (Self::Pending, Self::Ended)
-                | (Self::Running, Self::Ended)
-        )
+    /// The one transition function of `DeliveryAssignmentMachine`.
+    pub fn apply(self, event: AssignmentEvent) -> Result<Self, TransitionRefused> {
+        transition(&DELIVERY_ASSIGNMENT_MACHINE, self, event, |_| false).map(|edge| edge.to)
     }
 }
 
@@ -633,6 +694,8 @@ pub struct ArmingFacts {
     /// The head commit digest the last review and gate verdicts saw; a different value means
     /// the head moved.
     pub reviewed_head: String,
+    /// The agent whose ingest brings the approvals, as the landing policy names it.
+    pub approval_source: Option<String>,
     /// The head commit digest the owner approval record names, when one exists.
     pub approval_commit: Option<String>,
     /// A review requests changes.

@@ -21245,9 +21245,11 @@ class MedullaClient:
     async def landing_policy_put(self, request: dict[str, Any]) -> dict[str, Any]:
         """Set the landing policy of one branch (MEDULLA-SCM-R008).
 
-        ``request`` carries ``policy`` (``repo``, ``branch``, ``required_gates``) and,
-        when the write drops a required gate of the stored policy, an ``approval`` with
-        ``approver``, ``approved_at_ms`` and ``reason``. The receipt names ``node_id``,
+        ``request`` carries ``policy`` (``repo``, ``branch``, ``required_gates`` and
+        ``approval_source``, the agent whose approvals count for a merge) and, when the
+        write drops a gate or names another source, an ``approval`` with ``approver``,
+        ``approved_at_ms`` and ``reason``. The approver is the caller, and the engine
+        stores its own time. The receipt names ``node_id``,
         ``lowered`` and ``replayed``. A lowering without a full approval refuses
         ``LANDING_POLICY_APPROVAL_REQUIRED``; a merge that does not meet the policy
         refuses

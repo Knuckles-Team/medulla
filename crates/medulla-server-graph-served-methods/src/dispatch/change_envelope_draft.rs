@@ -161,11 +161,11 @@ async fn current_graph(
 
 /// Replace a draft method with the governed method its drafts compile to;
 /// every other method passes through unchanged.
-pub async fn compile_change_envelope_drafts(
+pub async fn compile_change_envelope_drafts<'a>(
     state: &Arc<RwLock<ServerState>>,
-    judged: Judged,
-    verified: &VerifiedRequestContext,
-) -> Result<Judged, Box<Response>> {
+    judged: Judged<'a>,
+) -> Result<Judged<'a>, Box<Response>> {
+    let verified = judged.caller();
     let req = judged.request();
     if !is_draft(&req.method) {
         return Ok(judged);
@@ -207,7 +207,7 @@ pub async fn compile_change_envelope_drafts(
         other => Ok(other),
     };
     match compiled {
-        Ok(envelope) => Ok(judged.with_compiled_draft(envelope)),
+        Ok(envelope) => judged.with_compiled_draft(envelope),
         Err(error) => Err(Box::new(Response::err(req.id, error))),
     }
 }

@@ -9,8 +9,8 @@
 use std::collections::BTreeSet;
 
 use medulla_source_types::delivery::{
-    AssignmentState, Delivery, DeliveryAssignment, ReceiptState, RecoveredEffect, RecoveryNote,
-    DELIVERY_SCHEMA_VERSION,
+    AssignmentEvent, AssignmentState, Delivery, DeliveryAssignment, ReceiptState, RecoveredEffect,
+    RecoveryNote, DELIVERY_SCHEMA_VERSION,
 };
 use medulla_source_types::lifecycle::sha256_hex;
 
@@ -98,7 +98,10 @@ pub fn recover_assignments(
         {
             continue;
         }
-        assignment.state = AssignmentState::Ended;
+        let Ok(ended) = assignment.state.apply(AssignmentEvent::End) else {
+            continue;
+        };
+        assignment.state = ended;
         assignment.ended_at = Some(now_ms);
         assignment.ended_reason = Some(HOST_RESTARTED.to_owned());
         let read_up_to = assignment.report.as_ref().map_or(0, |report| report.seq);

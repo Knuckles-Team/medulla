@@ -64,6 +64,10 @@ pub struct LandingPolicy {
     pub branch: String,
     /// The gates whose verdict must be a pass before a landing.
     pub required_gates: Vec<String>,
+    /// The agent whose ingest brings the owner approvals and the reviews of the branch. One that
+    /// another brought does not count, and without a source none does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_source: Option<String>,
 }
 
 /// The node id of a verdict: `gate_verdict:<changeset>:<gate_id>`.
@@ -161,8 +165,8 @@ pub fn landing_gate_check(
 }
 
 /// `LandingPolicyPut` request (MEDULLA-SCM-R008): set the landing policy of one branch. A write
-/// that lowers the stored policy (drops a required gate, or leaves none) needs an operator
-/// approval.
+/// that lowers the stored policy (drops a required gate, leaves none, or takes approvals from
+/// another source) needs an operator approval.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -225,6 +229,14 @@ pub fn handle_landing_policy_put(
     {
         return invalid("a required gate id is out of bounds");
     }
+    if request
+        .policy
+        .approval_source
+        .as_ref()
+        .is_some_and(|source| source.trim().is_empty())
+    {
+        return invalid("the source of approvals is a name");
+    }
     request.policy.required_gates.sort();
     request.policy.required_gates.dedup();
     let node_id = landing_policy_node_id(&request.policy.repo, &request.policy.branch);
@@ -233,16 +245,20 @@ pub fn handle_landing_policy_put(
         held.required_gates
             .iter()
             .any(|gate| !request.policy.required_gates.contains(gate))
+            || request
+                .policy
+                .approval_source
+                .as_ref()
+                .is_some_and(|source| held.approval_source.as_ref() != Some(source))
     });
-    if lowered {
-        let approved = request.approval.as_ref().is_some_and(|approval| {
-            !approval.approver.trim().is_empty()
-                && !approval.reason.trim().is_empty()
-                && approval.approved_at_ms > 0
-        });
-        if !approved {
-            return Err(LifecycleRefusal::LandingPolicyApprovalRequired(node_id));
-        }
+    // The first policy of a branch that names a source lets approvals count that did not before.
+    let opens = stored.is_none() && request.policy.approval_source.is_some();
+    let approved = request
+        .approval
+        .as_ref()
+        .is_some_and(ProjectModeApproval::is_complete);
+    if (lowered || opens) && !approved {
+        return Err(LifecycleRefusal::LandingPolicyApprovalRequired(node_id));
     }
     Ok(LandingPolicyWrite {
         request,

@@ -303,12 +303,12 @@ fn writes_its_graph(policy: &medulla_capabilities::MethodPolicy) -> bool {
         && !policy.authz_action.starts_with("admin:")
 }
 
-pub async fn dispatch_preamble_checks(
+pub async fn dispatch_preamble_checks<'a>(
     state: &Arc<RwLock<ServerState>>,
     mut req: Request,
-    verified_context: &VerifiedRequestContext,
+    verified_context: &'a VerifiedRequestContext,
     state_machine_authorized: bool,
-) -> Result<(Judged, DispatchAuthority), Box<Response>> {
+) -> Result<(Judged<'a>, DispatchAuthority), Box<Response>> {
     medulla_server_api::opening_wait::enter_boundary();
     // EH-404: who acts on an elevation comes from the verified context, never
     // the body, and is fixed here -- before consensus routing -- so a replica
@@ -401,7 +401,6 @@ pub async fn dispatch_preamble_checks(
         medulla_server_graph_served_methods::dispatch::change_envelope_draft::compile_change_envelope_drafts(
             state,
             judged,
-            verified_context,
         )
         .await?;
     let req = judged.request();
@@ -445,13 +444,8 @@ pub async fn dispatch_preamble_checks(
     check_cluster_placement_before_consensus(state, req).await?;
 
     #[cfg(feature = "raft")]
-    let judged = route_consensus_before_gateway(
-        state,
-        judged,
-        verified_context,
-        authority.identity_bootstrap(),
-    )
-    .await?;
+    let judged =
+        route_consensus_before_gateway(state, judged, authority.identity_bootstrap()).await?;
 
     Ok((judged, authority))
 }

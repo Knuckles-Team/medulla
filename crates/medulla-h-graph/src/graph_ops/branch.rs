@@ -395,6 +395,28 @@ pub enum BranchTargetError {
     Store(String),
 }
 
+/// The rows of a branch are in a graph of their own, which no request names: the policies of that
+/// graph are asked here, where every operation on a branch passes
+/// (MEDULLA-FEDERATED-QUERY-R706.13).
+async fn keep_branch_policies(
+    state: &Arc<RwLock<ServerState>>,
+    verified: &VerifiedRequestContext,
+    target_graph: &str,
+) -> Result<(), String> {
+    let open = medulla_server_api::api::reentry::open_graphs(state, vec![target_graph.to_string()])
+        .await?;
+    let authority = {
+        let current = state.read().await;
+        medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
+            verified,
+            &current.isolation,
+        )?
+    };
+    open.iter()
+        .find_map(|(name, core)| authority.policy_refusal(core, name))
+        .map_or(Ok(()), Err)
+}
+
 /// Map `(tenant, graph, branch)` to the commit target before the mutation
 /// compiles (MEDULLA-BRANCH-MERGE-R002). The request tenant must be the
 /// verified tenant; the trunk `main` is not a branch row and is refused as
@@ -429,8 +451,12 @@ pub async fn resolve_target(
             .map_err(BranchTargetError::Store)?
     };
     lookup.map_err(BranchTargetError::Refused)?;
+    let target_graph = branch_target_graph(&reference);
+    keep_branch_policies(state, verified, &target_graph)
+        .await
+        .map_err(BranchTargetError::Store)?;
     Ok(BranchTarget {
-        target_graph: branch_target_graph(&reference),
+        target_graph,
         reference,
         registry,
     })

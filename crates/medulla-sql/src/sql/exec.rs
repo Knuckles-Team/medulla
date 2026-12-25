@@ -45,10 +45,10 @@ use medulla_sql_udfs::{
     udfs::bm25_snippet_udf, udfs::catalog_relevance_udf, udfs::epistemic_decay_udf,
     udfs::greatest_udf, udfs::int4range_udf, udfs::ipcontains_udf, udfs::ipfamily_udf,
     udfs::iphost_udf, udfs::ipmasklen_udf, udfs::json_get_f64_udf, udfs::json_get_i64_udf,
-    udfs::json_get_udf, udfs::least_udf, udfs::mask_partial_udf, udfs::md5_udf,
-    udfs::range_contained_by_udf, udfs::range_contains_range_udf, udfs::range_contains_udf,
-    udfs::range_overlaps_udf, udfs::sha1_udf, udfs::sha256_udf, udfs::time_bucket_udf,
-    udfs::tsrange_udf, udfs::vector_cosine_udf, udfs::vector_ip_udf, udfs::vector_l2_udf,
+    udfs::json_get_udf, udfs::least_udf, udfs::md5_udf, udfs::range_contained_by_udf,
+    udfs::range_contains_range_udf, udfs::range_contains_udf, udfs::range_overlaps_udf,
+    udfs::sha1_udf, udfs::sha256_udf, udfs::time_bucket_udf, udfs::tsrange_udf,
+    udfs::vector_cosine_udf, udfs::vector_ip_udf, udfs::vector_l2_udf,
 };
 use medulla_table_catalog::ann_plan::AnnIndexPlan;
 use medulla_table_store::tables::TableStore;
@@ -109,7 +109,6 @@ fn register_pg_common(
     ctx.register_udf(md5_udf());
     ctx.register_udf(sha1_udf());
     ctx.register_udf(sha256_udf());
-    ctx.register_udf(mask_partial_udf());
     ctx.register_udf(base64_encode_udf());
     ctx.register_udf(base64_decode_udf());
     ctx.register_udf(ipfamily_udf());
@@ -1134,17 +1133,6 @@ fn build_ctx_with(
     })
 }
 
-/// The session a governed read is planned in: the graph and the user tables, without views and
-/// system catalogs (MEDULLA-FEDERATED-QUERY-R706.13).
-pub(super) fn governed_session(
-    view: &GraphView,
-    store: &TableStore,
-) -> Result<SessionContext, String> {
-    let snap = Arc::new(view.clone());
-    let built = build_ctx(snap, infer_nodes(view)?, materialize_user_tables(store)?)?;
-    Ok(built.ctx)
-}
-
 /// Real pgvector ANN top-k pushdown (CONCEPT:MEDULLA-KG.query.real-pgvector-ann-top, RF-019). When
 /// `sql` is a covered nearest-neighbour read (see [`super::ann_pushdown`]), narrow the
 /// target relation to its nearest `LIMIT + OFFSET` rows BEFORE the query is planned; the
@@ -1582,7 +1570,7 @@ where
 /// already succeeded at). Fallback representation choices: Decimal128/256 → lossless
 /// decimal string; Date/Time/Timestamp(*)[/tz] → ISO-8601 string; List/Struct/Map →
 /// Arrow's textual rendering.
-fn cell_to_json(col: &dyn Array, row: usize) -> Result<serde_json::Value, String> {
+pub(super) fn cell_to_json(col: &dyn Array, row: usize) -> Result<serde_json::Value, String> {
     use arrow::array::{
         BinaryArray, BooleanArray, Float16Array, Float32Array, Float64Array, Int16Array,
         Int32Array, Int64Array, Int8Array, LargeBinaryArray, LargeStringArray, StringArray,

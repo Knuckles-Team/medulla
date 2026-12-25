@@ -44,6 +44,9 @@ fn put(core: &medulla_graph_core::graph::GraphCore, id: &str, props: serde_json:
 /// What the fixture graph holds beyond the delivery.
 struct World {
     approval: Option<&'static str>,
+    /// Who brought the approval and the review in, and whose the policy takes.
+    brought_by: &'static str,
+    source: Option<&'static str>,
     changes_requested: bool,
     seal_ok: bool,
     reviewed_head: &'static str,
@@ -86,6 +89,7 @@ fn graph_view(world: &World) -> (medulla_graph_core::graph::GraphView, String) {
         repo: "demo".into(),
         branch: "main".into(),
         required_gates: vec!["unit".into()],
+        approval_source: world.source.map(Into::into),
     };
     put(
         &core,
@@ -126,6 +130,7 @@ fn graph_view(world: &World) -> (medulla_graph_core::graph::GraphView, String) {
             serde_json::json!({
                 "type": "OwnerApproval", "proposal_id": PROPOSAL,
                 "head_commit": commit, "recorded_at_ms": 5,
+                "_brought_in_by": world.brought_by,
             }),
         );
     }
@@ -135,6 +140,7 @@ fn graph_view(world: &World) -> (medulla_graph_core::graph::GraphView, String) {
         serde_json::json!({
             "type": "Review", "proposal_id": PROPOSAL, "reviewer": "alice",
             "head_commit": world.reviewed_head, "recorded_at_ms": 6,
+            "_brought_in_by": world.brought_by,
             "state": if world.changes_requested { "changes_requested" } else { "approved" },
         }),
     );
@@ -239,6 +245,8 @@ fn outcome_of(record: &StatisticalDecisionRecord) -> String {
 fn good() -> World {
     World {
         approval: Some(HEAD),
+        brought_by: "forge",
+        source: Some("forge"),
         changes_requested: false,
         seal_ok: true,
         reviewed_head: HEAD,
@@ -271,6 +279,27 @@ async fn arm_needs_owner_approval_on_head_and_passing_gates() {
         ..good()
     };
     assert!(outcome_of(&decide(&h, &pin, &stale, 10)).contains("ARMING_HEAD_MISMATCH"));
+}
+
+/// Verifies MEDULLA-SDLC-R019.10: whoever may bring records in brings no approval of its own.
+// spec: MEDULLA-SDLC-R019.10
+#[tokio::test]
+async fn an_approval_counts_from_the_source_of_the_policy_only() {
+    let h = Harness::new().await;
+    let pin = publish_route_schema(&h).0;
+    for (brought_by, source, why) in [
+        ("mallory", Some("forge"), "brought in by forge"),
+        ("forge", None, "names no approval_source"),
+    ] {
+        let world = World {
+            brought_by,
+            source,
+            ..good()
+        };
+        let outcome = outcome_of(&decide(&h, &pin, &world, 10));
+        assert!(outcome.contains("ARMING_APPROVAL_MISSING"), "{outcome}");
+        assert!(outcome.contains(why), "{outcome}");
+    }
 }
 
 /// Verifies MEDULLA-SDLC-R019.10: a moved head or a requested change disarms.

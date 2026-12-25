@@ -69,12 +69,12 @@ fn clustered_route_admission(
 }
 
 #[cfg(feature = "raft")]
-pub async fn route_consensus_before_gateway(
+pub async fn route_consensus_before_gateway<'a>(
     state: &Arc<RwLock<ServerState>>,
-    judged: Judged,
-    verified_context: &VerifiedRequestContext,
+    judged: Judged<'a>,
     identity_bootstrap: bool,
-) -> Result<Judged, Box<Response>> {
+) -> Result<Judged<'a>, Box<Response>> {
+    let verified_context = judged.caller();
     let method = &judged.request().method;
     if !medulla_kernel::kernel::dispatch_support::is_replicated_apply()
         && matches!(

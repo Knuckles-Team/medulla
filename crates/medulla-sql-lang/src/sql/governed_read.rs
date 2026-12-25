@@ -3,7 +3,8 @@
 //! The statement has one form: one table, plain column names, conditions on free columns, an order
 //! and a limit. It is parsed once. The names in it are resolved by the rule of the executor, then
 //! judged, and what the executor plans is a statement made of the judged parts: no text goes to a
-//! second parser, which might read it another way.
+//! second parser, which might read it another way. The row filters are no part of the statement: the
+//! relation it reads holds only rows that meet them, so no condition sees a hidden row.
 
 use datafusion::common::TableReference;
 use datafusion::sql::planner::{object_name_to_table_reference, IdentNormalizer};
@@ -14,6 +15,8 @@ use datafusion::sql::sqlparser::ast::{
 use datafusion::sql::sqlparser::dialect::GenericDialect;
 use datafusion::sql::sqlparser::parser::Parser;
 use datafusion::sql::sqlparser::tokenizer::Token;
+
+use super::row_condition::RowCondition;
 
 /// The column that holds all properties of a stored row.
 const WHOLE_ROW: &str = "props";
@@ -48,10 +51,10 @@ pub struct GovernedRead {
     pub table: String,
     /// The columns it answers.
     pub columns: Vec<String>,
-    /// The value the relation holds under each column the statement names.
-    pub values: Vec<(String, Expr)>,
+    /// Every column the statement names, and the mask over its values.
+    pub held: Vec<(String, Option<ColumnMask>)>,
     /// The conditions the rows of the relation meet.
-    pub row_filters: Vec<Expr>,
+    pub row_filters: Vec<RowCondition>,
 }
 
 /// A statement for the executor.
@@ -71,14 +74,10 @@ pub fn governed_read(sql: &str, rules: &ReadRules<'_>) -> Result<GovernedRead, &
         return Err("it is not one SELECT");
     };
     let form = Form::of(query, &|column| (rules.mask)(column).is_some())?;
-    let mut values: Vec<(String, Expr)> = Vec::new();
+    let mut held: Vec<(String, Option<ColumnMask>)> = Vec::new();
     for column in form.names() {
-        if !values.iter().any(|(known, _)| known == column) {
-            let value = (rules.mask)(column).map_or_else(
-                || Ok(Expr::Identifier(quoted(column))),
-                |mask| masked_value(mask, column),
-            )?;
-            values.push((column.to_owned(), value));
+        if !held.iter().any(|(known, _)| known == column) {
+            held.push((column.to_owned(), (rules.mask)(column)));
         }
     }
     let row_filters = rules.row_filters.iter().map(|filter| condition(filter));
@@ -87,13 +86,13 @@ pub fn governed_read(sql: &str, rules: &ReadRules<'_>) -> Result<GovernedRead, &
         statement: form.statement()?,
         table: form.table,
         columns: form.columns,
-        values,
+        held,
     })
 }
 
 /// The one condition `text` holds.
-fn condition(text: &str) -> Result<Expr, &'static str> {
-    const UNREADABLE: &str = "a row filter of the graph is not a condition";
+fn condition(text: &str) -> Result<RowCondition, &'static str> {
+    const UNREADABLE: &str = "a row filter of the graph is not a condition on one row";
     let mut parser = Parser::new(&GenericDialect {})
         .try_with_sql(text)
         .map_err(|_| UNREADABLE)?;
@@ -101,29 +100,11 @@ fn condition(text: &str) -> Result<Expr, &'static str> {
     if parser.peek_token().token != Token::EOF {
         return Err(UNREADABLE);
     }
-    Ok(condition)
+    RowCondition::of(&condition).ok_or(UNREADABLE)
 }
 
 fn quoted(name: &str) -> Ident {
     Ident::with_quote('"', name)
-}
-
-/// The expression that answers `column` under `mask`.
-fn masked_value(mask: ColumnMask, column: &str) -> Result<Expr, &'static str> {
-    let mut value = condition(match mask {
-        ColumnMask::Null => "NULL",
-        ColumnMask::Redact => "'[REDACTED]'",
-        ColumnMask::Hash => "sha256(\"\")",
-        ColumnMask::Partial => "mask_partial(\"\")",
-    })?;
-    if let Expr::Function(call) = &mut value {
-        use datafusion::sql::sqlparser::ast::{FunctionArg, FunctionArgExpr, FunctionArguments};
-        if let FunctionArguments::List(list) = &mut call.args {
-            let column = Expr::Identifier(quoted(column));
-            list.args = vec![FunctionArg::Unnamed(FunctionArgExpr::Expr(column))];
-        }
-    }
-    Ok(value)
 }
 
 /// The parts of a statement in the one form a policy can be kept in, every name resolved.
@@ -357,14 +338,6 @@ mod tests {
         governed_read(sql, &rules)
     }
 
-    fn values(read: &GovernedRead) -> Vec<String> {
-        let shown = read
-            .values
-            .iter()
-            .map(|(name, value)| format!("{name}={value}"));
-        shown.collect()
-    }
-
     // spec: MEDULLA-FEDERATED-QUERY-R706.3
     // spec: MEDULLA-FEDERATED-QUERY-R706.13
     #[test]
@@ -374,35 +347,41 @@ mod tests {
                 "select \"pii.email\", born, SSN, phone from public.T;",
                 "SELECT \"pii.email\", \"born\", \"ssn\", \"phone\" FROM \"t\"",
                 vec![
-                    "pii.email='[REDACTED]'",
-                    "born=NULL",
-                    "ssn=sha256(\"ssn\")",
-                    "phone=mask_partial(\"phone\")",
+                    ("pii.email", Some(ColumnMask::Redact)),
+                    ("born", Some(ColumnMask::Null)),
+                    ("ssn", Some(ColumnMask::Hash)),
+                    ("phone", Some(ColumnMask::Partial)),
                 ],
             ),
             (
                 "SELECT \"a\"\"b\" FROM \"T\"",
                 "SELECT \"a\"\"b\" FROM \"T\"",
-                vec!["a\"b=mask_partial(\"a\"\"b\")"],
+                vec![("a\"b", Some(ColumnMask::Partial))],
             ),
             (
                 "SELECT id FROM nodes -- all\n WHERE Type = 'P' AND n > 3 \
                  ORDER BY note DESC LIMIT 5 OFFSET 2",
                 "SELECT \"id\" FROM \"nodes\" WHERE \"type\" = 'P' AND \"n\" > 3 \
                  ORDER BY \"note\" DESC LIMIT 5 OFFSET 2",
-                vec!["id=\"id\"", "type=\"type\"", "n=\"n\"", "note=\"note\""],
+                vec![("id", None), ("type", None), ("n", None), ("note", None)],
             ),
         ] {
             let read = read(sql, &["a = 1 OR b = 2"]).expect(sql);
             assert_eq!(read.statement.to_string(), statement);
-            assert_eq!(values(&read), held);
-            assert_eq!(read.row_filters[0].to_string(), "a = 1 OR b = 2");
+            let told: Vec<_> = read
+                .held
+                .iter()
+                .map(|(column, mask)| (column.as_str(), *mask))
+                .collect();
+            assert_eq!(told, held);
+            assert_eq!(read.row_filters.len(), 1);
         }
         for unreadable in [
             "region = 'eu') OR (1 = 1",
             "region = 'eu' LIMIT 1",
             "",
             "a = 1; b",
+            "lower(region) = 'eu'",
         ] {
             assert!(
                 read("SELECT id FROM t", &[unreadable]).is_err(),

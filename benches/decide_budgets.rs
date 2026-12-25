@@ -603,6 +603,7 @@ fn bench_merge_arming(
             repo: "demo".into(),
             branch: "main".into(),
             required_gates: vec!["unit".into()],
+            approval_source: Some("code-host".into()),
         };
         h.seed_node(
             ARMING_GRAPH,
@@ -638,7 +639,7 @@ fn bench_merge_arming(
             "approval:1",
             serde_json::json!({
                 "type": "OwnerApproval", "proposal_id": PROPOSAL,
-                "head_commit": HEAD, "recorded_at_ms": 5,
+                "head_commit": HEAD, "recorded_at_ms": 5, "_brought_in_by": "code-host",
             }),
         )
         .await;
@@ -648,6 +649,7 @@ fn bench_merge_arming(
             serde_json::json!({
                 "type": "Review", "proposal_id": PROPOSAL, "reviewer": "alice",
                 "head_commit": HEAD, "recorded_at_ms": 6, "state": "approved",
+                "_brought_in_by": "code-host",
             }),
         )
         .await;

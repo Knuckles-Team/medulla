@@ -35,6 +35,15 @@ fn preflight_nested_msgpack(bytes: &[u8]) -> Result<(), &'static str> {
     validate_nested_msgpack(bytes, MAX_NESTED_MSGPACK_BYTES, MAX_NESTED_MSGPACK_ITEMS)
 }
 
+/// The properties of a row, its changes and its conditions are a property map, whoever calls
+/// (MEDULLA-UNIFIED-DATA-PLANE-R798.4). The store judges every row again as it is written.
+fn preflight_property_map(bytes: &[u8]) -> Result<(), &'static str> {
+    preflight_nested_msgpack(bytes)?;
+    medulla_types::msgpack::decode_property_object(bytes)
+        .map(|_| ())
+        .map_err(|_| "INVALID_ARGUMENT: the properties are not a property map")
+}
+
 fn preflight_optional_nested_msgpack(bytes: &[u8]) -> Result<(), &'static str> {
     if bytes.is_empty() {
         Ok(())
@@ -67,7 +76,7 @@ fn preflight_graph_write_msgpack(method: &Method) -> Option<Result<(), &'static 
         }
         | Method::TxnAddEdge {
             properties_msgpack, ..
-        } => Some(preflight_nested_msgpack(properties_msgpack)),
+        } => Some(preflight_property_map(properties_msgpack)),
         Method::CompareAndSetNodeFields {
             conditions_msgpack,
             updates_msgpack,
@@ -78,28 +87,28 @@ fn preflight_graph_write_msgpack(method: &Method) -> Option<Result<(), &'static 
             updates_msgpack,
             ..
         } => Some(
-            preflight_nested_msgpack(conditions_msgpack)
-                .and_then(|()| preflight_nested_msgpack(updates_msgpack)),
+            preflight_property_map(conditions_msgpack)
+                .and_then(|()| preflight_property_map(updates_msgpack)),
         ),
         Method::ClaimNext {
             updates_msgpack, ..
-        } => Some(preflight_nested_msgpack(updates_msgpack)),
+        } => Some(preflight_property_map(updates_msgpack)),
         // MEDULLA-DURABLE-KERNEL-R871: every blob of every inner operation, in order.
         Method::Batch { operations } => Some(operations.iter().try_for_each(|operation| {
             use medulla_query_types::wire::BatchOperation;
             match operation {
                 BatchOperation::CreateNodeIfAbsent {
                     properties_msgpack, ..
-                } => preflight_nested_msgpack(properties_msgpack),
+                } => preflight_property_map(properties_msgpack),
                 BatchOperation::CompareAndSetNodeFields {
                     conditions_msgpack,
                     updates_msgpack,
                     ..
-                } => preflight_nested_msgpack(conditions_msgpack)
-                    .and_then(|()| preflight_nested_msgpack(updates_msgpack)),
+                } => preflight_property_map(conditions_msgpack)
+                    .and_then(|()| preflight_property_map(updates_msgpack)),
                 BatchOperation::ClaimNext {
                     updates_msgpack, ..
-                } => preflight_nested_msgpack(updates_msgpack),
+                } => preflight_property_map(updates_msgpack),
                 BatchOperation::Reinforce { .. } | BatchOperation::GetNodeProperties { .. } => {
                     Ok(())
                 }
@@ -113,13 +122,11 @@ fn preflight_graph_write_msgpack(method: &Method) -> Option<Result<(), &'static 
 fn preflight_memory_msgpack(method: &Method) -> Option<Result<(), &'static str>> {
     match method {
         Method::CreateSummaryNode { props_msgpack, .. }
-        | Method::StartTrajectory { props_msgpack } => {
-            Some(preflight_nested_msgpack(props_msgpack))
-        }
+        | Method::StartTrajectory { props_msgpack } => Some(preflight_property_map(props_msgpack)),
         Method::Consolidate {
             semantic_props_msgpack,
             ..
-        } => Some(preflight_nested_msgpack(semantic_props_msgpack)),
+        } => Some(preflight_property_map(semantic_props_msgpack)),
         Method::AddSceneObject { pose_msgpack, .. } | Method::SetPose { pose_msgpack, .. } => {
             Some(preflight_nested_msgpack(pose_msgpack))
         }
@@ -223,9 +230,11 @@ fn preflight_feature_surface_msgpack(method: &Method) -> Option<Result<(), &'sta
         Method::ServedModality { op } => Some(preflight_served_modality_msgpack(op)),
         // ChangeEnvelope validates every feature/evidence/outbox/mutation blob
         // with the shared medulla-types preflight as part of its schema validation.
-        Method::ApplyChangeEnvelope { envelope } => Some(preflight_caller_material(
-            std::iter::once(envelope.as_ref()),
-        )),
+        Method::ApplyChangeEnvelope { envelope } => Some(
+            preflight_caller_material(std::iter::once(envelope.as_ref()))
+                .and_then(|()| preflight_envelope_rows(envelope)),
+        ),
+        Method::BranchWrite { mutation, .. } => preflight_graph_write_msgpack(mutation),
         // The batch bounds its cardinality up front (the per-envelope nested-blob
         // validation stays each envelope's own `validate()` responsibility).
         Method::ApplyChangeEnvelopes { envelopes } => Some(
@@ -233,10 +242,24 @@ fn preflight_feature_surface_msgpack(method: &Method) -> Option<Result<(), &'sta
                 Err("change envelope batch exceeds the resource limit")
             } else {
                 preflight_caller_material(envelopes.iter())
+                    .and_then(|()| envelopes.iter().try_for_each(preflight_envelope_rows))
             },
         ),
         _ => None,
     }
+}
+
+/// The rows of an envelope have the form of the rows of a plain write.
+fn preflight_envelope_rows(
+    envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
+) -> Result<(), &'static str> {
+    envelope
+        .mutation
+        .operations
+        .iter()
+        .try_for_each(|operation| {
+            preflight_graph_write_msgpack(&operation.method).unwrap_or(Ok(()))
+        })
 }
 
 /// EH-280 — repository-snapshot material is lowered only by the

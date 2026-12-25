@@ -9,8 +9,8 @@
 //! delivery, assignments included, in one batch.
 
 use medulla_source_types::delivery::{
-    AssignmentState, Delivery, DeliveryAssignment, DeliveryOutcome, DeliveryProposal,
-    DeliveryReportState, ProposalEvent, ProposalState,
+    AssignmentEvent, AssignmentState, Delivery, DeliveryAssignment, DeliveryOutcome,
+    DeliveryProposal, DeliveryReportState, ProposalEvent, ProposalState,
 };
 use medulla_types_contract::transition_refused::TransitionRefused;
 
@@ -59,8 +59,8 @@ fn finish(delivery: &Delivery, outcome: DeliveryOutcome, now_ms: i64) -> Deliver
 
 /// End one assignment when the assignment machine allows it.
 fn end_assignment(assignment: &mut DeliveryAssignment, now_ms: i64) {
-    if assignment.state.can_move_to(AssignmentState::Ended) {
-        assignment.state = AssignmentState::Ended;
+    if let Ok(ended) = assignment.state.apply(AssignmentEvent::End) {
+        assignment.state = ended;
         assignment.ended_at = Some(now_ms);
         assignment.ended_reason = Some("delivery ended".to_owned());
     }

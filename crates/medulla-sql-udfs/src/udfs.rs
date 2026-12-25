@@ -1528,15 +1528,9 @@ pub fn sha256_udf() -> ScalarUDF {
     })
 }
 
-/// `mask_partial(text) -> Utf8` — the value a `partial` mask answers
-/// (MEDULLA-FEDERATED-QUERY-R706.2).
-pub fn mask_partial_udf() -> ScalarUDF {
-    text_to_text_udf("mask_partial", |s| Some(partial_mask(s)))
-}
-
-/// The last four characters of `value` behind one `*` for each other character; a value of four
+/// The value a `partial` mask answers (MEDULLA-FEDERATED-QUERY-R706.2): the last four characters of `value` behind one `*` for each other character; a value of four
 /// characters or fewer shows none.
-fn partial_mask(value: &str) -> String {
+pub fn partial_mask(value: &str) -> String {
     let count = value.chars().count();
     let hidden = if count <= 4 { count } else { count - 4 };
     let shown = value.chars().skip(hidden);

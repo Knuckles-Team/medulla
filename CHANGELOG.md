@@ -42,7 +42,25 @@ the mode of a project and a delivery are written only by their own operations, w
 a review of a change only by the ingest of its source; a client that wrote one as a plain node uses
 `LandingPolicyPut`, `RecordGateVerdict` or `SourceIngest` (MEDULLA-IDENTITY-R760.24). The settings of a
 company or a team and a detector of sensitive data are written by an administrator; a person writes the own
-settings (MEDULLA-IDENTITY-R760.25). `KnowledgeStream` gives the result of a
+settings (MEDULLA-IDENTITY-R760.25). `merge_arming` counts an owner approval and a review only when the agent
+brought them in that the landing policy names as `approval_source`; a policy without one arms no merge
+(MEDULLA-SDLC-R019.10). The approver of a landing policy and of a project mode is the caller itself: another
+name in the request is refused, and a service or an agent can not approve (MEDULLA-SCM-R008,
+MEDULLA-SDLC-R012.8). A proposal, the lease and the effects of an assignment are written by their operations, a
+changeset of a proposal and a connector by the ingest of their source, and nobody writes the state of a
+proposal or of a project mode past its state machine (MEDULLA-IDENTITY-R760.24). No plain write makes or changes a
+work item, or a row under an id that starts with `work-item:`; use the operations on work items.
+
+The row filters of a query policy are judged before anything the caller asks, so an error, a sort or an
+assertion tells nothing of a hidden row; a row filter is one plain condition on one row. A statement that
+a policy binds may use a fixed list of functions and forms and refuses others. `SELECT ID, EMAIL` in
+another case than the column is masked like `SELECT id, email`. A branch keeps the policies of its graph
+(MEDULLA-FEDERATED-QUERY-R706.3, MEDULLA-FEDERATED-QUERY-R706.13).
+
+The properties of a node and an edge are one map, for every writer: a write without sign-in that brought
+another form was stored and is refused now with `INVALID_ARGUMENT` (MEDULLA-UNIFIED-DATA-PLANE-R798.4).
+
+`KnowledgeStream` gives the result of a
 job to those who may read the job. A shared key-value entry needs the right to the graph it is shared
 in, and a schedule whose row its owner closes is not found by anybody else. The tile routes of the
 development viewer bind to a loopback address only. An override of the fleet catalog from 3.3.5 or

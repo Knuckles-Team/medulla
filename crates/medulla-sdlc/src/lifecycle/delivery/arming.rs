@@ -20,10 +20,17 @@ pub fn arming_verdict(facts: &ArmingFacts) -> Result<ArmingVerdict, ArmingRefusa
     }
     match &facts.approval_commit {
         None => {
-            return Err(ArmingRefusal::ApprovalMissing(format!(
-                "no owner approval names {}",
-                facts.head_commit
-            )))
+            return Err(ArmingRefusal::ApprovalMissing(
+                match &facts.approval_source {
+                    Some(source) => format!(
+                        "no owner approval brought in by {source} names {}",
+                        facts.head_commit
+                    ),
+                    None => "the landing policy of the branch names no approval_source, so no \
+                             approval counts"
+                        .to_string(),
+                },
+            ))
         }
         Some(approved) if approved != &facts.head_commit => {
             return Err(ArmingRefusal::HeadMismatch(format!(

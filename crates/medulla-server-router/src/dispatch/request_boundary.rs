@@ -284,15 +284,15 @@ async fn dispatch_authorized(
     medulla_observe::registry::requests::advance(
         medulla_observe::machine::request::RequestEvent::Authorize,
     );
-    dispatch_admitted_request(state, req, verified_context, authority).await
+    dispatch_admitted_request(state, req, authority).await
 }
 
 async fn dispatch_admitted_request(
     state: &Arc<RwLock<ServerState>>,
-    judged: Judged,
-    verified_context: &VerifiedRequestContext,
+    judged: Judged<'_>,
     authority: DispatchAuthority,
 ) -> Response {
+    let verified_context = judged.caller();
     let req = judged.request();
     // The handler side begins: everything from here to the response is `Handling`.
     medulla_observe::registry::requests::advance(
@@ -328,7 +328,7 @@ async fn dispatch_admitted_request(
     let operation = async {
         // `dispatch_request_method` returns a boxed `Send` future, so the whole
         // router tree stays out of this future's concrete type.
-        let response = dispatch_request_method(state, judged, verified_context, authority).await;
+        let response = dispatch_request_method(state, judged, authority).await;
         finalize_dispatch_response(req_id, response, &method_for_finalize, session_control)
     };
     #[cfg(feature = "redb")]

@@ -9,8 +9,11 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from dataclasses import replace
 
+import msgpack
 import pytest
+from conftest import TEST_AGENT_ID
 
 from ._write_paths import (
     CHANGES,
@@ -42,11 +45,16 @@ KEPT = {
     "ProjectMode": ("urn:mode:", "ProjectMode", "mode"),
     "mode-id": ("projectmode:", "Note", "mode"),
     "delivery": ("urn:delivery:", "Delivery", "delivery_record"),
+    "Proposal": ("urn:proposal:", "Proposal", "evidence"),
+    "AssignmentLease": ("urn:lease:", "AssignmentLease", "assignment_id"),
+    "AssignmentEffect": ("urn:effect:", "AssignmentEffect", "assignment_id"),
 }
 #: These come from the source they were given in, and are one with a `proposal_id` only.
 GIVEN = {
     "OwnerApproval": ("urn:approval:", "OwnerApproval", "proposal_id"),
     "Review": ("urn:review:", "Review", "proposal_id"),
+    "Changeset": ("urn:changeset:", "Changeset", "proposal_id"),
+    "Connector": ("urn:connector:", "Connector", "name"),
 }
 #: An administrator writes these.
 SET = {
@@ -57,7 +65,10 @@ SET = {
 ALL = KEPT | GIVEN | SET
 #: An RDF statement names a property by its IRI, so it makes no row with one of these
 #: keys, and the id of a policy is no IRI, so no statement names it.
-NOT_IN_RDF = {"delivery", "policy-id", *GIVEN}
+NOT_IN_RDF = {
+    *("delivery", "policy-id", "Proposal", "AssignmentLease", "AssignmentEffect"),
+    *GIVEN,
+}
 SPEAKS_IRIS = WRITES_NO_STATE | {"rdf-remove", "sparql-delete-where", "sparql-modify"}
 
 
@@ -104,6 +115,9 @@ def test_not_even_its_owner_changes_a_record_of_a_landing(
     scene: Scene, kind: str, write: str
 ) -> None:
     target = _record(scene, kind)
+    if target.field == "mode":
+        # A project starts in the first state of its machine, whoever writes its record.
+        target = replace(target, key="reference")
     row = {**labelled(target.label), target.field: target.key, "_owner": AGENT}
     text = {"text": "original", "http://example.org/text": "original"}
     scene.system.nodes.add(target.node, {**row, **text})
@@ -148,6 +162,80 @@ def test_the_operation_that_keeps_a_policy_writes_it(scene: Scene) -> None:
     put(["lint", "unit"])
     stored = json.loads(scene.system.nodes.properties(node)["policy_record"])
     assert stored["required_gates"] == ["lint", "unit"]
+
+
+def _approval(approver: str) -> dict[str, object]:
+    return {"approver": approver, "approved_at_ms": 1, "reason": "it is needed"}
+
+
+def test_the_approver_of_a_change_is_its_caller(scene: Scene) -> None:
+    """No body names another approver, and no agent approves its own change."""
+    repo = f"repo-{uuid.uuid4().hex[:8]}"
+    policy = {"repo": repo, "branch": "main", "required_gates": ["unit"]}
+    opens = {"policy": {**policy, "approval_source": AGENT}}
+    mode = {"project": repo, "mode": "evolving"}
+    asked = (
+        ("LandingPolicyPut", opens, "LANDING_POLICY_APPROVAL_REQUIRED"),
+        ("ProjectModeSet", mode, "MODE_APPROVAL_REQUIRED"),
+    )
+    for method, body, code in asked:
+        for approver in ("operator", TEST_AGENT_ID, AGENT):
+            request = {"request": {**body, "approval": _approval(approver)}}
+            refusal = _refusal(lambda m=method, r=request: send(scene.agent, m, r))
+            assert code in refusal, (method, approver, refusal)
+        # The first policy that names a source of approvals asks for one too.
+        assert code in _refusal(
+            lambda m=method, b=body: send(scene.agent, m, {"request": b})
+        )
+        request = {"request": {**body, "approval": _approval("operator")}}
+        assert code in _refusal(lambda m=method, r=request: send(scene.system, m, r))
+        request["request"]["approval"] = _approval(TEST_AGENT_ID)
+        send(scene.system, method, request)
+    stored = scene.system.nodes.properties(f"landing_policy:{repo}:main")
+    assert stored["approver"] == TEST_AGENT_ID and stored["approved_at_ms"] > 1
+
+
+#: The records with a state: a label, what makes a row the record, the field and a state
+#: no record starts in.
+STATES = {
+    "Proposal": ({"evidence": "[]", "project": "p"}, "status", "proposed", "approved"),
+    "ProjectMode": ({}, "mode", "reference", "evolving"),
+}
+
+
+@pytest.mark.parametrize("kind", sorted(STATES))
+def test_nobody_writes_the_state_of_a_record_past_its_machine(
+    scene: Scene, kind: str
+) -> None:
+    marks, field, first, later = STATES[kind]
+    nodes, node = scene.system.nodes, f"urn:state:{uuid.uuid4().hex}"
+    row = {**labelled(kind), **marks}
+    told = f"ACCESS_DENIED: only an event of {kind}Machine"
+    with pytest.raises(Exception, match=told):
+        nodes.add(node, {**row, field: later})
+    assert not nodes.has(node)
+    nodes.add(node, {**row, field: first})
+
+    def staged() -> None:
+        txn = send(scene.system, "BeginTxn", {"graph": None, "isolation": None})
+        txn = txn["txn_id"] if isinstance(txn, dict) else txn
+        properties = msgpack.packb({**row, field: later})
+        write = {"node_id": node, "properties_msgpack": properties, "graph": None}
+        send(scene.system, "TxnAddNode", {"txn_id": txn, **write})
+        send(scene.system, "Commit", {"txn_id": txn, "idempotency_key": None})
+
+    statement = f"UPDATE nodes SET {field} = '{later}' WHERE id = '{node}'"
+    for write in (
+        lambda: nodes.add(node, {**row, field: later}),
+        lambda: nodes.compare_and_set(node, {}, {field: later}),
+        staged,
+        lambda: send(scene.system, "Sql", {"query": statement, "params_msgpack": b""}),
+    ):
+        with pytest.raises(Exception, match=told):
+            write()
+        assert nodes.properties(node)[field] == first
+    assert nodes.compare_and_set(node, {}, {"note": "seen"})
+    nodes.remove(node)
 
 
 def test_an_agent_makes_up_no_verdict_of_a_gate(scene: Scene) -> None:

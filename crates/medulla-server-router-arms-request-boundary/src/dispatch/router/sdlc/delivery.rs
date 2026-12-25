@@ -43,6 +43,8 @@ use medulla_source_types::gate_verdict::{
     gate_verdict_seal, GateVerdictRecord, GATE_VERDICT_RECORD_PROPERTY, GATE_VERDICT_SEAL_PROPERTY,
 };
 use medulla_source_types::lifecycle::{DefectIntake, FileDefectRequest};
+use medulla_source_types::proposal_machine::ProposalEvent as ProposalReviewEvent;
+use medulla_types_contract::transition_refused::MachineState;
 
 const MAX_DELIVERIES_READ: usize = 100_000;
 const FEEDBACK_EVENT_TYPE: &str = "FeedbackEvent";
@@ -811,17 +813,15 @@ pub(super) async fn feedback(
         // moves that proposal to `landed`. Only an approved proposal moves; the write merges
         // `status` and leaves the owner and the content as `ProposalPut` wrote them.
         if event.kind == FeedbackKind::ProposalMerged {
-            let approved = visible_object(&core, &authority, &tenant, &event.proposal_id)
-                .is_some_and(|node| {
-                    node.get("type").and_then(Value::as_str) == Some(PROPOSAL_TYPE)
-                        && node.get("status").and_then(Value::as_str)
-                            == Some(ProposalState::Approved.stored())
-                });
-            if approved {
+            let landed = visible_object(&core, &authority, &tenant, &event.proposal_id)
+                .filter(|node| node.get("type").and_then(Value::as_str) == Some(PROPOSAL_TYPE))
+                .and_then(|node| ProposalState::from_stored(node.get("status")?.as_str()?))
+                .and_then(|held| held.apply(ProposalReviewEvent::Land).ok());
+            if let Some(state) = landed {
                 let mut landed = Map::new();
                 landed.insert("type".into(), PROPOSAL_TYPE.into());
                 landed.insert("tenant_id".into(), tenant.clone().into());
-                landed.insert("status".into(), ProposalState::Landed.stored().into());
+                landed.insert("status".into(), state.stored().into());
                 operations.push(
                     json!({"op": "upsert_node", "id": event.proposal_id, "properties": landed}),
                 );

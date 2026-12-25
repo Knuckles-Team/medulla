@@ -11543,6 +11543,7 @@ dependencies = [
  "medulla-server-auth",
  "medulla-server-cdc",
  "medulla-shacl",
+ "medulla-source-types",
  "medulla-sql",
  "medulla-sql-lang",
  "medulla-storage",
@@ -12524,6 +12525,7 @@ version = "0.1.0"
 dependencies = [
  "arrow",
  "datafusion",
+ "hex",
  "iceberg",
  "medulla-exec",
  "medulla-exec-incremental",
@@ -12548,6 +12550,7 @@ dependencies = [
  "medulla-workspace-hack",
  "rmp-serde",
  "serde_json",
+ "sha2 0.10.9",
  "tokio",
 ]
 

@@ -98,13 +98,25 @@ fn is_reserved_column(name: &str) -> bool {
 struct DecodedNode<'a> {
     id: &'a str,
     raw: &'a [u8],
-    obj: Option<serde_json::Map<String, Value>>,
+    obj: NodeObject,
 }
 
 /// Inferred (schema, single batch) for the `nodes` table over `view` — the
 /// schema-on-read scan. Split out from MemTable construction so the result can be
 /// cached and re-wrapped per query (CONCEPT:MEDULLA-KG.query.version-keyed-cache version-keyed cache).
 pub(crate) fn infer_nodes(view: &GraphView) -> Result<(SchemaRef, RecordBatch), String> {
+    infer_kept_nodes(view, |_, object| Some(object))
+}
+
+/// The decoded properties of a node; `None` when its blob holds no object.
+pub(super) type NodeObject = Option<serde_json::Map<String, Value>>;
+
+/// [`infer_nodes`] of the nodes `keep` answers, with the properties it answers. Another node has no
+/// part in the batch, nor in its columns and their types.
+pub(super) fn infer_kept_nodes(
+    view: &GraphView,
+    keep: impl Fn(&str, NodeObject) -> Option<NodeObject>,
+) -> Result<(SchemaRef, RecordBatch), String> {
     // Pass 1: decode blobs and infer the per-key type union.
     let mut decoded: Vec<DecodedNode> = Vec::with_capacity(view.node_properties.len());
     // BTreeMap keeps a stable, deterministic column order.
@@ -112,6 +124,7 @@ pub(crate) fn infer_nodes(view: &GraphView) -> Result<(SchemaRef, RecordBatch), 
 
     for (id, blob) in view.node_properties.iter() {
         let obj = medulla_types::msgpack::decode_property_object(blob.as_slice()).ok();
+        let Some(obj) = keep(id, obj) else { continue };
         if let Some(ref m) = obj {
             for (k, v) in m.iter() {
                 let kind = Inferred::from_value(v);

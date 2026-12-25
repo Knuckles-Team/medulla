@@ -143,7 +143,7 @@ pub const TENANT_PARENT_LABEL: &str = "TenantParent";
 
 /// `method` as the rules here judge it: a create that leaves a stored row alone is the write of
 /// its row when the graph holds none, and no write otherwise.
-fn as_written<'a>(
+pub(crate) fn as_written<'a>(
     method: &'a Method,
     rows: &dyn StoredNodeRows,
 ) -> Result<Option<Cow<'a, Method>>, String> {
@@ -350,7 +350,7 @@ fn is_promoted_claim(row: &Row) -> bool {
 const LANDING_PREFIXES: [&str; 3] = ["landing_policy:", "gate_verdict:", "projectmode:"];
 
 /// Whether `node_id` starts with one of `prefixes`, in the form of an IRI too.
-fn starts_with_any(node_id: &str, prefixes: &[&str]) -> bool {
+pub(crate) fn starts_with_any(node_id: &str, prefixes: &[&str]) -> bool {
     let bare = node_id.trim().trim_start_matches('<').trim_start();
     prefixes.iter().any(|prefix| {
         bare.get(..prefix.len())
@@ -359,7 +359,7 @@ fn starts_with_any(node_id: &str, prefixes: &[&str]) -> bool {
 }
 
 /// Whether `row` names one of `labels` under any key a reader could take its label from.
-fn is_any(row: &Row, labels: &[&str]) -> bool {
+pub(crate) fn is_any(row: &Row, labels: &[&str]) -> bool {
     use medulla_mutation_types::governance_record::label_names;
     labels_of(row).any(|label| labels.iter().any(|name| label_names(label, name)))
 }
@@ -418,14 +418,23 @@ fn landing_refusal(
         || any(&|row| {
             is_any(row, &["LandingPolicy", "GateVerdict", "ProjectMode"])
                 || (is_any(row, &["Delivery"]) && row.contains_key("delivery_record"))
+                || (is_any(row, &["Proposal"]) && row.contains_key("evidence"))
+                // The lease of an assignment and what it did outside say whether it runs again.
+                || (is_any(row, &["AssignmentLease", "AssignmentEffect"])
+                    && row.contains_key("assignment_id"))
         });
     if kept && marked_row_work() != Some(MarkedRowWork::LandingRecord) {
         return Some("only its operation of the development lifecycle writes it");
     }
-    let given =
-        any(&|row| is_any(row, &["OwnerApproval", "Review"]) && row.contains_key("proposal_id"));
+    // A changeset of a proposal can end it as superseded, and a connector is the one whose events
+    // a delivery takes.
+    let given = any(&|row| {
+        is_any(row, &["Connector"])
+            || (is_any(row, &["OwnerApproval", "Review", "Changeset"])
+                && row.contains_key("proposal_id"))
+    });
     (given && marked_row_work() != Some(MarkedRowWork::SourceSync))
-        .then_some("only the ingest of its source writes an approval or a review of a change")
+        .then_some("only the ingest of its source writes what a source says of a change")
 }
 
 /// Whether a row under `node_id` can be the registration of a server
@@ -1171,10 +1180,15 @@ mod tests {
             ("urn:d", of("Delivery", "delivery_record")),
             ("projectmode:0", of("Note", "x")),
             ("urn:m", of("ProjectMode", "mode")),
+            ("urn:pr", of("Proposal", "evidence")),
+            ("urn:l", of("AssignmentLease", "assignment_id")),
+            ("urn:e", of("AssignmentEffect", "assignment_id")),
         ];
         let given = [
             ("urn:a", of("OwnerApproval", "proposal_id")),
             ("urn:r", of("Review", "proposal_id")),
+            ("urn:s", of("Changeset", "proposal_id")),
+            ("urn:n", of("Connector", "name")),
         ];
         let remove = Method::RemoveNode {
             node_id: "landing_policy:r:main".into(),

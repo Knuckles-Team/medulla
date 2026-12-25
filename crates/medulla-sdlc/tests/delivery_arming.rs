@@ -10,6 +10,7 @@ fn facts() -> ArmingFacts {
         check_passed: true,
         head_commit: "sha256:head".into(),
         reviewed_head: "sha256:head".into(),
+        approval_source: Some("forge".into()),
         approval_commit: Some("sha256:head".into()),
         changes_requested: false,
         changed_lines: 400,

@@ -1070,6 +1070,27 @@ fn catalog_probe_machine_classes_extend_core() {
 fn delivery_proposal_machine_matches_edge_table() {
     sm::assert_matches(&medulla_source_types::delivery::DELIVERY_PROPOSAL_MACHINE);
 }
+// spec: MEDULLA-SDLC-R017.6
+#[test]
+fn proposal_machine_matches_the_ontology() {
+    sm::assert_matches(&medulla_source_types::proposal_machine::PROPOSAL_MACHINE);
+    sm::assert_extends_core("Proposal");
+}
+
+// spec: MEDULLA-SDLC-R012.8
+#[test]
+fn project_mode_machine_matches_the_ontology() {
+    sm::assert_matches(&medulla_source_types::project_mode_machine::PROJECT_MODE_MACHINE);
+    sm::assert_extends_core("ProjectMode");
+}
+
+// spec: MEDULLA-SDLC-R019.7
+#[test]
+fn delivery_assignment_machine_matches_the_ontology() {
+    sm::assert_matches(&medulla_source_types::delivery::DELIVERY_ASSIGNMENT_MACHINE);
+    sm::assert_extends_core("DeliveryAssignment");
+}
+
 // spec: MEDULLA-SDLC-R019.7
 #[test]
 fn delivery_proposal_machine_classes_extend_core() {

@@ -570,7 +570,7 @@ def test_failed_task_opens_defect_and_evidence_for_proposal(
         repo = await LandingRepo.create(owner, graph)
         try:
             approval = {
-                "approver": "owner",
+                "approver": TEST_AGENT_ID,
                 "approved_at_ms": 1_700_000_000_000,
                 "reason": "the owner promotes the project to evolving",
             }

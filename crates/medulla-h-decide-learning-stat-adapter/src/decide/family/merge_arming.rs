@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_graph_core::graph::GraphView;
+use medulla_graph_core::rls::bringer;
 use medulla_sdlc::lifecycle::delivery::arming::arming_verdict;
 use medulla_source_types::delivery::{
     decode_delivery, ArmingFacts, DELIVERY_RECORD_PROPERTY, DELIVERY_TYPE,
@@ -208,8 +209,17 @@ pub(in crate::decide) fn facts_of(
         .iter()
         .any(|(gate, verdict)| gate == required_check && *verdict == VerificationVerdict::Pass);
 
+    // An approval or a review counts when the source the policy names brought it in.
+    let source = landing.and_then(|landing| landing.approval_source);
+    let given = |kind: &str| -> Vec<(String, Row)> {
+        rows_of(view, tenant, kind, proposal)
+            .into_iter()
+            .filter(|(_, row)| source.is_some() && bringer(|key| row.get(key)) == source.as_deref())
+            .collect()
+    };
+
     // The owner approval: one that names the head wins, else the latest names the commit it saw.
-    let approvals = rows_of(view, tenant, OWNER_APPROVAL_TYPE, proposal);
+    let approvals = given(OWNER_APPROVAL_TYPE);
     let approval_commit = approvals
         .iter()
         .find(|(_, row)| text(row, ROW_HEAD_COMMIT).as_deref() == Some(head_commit))
@@ -222,7 +232,7 @@ pub(in crate::decide) fn facts_of(
         });
 
     // The reviews: the head the latest saw, and whether any reviewer's latest asks for changes.
-    let reviews = rows_of(view, tenant, REVIEW_TYPE, proposal);
+    let reviews = given(REVIEW_TYPE);
     let reviewed_head = reviews
         .iter()
         .max_by_key(|(id, row)| (recorded_at(row), id.clone()))
@@ -254,6 +264,7 @@ pub(in crate::decide) fn facts_of(
         check_passed,
         head_commit: head_commit.to_string(),
         reviewed_head,
+        approval_source: source,
         approval_commit,
         changes_requested,
         changed_lines,
