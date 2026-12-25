@@ -4037,3 +4037,4 @@ Each row and the test that proves it, as its Verification cell states.
   - Fixture: action class `deploy-a` with irreversibility `irreversible` and the feature schema `{"schema": "s"}`.
   - Asserts: the built request has `question.kind == "autonomy_verdict"`, `candidates.options` holding exactly the id `deploy-a`, and the param `autonomy_verdict` with value `{"irreversibility": "irreversible"}`.
   - Negative: `irreversibility="high"` fails the builder with `ValueError`.
+- `MEDULLA-DECISION-ENGINE-R617.10`: `tests/memory/test_participant_memory_served.py::test_a_stranger_who_knows_the_session_id_becomes_no_member` (L4) asks as a stranger; `crates/medulla-h-graph/src/graph_ops/participant_memory_tests.rs::participant_surface_proofs::only_who_brought_a_session_in_or_a_member_adds_a_participant` (L2) asks as importer, member and stranger.
