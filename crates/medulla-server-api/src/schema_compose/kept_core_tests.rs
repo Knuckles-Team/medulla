@@ -21,6 +21,18 @@ fn admin(name: &str, shapes: Option<&str>, ontology: Option<&str>) -> GraphSchem
     sources
 }
 
+/// A document that adds to a named shape of the core.
+fn core_shape() -> String {
+    let core = compose_whole(&GraphSchemaSources::default()).unwrap();
+    let shape = core.shapes().iter().find_map(|triple| {
+        let named = triple.subject.to_string();
+        let is_shape = triple.object.to_string() == format!("<{}>", super::super::SH_NODE_SHAPE);
+        (is_shape && named.starts_with('<')).then_some(named)
+    });
+    let shape = shape.expect("the core names a shape");
+    format!("{shape} a sh:NodeShape ; sh:targetClass ex:Ticket .")
+}
+
 /// Documents that enter, each kind of refusal, and one that carries shapes. A document that does
 /// not parse is no case: the attach refuses it (MEDULLA-SRC-AUTH-R003.2).
 fn cases() -> Vec<GraphSchemaSources> {
@@ -46,6 +58,13 @@ fn cases() -> Vec<GraphSchemaSources> {
             Some("ex:Shape a sh:NodeShape ; sh:targetClass ex:Ticket ."),
             Some("ex:Ticket a owl:Class ."),
         ),
+        // No shape excuses an axiom: the ontology beside it is refused as it is without it.
+        admin(
+            "shapes-incoherent",
+            Some("ex:Shape a sh:NodeShape ; sh:targetClass ex:Both ."),
+            Some("ex:Both rdfs:subClassOf ex:A , ex:B . ex:A owl:disjointWith ex:B ."),
+        ),
+        admin("core-shape", Some(&core_shape()), None),
     ]
 }
 
@@ -74,7 +93,7 @@ fn rendered(triples: impl Iterator<Item = String>) -> Vec<String> {
 fn answer(entered: &Entered) -> Result<(Vec<String>, Vec<String>), String> {
     let composed = entered.as_ref().map_err(Clone::clone)?;
     Ok((
-        rendered(composed.ontology.iter().map(ToString::to_string)),
+        rendered(composed.ontology().iter().map(ToString::to_string)),
         rendered(composed.shapes().iter().map(|triple| triple.to_string())),
     ))
 }
@@ -96,8 +115,8 @@ fn a_composition_on_the_kept_core_answers_as_the_whole_one_in_any_order() {
     (0..cases.len()).rev().for_each(same);
     std::thread::scope(|scope| {
         for start in 0..4 {
-            let same = &same;
-            scope.spawn(move || (start..start + 4).for_each(|at| same(at % 7)));
+            let (same, cases) = (&same, &cases);
+            scope.spawn(move || (start..start + 4).for_each(|at| same(at % cases.len())));
         }
     });
 }
@@ -113,18 +132,33 @@ fn an_attached_document_is_composed_on_the_one_kept_core() {
     assert!(Arc::ptr_eq(first.policy(), second.policy()));
     assert_eq!(first.entering.as_ref().unwrap().added.len(), 2);
     let ordered = |pair: &[Triple]| pair[0].to_string() < pair[1].to_string();
-    assert!(first.ontology.windows(2).all(ordered));
+    assert!(first.ontology().windows(2).all(ordered));
 }
 
 // spec: MEDULLA-TYPED-PACKS-R051.3
 #[test]
-fn attached_shapes_and_every_refusal_are_composed_whole() {
+fn every_refusal_is_composed_whole() {
     let kept: Vec<bool> = cases()
         .iter()
         .map(|sources| compose(sources).is_some())
         .collect();
     // The individuals of `no-model` are decided where the schema enters, not here.
-    assert_eq!(kept, [true, true, false, true, false, false, false]);
+    assert_eq!(
+        kept,
+        [true, true, false, true, false, false, true, false, false]
+    );
+}
+
+// spec: MEDULLA-TYPED-PACKS-R051.3
+#[test]
+fn attached_shapes_are_compiled_with_the_core_and_change_no_other_policy() {
+    let cases = cases();
+    let (plain, shaped) = (compose(&cases[0]).unwrap(), compose(&cases[6]).unwrap());
+    let size = |composed: &ComposedSchema| composed.shapes().len();
+    assert_eq!(size(&shaped), size(&plain) + 2);
+    let core = &plain.entering.as_ref().unwrap().core;
+    assert!(Arc::ptr_eq(plain.policy(), &core.policy));
+    assert_eq!(size(&compose(&cases[1]).unwrap()), size(&plain));
 }
 
 // spec: MEDULLA-TYPED-PACKS-R051.3

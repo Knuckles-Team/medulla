@@ -200,7 +200,7 @@ pub fn bindable_types(sources: &GraphSchemaSources) -> Result<Arc<BindableTypes>
 
 fn classify(sources: &GraphSchemaSources) -> Result<Arc<BindableTypes>, String> {
     let composed = validate_and_compose(sources)?;
-    let classification = Reasoner::from_triples(&composed.ontology).classify();
+    let classification = Reasoner::from_triples(composed.ontology()).classify();
     if !classification.consistent {
         return Err(
             "SCHEMA_INCONSISTENT: the graph's schema does not classify; no node type can bind"
