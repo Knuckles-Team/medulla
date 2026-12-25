@@ -5,13 +5,17 @@
 //! retires it hears which agents that stops. An agent made of the template of a pack takes no new
 //! work either once a newer pack gives that template more limits than the agent has.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use medulla_agent_graph_types::agent_graph::{AgentGraphNodeKind, AgentGraphShape};
 use medulla_agent_types::agent_component::ComponentDependency;
 use medulla_agent_types::agent_component::{AGENT_LIMITS_TIGHTENED, AGENT_PROMPT_RETIRED};
 use medulla_agent_types::agent_library::conduct::AgentConduct;
-use medulla_agent_types::agent_library::AgentLibraryLifecycle;
+use medulla_agent_types::agent_library::{
+    AgentLibraryCurrentEntry, AgentLibraryLifecycle, AgentStop,
+};
 use medulla_agent_types::agent_template::AgentTemplateEntry;
 
 use super::super::agent_component::{component_tables, ComponentLayer};
@@ -35,10 +39,20 @@ pub struct FramedAgents {
     pub first: Vec<(String, u64)>,
 }
 
-/// The rows a delegation reads to decide whether its target takes new work.
-struct NewWork<'a> {
+/// The rows that decide whether an agent takes new work, from one state of the library. The head
+/// of a prompt or of a template is read once, however many agents have it.
+pub(super) struct NewWork<'a> {
     read: ScopedRead<'a, medulla_storage::AgentLibraryOwner>,
     tenant_id: &'a str,
+    /// Whether a reason says what the template asks for today.
+    names_limits: bool,
+    retired_prompts: RefCell<BTreeMap<String, bool>>,
+    templates: RefCell<BTreeMap<String, Option<Arc<AgentTemplateEntry>>>>,
+}
+
+/// A stop as the refusal of a delegation.
+fn refused(stop: Option<AgentStop>) -> Result<(), String> {
+    stop.map_or(Ok(()), |stop| Err(stop.refusal()))
 }
 
 /// What of a graph was looked at: agents, graphs, and templates with what the node binds.
@@ -49,7 +63,25 @@ type Looked = BTreeSet<(
     BTreeMap<String, ComponentDependency>,
 )>;
 
-impl NewWork<'_> {
+impl<'a> NewWork<'a> {
+    pub(super) fn new(
+        store: &'a AgentLibraryStore,
+        tenant_id: &'a str,
+        names_limits: bool,
+    ) -> Result<Self, String> {
+        Ok(Self {
+            read: store.read()?,
+            tenant_id,
+            names_limits,
+            retired_prompts: RefCell::default(),
+            templates: RefCell::default(),
+        })
+    }
+
+    pub(super) fn rows(&self) -> &ScopedRead<'a, medulla_storage::AgentLibraryOwner> {
+        &self.read
+    }
+
     /// The revision of one record that `wanted` accepts, its head first. The rows after it are
     /// not read.
     fn revision<L: RevisionLayer>(
@@ -112,61 +144,103 @@ impl NewWork<'_> {
         Ok(None)
     }
 
-    /// Refuse when the head of the system prompt is retired.
-    fn refuse_retired(&self, agent_id: &str, prompt: &ComponentDependency) -> Result<(), String> {
+    /// The stop of an agent whose system prompt is `prompt`, when the head of that is retired.
+    fn retired(
+        &self,
+        agent_id: &str,
+        prompt: &ComponentDependency,
+    ) -> Result<Option<AgentStop>, String> {
         let id = &prompt.component_id;
-        let head = self.revision::<ComponentLayer>(component_tables(), id, |_| true)?;
-        if head.is_some_and(|head| head.lifecycle == AgentLibraryLifecycle::Retired) {
-            return Err(format!(
-                "{AGENT_PROMPT_RETIRED}: the system prompt '{id}' of agent '{agent_id}' was \
-                 retired, so the agent takes no new work"
-            ));
-        }
-        Ok(())
+        let known = self.retired_prompts.borrow().get(id).copied();
+        let retired = match known {
+            Some(retired) => retired,
+            None => {
+                let head = self.revision::<ComponentLayer>(component_tables(), id, |_| true)?;
+                let retired =
+                    head.is_some_and(|head| head.lifecycle == AgentLibraryLifecycle::Retired);
+                let mut known = self.retired_prompts.borrow_mut();
+                known.insert(id.clone(), retired);
+                retired
+            }
+        };
+        Ok(retired.then(|| AgentStop {
+            code: AGENT_PROMPT_RETIRED.to_string(),
+            reason: format!(
+                "the system prompt '{id}' of agent '{agent_id}' was retired, so the agent takes \
+                 no new work"
+            ),
+        }))
     }
 
-    /// Refuse when the template the agent is of belongs to a pack and says more limits today.
-    fn refuse_looser(
+    /// The stop of an agent of a template that belongs to a pack and says more limits today.
+    fn looser(
         &self,
         agent_id: &str,
         template_id: &str,
-        tools: &[ComponentDependency],
-        conduct: &AgentConduct,
-    ) -> Result<(), String> {
-        let head = self.revision::<TemplateLayer>(template_tables(), template_id, |_| true)?;
-        let Some(looser) = head.and_then(|head| head.looser_than_head(tools, conduct)) else {
-            return Ok(());
+        base: (
+            &[ComponentDependency],
+            &[ComponentDependency],
+            &AgentConduct,
+        ),
+    ) -> Result<Option<AgentStop>, String> {
+        let known = self.templates.borrow().get(template_id).cloned();
+        let head = match known {
+            Some(head) => head,
+            None => {
+                let head =
+                    self.revision::<TemplateLayer>(template_tables(), template_id, |_| true)?;
+                let head = head.map(Arc::new);
+                let mut known = self.templates.borrow_mut();
+                known.insert(template_id.to_string(), head.clone());
+                head
+            }
         };
-        Err(format!(
-            "{AGENT_LIMITS_TIGHTENED}: agent '{agent_id}' was made of template '{template_id}' \
-             before a new pack tightened it, so it takes no new work ({looser}); make it of its \
-             template again"
-        ))
+        let (tools, skills, conduct) = base;
+        let looser = head.and_then(|head| head.looser_than_head(tools, skills, conduct));
+        Ok(looser.map(|looser| {
+            let said = if self.names_limits {
+                format!(" ({looser})")
+            } else {
+                String::new()
+            };
+            AgentStop {
+                code: AGENT_LIMITS_TIGHTENED.to_string(),
+                reason: format!(
+                    "agent '{agent_id}' was made of template '{template_id}' before a new pack \
+                     tightened it, so it takes no new work{said}; make it of its template again"
+                ),
+            }
+        }))
     }
 
-    fn refuse_agent(&self, agent: &AgentLibraryEntry) -> Result<(), String> {
-        self.refuse_retired(&agent.agent_id, &agent.system_prompt)?;
-        let Some(of) = &agent.instantiated_from else {
-            return Ok(());
+    /// Why `agent` takes no new work, if so.
+    pub(super) fn stop_of(&self, agent: &AgentLibraryEntry) -> Result<Option<AgentStop>, String> {
+        let retired = self.retired(&agent.agent_id, &agent.system_prompt)?;
+        let (None, Some(of)) = (&retired, &agent.instantiated_from) else {
+            return Ok(retired);
         };
-        let (tools, conduct) = (&agent.tools, &agent.runtime.conduct);
-        self.refuse_looser(&agent.agent_id, &of.template_id, tools, conduct)
+        let base = (&agent.tools[..], &agent.skills[..], &agent.runtime.conduct);
+        self.looser(&agent.agent_id, &of.template_id, base)
     }
 
-    fn refuse_template(
+    fn stop_of_template(
         &self,
         template: &AgentTemplateEntry,
         bindings: &BTreeMap<String, ComponentDependency>,
-    ) -> Result<(), String> {
+    ) -> Result<Option<AgentStop>, String> {
         let (id, own) = (&template.template_id, &template.base.system_prompt);
         let bound = template
             .params
             .iter()
             .find(|param| param.replaces == own.component_id && param.kind == own.kind)
             .and_then(|param| bindings.get(&param.name));
-        self.refuse_retired(id, bound.unwrap_or(own))?;
+        let retired = self.retired(id, bound.unwrap_or(own))?;
+        if retired.is_some() {
+            return Ok(retired);
+        }
         let base = &template.base;
-        self.refuse_looser(id, id, &base.tools, &base.runtime.conduct)
+        let base = (&base.tools[..], &base.skills[..], &base.runtime.conduct);
+        self.looser(id, id, base)
     }
 
     fn refuse_graph(&self, shape: &AgentGraphShape) -> Result<(), String> {
@@ -197,12 +271,16 @@ impl NewWork<'_> {
                 match kind {
                     "agent" => {
                         let agent = self.agent(id, |entry| &entry.definition_digest == digest)?;
-                        agent.map_or(Ok(()), |agent| self.refuse_agent(&agent))?;
+                        if let Some(agent) = agent {
+                            refused(self.stop_of(&agent)?)?;
+                        }
                     }
                     "template" => {
                         let of = |entry: &AgentTemplateEntry| &entry.definition_digest == digest;
                         let found = self.revision::<TemplateLayer>(template_tables(), id, of)?;
-                        found.map_or(Ok(()), |found| self.refuse_template(&found, &bindings))?;
+                        if let Some(found) = found {
+                            refused(self.stop_of_template(&found, &bindings)?)?;
+                        }
                     }
                     _ => {
                         graphs += 1;
@@ -228,8 +306,7 @@ impl AgentLibraryStore {
     /// pack it was made of has become tighter since.
     pub fn refuse_new_work(&self, agent: &AgentLibraryEntry) -> Result<(), String> {
         let tenant_id = agent.tenant_id.as_str();
-        let read = self.read()?;
-        NewWork { read, tenant_id }.refuse_agent(agent)
+        refused(NewWork::new(self, tenant_id, true)?.stop_of(agent)?)
     }
 
     /// [`Self::refuse_new_work`] for every agent a graph runs, also in the graphs inside it. Each
@@ -239,8 +316,30 @@ impl AgentLibraryStore {
         tenant_id: &str,
         shape: &AgentGraphShape,
     ) -> Result<(), String> {
-        let read = self.read()?;
-        NewWork { read, tenant_id }.refuse_graph(shape)
+        NewWork::new(self, tenant_id, true)?.refuse_graph(shape)
+    }
+
+    /// The head of one agent, with the reason why it takes no new work, if so. The reason says
+    /// what the template asks for today when `names_limits`.
+    pub fn current_with_stop(
+        &self,
+        tenant_id: &str,
+        agent_id: &str,
+        names_limits: bool,
+    ) -> Result<Option<AgentLibraryCurrentEntry>, String> {
+        let work = NewWork::new(self, tenant_id, names_limits)?;
+        let Some(entry) = work.agent(agent_id, |_| true)? else {
+            return Ok(None);
+        };
+        let takes_no_new_work = if entry.is_retired() {
+            None
+        } else {
+            work.stop_of(&entry)?
+        };
+        Ok(Some(AgentLibraryCurrentEntry {
+            entry,
+            takes_no_new_work,
+        }))
     }
 
     /// The published agents whose system prompt is one of `prompts`.
@@ -301,11 +400,7 @@ mod tests {
             component_id,
         };
         store.retire_component(request).unwrap();
-        let read = store.read().unwrap();
-        let work = NewWork {
-            read,
-            tenant_id: "tenant-a",
-        };
+        let work = NewWork::new(&store, "tenant-a", true).unwrap();
         for (wanted, looks) in [(2, 1), (1, 2), (7, 2)] {
             let looked = std::cell::Cell::new(0);
             let found = work.revision::<ComponentLayer>(component_tables(), "tool:one", |entry| {
