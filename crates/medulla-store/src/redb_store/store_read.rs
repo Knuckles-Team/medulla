@@ -181,6 +181,40 @@ pub fn read_mutation_batch_for_graph(
     medulla_transaction::read_ledger(&shard.read(&handle)?, batch_id)
 }
 
+/// Whether the graph of this store has the commit `published` of an object root: the same commit
+/// under its own id, or, for a drain or a version bump, the one this store applied from the root.
+/// The graph version alone does not tell, because another engine counts from the same version.
+pub fn holds_published_commit(
+    shard: &Shard,
+    graph_fname: &str,
+    published: &MutationBatchRecord,
+) -> Result<bool, String> {
+    use super::shard::batch::{is_drain_batch_id, replayed_batch_id, unnamed_replay_ids};
+    let handle = shard.graph(graph_fname)?;
+    let read = shard.read(&handle)?;
+    let published_id = published.batch.batch_id.as_str();
+    if let Some(own) = medulla_transaction::read_ledger(&read, published_id)? {
+        return Ok(own.committed_version == published.committed_version
+            && own.committed_at_ms == published.committed_at_ms);
+    }
+    if !is_drain_batch_id(published_id) {
+        return Ok(false);
+    }
+    // A store applies drains only from the root and only the next version, so an unnamed one at
+    // this version is this commit.
+    let [drains, bumps] = unnamed_replay_ids(graph_fname);
+    for prefix in [replayed_batch_id(graph_fname, published_id), drains, bumps] {
+        let applied = medulla_transaction::read_batches_under(&read, &prefix)?;
+        if applied
+            .iter()
+            .any(|own| own.committed_version == published.committed_version)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub fn read_change_envelope(
     shard: &Shard,
     graph_fname: &str,

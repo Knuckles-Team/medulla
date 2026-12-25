@@ -157,6 +157,8 @@ pub enum Cmd {
     /// version moves by exactly one (MEDULLA-OBJECT-STORAGE-BACKEND-R003).
     ReplayDrain {
         graph: String,
+        /// The batch id of the drain in the root.
+        published: String,
         methods: Vec<Method>,
         done: oneshot::Sender<Result<(), String>>,
     },
@@ -164,6 +166,8 @@ pub enum Cmd {
     /// over the graph that moves its version by exactly one.
     ReplayVersionBump {
         graph: String,
+        /// The batch id of the version bump in the root.
+        published: String,
         done: oneshot::Sender<Result<(), String>>,
     },
     /// Drop EVERY durable row for one graph — nodes/edges/ledger/semantic AND the

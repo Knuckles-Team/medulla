@@ -187,15 +187,48 @@ impl RedbBackend {
             .map_err(|_| "redb writer dropped restore_graph_rows completion".to_string())?
     }
 
-    /// Replay one published drain of graph methods; see [`Cmd::ReplayDrain`].
+    /// Whether this store has the commit `published` of the root; see
+    /// [`medulla_store::redb_store::store_read::holds_published_commit`].
+    #[cfg(feature = "object-store")]
+    pub(crate) async fn holds_published_commit(
+        &self,
+        graph_fname: &str,
+        published: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
+    ) -> Result<bool, String> {
+        let (graph, published) = (graph_fname.to_string(), published.clone());
+        self.read_snapshot(graph_fname, move |shard, _crypto| {
+            medulla_store::redb_store::store_read::holds_published_commit(shard, &graph, &published)
+        })
+        .await
+    }
+
+    /// One maintenance write to the graph under the id `op_id`, which counts its version on by one.
+    #[cfg(all(test, feature = "object-store"))]
+    pub(crate) fn bump_version_as(&self, graph_fname: &str, op_id: &str) -> Result<(), String> {
+        use medulla_store::redb_store::shard::ShardWrite;
+        let shard = self
+            .shard_for(graph_fname)
+            .shard
+            .upgrade()
+            .ok_or_else(|| "redb writer thread is gone".to_string())?;
+        let members = shard.graph_members(&[graph_fname])?;
+        let (group, batches) = shard.admit_maintenance(&members, op_id)?;
+        ShardWrite::open(&shard, &group, &members, &batches)?.finish()?;
+        shard.commit_drain(group, &batches, 5)
+    }
+
+    /// Replay one published drain of graph methods, `published` in the root; see
+    /// [`Cmd::ReplayDrain`].
     pub async fn replay_drain(
         &self,
         graph_fname: &str,
+        published: &str,
         methods: Vec<medulla_protocol_types::protocol::Method>,
     ) -> Result<(), String> {
         let (done, rx) = oneshot::channel();
         let cmd = Cmd::ReplayDrain {
             graph: graph_fname.to_string(),
+            published: published.to_string(),
             methods,
             done,
         };
@@ -204,11 +237,17 @@ impl RedbBackend {
             .map_err(|_| "redb writer dropped replay_drain completion".to_string())?
     }
 
-    /// Replay one published maintenance version bump; see [`Cmd::ReplayVersionBump`].
-    pub async fn replay_version_bump(&self, graph_fname: &str) -> Result<(), String> {
+    /// Replay one published maintenance version bump, `published` in the root; see
+    /// [`Cmd::ReplayVersionBump`].
+    pub async fn replay_version_bump(
+        &self,
+        graph_fname: &str,
+        published: &str,
+    ) -> Result<(), String> {
         let (done, rx) = oneshot::channel();
         let cmd = Cmd::ReplayVersionBump {
             graph: graph_fname.to_string(),
+            published: published.to_string(),
             done,
         };
         self.enqueue(graph_fname, cmd, "replay_version_bump")

@@ -75,7 +75,9 @@ impl GraphBootstrap<'_> {
             self.incarnation_id.as_deref(),
             self.left_behind_at.unwrap_or(self.graph_version),
         ) {
-            RootComparison::Moved(detail) => Err(CommitRefusal::Diverged { detail }),
+            RootComparison::Moved(detail) => Err(CommitRefusal::Diverged {
+                detail: format!("{detail}. {MOVED_WHILE_OPEN}"),
+            }),
             RootComparison::Same | RootComparison::OfAnEarlierGraph => Ok(match self.event {
                 ObjectRootEvent::Commit if !self.continues(prior) => ObjectRootEvent::Begin,
                 event => event,
@@ -83,6 +85,11 @@ impl GraphBootstrap<'_> {
         }
     }
 }
+
+/// What a person can do when the root of a graph is not where the running engine left it.
+const MOVED_WHILE_OPEN: &str = "Another engine committed there, or a commit of this engine landed \
+    and its answer was lost. Make sure that no other engine writes there, then start this engine \
+    again: it takes the commits of the root over and accepts writes to the graph again";
 
 /// What the root of a graph is to a store that holds a graph of that name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -579,6 +586,13 @@ impl ObjectPublisher {
             )
             .await
         {
+            // The put can land while its answer is lost, and a client that asks again then loses
+            // against itself. This publish alone made the manifest that `HEAD` would name.
+            if let Ok(Some((now, _))) = self.fence_head(tenant, graph).await {
+                if now == head {
+                    return Ok(head);
+                }
+            }
             return Err(match e {
                 object_store::Error::Precondition { .. }
                 | object_store::Error::AlreadyExists { .. } => CommitRefusal::PublishStale {

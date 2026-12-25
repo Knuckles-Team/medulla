@@ -94,11 +94,21 @@ pub fn read_private_payload<D: OwnerDomain>(
 pub fn read_batches<D: OwnerDomain>(
     read: &ScopedRead<'_, D>,
 ) -> Result<Vec<MutationBatchRecord>, String> {
+    read_batches_under(read, "")
+}
+
+/// The persisted batch receipts of the read's bound scope whose id begins with `prefix`, in key
+/// order.
+pub fn read_batches_under<D: OwnerDomain>(
+    read: &ScopedRead<'_, D>,
+    prefix: &str,
+) -> Result<Vec<MutationBatchRecord>, String> {
     let key = ledger_scope_key(read.scope());
     let table = read.scoped_table(BATCHES)?;
     let mut records = Vec::new();
     let mut budget = CollectionBudget::default();
-    for row in table.range_inclusive((key.as_str(), ""), (key.as_str(), MAX_BATCH_ID_SENTINEL))? {
+    let last = format!("{prefix}{MAX_BATCH_ID_SENTINEL}");
+    for row in table.range_inclusive((key.as_str(), prefix), (key.as_str(), last.as_str()))? {
         let (_, value) = row.map_err(|error| error.to_string())?;
         budget.account(value.value().len())?;
         records.push(decode_batch_record(value.value())?);
