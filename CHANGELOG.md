@@ -76,6 +76,10 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
 
 ## Fixed (3.3.6): refusals, deletes, imports and sources
 
+- A row filter of a `QueryPolicy` is part of the source of a UQL pipeline or a plan, and is read as the same
+  condition as in SQL: `<>`, `IN`, `NOT` and `IS NULL` work there too, `id` is the id of the node, and whole
+  numbers compare exactly. While a policy binds the caller, a condition that fails on a stored value refuses
+  with a text that does not quote it (MEDULLA-FEDERATED-QUERY-R706.13).
 - A condition of a UQL text or a plan meets only the rows its step was given. Before, `WHERE zip > 5` behind a
   `MATCH` was tried on every node of the graph: a text that is no number in a node of another label refused
   the query, with that text in the message (MEDULLA-FEDERATED-QUERY-R706.13).

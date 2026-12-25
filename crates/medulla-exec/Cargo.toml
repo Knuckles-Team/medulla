@@ -51,6 +51,7 @@ medulla-reasoner = { path = "../medulla-reasoner" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-sql = { path = "../medulla-sql" }
+medulla-sql-lang = { path = "../medulla-sql-lang" }
 sha2 = "0.10"
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 # MEDULLA-CONTRACT-R076.3 row 16 — the incremental lower layer this crate was cut from.

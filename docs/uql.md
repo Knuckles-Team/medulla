@@ -558,6 +558,19 @@ A pipeline may begin with any of them: `REASON <http://ex/Device> |> LIMIT 5`, `
 LIMIT 10`, `EVIDENCE FOR 'c1'`. Putting a `MATCH` of no rows in front to make them read the graph
 answers nothing.
 
+## Query policies
+
+A `QueryPolicy` record of the graph binds every pipeline. A **row filter** (`region = 'eu'`) is part of the
+source: a step that reads the graph brings in the permitted rows alone, so no condition, count, budget or
+error of a later step meets another one. The steps of such a pipeline run in the order they are written.
+A **mask** replaces the value of a column. A **shape** judges the result: with the effect `filter` it drops
+the rows that fail it after the pipeline ran, so `LIMIT` and `REQUIRE NONEMPTY` count them. A shape keeps a
+result valid and is no secrecy; what a caller may not know belongs in a row filter. While any policy binds
+the caller, a condition that fails on a stored value is refused with one fixed text that does not quote it.
+
+A marking on a row withholds what the row holds, not that it exists: `MATCH ()` and `AS OF` still tell its
+id, so an id should carry nothing confidential. A row filter hides the row completely.
+
 ## Bounds and read-only guarantee
 
 Every plan runs under a budget: at most `max_result_rows` rows (default 100 000) and at most

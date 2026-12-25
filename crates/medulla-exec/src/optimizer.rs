@@ -61,6 +61,16 @@ pub fn enabled() -> bool {
     !matches!(std::env::var("MEDULLA_COST_OPT").ok().as_deref(), Some("0"))
 }
 
+/// Whether the steps of a plan may change places, before the run and during it. Under a row filter
+/// they may not: the estimates count the rows it hides, so the order, and with it which condition
+/// refuses first, would tell of them (MEDULLA-FEDERATED-QUERY-R706.13).
+pub fn may_reorder(ctx: &PlanCtx) -> bool {
+    enabled()
+        && ctx
+            .policies
+            .is_none_or(|policies| policies.row_filters.is_empty())
+}
+
 /// Rewrite `plan` into a cheaper-but-equivalent plan (CONCEPT:MEDULLA-KG.query.xmodal-cost-optimizer).
 /// Collects the snapshot-memoized [`PlanStats`] catalog once, binds the
 /// [`ModalityCardinality`] estimators,

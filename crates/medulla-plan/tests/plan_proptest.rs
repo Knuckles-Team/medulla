@@ -490,8 +490,112 @@ proptest! {
         // Rows and refusals are the ones of a graph that never held the hidden rows.
         let (view, semantic) = build_items(|item| item.region == "eu");
         let alone = execute(&plan, &PlanCtx::new(&view, &semantic)).map(|rows| rows.ids());
-        prop_assert_eq!(got, alone);
+        prop_assert_eq!(got.is_err(), alone.is_err());
+        prop_assert_eq!(got.ok(), alone.ok());
     }
+}
+
+/// A graph of `open` and `hidden` rows of the label and `others` of another one, half of them open.
+/// `zip` is a number as a text in the open rows and none in the hidden ones.
+fn sized_items(
+    open: usize,
+    hidden: usize,
+    others: usize,
+) -> [medulla_graph_core::graph::GraphView; 2] {
+    let (all, permitted) = (
+        medulla_graph_core::graph::GraphCore::new(),
+        medulla_graph_core::graph::GraphCore::new(),
+    );
+    let mut add = |id: String, label: &str, is_open: bool, at: usize| {
+        let (region, zip) = if is_open {
+            ("eu", (at % 10).to_string())
+        } else {
+            ("us", "hidden".into())
+        };
+        let row =
+            serde_json::json!({ "type": label, "region": region, "zip": zip, "year": at % 10 });
+        if is_open {
+            permitted.add_node(id.clone(), blob(row.clone()));
+        }
+        all.add_node(id, blob(row));
+    };
+    (0..open).for_each(|at| add(format!("open{at}"), "Z", true, at));
+    (0..hidden).for_each(|at| add(format!("hidden{at}"), "Z", false, at));
+    (0..others).for_each(|at| add(format!("other{at}"), "Other", at % 2 == 0, at));
+    [all.analysis_snapshot(), permitted.analysis_snapshot()]
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R706.13
+/// The run may reorder what is left of a plan when a count is far from its estimate. Sizes and
+/// shares of the label make it do so; under a row filter answer and refusal stay those of the
+/// permitted rows alone, whatever the order would have been.
+#[test]
+fn no_size_of_the_hidden_rows_changes_an_answer() {
+    use medulla_exec::cost::{Cardinality, ModalityCardinality, PlanStats};
+    use medulla_exec::optimizer::reoptimize_remaining;
+    use medulla_exec_incremental::policy_mask::{PolicySet, RowFilterPolicy};
+    use proptest::test_runner::{Config, TestRunner};
+    let condition = |prop: &str, n: i64| Pred::GtNum {
+        prop: prop.into(),
+        n: n as f64,
+    };
+    // The label fills the graph nearly, or an eighth of it, or the hidden rows outnumber the rest.
+    let sizes = prop_oneof![
+        (40usize..80, 0usize..80, 0usize..4),
+        (2usize..8, 1usize..8, 60usize..120),
+        (1usize..4, 60usize..120, 0usize..8),
+    ];
+    let conditions = prop::collection::vec(
+        (
+            prop_oneof![Just("zip"), Just("year"), Just("region")],
+            0i64..10,
+        ),
+        2..5,
+    );
+    let policies = PolicySet {
+        row_filters: vec![RowFilterPolicy {
+            tag: "region.eu".into(),
+            predicate: "region = 'eu'".into(),
+        }],
+        ..PolicySet::default()
+    };
+    let reordered = std::cell::Cell::new(0);
+    let mut runner = TestRunner::new(Config::with_cases(192));
+    let checked = runner.run(
+        &(sizes, conditions),
+        |((open, hidden, others), conditions)| {
+            let [all, permitted] = sized_items(open, hidden, others);
+            let semantic = medulla_semantic_index::semantic::SemanticStore::new();
+            let mut ops = vec![Op::Scan { label: "Z".into() }];
+            ops.extend(conditions.iter().map(|(prop, n)| Op::Filter {
+                preds: vec![match *prop {
+                    "region" => Pred::Eq {
+                        prop: "region".into(),
+                        value: "eu".into(),
+                    },
+                    prop => condition(prop, *n),
+                }],
+            }));
+            let ctx = PlanCtx::new(&all, &semantic);
+            let card = ModalityCardinality::new(PlanStats::collect(&ctx));
+            let estimate = card.rows_out(&ops[0], 0.0, &ctx);
+            let counted = (open + hidden) as f64;
+            if reoptimize_remaining(&ops[1..], estimate, counted, &card, &ctx) != ops[1..] {
+                reordered.set(reordered.get() + 1);
+            }
+            let plan = Plan::new(ops);
+            let ids = |answer: Result<medulla_exec_incremental::rowset::RowSet, String>| {
+                answer.map(|rows| ids_sorted(&rows)).ok()
+            };
+            let governed = ids(execute(&plan, &ctx.clone().with_policies(&policies)));
+            let alone = ids(execute(&plan, &PlanCtx::new(&permitted, &semantic)));
+            prop_assert!(governed.is_some(), "a hidden row refused {plan:?}");
+            prop_assert_eq!(governed, alone);
+            Ok(())
+        },
+    );
+    checked.unwrap();
+    assert!(reordered.get() > 0, "no plan was one the run reorders");
 }
 
 // spec: MEDULLA-FEDERATED-QUERY-R706.13

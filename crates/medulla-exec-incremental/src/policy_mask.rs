@@ -237,13 +237,8 @@ pub fn predicate_from_syntax(text: &str) -> Option<Pred> {
 /// - Each projected column whose name carries a [`MaskPolicy`] tag takes the mask
 ///   expression (`Project` channel rewrite), unless `principals_exempt` lists the
 ///   principal.
-/// - Each [`RowFilterPolicy::predicate`] becomes a `Filter` of its own directly after every op
-///   that may bring in rows, so every later op, a `RequireNonEmpty` too, meets only the
-///   rows that remain. A row filter guards every row the plan touches; the
-///   table-scoped narrowing arrives with the R706.7 loader.
-///
-/// A predicate the rewrite cannot express fails closed: it is recorded as an
-/// empty membership list, which matches no row.
+/// - Each [`RowFilterPolicy`] is recorded. It rewrites nothing: the executor judges it on the rows
+///   a step brings in, before any other step, budget or estimate meets them ([`passes_on`]).
 pub fn apply_policies(
     plan: &mut Plan,
     set: &PolicySet,
@@ -268,19 +263,10 @@ pub fn apply_policies(
     }
 
     for filter in &set.row_filters {
-        let (pred, column) = match predicate_from_syntax(&filter.predicate) {
-            Some(pred) => {
-                let column = match &pred {
-                    Pred::Eq { prop, .. } | Pred::Cmp { prop, .. } | Pred::In { prop, .. } => {
-                        prop.clone()
-                    }
-                    _ => filter.predicate.clone(),
-                };
-                (pred, column)
-            }
-            None => (row_filter_pred(filter), filter.tag.clone()),
+        let column = match predicate_from_syntax(&filter.predicate) {
+            Some(Pred::Eq { prop, .. } | Pred::Cmp { prop, .. }) => prop,
+            _ => filter.predicate.clone(),
         };
-        join_row_filter(plan, pred);
         applied.push(AppliedPolicy {
             tag: filter.tag.clone(),
             kind: PolicyKind::RowFilter,
@@ -291,52 +277,18 @@ pub fn apply_policies(
     applied
 }
 
-/// The predicate of a row filter. One the plan algebra cannot express fails closed: an empty
-/// membership list keeps no row.
-fn row_filter_pred(filter: &RowFilterPolicy) -> Pred {
-    predicate_from_syntax(&filter.predicate).unwrap_or_else(|| Pred::In {
-        prop: filter.tag.clone(),
-        values: Vec::new(),
-    })
-}
-
-impl PolicySet {
-    /// Whether `preds` are the condition of one of the row filters.
-    pub fn is_row_filter(&self, preds: &[Pred]) -> bool {
-        let [pred] = preds else { return false };
-        self.row_filters
-            .iter()
-            .any(|filter| row_filter_pred(filter) == *pred)
-    }
-}
-
-/// Put a row-filter predicate directly after every op that may bring in rows of its own, wherever
-/// it stands: a second scan drops the rows of the first one and reads the graph again. Only the
-/// ops that pass on some of the rows they are given need none, so an op added later is filtered.
-/// A plan that opens with a filter of the caller's has the row filter before it: the condition of
-/// the caller never meets a row the policy hides.
-fn join_row_filter(plan: &mut Plan, pred: Pred) {
-    let filter = Op::Filter { preds: vec![pred] };
-    let ops = std::mem::take(&mut plan.ops);
-    for (position, op) in ops.into_iter().enumerate() {
-        let passes_on = matches!(
-            op,
-            Op::Filter { .. }
-                | Op::Order { .. }
-                | Op::Skip { .. }
-                | Op::Limit { .. }
-                | Op::Project { .. }
-                | Op::RequireNonEmpty { .. }
-        );
-        let opens = position == 0 && matches!(op, Op::Filter { .. });
-        if opens {
-            plan.ops.push(filter.clone());
-        }
-        plan.ops.push(op);
-        if !opens && (position == 0 || !passes_on) {
-            plan.ops.push(filter.clone());
-        }
-    }
+/// Whether `op` passes on some of the rows it is given and brings in none of its own. Another op,
+/// one added later too, has its rows judged by the row filters of the graph.
+pub fn passes_on(op: &Op) -> bool {
+    matches!(
+        op,
+        Op::Filter { .. }
+            | Op::Order { .. }
+            | Op::Skip { .. }
+            | Op::Limit { .. }
+            | Op::Project { .. }
+            | Op::RequireNonEmpty { .. }
+    )
 }
 
 /// The node label of a tenant policy record (MEDULLA-FEDERATED-QUERY-R706.7).
@@ -906,7 +858,7 @@ mod tests {
     }
 
     #[test]
-    fn apply_policies_masks_projection_and_and_joins_row_filters() {
+    fn apply_policies_masks_projection_and_records_row_filters() {
         let mut plan = Plan::new(vec![
             Op::Scan {
                 label: "Person".into(),
@@ -962,7 +914,7 @@ mod tests {
             .iter()
             .any(|a| a.kind == PolicyKind::RowFilter && a.tag == "region.eu"));
 
-        let channels = match &plan.ops[3] {
+        let channels = match &plan.ops[2] {
             Op::Project { channels } => channels.clone(),
             _ => panic!("projection lost"),
         };
@@ -970,14 +922,12 @@ mod tests {
             channels,
             vec!["NULL", "SHA256(pii.ssn)", "pii.notes", "plain"]
         );
-        let filtered = |op: &Op, column: &str, wanted: &str| {
-            matches!(op, Op::Filter { preds } if matches!(
-                preds.as_slice(),
-                [Pred::Eq { prop, value }] if prop == column && value == wanted
-            ))
-        };
-        assert!(filtered(&plan.ops[1], "region", "eu"), "next to the source");
-        assert!(filtered(&plan.ops[2], "tenant", "acme"), "as it was");
+        // The row filter is recorded and no step of the plan; the caller's own filter stands.
+        assert_eq!(plan.ops.len(), 3);
+        assert!(matches!(&plan.ops[1], Op::Filter { preds } if matches!(
+            preds.as_slice(),
+            [Pred::Eq { prop, value }] if prop == "tenant" && value == "acme"
+        )));
     }
 
     fn view_of(nodes: &[(&str, serde_json::Value)]) -> medulla_graph_core::graph::GraphView {

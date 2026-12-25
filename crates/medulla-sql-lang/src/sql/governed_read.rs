@@ -91,7 +91,7 @@ pub fn governed_read(sql: &str, rules: &ReadRules<'_>) -> Result<GovernedRead, &
 }
 
 /// The one condition `text` holds.
-fn condition(text: &str) -> Result<RowCondition, &'static str> {
+pub fn condition(text: &str) -> Result<RowCondition, &'static str> {
     const UNREADABLE: &str = "a row filter of the graph is not a condition on one row";
     let mut parser = Parser::new(&GenericDialect {})
         .try_with_sql(text)
