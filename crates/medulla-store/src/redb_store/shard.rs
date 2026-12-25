@@ -1101,7 +1101,8 @@ impl Shard {
     /// Hand one fresh commit to the publisher. The entry is the caller's batch
     /// (the replay re-commits it, so it must not be the shard-bound copy) with
     /// the receipt's committed version. `staged` is the graph's catalog row as the
-    /// commit leaves it; a commit that leaves none deletes the graph.
+    /// commit leaves it; a commit that leaves none deletes the graph. A read-audit chain and an
+    /// observer log are not graphs: they have no root and are committed in this store only.
     fn publish_before_commit(
         &self,
         publisher: &dyn CommitPublisher,
@@ -1111,6 +1112,9 @@ impl Shard {
         receipt: &MutationBatchRecord,
         staged: Option<GraphMetaRecord>,
     ) -> Result<(), String> {
+        if crate::redb_store::is_scope_without_catalog_row(graph) {
+            return Ok(());
+        }
         let event = if staged.is_some() {
             ObjectRootEvent::Commit
         } else {
