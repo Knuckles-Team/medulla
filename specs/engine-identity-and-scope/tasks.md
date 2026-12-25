@@ -503,6 +503,12 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: ACCESS_DENIED.
   - Release: 3.3.6.
   - Accept: `pytest tests/identity/test_access_after_restart_served.py -q`.
+- [ ] T3426 [US1] MEDULLA-IDENTITY-R765.10 Keep the decoded policy image while its stored bytes are the same
+  - Files: `crates/medulla-isolation/src/rbac_persist.rs`, `crates/medulla-isolation/src/rbac_persist/kept_image.rs`, `crates/medulla-isolation/src/rbac_persist/revision_tests.rs`.
+  - Outcome: decisions on unchanged records decode one image; a role that is withdrawn or given back counts with the next decision
+  - Refusal triggers: ACCESS_DENIED.
+  - Release: 3.3.6.
+  - Accept: `cargo nextest run -p medulla-isolation revision_tests`.
 - [ ] T3392 [US1] MEDULLA-IDENTITY-R003.10 Answer the topology of a single engine without sign-in
   - Files: `crates/medulla-h-graph/src/topology.rs`, `medulla/client.py`, `tests/test_native_no_auth_served.py`.
   - Outcome: an anonymous caller gets the topology with no groups; a verified caller gets no answer from an engine without a secret
