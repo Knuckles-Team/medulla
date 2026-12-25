@@ -43,6 +43,16 @@ def _op(client: Any, graph: str, op: dict[str, Any]) -> dict[str, Any]:
     return _decode(client._send("Glossary", {"op": op}, graph))
 
 
+def _author(graph: str, op: dict[str, Any]) -> dict[str, Any]:
+    """Send `op` as a registered agent: the rows it writes name an owner, so whoever opens and
+    reviews a request reads the term it is about."""
+    author = support.assigner(graph)
+    try:
+        return _op(author, graph, op)
+    finally:
+        author.close()
+
+
 def _props(client: Any, graph: str, node_id: str) -> dict[str, Any]:
     return _decode(client._send("GetNodeProperties", {"node_id": node_id}, graph))
 
@@ -125,8 +135,7 @@ def served():
 def test_import_scheme_and_bind_term(served) -> None:
     """Verifies MEDULLA-TYPED-PACKS-R801.3: import a scheme, review a term, bind it."""
     graph, client = served
-    put = _op(
-        client,
+    put = _author(
         graph,
         {
             "op": "put_scheme",
@@ -157,8 +166,7 @@ def test_glossary_refusals(served) -> None:
     """Verifies MEDULLA-TYPED-PACKS-R801.4: each code is refused and nothing changes."""
     graph, client = served
     other = "urn:term:turnover"
-    _op(
-        client,
+    _author(
         graph,
         {
             "op": "put_scheme",
@@ -224,12 +232,87 @@ def _approve_in_review(client: Any, graph: str, iri: str) -> None:
     )
 
 
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R801.9")
+def test_an_approved_term_changes_only_by_a_new_review(served) -> None:
+    """A put that changes an approved term sends it back to review, the old approval does not
+    hold for the new content, and nothing but the glossary writes the term."""
+    graph, client = served
+    tenant = request_context()["tenant"]
+    first = _term()
+    second = {**first, "definition": "Income from sales, net of returns."}
+    entry = {"op": "put_term", "iri": REVENUE}
+    _author(graph, {**entry, "term": first})
+    old = _approve(client, graph, REVENUE)
+
+    # The same content again leaves the approval as it is.
+    assert _author(graph, {**entry, "term": first})["status"] == "approved"
+    row = _props(client, graph, REVENUE)
+    assert row["status_change_request"] == old and "revisions" not in row
+
+    revised = _author(graph, {**entry, "term": second})
+    assert (revised["status"], revised["written"]) == ("in_review", 2)
+    row = _props(client, graph, REVENUE)
+    assert (row["status"], row["revisions"]) == ("in_review", 1)
+    assert row["definition"] == second["definition"]
+    again = {"op": "transition", "iri": REVENUE, "event": "approve"}
+    with pytest.raises(Exception, match="GLOSSARY_UNREVIEWED"):
+        _op(client, graph, {**again, "change_request": old})
+    with pytest.raises(Exception, match="GLOSSARY_UNREVIEWED"):
+        _op(client, graph, again)
+
+    # Neither its author nor its reviewer approves it by a plain write.
+    planted = {"status": "approved", "definition": first["definition"]}
+    author, reviewer = support.assigner(graph), support.connect(agent_id=REVIEWER)
+    try:
+        with pytest.raises(Exception, match="ACCESS_DENIED"):
+            reviewer._send(
+                "CompareAndSetNodeFields",
+                {
+                    "node_id": REVENUE,
+                    "conditions_msgpack": msgpack.packb({}),
+                    "updates_msgpack": msgpack.packb(planted, use_bin_type=True),
+                },
+                graph,
+            )
+        # A new request names the new content; a put after it ends what it stands for.
+        digest = "sha256:" + "cd" * 32
+        request_id = support.open_request(author, graph, REVENUE, digest)
+        verdict = {"op": "review", "request_id": request_id, "approve": True}
+        third = {**second, "alt_labels": ["Sales"]}
+        _author(graph, {**entry, "term": third})
+        with pytest.raises(Exception, match="CHANGE_REQUEST_STALE"):
+            support.stewardship(reviewer, graph, verdict)
+        _author(graph, {**entry, "term": second})
+        support.stewardship(reviewer, graph, verdict)
+        approval = {**again, "change_request": request_id}
+        _author(graph, {**entry, "term": third})
+        with pytest.raises(Exception, match="GLOSSARY_UNREVIEWED"):
+            _op(client, graph, approval)
+        _author(graph, {**entry, "term": second})
+        assert _op(client, graph, approval)["status"] == "approved"
+    finally:
+        author.close()
+        reviewer.close()
+
+    # Each move of both rounds is kept, chained to the one before it.
+    def move(name: str) -> dict[str, Any]:
+        return _props(client, graph, f"glossary_move:{tenant}:{REVENUE}:{name}")
+
+    assert move("approved")["change_request"] == old
+    assert (move("in_review")["from"], move("in_review:1")["from"]) == (
+        "draft",
+        "approved",
+    )
+    chain = f"glossary_move:{tenant}:{REVENUE}"
+    assert move("in_review:1")["supersedes"] == f"{chain}:approved"
+    assert move("approved:1")["supersedes"] == f"{chain}:in_review:1"
+
+
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R801.5")
 def test_status_history_reads_back(served) -> None:
     """Verifies MEDULLA-TYPED-PACKS-R801.5: each move records its actor and change request."""
     graph, client = served
-    _op(
-        client,
+    _author(
         graph,
         {
             "op": "put_scheme",
@@ -356,8 +439,7 @@ CATALOG = "https://knuckles-team.github.io/ontology/catalog#"
 def test_import_scheme_bind_term_and_review_lifecycle(served) -> None:
     """Verifies MEDULLA-TYPED-PACKS-R801.6: scheme, review lifecycle, bind and search."""
     graph, client = served
-    _op(
-        client,
+    _author(
         graph,
         {
             "op": "put_scheme",
