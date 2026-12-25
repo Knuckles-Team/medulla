@@ -31,6 +31,10 @@ use medulla_compute_assemble::parser::enrichment_snapshot::EligibleSnapshot;
 use medulla_compute_assemble::parser::enrichment_snapshot::EligibleUnit;
 use medulla_compute_assemble::parser::enrichment_snapshot::EnrichmentBudgetCheckpoint;
 use medulla_compute_assemble::parser::enrichment_snapshot::EnrichmentWorkStage;
+#[cfg(feature = "blob")]
+use medulla_h_ingest_repository::repository_enrichment_retry::{
+    exhausted, set_aside, TENANT_NOT_SERVED,
+};
 use medulla_server_api::api::persistence::PersistenceBackend;
 #[cfg(feature = "blob")]
 use medulla_server_api::api::reentry::DrainOutcome;
@@ -493,6 +497,7 @@ where
     let outcome = persistence
         .claim_mutation_outbox(graph_fname, CONSUMER, &mut budget)
         .await?;
+    exhausted(graph_fname, CONSUMER, PENDING_TOPIC, &outcome.dead_lettered);
     if !outcome.dead_lettered.is_empty() {
         // Claim may report a dead letter and a later held event together.
         // Do not strand that fresh lease for the hour-long claim TTL while
@@ -525,36 +530,79 @@ where
         park_source,
     };
     let outcome = process_held_lease(persistence, graph_fname, store, &lease, &mut callbacks).await;
-    // Another attempt is refused again, and until then the source holds up every one behind it.
-    // An operator sees it among the dead letters and may rewind to it.
-    if outcome
-        .as_ref()
-        .is_err_and(|error| error.starts_with("ACCESS_DENIED"))
-    {
-        let write = medulla_transaction::OutboxWrite::Reject {
-            lease: Box::new(lease),
-            reason: medulla_transaction::OutboxRejectReason::DomainRefused,
-            now_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
-        };
-        persistence
-            .write_mutation_outbox(graph_fname, write)
-            .await?;
-        medulla_kernel::metrics::process().outbox_dead_lettered(
-            CONSUMER,
-            PENDING_TOPIC,
-            "domain_refused",
-            1,
-        );
+    match outcome {
+        Ok(outcome) => Ok(outcome),
+        Err(Stopped::Refused(error)) => {
+            set_aside(persistence, graph_fname, &lease, &error).await?;
+            Ok(DrainOutcome::Refused)
+        }
+        Err(Stopped::Later(error)) => {
+            // The next attempt reads the durable checkpoint again. A lease that is no longer held
+            // needs no release.
+            if let Err(release) = persistence
+                .release_mutation_outbox(graph_fname, &lease)
+                .await
+            {
+                tracing::debug!(
+                    graph = graph_fname,
+                    error = release,
+                    "a repository enrichment lease was not released"
+                );
+            }
+            Err(error)
+        }
     }
-    outcome
 }
 
-/// Who committed the source. The commit itself answers, not the event: it also has to be one of
-/// the tenant the snapshot names.
+/// Why a held source did not run.
+#[cfg(feature = "blob")]
+#[derive(Debug)]
+enum Stopped {
+    /// The source itself is refused, now and at every later attempt.
+    Refused(String),
+    /// A later attempt may meet another state.
+    Later(String),
+}
+
+#[cfg(feature = "blob")]
+impl From<String> for Stopped {
+    fn from(error: String) -> Self {
+        let code = error.split(':').next().unwrap_or_default();
+        if code == "ACCESS_DENIED" || code == TENANT_NOT_SERVED {
+            Self::Refused(error)
+        } else {
+            Self::Later(error)
+        }
+    }
+}
+
+/// The snapshot of a held lease, and its digest. A row that does not hold one never will.
+#[cfg(feature = "blob")]
+fn held_snapshot(
+    lease: &MutationOutboxLease,
+    graph_fname: &str,
+) -> Result<(EligibleSnapshot, String), String> {
+    lease.record.validate()?;
+    if !lease_matches_graph(lease, graph_fname) {
+        return Err("CONFLICT: repository enrichment lease consumer mismatch".into());
+    }
+    let snapshot = decode_pending_intent(&lease.record.intent)?;
+    if snapshot.graph != graph_fname {
+        return Err("CONFLICT: repository enrichment lease graph mismatch".into());
+    }
+    let digest = snapshot
+        .digest()
+        .map_err(|_| "CONFLICT: repository enrichment snapshot digest is invalid")?;
+    Ok((snapshot, digest))
+}
+
+/// Who committed the source. The commit itself answers, not the event: it has to be the
+/// commit that the event came with, and one of the tenant the snapshot names.
 #[cfg(feature = "blob")]
 async fn committed_by(
     persistence: &dyn PersistenceBackend,
     graph_fname: &str,
+    batch_id: &str,
     snapshot: &EligibleSnapshot,
 ) -> Result<String, String> {
     let source = persistence
@@ -562,6 +610,9 @@ async fn committed_by(
         .await?
         .ok_or("ACCESS_DENIED: repository enrichment names a source that was not committed")?;
     let commit = &source.envelope.mutation;
+    if commit.batch_id != batch_id {
+        return Err("ACCESS_DENIED: repository enrichment did not come with its source".into());
+    }
     let tenant = commit.identity.tenant().as_str();
     if !medulla_types::tenant_identity::same_tenant(tenant, &snapshot.tenant_id) {
         return Err(
@@ -631,18 +682,9 @@ async fn process_held_lease<C: PageActions>(
     store: Arc<dyn medulla_server_blob::blob::store::ChunkStore>,
     lease: &MutationOutboxLease,
     callbacks: &mut C,
-) -> Result<DrainOutcome, String> {
-    lease.record.validate()?;
-    if !lease_matches_graph(lease, graph_fname) {
-        return Err("CONFLICT: repository enrichment lease consumer mismatch".into());
-    }
-    let snapshot = decode_pending_intent(&lease.record.intent)?;
-    if snapshot.graph != graph_fname {
-        return Err("CONFLICT: repository enrichment lease graph mismatch".into());
-    }
-    let snapshot_digest = snapshot
-        .digest()
-        .map_err(|_| "CONFLICT: repository enrichment snapshot digest is invalid")?;
+) -> Result<DrainOutcome, Stopped> {
+    let (snapshot, snapshot_digest) =
+        held_snapshot(lease, graph_fname).map_err(Stopped::Refused)?;
     if persistence
         .read_enrichment_supersession(graph_fname, &snapshot.source_envelope, &snapshot_digest)
         .await?
@@ -661,13 +703,15 @@ async fn process_held_lease<C: PageActions>(
             .await?;
         return Ok(DrainOutcome::Acknowledged { pages: 0 });
     }
-    let actor = committed_by(persistence, graph_fname, &snapshot).await?;
+    let actor = committed_by(persistence, graph_fname, &lease.record.batch_id, &snapshot).await?;
     let mut checkpoint = read_checkpoint(persistence, graph_fname, &snapshot).await?;
     let mut pages = 0_u32;
     loop {
         let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
         if now_ms >= lease.lease_until_ms {
-            return Err("STALE_OUTBOX_LEASE: repository enrichment lease expired".into());
+            return Err(Stopped::Later(
+                "STALE_OUTBOX_LEASE: repository enrichment lease expired".into(),
+            ));
         }
         match plan_next_page(&snapshot, &checkpoint)? {
             PageDecision::Complete => {

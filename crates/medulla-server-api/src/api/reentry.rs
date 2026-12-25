@@ -95,6 +95,8 @@ pub enum DrainOutcome {
         /// Number of pages committed by the sweep.
         pages: u32,
     },
+    /// The source was refused for good and set aside.
+    Refused,
 }
 
 /// Per-page authority resolver handed to the enrichment drain.

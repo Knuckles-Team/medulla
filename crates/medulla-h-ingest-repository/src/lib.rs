@@ -58,6 +58,10 @@ pub mod ontology_sample;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod repository_enrichment_worker;
 
+// What both enrichment consumers do with work that did not run
+#[cfg(feature = "redb")]
+pub mod repository_enrichment_retry;
+
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod repository_index;
