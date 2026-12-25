@@ -424,6 +424,9 @@ not held is refused with `TRANSITION_REFUSED`.
 A held engine still answers calls that take something away, such as `LPOP` of the Redis interface. Do not
 connect a worker that uses a list as its queue before the release.
 
+The published packages know no object root and refuse to start with one; a build with the feature
+`object-store` does.
+
 A held engine does not read and does not write a configured object root (`MEDULLA_STORAGE_BACKEND`). A
 write to a graph is then refused with `ENGINE_HELD`, because every graph lives there. In an object store
 for file content it deletes nothing: `BlobGc` is refused. New file content is still uploaded there, under

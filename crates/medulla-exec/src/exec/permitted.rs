@@ -31,11 +31,12 @@ pub(super) struct Permitted<'a> {
 impl<'a> Permitted<'a> {
     /// The row filters `ctx` runs under; `None` when there is none.
     pub(super) fn of(ctx: &PlanCtx<'a>) -> Option<Self> {
-        let filters = &ctx.policies?.row_filters;
-        let read = || filters.iter().map(|filter| condition(&filter.predicate));
-        (!filters.is_empty()).then(|| Self {
+        let policies = ctx.policies.filter(|policies| policies.hides_rows())?;
+        let filters = policies.row_filters.iter();
+        let read = filters.map(|filter| condition(&filter.predicate));
+        Some(Self {
             view: ctx.view,
-            filters: read().collect::<Result<_, _>>().ok(),
+            filters: read.collect::<Result<_, _>>().ok(),
         })
     }
 

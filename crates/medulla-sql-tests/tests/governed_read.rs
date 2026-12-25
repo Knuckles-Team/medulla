@@ -499,3 +499,27 @@ fn the_time_of_a_governed_read_of_a_large_graph() {
     );
     assert_eq!((plain.rows.len(), kept.rows.len()), (100, 100));
 }
+
+// spec: MEDULLA-FEDERATED-QUERY-R706.13
+#[test]
+fn a_row_nobody_can_read_and_a_misspelled_name_open_nothing() {
+    let (mut view, (store, _dir)) = (graph(false), TableStore::open_temp().unwrap());
+    let read = |view: &GraphView, filter: &str| {
+        let rules = ReadRules {
+            mask: &|_| None,
+            row_filters: vec![filter],
+        };
+        let read = governed_read("SELECT id FROM nodes", &rules).unwrap();
+        exec_governed_read(view, &store, &read, &CancellationToken::new())
+            .unwrap()
+            .rows
+            .len()
+    };
+    let rows = view.node_properties.len();
+    assert_eq!(read(&view, "missing IS NULL"), rows);
+    view.node_properties
+        .insert("broken".into(), Arc::new(vec![0xc1]));
+    assert_eq!(read(&view, "missing IS NULL"), rows);
+    // `Region` is not `region`: no row has it.
+    assert_eq!(read(&view, "Region = 'eu'"), 0);
+}

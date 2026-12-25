@@ -1262,6 +1262,8 @@ closed_error_codes! {
         PolicyRecordInvalid => "POLICY_RECORD_INVALID",
         /// A `QueryPolicy` names a tag the tenant has not registered as a `marking:<tag>` node (MEDULLA-FEDERATED-QUERY-R706.4).
         PolicyTagUnknown => "POLICY_TAG_UNKNOWN",
+        /// The row filter of a `QueryPolicy` names a column that no row and no schema of its graph knows (MEDULLA-FEDERATED-QUERY-R706.13).
+        PolicyNameUnknown => "POLICY_NAME_UNKNOWN",
         /// A shape `QueryPolicy` is too large, does not parse or cannot be evaluated (MEDULLA-FEDERATED-QUERY-R706.10).
         PolicyShapeInvalid => "POLICY_SHAPE_INVALID",
         /// A result node violates a `refuse` shape `QueryPolicy`; the request returns no rows (MEDULLA-FEDERATED-QUERY-R706.10).

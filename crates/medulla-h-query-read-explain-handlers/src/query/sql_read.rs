@@ -562,6 +562,19 @@ pub async fn handle_unified_query(
     // MEDULLA-FEDERATED-QUERY-R039: a plan that reports its shortfall answers `RankedRows`
     // and is never cached.
     let report_shortfall = plan.report_shortfall;
+    // The snapshot comes before the policies, so no row in it is newer than they are
+    // (MEDULLA-FEDERATED-QUERY-R706.13), and after the stamp a kept answer is known by.
+    #[cfg(feature = "result-cache")]
+    let embeddings = core.dep_probe().embedding_generation();
+    let (snap, version) = sql_read_snapshot(
+        &core,
+        #[cfg(feature = "security")]
+        ctx.caller,
+        #[cfg(feature = "security")]
+        rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
+    );
     // MEDULLA-FEDERATED-QUERY-R706: the plan runs under the query policies of the tenant. A kept
     // answer says neither which policies it ran under nor that a shape judged it, so a read under
     // policies is neither served from the cache nor stored in it.
@@ -581,20 +594,11 @@ pub async fn handle_unified_query(
     {
         Ok(bytes) => bytes.map(|bytes| {
             let hash = served_cache_hash(ctx, "unified", bytes, &legs);
-            let stamp = core.dep_probe().embedding_generation();
+            let stamp = embeddings;
             (hash, served_dependency_set(&plan, stamp))
         }),
         Err(error) => return Ok(Response::err(req_id, error)),
     };
-    let (snap, version) = sql_read_snapshot(
-        &core,
-        #[cfg(feature = "security")]
-        ctx.caller,
-        #[cfg(feature = "security")]
-        rls,
-        #[cfg(feature = "security")]
-        ctx.read_authority,
-    );
     #[cfg(not(feature = "result-cache"))]
     let _ = version;
     let scope = ReadScope::resolve(state, ctx.read_authority, ctx.graph_name).await;

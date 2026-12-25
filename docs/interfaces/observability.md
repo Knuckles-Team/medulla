@@ -6,7 +6,7 @@ one main build). Logs land as time-series + full-text documents, metrics answer 
 search, and a super-cluster `/federated` fan-out unifies multiple regions. It is cross-modal: an ingest
 pipeline can enrich a record from the graph, and a query can join logs against graph/SQL data.
 
-> Status snapshot: log ingestion (AU-KG.ingest.self-ingest), Parquet-on-object-store segments (MEDULLA-KG.retrieval.observability-search), log search/query API
+> Status snapshot: log ingestion (AU-KG.ingest.self-ingest), Parquet segments (MEDULLA-KG.retrieval.observability-search), log search/query API
 > (MEDULLA-KG.query.concept-4), VRL-style ingest pipelines (MEDULLA-165), PromQL (MEDULLA-172) — with the Program-B **extended function
 > set** (MEDULLA-302) — and distributed traces + trace search (MEDULLA-163) are shipped. Program B also adds the
 > engine's **own** telemetry egress: OTLP export + a Prometheus remote-write receiver (MEDULLA-316), and
@@ -21,8 +21,8 @@ All the HTTP surfaces below share **one** obs listener: `MEDULLA_OBS_ADDR` (`--o
 A hand-rolled HTTP ingestion listener with no axum/hyper dependency accepting **OTLP/HTTP**
 (`/v1/logs`), Elasticsearch-**`_bulk`**/`_doc`, syslog, and JSON-lines records. Records land as
 schema-on-read streams: an medulla-tsdb time-series **and** an medulla-text full-text index, with rolling Parquet
-columnar segments persisted into the blob CAS / S3 backend (MEDULLA-KG.retrieval.observability-search) — the "140× cheaper storage"
-object-store architecture, still DataFusion-queryable.
+columnar segments persisted into the blob store (MEDULLA-KG.retrieval.observability-search), still DataFusion-queryable. The published
+packages keep that store in the data directory; a build with the feature `blob-s3` keeps it in a bucket.
 
 ```bash
 MEDULLA_OBS_ADDR=127.0.0.1:5080 \

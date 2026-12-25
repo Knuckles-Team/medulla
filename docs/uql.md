@@ -571,6 +571,12 @@ the caller, a condition that fails on a stored value is refused with one fixed t
 A marking on a row withholds what the row holds, not that it exists: `MATCH ()` and `AS OF` still tell its
 id, so an id should carry nothing confidential. A row filter hides the row completely.
 
+A row filter is checked when its policy is stored. Its column names are compared exactly as written, upper and
+lower case included, and a name that no row and no schema of the graph knows is refused with
+`POLICY_NAME_UNKNOWN`: declare a property that comes later in the schema first. Values stand in single quotes
+(`owner <> 'editor'`); a word in double quotes is the name of a column and is refused where a value stands.
+`EXPLAIN` tells the tag of a row filter, not its condition.
+
 ## Bounds and read-only guarantee
 
 Every plan runs under a budget: at most `max_result_rows` rows (default 100 000) and at most

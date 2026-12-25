@@ -12,7 +12,7 @@
 
 use sha2::{Digest, Sha256};
 
-use medulla_query_types::wire::{CmpOp, Op, Plan, Pred, PredLiteral};
+use medulla_query_types::wire::{Op, Plan};
 
 use serde::{Deserialize, Serialize};
 
@@ -185,51 +185,6 @@ pub fn mask_column_expr(method: MaskMethod, column: &str) -> String {
     }
 }
 
-/// The shared predicate syntax → plan algebra (the R078 tenant predicates join the
-/// row filters through this SAME builder, MEDULLA-FEDERATED-QUERY-R706.2). The
-/// operator-writable subset: `prop = 'value'`, `prop = "value"`, `prop = number`
-/// and `prop <op> number` (`>`, `>=`, `<`, `<=`).
-pub fn predicate_from_syntax(text: &str) -> Option<Pred> {
-    let text = text.trim();
-    for (op_tok, op) in [
-        (">=", CmpOp::Ge),
-        (">", CmpOp::Gt),
-        ("<=", CmpOp::Le),
-        ("<", CmpOp::Lt),
-    ] {
-        if let Some((prop, rest)) = text.split_once(op_tok) {
-            if let Ok(n) = rest.trim().parse::<f64>() {
-                return Some(Pred::Cmp {
-                    prop: prop.trim().to_string(),
-                    op,
-                    value: PredLiteral::Num(n),
-                });
-            }
-        }
-    }
-    if let Some((prop, rest)) = text.split_once('=') {
-        let (prop, rest) = (prop.trim(), rest.trim());
-        let unquoted = rest
-            .strip_prefix('\'')
-            .and_then(|r| r.strip_suffix('\''))
-            .or_else(|| rest.strip_prefix('"').and_then(|r| r.strip_suffix('"')));
-        if let Some(value) = unquoted {
-            return Some(Pred::Eq {
-                prop: prop.to_string(),
-                value: value.to_string(),
-            });
-        }
-        if let Ok(n) = rest.parse::<f64>() {
-            return Some(Pred::Cmp {
-                prop: prop.to_string(),
-                op: CmpOp::Eq,
-                value: PredLiteral::Num(n),
-            });
-        }
-    }
-    None
-}
-
 /// The plan rewrite before pushdown (MEDULLA-FEDERATED-QUERY-R706.2).
 ///
 /// Pure and write-free: mutates only `plan` (the owned pre-pushdown copy) and
@@ -263,14 +218,11 @@ pub fn apply_policies(
     }
 
     for filter in &set.row_filters {
-        let column = match predicate_from_syntax(&filter.predicate) {
-            Some(Pred::Eq { prop, .. } | Pred::Cmp { prop, .. }) => prop,
-            _ => filter.predicate.clone(),
-        };
         applied.push(AppliedPolicy {
             tag: filter.tag.clone(),
             kind: PolicyKind::RowFilter,
-            column,
+            // The condition can name the very row it hides, so the caller is told of the tag alone.
+            column: String::new(),
         });
     }
 
@@ -864,7 +816,7 @@ mod tests {
                 label: "Person".into(),
             },
             Op::Filter {
-                preds: vec![Pred::Eq {
+                preds: vec![medulla_query_types::wire::Pred::Eq {
                     prop: "tenant".into(),
                     value: "acme".into(),
                 }],
@@ -926,7 +878,7 @@ mod tests {
         assert_eq!(plan.ops.len(), 3);
         assert!(matches!(&plan.ops[1], Op::Filter { preds } if matches!(
             preds.as_slice(),
-            [Pred::Eq { prop, value }] if prop == "tenant" && value == "acme"
+            [medulla_query_types::wire::Pred::Eq { prop, value }] if prop == "tenant" && value == "acme"
         )));
     }
 

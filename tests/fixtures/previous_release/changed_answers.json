@@ -42,7 +42,10 @@
   "SparqlUpdateReport.request_sha256 is new"
  ],
  "decode_backup": [
+  "BackupReceipt.dangling_references is new",
   "BackupReceipt.excluded_stores is new",
+  "BackupReceipt.notices is new",
+  "BackupReceipt.stores is new",
   "RecoveryStoreCounts.aborted is gone"
  ],
  "decode_cancel_work_item": [
@@ -564,6 +567,7 @@
   "MethodBranchWriteParams.mutation can be MethodReadPathHistory",
   "MethodBranchWriteParams.mutation can be MethodReadTree",
   "MethodBranchWriteParams.mutation can be MethodRecordGateVerdict",
+  "MethodBranchWriteParams.mutation can be MethodReleaseHold",
   "MethodBranchWriteParams.mutation can be MethodRetentionCleanupRun",
   "MethodBranchWriteParams.mutation can be MethodRetrievalContextSearch",
   "MethodBranchWriteParams.mutation can be MethodRetrievalFeedbackRecord",
@@ -697,6 +701,7 @@
   "MethodRegisterForeignSourceParams.acceleration is new",
   "MethodRegisterForeignSourceParams.quota is new",
   "MethodRemoveEdgeParams.relationship is new",
+  "MethodRestoreParams.allow_dangling is new",
   "MethodSemanticEnrichParams.op can be SemanticEnrichOpFitTopics",
   "MethodSemanticIndexParams.op can be SemanticIndexOpInstallModelConfig",
   "MethodSemanticIndexParams.op can be SemanticIndexOpRecordProbeMeasurement",
@@ -855,6 +860,7 @@
   "MutationOperation.method can be MethodReadPathHistory",
   "MutationOperation.method can be MethodReadTree",
   "MutationOperation.method can be MethodRecordGateVerdict",
+  "MutationOperation.method can be MethodReleaseHold",
   "MutationOperation.method can be MethodRetentionCleanupRun",
   "MutationOperation.method can be MethodRetrievalContextSearch",
   "MutationOperation.method can be MethodRetrievalFeedbackRecord",
@@ -1248,6 +1254,11 @@
  "decode_reserve_work_item_resources": [
   "ResourceReservationRecord.tombstone is gone",
   "ResourceReservationResult.tombstone is gone"
+ ],
+ "decode_restore": [
+  "RestoreReceipt.dangling_references is new",
+  "RestoreReceipt.notices is new",
+  "RestoreReceipt.stores is new"
  ],
  "decode_revision_proposal_list": [
   "RevisionProposalRow.arm is new",

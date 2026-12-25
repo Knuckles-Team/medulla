@@ -1267,8 +1267,8 @@ pub enum PolicyKind {
 pub struct AppliedPolicy {
     pub tag: String,
     pub kind: PolicyKind,
-    /// The column the mask covers (Mask) or the column the predicate guards
-    /// (RowFilter).
+    /// The column the mask covers (Mask), as the caller named it, or the effect (Shape). Empty for a
+    /// RowFilter: its condition can name the row it hides.
     pub column: String,
 }
 

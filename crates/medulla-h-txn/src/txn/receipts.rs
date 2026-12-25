@@ -1026,14 +1026,20 @@ pub(super) fn refuse_governance_plan<'a>(
         caller,
         s.local_anonymous,
     );
-    if system {
-        return Ok(());
-    }
     for (graph, methods) in writes {
         let entry = s
             .registry
             .get(graph)
             .ok_or_else(|| format!("Graph '{}' not found", graph))?;
+        if system {
+            // Only it stores a query policy, and nobody stores one that cannot be read.
+            #[cfg(feature = "query")]
+            medulla_server_mutation::mutation::refuse_unusable_filters(
+                entry.core.as_ref(),
+                methods,
+            )?;
+            continue;
+        }
         for method in methods {
             match method {
                 // A coordinated update carries the whole image it planned.

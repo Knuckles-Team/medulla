@@ -44,7 +44,11 @@ async def _people(client: MedullaClient, label: str, count: int) -> None:
     for index in range(count):
         await client.nodes.add(
             f"{label}-{index}-{uuid.uuid4().hex}",
-            {"type": label, "email": f"person{index}@example.invalid"},
+            {
+                "type": label,
+                "email": f"person{index}@example.invalid",
+                "region": "eu",
+            },
         )
 
 
@@ -107,8 +111,8 @@ async def test_cross_tenant_policy_not_applied() -> None:
         assert len(await _ids(tenant_a, label)) == 2, "a valid policy still serves"
         assert await _ids(tenant_b, label) == before_b, "the other graph reads raw"
 
-        # A malformed policy in graph A refuses A's reads; graph B is untouched. The answer
-        # tells the code; the record it comes from is told to the log only.
+        # A malformed policy in graph A refuses A's reads; graph B is untouched. The
+        # answer tells the code; the record it comes from is told to the log only.
         bad = f"policy-bad-{uuid.uuid4().hex}"
         await tenant_a.nodes.add(
             f"{bad}-1",
@@ -170,9 +174,9 @@ async def test_explain_lists_policies() -> None:
         explained = await tenant_a.query.uql(f"EXPLAIN MATCH (:{label})")
         assert explained["kind"] == "explain"
         assert explained["applied_policies"] == [
-            {"tag": tag, "kind": "row_filter", "column": "region"}
+            {"tag": tag, "kind": "row_filter", "column": ""}
         ]
-        assert "eu" not in str(explained["applied_policies"][0]["column"])
+        assert "region" not in str({**explained, "applied_policies": []})
         other = await tenant_b.query.uql(f"EXPLAIN MATCH (:{label})")
         assert other.get("applied_policies", []) == []
         foreign = await _connect(graph_a, foreign=True)
