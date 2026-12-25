@@ -111,7 +111,7 @@ pub async fn plan_update(
         let update_text = update_text.to_owned();
         let default_graph = default_graph.to_owned();
         let writer = writer.clone();
-        tokio::task::spawn_blocking(move || {
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             plan_detached_update(&update_text, live, &default_graph, &entailments, &writer)
         })
         .await

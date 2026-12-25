@@ -401,7 +401,7 @@ mod served {
         let checked = {
             let request = Arc::clone(&request);
             let store = Arc::clone(&store);
-            tokio::task::spawn_blocking(move || {
+            medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
                 verify_submission(
                     store.as_ref(),
                     &request,

@@ -393,7 +393,7 @@ async fn run_query(
         }
     };
     let query = query.to_string();
-    let outcome = tokio::task::spawn_blocking(move || {
+    let outcome = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let default_view = match graphs.default {
             Some(graph) => graph.rows().analysis_snapshot(),
             None => GraphCore::new().analysis_snapshot(),

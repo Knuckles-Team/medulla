@@ -68,7 +68,7 @@ pub async fn handle(req_id: u64, op: AsrOp) -> Response {
                 word_timing,
                 window_ms: normalize_window(window_ms),
             };
-            let outcome = tokio::task::spawn_blocking(move || {
+            let outcome = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
                 transcribe_file(&model_path, &model_sha256, &audio_wav, settings)
             })
             .await;

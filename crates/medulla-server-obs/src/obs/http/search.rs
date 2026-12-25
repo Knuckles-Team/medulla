@@ -59,7 +59,8 @@ pub(super) async fn handle_search(
 
     let q = parse_log_query(&val, stream);
     let st = state.clone();
-    match ::tokio::task::spawn_blocking(move || st.search_logs(&q)).await {
+    match medulla_kernel::kernel::dispatch_support::spawn_blocking(move || st.search_logs(&q)).await
+    {
         Ok(Ok(hits)) => ("200 OK", "application/json", es_search_response(&hits)),
         Ok(Err(error)) => {
             tracing::warn!(%error, "observability search failed");
@@ -82,7 +83,9 @@ pub(super) async fn handle_search(
 async fn run_sql_search(state: &Arc<ObsState>, sql: &str) -> (&'static str, &'static str, String) {
     let sql = sql.to_string();
     let st = state.clone();
-    match ::tokio::task::spawn_blocking(move || st.search_sql(&sql)).await {
+    match medulla_kernel::kernel::dispatch_support::spawn_blocking(move || st.search_sql(&sql))
+        .await
+    {
         Ok(Ok(res)) => ("200 OK", "application/json", sql_search_response(&res)),
         Ok(Err(error)) => {
             tracing::warn!(%error, "observability SQL search failed");

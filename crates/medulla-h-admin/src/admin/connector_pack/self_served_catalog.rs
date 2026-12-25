@@ -101,7 +101,7 @@ async fn attest(
     );
     // The commit may wait for the writer of the library: not on a thread that serves others,
     // and with its locks also when the request is given up.
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let _held = (pack_guard, registry_guard);
         store.reconcile_mcp_catalog_authority(context, component_id, candidate)
     })

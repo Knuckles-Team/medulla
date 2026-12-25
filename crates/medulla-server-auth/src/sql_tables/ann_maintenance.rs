@@ -15,7 +15,7 @@ use medulla_table_store::{
 /// One periodic pass: refresh every open catalog's ANN generations on the
 /// blocking pool. Logs counts only — index names are tenant data.
 pub async fn sweep_ann_generations() {
-    match tokio::task::spawn_blocking(refresh_open_catalogs).await {
+    match medulla_kernel::kernel::dispatch_support::spawn_blocking(refresh_open_catalogs).await {
         Ok(tally) => tally.log(),
         Err(error) => tracing::warn!(%error, "SQL ANN maintenance pass did not complete"),
     }

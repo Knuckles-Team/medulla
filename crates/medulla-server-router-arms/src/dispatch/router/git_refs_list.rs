@@ -134,7 +134,7 @@ mod served {
             Ok(authority) => authority.owner_scope().to_string(),
             Err(error) => return Response::err(req.id, error),
         };
-        let answered = tokio::task::spawn_blocking(move || {
+        let answered = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             let grants = registry.path_grants(&tenant, &request.repo, &principal)?;
             let blobs = ChunkStoreBlobs(store.as_ref(), &owner);
             refs_of(&registry, &blobs, &tenant, &request, &grants)

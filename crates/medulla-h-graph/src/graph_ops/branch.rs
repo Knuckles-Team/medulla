@@ -104,10 +104,12 @@ async fn commit(
     registry: Arc<BranchRegistry>,
     branch: Branch,
 ) -> Result<Branch, BranchCreateError> {
-    tokio::task::spawn_blocking(move || registry.create(&branch).map(|()| branch))
-        .await
-        .map_err(|error| BranchCreateError::Store(error.to_string()))
-        .and_then(|outcome| outcome)
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        registry.create(&branch).map(|()| branch)
+    })
+    .await
+    .map_err(|error| BranchCreateError::Store(error.to_string()))
+    .and_then(|outcome| outcome)
 }
 
 fn respond(req_id: u64, outcome: Result<Branch, BranchCreateError>) -> Response {
@@ -333,7 +335,7 @@ pub async fn plan_branch_merge(
     let pinned = request.merge_base.clone();
     let classified = {
         let (source, target) = (source.clone(), target.clone());
-        tokio::task::spawn_blocking(move || {
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             classify_branches(&registry, &source, &target, &tenant, pinned.as_deref())
         })
         .await
@@ -445,10 +447,12 @@ pub async fn resolve_target(
         let registry = Arc::clone(&registry);
         let reference = reference.clone();
         let tenant = verified.tenant().to_string();
-        tokio::task::spawn_blocking(move || registry.resolve_live(&reference, &tenant))
-            .await
-            .map_err(|error| BranchTargetError::Store(error.to_string()))?
-            .map_err(BranchTargetError::Store)?
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            registry.resolve_live(&reference, &tenant)
+        })
+        .await
+        .map_err(|error| BranchTargetError::Store(error.to_string()))?
+        .map_err(BranchTargetError::Store)?
     };
     lookup.map_err(BranchTargetError::Refused)?;
     let target_graph = branch_target_graph(&reference);
@@ -485,10 +489,12 @@ pub async fn resolve_read_target(
     let lookup = {
         let (registry, reference) = (Arc::clone(&registry), reference.clone());
         let tenant = verified.tenant().to_string();
-        tokio::task::spawn_blocking(move || registry.resolve_live(&reference, &tenant))
-            .await
-            .map_err(|error| BranchTargetError::Store(error.to_string()))?
-            .map_err(BranchTargetError::Store)?
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            registry.resolve_live(&reference, &tenant)
+        })
+        .await
+        .map_err(|error| BranchTargetError::Store(error.to_string()))?
+        .map_err(BranchTargetError::Store)?
     };
     lookup.map_err(BranchTargetError::Refused)?;
     Ok(BranchTarget {
@@ -530,7 +536,7 @@ pub async fn trunk_target(
     };
     let made = {
         let registry = Arc::clone(&registry);
-        tokio::task::spawn_blocking(move || registry.create(&row))
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || registry.create(&row))
             .await
             .map_err(|error| BranchTargetError::Store(error.to_string()))?
     };
@@ -557,9 +563,11 @@ impl BranchTarget {
         let registry = Arc::clone(&self.registry);
         let reference = self.reference.clone();
         let batch_id = batch_id.to_string();
-        tokio::task::spawn_blocking(move || registry.commit_for_batch(&reference, &batch_id))
-            .await
-            .map_err(|error| error.to_string())?
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            registry.commit_for_batch(&reference, &batch_id)
+        })
+        .await
+        .map_err(|error| error.to_string())?
     }
 
     /// Append the commit and advance the head in one registry transaction.
@@ -571,18 +579,22 @@ impl BranchTarget {
         let registry = Arc::clone(&self.registry);
         let reference = self.reference.clone();
         let tenant = tenant.to_string();
-        tokio::task::spawn_blocking(move || registry.append_commit(&reference, &tenant, &input))
-            .await
-            .map_err(|error| BranchCreateError::Store(error.to_string()))?
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            registry.append_commit(&reference, &tenant, &input)
+        })
+        .await
+        .map_err(|error| BranchCreateError::Store(error.to_string()))?
     }
 
     /// Every commit of the branch, oldest first (R006).
     pub async fn chain(&self) -> Result<Vec<medulla_mutation_types::branch::BranchCommit>, String> {
         let registry = Arc::clone(&self.registry);
         let reference = self.reference.clone();
-        let mut commits = tokio::task::spawn_blocking(move || registry.chain(&reference))
-            .await
-            .map_err(|error| error.to_string())??;
+        let mut commits = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            registry.chain(&reference)
+        })
+        .await
+        .map_err(|error| error.to_string())??;
         commits.reverse();
         Ok(commits)
     }
@@ -592,9 +604,11 @@ impl BranchTarget {
         let registry = Arc::clone(&self.registry);
         let reference = self.reference.clone();
         let commit_id = commit_id.to_string();
-        tokio::task::spawn_blocking(move || registry.commit_payload(&reference, &commit_id))
-            .await
-            .map_err(|error| error.to_string())?
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            registry.commit_payload(&reference, &commit_id)
+        })
+        .await
+        .map_err(|error| error.to_string())?
     }
 
     /// The path grants of `principal` on `repo` (MEDULLA-SCM-R007).
@@ -607,9 +621,11 @@ impl BranchTarget {
         let registry = Arc::clone(&self.registry);
         let (tenant, repo, principal) =
             (tenant.to_string(), repo.to_string(), principal.to_string());
-        tokio::task::spawn_blocking(move || registry.path_grants(&tenant, &repo, &principal))
-            .await
-            .map_err(|error| error.to_string())?
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            registry.path_grants(&tenant, &repo, &principal)
+        })
+        .await
+        .map_err(|error| error.to_string())?
     }
 
     /// The registry this branch lives in, for a caller that walks the chain itself.
@@ -626,9 +642,11 @@ impl BranchTarget {
     {
         let registry = Arc::clone(&self.registry);
         let reference = self.reference.clone();
-        tokio::task::spawn_blocking(move || read(&registry, &reference))
-            .await
-            .map_err(|error| error.to_string())
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            read(&registry, &reference)
+        })
+        .await
+        .map_err(|error| error.to_string())
     }
 
     /// Append a commit built inside the registry write transaction from the
@@ -648,7 +666,7 @@ impl BranchTarget {
         let reference = self.reference.clone();
         let tenant = tenant.to_string();
         let batch_id = batch_id.to_string();
-        tokio::task::spawn_blocking(move || {
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             registry.append_with(&reference, &tenant, &batch_id, build)
         })
         .await
@@ -669,7 +687,7 @@ impl BranchTarget {
         let source = source.clone();
         let tenant = tenant.to_string();
         let expected = expected_target_head.to_string();
-        tokio::task::spawn_blocking(move || {
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             registry.publish_merge(&target, &source, &tenant, &expected, &write)
         })
         .await

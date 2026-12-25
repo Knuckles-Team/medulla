@@ -316,7 +316,7 @@ mod tests {
         let (finished_tx, finished_rx) = tokio::sync::oneshot::channel();
 
         let waiter = tokio::spawn(async move {
-            ::tokio::task::spawn_blocking(move || {
+            ::medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
                 entered_tx
                     .send(())
                     .map_err(|_| SNAPSHOT_WRITE_ERROR.to_string())?;
@@ -596,10 +596,18 @@ mod tests {
         let third = obs.clone();
         let fourth = obs.clone();
         let (first_result, second_result, third_result, fourth_result) = tokio::join!(
-            ::tokio::task::spawn_blocking(move || first.ingest(vec![record("tenant/a", 1)])),
-            ::tokio::task::spawn_blocking(move || second.ingest(vec![record("tenant_a", 2)])),
-            ::tokio::task::spawn_blocking(move || third.ingest(vec![record("same", 3)])),
-            ::tokio::task::spawn_blocking(move || fourth.ingest(vec![record("same", 4)])),
+            ::medulla_kernel::kernel::dispatch_support::spawn_blocking(
+                move || first.ingest(vec![record("tenant/a", 1)])
+            ),
+            ::medulla_kernel::kernel::dispatch_support::spawn_blocking(
+                move || second.ingest(vec![record("tenant_a", 2)])
+            ),
+            ::medulla_kernel::kernel::dispatch_support::spawn_blocking(
+                move || third.ingest(vec![record("same", 3)])
+            ),
+            ::medulla_kernel::kernel::dispatch_support::spawn_blocking(
+                move || fourth.ingest(vec![record("same", 4)])
+            ),
         );
         first_result
             .expect("join first ingest")

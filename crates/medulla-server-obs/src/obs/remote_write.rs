@@ -198,7 +198,11 @@ pub async fn handle(
         Err(refused) => return refused,
     };
     let st = state.clone();
-    match tokio::task::spawn_blocking(move || ingest_write_request(&st, &req)).await {
+    match medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        ingest_write_request(&st, &req)
+    })
+    .await
+    {
         Ok(Ok(o)) => {
             if o.samples == 0 {
                 ("204 No Content", "text/plain", String::new())

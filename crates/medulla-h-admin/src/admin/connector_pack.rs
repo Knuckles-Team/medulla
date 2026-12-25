@@ -772,7 +772,7 @@ async fn read_import_archive(
     let expected_length = request.index.archive.length;
     let expected_sha = request.index.archive.sha256;
     let archive_blob = Arc::clone(blob);
-    let archive = tokio::task::spawn_blocking(move || {
+    let archive = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let manifest = archive_blob
             .store
             .get_manifest(&digest)?

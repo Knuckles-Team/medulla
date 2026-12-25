@@ -1205,11 +1205,7 @@ where
     F: FnOnce() -> Result<T, String> + Send + 'static,
 {
     // The blocking thread reads the same engine clock the worker task reads.
-    match tokio::task::spawn_blocking(
-        medulla_kernel::kernel::dispatch_support::carry_engine_clock(work),
-    )
-    .await
-    {
+    match medulla_kernel::kernel::dispatch_support::spawn_blocking(work).await {
         Ok(result) => result,
         Err(_) => Err("blocking task could not be scheduled".to_string()),
     }

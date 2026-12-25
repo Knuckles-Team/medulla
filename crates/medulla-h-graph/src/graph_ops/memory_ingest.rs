@@ -44,7 +44,7 @@ fn gap_ms() -> i64 {
 
 /// Embed `texts` off the reactor; the configured embedder, or its hash fallback.
 async fn embed(texts: Vec<String>) -> Result<Vec<Vec<f32>>, String> {
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
         medulla_server_ops::api::ingest::embedder::EmbedderConfig::from_env().embed(&refs)
     })

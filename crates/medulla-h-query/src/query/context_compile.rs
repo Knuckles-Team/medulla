@@ -548,7 +548,7 @@ async fn champion_rerank_curve(ctx: &QueryHandlerCtx<'_>) -> Option<RerankCurve>
     let store = ctx.state.read().await.agent_library()?;
     let scorer = effective_scorer();
     let version = scorer.version.clone();
-    let read = tokio::task::spawn_blocking(move || {
+    let read = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         medulla_persistence_records::decision_jobs::champion_calibration(&store, &tenant, &version)
     })
     .await;

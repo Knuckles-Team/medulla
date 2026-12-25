@@ -39,7 +39,7 @@ pub async fn handle_solve(req_id: u64, request: SolveRequest) -> Response {
         Err(error) => return refuse(req_id, SolveErrorCode::ConfigInvalid, error),
     };
     // A search of up to the configured node budget is CPU work, not I/O.
-    let solved = tokio::task::spawn_blocking(move || {
+    let solved = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let certificate = solve(&model, &config);
         verify(&model, &certificate).map(|_| certificate)
     })

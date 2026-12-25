@@ -184,17 +184,19 @@ async fn prepare_socket_directory(parent: Option<std::path::PathBuf>) -> std::io
     let Some(parent) = parent else {
         return Ok(());
     };
-    ::tokio::task::spawn_blocking(move || std::fs::create_dir_all(&parent))
-        .await
-        .map_err(|error| {
-            std::io::Error::other(format!("socket-directory startup task failed: {error}"))
-        })?
-        .map_err(|error| {
-            std::io::Error::new(
-                error.kind(),
-                format!("could not create socket directory: {error}"),
-            )
-        })
+    ::medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        std::fs::create_dir_all(&parent)
+    })
+    .await
+    .map_err(|error| {
+        std::io::Error::other(format!("socket-directory startup task failed: {error}"))
+    })?
+    .map_err(|error| {
+        std::io::Error::new(
+            error.kind(),
+            format!("could not create socket directory: {error}"),
+        )
+    })
 }
 
 /// Resolve an optional listener bind address from a deploy-supplied value
@@ -1039,8 +1041,10 @@ fn spawn_obs_rum_retention_sweep(obs_state: &std::sync::Arc<medulla_server_obs::
             let now_ns = i64::try_from(medulla_server_api::txn::now_ms())
                 .unwrap_or(i64::MAX)
                 .saturating_mul(1_000_000);
-            let swept =
-                tokio::task::spawn_blocking(move || obs.enforce_rum_retention(now_ns)).await;
+            let swept = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+                obs.enforce_rum_retention(now_ns)
+            })
+            .await;
             if let Ok(Err(error)) = swept {
                 tracing::warn!(%error, "RUM retention sweep failed");
             }
@@ -1302,7 +1306,7 @@ async fn spawn_lake_materialize_sweep(_state: &Arc<tokio::sync::RwLock<ServerSta
                         );
                         return;
                     };
-                    let outcome = tokio::task::spawn_blocking(move || {
+                    let outcome = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
                         let mut drained = 0usize;
                         let mut errors = 0usize;
                         let mut lineage_events = Vec::new();

@@ -129,7 +129,7 @@ pub(super) async fn run_downtime_claim(
         }
         let started = clock_ms();
         let (step_body, step_job, step_blob) = (body.clone(), job.clone(), state_blob.clone());
-        let step = tokio::task::spawn_blocking(move || {
+        let step = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             step_body.step(DowntimeStepInput {
                 job: &step_job,
                 state_blob: step_blob.as_deref(),

@@ -886,21 +886,19 @@ mod worker {
             .clone();
         let write_set = tokio::time::timeout(
             Duration::from_millis(timeout_ms),
-            tokio::task::spawn_blocking(
-                medulla_kernel::kernel::dispatch_support::carry_engine_clock(move || {
-                    // The stored fact on the same subject decides each candidate.
-                    let stored = |id: &str| {
-                        crate::ingestion_rung::stored_row_rung(&core.get_node_properties(id)?)
-                    };
-                    // The stored fingerprint of a file decides whether it re-enters enrichment.
-                    let stored_print = |id: &str| {
-                        let bytes = core.get_node_properties(id)?;
-                        let value = medulla_types::msgpack::decode_property_value(&bytes).ok()?;
-                        super::fingerprint::stored_fingerprint(&value)
-                    };
-                    run_after_commit(&index, &run_item, &stored, &stored_print, &history)
-                }),
-            ),
+            medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+                // The stored fact on the same subject decides each candidate.
+                let stored = |id: &str| {
+                    crate::ingestion_rung::stored_row_rung(&core.get_node_properties(id)?)
+                };
+                // The stored fingerprint of a file decides whether it re-enters enrichment.
+                let stored_print = |id: &str| {
+                    let bytes = core.get_node_properties(id)?;
+                    let value = medulla_types::msgpack::decode_property_value(&bytes).ok()?;
+                    super::fingerprint::stored_fingerprint(&value)
+                };
+                run_after_commit(&index, &run_item, &stored, &stored_print, &history)
+            }),
         )
         .await
         .map_err(|_| format!("UNAVAILABLE: repository enrichment exceeded {timeout_ms} ms"))?

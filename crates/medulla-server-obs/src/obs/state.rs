@@ -131,7 +131,7 @@ impl ObsState {
         blob_store: Option<Arc<dyn ChunkStore>>,
     ) -> Result<Self, String> {
         let persist_dir = persist_dir.map(str::to_owned);
-        ::tokio::task::spawn_blocking(move || {
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             open_obs_state_blocking(persist_dir.as_deref(), flush_threshold, blob_store)
         })
         .await

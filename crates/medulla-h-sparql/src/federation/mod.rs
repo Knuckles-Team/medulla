@@ -310,10 +310,12 @@ pub async fn fetch_peers(
         let allow = allow.clone();
         let query = query.to_string();
         let lang = lang.to_string();
-        handles.push(tokio::task::spawn_blocking(move || {
-            let rows = fetch_one_peer(&peer, &allow, &query, &lang);
-            PeerOutcome { source: peer, rows }
-        }));
+        handles.push(medulla_kernel::kernel::dispatch_support::spawn_blocking(
+            move || {
+                let rows = fetch_one_peer(&peer, &allow, &query, &lang);
+                PeerOutcome { source: peer, rows }
+            },
+        ));
     }
     let mut outcomes = Vec::with_capacity(handles.len());
     for h in handles {

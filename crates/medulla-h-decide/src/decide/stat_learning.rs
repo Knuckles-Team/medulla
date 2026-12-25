@@ -932,7 +932,7 @@ async fn index_kernel(
         eval.active_space.clone(),
         reference.clone(),
     );
-    let fitted = tokio::task::spawn_blocking(move || {
+    let fitted = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         qualified_index(&store, &tenant, &graph, &reference, &space)
     })
     .await

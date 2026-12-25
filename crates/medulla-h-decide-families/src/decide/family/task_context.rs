@@ -100,7 +100,7 @@ pub(in crate::decide) async fn assemble_task_context(
     // The tenant tree and the groups of a source are read from the graph of the rows.
     authority.attach_source(&core);
     let (repo, row_id) = (repo.to_string(), row_id.to_string());
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         read_task_context(
             &core,
             &|blob, is_schema| authority.can_see_node(blob, is_schema),

@@ -1060,7 +1060,7 @@ async fn spill_base_removals(
         let backend = Arc::clone(persistence);
         let name = graph_fname.to_string();
         let resume = cursor.clone();
-        let page = tokio::task::spawn_blocking(move || {
+        let page = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             backend.read_graph_material_page_blocking(&name, resume, STAGED_BASE_PAGE_ROWS)
         })
         .await

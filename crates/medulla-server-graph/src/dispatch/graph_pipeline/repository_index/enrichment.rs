@@ -198,7 +198,7 @@ async fn committed_input_refs(
         .ok_or("CONFLICT: repository source CAS is unavailable")?;
     // The bodies are held under the tenant scope.
     let tenant = ctx.tenant_scope.to_string();
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         verify_input_refs(blob.store.as_ref(), &tenant, &repository_id, candidates)
     })
     .await

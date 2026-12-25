@@ -115,7 +115,7 @@ async fn branch_changesets(
         std::sync::Arc::clone(&registry),
         reference.clone(),
     ));
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let mut chain = Vec::new();
         let mut seqs = std::collections::BTreeMap::new();
         let mut head = String::new();
@@ -373,7 +373,7 @@ async fn admit_repository_sources(
             },
         )
         .collect();
-    let stored = tokio::task::spawn_blocking(move || {
+    let stored = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         blob.store.put_repository_bodies(
             &tenant,
             &repository,

@@ -123,7 +123,7 @@ mod served {
             let store = Arc::clone(&store);
             let changeset_id = request.changeset.clone();
             let window_for_plan = Arc::clone(&window);
-            tokio::task::spawn_blocking(move || {
+            medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
                 let size_of = |digest: &str| match store.get_manifest(digest) {
                     Ok(Some(manifest)) => Some(manifest.len),
                     _ => None,

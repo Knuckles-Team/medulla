@@ -66,9 +66,10 @@ pub async fn check_view(state: &Arc<RwLock<ServerState>>, def: &PlanMatView) -> 
     let (snapshot, snapshot_version) = core.analysis_snapshot_versioned();
     let semantic = core.semantic_store.read().clone();
     let plan_def = def.clone();
-    let recomputed =
-        tokio::task::spawn_blocking(move || matview::materialize(&plan_def, &snapshot, &semantic))
-            .await;
+    let recomputed = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        matview::materialize(&plan_def, &snapshot, &semantic)
+    })
+    .await;
     let recomputed = match recomputed {
         Ok(Ok(rows)) => rows,
         _ => {

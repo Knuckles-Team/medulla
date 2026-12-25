@@ -731,7 +731,7 @@ pub async fn serve_uds(
 #[cfg(unix)]
 pub async fn bind_uds(socket_path: &str, mode: u32) -> std::io::Result<UnixListener> {
     let owned_socket_path = socket_path.to_owned();
-    let listener = ::tokio::task::spawn_blocking(move || {
+    let listener = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         use std::os::unix::fs::PermissionsExt;
 
         // Preserve the existing best-effort stale-file cleanup. Binding below

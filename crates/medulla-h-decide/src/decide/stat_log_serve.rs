@@ -484,7 +484,7 @@ pub(super) async fn serve(
     let observer_event = commit_event(&op);
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let started = Instant::now();
-    let result = tokio::task::spawn_blocking(move || {
+    let result = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let ctx = ExecutionContext {
             store: store.as_ref(),
             tenant_id: &reader.tenant_id,

@@ -196,7 +196,7 @@ mod served {
         };
         let author = verified.principal().to_string();
         let created_at = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-        let prepared = tokio::task::spawn_blocking(move || {
+        let prepared = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             let blobs = ChunkStoreBlobs(store.as_ref(), &owner);
             prepare(&edit, &author, created_at, &Prefetched(resolved), &blobs)
         })

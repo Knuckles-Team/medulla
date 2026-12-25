@@ -189,7 +189,7 @@ where
     // owned guard is then transferred into the accepted job, so cancellation
     // of this waiter cannot release it before the filesystem transaction ends.
     let guard = projection_write_lock().clone().lock_owned().await;
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let _guard = guard;
         job()
     })

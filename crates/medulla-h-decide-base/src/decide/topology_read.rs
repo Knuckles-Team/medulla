@@ -24,7 +24,7 @@ pub async fn rows_core(
 ) -> Result<Arc<medulla_graph_core::graph::GraphCore>, String> {
     let core = graph_core(state, graph, verified).await?;
     let authority = super::stat_support::decision_authority(state, verified, &core).await?;
-    tokio::task::spawn_blocking(move || authority.project_core(&core))
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || authority.project_core(&core))
         .await
         .map_err(|error| format!("graph row read task failed: {error}"))
 }
@@ -82,10 +82,11 @@ pub async fn read(
         .map(|facts| facts.class_iri.clone())
         .collect();
     // In-process OWL completion over the composed schema: CPU work.
-    let entailed =
-        tokio::task::spawn_blocking(move || topology_schema::entail(&core, &tasks, &classes))
-            .await
-            .map_err(|error| format!("topology entailment task failed: {error}"))??;
+    let entailed = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        topology_schema::entail(&core, &tasks, &classes)
+    })
+    .await
+    .map_err(|error| format!("topology entailment task failed: {error}"))??;
     let headroom = capacity_premise::headroom(state, graph, &asked.capacity).await?;
     Ok(Some(TopologyInputs {
         schema_digest: entailed.schema_digest,

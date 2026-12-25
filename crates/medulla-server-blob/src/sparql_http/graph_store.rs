@@ -88,7 +88,7 @@ async fn graph_read(
         GRAPH_FORMS,
     );
     let head_only = req.method == "HEAD";
-    let out = tokio::task::spawn_blocking(move || {
+    let out = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let triples = export_graph(&readable.rows(), &graph)?;
         serialize_graph(ct, &triples)
     })
