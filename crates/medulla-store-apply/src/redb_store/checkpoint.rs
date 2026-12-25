@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use medulla_storage::ScopedOwnerTableMut;
+use medulla_storage_recovery::object::fetch::CommitName;
 
 use super::*;
 use medulla_protocol_types::mutation_batch::{MutationBatch, VersionExpectation};
@@ -425,19 +426,20 @@ impl medulla_storage::GraphTableVisitor for RestoreTables<'_, '_> {
 /// the root overrides the local store, and land in ONE admitted maintenance group
 /// whose version is installed before its receipt is written
 /// (`finish_installed`), so the receipt names `graph_version` and the entries
-/// after the snapshot replay onto exactly the version they were published from.
+/// after the snapshot replay onto exactly the version they were published from. The write is named
+/// after `commit`, the last one the rows hold, so the store knows later what it stands on.
 pub fn restore_graph_rows(
     shard: &Shard,
     graph: &str,
     nodes: &[(String, Vec<u8>)],
     edges: &[(String, String, Vec<u8>)],
     tables: &[medulla_storage_recovery::tables::TableRows],
-    graph_version: u64,
+    (graph_version, commit): (u64, &CommitName),
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
     reject_reserved_graph(graph)?;
     let members = shard.graph_members(&[graph])?;
-    let op_id = checkpoint_attempt_id();
+    let op_id = medulla_store::redb_store::shard::batch::restored_rows_id(commit);
     let (group, batches) = shard.admit_maintenance(&members, &op_id)?;
     let write = ShardWrite::open(shard, &group, &members, &batches)?;
     let applied: Result<(), String> = (|| {

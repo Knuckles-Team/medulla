@@ -94,7 +94,7 @@ pub fn readiness_report(lock_busy: Option<Option<String>>) -> ReadinessReport {
     report.warmups = crate::warmups().snapshot();
     use medulla_types_contract::readiness_report::{
         closed_graphs_entry, cores_entry, damaged_records_entry, engine_hold_entry,
-        ignored_settings_entry, refused_sources_entry, unwritten_audits_entry,
+        ignored_settings_entry, refused_audits_entry, refused_sources_entry,
     };
     let entries = [
         closed_graphs_entry(),
@@ -103,7 +103,7 @@ pub fn readiness_report(lock_busy: Option<Option<String>>) -> ReadinessReport {
         engine_hold_entry(),
         ignored_settings_entry(),
         refused_sources_entry(),
-        unwritten_audits_entry(),
+        refused_audits_entry(),
     ];
     report.warmups.extend(entries.into_iter().flatten());
     report.warmups.sort_by(|a, b| a.name.cmp(&b.name));

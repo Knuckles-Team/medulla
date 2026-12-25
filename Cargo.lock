@@ -12943,6 +12943,7 @@ dependencies = [
  "medulla-resource-store",
  "medulla-result-types",
  "medulla-storage",
+ "medulla-storage-recovery",
  "medulla-store",
  "medulla-store-apply",
  "medulla-transaction",

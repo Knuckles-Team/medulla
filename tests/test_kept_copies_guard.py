@@ -151,7 +151,7 @@ KEPT: dict[str, tuple[str, ...]] = {
         "medulla-store/store_rows:EDGE_ORD_CACHE",
         "medulla-types-contract/readiness_report:ENGINE_HOLD",
         "medulla-types-contract/readiness_report:SOURCE_ADDRESSES",
-        "medulla-types-contract/readiness_report:UNWRITTEN_AUDITS",
+        "medulla-types-contract/readiness_report:REFUSED_AUDITS",
         "medulla-types-contract/storage_faults:STORAGE_FAULTS",
     ),
 }

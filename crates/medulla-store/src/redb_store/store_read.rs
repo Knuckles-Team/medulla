@@ -8,6 +8,7 @@ use medulla_protocol_types::protocol::MethodWriteFamily;
 use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, ContentVersion};
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_storage::ScopedOwnerTableMut;
+use medulla_storage_recovery::object::fetch::CommitName;
 
 /// Methods whose complete authoritative effect is represented by the NODES/EDGES/
 /// LEDGER row transaction below.  Anything else must first be lowered by its
@@ -181,38 +182,51 @@ pub fn read_mutation_batch_for_graph(
     medulla_transaction::read_ledger(&shard.read(&handle)?, batch_id)
 }
 
-/// Whether the graph of this store has the commit `published` of an object root: the same commit
-/// under its own id, or, for a drain or a version bump, the one this store applied from the root.
-/// The graph version alone does not tell, because another engine counts from the same version.
+/// Whether the graph of this store got to `version` by the commit `published` of an object root:
+/// the same commit under its own id, the one this store applied from the root, or the rows the
+/// root begins with. The version alone does not tell, because another engine counts from the same
+/// one.
 pub fn holds_published_commit(
     shard: &Shard,
     graph_fname: &str,
-    published: &MutationBatchRecord,
+    version: u64,
+    published: &CommitName,
 ) -> Result<bool, String> {
-    use super::shard::batch::{is_drain_batch_id, replayed_batch_id, unnamed_replay_ids};
+    use super::shard::batch::{replayed_batch_id, restored_batch_id};
     let handle = shard.graph(graph_fname)?;
     let read = shard.read(&handle)?;
-    let published_id = published.batch.batch_id.as_str();
-    if let Some(own) = medulla_transaction::read_ledger(&read, published_id)? {
-        return Ok(own.committed_version == published.committed_version
-            && own.committed_at_ms == published.committed_at_ms);
+    let at_version =
+        |own: &MutationBatchRecord| own.committed_version.graph_target() == Some(version);
+    if let Some(own) = medulla_transaction::read_ledger(&read, &published.batch_id)? {
+        return Ok(at_version(&own) && own.committed_at_ms == published.committed_at_ms);
     }
-    if !is_drain_batch_id(published_id) {
-        return Ok(false);
-    }
-    // A store applies drains only from the root and only the next version, so an unnamed one at
-    // this version is this commit.
-    let [drains, bumps] = unnamed_replay_ids(graph_fname);
-    for prefix in [replayed_batch_id(graph_fname, published_id), drains, bumps] {
+    for prefix in [
+        replayed_batch_id(graph_fname, &published.batch_id),
+        restored_batch_id(graph_fname, published),
+    ] {
         let applied = medulla_transaction::read_batches_under(&read, &prefix)?;
-        if applied
-            .iter()
-            .any(|own| own.committed_version == published.committed_version)
-        {
+        if applied.iter().any(at_version) {
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+/// The commit that left the graph at `version`, for the root that begins there.
+pub fn read_commit_at(
+    shard: &Shard,
+    graph_fname: &str,
+    version: u64,
+) -> Result<CommitName, String> {
+    use medulla_mutation_types::mutation_scope::CommittedVersion;
+    let handle = shard.graph(graph_fname)?;
+    let found = medulla_transaction::find_batch(&shard.read(&handle)?, |own| {
+        matches!(own.committed_version,
+            CommittedVersion::Graph { source, target } if target == version && source < target)
+    })?;
+    found.as_ref().map(CommitName::of).ok_or_else(|| {
+        format!("graph {graph_fname} has no record of the commit that left it at version {version}")
+    })
 }
 
 pub fn read_change_envelope(

@@ -410,15 +410,16 @@ The published packages know no object root and refuse to start with one; a build
 A held engine does not read and does not write a configured object root (`MEDULLA_STORAGE_BACKEND`). A
 write to a graph is then refused with `ENGINE_HELD`, because every graph lives there. In an object store
 for file content it deletes nothing: `BlobGc` is refused. New file content is still uploaded there, under
-the digest of the content, so it changes no file of the other engine. But `BlobGc` of the other engine
-deletes it, because only the held one names it: upload nothing that must last before the copy has a
-bucket of its own.
+the digest of the content, so it changes no file of the other engine. `BlobGc` of the other engine looks
+only at the files its own records name, so it does not delete such a file either: the file stays in the
+bucket, also when the held copy is thrown away.
 The release compares every graph with the object root. If the other engine wrote there since,
 `ReleaseHold` names the graphs in `object_root_moved` and refuses with `OBJECT_PUBLISH_STALE`. It also
 refuses if the engine of the backup had itself opened from the root and written nothing since. Configure
-the object root before the release. Each start on an object root compares as well: when the root has a
-commit at a version this store already has, and the commit is not in this store, the start is refused
-with `OBJECT_PUBLISH_STALE`. There are two ways on:
+the object root before the release. Each start on an object root compares as well. It is refused with
+`OBJECT_PUBLISH_STALE` when the root has a commit at a version this store already has and the commit is
+not in this store, and when the root begins with rows of a later version than this store has. There are
+two ways on:
 
 - to have the latest content, start an engine with an empty data directory on the object root;
 - to have the content of the backup, configure another, empty object root, start again and release.
@@ -432,8 +433,8 @@ own.
 **When every write to one graph is refused with `OBJECT_PUBLISH_STALE`,** the object root has a commit that
 the running engine does not know. Either another engine wrote there, or the connection broke after a
 commit of this engine had landed. A commit whose answer is lost reads `HEAD` once more and recognises
-itself; the refusal remains when that read fails too. Look for a second engine on the same root and stop
-it. Then restart this one: it takes the commits of the root over and accepts writes again. The write that
+itself. The refusal remains when that read fails too, and when the store writes `HEAD` only after it was
+read. Look for a second engine on the same root and stop it. Then restart this one: it takes the commits of the root over and accepts writes again. The write that
 was answered with an error is then in the graph, so read before you send it again.
 
 **What an object root does not hold.** The read-audit chains and the observer log are only in the data

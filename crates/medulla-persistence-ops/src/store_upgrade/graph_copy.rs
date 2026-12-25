@@ -256,6 +256,15 @@ pub async fn copy_graph(
         .graph_incarnation(graph_fname)
         .map_err(GraphCopyRefusal::Source)?;
     let seal_key_id = backend.seal_key_id().map_err(GraphCopyRefusal::Source)?;
+    let base_commit = match graph_version {
+        0 => None,
+        version => Some(
+            backend
+                .commit_at(graph_fname, version)
+                .await
+                .map_err(GraphCopyRefusal::Source)?,
+        ),
+    };
     let manifest = |version: u64, parent: Option<u64>, batches: Vec<SegmentHeader>| {
         let mut manifest = VersionManifest {
             schema_version: 3,
@@ -270,6 +279,7 @@ pub async fn copy_graph(
             state: Default::default(),
             graph_version,
             seal_key_id: seal_key_id.clone(),
+            base_commit: base_commit.clone(),
             snapshot: SegmentHeader {
                 key: EMPTY_SHA256.to_string(),
                 sha256: EMPTY_SHA256.to_string(),

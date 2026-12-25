@@ -238,12 +238,15 @@ fn enqueue_append(
     chain: medulla_store::redb_store::ReadAuditChain,
     event: medulla_store::redb_store::OperationAuditEvent,
 ) -> Result<(), ServerErrorCode> {
-    medulla_server_api::read_audit::ReadAuditSink::global().enqueue(Box::pin(async move {
+    medulla_server_api::read_audit::ReadAuditSink::global().enqueue(Box::new(move || {
         use medulla_persistence::AsRedb;
-        match persistence.as_redb() {
-            Some(redb) => redb.audit_append(&chain, event).await.map(|_| ()),
-            None => Ok(()),
-        }
+        let (persistence, chain, event) = (persistence.clone(), chain.clone(), event.clone());
+        Box::pin(async move {
+            match persistence.as_redb() {
+                Some(redb) => redb.audit_append(&chain, event).await.map(|_| ()),
+                None => Ok(()),
+            }
+        })
     }))
 }
 

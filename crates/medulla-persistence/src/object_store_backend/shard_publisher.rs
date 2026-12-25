@@ -8,6 +8,7 @@
 
 use std::sync::{Arc, Weak};
 
+use medulla_storage_recovery::object::commit::RootBase;
 use medulla_storage_recovery::object::rows::{
     append_row_page, table_row_pages, RowBatch, BATCH_ROWS,
 };
@@ -97,6 +98,23 @@ struct ShardCommitPublisher {
 }
 
 impl ShardCommitPublisher {
+    /// What a root of the graph starts from: its rows, and the commit that left it at `version`.
+    /// A graph without data starts empty.
+    fn root_base(&self, graph: &str, version: u64) -> Result<RootBase, String> {
+        if version == 0 {
+            return Ok(RootBase::default());
+        }
+        let shard = self
+            .shard
+            .upgrade()
+            .ok_or_else(|| "redb writer thread is gone".to_string())?;
+        let commit = medulla_store::redb_store::store_read::read_commit_at(&shard, graph, version)?;
+        Ok(RootBase {
+            rows: self.graph_snapshot(graph)?,
+            commit: Some(commit),
+        })
+    }
+
     /// The version-zero snapshot of one graph: its row pages, the paged export
     /// form of the graph copy (nodes and edges, then every other graph-scoped table),
     /// concatenated in key order. Read from the
@@ -180,7 +198,7 @@ impl CommitPublisher for ShardCommitPublisher {
         if !hold.allows(EngineWork::ObjectRoot) {
             return self.keep_here(commit);
         }
-        let snapshot = || self.graph_snapshot(commit.graph_fname);
+        let base = || self.root_base(commit.graph_fname, commit.prior_graph_version);
         #[cfg(feature = "security")]
         let seal_key_id = self
             .cipher
@@ -189,7 +207,7 @@ impl CommitPublisher for ShardCommitPublisher {
         #[cfg(not(feature = "security"))]
         let seal_key_id = None;
         let left_behind_at = hold.root_version(commit.graph_fname);
-        runtime.block_on(backend.publish_commit(commit, &snapshot, seal_key_id, left_behind_at))?;
+        runtime.block_on(backend.publish_commit(commit, &base, seal_key_id, left_behind_at))?;
         match left_behind_at {
             Some(_) => hold.forget_root_version(commit.graph_fname),
             None => Ok(()),

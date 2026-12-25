@@ -210,7 +210,13 @@ fn a_restore_round_trip_carries_every_graph_scoped_table() {
         &page.nodes,
         &page.edges,
         &tables,
-        version,
+        (
+            version,
+            &medulla_storage_recovery::object::fetch::CommitName {
+                batch_id: "batch:last".to_string(),
+                committed_at_ms: 1,
+            },
+        ),
         DurableCrypto::none(),
     )
     .unwrap();

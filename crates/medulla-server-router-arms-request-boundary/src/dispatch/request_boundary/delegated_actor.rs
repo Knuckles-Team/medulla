@@ -195,16 +195,22 @@ async fn audit_acting(
     let Some(persistence) = timed_read(state).await.persistence.clone() else {
         return Ok(());
     };
+    if medulla_persistence::AsRedb::as_redb(&*persistence).is_none() {
+        return Err(unavailable);
+    }
     let chain = medulla_store::redb_store::read_audit_chain_scope(
         &event.tenant,
         &medulla_kernel::persist::sanitize(&req.graph),
     );
-    medulla_server_api::read_audit::ReadAuditSink::global().enqueue(Box::pin(async move {
+    medulla_server_api::read_audit::ReadAuditSink::global().enqueue(Box::new(move || {
         use medulla_persistence::AsRedb;
-        match persistence.as_redb() {
-            Some(redb) => redb.audit_append(&chain, event).await.map(|_| ()),
-            None => Err("AUDIT_WRITER_UNAVAILABLE: no durable audit writer".to_string()),
-        }
+        let (persistence, chain, event) = (persistence.clone(), chain.clone(), event.clone());
+        Box::pin(async move {
+            match persistence.as_redb() {
+                Some(redb) => redb.audit_append(&chain, event).await.map(|_| ()),
+                None => Err("AUDIT_WRITER_UNAVAILABLE: no durable audit writer".to_string()),
+            }
+        })
     }))
 }
 

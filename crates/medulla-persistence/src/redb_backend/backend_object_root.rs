@@ -8,6 +8,7 @@
 //! are restored into this store at open.
 use super::*;
 use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_storage_recovery::object::fetch::CommitName;
 use tokio::sync::oneshot;
 
 #[cfg(feature = "object-store")]
@@ -179,14 +180,14 @@ impl RedbBackend {
     }
 
     /// Restore one graph's rows from the root's row pages and install the graph
-    /// version they stand for; see [`Cmd::RestoreGraphRows`].
+    /// version they stand for, with the commit that left it; see [`Cmd::RestoreGraphRows`].
     pub async fn restore_graph_rows(
         &self,
         graph_fname: &str,
         nodes: Vec<(String, Vec<u8>)>,
         edges: Vec<(String, String, Vec<u8>)>,
         tables: Vec<medulla_storage_recovery::tables::TableRows>,
-        graph_version: u64,
+        stands_for: (u64, CommitName),
     ) -> Result<(), String> {
         let (done, rx) = oneshot::channel();
         let cmd = Cmd::RestoreGraphRows {
@@ -194,7 +195,7 @@ impl RedbBackend {
             nodes,
             edges,
             tables,
-            graph_version,
+            stands_for,
             done,
         };
         self.enqueue(graph_fname, cmd, "restore_graph_rows").await?;
@@ -202,17 +203,30 @@ impl RedbBackend {
             .map_err(|_| "redb writer dropped restore_graph_rows completion".to_string())?
     }
 
-    /// Whether this store has the commit `published` of the root; see
+    /// The commit that left the graph at `version`; see
+    /// [`medulla_store::redb_store::store_read::read_commit_at`].
+    pub async fn commit_at(&self, graph_fname: &str, version: u64) -> Result<CommitName, String> {
+        let graph = graph_fname.to_string();
+        self.read_snapshot(graph_fname, move |shard, _crypto| {
+            medulla_store::redb_store::store_read::read_commit_at(shard, &graph, version)
+        })
+        .await
+    }
+
+    /// Whether this store has the commit `published` of the root, at `version`; see
     /// [`medulla_store::redb_store::store_read::holds_published_commit`].
     #[cfg(feature = "object-store")]
     pub(crate) async fn holds_published_commit(
         &self,
         graph_fname: &str,
-        published: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
+        version: u64,
+        published: &CommitName,
     ) -> Result<bool, String> {
         let (graph, published) = (graph_fname.to_string(), published.clone());
         self.read_snapshot(graph_fname, move |shard, _crypto| {
-            medulla_store::redb_store::store_read::holds_published_commit(shard, &graph, &published)
+            medulla_store::redb_store::store_read::holds_published_commit(
+                shard, &graph, version, &published,
+            )
         })
         .await
     }
