@@ -84,3 +84,36 @@ fn a_copy_without_an_evicted_row_leaves_the_graph_incomplete_after_a_refill() {
         Some(RowsImageRefusal::Evicted)
     );
 }
+
+/// MEDULLA-DURABLE-KERNEL-R879.7: the comparison with a copy names every row that was added,
+/// changed or removed since, and no other. With a row out of memory it says nothing.
+#[test]
+fn the_rows_changed_since_a_copy_are_named() {
+    let core = core();
+    let copy = core.snapshot();
+    let same = core.changed_since(&copy).unwrap();
+    assert!(same.is_empty(), "{same:?}");
+
+    core.add_node("d".to_string(), b"new".to_vec());
+    core.add_node("a".to_string(), b"changed".to_vec());
+    core.add_edge("a".to_string(), "c".to_string(), vec![9])
+        .unwrap();
+    core.add_edge("c".to_string(), "a".to_string(), vec![5])
+        .unwrap();
+    // It takes its edges along.
+    core.remove_node("b".to_string());
+    let changed = core.changed_since(&copy).unwrap();
+    let mut nodes: Vec<_> = changed.nodes.iter().map(String::as_str).collect();
+    nodes.sort_unstable();
+    assert_eq!(nodes, ["a", "b", "d"]);
+    let mut edges: Vec<_> = changed
+        .edges
+        .iter()
+        .map(|(source, target)| (source.as_str(), target.as_str()))
+        .collect();
+    edges.sort_unstable();
+    assert_eq!(edges, [("a", "b"), ("a", "c"), ("b", "b"), ("c", "a")]);
+
+    core.evict_resident_nodes(&["c".to_string()]);
+    assert_eq!(core.changed_since(&copy), None);
+}

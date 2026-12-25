@@ -15,8 +15,8 @@ pub use commit::{
     commit_staged_graph_delta, commit_work_item, lifecycle_identity_matches,
     lifecycle_was_committed, lock_txn_coordinator, publish_change_envelope_projection,
     CommitOrigin, CommitScope, GraphsCommitStopped, InternalGraphCommitRequest,
-    LifecycleCommitRequest, RowOwner, StagedGraphCommitRequest, StagedSegmentSet,
-    WorkItemCommitRequest, STAGED_BASE_PAGE_ROWS,
+    LifecycleCommitRequest, RowOwner, StagedBase, StagedCommitError, StagedGraphCommitRequest,
+    StagedSegmentSet, WorkItemCommitRequest, STAGED_BASE_PAGE_ROWS,
 };
 #[cfg(feature = "program-optimization")]
 pub use commit::{

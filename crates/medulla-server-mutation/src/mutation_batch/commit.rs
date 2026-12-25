@@ -3,6 +3,7 @@
 mod envelope;
 mod internal;
 mod lifecycle;
+mod staged_base;
 mod work_item;
 
 #[cfg(feature = "program-optimization")]
@@ -42,6 +43,7 @@ pub use internal::{
 pub use lifecycle::{
     commit_lifecycle, lifecycle_identity_matches, lifecycle_was_committed, LifecycleCommitRequest,
 };
+pub use staged_base::{StagedBase, StagedCommitError, WriterNow};
 pub use work_item::{commit_work_item, WorkItemCommitRequest};
 
 #[cfg(test)]

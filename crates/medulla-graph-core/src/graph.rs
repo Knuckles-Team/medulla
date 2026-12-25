@@ -72,7 +72,7 @@ pub use node_history::{
     install_node_history_limit, NodeHistory, NodeHistoryError, DEFAULT_NODE_HISTORY_REVISIONS,
 };
 pub use rows::GraphRows;
-pub use rows_image::RowsImageRefusal;
+pub use rows_image::{ChangedRows, RowsImageRefusal};
 pub use snapshot::{GraphSnapshot, GRAPH_SNAPSHOT_SCHEMA_VERSION};
 pub use version_commits::VersionCommitLog;
 pub use view::GraphView;
