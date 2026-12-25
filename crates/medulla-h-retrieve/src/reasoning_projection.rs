@@ -530,6 +530,9 @@ async fn initialize_index(
     }
 }
 
+/// Apply the leased events of one graph as one step: the image is read once, takes every event in
+/// the order of the stream, and is published once. Then each event is acknowledged in that order
+/// (MEDULLA-INCREMENTAL-VIEWS-R018.7). Answers how many were acknowledged.
 #[cfg(feature = "redb")]
 async fn process_leases(
     context: &ProjectionContext,
@@ -538,101 +541,126 @@ async fn process_leases(
     core: Arc<medulla_graph_core::graph::GraphCore>,
     leases: Vec<MutationOutboxLease>,
 ) -> usize {
-    let graph_fname = owner.graph_fname.as_str();
-    // The durable watermark is the restart/reconciliation boundary, and it is
-    // read ONCE per poll rather than once per lease: after the first
-    // acknowledgement the watermark is exactly the cursor that acknowledgement
-    // returned, written in the same transaction that marked the row delivered.
-    // The retired ledger had to acknowledge and then advance separately, so
-    // re-reading between the two was the only way to see the gap; there is no
-    // longer a gap to see.
-    let Ok(mut watermark) = context
-        .persistence
+    let (persistence, graph_fname) = (&context.persistence, owner.graph_fname.as_str());
+    let Ok(watermark) = persistence
         .read_mutation_projection_cursor(graph_fname, CONSUMER)
         .await
     else {
         return 0;
     };
-    let mut done = 0;
+    // Projection wake-ups contain only domain-separated identities and closed
+    // categorical tags. Bind them to the authoritative operation digest before
+    // allowing the side index to advance.
+    let (mut events, mut invalid) = (Vec::new(), None);
     for lease in leases {
         if !publication::has_ended(context, graph, graph_fname, &core, &lease).await {
             break;
         }
-        let Some(advanced) =
-            process_lease(context, owner, core.clone(), &lease, watermark.as_ref()).await
-        else {
-            break;
+        match resolve_projection_wakeup(persistence, graph_fname, &lease).await {
+            Ok((wakeup, changed_rows)) => events.push(LeasedEvent {
+                lease,
+                wakeup,
+                changed_rows,
+            }),
+            Err(()) => {
+                invalid = Some(lease);
+                break;
+            }
+        }
+    }
+    let mut done = 0;
+    if !events.is_empty() {
+        let leased = events.len();
+        let Some(applied) = apply_and_publish(owner, &core, events, watermark).await else {
+            return 0;
         };
-        watermark = Some(advanced);
-        done += 1;
+        done = acknowledge(context, owner, &core, &applied).await;
+        if done < leased {
+            return done;
+        }
+    }
+    if let Some(lease) = invalid {
+        recovery::reject_invalid(context, owner, core, &lease).await;
     }
     done
 }
 
-/// Apply one leased event and acknowledge it, returning the watermark the
-/// acknowledgement advanced to, or `None` if the worker must stop on this graph.
+/// One leased event with what its commit says about it.
 #[cfg(feature = "redb")]
-async fn process_lease(
-    context: &ProjectionContext,
+struct LeasedEvent {
+    lease: MutationOutboxLease,
+    wakeup: ReasoningProjectionWakeup,
+    changed_rows: Option<Vec<String>>,
+}
+
+/// Publish the image that holds `events`, and answer the leases it took. `None` when it took
+/// none of them.
+#[cfg(feature = "redb")]
+async fn apply_and_publish(
     owner: &ImageOwner,
-    core: Arc<medulla_graph_core::graph::GraphCore>,
-    lease: &MutationOutboxLease,
-    watermark: Option<&MutationProjectionCursor>,
-) -> Option<MutationProjectionCursor> {
-    let persistence = &context.persistence;
-    let graph_fname = owner.graph_fname.as_str();
-    // Projection wake-ups contain only domain-separated identities and closed
-    // categorical tags. Bind them to the authoritative operation digest before
-    // allowing the side index to advance.
-    let Ok((wakeup, changed_rows)) =
-        resolve_projection_wakeup(persistence, graph_fname, lease).await
-    else {
-        recovery::reject_invalid(context, owner, core, lease).await;
-        return None;
-    };
-    let applied = apply_lease_and_publish(
-        owner.clone(),
-        core.clone(),
-        lease.clone(),
-        wakeup,
-        changed_rows,
-        watermark.cloned(),
-    )
+    core: &Arc<medulla_graph_core::graph::GraphCore>,
+    events: Vec<LeasedEvent>,
+    watermark: Option<MutationProjectionCursor>,
+) -> Option<Vec<MutationOutboxLease>> {
+    let (image, source) = (owner.clone(), core.clone());
+    let published = run_projection_job(move || {
+        let applied = apply_events(&image, &source, &events, watermark.as_ref())?;
+        let leases = events.into_iter().take(applied.events);
+        Ok((leases.map(|event| event.lease).collect::<Vec<_>>(), applied))
+    })
     .await;
-    let (newly_stale, stale_count) = match applied {
-        Ok(counts) => counts,
-        Err(error) => {
-            tracing::warn!(%error, "reasoning projection lease persistence failed");
-            if error.starts_with(STALE_POSITION) {
-                // The image holds rows after this one and can never take it. The graph can.
-                recovery::rebuild(owner, core).await;
-            }
-            return None;
+    let (leases, refused) = match published {
+        Ok((leases, applied)) => {
+            let metrics = medulla_kernel::metrics::process();
+            metrics.epistemic_materializations_staled(applied.newly_stale as u64);
+            metrics.set_epistemic_materializations_stale(applied.stale as i64);
+            (leases, applied.refused)
         }
+        Err(error) => (Vec::new(), Some(error)),
     };
-    medulla_kernel::metrics::process().epistemic_materializations_staled(newly_stale as u64);
-    medulla_kernel::metrics::process().set_epistemic_materializations_stale(stale_count as i64);
-    // The acknowledgement IS the cursor advance: the kernel marks the delivery
-    // row delivered and writes the `(scope, consumer)` watermark in ONE admitted
-    // transaction. A crash between the two is not representable, so there is no
-    // second call to make and no watermark left to re-read -- the advanced
-    // cursor is the return value.
-    // Do not apply later leased rows after an ordering gap
-    // (`OUTBOX_ORDER_GAP`) or a lost lease (`STALE_OUTBOX_LEASE`). The lease
-    // is deliberately NOT released: `outbox_release` would re-offer the row on
-    // the next poll and turn a persistent failure into a hot retry loop. The
-    // worker leaves the graph alone until the leases have ended (`pause`).
-    let acknowledged = persistence
-        .ack_mutation_outbox(graph_fname, lease, (context.clock)())
-        .await;
-    if let Err(error) = &acknowledged {
-        tracing::warn!(%error, "reasoning projection acknowledgement refused");
-        if error.contains(ORDER_GAP) {
-            // The image took a row before its predecessors, which come back later.
-            recovery::rebuild(owner, core).await;
+    if let Some(error) = refused {
+        tracing::warn!(%error, "reasoning projection lease persistence failed");
+        if leases.is_empty() && error.starts_with(STALE_POSITION) {
+            // The image holds rows after this one and can never take it. The graph can.
+            recovery::rebuild(owner, core.clone()).await;
         }
     }
-    acknowledged.ok()
+    (!leases.is_empty()).then_some(leases)
+}
+
+/// Acknowledge what the published image holds, in the order of the stream, until one is refused.
+///
+/// The acknowledgement IS the cursor advance: the kernel marks the delivery
+/// row delivered and writes the `(scope, consumer)` watermark in ONE admitted
+/// transaction. A crash between the two is not representable, so there is no
+/// second call to make and no watermark left to re-read.
+#[cfg(feature = "redb")]
+async fn acknowledge(
+    context: &ProjectionContext,
+    owner: &ImageOwner,
+    core: &Arc<medulla_graph_core::graph::GraphCore>,
+    leases: &[MutationOutboxLease],
+) -> usize {
+    for (done, lease) in leases.iter().enumerate() {
+        // Do not acknowledge later leased rows after an ordering gap
+        // (`OUTBOX_ORDER_GAP`) or a lost lease (`STALE_OUTBOX_LEASE`). The lease
+        // is deliberately NOT released: `outbox_release` would re-offer the row on
+        // the next poll and turn a persistent failure into a hot retry loop. The
+        // worker leaves the graph alone until the leases have ended (`pause`).
+        let acknowledged = context
+            .persistence
+            .ack_mutation_outbox(&owner.graph_fname, lease, (context.clock)())
+            .await;
+        if let Err(error) = acknowledged {
+            tracing::warn!(%error, "reasoning projection acknowledgement refused");
+            if error.contains(ORDER_GAP) {
+                // The image took a row before its predecessors, which come back later.
+                recovery::rebuild(owner, core.clone()).await;
+            }
+            return done;
+        }
+    }
+    leases.len()
 }
 
 #[cfg(feature = "redb")]
@@ -722,26 +750,51 @@ fn validate_projection_wakeup(
     Ok(())
 }
 
+/// What a published image took of a group of events.
 #[cfg(feature = "redb")]
-async fn apply_lease_and_publish(
-    owner: ImageOwner,
-    core: Arc<medulla_graph_core::graph::GraphCore>,
-    lease: MutationOutboxLease,
-    wakeup: ReasoningProjectionWakeup,
-    changed_rows: Option<Vec<String>>,
-    watermark: Option<MutationProjectionCursor>,
-) -> Result<(usize, usize), String> {
-    run_projection_job(move || {
-        let mut index = load_index(&owner)?.ok_or_else(|| NOT_PROJECTED.to_string())?;
-        require_snapshot_not_behind_watermark(&index, watermark.as_ref())?;
-        let delta = apply_lease(&mut index, &core, &lease, &wakeup, changed_rows)?;
-        persist_index(&owner, &index)?;
-        Ok((
-            delta.newly_stale.len(),
-            index.stale_materialization_refs().len(),
-        ))
+#[derive(Debug, Default)]
+struct Applied {
+    /// How many events it holds: the first ones of the group.
+    events: usize,
+    newly_stale: usize,
+    stale: usize,
+    /// Why the event after them was refused.
+    refused: Option<String>,
+}
+
+/// Take `events` into the image of `owner` in order and publish it once. An event that is refused
+/// ends the group; the image is published with the ones before it.
+#[cfg(feature = "redb")]
+fn apply_events(
+    owner: &ImageOwner,
+    core: &medulla_graph_core::graph::GraphCore,
+    events: &[LeasedEvent],
+    watermark: Option<&MutationProjectionCursor>,
+) -> Result<Applied, String> {
+    if events.is_empty() {
+        return Ok(Applied::default());
+    }
+    let mut index = load_index(owner)?.ok_or_else(|| NOT_PROJECTED.to_string())?;
+    require_snapshot_not_behind_watermark(&index, watermark)?;
+    let mut newly_stale = 0;
+    for (place, event) in events.iter().enumerate() {
+        match apply_lease(&mut index, core, event) {
+            Ok(delta) => newly_stale += delta.newly_stale.len(),
+            // The refused event may have changed a part of the index, so it is read again.
+            Err(error) => {
+                let mut before = apply_events(owner, core, &events[..place], watermark)?;
+                before.refused = Some(error);
+                return Ok(before);
+            }
+        }
+    }
+    persist_index(owner, &index)?;
+    Ok(Applied {
+        events: events.len(),
+        newly_stale,
+        stale: index.stale_materialization_refs().len(),
+        refused: None,
     })
-    .await
 }
 
 /// Refuse to advance a snapshot the durable watermark has already passed.
@@ -780,10 +833,9 @@ fn require_snapshot_not_behind_watermark(
 fn apply_lease(
     index: &mut IncrementalReasoningIndex,
     core: &medulla_graph_core::graph::GraphCore,
-    lease: &MutationOutboxLease,
-    wakeup: &ReasoningProjectionWakeup,
-    changed_rows: Option<Vec<String>>,
+    event: &LeasedEvent,
 ) -> Result<IncrementalDelta, String> {
+    let lease = &event.lease;
     // Fails closed on any non-`Graph` committed version (`Native` or `None`),
     // matching the original `version_scope != Graph` guard exactly while also
     // extracting the committed image version it authorizes below.
@@ -797,17 +849,14 @@ fn apply_lease(
         // Its first valid position is target 1, not the bootstrap source 0.
         source_graph_version: target,
     };
-    let changed_rows = changed_rows.map(|ids| {
-        ids.into_iter()
-            .map(|id| {
-                let properties = core.get_node_properties(&id);
-                (id, properties)
-            })
+    let changed_rows = event.changed_rows.as_ref().map(|ids| {
+        ids.iter()
+            .map(|id| (id.clone(), core.get_node_properties(id)))
             .collect()
     });
     let copy = || core.analysis_snapshot();
     let source = CommittedSource::new(&copy).with_changed_rows(changed_rows);
-    index.apply_wakeup(position, wakeup, &source)
+    index.apply_wakeup(position, &event.wakeup, &source)
 }
 
 fn snapshot_path(persist_dir: Option<&str>, graph_fname: &str) -> Option<PathBuf> {
@@ -1309,6 +1358,8 @@ mod recovery;
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "redb")]
+    mod one_pass;
     #[cfg(feature = "redb")]
     mod publication;
     #[cfg(feature = "redb")]
