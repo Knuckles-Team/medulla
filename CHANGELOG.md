@@ -41,6 +41,10 @@ a team, a grant or an elevation while its write waited gets `WRITE_CONFLICT` wit
 and the steps that are stored, or `ACCESS_DENIED` when it no longer writes the graph; a revoked delegation
 gives `DELEGATION_INVALID` (MEDULLA-IDENTITY-R760.29).
 
+Every commit says whose work it is: a request, the engine's own work by its name, or the S3 service or the
+KV cache, which know their callers by one configured credential. A commit that says none of these is
+refused with `INTERNAL` and logged (MEDULLA-IDENTITY-R760.29).
+
 A graph with a query policy answers a caller the policy binds only in ways that apply it: `Uql` as
 `EXPLAIN` or the plain run of one pipeline, `UnifiedQuery`, `NlQuery`, `Sql` as one plain `SELECT` from
 one table, `KnowledgeStream` of the families `sql` and `cross_modal`, and `Sparql` where only shapes

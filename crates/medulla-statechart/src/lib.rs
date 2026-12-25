@@ -56,6 +56,9 @@
 //! single-node correctness today; cluster ordering slots in where `medulla-jobs`'
 //! `mutate_job_batch` sits).
 
+#[cfg(test)]
+use medulla_test_own_writes as _;
+
 pub mod action;
 pub mod check;
 pub mod context;

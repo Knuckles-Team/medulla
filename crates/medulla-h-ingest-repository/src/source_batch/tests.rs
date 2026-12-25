@@ -208,7 +208,7 @@ async fn cancelling_publication_waiter_does_not_cancel_owned_commit() {
     let (started_tx, started_rx) = tokio::sync::oneshot::channel();
     let (release_tx, release_rx) = std::sync::mpsc::sync_channel(1);
     let (done_tx, done_rx) = tokio::sync::oneshot::channel();
-    let waiter = tokio::spawn(run_publication_job(move || {
+    let publication = run_publication_job(move || {
         let _ = started_tx.send(());
         release_rx
             .recv_timeout(std::time::Duration::from_secs(60))
@@ -224,7 +224,12 @@ async fn cancelling_publication_waiter_does_not_cancel_owned_commit() {
         );
         let _ = done_tx.send(result.clone());
         result
-    }));
+    });
+    // The job outlives the request that made it and still carries that request's scope.
+    let waiter = tokio::spawn(medulla_server_api::request_scope::engine_work(
+        "test",
+        publication,
+    ));
     // The worker must own the job before its waiter is cancelled. A slow disk
     // may delay either channel indefinitely without changing that ordering.
     started_rx.await.expect("publication worker did not start");

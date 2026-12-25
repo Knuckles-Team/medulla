@@ -321,13 +321,16 @@ pub(crate) fn originator_context(
 
 /// Start the periodic sweep (only when the hub is active).
 pub fn spawn(state: Arc<RwLock<ServerState>>, hub: Arc<ImpactWatchHub>) {
-    tokio::spawn(async move {
-        let mut tick = tokio::time::interval(SWEEP_TICK);
-        loop {
-            tick.tick().await;
-            hub.sweep_due(&state).await;
-        }
-    });
+    tokio::spawn(medulla_server_api::request_scope::engine_work(
+        "impact watch",
+        async move {
+            let mut tick = tokio::time::interval(SWEEP_TICK);
+            loop {
+                tick.tick().await;
+                hub.sweep_due(&state).await;
+            }
+        },
+    ));
 }
 
 #[cfg(all(test, feature = "jobs"))]

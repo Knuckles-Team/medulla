@@ -912,3 +912,63 @@ fn a_kill_after_commit_before_ack_leaves_a_durable_write_that_replays_once() {
         medulla_protocol_types::mutation_batch::MutationCommitPhase::AfterCommitBeforeAck,
     );
 }
+
+struct Lost(std::sync::atomic::AtomicBool);
+
+impl medulla_semantic_index::commit_rights::CommitRights for Lost {
+    fn still_stand(&self) -> Result<(), String> {
+        match self.0.load(std::sync::atomic::Ordering::Acquire) {
+            true => Err("WRITE_CONFLICT: lost".to_string()),
+            false => Ok(()),
+        }
+    }
+}
+
+/// A write that waits behind another writer of the file is asked for its rights when it is its
+/// turn, not before the wait.
+// spec: MEDULLA-IDENTITY-R760.29
+#[test]
+fn a_blob_written_after_a_wait_needs_the_rights_its_caller_holds_then() {
+    use medulla_kernel::test_rendezvous::recv_within;
+
+    let store = &RedbChunkStore::open_temp().unwrap();
+    let body = b"kept-rights";
+    let acquire = Operation::new(store, "acquire");
+    let rights = Arc::new(Lost(std::sync::atomic::AtomicBool::new(false)));
+    let (inside, entered) = std::sync::mpsc::sync_channel(1);
+    let (release, released) = std::sync::mpsc::sync_channel::<()>(1);
+    let refused = std::thread::scope(|scope| {
+        scope.spawn(move || {
+            store
+                .maintain("blob_test_hold", "first", 1, |_| {
+                    inside.send(()).unwrap();
+                    recv_within(&released, "the test releasing the first writer");
+                    Ok(())
+                })
+                .unwrap();
+        });
+        recv_within(&entered, "the first writer holding the file");
+        let waiting = scope.spawn(|| {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap();
+            let write =
+                medulla_server_api::request_scope::watched_on(Some(rights.clone()), async {
+                    store.put_chunk_ref_batch(body, &acquire.batch(), 1)
+                });
+            runtime.block_on(write).0
+        });
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        rights.0.store(true, std::sync::atomic::Ordering::Release);
+        release.send(()).unwrap();
+        waiting.join().unwrap()
+    });
+    assert_eq!(refused, Err("WRITE_CONFLICT: lost".to_string()));
+    let digest = hex_digest(body);
+    assert_eq!(store.refcount(&digest).unwrap(), 0);
+    // The refusal is no answer the store keeps: the same write stands once it is allowed.
+    assert_eq!(
+        store.put_chunk_ref_batch(body, &acquire.attempt(1), 2),
+        Ok((digest, true, 1))
+    );
+}

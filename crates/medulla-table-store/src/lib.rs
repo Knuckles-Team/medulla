@@ -6,6 +6,9 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+#[cfg(test)]
+use medulla_test_own_writes as _;
+
 #[cfg(feature = "contract")]
 #[cfg(feature = "sql")]
 mod contract;

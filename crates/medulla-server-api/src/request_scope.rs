@@ -41,6 +41,26 @@ pub async fn watched_on<F: Future>(
         .await
 }
 
+/// What a served request was admitted to (MEDULLA-IDENTITY-R760.29).
+pub enum Admitted {
+    /// To write, on the rights the store holds for its caller, when there are any.
+    ToWrite(Option<Arc<dyn medulla_semantic_index::commit_rights::CommitRights>>),
+    /// To read: a commit of it is refused.
+    ToRead,
+    /// A replicated apply. It was admitted where it was proposed.
+    Replicated,
+}
+
+/// [`watched`], with every commit of `request` held against what it was admitted to.
+pub async fn watched_as<F: Future>(admitted: Admitted, request: F) -> (F::Output, bool) {
+    use medulla_semantic_index::unreadable::Watched;
+    match admitted {
+        Admitted::ToWrite(rights) => Watched::new(request).on_rights(rights).await,
+        Admitted::ToRead => Watched::new(request).on_reading().await,
+        Admitted::Replicated => Watched::engine("replicated apply", request).await,
+    }
+}
+
 /// Ask the rights of the running request for the last time, before it ends them itself.
 pub fn settle_rights() -> Result<(), String> {
     medulla_semantic_index::unreadable::settle_rights()
@@ -48,6 +68,7 @@ pub fn settle_rights() -> Result<(), String> {
 
 /// Refuse the write of the running request when its caller lost a right while it waited. A store
 /// asks this once the write is its turn, before the first row (MEDULLA-IDENTITY-R760.29).
+#[track_caller]
 pub fn admit_rights() -> Result<(), String> {
     medulla_semantic_index::unreadable::admit_rights()
 }
@@ -111,10 +132,42 @@ pub fn refused_for_rows() -> Option<&'static str> {
     medulla_semantic_index::unreadable::refused_for_rows()
 }
 
-/// Run `job`, which another task drives, in the scope of the request that made it.
+/// Run `work`, the engine's own, under `name`: it has no caller whose rights could end
+/// (MEDULLA-IDENTITY-R760.29).
+pub async fn engine_work<F: Future>(name: &str, work: F) -> F::Output {
+    medulla_semantic_index::unreadable::Watched::engine(name, work)
+        .await
+        .0
+}
+
+/// Run `work` of the front `name`, which knows its callers by the credential the server is
+/// configured with and by nothing else (MEDULLA-IDENTITY-R760.29).
+pub fn front_work<T>(name: &str, work: impl FnOnce() -> T) -> T {
+    medulla_semantic_index::unreadable::as_front(name, work)
+}
+
+/// Run `job`, which another task drives, in the scope of the request that made it: its rights,
+/// the writer it counts for and its cancellation (MEDULLA-IDENTITY-R760.29).
 pub fn carried<F: Future>(job: F) -> impl Future<Output = F::Output> {
     let job = medulla_semantic_index::unreadable::Watched::carried(job);
-    async move { job.await.0 }
+    let (writer, cancel) = (current_writer(), current());
+    let job = CURRENT.scope(cancel, async move { job.await.0 });
+    async move {
+        match writer {
+            Some(writer) => with_writer(writer, job).await,
+            None => job.await,
+        }
+    }
+}
+
+/// [`carried`] for a `job` that the caller spawns as a task of its own; it reads the clock of the
+/// caller too.
+pub fn task<F>(job: F) -> impl Future<Output = F::Output> + Send + 'static
+where
+    F: Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    medulla_kernel::kernel::dispatch_support::carry_engine_clock_future(carried(job))
 }
 
 /// One request's cancellation flag, awaitable and cheap to clone.

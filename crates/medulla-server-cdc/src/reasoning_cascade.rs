@@ -343,20 +343,23 @@ fn pair_count(cls: &Classification) -> usize {
 /// this entirely when `cascade.is_active()` is false — an unarmed deployment
 /// gets no background task at all, not merely a cheap idle one.
 pub fn spawn(state: Arc<RwLock<ServerState>>, cascade: Arc<ReasoningCascade>) {
-    tokio::spawn(async move {
-        let mut ticker = tokio::time::interval(SWEEP_TICK);
-        ticker.tick().await; // consume the immediate first tick
-        loop {
-            ticker.tick().await;
-            let started = Instant::now();
-            let refreshed = cascade.refresh_due(&state).await;
-            if refreshed > 0 {
-                tracing::debug!(refreshed, "reasoning cascade: sweep refreshed graph(s)");
+    tokio::spawn(medulla_server_api::request_scope::engine_work(
+        "reasoning cascade",
+        async move {
+            let mut ticker = tokio::time::interval(SWEEP_TICK);
+            ticker.tick().await; // consume the immediate first tick
+            loop {
+                ticker.tick().await;
+                let started = Instant::now();
+                let refreshed = cascade.refresh_due(&state).await;
+                if refreshed > 0 {
+                    tracing::debug!(refreshed, "reasoning cascade: sweep refreshed graph(s)");
+                }
+                medulla_kernel::metrics::process()
+                    .loop_tick("reasoning_cascade", started.elapsed().as_secs_f64());
             }
-            medulla_kernel::metrics::process()
-                .loop_tick("reasoning_cascade", started.elapsed().as_secs_f64());
-        }
-    });
+        },
+    ));
 }
 
 #[cfg(test)]

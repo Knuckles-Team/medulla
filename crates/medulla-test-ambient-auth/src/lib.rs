@@ -11,6 +11,8 @@
 //! This is why `medulla-engine`'s tests pass in a unified workspace run
 //! (MEDULLA-CONTRACT-R056.18).
 
+use medulla_test_own_writes as _;
+
 #[ctor::ctor(unsafe)]
 fn install_ambient_test_posture_before_main() {
     medulla_server_auth::auth::install_ambient_test_posture();

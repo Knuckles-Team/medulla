@@ -14,4 +14,5 @@ path = "src/lib.rs"
 [dependencies]
 ctor = "1"
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-ambient-auth"] }
+medulla-test-own-writes = { path = "../medulla-test-own-writes" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

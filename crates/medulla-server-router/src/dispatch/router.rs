@@ -378,30 +378,6 @@ fn analytical_query_job(
     method
 }
 
-/// The answer to a write that `refusal` stopped because its caller lost a right while it waited
-/// (MEDULLA-IDENTITY-R760.29). When the caller no longer writes `graph`, sending the request again
-/// can not help, so it is told that instead.
-async fn lost_right(
-    state: &RwLock<ServerState>,
-    caller: Option<&str>,
-    graph: Option<&str>,
-    refusal: String,
-) -> String {
-    use medulla_server_api::request_scope::JUDGED_ANEW;
-    let Some(graph) = graph.filter(|_| refusal.contains(JUDGED_ANEW)) else {
-        return refusal;
-    };
-    let write = medulla_isolation::isolation::AccessLevel::Write;
-    let state = state.read().await;
-    let denied = medulla_server_auth::access::graph_denial(&state, caller, graph, write);
-    match (denied, refusal.split_once(": ")) {
-        (Some(denied), Some((_, reason))) => {
-            format!("{denied}: {}", reason.replace(JUDGED_ANEW, ""))
-        }
-        _ => refusal,
-    }
-}
-
 async fn dispatch_request_method_inner(
     state: &Arc<RwLock<ServerState>>,
     req: Judged<'_>,
@@ -447,6 +423,8 @@ async fn dispatch_request_method_inner(
     // (MEDULLA-IDENTITY-R700.7), whichever plane handles it: graph, change-envelope and
     // cross-modal commits all read the scope where they commit.
     let counts_as_write = medulla_server_auth::access::requires_write(&method);
+    // Creating a graph or changing a policy writes no row of the target graph, and is a write.
+    let changes_state = medulla_capabilities::policy(&method).mutates;
     let writes_the_graph = counts_as_write
         && matches!(
             medulla_server_api_knob_config::batch_compile::canonical::domain_for(
@@ -529,51 +507,25 @@ async fn dispatch_request_method_inner(
         ))
         .await
     });
-    // MEDULLA-IDENTITY-R760.29: the store asks these again when the write is its turn. A
-    // replicated apply was admitted where it was proposed.
-    let rights = if counts_as_write && !authority.state_machine_authorized() {
-        medulla_server_api::request_scope::admitted_rights(
-            state,
-            verified_context.agent_id(),
-            Some(verified_context),
-        )
-        .await
+    use medulla_server_router_arms_request_boundary::dispatch::request_boundary::in_scope;
+    let admitted = if authority.state_machine_authorized() {
+        in_scope::Admission::Replicated
+    } else if counts_as_write || changes_state {
+        in_scope::Admission::ToWrite
     } else {
-        None
+        in_scope::Admission::ToRead
     };
-    let (response, unreadable) = medulla_server_api::request_scope::watched_on(rights, async {
-        let response = if counts_as_write {
-            medulla_server_api::request_scope::with_writer(
-                verified_context.principal().to_string(),
-                dispatch,
-            )
-            .await
+    let graph = writes_the_graph.then_some(req.graph.as_str());
+    let answer = async {
+        if counts_as_write {
+            let principal = verified_context.principal().to_string();
+            medulla_server_api::request_scope::with_writer(principal, dispatch).await
         } else {
             dispatch.await
-        };
-        // MEDULLA-DURABLE-KERNEL-R086.13: a commit refused for an unreadable row answers with
-        // that refusal, also when a handler wrapped it.
-        let refused = medulla_server_api::request_scope::refused_for_rows().map(str::to_string);
-        let refused = match medulla_server_api::request_scope::refused_for_rights() {
-            Some(refusal) if refused.is_none() && response.error.is_some() => {
-                let caller = Some(verified_context.agent_id());
-                let graph = writes_the_graph.then_some(req.graph.as_str());
-                Some(lost_right(state, caller, graph, refusal).await)
-            }
-            _ => refused,
-        };
-        match refused {
-            Some(refusal) if response.error.is_some() => Response::err(req.id, refusal),
-            _ => response,
         }
-    })
-    .await;
-    if unreadable {
-        return Response::err(
-            req.id,
-            medulla_server_api::request_scope::VECTORS_UNREADABLE,
-        );
-    }
+    };
+    let response =
+        in_scope::answered(state, req.id, verified_context, admitted, graph, answer).await;
     match ask_again {
         Some(ask_again) => ask_again.settle(state, verified_context, response).await,
         None => response,

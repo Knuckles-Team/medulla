@@ -8103,6 +8103,7 @@ dependencies = [
  "medulla-source-types-machine",
  "medulla-stream",
  "medulla-transaction",
+ "medulla-test-own-writes",
  "medulla-transaction-occ",
  "medulla-types",
  "medulla-types-contract",
@@ -11061,6 +11062,7 @@ dependencies = [
  "medulla-tsdb",
  "medulla-types",
  "medulla-types-contract",
+ "medulla-test-own-writes",
  "medulla-wasm",
  "medulla-work-types",
  "medulla-workspace-hack",
@@ -12680,6 +12682,7 @@ dependencies = [
  "medulla-types",
  "medulla-types-contract",
  "medulla-workspace-hack",
+ "medulla-test-own-writes",
  "proptest",
  "redb",
  "rmp-serde",
@@ -12821,6 +12824,7 @@ dependencies = [
  "medulla-tsdb",
  "medulla-types",
  "medulla-types-contract",
+ "medulla-test-own-writes",
  "medulla-work-types",
  "medulla-work-types-orchestration",
  "medulla-workspace-hack",
@@ -13030,6 +13034,7 @@ dependencies = [
  "medulla-transaction-occ",
  "medulla-types",
  "medulla-types-contract",
+ "medulla-test-own-writes",
  "medulla-workspace-hack",
  "parking_lot",
  "petgraph",
@@ -13110,6 +13115,16 @@ dependencies = [
 name = "medulla-text"
 version = "0.33.0"
 dependencies = [
+[[package]]
+name = "medulla-test-own-writes"
+version = "0.1.0"
+dependencies = [
+ "ctor",
+ "medulla-semantic-index",
+ "medulla-workspace-hack",
+ "tokio",
+]
+
  "medulla-modality",
  "medulla-workspace-hack",
  "serde",

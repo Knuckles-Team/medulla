@@ -1308,7 +1308,8 @@ async fn serve_with_store_inner(
     let listener = TcpListener::bind(addr).await?;
     medulla_server_api::api::dispatch_support::require_loopback_listener(&listener)?;
     tracing::info!(
-        "s3-api: serving authenticated S3-compatible REST surface on {} (durable={})",
+        "s3-api: serving authenticated S3-compatible REST surface on {} (durable={}); its writes are the work of \
+         \"front S3, configured credential\"",
         addr,
         store.is_durable()
     );
@@ -1323,9 +1324,13 @@ async fn serve_with_store_inner(
                     // A handler commits to disk and may wait for a remote object store, so it
                     // runs off the listener's workers.
                     Ok(Some(req)) => {
-                        tokio::task::spawn_blocking(move || handle(&server, &store, &auth, &req))
-                            .await
-                            .unwrap_or_else(|_| internal("the request handler stopped"))
+                        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+                            medulla_server_api::request_scope::front_work("S3", || {
+                                handle(&server, &store, &auth, &req)
+                            })
+                        })
+                        .await
+                        .unwrap_or_else(|_| internal("the request handler stopped"))
                     }
                     _ => S3Response::error(ReplyStatus::BadRequest, "InvalidRequest", "malformed"),
                 };
