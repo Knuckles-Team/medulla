@@ -81,6 +81,7 @@ approval
 approval_id
 approval_lease_id
 approval_ref
+approval_required
 approval_source
 approved_commit_principals
 approved_uql
@@ -562,6 +563,7 @@ gap_id
 gate_id
 generation
 git_ref
+goal
 goal_id
 gold_set_digest
 good
@@ -736,6 +738,8 @@ missing_caps
 missing_fact
 missing_policy_tags
 missing_refs
+missing_skills
+missing_tools
 modalities_in
 modalities_out
 modality
@@ -764,6 +768,7 @@ namespace_id
 narrower
 neighbourhood
 network_id
+never
 new
 new (bytes)
 new_candidate_id
@@ -836,6 +841,7 @@ output
 output_digest
 output_schema_digest
 output_task_id
+outputs
 owner
 owner_digest
 owner_id
@@ -1031,6 +1037,7 @@ raw_answer_digest
 raw_context_digest
 rbac_policy_digest
 readback_id
+reads
 realized_state_id
 reason
 reason_code
@@ -1443,6 +1450,7 @@ unit
 unit_id
 unit_text
 units
+unknown_words
 unmapped_task_digests
 updated_at
 updates_msgpack (bytes)
@@ -1498,6 +1506,7 @@ workload_iri
 workspace
 workspace_ref
 worktree_locator
+writes
 x_axis
 x_name
 y_axis

@@ -50,6 +50,28 @@ fn the_graphs_a_method_names_are_found_at_any_depth() {
     assert!(named_graphs(&method).contains("third"));
 }
 
+/// A template says in words which data its agent reads and writes. Nothing is read by those words,
+/// so they are no graphs to ask; the request itself is judged in the graph it is sent to, by the
+/// rule of a method that is not shown to keep the policies: it refuses.
+// spec: MEDULLA-FEDERATED-QUERY-R706.13
+#[test]
+fn an_agent_template_is_judged_in_the_graph_it_is_sent_to() {
+    for (name, op, id) in [
+        ("AgentTemplate", "op", "template_id"),
+        ("AgentLibrary", "operation", "agent_id"),
+    ] {
+        assert!(REFUSED.lines().any(|refused| refused == name), "{name}");
+        let request = serde_json::json!({
+            "method": name,
+            "params": {"op": {op: "current", "tenant_id": "t", id: "x"}},
+        });
+        let method: Method = serde_json::from_value(request).unwrap();
+        assert!(named_graphs(&method).is_empty(), "{name}");
+        assert!(!without_rows(&method, name), "{name}");
+        assert!(!keeps_policies(&method, name), "{name}");
+    }
+}
+
 /// The functions `source` calls, one name each: every name in lower case before a parenthesis.
 fn calls(source: &str) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
