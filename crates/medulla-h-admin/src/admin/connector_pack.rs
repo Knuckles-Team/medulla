@@ -424,19 +424,31 @@ async fn reconcile_before_import(
 #[cfg(all(feature = "redb", feature = "blob"))]
 struct ImportPlace {
     _tenant: tokio::sync::OwnedSemaphorePermit,
+    _tenant_archive: tokio::sync::OwnedSemaphorePermit,
     _process: tokio::sync::SemaphorePermit<'static>,
     _archive: tokio::sync::SemaphorePermit<'static>,
 }
 
+/// What the imports of one tenant stripe may hold at once.
+#[cfg(all(feature = "redb", feature = "blob"))]
+struct TenantPlaces {
+    imports: Arc<tokio::sync::Semaphore>,
+    /// MiB of archives.
+    archives: Arc<tokio::sync::Semaphore>,
+}
+
 /// The free places of the imports of one tenant stripe.
 #[cfg(all(feature = "redb", feature = "blob"))]
-fn tenant_places(tenant_id: &str) -> &'static Arc<tokio::sync::Semaphore> {
-    static TENANTS: OnceLock<Vec<Arc<tokio::sync::Semaphore>>> = OnceLock::new();
+fn tenant_places(tenant_id: &str) -> &'static TenantPlaces {
+    static TENANTS: OnceLock<Vec<TenantPlaces>> = OnceLock::new();
     let tenants = TENANTS.get_or_init(|| {
         let cores = medulla_resource::detect_capacity().reserved_cpus();
         let places = (cores / 4).clamp(2, IMPORTS_AT_ONCE);
         (0..PACK_STRIPES)
-            .map(|_| Arc::new(tokio::sync::Semaphore::new(places)))
+            .map(|_| TenantPlaces {
+                imports: Arc::new(tokio::sync::Semaphore::new(places)),
+                archives: Arc::new(tokio::sync::Semaphore::new(TENANT_ARCHIVES_MIB as usize)),
+            })
             .collect()
     });
     &tenants[tenant_stripe(tenant_id)]
@@ -453,11 +465,15 @@ async fn import_place(tenant_id: &str, archive_bytes: u64) -> Result<ImportPlace
     let closed = |error: tokio::sync::AcquireError| error.to_string();
     // The length is what the request says; a larger archive than that is refused when it is read.
     let archive = u32::try_from(archive_bytes.div_ceil(1 << 20))
-        .unwrap_or(ARCHIVE_BUDGET_MIB)
-        .clamp(1, ARCHIVE_BUDGET_MIB);
-    let tenant = Arc::clone(tenant_places(tenant_id));
+        .unwrap_or(TENANT_ARCHIVES_MIB)
+        .clamp(1, TENANT_ARCHIVES_MIB);
+    let tenant = tenant_places(tenant_id);
+    // The places of the tenant come first: who waits for them holds none of the process.
     Ok(ImportPlace {
-        _tenant: unless_cancelled(tenant.acquire_owned())
+        _tenant: unless_cancelled(Arc::clone(&tenant.imports).acquire_owned())
+            .await?
+            .map_err(closed)?,
+        _tenant_archive: unless_cancelled(Arc::clone(&tenant.archives).acquire_many_owned(archive))
             .await?
             .map_err(closed)?,
         _process: unless_cancelled(process.acquire()).await?.map_err(closed)?,
@@ -475,6 +491,11 @@ const IMPORTS_AT_ONCE: usize = 16;
 /// How many MiB of archives the running imports of the process hold at most.
 #[cfg(all(feature = "redb", feature = "blob"))]
 const ARCHIVE_BUDGET_MIB: u32 = 64;
+
+/// How many of these one tenant stripe holds at most, so that an import that waits for the locks
+/// of its tenant leaves room for the imports of others. A larger archive counts as this much.
+#[cfg(all(feature = "redb", feature = "blob"))]
+const TENANT_ARCHIVES_MIB: u32 = ARCHIVE_BUDGET_MIB / 2;
 
 /// How many stripes the locks of the connectors are spread over.
 #[cfg(all(feature = "redb", feature = "blob"))]
@@ -855,7 +876,13 @@ pub mod test_access {
     /// How many more imports of this tenant may be checked now.
     #[cfg(feature = "blob")]
     pub fn free_places(tenant_id: &str) -> usize {
-        super::tenant_places(tenant_id).available_permits()
+        super::tenant_places(tenant_id).imports.available_permits()
+    }
+
+    /// Take the place of one import with an archive of this length.
+    #[cfg(feature = "blob")]
+    pub async fn import_place(tenant_id: &str, archive_bytes: u64) -> Result<impl Send, String> {
+        super::import_place(tenant_id, archive_bytes).await
     }
 
     /// How many packs were checked before the lock of their tenant.
