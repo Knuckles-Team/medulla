@@ -68,24 +68,36 @@ async fn row(state: &State, id: &str) -> Option<serde_json::Value> {
 /// Send `planned` so that it plans on the rows as they are now, and commits right after `first`.
 async fn overtaken_by(state: &State, first: Method, planned: Method) -> serde_json::Value {
     let name = planned.tag_name();
+    let mut answers = queued(state, vec![first, planned]).await;
+    let planned = answers.pop().expect("the planned write answered");
+    assert_eq!(answers[0].refusal_text(), None, "the write in front");
+    value_of(name, planned)
+}
+
+/// Let `writes` wait for the graph in this order, then free it, and return their answers.
+async fn queued(state: &State, writes: Vec<Method>) -> Vec<Response> {
     let held = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(GRAPH).await;
     let site = format!("lock_graph:{GRAPH}");
     let mut sent = Vec::new();
-    for (waiting, method) in [(1, first), (2, planned)] {
+    for (before, method) in (0..).zip(writes) {
         let state = Arc::clone(state);
-        sent.push(tokio::spawn(async move { call(&state, method).await }));
+        let mut write = tokio::spawn(async move { call(&state, method).await });
         tokio::time::timeout(RENDEZVOUS_TIMEOUT, async {
             let waits = || {
                 let sites = medulla_observe::locks().snapshot();
                 let row = sites.iter().find(|row| row.name == site);
                 row.map_or(0, |row| row.waiters)
             };
-            while waits() < waiting {
+            while waits() <= before {
+                if write.is_finished() {
+                    panic!("answered before it waited: {:?}", (&mut write).await);
+                }
                 tokio::time::sleep(std::time::Duration::from_millis(5)).await;
             }
         })
         .await
         .expect("the write waits for the graph");
+        sent.push(write);
     }
     drop(held);
     let mut answers = Vec::new();
@@ -96,9 +108,44 @@ async fn overtaken_by(state: &State, first: Method, planned: Method) -> serde_js
             .expect("the write did not panic");
         answers.push(answer);
     }
-    let planned = answers.pop().expect("the planned write answered");
-    assert_eq!(answers[0].refusal_text(), None, "the write in front");
-    value_of(name, planned)
+    answers
+}
+
+// spec: MEDULLA-INGEST-WORKER-R910.7
+/// The batch reads the version when it is its turn and frees the graph while it is prepared, so
+/// the write behind it commits before the batch does.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_batch_that_was_overtaken_while_it_was_prepared_commits() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = state();
+    let request = serde_json::json!({
+        "connector": "action-source", "kind": "action_records", "mode": "delta",
+        "strict_schema": false,
+        "records": [], "relationships": [], "withdrawals": [],
+        "extension": {"action_records": [{
+            "idempotency_key": "call-1", "action_kind": "tool_call", "actor": WRITER,
+            "used_facts": [], "no_inputs": "a fixed fee",
+        }]},
+        "provider_checkpoint": {
+            "stream": "action", "position": {"page": 1},
+            "watermark": "2026-11-13T00:00:00Z",
+        },
+        "expected_previous_checkpoint": null,
+    });
+    let batch = Method::SourceIngest {
+        request: Box::new(serde_json::from_value(request).expect("a valid batch")),
+        full: true,
+    };
+    let behind = node("behind", serde_json::json!({"type": "Note"}));
+    let answers = queued(&state, vec![batch, behind]).await;
+    for answer in &answers {
+        assert_eq!(answer.refusal_text(), None, "{answer:?}");
+    }
+    assert!(row(&state, "behind").await.is_some());
+    let state = state.read().await;
+    let core = &state.registry.get(GRAPH).expect("the shared graph").core;
+    let records = core.get_nodes_by_label("ActionRecord", 10);
+    assert_eq!(records.len(), 1, "one record: {records:?}");
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R956
