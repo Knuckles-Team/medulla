@@ -100,6 +100,8 @@ fn question(max_tools: u16, max_agents: u16) -> LoadSetQuestion {
         embedding_version: "space-1".into(),
         persona: None,
         removed_capabilities: Vec::new(),
+        servers: None,
+        tools: None,
     }
 }
 

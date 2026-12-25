@@ -124,6 +124,20 @@ def decide_request(
     }
 
 
+def tool_set(
+    servers: Sequence[str] | None, tools: Sequence[str] | None
+) -> dict[str, list[str]]:
+    """The fields of a question about tools that name what the asker may use.
+
+    ``servers`` names the servers whose tools take part and ``tools`` single
+    tools beside them; an empty list names no tool. Without both the question
+    is about the whole tenant, and only the System identity gets an answer:
+    everybody else is refused with ``TOOL_SET_REQUIRED``.
+    """
+    named = {"servers": servers, "tools": tools}
+    return {field: list(names) for field, names in named.items() if names is not None}
+
+
 def capability_designation_request(
     tenant_id: str,
     question_id: str,
@@ -131,6 +145,8 @@ def capability_designation_request(
     graph: str,
     feature_schema: Mapping[str, Any],
     *,
+    servers: Sequence[str] | None = None,
+    tools: Sequence[str] | None = None,
     policy: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """A ``capability_designation`` ``Decide`` request.
@@ -140,6 +156,7 @@ def capability_designation_request(
     ``graph`` names the graph whose composed schema supplies the capability
     class closure. The engine ranks the resident index: it never takes the
     candidates from the caller, so the one declared candidate is the question id.
+    ``servers`` and ``tools`` name the tools that take part (:func:`tool_set`).
     """
     return decide_request(
         tenant_id,
@@ -151,7 +168,11 @@ def capability_designation_request(
             param(
                 "capability_designation",
                 "capability_designation",
-                {"question": dict(question), "graph": graph},
+                {
+                    "question": dict(question),
+                    "graph": graph,
+                    **tool_set(servers, tools),
+                },
             )
         ],
     )
@@ -163,6 +184,8 @@ def load_set_request(
     question: Mapping[str, Any],
     feature_schema: Mapping[str, Any],
     *,
+    servers: Sequence[str] | None = None,
+    tools: Sequence[str] | None = None,
     policy: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """A ``load_set`` ``Decide`` request: which tools, skills and agents a job
@@ -173,6 +196,7 @@ def load_set_request(
     ``max_agents`` and the ``graph`` whose schema holds the capability classes).
     The engine ranks the resident capability index and never takes candidates
     from the caller, so the one declared candidate is the question id.
+    ``servers`` and ``tools`` name the tools that take part (:func:`tool_set`).
     """
     return decide_request(
         tenant_id,
@@ -180,7 +204,13 @@ def load_set_request(
         declared([DeclaredOption(question_id)]),
         feature_schema,
         policy=policy,
-        params=[param("load_set", "load_set", dict(question))],
+        params=[
+            param(
+                "load_set",
+                "load_set",
+                {**question, **tool_set(servers, tools)},
+            )
+        ],
     )
 
 
@@ -587,9 +617,8 @@ def tool_assignment_request(
     The typed ``tool_assignment`` parameter carries the task, the role (empty
     for the whole catalog), the ``top_k`` and the token budget; the engine
     ranks the published ``Tool`` components through its tool index. The
-    optional embedding is ``Q32`` integers, never floats. ``servers`` names the
-    servers whose tools take part and ``tools`` single tools beside them;
-    without both the whole catalog is asked, and an empty list asks nothing.
+    optional embedding is ``Q32`` integers, never floats. ``servers`` and
+    ``tools`` name the tools that take part (:func:`tool_set`).
     """
     body = {
         "schema_version": 1,
@@ -599,11 +628,8 @@ def tool_assignment_request(
         "top_k": top_k,
         "context_budget_tokens": context_budget_tokens,
         "required_capabilities": list(required_capabilities),
+        **tool_set(servers, tools),
     }
-    if servers is not None:
-        body["servers"] = list(servers)
-    if tools is not None:
-        body["tools"] = list(tools)
     return decide_request(
         tenant_id,
         (question_id, "tool_relevance", "ordinary"),
@@ -622,6 +648,8 @@ def process_plan_request(
     graph: str,
     workflow_id: str,
     version: int,
+    servers: Sequence[str] | None = None,
+    tools: Sequence[str] | None = None,
     policy: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a ``ProcessPlan`` question over one stored canonical workflow
@@ -632,9 +660,15 @@ def process_plan_request(
     given, not the node id it answered). The engine binds each step from the
     graph, then by tool relevance, and answers the sealed task plan in
     ``answer.value`` with one ``binding:`` premise per step. Nothing is written.
+    ``servers`` and ``tools`` name the tools that take part (:func:`tool_set`); a
+    step whose own tool is not among them stays unbound.
     """
     body = json.dumps(
-        {"workflow_id": workflow_id, "version": version},
+        {
+            "workflow_id": workflow_id,
+            "version": version,
+            **tool_set(servers, tools),
+        },
         sort_keys=True,
         separators=(",", ":"),
     )

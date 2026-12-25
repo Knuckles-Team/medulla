@@ -56,6 +56,13 @@ the scores and the best `top_k` are those of these tools. The knob `tool_relevan
 default, so the request decides how many it gets (MEDULLA-DECISION-ENGINE-R134.110,
 MEDULLA-DECISION-ENGINE-R134.751).
 
+## Tool search (3.3.6): a question about tools names the tools its asker may use
+
+`Decide` with `ToolRelevance`, `LoadSet`, `ProcessPlan` and `CapabilityDesignation` takes the fields
+`servers` and `tools`. Only the System identity may leave out both and ask about the whole tenant;
+everybody else is refused with `TOOL_SET_REQUIRED`. An empty list names no tool. The answer, its
+reasons and its premises name no tool outside the set (MEDULLA-DECISION-ENGINE-R134.110.8).
+
 ## Security (3.3.6): an answer made from rows holds only what its caller may read
 
 These methods answer from the rows their caller may read; private rows of others, rows with a marking

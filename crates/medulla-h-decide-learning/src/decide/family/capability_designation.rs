@@ -10,10 +10,12 @@
 use medulla_agent_types::agent_component::capability_descriptor::{
     project_closure, ClosureProjection, ClosureRequest, SchemaClosure,
 };
-use medulla_decision_memory::memory::capability_index::IndexRefusal;
+use medulla_decision_memory::memory::capability_index::{Hit, IndexRefusal};
+use medulla_decision_policy_types::decision::capability_designation::EntityKind;
 use medulla_decision_rank::rank::capability_rank::{
     rank_capability_candidates, PoolEntry, RankPolicy,
 };
+use medulla_decision_statistical_types::decision::tool_set::ToolSet;
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
 use medulla_graph_core::graph::GraphView;
 use medulla_h_decide_base::decide::family::DecisionFamily;
@@ -444,7 +446,7 @@ fn premises_of(
 fn stale_pack(
     runtime: &DesignationRuntime,
     tenant: &medulla_types_contract::contract::TenantId,
-    matched: &[&medulla_decision_memory::memory::capability_index::Hit],
+    matched: &[&Hit],
 ) -> Option<String> {
     let mut newest: BTreeMap<String, u64> = BTreeMap::new();
     for snapshot in runtime.index.visible(tenant) {
@@ -508,6 +510,33 @@ fn descriptors_of_entity(
         .collect();
     found.sort_by(|a, b| a.capability_id.as_str().cmp(b.capability_id.as_str()));
     found
+}
+
+/// Why a question ends without a candidate when no capability is to be named.
+const NOTHING_VISIBLE: &str = "no visible candidate meets every required capability and policy tag";
+
+/// The hits a question with this tool set may see: its tools, the other components of their packs
+/// and what comes from no pack. A tool or a skill of another server takes no part, so it takes no
+/// place among the best.
+fn hits_within<'a>(hits: &'a [Hit], within: &ToolSet) -> Vec<&'a Hit> {
+    let pack = |hit: &Hit| hit.record.pack.as_ref().map(|pack| pack.connector.clone());
+    let named = |hit: &Hit| {
+        let connector = pack(hit).unwrap_or_default();
+        within.holds(hit.record.entity_id.as_str(), &connector)
+    };
+    let is_tool = |hit: &Hit| hit.record.entity_kind == EntityKind::Tool;
+    let packs: BTreeSet<Option<String>> = hits
+        .iter()
+        .filter(|hit| is_tool(hit) && named(hit))
+        .map(pack)
+        .collect();
+    hits.iter()
+        .filter(|hit| match pack(hit) {
+            _ if is_tool(hit) => named(hit),
+            None => true,
+            connector => named(hit) || packs.contains(&connector),
+        })
+        .collect()
 }
 
 /// Read one designation question from the resident index
@@ -600,8 +629,9 @@ pub(crate) fn designate(
         .collect();
     let k = usize::from(question.k);
     let mut shortlist = k.max(knobs.oversample_factor.max(1) * k).max(1);
-    if !question.target_classes.is_empty() {
-        // A target filter applies before the cut to k: read every live record.
+    let within = ask.tool_set();
+    if !question.target_classes.is_empty() || !within.is_whole() {
+        // Either filter applies before the cut to k: read every live record.
         let widest = runtime
             .index
             .visible(&question.tenant_id)
@@ -625,14 +655,28 @@ pub(crate) fn designate(
         )
         .map_err(|refusal| coded(index_code(&refusal), index_detail(&refusal)))?;
     if k > 0 && read.capability_filtered == 0 {
-        let first = first_uncovered(runtime, ask, &subtypes).unwrap_or_else(|| {
-            "no visible candidate meets every required capability and policy tag".to_string()
-        });
+        let first = first_uncovered(runtime, ask, &subtypes)
+            .filter(|_| within.is_whole())
+            .unwrap_or_else(|| NOTHING_VISIBLE.to_string());
         return Ok(Designated::Abstain(DESIGNATION_NO_CAPABLE_CANDIDATE, first));
     }
-    let matched: Vec<&medulla_decision_memory::memory::capability_index::Hit> = read
-        .hits
-        .iter()
+    let asked = hits_within(&read.hits, &within);
+    if k > 0 && asked.is_empty() && !within.is_whole() {
+        // The same words as when nobody has a tool for it: the answer does not tell that another
+        // server has one.
+        return Ok(Designated::Abstain(
+            DESIGNATION_NO_CAPABLE_CANDIDATE,
+            NOTHING_VISIBLE.to_string(),
+        ));
+    }
+    // The sizes tell nothing of what lies outside the set either.
+    let (pool_size, filtered) = if within.is_whole() {
+        (read.candidate_pool_size, read.capability_filtered)
+    } else {
+        (asked.len() as _, asked.len() as _)
+    };
+    let matched: Vec<&Hit> = asked
+        .into_iter()
         .filter(|hit| {
             question.target_classes.is_empty()
                 || !runtime
@@ -662,11 +706,10 @@ pub(crate) fn designate(
         .into_iter()
         .map(|reward| (reward.entity_id.clone(), reward))
         .collect();
-    let by_entity: BTreeMap<OpaqueId, &medulla_decision_memory::memory::capability_index::Hit> =
-        matched
-            .iter()
-            .map(|hit| (hit.record.entity_id.clone(), *hit))
-            .collect();
+    let by_entity: BTreeMap<OpaqueId, &Hit> = matched
+        .iter()
+        .map(|hit| (hit.record.entity_id.clone(), *hit))
+        .collect();
     let pool: Vec<PoolEntry> = matched
         .iter()
         .map(|hit| PoolEntry {
@@ -727,8 +770,8 @@ pub(crate) fn designate(
         .collect();
     let answer = CapabilityDesignation {
         designations,
-        candidate_pool_size: read.candidate_pool_size,
-        capability_filtered: read.capability_filtered,
+        candidate_pool_size: pool_size,
+        capability_filtered: filtered,
         index_epoch: read.index_epoch,
         embedding_version: read
             .embedding_version

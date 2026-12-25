@@ -34086,6 +34086,8 @@ class DesignationAsk(BaseModel):
 
     graph: str
     question: CapabilityDesignationQuestion
+    servers: BoundedVec_string_1024 | None = Field(default=None)
+    tools: BoundedVec_string_4096 | None = Field(default=None)
 
 
 class DesignationWeights(BaseModel):
@@ -34224,6 +34226,8 @@ class LoadSetQuestion(BaseModel):
     persona: str | None = None
     removed_capabilities: list[str] = Field(default_factory=list)
     required_capabilities: list[str] = Field(default_factory=list)
+    servers: BoundedVec_string_1024 | None = Field(default=None)
+    tools: BoundedVec_string_4096 | None = Field(default=None)
 
 
 class PairedContextEvaluation(BaseModel):
