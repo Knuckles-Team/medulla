@@ -312,7 +312,6 @@ fn reshard_report(
         to_shard: 1,
         nodes: 3,
         edges: 2,
-        ledger: 1,
         semantic: 1,
         audit: 1,
         delta_nodes: 0,

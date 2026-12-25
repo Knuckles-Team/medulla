@@ -13,6 +13,16 @@ impl AgentLibraryStore {
         self.kernel.read_scope(&owner)
     }
 
+    /// How many bytes the record of the first import of `connector` takes.
+    pub fn connector_pack_record_bytes(&self, tenant: &str, connector: &str) -> usize {
+        let read = self.read().unwrap();
+        let imports = read
+            .open_owner_table(medulla_storage::CONNECTOR_PACK_IMPORTS)
+            .unwrap();
+        let row = imports.get((tenant, connector, 1)).unwrap();
+        row.expect("the first import record").value().len()
+    }
+
     /// Bounded owner evidence for signed refusal tests: the pack, component and
     /// outbox rows of one tenant, captured as JSON.
     pub fn connector_pack_refusal_snapshot(&self, tenant: &str) -> serde_json::Value {
@@ -35,6 +45,7 @@ impl AgentLibraryStore {
             }};
         }
         capture!(CONNECTOR_PACK_HEADS);
+        capture!(CONNECTOR_PACK_RELEASES);
         capture!(CONNECTOR_PACK_MEMBERS);
         capture!(CONNECTOR_PACK_IMPORTS);
         capture!(CONNECTOR_PACK_BODY_HOLDERS);

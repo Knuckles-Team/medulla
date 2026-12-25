@@ -106,7 +106,6 @@ pub fn reshard_report(
         to_shard: report.to_shard as u64,
         nodes: report.nodes,
         edges: report.edges,
-        ledger: report.ledger,
         semantic: report.semantic,
         audit: report.audit,
         delta_nodes: report.delta_nodes,

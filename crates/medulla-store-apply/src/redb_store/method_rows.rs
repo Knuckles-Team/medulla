@@ -47,7 +47,6 @@ pub fn apply_method_rows_with_origin(
         nodes: &mut tables.nodes,
         work_item_transitions: &mut tables.work_item_transitions,
         edges: &mut tables.edges,
-        ledger: &mut tables.ledger,
         semantic: &mut tables.semantic,
         native_work_items: &mut tables.native_work_items,
     };
@@ -59,7 +58,7 @@ pub fn apply_method_rows_with_origin(
 pub fn apply_method_rows_ref(
     graph: &str,
     method: &Method,
-    tables: &mut GraphRowTablesRef<'_, '_, '_, '_, '_, '_>,
+    tables: &mut GraphRowTablesRef<'_, '_, '_, '_, '_>,
     crypto: DurableCrypto<'_>,
     origin: RowOrigin,
 ) -> Result<(), String> {
@@ -71,7 +70,6 @@ pub fn apply_method_rows_ref(
         nodes,
         work_item_transitions,
         edges,
-        ledger,
         semantic,
         native_work_items,
         ..
@@ -193,7 +191,7 @@ pub fn apply_method_rows_ref(
         // commit a no-op graph delete.
         Method::ClearGraph | Method::DeleteGraph { .. } => {
             sealed_rows::refuse_record_clear(nodes, crypto, records)?;
-            clear_graph_rows(graph, nodes, work_item_transitions, edges, ledger)?;
+            clear_graph_rows(graph, nodes, work_item_transitions, edges)?;
             semantic.remove(graph).map_err(|error| error.to_string())?;
         }
         Method::AddEmbedding { node_id, embedding } => {

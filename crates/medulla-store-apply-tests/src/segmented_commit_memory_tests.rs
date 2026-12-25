@@ -121,7 +121,8 @@ fn segmented_batch(name: &str, digest: &str, source_version: u64) -> MutationBat
             query: "sha256:segmented".into(),
             idempotency_key: None,
         },
-    }];
+    }]
+    .into();
     staged
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],

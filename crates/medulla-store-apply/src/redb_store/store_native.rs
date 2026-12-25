@@ -220,7 +220,6 @@ pub(crate) fn apply_native_clear_or_delete_graph_rows(
         &mut tables.graph.nodes,
         &mut tables.graph.work_item_transitions,
         &mut tables.graph.edges,
-        &mut tables.graph.ledger,
     )?;
     tables
         .graph
@@ -623,7 +622,8 @@ fn apply_one_native_operation_row(
         Method::DeleteGraph { .. } | Method::ClearGraph => {
             apply_native_clear_or_delete_graph_rows(write, graph_fname, tables, crypto)
         }
-        Method::ClearLedger => clear_ledger_rows(graph_fname, &mut tables.graph.ledger),
+        // The ledger lives in memory alone.
+        Method::ClearLedger => Ok(()),
         Method::SubmitWorkItem { request } => apply_native_submit_operation::<
             medulla_protocol_types_result_contract::result_contract::coordination::SubmitWorkItem,
             _,
@@ -708,7 +708,6 @@ fn apply_one_native_operation_row(
                 nodes: &mut tables.graph.nodes,
                 work_item_transitions: &mut tables.graph.work_item_transitions,
                 edges: &mut tables.graph.edges,
-                ledger: &mut tables.graph.ledger,
                 semantic: &mut tables.graph.semantic,
                 native_work_items: &mut tables.graph.native_work_items,
             };

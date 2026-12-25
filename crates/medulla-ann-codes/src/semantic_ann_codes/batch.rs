@@ -16,6 +16,7 @@ use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::BatchContent;
+use medulla_protocol_types::mutation_batch::BatchList;
 use medulla_protocol_types::mutation_batch::CompiledOperation;
 use medulla_protocol_types::mutation_batch::CompiledScope;
 use medulla_protocol_types::mutation_batch::MutationEnvelope;
@@ -192,6 +193,7 @@ impl SemanticCodeStore {
                 idempotency_key: None,
             },
         }];
+        let (operations, outbox) = (BatchList::from(operations), BatchList::from(outbox));
         let operation = CompiledOperation::for_content(
             owner.identity(),
             BatchContent {

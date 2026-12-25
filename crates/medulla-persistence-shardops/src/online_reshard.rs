@@ -12,7 +12,7 @@
 //!
 //! ## The move has two halves, and only one of them is this module's to copy
 //!
-//! **Owner rows** (nodes, edges, the graph ledger, semantic store, audit chain,
+//! **Owner rows** (nodes, edges, semantic store, audit chain,
 //! provenance anchor members, the WorkItem command sequence, every `resource_*`,
 //! `change_*`/`content_versions`, `capacity_*` and `development_lane_*` row) are the
 //! shard layout's own, so this module reads them through the source graph's
@@ -106,7 +106,6 @@ use medulla_store::redb_store::CHANGE_POLICIES;
 use medulla_store::redb_store::CONTENT_VERSIONS;
 use medulla_store::redb_store::EDGES;
 use medulla_store::redb_store::GRAPH_META;
-use medulla_store::redb_store::LEDGER;
 use medulla_store::redb_store::NODES;
 #[cfg(feature = "security")]
 use medulla_store::redb_store::PROVENANCE_ANCHOR_MEMBERS;
@@ -278,7 +277,6 @@ pub struct RawGraphRows {
     pub edges: Vec<(String, String, u32, Vec<u8>)>,
     /// `(seq, ledger_line)` — the graph's own append-only event ledger, an owner
     /// table, not the mutation kernel's ledger.
-    pub ledger: Vec<(u64, String)>,
     /// The semantic-store blob, if any.
     #[serde(deserialize_with = "deserialize_required_option")]
     pub semantic: Option<Vec<u8>>,
@@ -317,7 +315,6 @@ impl Default for RawGraphRows {
             meta: None,
             nodes: Vec::new(),
             edges: Vec::new(),
-            ledger: Vec::new(),
             semantic: None,
             #[cfg(feature = "security")]
             audit: Vec::new(),
@@ -360,7 +357,6 @@ impl RawGraphRows {
         let has_audit_or_provenance = false;
         !self.nodes.is_empty()
             || !self.edges.is_empty()
-            || !self.ledger.is_empty()
             || self.semantic.is_some()
             || has_audit_or_provenance
     }
@@ -464,8 +460,6 @@ pub struct ReshardReport {
     pub nodes: u64,
     /// Edge rows copied.
     pub edges: u64,
-    /// Graph ledger rows copied.
-    pub ledger: u64,
     /// Semantic-store rows copied.
     pub semantic: u64,
     /// Audit-chain rows copied.
@@ -511,7 +505,6 @@ impl ReshardReport {
             to_shard: to,
             nodes: rows.nodes.len() as u64,
             edges: rows.edges.len() as u64,
-            ledger: rows.ledger.len() as u64,
             semantic: rows.semantic.is_some() as u64,
             #[cfg(feature = "security")]
             audit: rows.audit.len() as u64,
@@ -546,8 +539,6 @@ pub struct RawGraphDelta {
     pub upsert_edges: Vec<(String, String, u32, Vec<u8>)>,
     /// Edge keys deleted since the bulk pass.
     pub remove_edges: Vec<(String, String, u32)>,
-    /// Graph ledger rows appended since the bulk pass.
-    pub upsert_ledger: Vec<(u64, String)>,
     /// Semantic-store change, if it changed.
     pub semantic: Option<RowChange<Vec<u8>>>,
     /// Audit-chain rows appended since the bulk pass.
@@ -611,7 +602,7 @@ pub(crate) fn compute_delta(bulk: &RawGraphRows, latest: &RawGraphRows) -> RawGr
 
     diff::diff_nodes(bulk, latest, &mut delta);
     diff::diff_edges(bulk, latest, &mut delta);
-    diff::diff_ledger_and_audit(bulk, latest, &mut delta);
+    diff::diff_audit(bulk, latest, &mut delta);
 
     if bulk.change != latest.change {
         delta.replace_change = Some(Box::new(latest.change.clone()));
@@ -622,7 +613,7 @@ pub(crate) fn compute_delta(bulk: &RawGraphRows, latest: &RawGraphRows) -> RawGr
 }
 
 /// [`compute_delta`]'s per-table diff halves (`diff_nodes`/`diff_edges`/
-/// `diff_ledger_and_audit`), split out so this file's graft/reshard/migration
+/// `diff_audit`), split out so this file's graft/reshard/migration
 /// machinery has room under the KISS `lines_per_file` budget.
 mod diff;
 
@@ -913,18 +904,6 @@ fn insert_sequence_bytes(
     let mut table = write.open_scoped_table(definition)?;
     for (sequence, value) in rows {
         table.insert((graph, *sequence), value.as_slice())?;
-    }
-    Ok(())
-}
-
-fn insert_ledger_rows(
-    write: &impl OwnerPayloadWrite,
-    graph: &str,
-    rows: &[(u64, String)],
-) -> Result<(), String> {
-    let mut table = write.open_scoped_table(LEDGER)?;
-    for (sequence, line) in rows {
-        table.insert((graph, *sequence), line.as_str())?;
     }
     Ok(())
 }
@@ -1416,9 +1395,6 @@ pub fn export_graph_raw(shard: &Shard, graph: &str) -> Result<RawGraphRows, Stri
                 value.to_vec(),
             )
         })?,
-        ledger: export_rows(&read, LEDGER, |(_, sequence), line| {
-            (sequence, line.to_string())
-        })?,
         semantic: read
             .scoped_owner_table(SEMANTIC)?
             .get(graph)?
@@ -1468,9 +1444,8 @@ fn clear_graph_scope(write: &impl OwnerPayloadWrite, graph: &str) -> Result<(), 
         // shared helper, and dropped before the insert pass reopens them.
         let mut nodes = write.open_scoped_table(NODES)?;
         let mut edges = write.open_scoped_table(EDGES)?;
-        let mut ledger = write.open_scoped_table(LEDGER)?;
         let mut transitions = write.open_scoped_table(WORK_ITEM_TRANSITIONS)?;
-        clear_graph_rows(graph, &mut nodes, &mut transitions, &mut edges, &mut ledger)?;
+        clear_graph_rows(graph, &mut nodes, &mut transitions, &mut edges)?;
     }
     write.open_scoped_table(SEMANTIC)?.remove(graph)?;
     #[cfg(feature = "security")]
@@ -1493,7 +1468,6 @@ fn insert_graph_scope(
 ) -> Result<(), String> {
     insert_two_part_bytes(write, graph, NODES, &rows.nodes)?;
     insert_edge_rows(write, graph, &rows.edges)?;
-    insert_ledger_rows(write, graph, &rows.ledger)?;
     if let Some(blob) = &rows.semantic {
         write
             .open_scoped_table(SEMANTIC)?
@@ -1626,7 +1600,6 @@ fn apply_graph_delta(
             edges.remove((graph, source.as_str(), target.as_str(), *ordinal))?;
         }
     }
-    insert_ledger_rows(write, graph, &delta.upsert_ledger)?;
     if let Some(change) = &delta.semantic {
         let mut semantic = write.open_scoped_table(SEMANTIC)?;
         match change {

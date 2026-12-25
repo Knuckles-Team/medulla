@@ -427,6 +427,38 @@ pub fn publish_route_schema(h: &Harness) -> (ComponentDependency, String) {
     (pin, digest)
 }
 
+/// The parameter that names the tools an asker may use, by the ids of their components.
+pub fn tool_set(tools: &[&str]) -> TypedParam {
+    use medulla_decision_statistical_types::decision::tool_set::{AskedTools, TOOL_SET_PARAM};
+    let tools = tools.iter().map(|tool| tool.to_string()).collect();
+    TypedParam {
+        name: TOOL_SET_PARAM.to_string(),
+        value: TypedValue::ToolSet(Box::new(AskedTools {
+            servers: None,
+            tools: Some(BoundedVec::new(tools).unwrap()),
+        })),
+    }
+}
+
+/// The tools the tests of the route question publish.
+pub const ROUTE_TOOLS: &[&str] = &[
+    "open",
+    "retained-tool",
+    "search",
+    "tool-a",
+    "tool-a-search",
+    "tool-b",
+    "tool-b-files",
+    "tool-c",
+    "tool-c-mail",
+    "tool-connector-candidate",
+    "tool-connector-event",
+    "tool-connector-write-target",
+    "tool-risky",
+    "tool-unpriced-a",
+    "tool-unpriced-b",
+];
+
 pub fn request(
     schema: &ComponentDependency,
     head: Option<ComponentDependency>,
@@ -460,6 +492,7 @@ pub fn request(
                 name: "query".to_string(),
                 value: TypedValue::Text("web search engine".to_string()),
             },
+            tool_set(ROUTE_TOOLS),
         ])
         .unwrap(),
         max_records: None,

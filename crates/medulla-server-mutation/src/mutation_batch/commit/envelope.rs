@@ -154,8 +154,7 @@ fn publish_named_rows<'a>(
     let Some(rows) = named_rows(operations) else {
         return Ok(false);
     };
-    // One operation writes at most one ledger entry.
-    let Ok((before, version)) = core.rows_image(rows, operations.len()) else {
+    let Ok((before, version)) = core.rows_image(rows) else {
         return Ok(false);
     };
     if version != source_version {

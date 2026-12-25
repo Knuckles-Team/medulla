@@ -1164,7 +1164,9 @@ ex:parent a owl:ReflexiveProperty .
             .filter(|triple| triple.contains("#subClassOf> <"));
         let (machines, edges) = (machines.len(), edges.count());
         // +10 (MEDULLA-TYPED-PACKS-R106.14): cat:usesAsset and cat:notStartable, five triples each.
-        assert_eq!(composed.ontology().len() - machines, 23_526);
+        // +5 (MEDULLA-TYPED-PACKS-R106.8): the class cat:ResourceAsset, its type, label, comment
+        // and two superclasses.
+        assert_eq!(composed.ontology().len() - machines, 23_531);
 
         let ontology_subjects: BTreeSet<String> = composed
             .ontology()
@@ -1313,7 +1315,8 @@ ex:parent a owl:ReflexiveProperty .
         // +50 (MEDULLA-CQ-XSRC-R013): the peer key relationships (see the total pin).
         // Less the state machines, as in the total pin; their module header is among them.
         // +10: the two properties of agent templates, as in the total pin.
-        assert_eq!(semantic_axioms - machines, 23_066);
+        // +5: the class cat:ResourceAsset, as in the total pin.
+        assert_eq!(semantic_axioms - machines, 23_071);
 
         let count_type = |object: &str| {
             composed
@@ -1442,7 +1445,8 @@ ex:parent a owl:ReflexiveProperty .
             // +12 (the same parse, 1839 -> 1851): the ten jesus-christ-ethiopian-bible classes
             // (e31b79613b) and the link-key module's two (41e1d2e501).
             // Less the edges of the state machines, as in the total pin.
-            1248
+            // +2 (MEDULLA-TYPED-PACKS-R106.8): cat:ResourceAsset is an asset and a document.
+            1250
         );
     }
 

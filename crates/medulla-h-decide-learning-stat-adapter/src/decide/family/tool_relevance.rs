@@ -13,8 +13,8 @@
 
 use medulla_decision_stats::decision::tool_relevance::{fuse_tool_ranks, rank_tools_by_relevance};
 use medulla_decision_types::decision::tool_relevance::{
-    max_tools_from_policy, rrf_k_from_policy, AssignedTool, ToolAssignmentRequest,
-    ToolRankingKnobs, ToolRelevanceRefusal, CATALOG_TOO_LARGE, UNKNOWN_ROLE,
+    rrf_k_from_policy, AssignedTool, ToolAssignmentRequest, ToolRankingKnobs, ToolRelevanceRefusal,
+    UNKNOWN_ROLE,
 };
 use medulla_graph_core::graph::GraphView;
 use medulla_types::evidence_class::EvidenceClass;
@@ -43,7 +43,6 @@ use {
 use {
     medulla_h_decide_base::decide::tool_index::ToolIndex,
     medulla_h_decide_base::decide::tool_index::ToolIndexCache,
-    medulla_h_decide_base::decide::tool_index::ToolIndexError,
 };
 
 use {
@@ -57,23 +56,24 @@ use medulla_h_decide_base::decide::family::DecisionFamily;
 /// The parameter carrying the typed assignment request.
 pub const PARAM_ASSIGNMENT: &str = "tool_assignment";
 
+/// The most tools of unknown cost an answer names; it counts all of them.
+const MAX_NAMED_LEFT_OUT: usize = 5;
+
 /// The family of the `tool_relevance` question kind.
 pub struct ToolRelevanceFamily;
 
-fn assignment(request: &DecideRequest) -> Result<&ToolAssignmentRequest, String> {
-    let mut found = request
-        .params
-        .iter()
-        .filter(|param| param.name == PARAM_ASSIGNMENT);
-    match (found.next(), found.next()) {
-        (Some(param), None) => match &param.value {
+/// The assignment a tool_relevance question asks for: its one parameter. The guard of `Decide` and
+/// the ranking read the same one, so a second parameter can not stand for the set of the first.
+pub fn assignment(request: &DecideRequest) -> Result<&ToolAssignmentRequest, String> {
+    match request.params.as_slice() {
+        [param] if param.name == PARAM_ASSIGNMENT => match &param.value {
             TypedValue::ToolAssignment(assignment) => Ok(assignment.as_ref()),
             _ => Err(invalid(format!(
                 "parameter {PARAM_ASSIGNMENT} is not a tool_assignment"
             ))),
         },
         _ => Err(invalid(format!(
-            "a tool_relevance question requires exactly one {PARAM_ASSIGNMENT} parameter"
+            "a tool_relevance question requires exactly one parameter, {PARAM_ASSIGNMENT}"
         ))),
     }
 }
@@ -96,36 +96,48 @@ pub fn fused_ranking(
     policy: &DecisionPolicy,
     asked: &ToolAssignmentRequest,
 ) -> Result<(Arc<ToolIndex>, Vec<AssignedTool>), String> {
-    let max_tools = max_tools_from_policy(policy);
     let index = ToolIndexCache::of(ctx.store)
-        .get(ctx.store, ctx.tenant_id, max_tools)
-        .map_err(|error| match error {
-            ToolIndexError::TooLarge { visible, max } => invalid(format!(
-                "{}: {visible} visible tools exceed tool_subset.max_tools {max}",
-                CATALOG_TOO_LARGE.as_str()
-            )),
-            ToolIndexError::Read(detail) => invalid(detail),
-        })?;
-    if index.tools.is_empty() {
+        .get(ctx.store, ctx.tenant_id)
+        .map_err(invalid)?;
+    if index.catalog.tools().is_empty() {
         return Ok((index, Vec::new()));
     }
-    let allowlist: Option<&[String]> = if asked.agent_role_iri.is_empty() {
-        None
-    } else {
-        match index.roles.get(&asked.agent_role_iri) {
-            Some(allowed) => Some(allowed.as_slice()),
-            None => {
-                return Err(invalid(format!(
-                    "{}: {} names no published toolset",
-                    UNKNOWN_ROLE.as_str(),
-                    asked.agent_role_iri
-                )));
-            }
-        }
-    };
-    let fused = fuse_tool_ranks(&index.tools, asked, allowlist, rrf_k_from_policy(policy))
+    let allowlist = role_tools(&index, asked)?;
+    let fused = fuse_tool_ranks(&index.catalog, asked, allowlist, rrf_k_from_policy(policy))
         .map_err(|error| invalid(error.to_string()))?;
     Ok((index, fused))
+}
+
+/// The tools that the role of `asked` allows, or `None` when it names no role.
+fn role_tools<'a>(
+    index: &'a ToolIndex,
+    asked: &ToolAssignmentRequest,
+) -> Result<Option<&'a [String]>, String> {
+    let role = &asked.agent_role_iri;
+    if role.is_empty() {
+        return Ok(None);
+    }
+    match index.roles.get(role) {
+        Some(allowed) => Ok(Some(allowed.as_slice())),
+        None => Err(invalid(format!(
+            "{}: {role} names no published toolset",
+            UNKNOWN_ROLE.as_str()
+        ))),
+    }
+}
+
+/// How many tools the ranking held, and which it could not hold
+/// (MEDULLA-DECISION-ENGINE-R134.110.5). A role nobody published allows no tool.
+fn considered(index: &ToolIndex, asked: &ToolAssignmentRequest, ranked: usize) -> FamilyPremise {
+    let allowed = role_tools(index, asked).unwrap_or(Some(&[]));
+    let left_out = index.catalog.left_out(asked, allowed);
+    let named = &left_out[..left_out.len().min(MAX_NAMED_LEFT_OUT)];
+    let fact = format!(
+        "tools_considered={ranked};unknown_cost={};first={}",
+        left_out.len(),
+        named.join(",")
+    );
+    claim(fact, PARAM_ASSIGNMENT)
 }
 
 fn conclude(
@@ -139,33 +151,32 @@ fn conclude(
         .map_err(|error| invalid(error.to_string()))?;
     let (index, fused) = fused_ranking(ctx, policy, asked)?;
     let kind = QuestionKind::ToolRelevance;
-    if index.tools.is_empty() {
-        return Ok(abstained(kind, &ToolRelevanceRefusal::EmptyCatalog));
-    }
     if fused.is_empty() {
-        return Ok(abstained(kind, &ToolRelevanceRefusal::EmptyCatalog));
+        let mut empty = abstained(kind, &ToolRelevanceRefusal::EmptyCatalog);
+        empty.family_premises = vec![considered(&index, asked, 0)];
+        return Ok(empty);
     }
-    let by_id: BTreeMap<&str, &medulla_decision_stats::decision::tool_relevance::IndexedTool> =
+    let tool = |assigned: &AssignedTool| {
         index
-            .tools
-            .iter()
-            .map(|tool| (tool.entry.tool_id.as_str(), tool))
-            .collect();
-    let entries: Vec<_> = fused
-        .iter()
-        .filter_map(|assigned| by_id.get(assigned.tool_id.as_str()))
-        .map(|tool| tool.entry.clone())
-        .collect();
-    let cheapest = entries.iter().map(|entry| entry.token_cost).min();
-    if cheapest.is_some_and(|cost| asked.context_budget_tokens < cost) {
+            .catalog
+            .tool(&assigned.tool_id)
+            .map(|tool| &tool.entry)
+    };
+    let affordable = |assigned: &AssignedTool| {
+        tool(assigned).is_some_and(|entry| entry.token_cost <= asked.context_budget_tokens)
+    };
+    if !fused.iter().any(affordable) {
         return Ok(abstained(kind, &ToolRelevanceRefusal::BudgetBelowMinimum));
     }
-    let relevance: BTreeMap<String, i64> = fused
+    let mut knobs = ToolRankingKnobs::from_policy(policy);
+    knobs.top_k = knobs.top_k.min(asked.top_k);
+    // The ranking keeps the best `top_k`, and `fused` names them first.
+    let best = &fused[..fused.len().min(knobs.top_k as usize)];
+    let entries: Vec<_> = best.iter().filter_map(tool).cloned().collect();
+    let relevance: BTreeMap<String, i64> = best
         .iter()
         .map(|assigned| (assigned.tool_id.clone(), assigned.relevance_q32))
         .collect();
-    let mut knobs = ToolRankingKnobs::from_policy(policy);
-    knobs.top_k = knobs.top_k.min(asked.top_k);
     let ranking = match rank_tools_by_relevance(
         &entries,
         &relevance,
@@ -176,12 +187,11 @@ fn conclude(
         Ok(ranking) => ranking,
         Err(refused) => return Ok(abstained(kind, &refused)),
     };
-    // One scored option per selected tool, in rank order.
-    let mut chosen: Vec<_> = fused
+    // One scored option per selected tool; `best` is in rank order.
+    let chosen: Vec<_> = best
         .iter()
         .filter(|assigned| ranking.selected_tool_ids.contains(&assigned.tool_id))
         .collect();
-    chosen.sort_by_key(|assigned| assigned.rank);
     let mut executed = advisory(
         chosen
             .iter()
@@ -234,6 +244,7 @@ fn conclude(
     );
     digest.class = PremiseClass::Definition;
     premises.push(digest);
+    premises.push(considered(&index, asked, fused.len()));
     executed.family_premises = premises;
     Ok(executed)
 }

@@ -64,6 +64,10 @@ fn held(row: ConnectorPackHeadRow, approved: bool) -> HeldPack {
     let failed = row.graph_retry().or(of_catalog);
     let failed_attempt = failed.map(|retry| retry.code.clone());
     let failed_detail = failed.and_then(|retry| retry.detail.clone());
+    let again = failed.filter(|retry| !retry.is_terminal());
+    let next_attempt_ms = again.map(|retry| retry.next_attempt_ms);
+    let written = catalog.and_then(PackCatalogState::written);
+    let redacted = written.map(|written| written.redacted.clone());
     let progress = catalog.map_or(PackCatalogProgress::Undescribed, PackCatalogState::state);
     HeldPack {
         binding_revision: row.head.binding_revision,
@@ -75,6 +79,8 @@ fn held(row: ConnectorPackHeadRow, approved: bool) -> HeldPack {
         catalog: progress,
         failed_attempt,
         failed_detail,
+        next_attempt_ms,
+        redacted: redacted.unwrap_or_default(),
         evidence_digest: row
             .catalog
             .map(|state| state.stated.statement.receipt.evidence_digest),

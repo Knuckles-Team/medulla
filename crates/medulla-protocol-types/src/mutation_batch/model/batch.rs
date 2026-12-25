@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    MutationCapability, MutationEnvelope, MutationOperation, MutationOutboxIntent,
+    BatchList, MutationCapability, MutationEnvelope, MutationOperation, MutationOutboxIntent,
     MutationOutboxRecord, MutationScope, MutationScopeIdentity,
 };
 use medulla_types_contract::contract::Digest256;
@@ -73,8 +73,8 @@ pub struct MutationBatch {
     /// Present when operations are represented by a complete staged graph image.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub authoritative_state: Option<MutationStateDescriptor>,
-    pub operations: Vec<MutationOperation>,
-    pub outbox: Vec<MutationOutboxIntent>,
+    pub operations: BatchList<MutationOperation>,
+    pub outbox: BatchList<MutationOutboxIntent>,
     /// Creation time supplied by the request boundary.
     pub created_at_ms: u64,
     /// The owning tenant named by an engine-internal graph create (MEDULLA-IDENTITY-R765.1):
@@ -151,8 +151,8 @@ impl MutationBatch {
             version_expectation: VersionExpectation::Graph(input.graph_version),
             fencing_token: Some(input.fencing_token),
             authoritative_state: None,
-            operations: Vec::new(),
-            outbox: vec![input.replacement_intent],
+            operations: BatchList::default(),
+            outbox: vec![input.replacement_intent].into(),
             created_at_ms: input.created_at_ms,
             graph_owner_tenant: None,
         };
@@ -195,7 +195,10 @@ impl MutationBatch {
         envelope: MutationEnvelope,
         identity: MutationScopeIdentity,
         version: u64,
-        content: (Vec<MutationOperation>, Vec<MutationOutboxIntent>),
+        content: (
+            impl Into<BatchList<MutationOperation>>,
+            impl Into<BatchList<MutationOutboxIntent>>,
+        ),
         created_at_ms: u64,
     ) -> Self {
         let (operations, outbox) = content;
@@ -208,8 +211,8 @@ impl MutationBatch {
             version_expectation: VersionExpectation::Native(version),
             fencing_token: None,
             authoritative_state: None,
-            operations,
-            outbox,
+            operations: operations.into(),
+            outbox: outbox.into(),
             created_at_ms,
             graph_owner_tenant: None,
         }

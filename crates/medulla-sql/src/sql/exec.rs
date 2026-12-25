@@ -68,6 +68,11 @@ enum UserTable {
     /// table scan (see that type's own module doc for exactly what still falls
     /// back to a scan). Every table starts here.
     Lazy(String, TableSchema, Box<TableStore>),
+    /// A relation the engine answers from its own records (MEDULLA-TYPED-PACKS-R106.17).
+    System(
+        TableSchema,
+        Arc<dyn medulla_tables::system_relation::SystemRelations>,
+    ),
 }
 
 /// Register the CONCEPT:MEDULLA-KG.query.greatest-least-int4range-tsrange Postgres common-function surface — `greatest`/`least`,
@@ -286,10 +291,29 @@ pub fn exec_sql_over_tables(
 /// with the maintained authority's top-k rows, so it is never scanned eagerly either.
 fn materialize_user_tables(store: &TableStore) -> Result<Vec<UserTable>, String> {
     let mut out = Vec::new();
+    // The relations of the engine have their names in every statement; a table under one of them
+    // is left out instead of failing each statement of its owner.
+    let system = store.system_relations().map(|held| held.schemas());
+    let system = system.unwrap_or_default();
+    let taken = |name: &str| {
+        let graph = medulla_tables::system_relation::GRAPH_RELATION_NAMES.iter();
+        let mut names = graph.copied().chain(system.iter().map(|s| s.name.as_str()));
+        names.any(|held| held.eq_ignore_ascii_case(name))
+    };
     for name in store.list_tables()? {
+        if taken(&name) {
+            continue;
+        }
         if let Some(schema) = store.get_schema(&name)? {
             out.push(UserTable::Lazy(name, schema, Box::new(store.clone())));
         }
+    }
+    if let Some(relations) = store.system_relations() {
+        out.extend(
+            system
+                .into_iter()
+                .map(|schema| UserTable::System(schema, Arc::clone(relations))),
+        );
     }
     Ok(out)
 }
@@ -938,6 +962,7 @@ pub fn exec_sql_typed_with_tables_cached_cancellable(
                 .sql(&sql_text)
                 .await
                 .map_err(|e| format!("sql: {e}"))?;
+            super::system_relations::admit(df.logical_plan())?;
             record_text_search_usage(store, df.logical_plan());
             let batches = super::spill::collect_default(df, cancel).await?;
             batches_to_typed(&batches)
@@ -1089,6 +1114,13 @@ fn build_ctx_with(
                 ctx.register_table(name.as_str(), Arc::new(table))
                     .map_err(|e| format!("register user table `{name}`: {e}"))?;
                 user_relations.push((name, arrow_schema));
+            }
+            UserTable::System(schema, relations) => {
+                let name = schema.name.clone();
+                let table = super::system_relations::SystemRelation::new(schema, relations);
+                user_relations.push((name.clone(), table.schema()));
+                ctx.register_table(name.as_str(), Arc::new(table))
+                    .map_err(|e| format!("register system relation `{name}`: {e}"))?;
             }
         }
     }
@@ -1309,6 +1341,7 @@ fn collect_sql_batches_with(
             ctx.register_udf(super::nearest::nearest_udf(Arc::clone(ranking)));
         }
         let df = ctx.sql(&sql).await.map_err(|e| format!("sql: {e}"))?;
+        super::system_relations::admit(df.logical_plan())?;
         if let Some(store) = &catalog.source_store {
             record_text_search_usage(store, df.logical_plan());
         }

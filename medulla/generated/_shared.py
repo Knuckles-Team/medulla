@@ -448,6 +448,13 @@ class StepContract(BaseModel):
     step_id: str
 
 
+class AskedTools(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    servers: Annotated[list[str], Field(max_length=1024)] | None = Field(default=None)
+    tools: Annotated[list[str], Field(max_length=4096)] | None = Field(default=None)
+
+
 class AssemblyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -465,6 +472,7 @@ class AssemblyRequest(BaseModel):
     template_key: str | None = None
     templates: BoundedVec_AgentGraphEntryRef_8 = Field(default_factory=list)
     tenant_id: str
+    tool_set: AskedTools | None = None
     evidence_streams: Annotated[list[EvidenceStreamRef], Field(max_length=16)] = Field(
         default_factory=list
     )
@@ -2608,6 +2616,7 @@ AgentLibraryMutationContext.model_rebuild()
 
 AssemblyConstraints.model_rebuild()
 
+AskedTools.model_rebuild()
 AssemblyRequest.model_rebuild()
 
 AssemblyRequirements.model_rebuild()
@@ -2950,6 +2959,7 @@ __all__ = [
     "AgentLibraryMutationContext",
     "Algorithm",
     "AssemblyConstraints",
+    "AskedTools",
     "AssemblyRequest",
     "SourceSlotMap",
     "StepContract",

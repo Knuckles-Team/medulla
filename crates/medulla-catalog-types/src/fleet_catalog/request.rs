@@ -161,12 +161,14 @@ fn validate_member_id(component_id: &str) -> Result<(), String> {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct FleetCatalogCursor {
-    /// Exclusive `(lowercased name, id)` lower bound for the next page.
-    pub after_name: String,
+    /// The last row of the page before; the next page begins behind it.
     pub after_id: String,
-    /// Digest of the whole visible, filtered snapshot of the page's kind. The
-    /// fence is content, not a graph revision: a registry heartbeat that changes
-    /// nothing this kind shows must not invalidate a caller's cursor.
+    /// The count of the first page. It says nothing the holder of the cursor may not read, so a
+    /// changed one misleads its sender alone.
+    pub total: u32,
+    /// The state the pages are cut from: the observations and overrides the caller sees and the
+    /// pack each connector stands at. A registry heartbeat that changes nothing this kind shows
+    /// does not invalidate a caller's cursor.
     pub snapshot_digest: Digest256,
 }
 

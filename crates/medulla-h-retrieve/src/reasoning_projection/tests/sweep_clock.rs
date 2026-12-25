@@ -57,7 +57,7 @@ async fn every_graph_of_a_sweep_is_leased_from_the_moment_it_is_claimed() {
     // a start-stamped clock (no per-graph stamp) the second graph's ack is two
     // steps -- more than a lease term -- past the lease's start and is refused
     // as stale; re-stamped per graph, every ack is one step into a fresh lease.
-    assert!(process_graphs(&context).await);
+    assert!(process_graphs(&context).await.progressed());
     for graph in &graph_names {
         let cursor = persistence
             .read_mutation_projection_cursor(graph, CONSUMER)

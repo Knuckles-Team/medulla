@@ -140,7 +140,8 @@ fn conclude_probe(
         .map_err(invalid)?,
         classification_under: None,
     };
-    let entries = library_candidates(ctx.store, ctx.tenant_id, &scope)?.entries;
+    let entries =
+        library_candidates(ctx.store, ctx.tenant_id, &scope, &Default::default())?.entries;
     let attack =
         entry_of(&entries, AgentComponentKind::RedTeamAttack, &attack_id).ok_or_else(|| {
             refused(&ProbeRefusal::AttackUnknown {

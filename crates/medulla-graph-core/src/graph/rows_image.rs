@@ -9,7 +9,6 @@ use std::sync::Arc;
 
 use petgraph::visit::EdgeRef;
 
-use super::core_helpers::LEDGER_CAP;
 use super::snapshot::{GraphSnapshot, GRAPH_SNAPSHOT_SCHEMA_VERSION};
 use super::GraphCore;
 
@@ -20,8 +19,6 @@ pub enum RowsImageRefusal {
     Evicted,
     /// The stored vectors of the graph can not be read.
     VectorsUnreadable,
-    /// The write could trim the ledger, whose entries the image does not carry.
-    LedgerFull,
 }
 
 /// The rows of a graph that differ from an earlier copy of it.
@@ -91,22 +88,15 @@ impl GraphCore {
     }
 
     /// The rows `ids` that exist, the edges between them and their vectors, with the version they
-    /// were read at. The ledger of the image has the length of the graph's and no content, so a
-    /// row difference made from it continues the graph's own; the write may append at most
-    /// `appends` entries to it.
+    /// were read at. The image carries no entry of the mutation ledger.
     pub fn rows_image<'i>(
         &self,
         ids: impl IntoIterator<Item = &'i str>,
-        appends: usize,
     ) -> Result<(GraphSnapshot, u64), RowsImageRefusal> {
         // As in `snapshot`: the read guard excludes every writer, so the rows are of one version.
         let topo = self.topo.read();
         if !self.holds_every_row() {
             return Err(RowsImageRefusal::Evicted);
-        }
-        let ledger = self.ledger.lock().len();
-        if ledger.saturating_add(appends) > LEDGER_CAP {
-            return Err(RowsImageRefusal::LedgerFull);
         }
         let mut rows = std::collections::BTreeMap::new();
         for id in ids {
@@ -144,7 +134,7 @@ impl GraphCore {
                 schema_sources: Arc::clone(&self.schema_sources.read()),
                 nodes,
                 edges,
-                ledger: vec![String::new(); ledger],
+                ledger: Vec::new(),
                 semantic_store: self.vectors_of(rows.keys().copied())?,
             },
             self.version(),
@@ -260,7 +250,7 @@ mod tests {
                 evictor.join().unwrap();
             });
             assert_eq!(
-                core.rows_image(["a"], 1).err(),
+                core.rows_image(["a"]).err(),
                 Some(RowsImageRefusal::Evicted)
             );
         }

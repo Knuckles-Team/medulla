@@ -458,6 +458,7 @@ fn prepare_sqlite_import(reader: &Reader) -> Result<(TableTxn, SqliteImportRepor
     let mut report = Vec::with_capacity(tables.len());
     let mut total_rows = 0u64;
     for table in &tables {
+        medulla_tables::system_relation::refuse_reserved_relation(table)?;
         let (schema, col_order) = import_schema(reader, table)?;
         let row_count = sqlite_table_row_count(reader, table)?;
         total_rows = total_rows
@@ -1105,6 +1106,30 @@ mod tests {
             .unwrap();
 
         assert_ne!(store.catalog_fingerprint().unwrap(), before);
+    }
+
+    /// A file with a table named as a relation of the engine is refused before anything is read
+    /// into the store.
+    // spec: MEDULLA-TYPED-PACKS-R106.17
+    #[test]
+    fn an_import_does_not_take_the_name_of_a_relation_of_the_engine() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["connectors", "Agent_Templates", "nodes", "decisions"] {
+            let path = dir.path().join(format!("{name}.db"));
+            let mut writer = Writer::create(&path, 4096).unwrap();
+            let table = ExportTable {
+                schema: TableSchema::new(
+                    name,
+                    vec![Column::new("id", ColumnType::BigInt, false, false)],
+                ),
+                rows: Vec::new(),
+            };
+            write_export_tables(&[table], &mut writer).unwrap();
+            writer.finish().unwrap();
+            let refused = prepare_sqlite_import(&Reader::open(&path).unwrap()).unwrap_err();
+            assert!(refused.contains("reserved table"), "{refused}");
+            assert!(refused.contains(name), "{refused}");
+        }
     }
 
     #[cfg(feature = "raft")]

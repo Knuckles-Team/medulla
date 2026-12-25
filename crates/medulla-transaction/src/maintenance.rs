@@ -109,8 +109,9 @@ impl<'a> MaintenanceBatch<'a> {
                     query: batch_id,
                     idempotency_key: None,
                 },
-            }],
-            outbox: Vec::new(),
+            }]
+            .into(),
+            outbox: Default::default(),
             created_at_ms: 0,
         };
         batch.validate()?;

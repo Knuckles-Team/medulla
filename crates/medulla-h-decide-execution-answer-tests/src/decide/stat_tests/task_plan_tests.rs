@@ -591,10 +591,13 @@ fn plan_request(
         feature_schema: pin.clone(),
         head: None,
         policy: DecisionPolicyRef::Default,
-        params: BoundedVec::new(vec![TypedParam {
-            name: name.into(),
-            value,
-        }])
+        params: BoundedVec::new(vec![
+            TypedParam {
+                name: name.into(),
+                value,
+            },
+            tool_set(&[]),
+        ])
         .unwrap(),
         max_records: None,
         belief_as_of: BoundedVec::default(),

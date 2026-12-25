@@ -94,8 +94,7 @@ pub struct IndexWriteSet {
     pub methods: Vec<Method>,
 }
 
-/// What a property value holding host identity is stored as.
-pub const REDACTED_HOST_IDENTITY: &str = "[redacted: host identity]";
+pub use medulla_protocol_types::change_envelope::REDACTED_HOST_IDENTITY;
 
 /// The value as stored: repository content may quote an e-mail address or an
 /// absolute host path (a `pyproject.toml` author, a docstring). The

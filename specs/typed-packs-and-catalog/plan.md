@@ -179,7 +179,7 @@ The pack head uses `(tenant, connector)` as its key. It includes binding revisio
 | Rule | Required refusal or warning |
 |---|---|
 | G1 | Supported schema, valid connector/name, sorted unique URIs, closed kinds and URI schemes, exactly one server: `MALFORMED_INDEX` or `UNKNOWN_ENTRY_KIND`. |
-| G2 | Index ≤1 MiB, entries ≤1024, references/list ≤64, archive ≤16 MiB, body ≤2 MiB, schema ≤1 MiB, record ≤4 MiB, batch within kernel budget: `PACK_TOO_LARGE`. |
+| G2 | Index ≤32 MiB, entries of a page ≤1024, references/list ≤64, archive ≤32 MiB, body ≤2 MiB, schema ≤1 MiB, record ≤16 MiB, batch within kernel budget: `PACK_TOO_LARGE`. |
 | G3–G5 | Owner-scoped archive present, length/hash match, checked nonoverlapping full sections, all section/entry/pack digests recomputed: `ARCHIVE_MISSING`, `ARCHIVE_DIGEST_MISMATCH`, `MALFORMED_SECTIONS`, `PACK_DIGEST_MISMATCH`. |
 | G6 | Unique derived IDs and no decision-owned kind: `DUPLICATE_COMPONENT_ID` or `FORBIDDEN_ENTRY_KIND`. |
 | G7–G10 | UTF-8 without BOM. Bounded JSON with unique keys and object tool input schema. Restricted `SKILL.md` front matter with matching name and description. Tool input schema present: `MALFORMED_BODY` or `MISSING_TOOL_SCHEMA`. |
@@ -650,7 +650,7 @@ none
 
 - `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` pass for every touched crate.
 - The architecture, complexity and duplication gates of `.config/pre-commit.yaml` pass with no baseline entry and no suppression.
-- Validation keeps its fixed limits: index 1 MiB, 1024 entries, 64 references per list, archive 16 MiB, body 2 MiB, schema 1 MiB, record 4 MiB, 256 violations.
+- Validation keeps its fixed limits: index 32 MiB, 1024 entries of a page, 64 references per list, archive 32 MiB, body 2 MiB, schema 1 MiB, record 16 MiB, 256 violations.
 - Contract generation runs in check mode and the generated artifacts match across every output directory.
 - A public item in a pack or catalog crate has a non-test caller under a handler or server crate.
 - Spec rows pass `spec-standard`, `plan-conformance` and `spec-decomposition` with zero findings.

@@ -524,6 +524,77 @@ mod integration {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The room that a large tenant took while another was small is given back when the other
+    /// grows, and no sweep takes the other below its even part, while both are written to.
+    // spec: MEDULLA-DURABLE-KERNEL-R086.17
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn borrowed_room_is_given_back_under_load() {
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let dir = tempfile::tempdir().unwrap();
+        let state = redb_state(&dir.path().to_string_lossy()).await;
+        let whales = ["whale:a", "whale:b", "whale:c"];
+        for (at, graph) in whales.iter().enumerate() {
+            create(&state, at as u64 + 1, graph).await;
+            for node in 0..40 {
+                let id = 100 + at as u64 * 100 + node;
+                add(&state, id, graph, &format!("w{node}")).await;
+            }
+        }
+        create(&state, 9, "minnow:small").await;
+        add(&state, 10, "minnow:small", "s0").await;
+        let held = |tenant: &'static str| {
+            let state = Arc::clone(&state);
+            async move {
+                let stats = collect_resource_stats(&state).await.unwrap();
+                let found = stats.tenants.iter().find(|t| t.tenant == tenant);
+                found.map_or(0, |tenant| tenant.memory_bytes)
+            }
+        };
+        // The whale alone fills nine tenths of the ceiling: more than its half, and it stays.
+        let whale = held("whale").await;
+        let ceiling = whale * 10 / 9;
+        let config = CostConfig {
+            global_ceiling_bytes: ceiling,
+            per_tenant_budget_bytes: ceiling,
+            interval_secs: 1,
+        };
+        assert_eq!(enforce_memory_budgets(&state, config).await, (0, 0));
+
+        // The minnow grows, up to its half, while the sweeps run.
+        let grown = {
+            let state = Arc::clone(&state);
+            tokio::spawn(async move {
+                for node in 1..45 {
+                    let id = 1_000 + node;
+                    add(&state, id, "minnow:small", &format!("s{node}")).await;
+                }
+            })
+        };
+        let mut taken = 0;
+        let mut before = 0;
+        while !grown.is_finished() {
+            taken += enforce_memory_budgets(&state, config).await.1;
+            let now = held("minnow").await;
+            assert!(
+                now >= before,
+                "the minnow is below its half: {now} < {before}"
+            );
+            before = now;
+        }
+        grown.await.unwrap();
+        taken += enforce_memory_budgets(&state, config).await.1;
+        let minnow = held("minnow").await;
+        assert!(
+            minnow <= ceiling / 2,
+            "the fixture keeps the minnow under its half"
+        );
+        assert!(
+            taken > 0 && held("whale").await < whale,
+            "the whale gave room back"
+        );
+        assert!(minnow + held("whale").await <= ceiling);
+    }
+
     /// PROOF 2: a fair per-tenant cap stops one hot tenant from starving others —
     /// the hot tenant is reclaimed while a small tenant under the fair share is left
     /// alone.

@@ -237,6 +237,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T334 [US4] MEDULLA-TYPED-PACKS-R105.10.2 Each core class has one home module
 - [ ] T335 [US4] MEDULLA-TYPED-PACKS-R105.10.3 No local name repeats across the core namespaces
 - [ ] T412 [US4] MEDULLA-TYPED-PACKS-R105.10.6 A pack that names a retired core term is read with the current one
+- [ ] T3498 [US4] MEDULLA-TYPED-PACKS-R105.11 A class that a connector names and nobody declares is counted and named
+- [ ] T3499 [US4] MEDULLA-TYPED-PACKS-R105.12 Planned for 3.3.7: a pack that names an undeclared class is refused
 - [ ] T336 [US4] MEDULLA-TYPED-PACKS-R105.10.4 The engine's parent catalog is the packaged core set
 - [ ] T198 [US4] MEDULLA-TYPED-PACKS-R106.1 Model
 - [x] T199 [US4] MEDULLA-TYPED-PACKS-R106.2 Behavior
@@ -250,6 +252,17 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T3502 [US4] MEDULLA-TYPED-PACKS-R106.11 One read tells a host what the engine holds
 - [ ] T3450 [US4] MEDULLA-TYPED-PACKS-R106.14 The prompts of a pack make agent templates in its import
 - [ ] T3460 [US4] MEDULLA-TYPED-PACKS-R106.15 A pack holds each schema once
+- [ ] T3480 [US4] MEDULLA-TYPED-PACKS-R106.17 The connector catalog answers SQL
+- [ ] T3481 [US4] MEDULLA-TYPED-PACKS-R106.16 No number of tools is refused
+- [ ] T3485 [US4] MEDULLA-TYPED-PACKS-R106.19 The catalog of a large connector is written in parts that take effect together
+- [ ] T3486 MEDULLA-TYPED-PACKS-R106.20 A pack is sent in parts, so that its size does not bound a connector (planned for 3.3.7).
+- [ ] T3489 [US4] MEDULLA-TYPED-PACKS-R106.21 The arguments of a prompt are the parameters of its template (3.3.7)
+- [ ] T3491 [US4] MEDULLA-TYPED-PACKS-R106.22 An engine with nothing to do reads no connector
+- [ ] T3512 [US4] MEDULLA-TYPED-PACKS-R106.23 A load is complete when each kind of content is found in the store, the graph and SQL
+- [ ] T3510 [US4] MEDULLA-TYPED-PACKS-R106.24 The fleet answers which tool writes a class, what a call has as a consequence and what it needs
+- [ ] T3505 [US4] MEDULLA-TYPED-PACKS-R106.25 Latency: a binding waits for the imports of its own connector only
+- [ ] T3507 [US4] MEDULLA-TYPED-PACKS-R106.26 Behavior: a class belongs to the connector whose namespace it is in, whichever comes first
+- [ ] T3508 [US4] MEDULLA-TYPED-PACKS-R106.27 Security: two connectors never differ only in the form of their name
 - [ ] T205 [US4] MEDULLA-TYPED-PACKS-R107.1 Model
 - [ ] T206 [US4] MEDULLA-TYPED-PACKS-R107.2 Behavior
 - [x] T207 [US4] MEDULLA-TYPED-PACKS-R107.3 Wiring

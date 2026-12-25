@@ -54,6 +54,7 @@ from ._shared import (
     AgentLibraryLifecycle,
     AgentLibraryMutationContext,
     Algorithm,
+    AskedTools,
     AssemblyConstraints,
     AssemblyRequest,
     AssemblyRequirements,
@@ -446,6 +447,7 @@ from .connector_pack import (
     PackWarning,
     PackWarningCode,
     PackWriteErrorCode,
+    RedactedTexts,
     StatedEffect,
     StatementOutcome,
     StatementOutcomeAccepted,
@@ -1167,6 +1169,17 @@ class AgentLibraryOpStatus(BaseModel):
     request: AgentLibraryStatusRequest
 
 
+class AgentStop(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    code: str
+    reason: str
+
+
+class AgentLibraryCurrentEntry(AgentLibraryEntry):
+    takes_no_new_work: AgentStop | None = None
+
+
 class AgentLibraryKind(str, Enum):
     AGENT = "agent"
     TOOL = "tool"
@@ -1213,6 +1226,7 @@ class AgentLibraryListEntry(BaseModel):
     definition_digest: str
     entry_revision: Annotated[int, Field(ge=0)]
     lifecycle: AgentLibraryLifecycle
+    takes_no_new_work: AgentStop | None = None
 
 
 class AgentLibraryPage(BaseModel):
@@ -2438,6 +2452,7 @@ class CapabilityCoverageRequest(BaseModel):
     candidates: LibraryCandidateScope
     requirements: AssemblyRequirements
     tenant_id: str
+    tool_set: AskedTools | None = None
 
 
 class CapabilityCoverageResult(BaseModel):
@@ -28792,7 +28807,6 @@ class RestoreReceipt(BaseModel):
     encrypted_recovery_plans: Annotated[int, Field(ge=0)]
     global_: Annotated[int, Field(ge=0)] = Field(..., alias="global")
     graphs: Annotated[int, Field(ge=0)]
-    ledger: Annotated[int, Field(ge=0)]
     nodes: Annotated[int, Field(ge=0)]
     notices: list[str] = []
     prepared_parents: Annotated[int, Field(ge=0)]
@@ -31603,7 +31617,6 @@ class ShardReshardReport(BaseModel):
     edges: Annotated[int, Field(ge=0)]
     from_shard: Annotated[int, Field(ge=0)]
     graph: str
-    ledger: Annotated[int, Field(ge=0)]
     no_op: bool
     nodes: Annotated[int, Field(ge=0)]
     semantic: Annotated[int, Field(ge=0)]
@@ -31840,12 +31853,22 @@ class SparqlUpdateReport(BaseModel):
     updated_graphs: Annotated[int, Field(ge=0)]
 
 
+class ProofSourceCoreVocabulary(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    kind: Literal["core_vocabulary"]
+
+
+ProofSource = ProofSourceCoreVocabulary
+
+
 class SparqlWitnessTriple(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     object: str
     object_kind: SparqlObjectKind
     predicate: str
+    source: ProofSource | None = None
     subject: str
 
 
@@ -34073,6 +34096,8 @@ class DesignationAsk(BaseModel):
 
     graph: str
     question: CapabilityDesignationQuestion
+    servers: BoundedVec_string_1024 | None = Field(default=None)
+    tools: BoundedVec_string_4096 | None = Field(default=None)
 
 
 class DesignationWeights(BaseModel):
@@ -34211,6 +34236,8 @@ class LoadSetQuestion(BaseModel):
     persona: str | None = None
     removed_capabilities: list[str] = Field(default_factory=list)
     required_capabilities: list[str] = Field(default_factory=list)
+    servers: BoundedVec_string_1024 | None = Field(default=None)
+    tools: BoundedVec_string_4096 | None = Field(default=None)
 
 
 class PairedContextEvaluation(BaseModel):
@@ -34535,8 +34562,10 @@ class ToolAssignmentRequest(BaseModel):
     context_budget_tokens: Annotated[int, Field(ge=0)]
     required_capabilities: BoundedVec_string_64 = Field(default_factory=list)
     schema_version: Annotated[int, Field(ge=0)]
+    servers: BoundedVec_string_1024 | None = Field(default=None)
     task_embedding: BoundedVec_int64_4096 | None = Field(default=None)
     task_text: str
+    tools: BoundedVec_string_4096 | None = Field(default=None)
     top_k: Annotated[int, Field(ge=0)]
 
 
@@ -34779,6 +34808,13 @@ class TypedValueToolAssignment(BaseModel):
     value: ToolAssignmentRequest
 
 
+class TypedValueToolSet(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    type: Literal["tool_set"]
+    value: AskedTools
+
+
 class TypedValueTopology(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -34970,6 +35006,7 @@ TypedValue = Annotated[
     | TypedValueTemporalQuery
     | TypedValueThoughtSearch
     | TypedValueToolAssignment
+    | TypedValueToolSet
     | TypedValueTopology
     | TypedValueRewardDecomposition
     | TypedValueCurriculumPromotion
@@ -49979,6 +50016,7 @@ __all__ = [
     "AgentGraphStatusRequest",
     "AgentIdentity",
     "AgentLibraryCompositeRef",
+    "AgentLibraryCurrentEntry",
     "AgentLibraryEntry",
     "AgentLibraryEntryDraft",
     "AgentLibraryEntryRef",
@@ -50004,6 +50042,7 @@ __all__ = [
     "AgentOutputMode",
     "AgentPromptMode",
     "AgentRetryPolicy",
+    "AgentStop",
     "AgentRole",
     "AgentRoleManager",
     "AgentRoleManagerBody",
@@ -50063,6 +50102,7 @@ __all__ = [
     "AsrOpTranscribeFileBody",
     "AsrTranscriptSegment",
     "AsrTranscription",
+    "AskedTools",
     "AssemblyConstraints",
     "AssemblyRequest",
     "AssemblyRequirements",
@@ -52010,6 +52050,7 @@ __all__ = [
     "ConnectorPackOverviewRequest",
     "ConnectorPackOverviewRow",
     "HeldPack",
+    "RedactedTexts",
     "PackCatalogProgress",
     "ConnectorStatement",
     "PackAgreement",
@@ -54524,6 +54565,8 @@ __all__ = [
     "SparqlTerm",
     "SparqlTermKind",
     "SparqlUpdateReport",
+    "ProofSource",
+    "ProofSourceCoreVocabulary",
     "SparqlWitnessTriple",
     "SpatialOpKind",
     "SpatialOpKindBuffer",
@@ -56091,6 +56134,7 @@ __all__ = [
     "TypedValueTemporalQuery",
     "TypedValueThoughtSearch",
     "TypedValueToolAssignment",
+    "TypedValueToolSet",
     "TypedValueTopology",
     "UniquenessProof",
     "UniquenessScope",

@@ -3,6 +3,7 @@
 
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 use std::collections::BTreeMap;
+use std::ops::ControlFlow;
 
 use medulla_agent_types::agent_component::{AgentComponentEntry, AgentComponentKind};
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
@@ -11,17 +12,17 @@ use medulla_catalog_types::{
     fleet_catalog::FleetCatalogListRequest, fleet_catalog::FleetCatalogLookup,
     fleet_catalog::FleetCatalogLookupRequest, fleet_catalog::FleetCatalogPage,
     fleet_catalog::FleetCatalogRow, fleet_catalog::SkillType,
-    fleet_catalog::FLEET_CATALOG_SCHEMA_VERSION, fleet_catalog::MAX_FLEET_SNAPSHOT_ROWS,
+    fleet_catalog::FLEET_CATALOG_SCHEMA_VERSION,
 };
 use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogList;
 use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogLookupRows;
 use medulla_protocol_types_result_contract::result_contract::cluster::ServerDesiredState;
-use medulla_types_contract::contract::{BoundedVec, Digest256};
+use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 
 use super::super::registry::{live_desired_states, REGISTRY_GRAPH};
 use super::project::{
-    component_row, connector_bindings, discovery_row, filtered_snapshot, member_prefix, page,
-    parse_member_id, ConnectorBinding, ProjectionInputs, VisibleDiscovery,
+    component_row, connector_bindings, discovery_row, member_prefix, parse_member_id,
+    snapshot_fence, ConnectorBinding, PageCut, ProjectionInputs, VisibleDiscovery,
 };
 use super::records::{
     decode_record, discovery_record_id, enabled_override, override_counts, skill_type_override,
@@ -173,22 +174,52 @@ async fn component_store(_state: &Arc<RwLock<ServerState>>) -> Result<ComponentS
     Err(COMPONENTS_UNAVAILABLE.to_string())
 }
 
+/// The components as they were at one moment: every connector of a page is read there.
 #[cfg(feature = "redb")]
-fn member_heads(
-    store: &ComponentStore,
-    tenant_id: &str,
-    prefix: &str,
-) -> Result<Vec<AgentComponentEntry>, String> {
-    store.component_heads_with_prefix(tenant_id, prefix, MAX_FLEET_SNAPSHOT_ROWS)
+type Members = medulla_persistence_records::catalog_snapshot::CatalogSnapshot;
+#[cfg(not(feature = "redb"))]
+type Members = std::convert::Infallible;
+
+#[cfg(feature = "redb")]
+fn members(store: &ComponentStore, tenant_id: &str) -> Result<Members, String> {
+    store.catalog_snapshot(tenant_id)
 }
 
 #[cfg(not(feature = "redb"))]
-fn member_heads(
-    store: &ComponentStore,
-    _tenant_id: &str,
-    _prefix: &str,
-) -> Result<Vec<AgentComponentEntry>, String> {
+fn members(store: &ComponentStore, _tenant_id: &str) -> Result<Members, String> {
     match *store {}
+}
+
+/// The import a connector stands at, or none when it has no pack.
+#[cfg(feature = "redb")]
+fn pack_of(members: &Members, connector: &str) -> Result<Option<(String, u64)>, String> {
+    let head = members.head(connector)?.map(|(row, _)| row.head);
+    Ok(head.map(|head| (head.record_id, head.binding_revision)))
+}
+
+#[cfg(not(feature = "redb"))]
+fn pack_of(members: &Members, _connector: &str) -> Result<Option<(String, u64)>, String> {
+    match *members {}
+}
+
+#[cfg(feature = "redb")]
+fn visit_heads(
+    members: &Members,
+    prefix: &str,
+    after: Option<&str>,
+    visit: impl FnMut(AgentComponentEntry) -> Result<ControlFlow<()>, String>,
+) -> Result<(), String> {
+    members.heads(prefix, after, visit)
+}
+
+#[cfg(not(feature = "redb"))]
+fn visit_heads(
+    members: &Members,
+    _prefix: &str,
+    _after: Option<&str>,
+    _visit: impl FnMut(AgentComponentEntry) -> Result<ControlFlow<()>, String>,
+) -> Result<(), String> {
+    match *members {}
 }
 
 #[cfg(feature = "redb")]
@@ -257,13 +288,13 @@ async fn load_skill_graph(
     state: &Arc<RwLock<ServerState>>,
     store: &ComponentStore,
     tenant_id: &str,
-    entries: &[AgentComponentEntry],
+    entries: Vec<&AgentComponentEntry>,
     out: &mut BTreeMap<String, SkillGraphRead>,
 ) {
-    for entry in entries
-        .iter()
-        .filter(|entry| entry.kind == AgentComponentKind::Skill)
-    {
+    for entry in entries {
+        if entry.kind != AgentComponentKind::Skill {
+            continue;
+        }
         let body = read_skill_body(state, store, tenant_id, entry).await;
         let defined = |term: &str| {
             matches!(
@@ -279,42 +310,103 @@ async fn load_skill_graph(
     }
 }
 
-/// Every visible member of `kind`, through each connector's widest binding.
-async fn content_rows(
-    state: &Arc<RwLock<ServerState>>,
-    tenant_id: &str,
+/// A member of a page and the binding it is shown through.
+type Shown = (AgentComponentEntry, ConnectorBinding);
+
+/// Cut one page of the members the viewer sees, by connector and then by id. Each connector is
+/// shown through its widest binding.
+fn cut_members(
     view: &CommonsView,
-    kind: FleetCatalogKind,
-) -> Result<Vec<FleetCatalogRow>, String> {
+    members: &Members,
+    request: &FleetCatalogListRequest,
+) -> Result<(FleetCatalogPage, Vec<Shown>), String> {
     let bindings = connector_bindings(&view.discoveries);
-    if bindings.is_empty() {
-        return Ok(Vec::new());
-    }
-    let store = component_store(state).await?;
-    let mut rows = Vec::new();
+    let mut stand = Vec::with_capacity(bindings.len());
     for binding in &bindings {
-        let Some(prefix) = member_prefix(&binding.connector, kind) else {
+        let connector = binding.connector.as_str();
+        let desired = view.desired.get(&binding.server_name);
+        let pack = pack_of(members, connector)?;
+        stand.push((
+            connector,
+            &binding.server_name,
+            &binding.visibility,
+            desired,
+            pack,
+        ));
+    }
+    let shown = (stand, &view.skill_overrides, &view.enabled_overrides);
+    let mut cut = PageCut::new(request, snapshot_fence(request, &shown)?)?;
+    let reached = cut.after().and_then(parse_member_id);
+    // The rendering of a skill changes neither whether it is listed nor whether it matches.
+    let unread = BTreeMap::new();
+    let inputs = view.inputs(&unread);
+    let mut full = false;
+    for binding in &bindings {
+        let before = |(connector, _): &(ResourceId, _)| binding.connector < *connector;
+        if full || reached.as_ref().is_some_and(before) {
+            continue;
+        }
+        let Some(prefix) = member_prefix(&binding.connector, request.kind) else {
             continue;
         };
-        let heads = member_heads(&store, tenant_id, &prefix)?;
-        let mut skill_graph = BTreeMap::new();
-        if kind == FleetCatalogKind::Skills {
-            load_skill_graph(state, &store, tenant_id, &heads, &mut skill_graph).await;
-        }
-        let inputs = view.inputs(&skill_graph);
-        rows.extend(
-            heads
-                .iter()
-                .filter_map(|entry| component_row(kind, entry, binding, &inputs)),
-        );
-        if rows.len() > MAX_FLEET_SNAPSHOT_ROWS {
-            return Err(format!(
-                "FLEET_SNAPSHOT_TOO_LARGE: more than {MAX_FLEET_SNAPSHOT_ROWS} visible {} rows",
-                kind.as_str()
-            ));
+        let after = cut.after().filter(|after| after.starts_with(&prefix));
+        visit_heads(members, &prefix, after, |entry| {
+            let Some(row) = component_row(request.kind, &entry, binding, &inputs) else {
+                return Ok(ControlFlow::Continue(()));
+            };
+            let offered = cut.offer(&row, || (entry, binding.clone()));
+            full = offered.is_break();
+            Ok(offered)
+        })?;
+    }
+    cut.finish(view.commons_revision, view.observed_at_ms)
+}
+
+async fn list_members(
+    state: &Arc<RwLock<ServerState>>,
+    tenant_id: &str,
+    view: CommonsView,
+    request: &FleetCatalogListRequest,
+) -> Result<FleetCatalogPage, String> {
+    let store = component_store(state).await?;
+    let (reader, tenant, asked) = (store.clone(), tenant_id.to_string(), request.clone());
+    // The first page goes through every member, so it does not hold a thread of the server.
+    let cut = tokio::task::spawn_blocking(move || {
+        let cut = cut_members(&view, &members(&reader, &tenant)?, &asked)?;
+        Ok::<_, String>((view, cut))
+    });
+    let (view, (mut page, shown)) = cut.await.map_err(|error| error.to_string())??;
+    let mut skill_graph = BTreeMap::new();
+    if request.kind == FleetCatalogKind::Skills {
+        let entries = shown.iter().map(|(entry, _)| entry).collect();
+        load_skill_graph(state, &store, tenant_id, entries, &mut skill_graph).await;
+    }
+    let inputs = view.inputs(&skill_graph);
+    let rows = shown
+        .iter()
+        .filter_map(|(entry, binding)| component_row(request.kind, entry, binding, &inputs));
+    page.rows = BoundedVec::new(rows.collect())?;
+    Ok(page)
+}
+
+/// Cut one page of the observations the viewer sees, in the order of their ids.
+fn list_discoveries(
+    view: &CommonsView,
+    request: &FleetCatalogListRequest,
+) -> Result<FleetCatalogPage, String> {
+    let mut rows: Vec<FleetCatalogRow> = view.discoveries.iter().map(discovery_row).collect();
+    rows.sort_by(|left, right| left.key().1.cmp(right.key().1));
+    let mut cut = PageCut::new(request, snapshot_fence(request, &rows)?)?;
+    let after = cut.after();
+    let behind = rows.iter().filter(|row| Some(row.key().1) > after);
+    for row in behind {
+        if cut.offer(row, || row.clone()).is_break() {
+            break;
         }
     }
-    Ok(rows)
+    let (mut page, kept) = cut.finish(view.commons_revision, view.observed_at_ms)?;
+    page.rows = BoundedVec::new(kept)?;
+    Ok(page)
 }
 
 async fn list_page(
@@ -323,13 +415,10 @@ async fn list_page(
     request: &FleetCatalogListRequest,
 ) -> Result<FleetCatalogPage, String> {
     let view = load_commons(state, verified, request.grant_digests.as_slice()).await?;
-    let rows = if request.kind == FleetCatalogKind::Discoveries {
-        view.discoveries.iter().map(discovery_row).collect()
-    } else {
-        content_rows(state, verified.tenant(), &view, request.kind).await?
-    };
-    let rows = filtered_snapshot(rows, request.query.as_deref())?;
-    page(rows, request, view.commons_revision, view.observed_at_ms)
+    if request.kind == FleetCatalogKind::Discoveries || view.discoveries.is_empty() {
+        return list_discoveries(&view, request);
+    }
+    list_members(state, verified.tenant(), view, request).await
 }
 
 /// Resolve one lookup id against the view, or `None` when it names nothing the
@@ -359,14 +448,7 @@ async fn lookup_one(
     };
     let mut skill_graph = BTreeMap::new();
     if kind == FleetCatalogKind::Skills {
-        load_skill_graph(
-            state,
-            store,
-            tenant_id,
-            std::slice::from_ref(&entry),
-            &mut skill_graph,
-        )
-        .await;
+        load_skill_graph(state, store, tenant_id, vec![&entry], &mut skill_graph).await;
     }
     Ok(component_row(
         kind,

@@ -165,7 +165,8 @@ fn no_relation_projects_a_secret() {
 
 #[test]
 fn a_tenant_table_cannot_take_the_reserved_namespace() {
-    assert!(refuse_reserved_name("__identity__users").is_err());
-    assert!(refuse_reserved_name("__IDENTITY__users").is_err());
-    assert!(refuse_reserved_name("identity_users").is_ok());
+    use medulla_tables::system_relation::refuse_reserved_relation;
+    assert!(refuse_reserved_relation("__identity__users").is_err());
+    assert!(refuse_reserved_relation("__IDENTITY__users").is_err());
+    assert!(refuse_reserved_relation("identity_users").is_ok());
 }

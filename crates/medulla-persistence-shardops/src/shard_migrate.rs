@@ -138,9 +138,6 @@ pub struct MigrationReport {
     pub nodes: u64,
     /// Edge rows copied.
     pub edges: u64,
-    /// Ledger rows copied — the graph's own `(graph, seq)` operation ledger, not the
-    /// kernel's mutation ledger (that one is counted under `auxiliary`).
-    pub ledger: u64,
     /// Semantic-store rows copied.
     pub semantic: u64,
     /// Audit-chain rows copied (verbatim — chain preserved).

@@ -22,9 +22,9 @@
 //! # Visibility (step 1a)
 //!
 //! Agent Library rows carry no row-level security: the tenant key prefix plus
-//! the handler's tenant check IS the visibility boundary, and every component
-//! in scope is visible to any caller allowed to read the library. A record is
-//! therefore visible tenant-wide, exactly like its inputs (§4.3).
+//! the handler's tenant check IS the visibility boundary, narrowed by the set of
+//! servers and tools the request names for its asker
+//! (MEDULLA-DECISION-ENGINE-R134.110.8). A record is visible tenant-wide.
 
 use std::collections::BTreeMap;
 
@@ -40,6 +40,7 @@ use medulla_agent_types::{
 };
 use {
     medulla_decision_policy_types::decision::approval::RecommendationApproval,
+    medulla_decision_statistical_types::decision::tool_set::{AskedTools, ToolSet},
     medulla_decision_statistical_types::decision::DecisionErrorCode,
     medulla_decision_statistical_types::decision::MAX_ASSEMBLY_CANDIDATES,
     medulla_decision_types::decision::digest,
@@ -55,6 +56,7 @@ use medulla_persistence_records::agent_library::{validate_context, AgentLibraryS
 use medulla_persistence_records::agent_revision::{
     decode_revision, revision_scope, write_revision_with_rows, RevisionWrite,
 };
+use medulla_persistence_records::connector_pack_rows::pack_connector;
 
 /// Media type a committed record's body is served under.
 pub const DECISION_RECORD_MEDIA_TYPE: &str = "application/vnd.medulla.decision-record+json";
@@ -63,14 +65,43 @@ pub const DECISION_BODY_REF_PREFIX: &str = "eg-decision:";
 /// The component attribute a committed record keeps its approval receipt in
 /// (MEDULLA-DECISION-ENGINE-R019.100.2): the canonical JSON of the receipt.
 pub const APPROVAL_ATTRIBUTE: &str = "approval";
-/// Head rows one candidate read may examine. A tenant larger than this is
-/// refused by name rather than decided over a silently partial catalog.
-const MAX_CANDIDATE_SCAN: usize = 4_096;
 
 type HeadRange<'a> = redb::Range<'a, (&'static str, &'static str), u64>;
 
 fn refuse(code: DecisionErrorCode, detail: impl std::fmt::Display) -> String {
     format!("{}: {detail}", code.as_str())
+}
+
+/// Whether a component of `kind` is a part of a connector or names one.
+pub fn is_connector_kind(kind: AgentComponentKind) -> bool {
+    matches!(
+        kind,
+        AgentComponentKind::Tool
+            | AgentComponentKind::Toolset
+            | AgentComponentKind::McpServer
+            | AgentComponentKind::McpPrompt
+            | AgentComponentKind::McpResource
+            | AgentComponentKind::SystemPrompt
+            | AgentComponentKind::Skill
+    )
+}
+
+/// Whether `set` lets the asker see a component of the library. A part of a connector is seen when
+/// the set names the connector or the part. A prompt or a skill that no connector brought is not a
+/// tool, so every set lets it through; a tool, a toolset or a server is seen only when named.
+pub fn within(set: &ToolSet, component_id: &str, kind: AgentComponentKind) -> bool {
+    match pack_connector(component_id) {
+        Some(connector) => set.holds(component_id, connector),
+        None => {
+            let usable = matches!(
+                kind,
+                AgentComponentKind::Tool
+                    | AgentComponentKind::Toolset
+                    | AgentComponentKind::McpServer
+            );
+            !usable || set.holds(component_id, component_id)
+        }
+    }
 }
 
 /// Whether `entry` is inside the request's candidate scope.
@@ -85,28 +116,28 @@ fn in_scope(entry: &AgentComponentEntry, scope: &LibraryCandidateScope) -> bool 
     kind && under
 }
 
-/// Every current head of `tenant_id` inside `scope`, sorted by id.
+/// Every current head of `tenant_id` inside `scope` that `set` lets the asker see, sorted by id.
+/// The part of a connector outside the set is left by its id, before its row is read.
 fn scan_scope(
     heads: HeadRange<'_>,
     tenant_id: &str,
     scope: &LibraryCandidateScope,
+    set: &ToolSet,
     revision: impl Fn(&str, u64) -> Result<AgentComponentEntry, String>,
 ) -> Result<Vec<AgentComponentEntry>, String> {
     let mut found = Vec::new();
-    for (scanned, row) in heads.enumerate() {
+    for row in heads {
         let (key, head) = row.map_err(|error| error.to_string())?;
         let (row_tenant, component_id) = key.value();
         if row_tenant != tenant_id {
             break;
         }
-        if scanned >= MAX_CANDIDATE_SCAN {
-            return Err(refuse(
-                DecisionErrorCode::CandidateScopeTooLarge,
-                format!("the tenant holds more than {MAX_CANDIDATE_SCAN} components"),
-            ));
+        if pack_connector(component_id).is_some_and(|connector| !set.holds(component_id, connector))
+        {
+            continue;
         }
         let entry = revision(component_id, head.value())?;
-        if in_scope(&entry, scope) {
+        if in_scope(&entry, scope) && within(set, &entry.component_id, entry.kind) {
             found.push(entry);
         }
     }
@@ -178,11 +209,12 @@ fn record_component(
 /// Assembly candidates and committed decision records, over the Agent Library store.
 pub trait DecisionRecordExt {
     /// Step 1a for library candidates: the tenant's current components in
-    /// `scope`, read from one snapshot.
+    /// `scope` and within `set`, read from one snapshot.
     fn assembly_candidates(
         &self,
         tenant_id: &str,
         scope: &LibraryCandidateScope,
+        set: &ToolSet,
     ) -> Result<Vec<AgentComponentEntry>, String>;
 
     /// The verbatim body of one committed record, if it exists.
@@ -229,6 +261,7 @@ impl DecisionRecordExt for AgentLibraryStore {
         &self,
         tenant_id: &str,
         scope: &LibraryCandidateScope,
+        set: &ToolSet,
     ) -> Result<Vec<AgentComponentEntry>, String> {
         let read = self.read()?;
         let heads = read.open_owner_table(medulla_storage::AGENT_COMPONENT_HEADS)?;
@@ -236,7 +269,7 @@ impl DecisionRecordExt for AgentLibraryStore {
         let range = heads
             .range((tenant_id, "")..)
             .map_err(|error| error.to_string())?;
-        scan_scope(range, tenant_id, scope, |component_id, revision| {
+        scan_scope(range, tenant_id, scope, set, |component_id, revision| {
             let row = revisions
                 .get((tenant_id, component_id, revision))
                 .map_err(|error| error.to_string())?
@@ -452,10 +485,13 @@ fn snapshot_check(
             .classification_under
             .clone(),
     };
+    let asked = record.inputs.request.tool_set.as_ref();
+    let set = asked.map(AskedTools::tool_set).unwrap_or_default();
     let current = scan_scope(
         heads.range_from((tenant_id, ""))?,
         tenant_id,
         &scope,
+        &set,
         revision,
     )?;
     let current_digest = digest::candidates_catalog_digest(&candidate_facts(&current)?);

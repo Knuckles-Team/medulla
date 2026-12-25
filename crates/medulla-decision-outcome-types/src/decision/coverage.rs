@@ -28,6 +28,11 @@ pub struct CapabilityCoverageRequest {
     /// The Agent Library slice the covering components are drawn from.
     /// Registered A2A agent cards are always read in addition, as claims.
     pub candidates: LibraryCandidateScope,
+    /// The servers and tools the asker may use; the parts of other connectors take no part
+    /// (MEDULLA-DECISION-ENGINE-R134.110.8). Absent means the whole tenant, which only the System
+    /// identity may ask about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_set: Option<medulla_decision_statistical_types::decision::tool_set::AskedTools>,
 }
 
 /// The answer: either the per-capability coverage of the requirement

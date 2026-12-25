@@ -743,9 +743,7 @@ fn ontology_entry(schema: &str) -> Content {
 #[tokio::test]
 async fn a_failing_pack_never_delays_a_healthy_pack_and_ends_terminal() {
     use medulla_h_admin::admin::connector_pack::reproject::test_access::INJECT_BLOB_UNAVAILABLE;
-    use medulla_h_admin::connector_pack_projection::worker::test_access::{
-        retry_due, sweep_at, RetryAt,
-    };
+    use medulla_h_admin::connector_pack_projection::worker::test_access::{sweep_at, RetryAt};
     use medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs;
 
     let served = Served::new();
@@ -854,16 +852,9 @@ async fn a_failing_pack_never_delays_a_healthy_pack_and_ends_terminal() {
         .await
         .contains(&format!("mcp:{healthy}/tool/b")));
     assert!(
-        !retry_due(
-            &served.state,
-            &store,
-            TENANT,
-            RetryAt {
-                now_ms: due_ms + 1_000_000,
-                knobs
-            }
-        )
-        .await,
+        !sweep_at(&served.state, &subscribed, at(due_ms + 1_000_000))
+            .await
+            .unwrap(),
         "a terminal failure is never retried again"
     );
     let refused = store
@@ -881,6 +872,102 @@ async fn a_failing_pack_never_delays_a_healthy_pack_and_ends_terminal() {
         "injected blob failure",
     )
     .remove(failing);
+}
+
+// spec: MEDULLA-TYPED-PACKS-R096.4
+/// A projection that never ends holds up nobody: the other packs become visible beside it, its
+/// row settles once when its time is over, and nothing stays leased or pending. The pack retries
+/// from its own state, and the work that was given up settles nothing when it could go on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_projection_that_never_ends_is_given_up_and_settled_once() {
+    use medulla_h_admin::connector_pack_projection::worker::test_access::{sweep_within, RetryAt};
+    use medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs;
+
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let (stuck, others) = ("a-stuck-pack", ["b-other-pack", "c-other-pack"]);
+    for schema in std::iter::once(stuck).chain(others) {
+        bind(&served, schema, ADMIN).await;
+        let entries = [tool(schema, "b", "Tool b."), ontology_entry(schema)];
+        imported(&served, &build_pack(schema, &entries), None).await;
+    }
+    let connector = ResourceId::new(stuck).unwrap();
+    let graph =
+        medulla_catalog_types::connector_pack::ids::pack_projection_graph_name(TENANT, &connector)
+            .unwrap();
+    // Whoever writes the graph of the pack waits for this lane, and nobody ever gives it back.
+    let lane = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&graph).await;
+
+    let knobs = RetryKnobs {
+        max_attempts: 3,
+        backoff_ms: 10,
+    };
+    let at = move |now_ms: u64| RetryAt { now_ms, knobs };
+    let longest = std::time::Duration::from_secs(20);
+    let (state, subscribed) = (served.state.clone(), AtomicBool::new(false));
+    let sweeping = tokio::spawn(async move {
+        sweep_within(&state, &subscribed, at(1_000), longest)
+            .await
+            .unwrap();
+        subscribed
+    });
+    let shown = |ids: &[String], schema: &str| ids.contains(&format!("mcp:{schema}/tool/b"));
+    loop {
+        let ids = searchable_ids(&served).await;
+        if others.iter().all(|schema| shown(&ids, schema)) {
+            break;
+        }
+        assert!(!sweeping.is_finished(), "the others wait for the stuck one");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let subscribed = sweeping.await.unwrap();
+
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let retry = || store.connector_pack_projection_retry(TENANT, &connector);
+    let given_up = retry().unwrap().expect("the pack carries the failure");
+    assert_eq!((given_up.attempt, given_up.is_terminal()), (1, false));
+    assert_eq!(given_up.code, "PACK_PROJECTION_STORE_BUSY");
+    let overview = super::overview::page(&served, None, None).await;
+    let mut rows = overview.connectors.into_iter();
+    let row = rows.find(|row| row.connector == connector).unwrap();
+    let held = row.held.unwrap();
+    assert_eq!(held.failed_attempt.as_ref(), Some(&given_up.code));
+    assert_eq!(held.next_attempt_ms, Some(given_up.next_attempt_ms));
+    let settled = |key: &'static str| {
+        let served = &served;
+        async move {
+            let op = MutationOutboxOp::Status {
+                target: target(),
+                consumer: CONSUMER.to_string(),
+            };
+            let view: MutationOutboxStatusView = ok("Status", outbox(served, key, op).await);
+            assert_eq!(view.standing.pending, 0, "{view:?}");
+            assert!(view.head.is_none(), "{view:?}");
+            (view.standing.delivered, view.standing.dead_lettered)
+        }
+    };
+    let before = settled("outbox:given-up").await;
+
+    drop(lane);
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(
+        settled("outbox:gone-on").await,
+        before,
+        "nobody settles the row again"
+    );
+    assert!(!shown(&searchable_ids(&served).await, stuck));
+    assert_eq!(retry().unwrap().unwrap().attempt, 1);
+    // The retry that is due projects it.
+    assert!(sweep_within(
+        &served.state,
+        &subscribed,
+        at(given_up.next_attempt_ms),
+        longest
+    )
+    .await
+    .unwrap());
+    assert!(shown(&searchable_ids(&served).await, stuck));
+    assert_eq!(settled("outbox:projected").await, before);
 }
 
 /// Three ontology documents, each under the bound of one body and together over the bound of
@@ -912,6 +999,84 @@ fn ontologies(schema: &str, length: usize) -> Vec<Content> {
             }
         })
         .collect()
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R064.8
+/// The files as they lie while the engine runs are what a crash leaves. A start from them has the
+/// rows, the edges, the schema and the version of every graph in memory, and a second start the
+/// same, although no graph has kept a line of its log.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_start_after_a_crash_has_the_graphs_of_the_load() {
+    use medulla_server_api::api::persistence::PersistenceBackend;
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let entries = [tool(CONNECTOR, "b", "Tool b."), ontology_entry(CONNECTOR)];
+    bind(&served, CONNECTOR, ADMIN).await;
+    imported(&served, &build_pack(CONNECTOR, &entries), None).await;
+    sweep(&served.state, &AtomicBool::new(false)).await.unwrap();
+    assert!(searchable_ids(&served)
+        .await
+        .contains(&format!("mcp:{CONNECTOR}/tool/b")));
+
+    let left = served.dir.path().join("crashed");
+    std::fs::create_dir_all(&left).unwrap();
+    for file in std::fs::read_dir(served.dir.path().join("graphs")).unwrap() {
+        let file = file.unwrap();
+        if file.file_type().unwrap().is_file() {
+            std::fs::copy(file.path(), left.join(file.file_name())).unwrap();
+        }
+    }
+    let crypto = medulla_kernel::crypto::AtRestConfig::from_env().unwrap();
+    let live: Vec<_> = {
+        let state = served.state.read().await;
+        let names = state.registry.list().into_iter().map(|(name, _)| name);
+        names
+            .filter_map(|name| Some((name.clone(), state.registry.get(&name)?.core.clone())))
+            .collect()
+    };
+    // A copy is no store of this engine before it is bound to its own files.
+    for file in std::fs::read_dir(&left).unwrap() {
+        let copy = file.unwrap().path();
+        if copy.extension().is_some_and(|kind| kind == "redb") {
+            let source = served.dir.path().join("graphs");
+            let source = source.join(copy.file_name().unwrap());
+            medulla_storage::rebind_copied_store(&copy, &source).unwrap();
+        }
+    }
+    let mut compared = 0;
+    for _ in 0..2 {
+        let backend = medulla_persistence::redb_backend::RedbBackend::open_with_crypto(
+            left.to_string_lossy().into_owned(),
+            64,
+            &crypto,
+        )
+        .unwrap();
+        for (name, core) in &live {
+            let file = medulla_kernel::persist::sanitize(name);
+            let Some((stored, version)) = backend
+                .read_authoritative_graph_snapshot(&file)
+                .await
+                .unwrap()
+            else {
+                assert_eq!(core.node_count(), 0, "{name} was never stored");
+                continue;
+            };
+            let mut memory = core.snapshot();
+            let mut stored_rows = (stored.nodes, stored.edges);
+            memory.nodes.sort();
+            memory.edges.sort();
+            stored_rows.0.sort();
+            stored_rows.1.sort();
+            assert_eq!(stored_rows, (memory.nodes, memory.edges), "{name}");
+            assert_eq!(stored.schema_sources, memory.schema_sources, "{name}");
+            assert_eq!(version, core.version(), "{name}");
+            assert!(stored.ledger.is_empty(), "{name}");
+            compared += 1;
+        }
+        backend.shutdown();
+    }
+    // The graph of the pack, after each of the two starts.
+    assert_eq!(compared, 2);
 }
 
 /// Import `entries` over the current head and run the worker until its outbox is empty.
@@ -1240,6 +1405,26 @@ async fn native_component_event_projects() {
             .any(|triple| triple.contains("tool%3Adep") && triple.contains("PromptRevision")),
         "a tool revision is never projected as a prompt"
     );
+
+    // An event that names a revision which is gone is rejected once, and holds nothing back.
+    use super::agent_library_projection::{consumer_standing, named};
+    let kind = AgentComponentKind::SystemPrompt;
+    let greeting = store
+        .current_component(TENANT, "prompt:greeting")
+        .unwrap()
+        .unwrap();
+    let digest = greeting.definition_digest.as_str();
+    let event = vec![
+        named("prompt:gone", kind, digest),
+        named("prompt:greeting", kind, digest),
+    ];
+    store.emit_component_event_for_test(TENANT, &super::persistence_id(ADMIN), 78, event);
+    while native_sweep(&served.state, &subscribed).await.unwrap() {}
+    let (_, pending, dead) =
+        consumer_standing(&served, "native:gone", "native-component-projection").await;
+    assert_eq!((pending, dead), (0, 1));
+    let again = medulla_rdf::mapping::export_triples(&core, &graph).unwrap();
+    assert_eq!(again.len(), projected.len(), "no second node");
 }
 
 /// A pack ontology whose projection writes the connector's pack graph.

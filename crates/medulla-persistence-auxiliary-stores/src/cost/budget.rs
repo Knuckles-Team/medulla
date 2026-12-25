@@ -81,25 +81,34 @@ impl MemoryCensus {
     }
 
     /// The budget one tenant is actually held to: the smaller of its configured
-    /// budget and an even split of the global ceiling across the tenants active
-    /// in this census, so one hot tenant cannot consume the ceiling and starve
-    /// the others.
-    ///
-    /// The split is the plain `ceiling / active_tenants`, deliberately NOT
-    /// scaled by `process_rss_bytes()`: real RSS is not commensurable with the
-    /// tenants' modeled `memory_estimate()` sum — it also carries the binary
-    /// image, allocator arenas, thread stacks and every other subsystem's heap.
-    /// Scaling by `global_ceiling / rss` crushed the target toward zero whenever
-    /// that fixed overhead dominated RSS, reclaiming tenants comfortably under
-    /// budget by any measure of their OWN data (the
-    /// `fair_cap_protects_small_tenant` regression: an 8 KiB ceiling against a
-    /// multi-hundred-MB test-process RSS zeroed the share and evicted a tenant
-    /// holding one tiny node).
+    /// budget and its fair share of the global ceiling.
     fn effective_budget(&self, config: &CostConfig) -> u64 {
-        let active_tenants = self.per_tenant.len().max(1) as u64;
-        let fair_share = config.global_ceiling_bytes / active_tenants;
-        config.per_tenant_budget_bytes.min(fair_share.max(1))
+        let resident = self.resident.values().copied().collect();
+        fair_share(config.global_ceiling_bytes, resident).min(config.per_tenant_budget_bytes)
     }
+}
+
+/// What each tenant may keep of `ceiling`, so that one hot tenant cannot consume it and starve
+/// the others: the ceiling is split evenly, and what a tenant does not need of its part goes to
+/// those that need more. While all of them fit together, nobody is held to a part: an engine
+/// with room keeps every graph.
+///
+/// The split is over the tenants' modeled `memory_estimate()` sums, deliberately
+/// NOT scaled by `process_rss_bytes()`: real RSS also carries the binary image,
+/// allocator arenas, thread stacks and every other subsystem's heap, so scaling
+/// by it reclaimed tenants comfortably under budget by any measure of their OWN
+/// data (the `fair_cap_protects_small_tenant` regression).
+fn fair_share(ceiling: u64, mut resident: Vec<u64>) -> u64 {
+    resident.sort_unstable();
+    let mut left = ceiling;
+    for (served, needed) in resident.iter().enumerate() {
+        let share = left / (resident.len() - served) as u64;
+        if *needed > share {
+            return share.max(1);
+        }
+        left -= needed;
+    }
+    ceiling
 }
 
 /// Reclaim one tenant's coldest graphs — fewest nodes first, so the hot working
@@ -150,4 +159,49 @@ async fn reclaim_graph(state: &Arc<RwLock<ServerState>>, handle: &GraphHandle) -
     // The marker of a hibernated graph must not outlive its stay in memory.
     forget_graph_incarnation(&handle.name, &handle.incarnation_id);
     Some(nodes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fair_share;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R086.17
+    #[test]
+    fn a_tenant_may_use_what_the_others_leave() {
+        // Many small graphs with names of their own leave the room of a large one.
+        let mut resident = vec![1; 111];
+        resident.push(800);
+        assert_eq!(fair_share(1_000, resident.clone()), 1_000);
+        resident.push(800);
+        assert_eq!(fair_share(1_000, resident), (1_000 - 111) / 2);
+        assert_eq!(fair_share(90, vec![10, 50, 60]), 40);
+        assert_eq!(fair_share(100, vec![100]), 100);
+        assert_eq!(fair_share(1, vec![5, 5]), 1);
+        assert_eq!(fair_share(7, Vec::new()), 7);
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R086.17
+    #[test]
+    fn no_tenant_pushes_another_below_an_even_part() {
+        // Every mix of small and large tenants, below, at and above the ceiling.
+        let needs = [0_u64, 1, 7, 33, 100, 250, 400, 1_000, 5_000];
+        for ceiling in [1_u64, 100, 1_000] {
+            for a in needs {
+                for b in needs {
+                    for c in needs {
+                        let resident = vec![a, b, c];
+                        let share = fair_share(ceiling, resident.clone());
+                        assert!(share >= (ceiling / 3).max(1), "{ceiling} {resident:?}");
+                        let kept: u64 = resident.iter().map(|need| share.min(*need)).sum();
+                        // The one byte a tenant always keeps is more than a third of a ceiling of 1.
+                        assert!(kept <= ceiling.max(3), "{ceiling} {resident:?}");
+                    }
+                }
+            }
+        }
+        // The room a tenant used while the others were small is given back when they grow.
+        assert_eq!(fair_share(1_000, vec![900, 50]), 1_000);
+        assert_eq!(fair_share(1_000, vec![900, 400]), 600);
+        assert_eq!(fair_share(1_000, vec![900, 900]), 500);
+    }
 }

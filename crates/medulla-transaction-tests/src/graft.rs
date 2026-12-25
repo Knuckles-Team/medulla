@@ -57,7 +57,8 @@ fn event_batch(identity: &MutationScopeIdentity, batch_id: &str, version: u64) -
         key: batch_id.to_string(),
         payload: b"payload".to_vec(),
         headers: BTreeMap::new(),
-    }];
+    }]
+    .into();
     value
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],

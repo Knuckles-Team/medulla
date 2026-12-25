@@ -44,22 +44,11 @@ pub struct ConnectorPackHeadRow {
     pub head: PackHeadView,
     /// The receipt of the import that wrote this head.
     pub receipt: PackImportReceipt,
-    /// The current revision's conformance evidence (MEDULLA-TYPED-PACKS-R807), written by the
-    /// import commit that wrote this head and changed only by the evidence machine. Rows
-    /// written before the evidence existed carry none and read as absent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conformance_evidence:
-        Option<medulla_catalog_types::connector_pack::conformance_evidence::ConformanceEvidence>,
     /// The head record's projection retry state (MEDULLA-TYPED-PACKS-R096.2): set by a
     /// failed projection, cleared when one applies. Rows written before it existed
     /// carry none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projection_retry: Option<projection_retry::PackProjectionRetry>,
-    /// The active release summary the next import is diffed against
-    /// (MEDULLA-TYPED-PACKS-R107.3), written by the import commit that wrote this head.
-    /// Rows written before it existed carry none and the next import has no baseline.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub release: Option<medulla_catalog_types::connector_pack::contract_version::PackRelease>,
     /// The one breaking release held behind a change request; the head never moves for it. The
     /// next import ends the hold ([`Self::end_held_release`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -84,6 +73,24 @@ pub enum HoldEnd<'a> {
     SupersededBy(&'a str),
     /// Its change request was rejected, for this reason.
     Rejected(&'a str),
+}
+
+/// What an import leaves for the reads that compare or judge the whole pack, keyed as the head it
+/// was committed with. It names every tool, so it stands beside the head: a read of the state of
+/// all connectors does not decode it (MEDULLA-TYPED-PACKS-R106.22).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConnectorPackReleaseRow {
+    /// The binding revision of the head it was committed with.
+    pub binding_revision: u64,
+    /// The active release summary the next import is diffed against
+    /// (MEDULLA-TYPED-PACKS-R107.3); without one the next import has no baseline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<medulla_catalog_types::connector_pack::contract_version::PackRelease>,
+    /// The conformance evidence of the revision (MEDULLA-TYPED-PACKS-R807), changed only by the
+    /// evidence machine.
+    pub conformance_evidence:
+        medulla_catalog_types::connector_pack::conformance_evidence::ConformanceEvidence,
 }
 
 impl ConnectorPackHeadRow {

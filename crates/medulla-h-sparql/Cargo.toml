@@ -18,6 +18,7 @@ medulla-catalog = { path = "../medulla-catalog" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-kernel = { path = "../medulla-kernel" }
+medulla-resource = { path = "../medulla-resource" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
 medulla-server-api = { path = "../medulla-server-api" }

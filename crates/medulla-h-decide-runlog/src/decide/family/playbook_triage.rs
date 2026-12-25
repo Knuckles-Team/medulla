@@ -208,7 +208,7 @@ fn triage(ctx: &ExecutionContext, request: &DecideRequest) -> Result<Executed, S
         kinds: BoundedVec::new(vec![AgentComponentKind::Playbook]).map_err(invalid)?,
         classification_under: None,
     };
-    let library = library_candidates(ctx.store, ctx.tenant_id, &scope)?;
+    let library = library_candidates(ctx.store, ctx.tenant_id, &scope, &Default::default())?;
     let mut digests: BTreeMap<String, String> = BTreeMap::new();
     let mut playbooks: Vec<Playbook> = Vec::new();
     for entry in &library.entries {

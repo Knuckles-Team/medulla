@@ -24,6 +24,7 @@ use medulla_decision_program_types::decision::coding_agent::VerifiedAgentFact;
 use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
 #[cfg(test)]
 use medulla_decision_statistical_types::decision::record::premise::Violation;
+use medulla_decision_statistical_types::decision::tool_set::AskedTools;
 #[cfg(test)]
 use medulla_decision_types::decision::primitive::EFFECTS_ATTRIBUTE;
 #[cfg(test)]
@@ -38,6 +39,8 @@ use medulla_decision_types::decision::record::ResolutionKind;
 use medulla_decision_types::decision::request::PrimitiveEdge;
 #[cfg(test)]
 use medulla_decision_types::decision::request::PrimitiveReplacement;
+#[cfg(test)]
+use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_persistence_records::agent_fixtures::mutation_context;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
@@ -217,6 +220,40 @@ pub(super) fn seed_with(
     publish_with(store, 5, ("tool-a", AgentComponentKind::Tool), None, &tweak);
 }
 
+/// The single tools these tests publish.
+pub const TOOLS: [&str; 21] = [
+    "p-bad",
+    "p-search",
+    "p-sink",
+    "r-caps",
+    "r-effect",
+    "r-ok",
+    "r-schema",
+    "tool-a",
+    "tool-a-search",
+    "tool-apply",
+    "tool-b",
+    "tool-b-files",
+    "tool-bad",
+    "tool-c-mail",
+    "tool-large",
+    "tool-out",
+    "tool-render-artifact",
+    "tool-small",
+    "tool-vector",
+    "tool-verify",
+    "tool-web",
+];
+
+/// The set of a request that names these single tools.
+pub fn tools(names: &[&str]) -> Option<AskedTools> {
+    let names = names.iter().map(|name| name.to_string()).collect();
+    Some(AskedTools {
+        servers: None,
+        tools: Some(BoundedVec::new(names).unwrap()),
+    })
+}
+
 pub fn request(required: Vec<ModelInputMediaType>) -> AssemblyRequest {
     AssemblyRequest {
         tenant_id: TENANT.to_string(),
@@ -247,6 +284,7 @@ pub fn request(required: Vec<ModelInputMediaType>) -> AssemblyRequest {
         prompts: Default::default(),
         step_contracts: Default::default(),
         template_key: None,
+        tool_set: tools(&TOOLS),
     }
 }
 
@@ -821,6 +859,58 @@ fn abstain_codes(result: &AssemblyResult) -> Vec<String> {
             other => format!("{other:?}"),
         })
         .collect()
+}
+
+/// An assembly reads the tools its asker names: without a set it is refused, and what is outside
+/// the set is neither a candidate nor named in a refusal.
+// spec: MEDULLA-DECISION-ENGINE-R134.110.8
+#[tokio::test]
+async fn an_assembly_reads_only_the_tools_its_asker_names() {
+    let h = harness().await;
+    seed(&h.store, None);
+    let of_pack = |connector: &str| format!("mcp:{connector}/tool/hidden");
+    publish(&h.store, 40, ("tool-out", AgentComponentKind::Tool), None);
+    let ids = [of_pack("mine"), of_pack("other")];
+    for (nonce, id) in (41u8..).zip(&ids) {
+        publish(&h.store, nonce, (id, AgentComponentKind::Tool), None);
+    }
+    let mut asked = request(Vec::new());
+    asked.tool_set = None;
+    // The usual asker of these tests is the System identity, which needs no set.
+    let person = VerifiedRequestContext::verified_for_test_in_tenant("a-person", TENANT);
+    let by_person = |asked| assemble_with_policy(&h, &person, Some(DEFAULT_ALLOWED_TOOLS), asked);
+    let refused = by_person(asked.clone()).await.expect_err("no set");
+    assert!(refused.starts_with("TOOL_SET_REQUIRED"), "{refused}");
+    asked.tool_set = Some(Default::default());
+    let refused = by_person(asked.clone())
+        .await
+        .expect_err("the whole tenant");
+    assert!(refused.starts_with("TOOL_SET_REQUIRED"), "{refused}");
+
+    let read = |set: Option<AskedTools>| {
+        let set = set.unwrap().tool_set();
+        let scope = &asked.candidates;
+        let found = h.store.assembly_candidates(TENANT, scope, &set).unwrap();
+        found
+            .into_iter()
+            .map(|entry| entry.component_id)
+            .collect::<Vec<_>>()
+    };
+    let mine = AskedTools {
+        servers: Some(BoundedVec::new(vec!["mine".to_string()]).unwrap()),
+        ..tools(&["tool-a"]).unwrap()
+    };
+    let found = read(Some(mine));
+    assert!(found.contains(&ids[0]) && found.contains(&"tool-a".to_string()));
+    assert!(
+        found.contains(&"skill-a".to_string()),
+        "no connector brought it"
+    );
+    assert!(!found.contains(&ids[1]) && !found.contains(&"tool-out".to_string()));
+    // The policy of the asker allows `tool-a` and no other; what the set leaves out is not judged.
+    asked.tool_set = tools(&["tool-a"]);
+    let answer = assemble(&h, asked).await;
+    assert!(!format!("{answer:?}").contains("tool-out"), "{answer:?}");
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R036.107

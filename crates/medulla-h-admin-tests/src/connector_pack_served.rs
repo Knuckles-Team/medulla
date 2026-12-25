@@ -43,12 +43,34 @@ mod agent_library_projection;
     feature = "sparql"
 ))]
 mod catalog;
+#[cfg(all(
+    feature = "jobs",
+    feature = "owl",
+    feature = "query",
+    feature = "shacl",
+    feature = "sparql"
+))]
+mod catalog_sql;
 mod check_before_lock;
 mod concept_lineage;
 mod content_model;
 mod contract;
 mod embedding_set;
 mod external_schema;
+#[cfg(all(
+    feature = "jobs",
+    feature = "owl",
+    feature = "shacl",
+    feature = "sparql"
+))]
+mod fleet_pages;
+#[cfg(all(
+    feature = "jobs",
+    feature = "owl",
+    feature = "shacl",
+    feature = "sparql"
+))]
+mod large_pack;
 mod model_input_capabilities;
 #[cfg(all(feature = "owl", feature = "shacl"))]
 mod ontology;

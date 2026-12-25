@@ -344,11 +344,12 @@ fn rejection_for(
 /// The lock of one tenant's packs, from a bounded striped table that keeps no
 /// attacker-controlled tenant strings.
 ///
-/// A pack write that can touch any pack of the tenant -- bind, unbind, retire,
+/// A pack write that can touch any pack of the tenant -- retire,
 /// approval, the attestation of a source and the body reconciler -- holds it
 /// alone, so none of them interleaves between what another write read and the
-/// commit that relies on it. An import, and the attestation of the catalog a
-/// connector serves itself, holds it together with those of other connectors
+/// commit that relies on it. An import, the attestation of the catalog a
+/// connector serves itself, and the change of the importer of one connector
+/// hold it together with those of other connectors
 /// ([`import_lock`]).
 ///
 /// A waiter whose request is cancelled (EH-536: client gone, deadline expired)
@@ -440,8 +441,8 @@ impl ConnectorLock {
     }
 }
 
-/// Lock one connector of one tenant, and the MCP server its pack names, for an import or for the
-/// attestation that import relies on (MEDULLA-TYPED-PACKS-R041.6, R041.8). `names` holds the
+/// Lock one connector of one tenant, and the MCP server its pack names, for an import, for a change
+/// of who may import it, or for the attestation that import relies on (MEDULLA-TYPED-PACKS-R041.6, R041.8). `names` holds the
 /// connector and the server.
 ///
 /// Imports of different connectors run side by side: what an import reads and writes in the
@@ -684,15 +685,25 @@ fn validate_import_identity(
     {
         return Err("MALFORMED_INDEX: unsupported connector pack schema version".to_string());
     }
-    if request.index.archive.length > medulla_catalog_types::connector_pack::MAX_PACK_ARCHIVE_BYTES
-    {
-        return Err("PACK_TOO_LARGE: connector pack archive exceeds the served bound".to_string());
-    }
+    let within = |part: &str, size: u64, bound: u64| {
+        let name = &request.index.connector;
+        match medulla_catalog_types::connector_pack::too_large(name, part, size, bound) {
+            Some(detail) => Err(format!("PACK_TOO_LARGE: {detail}")),
+            None => Ok(()),
+        }
+    };
+    within(
+        "archive",
+        request.index.archive.length,
+        medulla_catalog_types::connector_pack::MAX_PACK_ARCHIVE_BYTES,
+    )?;
     let encoded =
         medulla_storage_recovery::codec::encode_bounded(&request.index, "connector pack index")?;
-    if encoded.len() > medulla_catalog_types::connector_pack::MAX_PACK_INDEX_BYTES {
-        return Err("PACK_TOO_LARGE: connector pack index exceeds the served bound".to_string());
-    }
+    within(
+        "index",
+        encoded.len() as u64,
+        medulla_catalog_types::connector_pack::MAX_PACK_INDEX_BYTES as u64,
+    )?;
     Ok(())
 }
 

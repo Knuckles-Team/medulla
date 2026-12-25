@@ -2816,8 +2816,8 @@ fn native_retry_comparison_normalizes_only_authoritative_time() {
         version_expectation: VersionExpectation::Graph(0),
         fencing_token: Some(1),
         authoritative_state: None,
-        operations: stored,
-        outbox: Vec::new(),
+        operations: stored.into(),
+        outbox: Default::default(),
         created_at_ms: 1,
     };
     stored_batch
@@ -3235,20 +3235,11 @@ fn seed_checkpoint_image(
         let mut edges_table = member
             .open_scoped_table(EDGES)
             .expect("open edges for seed");
-        let mut ledger_table = member
-            .open_scoped_table(LEDGER)
-            .expect("open ledger for seed");
         let mut transitions = member
             .open_scoped_table(medulla_store::redb_store::WORK_ITEM_TRANSITIONS)
             .expect("open transitions for seed");
-        clear_graph_rows(
-            graph,
-            &mut nodes_table,
-            &mut transitions,
-            &mut edges_table,
-            &mut ledger_table,
-        )
-        .expect("clear prior graph rows before seed");
+        clear_graph_rows(graph, &mut nodes_table, &mut transitions, &mut edges_table)
+            .expect("clear prior graph rows before seed");
         for (id, bytes) in nodes {
             let sealed = DurableCrypto::none().seal(bytes);
             nodes_table
@@ -3257,7 +3248,6 @@ fn seed_checkpoint_image(
         }
         drop(nodes_table);
         drop(edges_table);
-        drop(ledger_table);
         let mut meta = write
             .control()
             .open_table(GRAPH_META)
@@ -3351,7 +3341,6 @@ fn checkpoint_replaces_graph_rows_but_preserves_native_resource_domain() {
                     ),
                     nodes,
                     edges: Vec::new(),
-                    ledger: Vec::new(),
                     semantic: Vec::new(),
                 })
             };

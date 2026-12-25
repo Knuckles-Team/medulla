@@ -121,10 +121,14 @@ pub(crate) async fn admit_request(
             .map_err(AdmissionError::Message)?,
         ))
     };
+    // What a template says is heard by those who may read templates themselves.
+    let names_limits = ctx
+        .verified_context
+        .allows_method("agent:template-read", false);
     // A graph may run thousands of agents, and each is read from the store.
     let retained = medulla_server_api::api::dispatch_support::blocking_task(
         "kg-delegate target check",
-        move || refuse_new_work(store.as_ref(), &retained).map(|()| retained),
+        move || refuse_new_work(store.as_ref(), &retained, names_limits).map(|()| retained),
     )
     .await
     .map_err(AdmissionError::Message)?;

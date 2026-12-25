@@ -29,7 +29,7 @@
 - Decision (R094.6): a proposal fact lives in the same write-back idempotency table as the R094.8 receipt, under the `proposal:` key prefix, so no table or layout changes and no second evidence store exists. The row is keyed by payload digest: replay is a no-op, the same digest with another comparison is `PROPOSAL_DIGEST_REUSED`. Authority fields exist on the request only to be refused by name (`PROPOSAL_SELF_APPROVED`).
 ## R103.6: how a served SPARQL query reads a runtime-imported ontology
 
-**Decision.** `handle_sparql` derives, on every read, a view of the active ontology Turtle of each `SchemaSourceOrigin::Ontology` source composed into the request graph and unions it into the default graph beside the pack graphs. Engine core vocabulary and attached packs are not added, so existing query results do not change.
+**Decision.** `handle_sparql` derives, on every read, a view of the active ontology Turtle of each `SchemaSourceOrigin::Ontology` source composed into the request graph and unions it into the default graph beside the pack graphs. An attached pack is not added, because it has a graph of its own. Of the core vocabulary the evaluator adds the stated edges between classes and between properties alone, for a pattern that names one of their predicates (MEDULLA-FEDERATED-QUERY-R767): packs hang their classes on core classes, and without these edges a path over subclasses ends at the edge of the pack.
 
 **Why.** The composed schema is the only record of an imported ontology, and a derived view of it cannot outlive a revision or a withdrawal. No second store is written; the graph's composed digest joins the result-cache key so a cached answer never survives a schema change.
 

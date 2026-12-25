@@ -320,7 +320,8 @@ pub mod worker {
         content_object_id, cursor_partition, draft_for_step, plan_component_step, plan_step,
         ProjectionStep, COMPONENT_CURSOR_SOURCE, CURSOR_SOURCE,
     };
-    use medulla_agent_types::agent_component::{AgentComponentEntry, AgentComponentOutboxEvent};
+    use medulla_agent_types::agent_component::AgentComponentEntry;
+    use medulla_persistence_records::agent_component::events::{Applied, EventFault};
     use medulla_persistence_records::agent_component::AGENT_COMPONENT_OUTBOX_TOPIC;
     use medulla_persistence_records::agent_library::arrivals::Arrivals;
 
@@ -661,9 +662,57 @@ pub mod worker {
         .await
     }
 
-    /// Project one leased row; `Ok` acknowledges it. Another writer of the tenant graph can
-    /// commit between the offset read and the commit, so a lost race reads again at once, a
-    /// bounded number of times.
+    /// What one projection writes: a revision of an agent or of a component.
+    enum Subject {
+        Agent(Box<AgentLibraryOutboxEvent>),
+        Component(Box<AgentComponentEntry>),
+        /// A revision the row names and the library does not have, with the reason.
+        Gone(String),
+    }
+
+    /// The subjects a leased row names and the originator of the row: the authenticated caller
+    /// the gateway recorded on the outbox event (`performing_actor`). Every projection of the row
+    /// commits as that principal (MEDULLA-PLACEMENT-R790.3). A row from another tenant is never
+    /// read.
+    async fn subjects(
+        store: &Arc<AgentLibraryStore>,
+        tenant: &str,
+        lease: &MutationOutboxLease,
+        stream: Stream,
+    ) -> Result<(Vec<Subject>, String), Settle> {
+        let foreign = || Settle::invalid("the outbox event is not a valid event of this tenant");
+        let payload = lease.record.intent.payload.clone();
+        if stream == Stream::Entries {
+            let event: AgentLibraryOutboxEvent =
+                medulla_storage_recovery::codec::decode_ledger_record(&payload)
+                    .map_err(|_| foreign())?;
+            if event.validate().is_err() || event.entry.tenant_id != tenant {
+                return Err(foreign());
+            }
+            let originator = event.performing_actor.clone();
+            return Ok((vec![Subject::Agent(Box::new(event))], originator));
+        }
+        let (rows, scope) = (Arc::clone(store), tenant.to_string());
+        let read = tokio::task::spawn_blocking(move || {
+            rows.components_of_event(&scope, &payload, super::map::projects)
+        });
+        let read = read
+            .await
+            .map_err(|error| Settle::Retry(format!("{BLOCKING_TASK} read task failed: {error}")))?;
+        let (event, components) = read.map_err(|fault| match fault {
+            EventFault::Invalid(_) => foreign(),
+            EventFault::Unreadable(error) => Settle::Retry(error),
+        })?;
+        let components = components.into_iter();
+        let subjects = components.map(|(_, one)| match one {
+            Ok(component) => Subject::Component(Box::new(component)),
+            Err(error) => Subject::Gone(error),
+        });
+        Ok((subjects.collect(), event.performing_actor))
+    }
+
+    /// Project one leased row; `Ok` acknowledges it. Every subject is tried, so one that fails holds
+    /// none of the others back; a row delivered again skips those whose offset is stored.
     async fn project(
         state: &Arc<RwLock<ServerState>>,
         store: &Arc<AgentLibraryStore>,
@@ -671,9 +720,29 @@ pub mod worker {
         lease: &MutationOutboxLease,
         stream: Stream,
     ) -> Result<(), Settle> {
+        let (subjects, originator) = subjects(store, tenant, lease, stream).await?;
+        let mut applied = Applied::default();
+        for subject in &subjects {
+            let projected =
+                project_subject(state, store, tenant, subject, &originator, stream).await;
+            applied.note(projected, |fault| matches!(fault, Settle::Retry(_)));
+        }
+        applied.end()
+    }
+
+    /// Project one subject. Another writer of the tenant graph can commit between the offset read
+    /// and the commit, so a lost race reads again at once, a bounded number of times.
+    async fn project_subject(
+        state: &Arc<RwLock<ServerState>>,
+        store: &Arc<AgentLibraryStore>,
+        tenant: &str,
+        subject: &Subject,
+        originator: &str,
+        stream: Stream,
+    ) -> Result<(), Settle> {
         let mut retries = 0;
         loop {
-            match project_once(state, store, tenant, lease, stream).await {
+            match project_once(state, store, tenant, subject, originator, stream).await {
                 Err(Settle::Retry(error))
                     if retries < WRITE_CONFLICT_RETRIES
                         && refusal_code(&error) == "WRITE_CONFLICT" =>
@@ -689,52 +758,14 @@ pub mod worker {
         state: &Arc<RwLock<ServerState>>,
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
-        lease: &MutationOutboxLease,
+        subject: &Subject,
+        originator: &str,
         stream: Stream,
     ) -> Result<(), Settle> {
-        // The originator of the row: the authenticated caller the gateway
-        // recorded on the outbox event (`performing_actor`). Every projection
-        // of the row commits as that principal (MEDULLA-PLACEMENT-R790.3).
-        // The row's subject: an agent for the entry stream, a component for the
-        // component stream. A row from another tenant is never read.
-        let (event, component, originator) = match stream {
-            Stream::Entries => {
-                let Ok(event) = medulla_storage_recovery::codec::decode_ledger_record::<
-                    AgentLibraryOutboxEvent,
-                >(&lease.record.intent.payload) else {
-                    return Err(Settle::invalid(
-                        "the outbox event is not a valid event of this tenant",
-                    ));
-                };
-                if event.validate().is_err() || event.entry.tenant_id != tenant {
-                    return Err(Settle::invalid(
-                        "the outbox event is not a valid event of this tenant",
-                    ));
-                }
-                let originator = event.performing_actor.clone();
-                (Some(event), None, originator)
-            }
-            Stream::Components => {
-                let Ok(event) = medulla_storage_recovery::codec::decode_ledger_record::<
-                    AgentComponentOutboxEvent,
-                >(&lease.record.intent.payload) else {
-                    return Err(Settle::invalid(
-                        "the outbox event is not a valid event of this tenant",
-                    ));
-                };
-                if event.validate().is_err() || event.component.tenant_id != tenant {
-                    return Err(Settle::invalid(
-                        "the outbox event is not a valid event of this tenant",
-                    ));
-                }
-                let originator = event.performing_actor.clone();
-                (None, Some(event.component), originator)
-            }
-        };
-        let agent_id = match (&event, &component) {
-            (Some(event), _) => event.entry.agent_id.clone(),
-            (None, Some(component)) => component.component_id.clone(),
-            (None, None) => return Err(Settle::invalid("the outbox event names no subject")),
+        let agent_id = match subject {
+            Subject::Agent(event) => event.entry.agent_id.clone(),
+            Subject::Component(component) => component.component_id.clone(),
+            Subject::Gone(error) => return Err(Settle::invalid(error.clone())),
         };
         let (anonymous, server, registered) = {
             let state = state.read().await;
@@ -748,10 +779,10 @@ pub mod worker {
         // agent that persistence id belongs to, because the access chokepoint decides only
         // for a registered agent id. A row whose actor is no registered agent is refused.
         let originator = if anonymous {
-            originator
+            originator.to_string()
         } else {
             VerifiedRequestContext::agent_id_for_persistence_id(
-                &originator,
+                originator,
                 registered.iter().map(String::as_str),
             )
             .ok_or_else(|| {
@@ -786,8 +817,8 @@ pub mod worker {
             }
             None => None,
         };
-        let step = match (&event, &component) {
-            (Some(event), _) => {
+        let step = match subject {
+            Subject::Agent(event) => {
                 let previous_entry = match stored {
                     Some(revision) => previous_revision(store, tenant, &agent_id, revision)
                         .await
@@ -796,7 +827,8 @@ pub mod worker {
                 };
                 plan_step(event.kind, &event.entry, stored, previous_entry.as_ref())
             }
-            (None, Some(component)) => {
+            Subject::Gone(error) => return Err(Settle::invalid(error.clone())),
+            Subject::Component(component) => {
                 let previous = match stored {
                     Some(revision) => {
                         previous_component_revision(store, tenant, &agent_id, revision)
@@ -807,7 +839,6 @@ pub mod worker {
                 };
                 plan_component_step(component, stored, previous.as_ref())
             }
-            (None, None) => return Err(Settle::invalid("the outbox event names no subject")),
         };
         let Some(draft) =
             draft_for_step(stream.source(), tenant, &agent_id, &step, previous_digest)

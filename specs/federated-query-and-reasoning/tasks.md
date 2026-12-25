@@ -1383,6 +1383,10 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Refusal triggers: n/a: the row states no refusal.
   - Release: 3.3.7.
   - Accept: `pytest tests/federated/test_result_cache_sources_served.py::test_a_repeated_series_scan_sees_an_append -q`.
+- [ ] T3493 [US1] MEDULLA-FEDERATED-QUERY-R767 The class tree of the core belongs to every default graph
+- [ ] T3494 [US1] MEDULLA-FEDERATED-QUERY-R768 Latency: a question over all connectors answers at once, also the first after a start
+- [ ] T3495 [US1] MEDULLA-FEDERATED-QUERY-R768.1 The joined view of a reader is kept
+- [ ] T3496 [US1] MEDULLA-FEDERATED-QUERY-R768.2 A triple pattern reads the statements of its predicate only
 - [x] T635 [US1] MEDULLA-FEDERATED-QUERY-R043.2 Dial the judged address.
   - Files: `crates/medulla-federation-engine/src/federation_ssrf.rs`, `crates/medulla-federation-engine/src/sql_target.rs`, `Cargo.lock`.
   - Outcome: The test must use a name service that is asked once, a variable that names another address, a connection, a pool, several addresses and an answer with one refused address.

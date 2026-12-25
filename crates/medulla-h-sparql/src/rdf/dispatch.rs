@@ -336,6 +336,9 @@ async fn try_handle_sparql(
                 state,
                 dataset_caller,
                 &super::dataset::DatasetUris {
+                    tenant: read_authority
+                        .and_then(GraphReadAuthority::carrier)
+                        .map_or("", |carrier| carrier.log_owner().0),
                     default: &dataset_graphs,
                     named: named_graph_uris,
                 },
@@ -412,6 +415,7 @@ async fn try_handle_sparql(
                         let response = super::sparql::handle_sparql(
                             req_id,
                             (core, packs),
+                            Arc::clone(&state.read().await.joined_views),
                             super::sparql::SparqlQuery {
                                 query: query.clone(),
                                 proj: projection,
@@ -537,7 +541,7 @@ async fn visible_pack_graphs(
             .into_iter()
             .filter(|name| name != graph_name)
             .collect();
-        medulla_server_api::api::reentry::open_graphs(state, names).await
+        medulla_server_api::api::reentry::open_graphs_to_read(state, tenant, names).await
     }
     #[cfg(not(feature = "redb"))]
     {

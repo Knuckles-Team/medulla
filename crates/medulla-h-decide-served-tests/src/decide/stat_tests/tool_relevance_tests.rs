@@ -10,10 +10,6 @@ use medulla_decision_types::decision::tool_relevance::ToolAssignmentRequest;
 use medulla_h_decide_base::decide::tool_index::ToolIndexCache;
 use medulla_persistence_records::agent_component::test_component_draft;
 use {
-    medulla_decision_statistical_types::decision::knobs::KnobName,
-    medulla_decision_statistical_types::decision::knobs::KnobValue,
-};
-use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_types::decision::record::AbstainReason,
     medulla_decision_types::decision::record::ResolutionKind,
@@ -125,6 +121,8 @@ fn assignment(
                 capabilities.iter().map(|cap| cap.to_string()).collect(),
             )
             .unwrap(),
+            servers: None,
+            tools: None,
         })),
     }
 }
@@ -193,17 +191,6 @@ fn abstain_codes(record: &StatisticalDecisionRecord) -> Vec<String> {
             })
             .collect(),
         other => panic!("expected an abstention, got {other:?}"),
-    }
-}
-
-fn pinned_max_tools(h: &Harness, max: i64) -> DecisionPolicyRef {
-    let mut policy = medulla_decision_statistical_types::decision::DecisionPolicy::engine_default();
-    policy.knobs.insert(
-        KnobName::new("tool_subset.max_tools"),
-        KnobValue::Integer(max),
-    );
-    DecisionPolicyRef::Pinned {
-        component: h.publish_policy(&format!("policy-max-tools-{max}"), &policy),
     }
 }
 
@@ -351,9 +338,7 @@ async fn record_lists_scores_rank_and_revision() {
 
     // One Claim premise per returned tool names its ranks and the index
     // revision, which is the library generation.
-    let index = ToolIndexCache::of(&h.store)
-        .get(&h.store, TENANT, 10_000)
-        .unwrap();
+    let index = ToolIndexCache::of(&h.store).get(&h.store, TENANT).unwrap();
     let rank_premises: Vec<_> = record
         .premises
         .iter()
@@ -457,21 +442,6 @@ async fn each_refusal_returns_its_code_and_no_tools() {
     .unwrap_err();
     assert!(error.contains("EMBEDDING_DIMENSION_MISMATCH"), "{error}");
 
-    // CATALOG_TOO_LARGE: one tool above the pinned bound.
-    let policy = pinned_max_tools(&h, 100);
-    for index in 0..95 {
-        publish_tool(
-            &h,
-            TENANT,
-            &format!("tool-fill-{index}"),
-            "filler",
-            "filler tool",
-        );
-    }
-    // 6 + 1 + 95 = 102 visible tools against a bound of 100.
-    let error = ask(&h, TENANT, policy, assignment("", 10, 1000, &[], None)).unwrap_err();
-    assert!(error.contains("CATALOG_TOO_LARGE"), "{error}");
-
     // The refusals wrote nothing: no decision-log row of any kind exists.
     assert_eq!(
         h.store
@@ -484,39 +454,119 @@ async fn each_refusal_returns_its_code_and_no_tools() {
 
 // spec: MEDULLA-DECISION-ENGINE-R134.751
 #[tokio::test]
-async fn catalog_above_the_cap_refuses_and_cap_size_is_served() {
+async fn a_question_gets_the_best_tools_of_the_servers_it_names() {
     let h = Harness::new().await;
-    // The smallest bound the knob allows keeps the fixture small; the nightly
-    // bench group `decide/tool_relevance_cap` serves the default cap of 10000.
-    let pinned = pinned_max_tools(&h, 100);
-    let policy = || pinned.clone();
     publish_catalog(&h, TENANT);
-    for index in 0..94 {
-        publish_tool(
-            &h,
-            TENANT,
-            &format!("tool-fill-{index}"),
-            "filler",
-            "filler tool",
+    let on = |server: &str, id: &str, summary: &str| {
+        let mut draft = tool_draft(TENANT, id, "report tool", summary, 9_000, &[]);
+        draft
+            .attributes
+            .insert("pack.connector".to_string(), server.to_string());
+        h.commit_in(TENANT, draft, None).unwrap();
+    };
+    // Sixty better matches on a server that the asker may not use.
+    for index in 0..60 {
+        on("closed", &format!("mcp-closed-{index:02}"), TASK);
+    }
+    for index in 0..55 {
+        on(
+            "open",
+            &format!("mcp-open-{index:02}"),
+            "export of one report among several other things",
         );
     }
-    // Exactly `tool_subset.max_tools` (100) tools are served and ranked.
-    let record = ask_in(
-        &h,
-        TENANT,
-        relevance_request(&h, TENANT, policy(), assignment("", 10, 1000, &[], None)),
-    )
-    .unwrap();
-    assert_eq!(ranked(&record), vec!["tool-export".to_string()]);
-    // One tool more is refused with CATALOG_TOO_LARGE.
-    publish_tool(&h, TENANT, "tool-fill-over", "filler", "filler tool");
-    let error = ask_in(
-        &h,
-        TENANT,
-        relevance_request(&h, TENANT, policy(), assignment("", 10, 1000, &[], None)),
-    )
-    .unwrap_err();
-    assert!(error.contains("CATALOG_TOO_LARGE"), "{error}");
+    let ask = |servers: Option<&[&str]>| {
+        let mut param = assignment("", 50, u32::MAX, &[], None);
+        let TypedValue::ToolAssignment(asked) = &mut param.value else {
+            unreachable!()
+        };
+        asked.servers = servers
+            .map(|names| BoundedVec::new(names.iter().map(|n| n.to_string()).collect()).unwrap());
+        ask_in(
+            &h,
+            TENANT,
+            relevance_request(&h, TENANT, DecisionPolicyRef::Default, param),
+        )
+        .unwrap()
+    };
+    let everywhere = ranked(&ask(None));
+    assert_eq!(everywhere.len(), 50, "the request decides how many");
+    assert!(everywhere.iter().all(|id| id.starts_with("mcp-closed-")));
+    let within = ranked(&ask(Some(&["open"])));
+    assert_eq!(within.len(), 50);
+    assert!(within.iter().all(|id| id.starts_with("mcp-open-")));
+    // Naming no server is not naming all of them.
+    assert_eq!(
+        abstain_codes(&ask(Some(&[]))),
+        vec!["EMPTY_CATALOG".to_string()]
+    );
+}
+
+/// A tool that states no schema size can not be counted against a budget. It is not ranked, and
+/// the answer says so for the tools the question may see.
+// spec: MEDULLA-DECISION-ENGINE-R134.110.5
+#[tokio::test]
+async fn an_answer_names_the_tools_it_could_not_rank() {
+    let h = Harness::new().await;
+    let unpriced = |id: &str, connector: &str| {
+        let mut draft = tool_draft(TENANT, id, "export report", "export the report", 1, &[]);
+        let AgentComponentFacts::Tool { schema_tokens, .. } = &mut draft.facts else {
+            panic!("a tool")
+        };
+        *schema_tokens = None;
+        draft
+            .attributes
+            .insert("pack.connector".into(), connector.into());
+        h.commit_in(TENANT, draft, None).unwrap();
+    };
+    unpriced("tool-unpriced-a", "open");
+    let ask = |servers: Option<&[&str]>, role: &str| {
+        let mut param = assignment(role, 10, 1000, &[], None);
+        if let TypedValue::ToolAssignment(asked) = &mut param.value {
+            asked.servers = servers.map(|names| {
+                BoundedVec::new(names.iter().map(|n| n.to_string()).collect()).unwrap()
+            });
+        }
+        ask_in(
+            &h,
+            TENANT,
+            relevance_request(&h, TENANT, DecisionPolicyRef::Default, param),
+        )
+        .unwrap()
+    };
+    let said = |record: &StatisticalDecisionRecord| {
+        let fact = record
+            .premises
+            .iter()
+            .map(|premise| premise.fact.as_str())
+            .find(|fact| fact.starts_with("tools_considered="));
+        fact.unwrap().to_string()
+    };
+    // No tool can be ranked at all, and a role that nobody published sees none.
+    let nothing = ask(None, "");
+    assert_eq!(abstain_codes(&nothing), vec!["EMPTY_CATALOG".to_string()]);
+    assert_eq!(
+        said(&nothing),
+        "tools_considered=0;unknown_cost=1;first=tool-unpriced-a"
+    );
+    assert_eq!(
+        said(&ask(None, "nobody")),
+        "tools_considered=0;unknown_cost=0;first="
+    );
+
+    publish_catalog(&h, TENANT);
+    unpriced("tool-unpriced-b", "closed");
+    let all = ask(None, "");
+    assert_eq!(ranked(&all), vec!["tool-export".to_string()]);
+    assert_eq!(
+        said(&all),
+        "tools_considered=6;unknown_cost=2;first=tool-unpriced-a,tool-unpriced-b"
+    );
+    // A question for one server hears nothing of another one.
+    assert_eq!(
+        said(&ask(Some(&["open"]), "")),
+        "tools_considered=0;unknown_cost=1;first=tool-unpriced-a"
+    );
 }
 
 // Covers the retired and republished cases of R134.110.7; the connector-pack
@@ -539,9 +589,7 @@ async fn index_follows_library_generation_and_hides_invisible_tools() {
         .unwrap()
     };
     let generation = |h: &Harness| -> u64 {
-        let index = ToolIndexCache::of(&h.store)
-            .get(&h.store, TENANT, 10_000)
-            .unwrap();
+        let index = ToolIndexCache::of(&h.store).get(&h.store, TENANT).unwrap();
         index.generation
     };
     publish_catalog(&h, TENANT);
@@ -560,7 +608,7 @@ async fn index_follows_library_generation_and_hides_invisible_tools() {
     // A retired tool leaves the ranking and the catalog digest; the generation
     // still grows because the tombstone is a new revision.
     let digest_before = ToolIndexCache::of(&h.store)
-        .get(&h.store, TENANT, 10_000)
+        .get(&h.store, TENANT)
         .unwrap()
         .catalog_digest
         .clone();
@@ -570,7 +618,7 @@ async fn index_follows_library_generation_and_hides_invisible_tools() {
     let record = ask(&h);
     assert_eq!(abstain_codes(&record), vec!["NO_RELEVANT_TOOL".to_string()]);
     let digest_after = ToolIndexCache::of(&h.store)
-        .get(&h.store, TENANT, 10_000)
+        .get(&h.store, TENANT)
         .unwrap()
         .catalog_digest
         .clone();
@@ -594,4 +642,162 @@ async fn index_follows_library_generation_and_hides_invisible_tools() {
         rebuilds,
         "no rebuild at an unchanged generation"
     );
+}
+
+/// A question that names no set is about the whole tenant, which only the System identity may ask.
+// spec: MEDULLA-DECISION-ENGINE-R134.110.8
+#[tokio::test]
+async fn only_the_system_identity_asks_without_a_tool_set() {
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+    for (role, answered) in [(AgentRole::System, true), (AgentRole::Agent, false)] {
+        let mut isolation = ServerState::test_isolation("root");
+        isolation.register_agent(AgentIdentity {
+            agent_id: "decider".to_string(),
+            role,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        });
+        let h = Harness::with_isolation(isolation).await;
+        publish_catalog(&h, TENANT);
+        let ask = |servers: Option<Vec<String>>| {
+            let mut param = assignment("", 10, u32::MAX, &[], None);
+            if let TypedValue::ToolAssignment(asked) = &mut param.value {
+                asked.servers = servers.map(|names| BoundedVec::new(names).unwrap());
+            }
+            relevance_request(&h, TENANT, DecisionPolicyRef::Default, param)
+        };
+        let whole = decide(&h, ask(None)).await;
+        assert_eq!(whole.is_ok(), answered, "{whole:?}");
+        if let Err(refused) = whole {
+            assert!(refused.contains("TOOL_SET_REQUIRED"), "{refused}");
+        }
+        assert!(decide(&h, ask(Some(Vec::new()))).await.is_ok());
+    }
+}
+
+/// An instance without sign-in admits a program of its own name into a tenant. That program is not
+/// the owner of the instance, so it names its tools as everybody else does.
+// spec: MEDULLA-DECISION-ENGINE-R134.110.8
+#[tokio::test]
+async fn a_named_program_of_an_instance_without_sign_in_names_its_tools() {
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+    let mut isolation = ServerState::test_isolation("anonymous");
+    isolation.register_agent(AgentIdentity {
+        agent_id: "outside".to_string(),
+        role: AgentRole::Agent,
+        teams: Vec::new(),
+        roles: Vec::new(),
+    });
+    let h = Harness::with_isolation(isolation).await;
+    h.state.write().await.local_anonymous = true;
+    publish_catalog(&h, TENANT);
+    let param = assignment("", 10, u32::MAX, &[], None);
+    let asked = relevance_request(&h, TENANT, DecisionPolicyRef::Default, param);
+    let program =
+        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::sandbox_tenant(
+            "outside",
+            TENANT,
+            vec!["kg:read".to_string()],
+            "outside:1".to_string(),
+        );
+    let answer = medulla_h_decide::decide::statistical::handle_decide(&h.state, 1, &program, asked);
+    let refused = decode::<DecisionBatch>(answer.await).unwrap_err();
+    assert!(refused.contains("TOOL_SET_REQUIRED"), "{refused}");
+}
+
+/// The guard and the ranking read the same parameter. A second one, with an empty set, does not
+/// open the tenant: not before the assignment, not behind it, not for a person and not for a run.
+// spec: MEDULLA-DECISION-ENGINE-R134.110.8
+#[tokio::test]
+async fn a_second_parameter_never_stands_for_the_set_of_the_assignment() {
+    use medulla_decision_statistical_types::decision::tool_set::{AskedTools, TOOL_SET_PARAM};
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+
+    let mut isolation = ServerState::test_isolation("root");
+    for agent_id in ["alice", "host"] {
+        isolation.register_agent(AgentIdentity {
+            agent_id: agent_id.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        });
+    }
+    let h = Harness::with_isolation(isolation).await;
+    publish_catalog(&h, TENANT);
+    let person = VerifiedRequestContext::verified_for_test_in_tenant("alice", TENANT);
+    let run = VerifiedRequestContext::verified_for_test_in_tenant("host", TENANT)
+        .acting_under_delegation("alice", Vec::new(), vec!["kg:read".to_string()])
+        .unwrap();
+    assert!(run.acting_host().is_some());
+
+    let whole = || assignment("", 10, u32::MAX, &[], None);
+    let mut renamed = whole();
+    renamed.name = "other".to_string();
+    if let TypedValue::ToolAssignment(asked) = &mut renamed.value {
+        asked.servers = Some(BoundedVec::default());
+    }
+    let empty = TypedParam {
+        name: TOOL_SET_PARAM.to_string(),
+        value: TypedValue::ToolSet(Box::new(AskedTools {
+            servers: Some(BoundedVec::default()),
+            tools: None,
+        })),
+    };
+    for asker in [&person, &run] {
+        for second in [&renamed, &empty] {
+            for params in [vec![whole(), second.clone()], vec![second.clone(), whole()]] {
+                let mut asked = relevance_request(&h, TENANT, DecisionPolicyRef::Default, whole());
+                asked.params = BoundedVec::new(params).unwrap();
+                let answer =
+                    medulla_h_decide::decide::statistical::handle_decide(&h.state, 1, asker, asked);
+                let refused = decode::<DecisionBatch>(answer.await).unwrap_err();
+                assert!(refused.contains("PARAMETER_INVALID"), "{refused}");
+                assert!(!refused.contains("report"), "{refused}");
+            }
+        }
+    }
+}
+
+/// Any question can take its candidates from the library. Without a set it would list the tools of
+/// the tenant, whatever its kind is called.
+// spec: MEDULLA-DECISION-ENGINE-R134.110.8
+#[tokio::test]
+async fn a_question_of_another_kind_lists_only_the_tools_it_names() {
+    use medulla_decision_statistical_types::decision::tool_set::{AskedTools, TOOL_SET_PARAM};
+    use medulla_decision_types::decision::request::LibraryCandidateScope;
+    let h = Harness::with_isolation(ServerState::test_isolation("root")).await;
+    publish_catalog(&h, TENANT);
+    let scope = LibraryCandidateScope {
+        kinds: BoundedVec::new(vec![AgentComponentKind::Tool]).unwrap(),
+        classification_under: None,
+    };
+    let schema = publish_route_schema_in(&h, TENANT);
+    let ask = |params: Vec<TypedParam>| {
+        let mut asked = request(
+            &schema,
+            None,
+            DecisionPolicyRef::Default,
+            QuestionSafety::Ordinary,
+        );
+        asked.candidates = CandidateSource::AgentLibrary {
+            scope: scope.clone(),
+        };
+        asked.params = BoundedVec::new(params).unwrap();
+        asked
+    };
+    let refused = decide(&h, ask(Vec::new())).await.unwrap_err();
+    assert!(refused.contains("TOOL_SET_REQUIRED"), "{refused}");
+
+    let none = TypedParam {
+        name: TOOL_SET_PARAM.to_string(),
+        value: TypedValue::ToolSet(Box::new(AskedTools {
+            servers: Some(BoundedVec::default()),
+            tools: None,
+        })),
+    };
+    // Nothing is named, so the answer or its refusal shows no tool of the tenant.
+    let answer = format!("{:?}", decide(&h, ask(vec![none])).await);
+    assert!(!answer.contains("TOOL_SET_REQUIRED"), "{answer}");
+    assert!(!answer.contains("tool-"), "{answer}");
 }

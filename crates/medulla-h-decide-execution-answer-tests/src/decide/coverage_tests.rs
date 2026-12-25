@@ -142,6 +142,7 @@ fn request(tenant: &str, tasks: &[&str]) -> CapabilityCoverageRequest {
             kinds: BoundedVec::new(vec![AgentComponentKind::Skill]).unwrap(),
             classification_under: None,
         },
+        tool_set: super::stat_tests::assemble_tests::tools(&[]),
     }
 }
 
@@ -252,6 +253,10 @@ async fn capability_coverage_refuses_a_foreign_tenant_and_abstains_on_unknown_ta
         .await
         .unwrap_err();
     assert!(refused.starts_with("ACCESS_DENIED"), "{refused}");
+    let mut whole = request(TENANT, &["eg:task/research"]);
+    whole.tool_set = None;
+    let refused = ask(&h, whole).await.unwrap_err();
+    assert!(refused.starts_with("TOOL_SET_REQUIRED"), "{refused}");
     let result = ask(&h, request(TENANT, &["eg:task/not-a-task"]))
         .await
         .unwrap();
