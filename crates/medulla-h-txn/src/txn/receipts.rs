@@ -805,11 +805,7 @@ pub(super) fn row_owner(s: &ServerState, agent: &str) -> Option<String> {
 
 /// Whether `agent` is the engine itself or the owner of an anonymous local store.
 fn writes_as_system(s: &ServerState, agent: &str) -> bool {
-    medulla_server_mutation::mutation::writer_is_system(
-        &s.isolation,
-        Some(agent),
-        s.local_anonymous,
-    )
+    medulla_server_mutation::mutation::writer_is_system(&s.isolation, Some(agent))
 }
 
 /// The verified writer of a staged plan.
@@ -1025,11 +1021,7 @@ pub(super) fn refuse_governance_plan<'a>(
     caller: Option<&str>,
     writes: impl IntoIterator<Item = (&'a str, Vec<&'a Method>)>,
 ) -> Result<(), String> {
-    let system = medulla_server_mutation::mutation::writer_is_system(
-        &s.isolation,
-        caller,
-        s.local_anonymous,
-    );
+    let system = medulla_server_mutation::mutation::writer_is_system(&s.isolation, caller);
     for (graph, methods) in writes {
         let entry = s
             .registry

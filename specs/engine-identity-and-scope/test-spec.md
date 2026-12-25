@@ -442,6 +442,7 @@ Each leaf row binds the tests below. A test marked `(planned)` does not exist ye
 - `MEDULLA-IDENTITY-R760.26`: `tests/identity/test_steering_records_served.py::test_nobody_joins_a_team_by_a_plain_edge` (L4, planned).
 - `MEDULLA-IDENTITY-R760.27`: `crates/medulla-server-mutation/tests/stateful_rows.rs::every_machine_with_a_graph_row_is_guarded` (L2, planned).
 - `MEDULLA-IDENTITY-R760.28`: `tests/identity/test_cluster_row_judgement_served.py::test_a_cluster_moves_no_state_by_a_plain_write` (L4, planned).
+- `MEDULLA-IDENTITY-R760.8`: `crates/medulla-server-router/src/dispatch/dispatch_e2e_tests/identity/governance_record.rs::without_sign_in_only_the_owner_writes_a_record` (L3): proves that a program with a name of its own writes no record on an instance without sign-in, and the owner does.
 - `MEDULLA-IDENTITY-R760.29`: `crates/medulla-server-router/src/dispatch/dispatch_e2e_tests/identity/kept_rights.rs` (L3): proves that a write that waited stores nothing for a caller that lost a right, that the repeat is judged anew, and that a request names its stored steps.
 - `MEDULLA-IDENTITY-R760.29`: `crates/medulla-semantic-index/src/unreadable.rs::tests::a_commit_says_whose_work_it_is_and_unnamed_work_commits_nothing` (L1): proves that a request, the engine's own work and a front are told apart on every thread, and that work nobody named and a request that reads commit nothing.
 - `MEDULLA-IDENTITY-R760.29`: `tests/test_blocking_work_keeps_its_request.py` (L1): proves that blocking work starts through the helper that hands the request over.

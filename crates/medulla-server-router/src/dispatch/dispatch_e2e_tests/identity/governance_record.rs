@@ -391,3 +391,58 @@ async fn a_label_the_readers_could_resolve_is_governed_as_the_label_is() {
         assert!(row(&state, id).await.is_none(), "{id} was written");
     }
 }
+
+/// Without sign-in the owner is the registered System identity; a program that has a name of its
+/// own is judged by that name, on every way that asks who writes.
+// spec: MEDULLA-IDENTITY-R760.8
+#[tokio::test(flavor = "multi_thread")]
+async fn without_sign_in_only_the_owner_writes_a_record() {
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+    let state = served().await;
+    {
+        let mut state = state.write().await;
+        state.local_anonymous = true;
+        let owner = AgentIdentity {
+            agent_id: "anonymous".to_string(),
+            role: AgentRole::System,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        };
+        state
+            .isolation
+            .try_register_agent(owner)
+            .expect("the owner");
+    }
+    let program = |key: &str| {
+        VerifiedRequestContext::sandbox_tenant(AGENT, "acme", vec!["*".to_string()], key.into())
+    };
+    let owner = |key: &str| VerifiedRequestContext::anonymous_local(Some(key.to_string()));
+    let receipt = || serde_json::json!({"type": "ApprovalReceipt", "status": "ready"});
+
+    let plain = serde_json::json!({"type": "Note"});
+    let note = send_method(&state, program("note"), add("note:1", plain)).await;
+    assert_eq!(note.refusal_text(), None, "the program may write the graph");
+    let forged = send_method(&state, program("a"), add("approval-receipt:p", receipt())).await;
+    refused_naming(&forged, "ApprovalReceipt");
+    let forged = send_method(
+        &state,
+        program("b"),
+        create("approval-receipt:p", receipt()),
+    )
+    .await;
+    refused_naming(&forged, "ApprovalReceipt");
+    let written = send_method(&state, owner("c"), add("approval-receipt:o", receipt())).await;
+    assert_eq!(written.refusal_text(), None, "the owner writes the record");
+    let change = serde_json::json!({"status": "spent"});
+    let changed = send_method(&state, program("d"), update("approval-receipt:o", change)).await;
+    refused_naming(&changed, "ApprovalReceipt");
+
+    let state = state.read().await;
+    let core = &state.registry.get("__commons__").expect("the graph").core;
+    assert!(!core.has_node("approval-receipt:p"));
+    let stored = core
+        .get_node_properties("approval-receipt:o")
+        .expect("the record");
+    let stored = medulla_types::msgpack::decode_property_value(&stored).expect("a stored row");
+    assert_eq!(stored["status"], "ready");
+}

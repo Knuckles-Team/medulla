@@ -99,6 +99,11 @@ development viewer bind to a loopback address only.
 
 ---
 
+On an instance without sign-in the owner is the System identity. A program that the host sends with a name
+of its own is judged by that name, also for governance records, connector packs and the owners of rows. A
+request without a name is the owner's: the host sends the name with every request of a program
+(MEDULLA-IDENTITY-R760.8, MEDULLA-IDENTITY-R003.9).
+
 ## Security (3.3.6): the prompt of a connector pack starts agents with its present limits only
 
 A new pack may give a prompt more limits. Only the present revision of its agent template starts an agent
