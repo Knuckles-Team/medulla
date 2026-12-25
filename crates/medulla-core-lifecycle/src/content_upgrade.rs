@@ -153,19 +153,8 @@ pub fn fire(
         }
         ContentUpgradeState::Current => std::fs::remove_file(file(data_dir))?,
     }
-    sync(data_dir)?;
+    medulla_direct_state::durable_directory::sync_directory(data_dir)?;
     Ok(to)
-}
-
-#[cfg(unix)]
-fn sync(data_dir: &Path) -> std::io::Result<()> {
-    std::fs::File::open(data_dir)?.sync_all()
-}
-
-/// Other platforms do not open a directory as a file; the mark itself is synced.
-#[cfg(not(unix))]
-fn sync(_data_dir: &Path) -> std::io::Result<()> {
-    Ok(())
 }
 
 #[cfg(test)]

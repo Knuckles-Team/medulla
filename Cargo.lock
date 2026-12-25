@@ -5277,6 +5277,7 @@ name = "medulla-core-lifecycle"
 version = "0.1.0"
 dependencies = [
  "medulla-catalog-source-types",
+ "medulla-direct-state",
  "medulla-graph-core",
  "medulla-ingestion-types",
  "medulla-query-types",

@@ -39,6 +39,8 @@ def test_no_crate_root_carries_a_crate_level_lint_allow() -> None:
 PROJECTION = "crates/medulla-h-retrieve/src/reasoning_projection.rs"
 PROFILE = "crates/medulla-observe/src/profile.rs"
 CUDA = "crates/medulla-reasoner-datalog/src/reasoning_closure/cuda.rs"
+CRASH = "crates/medulla-observe/src/crash_trace.rs"
+MEMORY = "crates/medulla-observe/src/memory.rs"
 DDS = "crates/medulla-wire-msg/src/dds.rs"
 ACL = "crates/medulla-direct-state/src/direct_state/windows_acl.rs"
 UNSAFE_BOUNDARIES = {
@@ -51,6 +53,15 @@ UNSAFE_BOUNDARIES = {
     (PROFILE, "drop"): "restores the previous SIGPROF handler",
     (PROFILE, "run"): "signals each sampled thread with tgkill",
     (PROFILE, "resolve"): "resolves a sampled address to its symbol with dladdr",
+    (CRASH, "base"): (
+        "dladdr names the module of a stack address; std gives no offset inside the "
+        "executable, which a stripped build needs to resolve a crash"
+    ),
+    (CRASH, "offsets"): "backtrace fills an owned array with the return addresses",
+    (MEMORY, "release_free_pages"): (
+        "malloc_trim gives free pages back to the system; it takes no pointer and std "
+        "has no such call"
+    ),
     (CUDA, "try_join"): "cudarc kernel launches are unsafe fn calls",
     (DDS, "clone_out"): "implements the cyclonedds DdsType::clone_out unsafe fn",
     (ACL, "drop"): "frees a block the system allocated with LocalAlloc",

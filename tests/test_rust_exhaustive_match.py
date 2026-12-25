@@ -323,16 +323,16 @@ def test_a_fallback_the_full_build_may_compile_is_still_a_catch_all(attribute):
 
 
 def test_real_tree_feature_gated_dispatcher_is_measured_as_the_full_build():
-    """`medulla-exec exec::dispatch::apply`: a flat exhaustive dispatcher whose
+    """`medulla-exec exec::dispatch::apply_to`: a flat exhaustive dispatcher whose
     arms include `#[cfg(...)]` fallbacks the full build does not compile; the
-    measurement subtracts exactly those arms. apply has grown past the cap even
+    measurement subtracts exactly those arms. apply_to has grown past the cap even
     in the full build, so the dispatch exemption no longer reaches it — the
     complexity gate scores its arm bodies (MEDULLA-CONTRACT-R010) — and the pin
     tracks the measurement. With an extra unconditional arm planted, the
     full-build measurement grows again."""
     module = _module()
     path = ROOT / "crates" / "medulla-exec" / "src" / "exec" / "dispatch.rs"
-    line = _function_line(path, "apply")
+    line = _function_line(path, "apply_to")
     source = path.read_text(encoding="utf-8")
     shape = module.dispatch_shape(source, line)
     assert shape is not None and shape.absent == 2 and shape.catch_alls == 0

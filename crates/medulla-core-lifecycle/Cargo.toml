@@ -13,6 +13,7 @@ name = "medulla_core_lifecycle"
 
 [dependencies]
 medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-direct-state = { path = "../medulla-direct-state" }
 medulla-types = { path = "../medulla-types" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-query-types = { path = "../medulla-query-types" }

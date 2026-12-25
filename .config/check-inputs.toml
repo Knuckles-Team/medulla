@@ -116,6 +116,12 @@ config = [".config/arch-lint.toml"]
 files = ["crates/**/*.rs", "src/**/*.rs", "tests/**/*.rs", "scripts/check_decision_reachability.py", "scripts/_*.py"]
 config = [".config/arch-lint.toml"]
 
+[checks.release-features]
+files = ["crates/**/*.rs", "Cargo.toml", "crates/*/Cargo.toml", "pyproject.toml", "scripts/build_release_server.sh", "scripts/check_release_features.py"]
+
+[checks.published-contract]
+files = ["medulla/generated/*.py", "scripts/check_published_contract.py", "scripts/published_contract.json", "CHANGELOG.md"]
+
 [checks.rust-arch-lint]
 files = ["crates/**/*.rs", "src/**/*.rs", "tests/**/*.rs", "scripts/check_rust_arch_lint.py", "scripts/_*.py"]
 config = [".config/arch-lint.toml"]
