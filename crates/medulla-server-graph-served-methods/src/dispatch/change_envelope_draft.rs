@@ -333,6 +333,50 @@ pub mod tests {
         }
     }
 
+    /// A draft brings no event on which the engine acts for the person the event names.
+    // spec: MEDULLA-INCREMENTAL-VIEWS-R018.8
+    #[test]
+    fn a_draft_with_a_topic_of_the_engine_is_refused() {
+        let verified = VerifiedRequestContext::verified_for_test_with_scopes(
+            "ingestor",
+            "tenant-a",
+            &["ingest:write"],
+        );
+        let authority = DraftAuthority {
+            req_id: 7,
+            batch: false,
+            current_version: 3,
+            graph: "graph-a",
+            principal: verified.principal_persistence_id(),
+            core: None,
+            system: false,
+            verified: &verified,
+            created_at_ms: 10,
+        };
+        let with = |topic: &str| {
+            let mut draft = draft();
+            let event = medulla_mutation_types::mutation_scope::MutationOutboxIntent {
+                topic: topic.into(),
+                key: "k".into(),
+                payload: vec![1],
+                headers: Default::default(),
+            };
+            draft.mutation.outbox.push(event);
+            authority.compile(draft, "key-a", 0)
+        };
+        for topic in [
+            "repository.enrich.code",
+            "finance.events.v1",
+            "catalog.trust_flag",
+            "memory_snapshot_synced",
+            "medulla.connector-pack.import.v1",
+        ] {
+            let refused = with(topic).expect_err(topic);
+            assert!(refused.contains("no event of the engine"), "{refused}");
+        }
+        with("a-topic-of-the-caller").expect("the caller's own topic");
+    }
+
     /// A draft compiles under the verified context into an envelope that
     /// passes envelope validation and the request material preflight, and
     /// whose authority binds exactly the verified request.

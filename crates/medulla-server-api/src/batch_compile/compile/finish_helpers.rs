@@ -230,7 +230,8 @@ pub(super) fn memory_snapshot_intents(
                     rmp_serde::to_vec_named(request.as_ref())
                         .map_err(|error| format!("memory snapshot intent encoding failed: {error}"))
                         .map(|payload| MutationOutboxIntent {
-                            topic: "memory_snapshot_synced".to_string(),
+                            topic: medulla_protocol_types::mutation_batch::MEMORY_SNAPSHOT_TOPIC
+                                .to_string(),
                             key: request.doc_id.as_str().to_string(),
                             payload,
                             headers: BTreeMap::from([(
@@ -279,6 +280,36 @@ pub(super) fn projection_intent(
     }
 }
 
+/// `intent` with the graph it is of and the verified caller of its batch, whatever the sender wrote
+/// there (MEDULLA-INCREMENTAL-VIEWS-R018.8). The two events whose readers take no header name
+/// neither: the wake-up of the same batch does.
+pub(super) fn signed(
+    mut intent: MutationOutboxIntent,
+    scope_digest: &str,
+    actor: &str,
+) -> MutationOutboxIntent {
+    if intent.topic != medulla_protocol_types::mutation_batch::REPOSITORY_ENRICHMENT_PENDING_TOPIC {
+        intent
+            .headers
+            .insert("scope_sha256".to_string(), scope_digest.to_string());
+        intent
+            .headers
+            .insert("actor".to_string(), actor.to_string());
+    }
+    intent
+}
+
+/// The events that tell of what `methods` write, in the order of the batch.
+pub(super) fn events_of_writes(
+    methods: &[medulla_protocol_types::protocol::Method],
+) -> Result<Vec<MutationOutboxIntent>, String> {
+    let mut events = finance_alert_intents(methods)?;
+    events.extend(memory_snapshot_intents(methods)?);
+    events.extend(trust_flag_intents(methods)?);
+    events.extend(memory_event_intents(methods)?);
+    Ok(events)
+}
+
 /// Construct every intent before minting the envelope that covers their bytes.
 pub(super) fn compiled_outbox(
     outbox_plan: CompiledOutbox,
@@ -299,29 +330,17 @@ pub(super) fn compiled_outbox(
             intent.topic
         ));
     }
-    let terminal_outcome = outbox_plan
-        .extra
-        .iter()
-        .any(|intent| intent.topic == medulla_result_types::outcome_bundle::RUN_EVENT_OUTBOX_TOPIC);
     // Every batch wakes the projection, also the one that ends a run: its rows change like those
     // of any other, and the RunEvent tells a run's subscribers, not the projection
     // (MEDULLA-INCREMENTAL-VIEWS-R018). For a fenced or repeated end the wake-up says nothing: the
     // committed result names no changed row.
     let mut outbox = vec![projection_intent(batch_id, summary, scope_digest, actor)];
-    outbox.extend(outbox_plan.extra);
-    if terminal_outcome {
-        for intent in &mut outbox {
-            if intent.topic == medulla_result_types::outcome_bundle::RUN_EVENT_OUTBOX_TOPIC {
-                // The terminal event carries the same attribution and scope binding.
-                intent
-                    .headers
-                    .insert("scope_sha256".to_string(), scope_digest.to_string());
-                intent
-                    .headers
-                    .insert("actor".to_string(), actor.to_string());
-            }
-        }
-    }
+    outbox.extend(
+        outbox_plan
+            .extra
+            .into_iter()
+            .map(|intent| signed(intent, scope_digest, actor)),
+    );
     if let Some(input_digest) = outbox_plan.semantic_source_dirty_input {
         outbox.push(source_dirty_intent(identity, input_digest, batch_id)?);
     }

@@ -1,6 +1,8 @@
 //! The events of the engine in a batch somebody else finished (MEDULLA-INCREMENTAL-VIEWS-R018.3).
 
-use super::finish_helpers::{projection_intent, scope_digest, source_dirty_intent};
+use super::finish_helpers::{
+    events_of_writes, projection_intent, scope_digest, signed, source_dirty_intent,
+};
 use super::graph_source_dirty::{graph_source_dirty_input, SourceDirtyBasis};
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_protocol_types::mutation_batch::{
@@ -28,6 +30,11 @@ fn engine_events(batch: &MutationBatch) -> Result<Vec<MutationOutboxIntent>, Str
         .iter()
         .map(|operation| operation.method.clone())
         .collect();
+    events.extend(
+        events_of_writes(&methods)?
+            .into_iter()
+            .map(|event| signed(event, &digest, actor)),
+    );
     if let Some(input) =
         graph_source_dirty_input(tenant, graph, &methods, &SourceDirtyBasis::Methods)
     {
@@ -41,8 +48,30 @@ fn engine_events(batch: &MutationBatch) -> Result<Vec<MutationOutboxIntent>, Str
 }
 
 /// Refuse a finished batch whose events of the engine are not exactly those its operations give:
-/// each of them once, whole and in order, and no other event under a topic of the engine.
+/// each of them once, whole and in order, and no other event under a topic of the engine. An event
+/// of the caller names the caller and the graph, as the engine writes it on one it compiles.
 pub fn require_engine_events(batch: &MutationBatch) -> Result<(), String> {
+    let actor = crate::batch_compile::batch_actor(batch).unwrap_or_default();
+    let graph = batch.identity.scope().graph_name();
+    let digest = scope_digest(
+        batch.identity.tenant().as_str(),
+        graph.map_or("", |graph| graph.as_str()),
+    );
+    let named = |event: &&MutationOutboxIntent| {
+        let header = |name: &str| event.headers.get(name).map(String::as_str);
+        header("actor") == Some(actor) && header("scope_sha256") == Some(digest.as_str())
+    };
+    if !batch
+        .outbox
+        .iter()
+        .filter(|event| !is_engine_topic(&event.topic))
+        .all(|event| named(&event))
+    {
+        return Err(
+            "INVALID_ARGUMENT: an event of the envelope does not name its sender and its graph"
+                .to_string(),
+        );
+    }
     let expected = engine_events(batch)?;
     let mut sent = batch
         .outbox
@@ -59,13 +88,12 @@ pub fn require_engine_events(batch: &MutationBatch) -> Result<(), String> {
 
 fn refusal(topic: &str) -> String {
     // A topic the caller made up is not repeated.
-    let topic = if topic == PROJECTION_TOPIC
-        || topic == medulla_index_types::semantic_index::SEMANTIC_SOURCE_DIRTY_TOPIC
-    {
-        topic
-    } else {
-        "engine."
-    };
+    let topic =
+        if is_engine_topic(topic) && !topic.starts_with("engine.") || topic == PROJECTION_TOPIC {
+            topic
+        } else {
+            "engine."
+        };
     format!(
         "INVALID_ARGUMENT: the engine event '{topic}' of the envelope is not the one its \
          operations give"
@@ -83,7 +111,7 @@ mod tests {
             topic: "a-topic-of-the-caller".into(),
             key: "k".into(),
             payload: vec![1],
-            headers: Default::default(),
+            headers: [("actor".to_string(), "somebody-else".to_string())].into(),
         };
         let write = |id: &str| Method::AddNode {
             node_id: id.into(),
@@ -118,7 +146,13 @@ mod tests {
     fn a_finished_batch_carries_the_engine_events_of_its_operations_and_no_other() {
         assert_eq!(require_engine_events(&batch()), Ok(()));
         type Forge = fn(&mut MutationBatch);
-        let forged: [(&str, Forge); 8] = [
+        let forged: [(&str, Forge); 10] = [
+            ("the follow-on work of another's index", |b| {
+                b.outbox[1].topic = "repository.enrich.code".into();
+            }),
+            ("a flag nobody set", |b| {
+                b.outbox[1].topic = "catalog.trust_flag".into();
+            }),
             ("left out", |b| drop(b.outbox.remove(0))),
             ("sent twice", |b| b.outbox.push(b.outbox[0].clone())),
             ("another payload", |b| b.outbox[0].payload.push(0)),
@@ -144,6 +178,25 @@ mod tests {
             let refused = require_engine_events(&sent).expect_err(what);
             assert!(refused.starts_with("INVALID_ARGUMENT: the engine event"));
             assert!(!refused.contains("doc:"), "{what}: {refused}");
+        }
+    }
+
+    /// The caller's own event names the verified caller, whatever the draft said, and a finished
+    /// batch that names somebody else is refused.
+    // spec: MEDULLA-INCREMENTAL-VIEWS-R018.8
+    #[test]
+    fn an_event_of_the_caller_names_the_caller() {
+        let compiled = batch();
+        let actor = crate::batch_compile::batch_actor(&compiled).unwrap();
+        assert_eq!(compiled.outbox[1].topic, "a-topic-of-the-caller");
+        assert_eq!(compiled.outbox[1].headers["actor"], actor);
+        for header in ["actor", "scope_sha256"] {
+            let mut sent = batch();
+            let own = &mut sent.outbox[1].headers;
+            own.insert(header.into(), "somebody-else".into());
+            assert!(require_engine_events(&sent).is_err(), "{header}");
+            sent.outbox[1].headers.remove(header);
+            assert!(require_engine_events(&sent).is_err(), "no {header}");
         }
     }
 }
