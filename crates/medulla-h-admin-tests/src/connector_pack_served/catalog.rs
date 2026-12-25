@@ -8,6 +8,7 @@ use medulla_catalog_types::connector_pack::describe::{
     AdmissionReceiptHead, ConnectorPackDescribeRequest, ConnectorPackDescribeResult,
     ConnectorStatement, PackAgreement, StatedEffect, StatementOutcome, ToolDifference,
 };
+use medulla_catalog_types::connector_pack::overview::PackCatalogProgress;
 use medulla_catalog_types::connector_pack::{
     ConnectorPackIndex, ConnectorPackOp, ConnectorPackRetireRequest, ConnectorPackUnbindRequest,
 };
@@ -367,4 +368,74 @@ async fn a_withdrawn_pack_is_hidden_at_once_and_removed_by_the_next_worker() {
     bind(&served, names[0], super::SECOND_APPROVER).await;
     work(&served).await;
     assert_eq!(browse(&served).await.1, 5);
+}
+
+/// Without sign-in the engine writes a catalog as the program that described the pack, with the
+/// rights the program has at that moment.
+// spec: MEDULLA-TYPED-PACKS-R106.8
+/// Only a System identity writes the nodes of a connector. The worker writes a catalog for the
+/// agent that described the pack, so it writes none for a program that may not, and leaves the
+/// code of the refusal on the head.
+#[tokio::test]
+async fn without_sign_in_a_catalog_is_written_on_the_rights_of_who_described_the_pack() {
+    use medulla_identity_core_types::acl::{
+        AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+    };
+    const PROGRAM: &str = "agent:describer";
+    let (served, _guard) = served().await;
+    {
+        let mut state = served.state.write().await;
+        state.local_anonymous = true;
+        state.isolation.add_role(Role::new("describer"));
+        for action in [RbacAction::Read, RbacAction::Write] {
+            state.isolation.add_grant(Grant {
+                role: "describer".to_string(),
+                resource: ResourceSelector::Graph(GRAPH.to_string()),
+                action,
+                effect: GrantEffect::Allow,
+            });
+        }
+        for (agent_id, role, roles) in [
+            (super::OWNER, AgentRole::System, vec![]),
+            (PROGRAM, AgentRole::Agent, vec!["describer".to_string()]),
+        ] {
+            state.isolation.register_agent(AgentIdentity {
+                agent_id: agent_id.to_string(),
+                role,
+                teams: Vec::new(),
+                roles,
+            });
+        }
+    }
+    let name = "pack-of-a-program";
+    bind(&served, name, ADMIN).await;
+    let pack = build_pack(name, &tools(name));
+    imported(&served, &pack, None).await;
+    let described = async |key: &str, by: &str| {
+        let request = Box::new(ConnectorPackDescribeRequest {
+            context: context(key),
+            graph: GRAPH.to_string(),
+            statements: vec![statement(&pack.0)],
+        });
+        let op = ConnectorPackOp::Describe { request };
+        let said: ConnectorPackDescribeResult = ok("Describe", served.pack_as(by, key, op).await);
+        assert_eq!(refusal(&said.outcomes[0]), "accepted");
+        work(&served).await;
+        let (_, held) = super::overview::all(&served).await.swap_remove(0);
+        (mentions(&stored(&served).await, name), held)
+    };
+    let (written, held) = described("by-a-program", PROGRAM).await;
+    assert_eq!(written, 0);
+    assert_eq!(held.catalog, PackCatalogProgress::Waiting);
+    assert_eq!(held.failed_attempt.as_deref(), Some("ACCESS_DENIED"));
+    let says = held.failed_detail.unwrap();
+    assert!(
+        says.contains("the host itself has to describe this pack"),
+        "{says}"
+    );
+
+    let (written, held) = described("by-the-owner", ADMIN).await;
+    assert_ne!(written, 0);
+    assert_eq!(held.catalog, PackCatalogProgress::Written);
+    assert_eq!((held.failed_attempt, held.failed_detail), (None, None));
 }

@@ -26,7 +26,8 @@ use medulla_exec_incremental::exec::node_props;
 use medulla_protocol_types::protocol::Method;
 
 /// The label of a watch node.
-pub const WATCH_LABEL: &str = "ImpactWatch";
+pub const WATCH_LABEL: &str =
+    medulla_server_api_knob_config::mutation_batch::node_stamp::IMPACT_WATCH_LABEL;
 
 /// Which way impact flows along the watch's relationship.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -60,6 +61,8 @@ pub struct ImpactWatchSpec {
     /// names no originator and its runs are refused, never run as a service actor.
     #[serde(rename = "_owner_id")]
     pub owner_id: Option<String>,
+    /// The tenant of the writer, as every node carries it.
+    pub tenant: Option<String>,
     pub seed_labels: Vec<String>,
     pub relationship: Option<String>,
     pub direction: WatchDirection,
@@ -77,6 +80,7 @@ impl Default for ImpactWatchSpec {
         Self {
             id: String::new(),
             owner_id: None,
+            tenant: None,
             seed_labels: Vec::new(),
             relationship: None,
             direction: WatchDirection::In,

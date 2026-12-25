@@ -100,6 +100,10 @@ mod withdrawal;
 const SECRET: &str = "connector-pack-served-fixture-secret"; // sanitizer:ignore
 /// The fixed tenant `auth::request_context_policy` expects under `cfg(test)`.
 pub(crate) const TENANT: &str = "tenant-shared";
+/// The tenant of an instance without sign-in.
+const LOCAL: &str = "local";
+/// The registered identity of the owner of an instance without sign-in.
+pub(crate) const OWNER: &str = "anonymous";
 /// The System-role agent the harness isolation registers.
 pub(crate) const ADMIN: &str = "pack-served-admin";
 /// The second System-role agent the harness isolation registers: it approves what ADMIN queued.
@@ -241,6 +245,11 @@ impl Served {
         method: Method,
     ) -> Response {
         let id = next_id();
+        if self.state.read().await.local_anonymous {
+            return self
+                .call_without_sign_in(graph, principal, key, method)
+                .await;
+        }
         let request = medulla_server_auth::auth::scoped_test_request_on(
             SECRET,
             id,
@@ -255,6 +264,52 @@ impl Served {
             },
         );
         dispatch_test_on_heap(&self.state, request).await
+    }
+
+    /// Send `method` on an instance without sign-in, in the only tenant whose packs it works on: as
+    /// its owner, who has no name of their own, for [`ADMIN`], and as the program `principal` else.
+    async fn call_without_sign_in(
+        &self,
+        graph: &str,
+        principal: &str,
+        key: &str,
+        method: Method,
+    ) -> Response {
+        fn as_local(value: &mut serde_json::Value) {
+            match value {
+                serde_json::Value::String(text) if text == TENANT => *text = LOCAL.to_string(),
+                serde_json::Value::String(text) if text == ADMIN => *text = OWNER.to_string(),
+                serde_json::Value::String(text) if *text == persistence_id(ADMIN) => {
+                    *text = persistence_id(OWNER);
+                }
+                serde_json::Value::Array(items) => items.iter_mut().for_each(as_local),
+                serde_json::Value::Object(map) => map.values_mut().for_each(as_local),
+                _ => {}
+            }
+        }
+        let mut method = serde_json::to_value(method).expect("encode the method");
+        as_local(&mut method);
+        let request = medulla_protocol_types::protocol::Request {
+            id: next_id(),
+            graph: graph.to_string(),
+            auth_token: String::new(),
+            agent_id: (principal != ADMIN).then(|| principal.to_string()),
+            method: serde_json::from_value(method).expect("decode the method"),
+            trace_id: None,
+        };
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+        let sender = if principal == ADMIN {
+            VerifiedRequestContext::anonymous_local(Some(key.to_string()))
+        } else {
+            let scopes = vec!["*".to_string()];
+            VerifiedRequestContext::sandbox_tenant(principal, LOCAL, scopes, key.to_string())
+        };
+        Box::pin(medulla_server_api::api::reentry::dispatch_verified_request(
+            &self.state,
+            request,
+            sender,
+        ))
+        .await
     }
 
     /// Send `method` as the admin against the named request `graph`.

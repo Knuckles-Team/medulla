@@ -86,13 +86,16 @@ async fn waited_for(
     .await
     .expect("the write waits for the graph");
     if let Some((stored_in, node)) = before {
-        tokio::time::timeout(RENDEZVOUS_TIMEOUT, async {
+        let stored = tokio::time::timeout(RENDEZVOUS_TIMEOUT, async {
             while !stored_in_graph(state, stored_in, node).await {
                 tokio::time::sleep(std::time::Duration::from_millis(5)).await;
             }
         })
-        .await
-        .expect("the other steps are stored");
+        .await;
+        if stored.is_err() {
+            drop(held);
+            panic!("the other steps are not stored: {:?}", sent.await);
+        }
     }
     hold_roles(state, roles).await;
     drop(held);

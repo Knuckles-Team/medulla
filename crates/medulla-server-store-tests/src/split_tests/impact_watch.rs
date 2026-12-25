@@ -297,3 +297,95 @@ async fn a_noticed_incident_writes_assessments_through_the_served_path() {
         .starts_with("sha256:"));
     assert!(!assessed.contains_key("island"));
 }
+
+/// Without sign-in a watch acts as the program that declared it, with the rights it has when the
+/// watch runs; the owner's watch names the owner.
+// spec: MEDULLA-PLACEMENT-R790.3
+#[cfg(all(feature = "redb", feature = "security"))]
+#[tokio::test]
+async fn without_sign_in_a_watch_acts_as_the_program_that_declared_it() {
+    use medulla_identity_core_types::acl::{
+        AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector,
+    };
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    let state = persisted_state();
+    {
+        let mut state = state.write().await;
+        state.local_anonymous = true;
+        state.isolation.register_agent(AgentIdentity {
+            agent_id: "anonymous".to_string(),
+            role: AgentRole::System,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        });
+        state
+            .registry
+            .create_graph("ops", GraphType::Commons, None)
+            .expect("create graph");
+    }
+    let program = |key: String| {
+        VerifiedRequestContext::sandbox_tenant(OPERATOR, "acme", vec!["*".to_string()], key)
+    };
+    let owner = |key: String| VerifiedRequestContext::anonymous_local(Some(key));
+    let send = |id: u64, context: VerifiedRequestContext, method: Method| {
+        let request = medulla_protocol_types::protocol::Request {
+            id,
+            graph: "ops".to_string(),
+            auth_token: String::new(),
+            agent_id: Some(context.agent_id().to_string()),
+            method,
+            trace_id: None,
+        };
+        medulla_server_api::api::reentry::dispatch_verified_request(&state, request, context)
+    };
+    let (nodes, edges) = fixture("open");
+    for (id, (node_id, properties_msgpack)) in (1_u64..).zip(nodes) {
+        let add = Method::AddNode {
+            node_id,
+            properties_msgpack,
+        };
+        let written = send(id, program(format!("node:{id}")), add).await;
+        assert_eq!(written.refusal_text(), None, "fixture node");
+    }
+    for (id, (source_id, target_id, properties_msgpack)) in (100_u64..).zip(edges) {
+        let add = Method::AddEdge {
+            source_id,
+            target_id,
+            properties_msgpack,
+        };
+        let written = send(id, program(format!("edge:{id}")), add).await;
+        assert_eq!(written.refusal_text(), None, "fixture edge");
+    }
+
+    let sweep = || async {
+        let hub = ImpactWatchHub::new(["ops".to_string()].into(), Duration::ZERO);
+        hub.note("ops", WATCH_LABEL, "watch-1");
+        hub.sweep_due(&state).await
+    };
+    let report = sweep().await;
+    assert_eq!(report.runs, 1, "the program may: {:?}", report.refusals);
+
+    let write = Grant {
+        role: "impact-watch-operator-ops".to_string(),
+        resource: ResourceSelector::Graph("ops".to_string()),
+        action: RbacAction::Write,
+        effect: GrantEffect::Allow,
+    };
+    assert!(state.write().await.isolation.remove_grant(&write));
+    let report = sweep().await;
+    assert_eq!(report.runs, 0, "the watch did what its program may not");
+    assert!(!report.refusals.is_empty());
+
+    // The owner's own watch says whose it is, so that it can be acted on at all.
+    let mine = Method::AddNode {
+        node_id: "watch-owner".to_string(),
+        properties_msgpack: blob(json!({"type": "ImpactWatch", "seed_labels": ["Incident"]})),
+    };
+    let written = send(200, owner("watch-owner".to_string()), mine).await;
+    assert_eq!(written.refusal_text(), None);
+    let core = state.read().await.registry.get("ops").unwrap().core.clone();
+    let watches = load_watches(&core.analysis_snapshot());
+    let mine = watches.iter().find(|w| w.id == "watch-owner").unwrap();
+    let sender = mine.owner_id.as_deref().expect("the owner is named");
+    assert!(VerifiedRequestContext::owner_without_sign_in(sender, "k").is_some());
+}

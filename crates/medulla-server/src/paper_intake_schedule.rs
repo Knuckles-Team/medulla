@@ -32,14 +32,19 @@ const COMMONS_GRAPH: &str = "__commons__";
 
 static CALLS: AtomicU64 = AtomicU64::new(0);
 
-/// The record the schedule holds for `interval_s`, owned by `owner` in `tenant`.
-pub fn paper_intake_record(tenant: &str, owner: &str, interval_s: u64) -> ScheduleRecord {
+/// The record the schedule holds for `interval_s`, owned by `owner` in `tenant` and written by the
+/// agent `originator`.
+pub fn paper_intake_record(
+    tenant: &str,
+    owner: &str,
+    originator: &str,
+    interval_s: u64,
+) -> ScheduleRecord {
     let knobs = medulla_server_api_knob_config::knob_config::knobs();
     ScheduleRecord {
         name: PAPER_INTAKE_SCHEDULE.to_string(),
         owner: owner.to_string(),
-        // The paper intake service is the schedule's one writer (the Paper-intake row).
-        originator: PAPER_INTAKE_ACTOR.to_string(),
+        originator: originator.to_string(),
         tenant: tenant.to_string(),
         spec: ScheduleSpec::Interval {
             every_ms: interval_s.saturating_mul(1_000),
@@ -98,7 +103,14 @@ pub async fn register(state: &Arc<RwLock<ServerState>>) -> Result<bool, String> 
         .to_string();
     let tenant = context.tenant().to_string();
     let interval_s = medulla_server_api_knob_config::knob_config::knobs().paper_intake_interval;
-    let record = paper_intake_record(&tenant, &owner, interval_s);
+    // The paper intake service is the schedule's one writer (the Paper-intake row); without
+    // sign-in it is the owner of the instance.
+    let originator = if anonymous {
+        context.agent_id()
+    } else {
+        PAPER_INTAKE_ACTOR
+    };
+    let record = paper_intake_record(&tenant, &owner, originator, interval_s);
     let request = |method: Method| Request {
         id: 0,
         graph: COMMONS_GRAPH.to_string(),
@@ -167,7 +179,7 @@ mod tests {
     // spec: MEDULLA-REPO-INGEST-R006.6
     #[test]
     fn the_record_fires_every_interval_aligned_to_utc() {
-        let record = paper_intake_record("acme", "owner", 21_600);
+        let record = paper_intake_record("acme", "owner", PAPER_INTAKE_ACTOR, 21_600);
         record.validate().expect("the record is a valid schedule");
         assert_eq!(record.task_kind, "paper_intake");
         // Two boundaries, six hours apart, from the epoch grid.
