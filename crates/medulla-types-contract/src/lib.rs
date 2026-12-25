@@ -30,6 +30,7 @@ pub mod media_tag;
 #[cfg(feature = "modality-serving")]
 #[allow(missing_docs)]
 pub mod modality;
+pub mod object_root_machine;
 #[allow(missing_docs)]
 pub mod paper_ingest;
 #[allow(missing_docs)]

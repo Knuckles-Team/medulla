@@ -41,7 +41,7 @@ fn bootstrap() -> GraphBootstrap<'static> {
         graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         owner: None,
         incarnation_id: None,
-        retired: false,
+        event: medulla_types_contract::object_root_machine::ObjectRootEvent::Commit,
         graph_version: 0,
         snapshot: &|| Ok(Vec::new()),
         seal_key_id: None,
@@ -59,7 +59,7 @@ async fn seed(store: &dyn ObjectStore) {
         graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         owner: None,
         incarnation_id: None,
-        retired: false,
+        state: medulla_types_contract::object_root_machine::ObjectRootState::Live,
         graph_version: 0,
         snapshot: SegmentHeader {
             key: EMPTY_SHA256.into(),

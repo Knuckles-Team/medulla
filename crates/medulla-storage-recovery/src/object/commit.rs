@@ -20,6 +20,9 @@ use object_store::path::Path as ObjPath;
 use object_store::{ObjectStore, ObjectStoreExt, PutMode, PutOptions};
 
 use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_types_contract::object_root_machine::{
+    ObjectRootEvent, ObjectRootState, OBJECT_ROOT_MACHINE,
+};
 
 use super::fetch::{ObjectHead, SegmentHeader, VersionManifest};
 
@@ -34,8 +37,8 @@ pub struct GraphBootstrap<'a> {
     pub owner: Option<String>,
     /// The incarnation the graph's catalog row records.
     pub incarnation_id: Option<String>,
-    /// The commit deletes the graph.
-    pub retired: bool,
+    /// What the commit does to the root: it publishes a version, or deletes the graph.
+    pub event: ObjectRootEvent,
     pub graph_version: u64,
     /// The id of the key that seals the stored values of the graph's table
     /// pages; `None` when at-rest encryption is off.
@@ -51,7 +54,7 @@ impl GraphBootstrap<'_> {
         fn same(root: &Option<String>, graph: &Option<String>) -> bool {
             root.is_none() || root == graph
         }
-        !prior.retired
+        prior.state == ObjectRootState::Live
             && prior.graph_name == self.graph_name
             && prior.graph_type == self.graph_type
             && same(&prior.owner, &self.owner)
@@ -300,7 +303,7 @@ impl ObjectPublisher {
             graph_type: bootstrap.graph_type,
             owner: bootstrap.owner.clone(),
             incarnation_id: bootstrap.incarnation_id.clone(),
-            retired: false,
+            state: OBJECT_ROOT_MACHINE.initial,
             graph_version: bootstrap.graph_version,
             seal_key_id: bootstrap.seal_key_id.clone(),
             snapshot,
@@ -393,24 +396,36 @@ impl ObjectPublisher {
             key: segment_key.clone(),
             sha256: segment_key,
         };
-        let (snapshot, batches, seal_key_id, base_version) = if root.retired {
-            (SegmentHeader::empty(), Vec::new(), None, root.graph_version)
-        } else if root.continues(&prior) {
-            let mut batches = prior.batches;
-            batches.push(segment);
-            (
-                prior.snapshot,
-                batches,
-                prior.seal_key_id,
-                prior.graph_version,
-            )
-        } else {
-            (
+        let event = match root.event {
+            ObjectRootEvent::Commit if !root.continues(&prior) => ObjectRootEvent::Begin,
+            event => event,
+        };
+        let state = prior
+            .state
+            .apply(event)
+            .map_err(|refused| CommitRefusal::Remote {
+                detail: refused.to_string(),
+            })?;
+        let (snapshot, batches, seal_key_id, base_version) = match event {
+            ObjectRootEvent::Retire => {
+                (SegmentHeader::empty(), Vec::new(), None, root.graph_version)
+            }
+            ObjectRootEvent::Commit => {
+                let mut batches = prior.batches;
+                batches.push(segment);
+                (
+                    prior.snapshot,
+                    batches,
+                    prior.seal_key_id,
+                    prior.graph_version,
+                )
+            }
+            ObjectRootEvent::Begin => (
                 self.put_snapshot(tenant, graph, root).await?,
                 vec![segment],
                 root.seal_key_id.clone(),
                 root.graph_version,
-            )
+            ),
         };
 
         // Step 3: the next manifest, create-only. Losing this put before the
@@ -426,7 +441,7 @@ impl ObjectPublisher {
             graph_type: root.graph_type,
             owner: root.owner.clone(),
             incarnation_id: root.incarnation_id.clone(),
-            retired: root.retired,
+            state,
             graph_version: graph_version.unwrap_or(base_version),
             seal_key_id,
             snapshot,

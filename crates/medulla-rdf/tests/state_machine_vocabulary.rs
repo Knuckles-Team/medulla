@@ -1846,3 +1846,10 @@ fn backup_bundle_machine_matches_its_ontology() {
     sm::assert_matches(&medulla_types_contract::backup_bundle_machine::BACKUP_BUNDLE_MACHINE);
     sm::assert_extends_core("BackupBundle");
 }
+
+// spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002
+#[test]
+fn object_root_machine_matches_its_ontology() {
+    sm::assert_matches(&medulla_types_contract::object_root_machine::OBJECT_ROOT_MACHINE);
+    sm::assert_extends_core("ObjectRoot");
+}

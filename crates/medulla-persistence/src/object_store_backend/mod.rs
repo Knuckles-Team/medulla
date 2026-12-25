@@ -22,6 +22,8 @@ use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_storage_backend_spec::{BackendSpecRefusal, DurabilityClass, StorageBackendSpec};
 use medulla_storage_recovery::object::commit::{CommitRefusal, GraphBootstrap, ObjectPublisher};
 use medulla_storage_recovery::object::fetch::{ObjectFetcher, ObjectHead, ObjectReadRefusal};
+#[cfg(feature = "redb")]
+use medulla_types_contract::object_root_machine::ObjectRootState;
 use object_store::ObjectStore;
 
 mod client;
@@ -288,7 +290,7 @@ impl ObjectStoreBackend {
             graph_type: commit.catalog.graph_type,
             owner: commit.catalog.owner.clone(),
             incarnation_id: Some(commit.catalog.incarnation_id.clone()),
-            retired: commit.retired,
+            event: commit.event,
             graph_version: commit.prior_graph_version,
             seal_key_id,
             snapshot: &snapshot,
@@ -398,7 +400,7 @@ impl ObjectStoreBackend {
                     ));
                 }
             }
-            if version.retired {
+            if version.state == ObjectRootState::Retired {
                 // The graph was deleted under this incarnation. A store that still holds it
                 // stopped before its own delete was final.
                 if version.incarnation_id.is_some()

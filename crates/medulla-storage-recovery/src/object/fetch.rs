@@ -12,6 +12,7 @@
 //! one `object_store` trait that the S3 clients already use.
 
 use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_types_contract::object_root_machine::ObjectRootState;
 use object_store::path::Path as ObjPath;
 use object_store::{ObjectStore, ObjectStoreExt};
 use serde::{Deserialize, Serialize};
@@ -107,9 +108,10 @@ pub struct VersionManifest {
     /// its own. Absent in a root written before it was recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub incarnation_id: Option<String>,
-    /// The graph was deleted at this version: the root holds no data of it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub retired: bool,
+    /// The state of the root at this version. A retired root holds no data. A live one is written
+    /// without the field, so the digest of a root from before the field stays the same.
+    #[serde(default, skip_serializing_if = "is_live")]
+    pub state: ObjectRootState,
     /// The graph's authoritative version at this manifest's version. A local
     /// store whose graph version is past the head's is ahead of the root.
     pub graph_version: u64,
@@ -125,6 +127,10 @@ pub struct VersionManifest {
     pub batches: Vec<SegmentHeader>,
     /// Digest over the manifest body with `digest` empty.
     pub digest: String,
+}
+
+fn is_live(state: &ObjectRootState) -> bool {
+    *state == ObjectRootState::Live
 }
 
 impl VersionManifest {
@@ -165,7 +171,7 @@ pub struct MaterializedVersion {
     pub graph_type: GraphType,
     pub owner: Option<String>,
     pub incarnation_id: Option<String>,
-    pub retired: bool,
+    pub state: ObjectRootState,
     pub graph_version: u64,
     pub seal_key_id: Option<String>,
     pub snapshot: SegmentRef,
@@ -377,7 +383,7 @@ impl ObjectFetcher {
             graph_type: manifest.graph_type,
             owner: manifest.owner,
             incarnation_id: manifest.incarnation_id,
-            retired: manifest.retired,
+            state: manifest.state,
             graph_version: manifest.graph_version,
             seal_key_id: manifest.seal_key_id,
             snapshot,

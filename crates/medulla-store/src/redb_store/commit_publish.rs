@@ -13,6 +13,7 @@
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
 use medulla_protocol_types::mutation_batch::{MutationBatch, MutationBatchRecord};
 use medulla_protocol_types::protocol::Method;
+use medulla_types_contract::object_root_machine::ObjectRootEvent;
 use serde::{Deserialize, Serialize};
 
 use crate::redb_store::store_read::GraphMetaRecord;
@@ -91,8 +92,8 @@ pub struct PublishedCommit<'a> {
     /// The graph's catalog row as this commit leaves it; for a commit that deletes
     /// the graph, the row it removes.
     pub catalog: &'a GraphMetaRecord,
-    /// This commit deletes the graph.
-    pub retired: bool,
+    /// What this commit does to the published root: it adds a version, or deletes the graph.
+    pub event: ObjectRootEvent,
     /// The graph version this commit leaves (`None` when the commit moves no
     /// graph version).
     pub graph_version: Option<u64>,

@@ -64,6 +64,7 @@ use medulla_transaction::{
 };
 #[cfg(feature = "server")]
 use medulla_transaction::{GraftDestination, GraftedScope};
+use medulla_types_contract::object_root_machine::ObjectRootEvent;
 
 pub mod batch;
 pub use batch::bind_caller_batch;
@@ -1110,7 +1111,11 @@ impl Shard {
         receipt: &MutationBatchRecord,
         staged: Option<GraphMetaRecord>,
     ) -> Result<(), String> {
-        let retired = staged.is_none();
+        let event = if staged.is_some() {
+            ObjectRootEvent::Commit
+        } else {
+            ObjectRootEvent::Retire
+        };
         let catalog = match staged {
             Some(record) => Some(record),
             None => crate::redb_store::store_read::read_graph_meta_record(self, graph)?,
@@ -1138,7 +1143,7 @@ impl Shard {
         publisher.publish(&PublishedCommit {
             graph_fname: graph,
             catalog: &catalog,
-            retired,
+            event,
             graph_version: receipt.committed_version.target().filter(|_| {
                 matches!(
                     receipt.committed_version,
