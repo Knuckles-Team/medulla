@@ -7,7 +7,7 @@
 //! ChangeEnvelope. A refusal writes nothing.
 
 #[cfg(all(feature = "query", feature = "modality-serving"))]
-use super::repository_index::commit_labelled_write_set;
+use super::repository_index::commit_write_set_under_lane;
 use super::*;
 
 /// Default for `knob document.max_cascade_nodes`.
@@ -136,25 +136,30 @@ pub async fn handle_document_delete(
     {
         return Response::err(req_id, CascadeRefusal::NotFound.to_string());
     }
-    let plan = match plan_cascade(
-        &graph,
-        &request.tenant,
-        &request.document_id,
-        request.max_nodes.map_or(max_cascade_nodes(), |cap| {
-            usize::try_from(cap).map_or(max_cascade_nodes(), |cap| cap.min(max_cascade_nodes()))
-        }),
-    ) {
-        Ok(plan) => plan,
-        Err(refusal) => return Response::err(req_id, refusal.to_string()),
+    let max_nodes = request.max_nodes.map_or(max_cascade_nodes(), |cap| {
+        usize::try_from(cap).map_or(max_cascade_nodes(), |cap| cap.min(max_cascade_nodes()))
+    });
+    let fence = match source_ingestion_route_fence(&ctx).await {
+        Ok(fence) => fence,
+        Err(response) => return *response,
     };
-    apply_cascade(ctx, plan).await
+    // What was derived from the document while the deletion waited goes with it.
+    let planned = medulla_server_ops::api::planned::under_lane(ctx.graph_name, ctx.core, || {
+        plan_cascade(&graph, &request.tenant, &request.document_id, max_nodes)
+    });
+    match planned.await {
+        Ok((lane, plan)) => apply_cascade(ctx, lane, plan, fence).await,
+        Err(refusal) => Response::err(req_id, refusal.to_string()),
+    }
 }
 
 /// Commit the plan's removals and its deletion record as one ChangeEnvelope.
 #[cfg(all(feature = "query", feature = "modality-serving"))]
-pub async fn apply_cascade(
+async fn apply_cascade(
     ctx: GraphOpRouting<'_>,
+    lane: crate::dispatch::change_envelope::GraphWriteGuard,
     plan: medulla_document::cascade::CascadePlan,
+    (placement_epoch, fencing_token): (u64, Option<u64>),
 ) -> Response {
     use medulla_h_ingest_transcript::document_delete as delete;
     let deleted_at = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
@@ -164,12 +169,9 @@ pub async fn apply_cascade(
         Ok(write_set) => write_set,
         Err(error) => return Response::err(ctx.req_id, error),
     };
-    let (placement_epoch, fencing_token) = match source_ingestion_route_fence(&ctx).await {
-        Ok(fence) => fence,
-        Err(response) => return *response,
-    };
-    let committed = commit_labelled_write_set(
+    let committed = commit_write_set_under_lane(
         ctx,
+        lane,
         write_set,
         &delete::LABELS,
         placement_epoch,

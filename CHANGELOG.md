@@ -209,6 +209,14 @@ committed after that. Before, a changed setting applied to the next index. The s
   cluster and after a member loads it again (MEDULLA-IDENTITY-R765.9).
 - A graph that was deleted and created again by another tenant is restored from an object-store root for
   its new owner, and a root never replaces a local graph of another owner (MEDULLA-IDENTITY-R765.9).
+- Retention, the sweep of a source, the trust flag, the merge of a branch and the removal of a document
+  commit only on the rows they were planned on: a legal hold, a share or a new delivery that arrives in
+  between is respected. A merge or a flag plans again up to three times and then answers `WRITE_CONFLICT`
+  (MEDULLA-DURABLE-KERNEL-R956, MEDULLA-INGEST-WORKER-R903.7).
+- A merge where both sides changed a row works in every tenant: the engine publishes the feature schema of
+  the conflict family with the first conflict of the tenant. Before, such a merge was refused until somebody
+  published it. If it can not be published, the merge answers `CONFLICT_SCHEMA_MISSING` and changes nothing
+  (MEDULLA-BRANCH-MERGE-R005).
 - The server does not start with a tenant name that the engine keeps for itself, such as `__shard__`,
   and refuses it in a request (MEDULLA-IDENTITY-R777).
 - A held engine leaves a configured object root and a bucket with file content alone. Its release is

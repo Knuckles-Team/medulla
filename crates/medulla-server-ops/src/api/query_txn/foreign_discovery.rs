@@ -200,14 +200,15 @@ impl SourceDiscoverer for MetastoreDiscoverer {
                         }
                     }
                     Ok(lines)
-                })
-                .await
-                .map_err(|_| DiscoveryRefusal {
-                    code: ServerErrorCode::DiscoveryUnreachable,
-                    source: name.to_string(),
-                    detail: "catalog read did not finish".to_string(),
-                })?
-                .map_err(unreachable)?;
+                },
+            )
+            .await
+            .map_err(|_| DiscoveryRefusal {
+                code: ServerErrorCode::DiscoveryUnreachable,
+                source: name.to_string(),
+                detail: "catalog read did not finish".to_string(),
+            })?
+            .map_err(unreachable)?;
             Ok(hash_lines(&lines))
         })
     }

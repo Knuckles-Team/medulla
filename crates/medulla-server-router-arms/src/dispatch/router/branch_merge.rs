@@ -77,29 +77,51 @@ pub async fn handle_branch_merge(
             receipt,
         )
     };
-    let step = match ops::plan_branch_merge(state, req.id, verified, request).await {
-        Ok(step) => step,
-        Err(refusal) => return refusal,
-    };
-    let plan = match step {
-        ops::publish::MergeStep::Done(receipt) => {
-            return answer(*receipt).await;
+    let mut rounds = 0;
+    let committed = loop {
+        rounds += 1;
+        // The rows of the target are replaced and removed whole, so the merge commits only on
+        // the ones it was planned on, and is planned again when one of them changed.
+        // The rows of `main` are the ones of the graph itself. A graph that is not there yet is
+        // planned on as empty.
+        let trunk = request.target == medulla_mutation_types::branch::RESERVED_BRANCH_NAME;
+        let planned_at = {
+            let state = state.read().await;
+            let written = if trunk { &graph } else { &target_graph };
+            let entry = state.registry.get(written);
+            entry.map_or(0, |entry| entry.core.version())
+        };
+        let step = match ops::plan_branch_merge(state, req.id, verified, request.clone()).await {
+            Ok(step) => step,
+            Err(refusal) => return refusal,
+        };
+        let plan = match step {
+            ops::publish::MergeStep::Done(receipt) => {
+                return answer(*receipt).await;
+            }
+            ops::publish::MergeStep::Apply(plan) => *plan,
+        };
+        // MEDULLA-BRANCH-MERGE-R007: a merge into `main` that `main` also moved for joins the
+        // two sides' changed files before anything commits; a row both edited refuses
+        // `REQUIREMENT_EDIT_CONFLICT` (MEDULLA-SDLC-R012.6).
+        let plan = match seal_trunk_merge(state, verified, plan).await {
+            Ok(plan) => plan,
+            Err(refusal) => return Response::err(req.id, refusal),
+        };
+        let effects = RouterMergeEffects {
+            state,
+            req,
+            verified,
+            planned_at,
+            rows_changed: std::sync::atomic::AtomicBool::new(false),
+        };
+        let committed = plan.commit(&effects).await;
+        let changed = effects.rows_changed.into_inner();
+        if !changed || rounds == medulla_server_mutation::mutation::planned_on::PLAN_ROUNDS {
+            break committed;
         }
-        ops::publish::MergeStep::Apply(plan) => *plan,
     };
-    // MEDULLA-BRANCH-MERGE-R007: a merge into `main` that `main` also moved for joins the two
-    // sides' changed files before anything commits; a row both edited refuses
-    // `REQUIREMENT_EDIT_CONFLICT` (MEDULLA-SDLC-R012.6).
-    let plan = match seal_trunk_merge(state, verified, plan).await {
-        Ok(plan) => plan,
-        Err(refusal) => return Response::err(req.id, refusal),
-    };
-    let effects = RouterMergeEffects {
-        state,
-        req,
-        verified,
-    };
-    match plan.commit(&effects).await {
+    match committed {
         Ok(receipt) => answer(receipt).await,
         Err(MergeCommitError::Graph(refusal)) => Response::err(req.id, refusal),
         Err(MergeCommitError::Store(detail)) => Response::err(req.id, detail),
@@ -231,6 +253,10 @@ struct RouterMergeEffects<'a> {
     state: &'a Arc<RwLock<ServerState>>,
     req: &'a DispatchHeader,
     verified: &'a VerifiedRequestContext,
+    /// The version of the target graph the merge was planned on; 0 for a new graph.
+    planned_at: u64,
+    /// A row of the target changed since, so the merge stored nothing.
+    rows_changed: std::sync::atomic::AtomicBool,
 }
 
 #[cfg(feature = "redb")]
@@ -255,15 +281,25 @@ impl medulla_h_graph::graph_ops::branch::publish::MergeEffects for RouterMergeEf
         let write = medulla_protocol_types::mutation_batch::planned_from_stored_rows(
             Method::BatchUpdate { operations_msgpack },
         )?;
-        let applied = dispatch_boxed(dispatch_graph_op(
+        let write = dispatch_boxed(dispatch_graph_op(
             self.state,
             graph,
             self.req.id,
             self.req.agent_id.as_deref(),
             self.verified,
             write,
-        ))
-        .await;
+        ));
+        use medulla_server_mutation::mutation::planned_on::{planned_on, ROWS_CHANGED};
+        let rows = operations
+            .iter()
+            .filter(|operation| operation.get("source").is_none())
+            .filter_map(|operation| operation.get("id")?.as_str().map(str::to_string))
+            .collect();
+        let Some(applied) = planned_on(graph, self.planned_at, rows, write).await else {
+            self.rows_changed
+                .store(true, std::sync::atomic::Ordering::Release);
+            return Err(ROWS_CHANGED.to_string());
+        };
         match applied.refusal_text() {
             Some(refusal) => Err(refusal),
             None => Ok(()),

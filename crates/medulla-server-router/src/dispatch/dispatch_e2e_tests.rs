@@ -4,3 +4,5 @@ mod elevation;
 mod governed;
 mod graph;
 mod identity;
+#[cfg(feature = "redb")]
+mod planned;

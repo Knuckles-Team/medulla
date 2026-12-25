@@ -1257,8 +1257,49 @@ async fn set_trust_flag(
     flag: &str,
     reason: &str,
 ) -> Result<StewardshipReceipt, String> {
+    static FLAGS: std::sync::OnceLock<Vec<Arc<tokio::sync::Mutex<()>>>> =
+        std::sync::OnceLock::new();
+    use medulla_server_mutation::mutation::planned_on::{PLAN_ROUNDS, ROWS_CHANGED};
+    let tenant = target.verified.tenant();
+    // Two flags of one asset are planned one after the other, each on what the other stored.
+    let _flags = medulla_server_api_knob_config::routed_write_coalescer::striped_lock(
+        &FLAGS,
+        &format!("{tenant}\u{1f}{asset}"),
+    )
+    .await;
+    let mut stored = None;
+    for _ in 0..PLAN_ROUNDS {
+        stored = write_trust_flag(state, target, asset, flag, reason).await?;
+        if stored.is_some() {
+            break;
+        }
+    }
+    let id = stored.ok_or_else(|| ROWS_CHANGED.to_string())?;
+    let scopes = TargetScopes {
+        asset: Some(asset.to_string()),
+        concept_scheme: None,
+        domain: None,
+    };
+    receipt(state, target, id, &scopes, None, None).await
+}
+
+/// Plan one trust flag on the stored rows and write it: the id of the flag, or `None` when the
+/// asset changed while the write waited.
+async fn write_trust_flag(
+    state: &Arc<RwLock<ServerState>>,
+    target: &GraphTarget<'_>,
+    asset: &str,
+    flag: &str,
+    reason: &str,
+) -> Result<Option<String>, String> {
+    use medulla_server_mutation::mutation::planned_on::planned_on;
     let tenant = target.verified.tenant();
     let principal = target.verified.agent_id();
+    let version = {
+        let state = state.read().await;
+        let entry = state.registry.get(target.graph);
+        entry.map_or(0, |entry| entry.core.version())
+    };
     let others = other_trust_flags(state, target, asset, principal).await?;
     // An asset loaded from RDF may be keyed by its bracketed IRI; the flag lands on the node
     // that exists.
@@ -1270,13 +1311,14 @@ async fn set_trust_flag(
         }
     }
     let plan = plan_trust_flag(tenant, principal, asset, flag, reason, &others, asset_node)?;
-    write_batch(state, target, &plan.operations).await?;
-    let scopes = TargetScopes {
-        asset: Some(asset.to_string()),
-        concept_scheme: None,
-        domain: None,
-    };
-    receipt(state, target, plan.id, &scopes, None, None).await
+    // The asset is written back whole, so its owner, its sharing and every other field must
+    // still be the ones that were read.
+    let rows = vec![asset.to_string(), format!("<{asset}>")];
+    let write = write_batch(state, target, &plan.operations);
+    match planned_on(target.graph, version, rows, write).await {
+        Some(written) => written.map(|_| Some(plan.id)),
+        None => Ok(None),
+    }
 }
 
 #[cfg(test)]
