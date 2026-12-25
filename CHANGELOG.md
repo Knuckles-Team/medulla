@@ -30,6 +30,20 @@ loopback address only.
 
 ---
 
+## Added (3.3.6): a backup holds the files, and a restored engine waits for its release
+
+- **After a restore the engine is held.** It fires no schedule, delivers no outbox row and hands out no
+  work (`ENGINE_HELD`) until an administrator releases it with the new operation `ReleaseHold`; reads
+  and writes work. Without `execute` the operation says what waits. `Health` and `/readyz` list the hold
+  as `engine_hold` (MEDULLA-DURABLE-KERNEL-R862.20, MEDULLA-DURABLE-KERNEL-R862.21).
+- **The data directory has a new file, `ENGINE_STATE.json`.** It says whether the engine serves, is held,
+  was released or was retired. The first start writes it. A graph store of this release without the
+  file is held, so copy the whole data directory (MEDULLA-DURABLE-KERNEL-R862.20).
+- `store-upgrade rebind` holds a copied data directory. With `--retire-source` the source is retired,
+  and the engine at the new place works at once (MEDULLA-DURABLE-KERNEL-R862.22).
+
+---
+
 ## Fixed (3.3.6): refusals, deletes, imports and sources
 
 - `System` and an administrator can import the image of a graph with rows of several owners again; each
@@ -57,6 +71,8 @@ loopback address only.
   its new owner, and a root never replaces a local graph of another owner (MEDULLA-IDENTITY-R765.9).
 - The server does not start with a tenant name that the engine keeps for itself, such as `__shard__`,
   and refuses it in a request (MEDULLA-IDENTITY-R777).
+- Schedules and queued jobs from before a start go on by themselves; no job request is needed first
+  (MEDULLA-DURABLE-KERNEL-R862.24).
 - A one-shot schedule whose time is over is refused with `INVALID_SCHEDULE`, and one whose time passes
   while it is stored fires once (MEDULLA-PLACEMENT-R751.754, MEDULLA-PLACEMENT-R751.757).
 - `ClusterMembers` answers on a single engine with `--auth-mode none` (MEDULLA-IDENTITY-R003.10).

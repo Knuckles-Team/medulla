@@ -439,6 +439,7 @@ impl Method {
             | Self::PlacementAdmin { .. }
             | Self::Backup { .. }
             | Self::Restore { .. }
+            | Self::ReleaseHold { .. }
             | Self::CreateChannel { .. }
             | Self::JoinChannel { .. }
             | Self::LeaveChannel { .. }

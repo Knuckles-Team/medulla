@@ -33,7 +33,7 @@ fn foreground_preempts() -> bool {
 /// The worker loop: claim a downtime job only while the foreground leaves room, run it, and
 /// settle a failed attempt the way the analytics pool does.
 pub(super) async fn downtime_worker_loop(
-    _state: Arc<RwLock<ServerState>>,
+    state: Arc<RwLock<ServerState>>,
     store: Arc<JobStore>,
     timing: AnalyticsWorkerTiming,
 ) {
@@ -45,6 +45,9 @@ pub(super) async fn downtime_worker_loop(
         max_reserved_cpu_ms: u64::MAX,
     };
     loop {
+        if super::wait_while_held(&state, timing.poll_ms).await {
+            continue;
+        }
         if foreground_preempts() {
             tokio::time::sleep(Duration::from_millis(timing.poll_ms)).await;
             continue;

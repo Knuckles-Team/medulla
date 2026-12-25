@@ -969,6 +969,7 @@ mod tests {
         ("CatalogReassign", "prepared/committed admin MutationBatch saga around the durable tenant catalog"),
         ("CatalogRemove", "prepared/committed admin MutationBatch saga around the durable tenant catalog"),
         ("RebalanceExecute", "prepared/committed admin MutationBatch saga around cluster-wide rebalance"),
+        ("ReleaseHold", "prepared/committed admin MutationBatch saga around the end of the hold of a restored engine"),
         ("Restore", "prepared/committed admin MutationBatch saga around online restore/PITR"),
         ("RaftAddLearner", "leader-only openraft add_learner via medulla_h_admin_content::raft_admin::try_handle against MultiRaft directly -- no GraphCore/graph_name in scope, cluster-wide like Reshard/CatalogAssign above"),
         ("RaftChangeMembership", "leader-only openraft change_membership via medulla_h_admin_content::raft_admin::try_handle against MultiRaft directly -- no GraphCore/graph_name in scope, cluster-wide like Reshard/CatalogAssign above"),

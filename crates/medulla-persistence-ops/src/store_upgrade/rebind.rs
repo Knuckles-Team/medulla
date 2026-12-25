@@ -17,11 +17,22 @@
 //! host or the old disk is lost, the copy has to prove itself
 //! (MEDULLA-DURABLE-KERNEL-R862.12): every store was closed cleanly, every page
 //! matches its checksum and every row passes the recovery scan.
+//!
+//! The files do not say whether an engine still runs on the source, so the engine on the copy is
+//! held until a person releases it. A move that retires the source is not held: the command takes
+//! the lock of the source, which no running engine allows, and no engine starts there afterwards
+//! (MEDULLA-DURABLE-KERNEL-R862.22). `rebind` of a retired directory brings it back, held.
+//!
+//! A hold must survive the loss of its record, and a graph store of an earlier layout does not show
+//! that there was one. `rebind` therefore upgrades such a copy to the layout of this build.
 
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use medulla_direct_state::hold::{
+    arrive, copied_record, hold_copy, retire_store, retired_to, FoundRecord,
+};
 use medulla_storage::{
     rebind_copied_store, rebind_verified_copy, recovery_store_data_fingerprint,
     store_closed_cleanly, store_root_is_current, validate_recovery_store_read_only,
@@ -29,16 +40,21 @@ use medulla_storage::{
 };
 use medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity;
 use medulla_storage_recovery::physical::read_only::open_read_only;
+use medulla_types_contract::engine_hold_machine::EngineHoldState;
 
 use super::discover::{discover_complete, StoreFile};
-use super::existing_directory;
+use super::engine_record::{evidence, now_ms, StoreEvidence};
 use super::report::{Report, StoreReport, StoreStatus};
+use super::{apply_locked, existing_directory, ApplyOptions};
 
 /// What `rebind` was asked to do.
 #[derive(Debug, Clone)]
 pub struct RebindOptions {
     /// The data directory the copy was made from; `None` when it can not be read any more.
     pub copied_from: Option<PathBuf>,
+    /// Retire the source, so that no engine starts on it any more. It must be readable, and no
+    /// engine may run on it.
+    pub retire_source: bool,
     /// The explicit confirmation. Without it nothing is opened.
     pub confirm: bool,
 }
@@ -72,6 +88,20 @@ fn rebind_stores(data_dir: &Path, options: &RebindOptions) -> Result<Vec<StoreRe
     let copied_from = copied_from.map(existing_directory).transpose()?;
     // The same single-writer lock the engine holds for its whole lifetime.
     let _lease = medulla_core_lifecycle::persist_lock::acquire(&data_dir.to_string_lossy())?;
+    let _source_lease = match (options.retire_source, &copied_from) {
+        (false, _) => None,
+        (true, Some(source)) => Some(
+            medulla_core_lifecycle::persist_lock::acquire(&source.to_string_lossy())
+                .map_err(|error| format!("REBIND_SOURCE_RUNS: {error}"))?,
+        ),
+        (true, None) => {
+            return Err(
+                "REBIND_SOURCE_MISSING: --retire-source needs the source: name it with \
+                 --copied-from"
+                    .to_string(),
+            )
+        }
+    };
     let stores = discover_complete(&data_dir, true)?;
 
     let mut reports = Vec::with_capacity(stores.len());
@@ -134,6 +164,21 @@ fn rebind_stores(data_dir: &Path, options: &RebindOptions) -> Result<Vec<StoreRe
         fingerprints.push(recovery_store_data_fingerprint(&pair.store.path)?);
     }
 
+    // The copy is held before the first store of it opens. An interrupted move stays held, and the
+    // record of the copy says so the next time.
+    let moved_away = retired_to(&data_dir).filter(|_| pairs.is_empty());
+    let found = evidence(&data_dir)?;
+    let before = copied_record(&data_dir, found != StoreEvidence::NoRecordYet);
+    let was_held = before.state() == EngineHoldState::Held;
+    if let Some(place) = &moved_away {
+        let reason = format!("its engine was moved to {place} and can still run there");
+        hold_copy(&data_dir, before, &reason, now_ms())?;
+    } else if !pairs.is_empty() {
+        let reason = "its data directory was copied, and the engine it was copied from can still \
+                      run";
+        hold_copy(&data_dir, before, reason, now_ms())?;
+    }
+
     for (pair, source_fingerprint) in pairs.iter().zip(fingerprints) {
         match &pair.source {
             Some(source) => rebind_copied_store(&pair.store.path, source)?,
@@ -153,7 +198,28 @@ fn rebind_stores(data_dir: &Path, options: &RebindOptions) -> Result<Vec<StoreRe
             },
         ));
     }
+    if found == StoreEvidence::NoRecordYet && is_held(&data_dir) {
+        let upgraded = apply_locked(&data_dir, &ApplyOptions::default())?;
+        if let Some(problem) = upgraded.problem() {
+            return Err(format!(
+                "REBIND_NOT_UPGRADED: every store is bound to {}, which is held, and its stores \
+                 could not be upgraded: {problem}",
+                data_dir.display()
+            ));
+        }
+    }
+    if let (true, Some(source)) = (options.retire_source, &copied_from) {
+        let source_retired = retire_store(source, &data_dir, now_ms())?;
+        if !pairs.is_empty() {
+            arrive(&data_dir, source_retired, was_held)?;
+        }
+    }
     Ok(reports)
+}
+
+fn is_held(data_dir: &Path) -> bool {
+    matches!(FoundRecord::read(data_dir), FoundRecord::Known(record)
+        if record.state() == EngineHoldState::Held)
 }
 
 /// The same-named store of the directory the copy was made from.

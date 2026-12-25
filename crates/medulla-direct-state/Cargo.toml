@@ -21,7 +21,9 @@ tokio = { version = "1.53", features = ["sync"] }
 uuid = { version = "1.28", features = ["v4"] }
 rustix = { version = "1.1.5", features = ["fs", "process"] }
 serde_bytes = "0.11.19"
+serde_json = "1.0"
 tempfile = "3"
+thiserror = "2.0"
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]

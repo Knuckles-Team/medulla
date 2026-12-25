@@ -15039,6 +15039,13 @@ class MethodBackup(BaseModel):
     params: MethodBackupParams
 
 
+class MethodReleaseHold(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["ReleaseHold"]
+    params: MethodReleaseHoldParams
+
+
 class MethodRestore(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -20178,6 +20185,7 @@ Method = Annotated[
         MethodPlacementRoute,
         MethodPlacementAdmin,
         MethodBackup,
+        MethodReleaseHold,
         MethodRestore,
         MethodCreateChannel,
         MethodJoinChannel,
@@ -23965,6 +23973,13 @@ class MethodRevisionProposalListParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     request: RevisionProposalListRequest
+
+
+class MethodReleaseHoldParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    drop_before_ms: Annotated[int, Field(ge=0)] | None = None
+    execute: bool = False
 
 
 class MethodRestoreParams(BaseModel):
@@ -28552,6 +28567,35 @@ class ResourceTargetSnapshot(BaseModel):
 class ResourceTargetSnapshotKind(str, Enum):
     LOCAL = "local"
     INVENTORY_ALIAS = "inventory_alias"
+
+
+class HeldOutbox(BaseModel):
+    """The outbox rows of one target that wait while the engine is held."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    at_least: bool = False
+    consumer: str
+    graph: str
+    oldest_ms: Annotated[int, Field(ge=0)]
+    rows: Annotated[int, Field(ge=0)]
+    topic: str
+
+
+class HoldReport(BaseModel):
+    """Whether the engine is held, and what waits for its release."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    drop_before_ms: Annotated[int, Field(ge=0)] | None = None
+    drop_before_required: bool = False
+    held: bool
+    outbox: list[HeldOutbox]
+    reason: str | None = None
+    released: bool
+    schedules_due: Annotated[int, Field(ge=0)]
+    schedules_oldest_ms: Annotated[int, Field(ge=0)] | None = None
+    since_ms: Annotated[int, Field(ge=0)] | None = None
 
 
 class RestoreReceipt(BaseModel):
@@ -53024,7 +53068,9 @@ __all__ = [
     "MethodResourceReservationStatusParams",
     "MethodResourceStatsPage",
     "MethodResourceStatsPageParams",
+    "MethodReleaseHold",
     "MethodRestore",
+    "MethodReleaseHoldParams",
     "MethodRestoreParams",
     "MethodRetireSealedRecord",
     "MethodRetireSealedRecordParams",
@@ -53855,6 +53901,8 @@ __all__ = [
     "ResourceSnapshot",
     "ResourceTargetSnapshot",
     "ResourceTargetSnapshotKind",
+    "HeldOutbox",
+    "HoldReport",
     "RestoreReceipt",
     "RetireSealedRecordRequest",
     "RetrievalCandidateWire",

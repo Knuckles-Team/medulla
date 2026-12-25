@@ -18,6 +18,7 @@ use std::sync::Arc;
 use tracing::info;
 
 use medulla_server_api::state::ServerState;
+use medulla_types_contract::engine_hold_machine::EngineWork;
 
 /// Service configuration read by the startup steps (the binary flattens this into its CLI).
 #[derive(clap::Args, Debug)]
@@ -551,10 +552,8 @@ pub fn acquire_persist_lock(
 fn migrate_stores_on_open(dir: &str, lock: &medulla_core_lifecycle::persist_lock::PersistDirLock) {
     use medulla_persistence_ops::store_upgrade as upgrade;
 
-    medulla_persistence_shardops::restore_run::refuse_interrupted_restore(std::path::Path::new(
-        dir,
-    ))
-    .unwrap_or_else(|error| exit_with(error, 1));
+    upgrade::admit_engine(std::path::Path::new(dir), lock)
+        .unwrap_or_else(|error| exit_with(error, 1));
     let step = medulla_observe::startup().step("store_migration", "");
     let enabled = upgrade::auto_migrate_enabled().unwrap_or_else(|error| exit_with(error, 2));
     if !enabled {
@@ -961,6 +960,24 @@ pub fn compose_server_state(
         use medulla_server_lake::lake::LakeStateExt;
         state.set_lake(Arc::default());
     }
+    if let Some(dir) = persist_dir.as_deref() {
+        state.hold = medulla_direct_state::hold::EngineHold::open(std::path::Path::new(dir));
+        #[cfg(all(feature = "streaming", feature = "cdc-kafka"))]
+        if let Some(hub) = state
+            .cdc_hub()
+            .filter(|_| !state.hold.allows(EngineWork::ChangeStream))
+        {
+            hub.hold_sink();
+        }
+        if let Some(record) = state.hold.held() {
+            tracing::warn!(
+                "HELD: this engine fires no schedule, delivers no outbox row and hands out no \
+                 work until an administrator releases it with {}: {}",
+                medulla_direct_state::hold::RELEASE_OPERATION,
+                record.reason()
+            );
+        }
+    }
     state.persist_dir = persist_dir;
     state.persistence = stores.persistence;
     state.max_in_flight = Arc::new(tokio::sync::Semaphore::new(limits.max_in_flight));
@@ -1273,7 +1290,14 @@ async fn archive_loop(
 ) {
     use medulla_persistence::AsRedb;
     loop {
-        let persistence = state.read().await.persistence.clone();
+        // A held engine can be a copy of one that still archives into the same place.
+        let persistence = {
+            let current = state.read().await;
+            current
+                .persistence
+                .clone()
+                .filter(|_| current.hold.allows(EngineWork::Archive))
+        };
         if let Some(redb) = persistence.as_ref().and_then(|backend| backend.as_redb()) {
             match redb.archive_pass(&archive, ARCHIVE_TENANT, &policy).await {
                 Ok(report) => tracing::debug!(
@@ -1548,6 +1572,28 @@ pub async fn retention_cleanup_tick(state: SharedState) {
         crate::retention_cleanup::run_tick(&state, medulla_server_api::txn::now_ms()).await;
     if removed > 0 {
         tracing::info!(removed, "Retention cleanup: removed aged node(s) (R700.3)");
+    }
+}
+
+/// Start the job workers and the schedule tick of an engine that has work from before: its job
+/// store exists, or its store was restored. Other engines start them with the first job request
+/// (MEDULLA-DURABLE-KERNEL-R862.24).
+#[cfg(feature = "jobs")]
+pub async fn resume_job_workers(state: SharedState) {
+    let has_earlier_work = {
+        let current = state.read().await;
+        current.hold.was_duplicated()
+            || current.persist_dir.as_deref().is_some_and(|dir| {
+                std::path::Path::new(dir)
+                    .join(medulla_jobs::store::JOB_STORE_FILE)
+                    .exists()
+            })
+    };
+    if !has_earlier_work {
+        return;
+    }
+    if let Err(error) = medulla_h_jobs::jobs::ensure_colocated_workers(&state).await {
+        tracing::error!(%error, "Schedules and job workers did not start");
     }
 }
 

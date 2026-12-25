@@ -329,6 +329,11 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-DURABLE-KERNEL-R862.10.1: no move while a backup runs.
     ("Reshard", &["BACKUP_RUNNING"]),
     ("RebalanceExecute", &["BACKUP_RUNNING"]),
+    // MEDULLA-DURABLE-KERNEL-R862.21: a release that can not be audited does not happen.
+    (
+        "ReleaseHold",
+        &["AUDIT_UNAVAILABLE", "DROP_BEFORE_REQUIRED"],
+    ),
     // MEDULLA-DURABLE-KERNEL-R068.6: a commit over several graphs that stopped after a graph.
     ("Commit", &["TRANSACTION_PARTIALLY_COMMITTED"]),
     // MEDULLA-CONTRACT-R054: the served contract read's pagination refusals.
@@ -3277,6 +3282,10 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
     ) {
         codes.insert("SERIES_CHUNK_UNREADABLE");
     }
+    // MEDULLA-DURABLE-KERNEL-R862.20: a held engine hands out no work.
+    if medulla_protocol_types::protocol::method_hands_out_work(id) {
+        codes.insert("ENGINE_HELD");
+    }
     // MEDULLA-DURABLE-KERNEL-R862.6: an online move never replaces another copy of the graph.
     if matches!(id, "Reshard" | "RebalanceExecute") {
         codes.insert("GRAPH_COPY_ON_DESTINATION");
@@ -3752,6 +3761,8 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
 /// organization constitution Article XXXI). Each may answer the typed record
 /// `{code: TRANSITION_REFUSED, machine, from, event, reason}`.
 pub const MACHINE_METHODS: &[&str] = &[
+    // MEDULLA-DURABLE-KERNEL-R862.21: a release moves the engine hold machine.
+    "ReleaseHold",
     // MEDULLA-DECISION-ENGINE-R901: `GoalControl` moves the goal machine.
     "GoalControl",
     // MEDULLA-UNIFIED-DATA-PLANE-R790: `ConnectorRunRecord` moves the connector run machine.

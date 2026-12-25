@@ -1121,7 +1121,9 @@ ex:parent a owl:ReflexiveProperty .
         // the two new modules. The class renames of 71e60b8248 are count-neutral.
         // +50 (measured, 32_763 -> 32_813; MEDULLA-CQ-XSRC-R013): the five peer key
         // relationships of link-keys-v1.ttl and their inverses, five triples each.
-        assert_eq!(composed.ontology.len(), 32_813);
+        // +114 (MEDULLA-DURABLE-KERNEL-R862.20): the :EngineHoldMachine block in
+        // state-machines-v1.ttl, by an RDF parse of that file, as for the next four.
+        assert_eq!(composed.ontology.len(), 32_927);
 
         let ontology_subjects: BTreeSet<String> = composed
             .ontology

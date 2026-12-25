@@ -29,6 +29,12 @@ closed_error_codes! {
         BackupRefused => "BACKUP_REFUSED",
         /// A graph is not moved between shards while a backup runs (MEDULLA-DURABLE-KERNEL-R862.10.1).
         BackupRunning => "BACKUP_RUNNING",
+        /// An engine on a restored store hands out no work before its release
+        /// (MEDULLA-DURABLE-KERNEL-R862.20).
+        EngineHeld => "ENGINE_HELD",
+        /// The release of a held engine has to name the time before which outbox rows are left out,
+        /// because the record of an earlier release is lost (MEDULLA-DURABLE-KERNEL-R862.21).
+        DropBeforeRequired => "DROP_BEFORE_REQUIRED",
         /// A read met a graph whose durable material is only partly in memory (MEDULLA-OBSERVE-R001.1).
         PartialMaterialization => "PARTIAL_MATERIALIZATION",
         /// The stored rows of a graph could not be loaded (MEDULLA-DURABLE-KERNEL-R862.14).

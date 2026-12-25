@@ -18584,6 +18584,23 @@ class AdminClient:
             )
         ).payload
 
+    async def release_hold(
+        self, *, execute: bool = False, drop_before_ms: int | None = None
+    ) -> dict[str, Any]:
+        """Release an engine on a restored store (MEDULLA-DURABLE-KERNEL-R862.21).
+
+        Until then it fires no schedule, delivers no outbox row and hands out no work.
+        Without ``execute`` nothing changes and the answer says what waits: ``held``,
+        ``reason``, ``since_ms``, ``schedules_due``, ``schedules_oldest_ms`` and
+        ``outbox`` with the rows of each target. ``drop_before_ms`` leaves out the
+        outbox rows that were made before this time."""
+        return (
+            await _gen.storage.send_release_hold(
+                self._client,
+                {"execute": execute, "drop_before_ms": drop_before_ms},
+            )
+        ).payload
+
     async def audit_verify(self) -> dict[str, Any]:
         """Walk this graph's durable, hash-chained audit log
         (CONCEPT:MEDULLA-KG.sharding.row-level-security)

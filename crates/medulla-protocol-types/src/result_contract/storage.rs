@@ -44,7 +44,7 @@ use medulla_protocol_types_result_contract::result_contract::Dynamic;
 #[cfg(feature = "query")]
 use medulla_protocol_types_result_contract::storage_wire::SqlSourceBatchResult;
 use medulla_protocol_types_result_contract::storage_wire::{
-    BackupReceipt, KvCasOutcome, KvEntry, KvNamespaceClass, KvScanPage, KvWriteReceipt,
+    BackupReceipt, HoldReport, KvCasOutcome, KvEntry, KvNamespaceClass, KvScanPage, KvWriteReceipt,
     RestoreReceipt, SqliteExportReport, SqliteImportReport,
 };
 use medulla_query_types::series_expr::DerivedSeriesReceipt;
@@ -62,6 +62,7 @@ method_results! {
     ApplyLedger(ApplyLedger) => Text<String>;
     Backup(Backup) => Json<BackupReceipt>;
     Restore(Restore) => Json<RestoreReceipt>;
+    ReleaseHold(ReleaseHold) => Json<HoldReport>;
     AgentLibraryCurrent(AgentLibrary / "current") => Raw<Option<AgentLibraryEntry>>;
     AgentLibraryHistory(AgentLibrary / "history") => Raw<Vec<AgentLibraryEntry>>;
     AgentLibraryPublish(AgentLibrary / "publish") => Raw<AgentLibraryWriteResult>;

@@ -214,3 +214,32 @@ def test_reopened_store_lists_graphs_for_the_stored_policy(writer, tmp_path):
     store.run(binary, reopened)
     # A second restart of the upgraded store still lists both graphs.
     store.run(binary, reopened)
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R862.20")
+@pytest.mark.parametrize("writer", _writers())
+def test_the_first_start_on_a_store_of_the_last_release_serves(writer, tmp_path):
+    """The last release keeps no engine record. Its store serves and is not held."""
+
+    binary = find_server_binary()
+    if binary is None:
+        pytest.skip("build the full-featured engine binary before this served test")
+    store = _Store(tmp_path)
+    record = store.persist / "ENGINE_STATE.json"
+    held: list[bool] = []
+
+    async def asks() -> None:
+        client = await _connect(store.socket, _context())
+        try:
+            held.append((await client.admin.release_hold())["held"])
+        finally:
+            await client.close()
+
+    store.run(writer or binary, lambda: _written(store.socket))
+    assert record.exists() == (not writer)
+    store.run(binary, asks)
+    assert json.loads(record.read_text())["state"] == "serving"
+    # The present layout of the graph store shows that there was a record.
+    record.unlink()
+    store.run(binary, asks)
+    assert held == [False, True]

@@ -30,6 +30,7 @@ use medulla_jobs::schedule_run::{
 };
 use medulla_protocol_types::protocol::Request;
 use medulla_types::clock::Clock;
+use medulla_types_contract::schedule_machine::ScheduleState;
 use serde_json::{json, Value};
 
 use super::*;
@@ -194,7 +195,14 @@ async fn tick_once(
     clock: &dyn Clock,
     poll_s: u64,
 ) {
+    // A held engine follows no schedule: after its release every graph starts with the rule for
+    // the windows it missed (MEDULLA-DURABLE-KERNEL-R862.20).
     let now = clock.now_ms();
+    if !state.read().await.hold.allows(EngineWork::Schedules) {
+        cache.followed.clear();
+        *last_ms = now + 1;
+        return;
+    }
     let from = std::mem::replace(last_ms, now + 1);
     if let Err(error) = tick_pass(state, host, cache, from, now, poll_s).await {
         eprintln!("schedule tick pass failed: {error}");
@@ -682,6 +690,50 @@ async fn relint_stored_queries(
         .authorize(host, fence, now_ms)
         .map_err(|e| e.to_string())?;
     commit(state, graph, operations).await
+}
+
+/// The schedules with a time that passed and that nobody acted on, and the oldest of these times:
+/// what a held engine did not fire (`MEDULLA-DURABLE-KERNEL-R862.21`).
+pub(super) async fn passed_schedules(
+    state: &Arc<RwLock<ServerState>>,
+) -> Result<(u64, Option<u64>), String> {
+    let (mut graphs, signed_in): (Vec<String>, bool) = {
+        let current = state.read().await;
+        let listed = current.registry.list().into_iter();
+        (
+            listed.map(|(graph, _)| graph).collect(),
+            !current.local_anonymous,
+        )
+    };
+    graphs.sort();
+    let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+    let scan = PassScan {
+        from_ms: now_ms,
+        followed: false,
+        lookback_ms: medulla_server_api_knob_config::knob_config::knobs()
+            .jobs_schedule_missed_lookback_s
+            .saturating_mul(1_000),
+    };
+    let mut cache = ScheduleCache::default();
+    let mut oldest = Vec::new();
+    // One graph at a time: after a restore most of them are not in memory yet.
+    for name in graphs {
+        let opened = medulla_server_api::api::reentry::open_graphs(state, vec![name]).await?;
+        for (graph, core) in opened {
+            for record in cache.schedules(&graph, &core, now_ms) {
+                let waits = signed_in && super::schedules::waits_for_owner(&record);
+                if record.state != ScheduleState::Enabled || waits {
+                    continue;
+                }
+                let start = scan
+                    .start_ms(&record.spec, &load_run(&core, &record))
+                    .max(record.resumed_ms);
+                let windows = record.spec.due_windows(start, now_ms + 1);
+                oldest.extend(windows.ok().and_then(|due| due.into_iter().min()));
+            }
+        }
+    }
+    Ok((oldest.len() as u64, oldest.into_iter().min()))
 }
 
 /// The run record of a schedule, the initial one when none is stored.

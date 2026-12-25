@@ -58,6 +58,7 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_jobs::model::InputSnapshotHandle;
 use medulla_jobs::store::{JobStore, SubmitSpec};
 use medulla_types_contract::contract::Nonce;
+use medulla_types_contract::engine_hold_machine::EngineWork;
 use medulla_types_contract::schedule_machine::ScheduleEvent;
 use medulla_work_types::jobs::JobKind;
 use medulla_work_types::jobs::JobOp;
@@ -302,6 +303,28 @@ pub use publication::{
 use submit::*;
 use worker_publish::*;
 use worker_requests::*;
+
+/// Whether this engine is held, after one poll interval when it is: a worker of a held engine
+/// takes no work and looks again (`MEDULLA-DURABLE-KERNEL-R862.20`).
+async fn wait_while_held(state: &Arc<RwLock<ServerState>>, poll_ms: u64) -> bool {
+    let held = !state.read().await.hold.allows(EngineWork::Jobs);
+    if held {
+        tokio::time::sleep(std::time::Duration::from_millis(poll_ms)).await;
+    }
+    held
+}
+
+/// What a held engine did not fire: the number of schedules with a time that passed and that
+/// nobody acted on, and the oldest of these times.
+pub async fn passed_schedules(
+    state: &Arc<RwLock<ServerState>>,
+) -> Result<(u64, Option<u64>), String> {
+    if state.read().await.hold.allows(EngineWork::Schedules) {
+        return Ok((0, None));
+    }
+    schedule_tick::passed_schedules(state).await
+}
+
 /// Classify a job-store refusal: a lifecycle transition the job's state forbids
 /// is a conflict, an unknown job is invalid input, and a store fault is internal.
 pub(super) fn job_refusal(error: &medulla_jobs::JobError) -> String {

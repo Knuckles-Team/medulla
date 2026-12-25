@@ -1825,3 +1825,10 @@ fn observe_machines_match_edge_tables() {
     }
     assert!(!MACHINES.contains("owl:imports"));
 }
+
+// spec: MEDULLA-DURABLE-KERNEL-R862.20
+#[test]
+fn engine_hold_machine_matches_its_ontology() {
+    sm::assert_matches(&medulla_types_contract::engine_hold_machine::ENGINE_HOLD_MACHINE);
+    sm::assert_extends_core("EngineHold");
+}

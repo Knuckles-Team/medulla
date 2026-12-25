@@ -1,5 +1,8 @@
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod cluster;
+/// The release of an engine on a restored store.
+#[cfg(feature = "redb")]
+mod release_hold;
 #[cfg(test)]
 mod workflow_registry_tests;
 // Declared in every build -- the dispatch arm that reaches it carries no cfg;
