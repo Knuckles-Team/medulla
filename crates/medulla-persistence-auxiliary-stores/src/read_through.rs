@@ -47,6 +47,17 @@ impl ReadThrough for BackendReadThrough {
             Err(e) => NodeReadOutcome::Unavailable(format!("graph '{}': {}", self.graph_fname, e)),
         }
     }
+
+    fn read_node_blobs(&self, node_ids: &[&str]) -> Vec<NodeReadOutcome> {
+        match self
+            .backend
+            .read_nodes_blocking(&self.graph_fname, node_ids)
+        {
+            Ok(rows) => rows.into_iter().map(NodeReadOutcome::from_option).collect(),
+            // One of them can not be read: each says for itself whether it can.
+            Err(_) => node_ids.iter().map(|id| self.read_node_blob(id)).collect(),
+        }
+    }
 }
 
 /// Builds per-graph read-throughs over a shared backend. The factory sanitizes the

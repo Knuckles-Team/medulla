@@ -1211,13 +1211,15 @@ pub async fn commit_staged_graph_delta(
         digest.push(&segment)?;
         // MEDULLA-IDENTITY-R760.8, R760.24: the digest binds these bytes to what commits, so
         // judging each segment here judges the commit.
-        crate::mutation::refuse_moved_states(
+        let delta = medulla_kernel::graph_delta::GraphRowDelta::from_msgpack(&segment)?;
+        let rows = medulla_row_guards::sealed_guard::RowsOfWrites::read(
             request.base_rows,
-            medulla_kernel::graph_delta::GraphRowDelta::from_msgpack(&segment)?.operations(),
+            delta.operations(),
         )?;
+        crate::mutation::refuse_moved_states(&rows, delta.operations())?;
         medulla_row_guards::governance_guard::refuse_governance_segment(
-            &segment,
-            request.base_rows,
+            delta.operations(),
+            &rows,
             request.governance_system,
         )?;
         if digest.bytes() > request.max_total_bytes {

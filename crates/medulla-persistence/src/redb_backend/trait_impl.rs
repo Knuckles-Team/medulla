@@ -36,7 +36,7 @@ use medulla_store::redb_store::read_content_version as read_content_version_reco
 use medulla_store::redb_store::read_mutation_batch_for_graph as read_mutation_batch_record;
 use medulla_store::redb_store::read_mutation_outbox as read_mutation_outbox_records;
 use medulla_store::redb_store::store_read::read_mutation_graph_version as read_mutation_graph_version_record;
-use medulla_store::redb_store::store_read::read_one_node;
+use medulla_store::redb_store::store_read::read_nodes;
 use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome};
 
 // `async_trait` must see the concrete methods when it expands. Invoking method

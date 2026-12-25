@@ -60,6 +60,41 @@ impl GraphCore {
         }
     }
 
+    /// [`Self::get_node_properties_checked`] of `node_ids`, in their order. The rows that are not
+    /// in memory are one read of the durable tier.
+    pub fn get_nodes_properties_checked(
+        &self,
+        node_ids: &[&str],
+    ) -> Result<Vec<Option<Vec<u8>>>, medulla_graph_durable_tier::read_through::ReadThroughError>
+    {
+        use medulla_graph_durable_tier::read_through::{NodeReadOutcome, ReadThroughError};
+        let held = |id: &&str| self.node_properties.get(*id).map(|row| (**row).clone());
+        let mut rows: Vec<Option<Vec<u8>>> = node_ids.iter().map(held).collect();
+        let Some(tier) = self.read_through.read().clone() else {
+            return Ok(rows);
+        };
+        let missed: Vec<usize> = (0..node_ids.len())
+            .filter(|at| rows[*at].is_none() && !self.is_known_absent(node_ids[*at]))
+            .collect();
+        if missed.is_empty() {
+            return Ok(rows);
+        }
+        let ids: Vec<&str> = missed.iter().map(|at| node_ids[*at]).collect();
+        for (at, outcome) in missed.into_iter().zip(tier.read_node_blobs(&ids)) {
+            rows[at] = match outcome {
+                NodeReadOutcome::Present(row) => Some(row),
+                NodeReadOutcome::Absent => None,
+                NodeReadOutcome::Unavailable(reason) => {
+                    return Err(ReadThroughError {
+                        node_id: node_ids[at].to_owned(),
+                        reason,
+                    })
+                }
+            };
+        }
+        Ok(rows)
+    }
+
     /// Whether a row `node_id` is there, in memory or only in the durable store. A row the store
     /// holds and can not read is there; a store that does not answer refuses
     /// (MEDULLA-DURABLE-KERNEL-R086.13).
@@ -88,14 +123,17 @@ impl GraphCore {
         // paged-in-but-durable node would otherwise be wrongly reported absent. When
         // incomplete this is a no-op guard and behavior is byte-for-byte the
         // pre-bloom original: every miss falls through to the durable point-read.
-        if self
-            .bloom_complete
-            .load(std::sync::atomic::Ordering::Acquire)
-            && !self.node_bloom.read().might_contain(node_id)
-        {
+        if self.is_known_absent(node_id) {
             return medulla_graph_durable_tier::read_through::NodeReadOutcome::Absent;
         }
         rt.read_node_blob(node_id)
+    }
+
+    /// Whether the filter over all stored ids is complete and does not hold `node_id`.
+    fn is_known_absent(&self, node_id: &str) -> bool {
+        self.bloom_complete
+            .load(std::sync::atomic::Ordering::Acquire)
+            && !self.node_bloom.read().might_contain(node_id)
     }
 
     /// Mark `node_bloom` as reflecting the COMPLETE known durable node-id set for

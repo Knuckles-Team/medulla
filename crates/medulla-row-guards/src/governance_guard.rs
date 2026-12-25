@@ -278,18 +278,14 @@ pub fn refuse_governance_records(core: &crate::graph::GraphCore) -> Result<(), S
 }
 
 /// Refuse one segment of a staged delta committed in ordered pieces (a large RDF load),
-/// judged against the stored rows, unless `system` commits it. Each segment is an encoded
-/// row delta, so what it writes is judged exactly as a routed row method is.
+/// judged against the stored rows, unless `system` commits it. What the row delta of the segment
+/// writes is judged exactly as a routed row method is.
 pub fn refuse_governance_segment(
-    segment: &[u8],
+    operations: &[Method],
     rows: &dyn StoredNodeRows,
     system: bool,
 ) -> Result<(), String> {
-    if system {
-        return Ok(());
-    }
-    let delta = crate::graph_delta::GraphRowDelta::from_msgpack(segment)?;
-    for operation in delta.operations() {
+    for operation in operations.iter().filter(|_| !system) {
         refuse_governance_write(operation, rows, false)?;
     }
     Ok(())
@@ -307,7 +303,7 @@ pub fn refuse_governance_removal(node_id: &str, stored: &[u8], system: bool) -> 
 /// The node ids an edge write names. A node an edge points to is part of what a governance
 /// record means (who approved, which step ran), so an edge that attaches to, redirects
 /// from or removes from a governance record is judged like a write of the record.
-fn edge_endpoints(method: &Method) -> Result<Vec<String>, String> {
+pub(crate) fn edge_endpoints(method: &Method) -> Result<Vec<String>, String> {
     Ok(match method {
         Method::AddEdge {
             source_id,

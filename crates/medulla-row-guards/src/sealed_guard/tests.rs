@@ -134,3 +134,46 @@ fn methods_are_judged_per_node_against_the_stored_rows() {
         );
     }
 }
+
+/// The rows of a commit are read at once, and the rules see what each single read would give.
+// spec: MEDULLA-IDENTITY-R760.24, MEDULLA-FEDERATED-QUERY-R747.6
+#[test]
+fn the_rows_of_all_writes_are_one_read() {
+    struct Asked(Rows, std::cell::RefCell<Vec<Vec<String>>>);
+    impl StoredNodeRows for Asked {
+        fn stored(&self, node_id: &str) -> Result<Option<Vec<u8>>, String> {
+            self.stored_all(&[node_id])
+                .map(|rows| rows.into_iter().next().flatten())
+        }
+        fn stored_all(&self, node_ids: &[&str]) -> Result<Vec<Option<Vec<u8>>>, String> {
+            let asked = node_ids.iter().map(|id| id.to_string()).collect();
+            self.1.borrow_mut().push(asked);
+            node_ids.iter().map(|id| self.0.stored(id)).collect()
+        }
+    }
+    let store = Asked(Rows(vec![("held", sealed())]), Default::default());
+    let methods = [
+        Method::AddNode {
+            node_id: "new".into(),
+            properties_msgpack: tombstone(),
+        },
+        Method::CreateNodeIfAbsent {
+            node_id: "held".into(),
+            properties_msgpack: msgpack(serde_json::json!({"type": "Note"})),
+        },
+        Method::RemoveEdge {
+            source_id: "from".into(),
+            target_id: "to".into(),
+            relationship: None,
+        },
+    ];
+    let rows = RowsOfWrites::read(&store, &methods).unwrap();
+    assert_eq!(rows.stored("held").unwrap(), Some(sealed()));
+    for absent in ["new", "from", "to"] {
+        assert_eq!(rows.stored(absent).unwrap(), None);
+    }
+    assert_eq!(*store.1.borrow(), [["from", "held", "new", "to"]]);
+    // A row that no write names is still asked for.
+    assert_eq!(rows.stored("other").unwrap(), None);
+    assert_eq!(store.1.borrow().len(), 2);
+}

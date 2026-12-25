@@ -77,6 +77,56 @@ mod tests {
         assert_eq!(core.get_node_properties("down"), None);
     }
 
+    /// A store that counts how often it is asked.
+    #[derive(Debug, Default)]
+    struct CountedStore(std::sync::atomic::AtomicUsize);
+
+    impl medulla_graph_durable_tier::read_through::ReadThrough for CountedStore {
+        fn read_node_blob(
+            &self,
+            node_id: &str,
+        ) -> medulla_graph_durable_tier::read_through::NodeReadOutcome {
+            OutcomeStore.read_node_blob(node_id)
+        }
+
+        fn read_node_blobs(
+            &self,
+            node_ids: &[&str],
+        ) -> Vec<medulla_graph_durable_tier::read_through::NodeReadOutcome> {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            node_ids.iter().map(|id| self.read_node_blob(id)).collect()
+        }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R086.1, MEDULLA-FEDERATED-QUERY-R747.6
+    #[test]
+    fn many_rows_are_one_read_of_the_store_and_a_fault_is_no_absence() {
+        let store = Arc::new(CountedStore::default());
+        let asked = || store.0.load(std::sync::atomic::Ordering::SeqCst);
+        let core = GraphCore::new();
+        core.set_read_through(store.clone());
+        core.add_node("held".into(), vec![1]);
+        assert_eq!(
+            core.get_nodes_properties_checked(&["missing", "held", "present"]),
+            Ok(vec![None, Some(vec![1]), Some(vec![4, 2])])
+        );
+        assert_eq!(asked(), 1);
+        assert_eq!(
+            core.get_nodes_properties_checked(&["held"]),
+            Ok(vec![Some(vec![1])])
+        );
+        assert_eq!(asked(), 1, "a row in memory asks nobody");
+        let down = core.get_nodes_properties_checked(&["present", "down"]);
+        assert_eq!(down.unwrap_err().node_id, "down");
+        core.mark_bloom_complete();
+        assert_eq!(
+            core.get_nodes_properties_checked(&["missing", "down"]),
+            Ok(vec![None, None]),
+            "the filter over all ids answers for the store"
+        );
+        assert_eq!(asked(), 2);
+    }
+
     // spec: MEDULLA-DURABLE-KERNEL-R086.13
     #[test]
     fn a_failed_read_refuses_the_commit_of_its_request() {

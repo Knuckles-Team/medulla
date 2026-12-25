@@ -51,6 +51,9 @@ const SHARED_SERVER_ERRORS: &[&str] = &[
     // A write that counts or selects rows can meet one that is damaged
     // (MEDULLA-DURABLE-KERNEL-R028.2.3, MEDULLA-PLACEMENT-R786.13).
     "STORED_ROW_UNREADABLE",
+    // Any row write is judged on the stored rows, and the store may not answer
+    // (MEDULLA-DURABLE-KERNEL-R086.1).
+    "DURABLE_READ_UNAVAILABLE",
     // Any request can name a graph that does not exist (MEDULLA-IDENTITY-R779).
     "GRAPH_NOT_FOUND",
     "AUTHENTICATION_REQUIRED",
@@ -73,6 +76,9 @@ const SHARED_SERVER_ERRORS: &[&str] = &[
     "POLICY_RECORD_INVALID",
     "POLICY_SHAPE_INVALID",
     "POLICY_TAG_UNKNOWN",
+    // Any row write can store a query policy whose filter names a column the graph does not know
+    // (MEDULLA-FEDERATED-QUERY-R706.13).
+    "POLICY_NAME_UNKNOWN",
     // A retry of a saga-coordinated write can meet its own saga still Prepared
     // (MEDULLA-DURABLE-KERNEL-R068.1).
     "SAGA_PREPARED_REQUIRES_RESOLUTION",
@@ -3441,9 +3447,8 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
         codes.insert("NL_DEFINITION_CONFLICT");
     }
     // MEDULLA-IDENTITY-R023.4: a point read of a unit outside the caller's scope.
-    // MEDULLA-DURABLE-KERNEL-R086.3: a durable-tier fault on the miss path.
     if id == "GetNodeProperties" {
-        codes.extend(["UNIT_OUT_OF_SCOPE", "DURABLE_READ_UNAVAILABLE"]);
+        codes.insert("UNIT_OUT_OF_SCOPE");
     }
     // MEDULLA-IDENTITY-R702: binding a policy rule bundle refuses these two codes.
     if id == "Identity" {
