@@ -100,7 +100,10 @@ pub fn condition(text: &str) -> Result<RowCondition, &'static str> {
     if parser.peek_token().token != Token::EOF {
         return Err(UNREADABLE);
     }
-    RowCondition::of(&condition).ok_or(UNREADABLE)
+    RowCondition::of(&condition).ok_or(match text.contains('"') {
+        true => "a row filter of the graph is not a condition on one row: a text stands in single quotes",
+        false => UNREADABLE,
+    })
 }
 
 fn quoted(name: &str) -> Ident {

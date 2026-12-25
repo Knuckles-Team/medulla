@@ -104,6 +104,23 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
   condition as in SQL: `<>`, `IN`, `NOT` and `IS NULL` work there too, `id` is the id of the node, and whole
   numbers compare exactly. While a policy binds the caller, a condition that fails on a stored value refuses
   with a text that does not quote it (MEDULLA-FEDERATED-QUERY-R706.13).
+- A row filter is checked when its policy is stored. One that cannot be read is refused, and so is a column
+  that no row and no schema of the graph knows (`POLICY_NAME_UNKNOWN`). Names are compared exactly as they are
+  written: before, `tenantId IS NULL` was read as `tenantid` in SQL and showed every row
+  (MEDULLA-FEDERATED-QUERY-R706.13).
+- A full disk or another I/O error of a store turns the engine not ready also when a step before the commit meets
+  it, and every answer to it names `STORAGE_FAULT_LATCHED`. Before, such a write answered with an internal error,
+  the engine stayed ready, and taking the write back could end the thread that writes
+  (MEDULLA-DURABLE-KERNEL-R884.1).
+- `--auth-mode none` starts on an empty folder and on one where the first start was cut off
+  (MEDULLA-IDENTITY-R003.1).
+- The rows a write is judged by are one read of the store. A large RDF commit opened the store again for every
+  row, while the graph was locked (MEDULLA-FEDERATED-QUERY-R747.6).
+- `Vf2SubgraphMatch` finds edges again when the pattern edge was stored in a graph: the time the engine stamps
+  on it is no condition.
+- One table of a Hive metastore whose files lie outside the allowed folders no longer stops the discovery of the
+  others; a query of it is refused (MEDULLA-UNIFIED-DATA-PLANE-R038.4.3).
+- `EXPLAIN` tells the tag of a row filter and no longer its condition (MEDULLA-FEDERATED-QUERY-R706.5).
 - A condition of a UQL text or a plan meets only the rows its step was given. Before, `WHERE zip > 5` behind a
   `MATCH` was tried on every node of the graph: a text that is no number in a node of another label refused
   the query, with that text in the message (MEDULLA-FEDERATED-QUERY-R706.13).
@@ -204,7 +221,8 @@ is now withheld by its own id as well, as in a query.
   the pack (MEDULLA-TYPED-PACKS-R106.10).
 - A held breaking release stays visible after another one superseded it, in `held_releases` of
   `ConnectorPack.status` with `full`. Applying its change request then answers `PACK_PLAN_STALE`; before,
-  it answered success and installed nothing (MEDULLA-TYPED-PACKS-R107.2, R107.6).
+  it answered success and installed nothing (MEDULLA-TYPED-PACKS-R107.2,
+  MEDULLA-TYPED-PACKS-R107.6).
 - Rejecting the change request of a held release ends the hold with the reason, and the same release is
   refused with `CONTRACT_BREAK_REJECTED` afterwards. `Stewardship.review` takes a `reason`
   (MEDULLA-TYPED-PACKS-R107.4).
@@ -585,6 +603,8 @@ said. The server now refuses to start while one of them is set:
 | `MEDULLA_BLOB_S3_BUCKET`, `MEDULLA_BLOB_S3_PREFIX` | Blobs are files in the data directory. A backup of the bucket holds none. |
 | `MEDULLA_COLD_S3_PREFIX` | Idle graphs stay in the data directory. |
 
+An object store named in `MEDULLA_STORAGE_BACKEND` is refused at the start as well.
+
 Remove the setting, or run a build with the feature. Back up the data directory as
 `docs/operations/runbook.md` section 4 describes.
 
@@ -684,7 +704,7 @@ These readers need the 3.3.6 client. Without it, read the raw result.
   `decode_query_work_item_reservation`, `decode_rank_by_provenance`,
   `decode_reclaim_work_item_resources`, `decode_reconcile_capacity`,
   `decode_release_work_item_resources`, `decode_renew_work_item_lease`,
-  `decode_reserve_work_item_resources`, `decode_revision_proposal_list`,
+  `decode_reserve_work_item_resources`, `decode_restore`, `decode_revision_proposal_list`,
   `decode_select_web_pages`, `decode_sparql`, `decode_sparql_virtual`,
   `decode_transition_control_lease`, `decode_ts_define_series`, `decode_txn_uql`, `decode_uql`,
   `decode_watch`, `send_agent_assemble`, `send_connector_pack_import`, `send_fleet_catalog_list`,

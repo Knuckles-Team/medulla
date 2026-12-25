@@ -114,8 +114,9 @@ An OpenObserve-class logs + metrics + traces stack, all landing in the engine's 
 separate TSDB or Elasticsearch. A hand-rolled HTTP ingestion listener (OTLP/HTTP, Elastic `_bulk`, syslog;
 CONCEPT:AU-KG.ingest.self-ingest) writes each record as an medulla-tsdb time-series point + an medulla-text BM25 document (schema-on-read
 streams), optionally after a **VRL-style transform pipeline** (parse/filter/set/route; MEDULLA-165) that can
-enrich cross-modally from the graph. Cold data persists as **Parquet columnar segments** in the blob CAS /
-S3 backend (MEDULLA-KG.retrieval.observability-search) for cheap object-store storage + DataFusion query.
+enrich cross-modally from the graph. Cold data persists as **Parquet columnar segments** in the blob
+store (MEDULLA-KG.retrieval.observability-search) + DataFusion query. The published packages keep that store in the data
+directory; a build with the feature `blob-s3` keeps it in a bucket.
 
 Three query surfaces close the trilogy: a **PromQL** evaluator on a Prometheus-compatible
 `/api/v1/query[_range]` (MEDULLA-172) — with the Program-B **extended function set** (`_over_time` family,
@@ -232,7 +233,7 @@ A leaf crate `medulla-lake` (features `lake`/`lake-rest`, part of the one main `
 **read-side lakehouse egress** that makes
 the engine an **LTAP** (Lakehouse-Transactional-Analytical) superset — **Databricks-interoperable**. An async
 columnar-materialization tier transcodes an engine table / columnar segment into Arrow record batches and
-writes **Parquet** onto the object store (the same blob CAS / S3 tier), appending a **Delta** `_delta_log`
+writes **Parquet** into the same blob store, appending a **Delta** `_delta_log`
 and **Iceberg** snapshot metadata, and serving an **Iceberg-REST catalog** so external lakehouse engines
 (Databricks / Spark / Trino / DuckDB) read the engine's own tables with **zero ETL**. Materialization reuses
 the engine's versioned snapshots + `Op::AsOf` for **LSN-style as-of / time-travel** reads that pin an exact

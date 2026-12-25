@@ -27,6 +27,8 @@ use super::MutationCtx;
 /// sign-in too, and it is judged last, so it tells nothing of a row the caller cannot see.
 pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Result<(), String> {
     refuse_foreign_row_writes(ctx, method)?;
+    #[cfg(feature = "query")]
+    super::stored_filter::refuse_unusable_filters(ctx.core.as_ref(), [method])?;
     let rows = medulla_row_guards::sealed_guard::RowsOfWrites::read(ctx.core.as_ref(), [method])?;
     refuse_moved_states(&rows, [method])
 }

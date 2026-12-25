@@ -6,9 +6,8 @@
 
 use std::cmp::Ordering;
 
-use datafusion::sql::planner::IdentNormalizer;
 use datafusion::sql::sqlparser::ast::{BinaryOperator, Expr, UnaryOperator, Value as Literal};
-use serde_json::Value;
+use serde_json::{Number, Value};
 
 /// A condition on the columns of one row.
 #[derive(Debug, Clone, PartialEq)]
@@ -157,27 +156,41 @@ fn order(value: &Value, literal: &Value) -> Option<Ordering> {
     match (value, literal) {
         (Value::String(value), Value::String(literal)) => Some(value.cmp(literal)),
         (Value::Bool(value), Value::Bool(literal)) => Some(value.cmp(literal)),
-        (Value::Number(number), Value::Number(literal)) => {
-            match (number.as_i64(), literal.as_i64()) {
-                (Some(number), Some(literal)) => Some(number.cmp(&literal)),
-                _ => number.as_f64()?.partial_cmp(&literal.as_f64()?),
-            }
+        (Value::Number(number), Value::Number(literal)) => match (whole(number), whole(literal)) {
+            (Some(number), Some(literal)) => Some(number.cmp(&literal)),
+            _ => number.as_f64()?.partial_cmp(&literal.as_f64()?),
+        },
+        (Value::Number(_), Value::String(text)) => {
+            order(value, &Value::Number(number(text.trim())?))
         }
-        (Value::Number(_) | Value::Bool(_), Value::String(text)) => {
-            let literal: Value = serde_json::from_str(text.trim()).ok()?;
-            match literal {
-                Value::Number(_) | Value::Bool(_) => order(value, &literal),
-                _ => None,
-            }
-        }
+        (Value::Bool(_), Value::String(text)) => match text.trim() {
+            "true" => order(value, &Value::Bool(true)),
+            "false" => order(value, &Value::Bool(false)),
+            _ => None,
+        },
         _ => None,
     }
 }
 
-/// The column a plain name reads, by the rule of the executor.
+/// A whole number, exactly.
+fn whole(number: &Number) -> Option<i128> {
+    let signed = number.as_i64().map(i128::from);
+    signed.or_else(|| number.as_u64().map(i128::from))
+}
+
+/// The number `text` says; `None` for a whole number no stored value can be, which would be read as
+/// its neighbour.
+fn number(text: &str) -> Option<Number> {
+    let number: Number = serde_json::from_str(text).ok()?;
+    let is_whole = !text.contains(['.', 'e', 'E']);
+    (!is_whole || whole(&number).is_some()).then_some(number)
+}
+
+/// The column a plain name reads: the name as it is written, in any case. A policy that names no
+/// column of a row must not find another one.
 fn name(expr: &Expr) -> Option<String> {
     match expr {
-        Expr::Identifier(name) => Some(IdentNormalizer::default().normalize(name.clone())),
+        Expr::Identifier(name) => Some(name.value.clone()),
         Expr::Nested(inner) => name(inner),
         _ => None,
     }
@@ -186,11 +199,7 @@ fn name(expr: &Expr) -> Option<String> {
 fn literal(expr: &Expr) -> Option<Value> {
     match expr {
         Expr::Value(literal) => match &literal.value {
-            Literal::Number(text, _) => {
-                serde_json::from_str::<serde_json::Number>(&text.to_string())
-                    .ok()
-                    .map(Value::Number)
-            }
+            Literal::Number(text, _) => number(&text.to_string()).map(Value::Number),
             Literal::SingleQuotedString(text) => Some(Value::String(text.clone())),
             Literal::Boolean(value) => Some(Value::Bool(*value)),
             _ => None,
@@ -199,14 +208,10 @@ fn literal(expr: &Expr) -> Option<Value> {
             op: UnaryOperator::Minus,
             expr,
         } => match literal(expr)? {
-            Value::Number(number) => serde_json::from_str(&format!("-{number}")).ok(),
+            Value::Number(positive) => number(&format!("-{positive}")).map(Value::Number),
             _ => None,
         },
         Expr::Nested(inner) => literal(inner),
-        // A text in double quotes beside a comparison is a value: a filter compares no two columns.
-        Expr::Identifier(name) if name.quote_style == Some('"') => {
-            Some(Value::String(name.value.clone()))
-        }
         _ => None,
     }
 }
@@ -228,11 +233,21 @@ mod tests {
     fn a_row_is_judged_by_its_own_values() {
         let row = json!({
             "region": "eu", "n": 5, "rate": 0.5, "open": true, "none": null, "code": "5",
-            "list": [1],
+            "list": [1], "tenantId": "a", "big": u64::MAX, "low": i64::MIN,
         });
         for (text, holds) in [
             ("region = 'eu'", Some(true)),
-            ("REGION <> 'us' AND n >= 5", Some(true)),
+            ("region <> 'us' AND n >= 5", Some(true)),
+            // A name is read as it is written, in quotes or not.
+            ("REGION <> 'us'", None),
+            ("tenantId = 'a' AND \"tenantId\" = 'a'", Some(true)),
+            ("tenantid IS NULL AND tenantId IS NOT NULL", Some(true)),
+            (
+                "big = 18446744073709551615 AND big > 18446744073709551614",
+                Some(true),
+            ),
+            ("big = '18446744073709551615'", Some(true)),
+            ("low = -9223372036854775808", Some(true)),
             ("\"REGION\" = 'eu'", None),
             ("region = 'us' OR (n > 4 AND rate < 1)", Some(true)),
             ("n = '5' AND open = 'true'", Some(true)),
@@ -259,6 +274,11 @@ mod tests {
         for other in [
             "lower(region) = 'eu'",
             "region = other",
+            // Two columns, or a text in the wrong quotes: nobody can tell.
+            "owner <> \"editor\"",
+            "region IN (\"eu\")",
+            "n = 18446744073709551616",
+            "n > -9223372036854775809",
             "region LIKE 'e%'",
             "t.region = 'eu'",
             "region = (SELECT 'eu')",

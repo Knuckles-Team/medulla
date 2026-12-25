@@ -230,7 +230,7 @@ fn a_row_filter_reads_the_id_of_the_node_and_whole_numbers() {
     let view = core.analysis_snapshot();
     for predicate in [
         "id = 'open'",
-        "id = \"open\"",
+        "\"id\" = 'open'",
         "id <> 'closed'",
         "serial = 9007199254740993",
         "serial > 9007199254740992",
@@ -241,6 +241,11 @@ fn a_row_filter_reads_the_id_of_the_node_and_whole_numbers() {
         }
     }
     // A filter that is no condition on a row keeps none.
-    let ids = filtered(&view, "id LIKE 'o%'", vec![Op::ScanAll {}], None).unwrap();
+    for predicate in ["id LIKE 'o%'", "id <> \"closed\""] {
+        let ids = filtered(&view, predicate, vec![Op::ScanAll {}], None).unwrap();
+        assert!(ids.is_empty(), "{predicate}");
+    }
+    // A name in another case is another column, which no row has.
+    let ids = filtered(&view, "ID = 'open'", vec![Op::ScanAll {}], None).unwrap();
     assert!(ids.is_empty());
 }

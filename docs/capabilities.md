@@ -439,7 +439,7 @@ See [lakehouse-ltap](architecture/lakehouse_ltap.md).
 
 | Operation | Status | Evidence |
 |-----------|:------:|----------|
-| Parquet-on-object-store materialization of engine tables / columnar segments | ✅ | async columnar transcode → Parquet in the blob CAS / S3 (CONCEPT:MEDULLA-KG.storage.lsn-as-snapshot-returns) |
+| Parquet materialization of engine tables / columnar segments | ✅ | async columnar transcode → Parquet in the blob store, which the published packages keep in the data directory (CONCEPT:MEDULLA-KG.storage.lsn-as-snapshot-returns) |
 | Delta transaction log (`_delta_log`) so Delta / Databricks / delta-rs readers see a consistent version | ✅ | CONCEPT:MEDULLA-KG.storage.lsn-as-snapshot-returns |
 | Iceberg-REST catalog + Iceberg snapshot metadata (Trino / Spark catalog resolution) | ✅ | CONCEPT:MEDULLA-KG.storage.lsn-as-snapshot-returns |
 | Real Iceberg v2 **Avro** manifest + manifest-list writer (Spark/Trino/DuckDB read the tables) | ✅ | CONCEPT:MEDULLA-KG.storage.medulla-iceberg-avro-manifest/MEDULLA-KG.storage.iceberg-manifest-list; `crates/medulla-lake/src/iceberg_avro.rs`, `lake` feature (pure-Rust `apache-avro`); per-column stats (`value_counts`/`null_value_counts`/`lower_bounds`/`upper_bounds` by field-id) for predicate pushdown / file skipping (MEDULLA-KG.storage.iceberg-avro-manifest-carries); partition `field_summary` null by design (unpartitioned spec) |

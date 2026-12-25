@@ -54,9 +54,14 @@ impl PolicySet {
         self.binding_mask(column, principal).is_some()
     }
 
+    /// Whether a row filter hides rows. It binds everybody.
+    pub fn hides_rows(&self) -> bool {
+        !self.row_filters.is_empty()
+    }
+
     /// Whether a mask or a row filter holds values or rows back from `principal`.
     pub fn withholds(&self, principal: &str) -> bool {
-        !self.row_filters.is_empty()
+        self.hides_rows()
             || self
                 .masks
                 .iter()
@@ -70,7 +75,7 @@ impl PolicySet {
 
     /// Whether `principal` may replace the stored row `row`: nothing of it is held back.
     pub fn may_replace(&self, row: &serde_json::Value, principal: &str) -> bool {
-        self.row_filters.is_empty()
+        !self.hides_rows()
             && !self.has_shapes()
             && row.as_object().is_some_and(|fields| {
                 !fields
@@ -121,7 +126,7 @@ impl PolicySet {
                 "{UNSUPPORTED}: a proof does not apply the policies of the graph"
             ));
         }
-        if !self.row_filters.is_empty() {
+        if self.hides_rows() {
             return Err(format!(
                 "{UNSUPPORTED}: a row filter of the graph does not apply to SPARQL"
             ));

@@ -135,6 +135,10 @@ async fn relation(
     let (schema, kept) = match read.table.as_str() {
         "nodes" => {
             let (schema, batch) = infer_kept_nodes(view, |id, object| {
+                // No filter is judged on a row that cannot be read, so it keeps none of them.
+                if object.is_none() && !read.row_filters.is_empty() {
+                    return None;
+                }
                 let value = |column: &str| match column {
                     "id" => Some(Value::String(id.to_owned())),
                     _ => object.as_ref()?.get(column).cloned(),

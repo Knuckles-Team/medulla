@@ -995,6 +995,32 @@ def test_a_statement_tells_nothing_of_a_row_the_filter_hides(doors: Doors) -> No
 
 
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R706.13")
+def test_a_filter_that_cannot_work_is_refused_when_it_is_stored(doors: Doors) -> None:
+    before = _text(doors.sql(_sql("id, note")(doors)))
+    for predicate, code, named in (
+        ("Region IS NULL", "POLICY_NAME_UNKNOWN", "'region'"),
+        ("regoin = 'eu' OR id = 'x'", "POLICY_NAME_UNKNOWN", "'region'"),
+        ('region <> "us"', "INVALID_ARGUMENT", "single quotes"),
+        ("lower(region) = 'eu'", "INVALID_ARGUMENT", "policy-"),
+    ):
+        with pytest.raises(Exception) as refused:
+            _policy(doors, "region", kind="row_filter", predicate=predicate)
+        assert code in str(refused.value), refused.value
+        assert named in str(refused.value), refused.value
+    # None of them was stored, so none of them binds.
+    assert _text(doors.sql(_sql("id, note")(doors))) == before
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R706.5")
+def test_an_explained_statement_does_not_tell_the_row_filter(doors: Doors) -> None:
+    hidden = f"{doors.label}-us"
+    _policy(doors, "region", kind="row_filter", predicate=f"id NOT IN ('{hidden}')")
+    told = _uql(doors, f"EXPLAIN MATCH (:{doors.label})")["Explain"]
+    assert [one["kind"] for one in told["applied_policies"]] == ["row_filter"], told
+    assert hidden not in str(told), told
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R706.13")
 @pytest.mark.parametrize("more", [0, 1200], ids=["few-rows", "over-a-thousand"])
 def test_a_plan_tells_nothing_of_a_row_the_filter_hides(
     doors: Doors, more: int
@@ -1250,8 +1276,27 @@ def test_no_later_scan_of_a_plan_lifts_the_row_filter(doors: Doors) -> None:
         *(lambda t=text: _uql(doors, t) for text in texts),
         *(lambda p=ops: doors.native("UnifiedQuery", plan={"ops": p}) for ops in plans),
     ]
+    sources = (
+        {"ScanEdges": {"rel": None, "preds": []}},
+        {"Expand": {"rel": None, "dir": "Out", "min": 1, "max": 2, "edge_preds": []}},
+        {"FuseRrf": {"branches": [[every], [scan]], "k": 60}},
+    )
+    lets = (
+        f"LET a = {one}; LET b = {one}; UNION (a, b)",
+        f"LET a = {one}; FROM a |> {one}",
+    )
+    opening: list[Callable[[], Any]] = [
+        *(
+            lambda s=step: doors.native("UnifiedQuery", plan={"ops": [scan, s]})
+            for step in sources
+        ),
+        *(lambda t=text: _uql(doors, t) for text in lets),
+    ]
     for ask in asks:
         assert us in _text(ask())
+    # Each is answered while no policy binds, so it is the policy that refuses it.
+    for ask in opening:
+        ask()
     BINDING["row_filter"](doors)
     for at, ask in enumerate(asks):
         told = _text(ask())
@@ -1265,18 +1310,7 @@ def test_no_later_scan_of_a_plan_lifts_the_row_filter(doors: Doors) -> None:
         with pytest.raises(Exception, match="NOTHING_HERE"):
             _uql(doors, text)
     # A step that opens a source of its own is refused.
-    for source in (
-        {"ScanEdges": {"rel": None, "preds": []}},
-        {"Expand": {"rel": None, "dir": "out", "min": 1, "max": 2, "edge_preds": []}},
-        {"FuseRrf": {"branches": [[every], [scan]], "k": 60}},
-    ):
-        plan = {"ops": [scan, source]}
-        with pytest.raises(Exception, match=REFUSED):
-            doors.native("UnifiedQuery", plan=plan)
-    for text in (
-        f"LET a = {one}; LET b = {one}; FROM a UNION b",
-        f"LET a = {one}; FROM a |> {one}",
-    ):
-        with pytest.raises(Exception) as refused:
-            _uql(doors, text)
+    for ask in opening:
+        with pytest.raises(Exception, match=REFUSED) as refused:
+            ask()
         assert us not in str(refused.value)

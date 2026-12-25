@@ -151,6 +151,19 @@ pub(crate) async fn handle_uql(
     let source_coverage = legs.foreign_coverage.clone();
     #[cfg(not(feature = "federation"))]
     let source_coverage: Vec<medulla_query_types::wire::UqlSourceCoverage> = Vec::new();
+    // The snapshot comes before the policies, so no row in it is newer than they are
+    // (MEDULLA-FEDERATED-QUERY-R706.13), and after the stamp a kept answer is known by.
+    #[cfg(feature = "result-cache")]
+    let embeddings = ctx.core.dep_probe().embedding_generation();
+    let (snap, version) = sql_read_snapshot(
+        ctx.core,
+        #[cfg(feature = "security")]
+        ctx.caller,
+        #[cfg(feature = "security")]
+        ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
+    );
     // MEDULLA-FEDERATED-QUERY-R706.7: the caller tenant's masking policies, read
     // from the tenant graph itself (an unfiltered snapshot: a policy the caller
     // cannot see must still apply to them). A malformed record refuses the query.
@@ -179,7 +192,15 @@ pub(crate) async fn handle_uql(
     #[cfg(not(feature = "result-cache"))]
     let _ = &policy_digest;
     #[cfg(feature = "result-cache")]
-    let key = match uql_cache_key(ctx, &text, &params, &stmt_for_run, &legs, &policy_digest) {
+    let key = match uql_cache_key(
+        ctx,
+        &text,
+        &params,
+        &stmt_for_run,
+        &legs,
+        &policy_digest,
+        embeddings,
+    ) {
         // MEDULLA-FEDERATED-QUERY-R706.11: a request under shape policies is evaluated, so
         // its record is owed; a cached answer would owe none.
         // A metered statement is never served from or stored in the cache: its answer
@@ -187,15 +208,6 @@ pub(crate) async fn handle_uql(
         Ok(key) => key.filter(|_| !policies.has_shapes() && metering.is_none()),
         Err(error) => return Ok(Response::err(req_id, error)),
     };
-    let (snap, version) = sql_read_snapshot(
-        ctx.core,
-        #[cfg(feature = "security")]
-        ctx.caller,
-        #[cfg(feature = "security")]
-        ctx.rls,
-        #[cfg(feature = "security")]
-        ctx.read_authority,
-    );
     // MEDULLA-FEDERATED-QUERY-R078.7: the commit instant of that snapshot revision, from
     // the graph's version commit record; "at or before the snapshot" is measured against it.
     let committed_at_ms = ctx.core.committed_at_ms(version);
@@ -443,6 +455,7 @@ fn uql_cache_key(
     stmt: &medulla_uql::Statement,
     legs: &ServedPlanLegs,
     policy_digest: &str,
+    embeddings: Option<u64>,
 ) -> Result<Option<(u128, Option<medulla_query_cache::dep_scope::DepSet>)>, String> {
     use medulla_uql::{Body, Mode};
     if stmt.mode == Mode::Profile || !legs.cache_admissible() {
@@ -451,9 +464,7 @@ fn uql_cache_key(
     let payload = msgpack_bytes(&(text, params, policy_digest))?;
     let hash = served_cache_hash(ctx, "uql", payload, legs);
     let dep = match (&stmt.body, stmt.mode, stmt.annotations.any()) {
-        (Body::Pipeline(plan), Mode::Run, false) => {
-            served_dependency_set(plan, ctx.core.dep_probe().embedding_generation())
-        }
+        (Body::Pipeline(plan), Mode::Run, false) => served_dependency_set(plan, embeddings),
         _ => None,
     };
     Ok(Some((hash, dep)))

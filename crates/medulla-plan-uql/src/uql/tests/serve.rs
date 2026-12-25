@@ -387,7 +387,7 @@ fn explain_lists_the_applied_policies() {
     let set = PolicySet {
         row_filters: vec![RowFilterPolicy {
             tag: "region.eu".into(),
-            predicate: "region = 'eu'".into(),
+            predicate: "id NOT IN ('case-117')".into(),
         }],
         ..PolicySet::default()
     };
@@ -405,7 +405,7 @@ fn explain_lists_the_applied_policies() {
         vec![AppliedPolicy {
             tag: "region.eu".into(),
             kind: PolicyKind::RowFilter,
-            column: "region".into(),
+            column: String::new(),
         }]
     );
     // No policy bound: nothing is listed.
