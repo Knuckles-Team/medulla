@@ -141,6 +141,8 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
 - From this release on, a request that is repeated under its idempotency key after an upgrade returns the
   first answer: neither the method catalog of a version nor the events the engine adds count as part of the
   request (MEDULLA-DURABLE-KERNEL-R909, MEDULLA-DURABLE-KERNEL-R909.1).
+- A stop and a start after a kill read a large store several times faster: the scan decodes each batch
+  once instead of five times and uses up to four threads (MEDULLA-DURABLE-KERNEL-R006.11).
 - A graph that is created again under the name of a deleted one no longer reports the derived answers of
   the old one as its own (MEDULLA-INCREMENTAL-VIEWS-R018).
 - A work item that cannot be submitted answers `INVALID_ARGUMENT` with the reason instead of

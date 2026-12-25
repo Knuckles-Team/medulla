@@ -148,3 +148,121 @@ fn a_capability_cannot_open_an_identity_or_undeclared_table() {
         Err(error) => assert!(error.contains("physical-identity table"), "{error}"),
     }
 }
+
+/// A ledger that several threads walk is judged like a small one: every row is counted once, and
+/// a fault anywhere in it, or a row that no batch leads to, refuses the store.
+// spec: MEDULLA-DURABLE-KERNEL-R006.11
+#[test]
+fn a_ledger_walked_side_by_side_counts_every_row_and_refuses_each_fault() {
+    use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
+    use medulla_storage_recovery::tables::{CLASSES, MAINTENANCE};
+    use redb::ReadableTable;
+
+    const BATCH_COUNT: u64 = 700;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("native.redb");
+    let identity = native_identity("tenant-a", "incarnation:walk");
+    {
+        let (fixture, owner) = ledger_fixture(&path, identity.clone());
+        for at in 0..BATCH_COUNT {
+            let mut one = batch(identity.clone(), &format!("walk-{at:04}"));
+            one.version_expectation = VersionExpectation::Native(at);
+            one.outbox = vec![MutationOutboxIntent {
+                topic: "walked".to_string(),
+                key: at.to_string(),
+                payload: vec![1],
+                headers: Default::default(),
+            }];
+            one.reseal_envelope(Digest256::from_bytes([1_u8; 32]))
+                .unwrap();
+            apply_batch(&fixture, &owner, &one);
+        }
+    }
+    let judge = || medulla_storage::validate_bundle_file_read_only(&path, None);
+    let whole = judge().unwrap();
+    assert_eq!(
+        (whole.batches, whole.committed, whole.outbox),
+        (BATCH_COUNT, BATCH_COUNT, BATCH_COUNT)
+    );
+    assert_eq!(whole.replay_operations, BATCH_COUNT);
+    assert_eq!((whole.maintenance, whole.maintenance_claims), (0, 0));
+
+    let scope = ledger_scope_key(&identity);
+    let (scope, middle) = (scope.as_str(), "walk-0400");
+    let edit = |change: &dyn Fn(&redb::WriteTransaction)| {
+        let database = redb::Database::open(&path).unwrap();
+        let write = database.begin_write().unwrap();
+        change(&write);
+        write.commit().unwrap();
+    };
+    let class = |write: &redb::WriteTransaction, batch_id: &str| {
+        let table = write.open_table(CLASSES).unwrap();
+        let row = table.get((scope, batch_id)).unwrap().unwrap();
+        row.value().to_vec()
+    };
+
+    // A row that no batch leads to, in each table a batch leads to.
+    type Edit<'a> = Box<dyn Fn(&redb::WriteTransaction) + 'a>;
+    let orphans: [(&str, Edit<'_>, Edit<'_>); 4] = [
+        (
+            "missing receipt",
+            Box::new(|write| {
+                let bytes = class(write, middle);
+                let mut table = write.open_table(CLASSES).unwrap();
+                table.insert((scope, "nobody"), bytes.as_slice()).unwrap();
+            }),
+            Box::new(|write| {
+                let mut table = write.open_table(CLASSES).unwrap();
+                table.remove((scope, "nobody")).unwrap();
+            }),
+        ),
+        (
+            "missing receipt",
+            Box::new(|write| {
+                let mut table = write.open_table(OUTBOX).unwrap();
+                table.insert((scope, "nobody", 0), &[0_u8][..]).unwrap();
+            }),
+            Box::new(|write| {
+                let mut table = write.open_table(OUTBOX).unwrap();
+                table.remove((scope, "nobody", 0)).unwrap();
+            }),
+        ),
+        (
+            "missing receipt",
+            Box::new(|write| {
+                let mut table = write.open_table(PRIVATE_PAYLOADS).unwrap();
+                table.insert((scope, "nobody"), &[0_u8][..]).unwrap();
+            }),
+            Box::new(|write| {
+                let mut table = write.open_table(PRIVATE_PAYLOADS).unwrap();
+                table.remove((scope, "nobody")).unwrap();
+            }),
+        ),
+        (
+            "exactly one maintenance receipt",
+            Box::new(|write| {
+                let mut table = write.open_table(MAINTENANCE).unwrap();
+                table.insert((scope, "nobody"), middle).unwrap();
+            }),
+            Box::new(|write| {
+                let mut table = write.open_table(MAINTENANCE).unwrap();
+                table.remove((scope, "nobody")).unwrap();
+            }),
+        ),
+    ];
+    for (refusal, plant, undo) in &orphans {
+        edit(plant.as_ref());
+        let error = judge().unwrap_err();
+        assert!(error.contains(refusal), "{error}");
+        edit(undo.as_ref());
+        assert_eq!(judge().unwrap(), whole);
+    }
+
+    // A fault at a batch in the middle ends the walk of every thread.
+    edit(&|write| {
+        let mut table = write.open_table(CLASSES).unwrap();
+        table.remove((scope, middle)).unwrap();
+    });
+    let error = judge().unwrap_err();
+    assert!(error.contains("missing its class row"), "{error}");
+}

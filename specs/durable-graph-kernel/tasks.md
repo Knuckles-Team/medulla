@@ -1561,3 +1561,12 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: BUSY.
   - Release: 3.3.6.
   - Accept: `pytest tests/test_graceful_shutdown.py`.
+- [x] T3410 [US1] MEDULLA-DURABLE-KERNEL-R006.11 Read each batch once in the recovery scan
+  - Files: `crates/medulla-storage/src/recovery/validate.rs`, `crates/medulla-storage/src/recovery/validate/batches.rs`.
+  - Outcome: A stop and a start after a kill read each batch once, with several threads and the same refusals.
+  - Accept: `cargo nextest run -p medulla-transaction-tests recovery_binding`.
+- [ ] T3411 [US1] MEDULLA-DURABLE-KERNEL-R006.12 Walk a cleanly closed store while it serves
+  - Files: `crates/medulla-storage/src/physical/clean_marker.rs`, `crates/medulla-storage/src/kernel.rs`.
+  - Outcome: The time of a stop does not depend on the size of the store.
+  - Condition: a stop of a real store takes more than 10 seconds.
+  - Accept: `cargo nextest run -p medulla-storage-tests physical_tests`.

@@ -22,13 +22,20 @@ use medulla_storage_recovery::tables::{
     SCOPE_BINDINGS, STORE_ROOT, VERSIONS,
 };
 use medulla_storage_recovery::visit_scoped_ledger_tables;
-use redb::{ReadOnlyDatabase, ReadTransaction, ReadableDatabase, ReadableTable, TableHandle};
+use redb::{
+    ReadOnlyDatabase, ReadTransaction, ReadableDatabase, ReadableTable, ReadableTableMetadata,
+    TableHandle,
+};
+use std::cell::RefCell;
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use medulla_protocol_types_result_contract::storage_wire::RecoveryStoreCounts;
 
-type PrivateAuthenticator<'a> = dyn Fn(&[u8], &str) -> Result<(), String> + 'a;
+mod batches;
+
+type PrivateAuthenticator<'a> = dyn Fn(&[u8], &str) -> Result<(), String> + Sync + 'a;
 
 /// Validate a LIVE, read-write-capable owner file: proves the physical file has
 /// not been substituted since it was opened, then runs the same content checks
@@ -115,13 +122,10 @@ pub(crate) fn validate_recovery_content(
     };
     validate_bindings(rtx, &root, &mut counts)?;
     validate_versions(rtx, &tables, &root, &mut counts)?;
-    validate_batches(rtx, &tables, &root, &mut counts)?;
-    validate_maintenance_claims(rtx, &tables, &mut counts)?;
+    let linked = batches::validate(rtx, &root, authenticate_private, &mut counts)?;
+    batches::reject_orphans(rtx, &tables, &linked, &mut counts)?;
     validate_fences(rtx, &tables, &root, &mut counts)?;
-    validate_outbox(rtx, &tables, &mut counts)?;
-    validate_private(authenticate_private, rtx, &tables, &mut counts)?;
-    validate_replay(rtx, &tables, &root, &mut counts)?;
-    validate_classes(rtx, &tables, &root, &mut counts)?;
+    validate_replay(rtx, &tables, &root, linked.operations, &mut counts)?;
     validate_every_scoped_row(rtx, &tables, &root)?;
     Ok(counts)
 }
@@ -144,22 +148,23 @@ pub(crate) fn validate_recovery_identity(
     Ok(())
 }
 
-/// The three tables recovery validation consults for almost every row, opened
+/// The two tables recovery validation consults for almost every row, opened
 /// once per pass instead of once per row.
 struct ValidationTables {
-    pub bindings: redb::ReadOnlyTable<&'static str, &'static [u8]>,
+    bindings: ScopeBindings,
     batches: redb::ReadOnlyTable<(&'static str, &'static str), &'static [u8]>,
-    classes: redb::ReadOnlyTable<(&'static str, &'static str), &'static [u8]>,
 }
 
 impl ValidationTables {
     pub fn open(rtx: &ReadTransaction) -> Result<Self, String> {
         Ok(Self {
-            bindings: rtx
-                .open_table(SCOPE_BINDINGS)
-                .map_err(|error| error.to_string())?,
+            bindings: ScopeBindings {
+                table: rtx
+                    .open_table(SCOPE_BINDINGS)
+                    .map_err(|error| error.to_string())?,
+                last: RefCell::new(None),
+            },
             batches: rtx.open_table(BATCHES).map_err(|error| error.to_string())?,
-            classes: rtx.open_table(CLASSES).map_err(|error| error.to_string())?,
         })
     }
 }
@@ -232,129 +237,10 @@ fn validate_versions(
         .map_err(|error| error.to_string())?;
     for row in table.iter().map_err(|error| error.to_string())? {
         let (key, _) = row.map_err(|error| error.to_string())?;
-        read_binding_in(&tables.bindings, root, key.value())?;
+        tables.bindings.read(root, key.value())?;
         increment(&mut counts.versions, "version count")?;
     }
     Ok(())
-}
-
-fn validate_batches(
-    rtx: &ReadTransaction,
-    tables: &ValidationTables,
-    root: &StoreIncarnation,
-    counts: &mut RecoveryStoreCounts,
-) -> Result<(), String> {
-    let table = rtx.open_table(BATCHES).map_err(|error| error.to_string())?;
-    let maintenance = rtx
-        .open_table(MAINTENANCE)
-        .map_err(|error| error.to_string())?;
-    let operations = rtx
-        .open_table(REPLAY_OPERATIONS)
-        .map_err(|error| error.to_string())?;
-    let ctx = BatchValidationContext {
-        tables,
-        root,
-        key_tables: BatchKeyTables {
-            maintenance: &maintenance,
-            operations: &operations,
-        },
-    };
-    for row in table.iter().map_err(|error| error.to_string())? {
-        let (key, value) = row.map_err(|error| error.to_string())?;
-        let (identity_key, batch_id) = key.value();
-        let record = decode_batch_record(value.value())?;
-        validate_batch_row(&ctx, identity_key, batch_id, record, counts)?;
-    }
-    Ok(())
-}
-
-/// The two tables a mutation batch's key row can live in (see
-/// `linked_batch_id`).
-struct BatchKeyTables<'t> {
-    maintenance: &'t redb::ReadOnlyTable<(&'static str, &'static str), &'static str>,
-    operations: &'t redb::ReadOnlyTable<(&'static str, &'static str), &'static [u8]>,
-}
-
-/// The read-only tables + expected incarnation every row in one `validate_batches`
-/// pass is checked against — grouped so `validate_batch_row` takes one reference
-/// instead of threading each table through separately (clippy `too_many_arguments`).
-struct BatchValidationContext<'t> {
-    pub tables: &'t ValidationTables,
-    pub root: &'t StoreIncarnation,
-    key_tables: BatchKeyTables<'t>,
-}
-
-fn validate_batch_row(
-    ctx: &BatchValidationContext<'_>,
-    identity_key: &str,
-    batch_id: &str,
-    record: MutationBatchRecord,
-    counts: &mut RecoveryStoreCounts,
-) -> Result<(), String> {
-    let binding = read_binding_in(&ctx.tables.bindings, ctx.root, identity_key)?;
-    if record.identity != binding.identity || record.batch.batch_id != batch_id {
-        return Err("mutation batch key does not bind its receipt identity".to_string());
-    }
-    let linked_batch_id = linked_batch_id(&record, identity_key, &ctx.key_tables)?;
-    if linked_batch_id != batch_id {
-        return Err("mutation receipt key row points elsewhere".to_string());
-    }
-    if read_class_in(&ctx.tables.classes, identity_key, batch_id)?.identity != binding.identity {
-        return Err("mutation batch class row is not bound to its receipt".to_string());
-    }
-    increment_batch_status(&record.status, counts)?;
-    increment(&mut counts.batches, "batch count")?;
-    Ok(())
-}
-
-// The key row lives in exactly ONE table, chosen by the batch's own envelope:
-// an operation's key is its replay row, while a maintenance write's is its
-// first-wins claim. Keeping this lookup in one helper leaves one authority for
-// the replay decision (RF-ADR-001).
-fn linked_batch_id(
-    record: &MutationBatchRecord,
-    identity_key: &str,
-    key_tables: &BatchKeyTables<'_>,
-) -> Result<String, String> {
-    if record.batch.is_maintenance() {
-        return key_tables
-            .maintenance
-            .get((identity_key, record.batch.idempotency_key()))
-            .map_err(|error| error.to_string())?
-            .map(|value| value.value().to_string())
-            .ok_or_else(|| "maintenance receipt is missing its claim row".to_string());
-    }
-    linked_operation_batch_id(
-        key_tables.operations,
-        identity_key,
-        record.batch.idempotency_key(),
-    )
-}
-
-fn linked_operation_batch_id(
-    operations: &redb::ReadOnlyTable<(&'static str, &'static str), &'static [u8]>,
-    identity_key: &str,
-    idempotency_key: &str,
-) -> Result<String, String> {
-    let bytes = operations
-        .get((identity_key, idempotency_key))
-        .map_err(|error| error.to_string())?
-        .ok_or_else(|| "mutation receipt is missing its replay operation row".to_string())?;
-    let replay: OperationReplayRow = decode_ledger_record(bytes.value())?;
-    if let Some(recorded_batch_id) = replay.recorded.batch_id() {
-        if !replay.batch_id.is_empty() && replay.batch_id != recorded_batch_id {
-            return Err("mutation replay row names a different recorded batch".to_string());
-        }
-    }
-    if replay.batch_id.is_empty() {
-        replay
-            .recorded
-            .batch_id()
-            .ok_or_else(|| "mutation receipt's replay row records no batch".to_string())
-            .map(ToOwned::to_owned)
-    } else {
-        Ok(replay.batch_id)
-    }
 }
 
 fn increment_batch_status(
@@ -400,7 +286,7 @@ fn validate_fences(
     let table = rtx.open_table(FENCES).map_err(|error| error.to_string())?;
     for row in table.iter().map_err(|error| error.to_string())? {
         let (key, value) = row.map_err(|error| error.to_string())?;
-        let binding = read_binding_in(&tables.bindings, root, key.value())?;
+        let binding = tables.bindings.read(root, key.value())?;
         let fence = decode_ledger_record::<ScopeFence>(value.value())?;
         fence.identity.validate_digest()?;
         if fence.identity != binding.identity {
@@ -412,17 +298,23 @@ fn validate_fences(
 }
 
 /// Replay evidence: a nonce row names the idempotency key it consumed, and that
-/// key must resolve to an operation row stamped with the same bound identity.
+/// key must resolve to an operation row stamped with the same bound identity. `linked` operation
+/// rows were checked with the batch they belong to; when these are all, none is read again.
 fn validate_replay(
     rtx: &ReadTransaction,
     tables: &ValidationTables,
     root: &StoreIncarnation,
+    linked: u64,
     counts: &mut RecoveryStoreCounts,
 ) -> Result<(), String> {
     let operations = rtx
         .open_table(REPLAY_OPERATIONS)
         .map_err(|error| error.to_string())?;
-    validate_replay_operations(&operations, tables, root, counts)?;
+    if operations.len().map_err(|error| error.to_string())? == linked {
+        counts.replay_operations = linked;
+    } else {
+        validate_replay_operations(&operations, tables, root, counts)?;
+    }
     let nonces = rtx
         .open_table(REPLAY_NONCES)
         .map_err(|error| error.to_string())?;
@@ -452,19 +344,27 @@ fn validate_replay_operation(
     idempotency_key: &str,
     record: OperationReplayRow,
 ) -> Result<(), String> {
-    let binding = read_binding_in(&tables.bindings, root, scope_key)?;
+    let binding = tables.bindings.read(root, scope_key)?;
+    check_operation_row(&record, &binding, idempotency_key)?;
+    match &record.recorded {
+        RecordedOperation::Receipt(receipt) => {
+            let linked = read_batch_in(&tables.batches, scope_key, &record.batch_id)?;
+            check_typed_receipt(&record, receipt, &linked)
+        }
+        _ => Ok(()),
+    }
+}
+
+/// What an operation row must say by itself: its scope, its key and the batch it records.
+fn check_operation_row(
+    record: &OperationReplayRow,
+    binding: &ScopeBinding,
+    idempotency_key: &str,
+) -> Result<(), String> {
     record.identity.validate_digest()?;
     if record.identity != binding.identity || record.idempotency_key != idempotency_key {
         return Err("mutation replay row is not bound to its exact scope".to_string());
     }
-    validate_recorded_operation(tables, scope_key, &record)
-}
-
-fn validate_recorded_operation(
-    tables: &ValidationTables,
-    scope_key: &str,
-    record: &OperationReplayRow,
-) -> Result<(), String> {
     match (&record.recorded, record.batch_id.is_empty()) {
         (RecordedOperation::Receipt(_), true) => {
             Err("mutation receipt's replay row records no batch".to_string())
@@ -474,24 +374,19 @@ fn validate_recorded_operation(
         {
             Err("mutation replay row names a different recorded batch".to_string())
         }
-        (RecordedOperation::Receipt(receipt), false) => {
-            validate_typed_replay_receipt(tables, scope_key, &record.batch_id, record, receipt)
-        }
         _ => Ok(()),
     }
 }
 
-fn validate_typed_replay_receipt(
-    tables: &ValidationTables,
-    scope_key: &str,
-    batch_id: &str,
+/// A typed receipt repeats the result of the committed batch its row names.
+fn check_typed_receipt(
     record: &OperationReplayRow,
     receipt: &medulla_mutation_types::mutation::MutationReceipt,
+    linked: &MutationBatchRecord,
 ) -> Result<(), String> {
-    let linked = read_batch_in(&tables.batches, scope_key, batch_id)?;
     if linked.status != MutationBatchStatus::Committed
         || linked.identity != record.identity
-        || linked.batch.batch_id != batch_id
+        || linked.batch.batch_id != record.batch_id
     {
         return Err("mutation typed replay row is not bound to a committed batch".to_string());
     }
@@ -515,7 +410,7 @@ fn validate_replay_nonces(
     for row in nonces.iter().map_err(|error| error.to_string())? {
         let (key, value) = row.map_err(|error| error.to_string())?;
         let (scope_key, _) = key.value();
-        read_binding_in(&tables.bindings, root, scope_key)?;
+        tables.bindings.read(root, scope_key)?;
         if operations
             .get((scope_key, value.value()))
             .map_err(|error| error.to_string())?
@@ -524,37 +419,6 @@ fn validate_replay_nonces(
             return Err("mutation replay nonce points to a missing operation row".to_string());
         }
         increment(&mut counts.replay_nonces, "replay nonce count")?;
-    }
-    Ok(())
-}
-
-fn validate_outbox(
-    rtx: &ReadTransaction,
-    tables: &ValidationTables,
-    counts: &mut RecoveryStoreCounts,
-) -> Result<(), String> {
-    let table = rtx.open_table(OUTBOX).map_err(|error| error.to_string())?;
-    // The rows of one batch are neighbours, so its receipt is read once for all of them.
-    let mut last: Option<(String, String, MutationBatchRecord)> = None;
-    for row in table.iter().map_err(|error| error.to_string())? {
-        let (key, value) = row.map_err(|error| error.to_string())?;
-        let (identity_key, batch_id, ordinal) = key.value();
-        let receipt = decode_outbox_record(value.value())?;
-        let (_, _, parent) = match last.take() {
-            Some(read) if read.0 == identity_key && read.1 == batch_id => last.insert(read),
-            _ => last.insert((
-                identity_key.to_string(),
-                batch_id.to_string(),
-                read_batch_in(&tables.batches, identity_key, batch_id)?,
-            )),
-        };
-        receipt
-            .validate()
-            .map_err(|error| format!("mutation outbox row is invalid: {error}"))?;
-        if !outbox_row_is_bound(&receipt, parent, batch_id, ordinal) {
-            return Err("mutation outbox row is not exactly bound to its parent".to_string());
-        }
-        increment(&mut counts.outbox, "outbox count")?;
     }
     Ok(())
 }
@@ -589,103 +453,6 @@ fn outbox_sequence_matches(parent: &MutationBatchRecord, receipt: &MutationOutbo
         (Some(target), Some(sequence)) => target == sequence,
         _ => true,
     }
-}
-
-fn validate_private(
-    authenticate_private: &PrivateAuthenticator<'_>,
-    rtx: &ReadTransaction,
-    tables: &ValidationTables,
-    counts: &mut RecoveryStoreCounts,
-) -> Result<(), String> {
-    let table = rtx
-        .open_table(PRIVATE_PAYLOADS)
-        .map_err(|error| error.to_string())?;
-    for row in table.iter().map_err(|error| error.to_string())? {
-        let (key, value) = row.map_err(|error| error.to_string())?;
-        let (identity_key, batch_id) = key.value();
-        let record = read_batch_in(&tables.batches, identity_key, batch_id)?;
-        let digest = recovery_plan_digest(&record)
-            .filter(|_| record.status == MutationBatchStatus::Prepared)
-            .ok_or_else(|| {
-                "private recovery plan has no authenticated prepared parent".to_string()
-            })?;
-        authenticate_private(value.value(), digest)?;
-        increment(
-            &mut counts.encrypted_private_payloads,
-            "private payload count",
-        )?;
-    }
-    let records = rtx.open_table(BATCHES).map_err(|error| error.to_string())?;
-    for row in records.iter().map_err(|error| error.to_string())? {
-        let (key, value) = row.map_err(|error| error.to_string())?;
-        let record = decode_batch_record(value.value())?;
-        if record.status == MutationBatchStatus::Prepared
-            && recovery_plan_digest(&record).is_some()
-            && table
-                .get(key.value())
-                .map_err(|error| error.to_string())?
-                .is_none()
-        {
-            return Err(
-                "prepared transaction parent is missing encrypted recovery state".to_string(),
-            );
-        }
-    }
-    Ok(())
-}
-
-/// Every batch carries exactly one class row, and every class row names a batch
-/// that exists in the same scope. A maintenance batch is therefore explicit in
-/// the ledger rather than inferred from missing replay evidence.
-fn validate_classes(
-    rtx: &ReadTransaction,
-    tables: &ValidationTables,
-    root: &StoreIncarnation,
-    counts: &mut RecoveryStoreCounts,
-) -> Result<(), String> {
-    let table = rtx.open_table(CLASSES).map_err(|error| error.to_string())?;
-    for row in table.iter().map_err(|error| error.to_string())? {
-        let (key, value) = row.map_err(|error| error.to_string())?;
-        let (identity_key, batch_id) = key.value();
-        let binding = read_binding_in(&tables.bindings, root, identity_key)?;
-        let class: MutationClassRow = decode_ledger_record(value.value())?;
-        class.identity.validate_digest()?;
-        if class.identity != binding.identity || class.batch_id != batch_id {
-            return Err("mutation class row is not bound to its exact batch".to_string());
-        }
-        let record = read_batch_in(&tables.batches, identity_key, batch_id)?;
-        if class.class == medulla_storage_recovery::tables::MutationClass::Maintenance {
-            // A maintenance write carries no caller operation identity by
-            // construction (`record_replay` refuses inside one), so a
-            // maintenance batch whose idempotency key also names a recorded
-            // operation is a contradictory label, not a valid store.
-            if rtx
-                .open_table(REPLAY_OPERATIONS)
-                .map_err(|error| error.to_string())?
-                .get((identity_key, record.batch.idempotency_key()))
-                .map_err(|error| error.to_string())?
-                .is_some()
-            {
-                return Err(
-                    "maintenance batch carries a recorded operation replay identity".to_string(),
-                );
-            }
-            increment(&mut counts.maintenance, "maintenance count")?;
-        }
-    }
-    Ok(())
-}
-
-fn read_class_in(
-    table: &redb::ReadOnlyTable<(&'static str, &'static str), &'static [u8]>,
-    identity_key: &str,
-    batch_id: &str,
-) -> Result<MutationClassRow, String> {
-    let bytes = table
-        .get((identity_key, batch_id))
-        .map_err(|error| error.to_string())?
-        .ok_or_else(|| "mutation receipt is missing its class row".to_string())?;
-    decode_ledger_record(bytes.value())
 }
 
 /// Every row of every scoped ledger table must resolve its own scope binding.
@@ -725,34 +492,45 @@ where
         .map_err(|error| error.to_string())?;
     for row in table.iter().map_err(|error| error.to_string())? {
         let (key, _) = row.map_err(|error| error.to_string())?;
-        read_binding_in(&tables.bindings, root, key.value().ledger_scope())?;
+        tables.bindings.read(root, key.value().ledger_scope())?;
     }
     Ok(())
 }
 
-/// Resolve one row's binding through an already-open table.
+/// The scope bindings of one validation pass.
 ///
-/// The table is opened once per validation pass, not once per row: recovery
-/// validation runs on every store open, and reopening four tables for every
-/// row made its cost quadratic in a file an attacker sizes.
-fn read_binding_in(
-    table: &redb::ReadOnlyTable<&'static str, &'static [u8]>,
-    root: &StoreIncarnation,
-    key: &str,
-) -> Result<ScopeBinding, String> {
-    let bytes = table
-        .get(key)
-        .map_err(|error| error.to_string())?
-        .ok_or_else(|| "mutation row references an unbound identity".to_string())?;
-    let binding: ScopeBinding = decode_ledger_record(bytes.value())?;
-    binding.identity.validate_digest()?;
-    if binding.schema_version != STORAGE_KERNEL_SCHEMA_VERSION
-        || binding.store_identity_digest != root.identity_digest()
-        || binding.identity.binding_digest().to_hex() != key
-    {
-        return Err("mutation row references a malformed scope binding".to_string());
+/// The table is opened once per pass, not once per row. Every ledger table is ordered by
+/// scope, so the binding of the row before is nearly always the one a row needs; it is
+/// decoded and its digests are computed again only when the scope changes.
+struct ScopeBindings {
+    table: redb::ReadOnlyTable<&'static str, &'static [u8]>,
+    last: RefCell<Option<(String, Rc<ScopeBinding>)>>,
+}
+
+impl ScopeBindings {
+    fn read(&self, root: &StoreIncarnation, key: &str) -> Result<Rc<ScopeBinding>, String> {
+        if let Some((held, binding)) = self.last.borrow().as_ref() {
+            if held == key {
+                return Ok(Rc::clone(binding));
+            }
+        }
+        let bytes = self
+            .table
+            .get(key)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "mutation row references an unbound identity".to_string())?;
+        let binding: ScopeBinding = decode_ledger_record(bytes.value())?;
+        binding.identity.validate_digest()?;
+        if binding.schema_version != STORAGE_KERNEL_SCHEMA_VERSION
+            || binding.store_identity_digest != root.identity_digest()
+            || binding.identity.binding_digest().to_hex() != key
+        {
+            return Err("mutation row references a malformed scope binding".to_string());
+        }
+        let binding = Rc::new(binding);
+        *self.last.borrow_mut() = Some((key.to_string(), Rc::clone(&binding)));
+        Ok(binding)
     }
-    Ok(binding)
 }
 
 fn read_batch_in(
