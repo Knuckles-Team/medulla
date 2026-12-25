@@ -18,15 +18,14 @@ use medulla_storage_recovery::physical::read_only::opened;
 
 use super::auto_migrate::{refuse_emptied, AutoMigration, AutoMigrationError};
 use super::discover::StoreFile;
-use super::owner_record::{self, OwnerRecords};
 use super::progress::told;
-use super::report::{Closed, StoreReport};
-use super::{admit, candidates, Staging, StoreStatus};
+use super::report::{Closed, StoreReport, StoreStatus};
+use super::{admit, candidates, graph_records, Staging};
 
 /// What an upgrade run would do with one store.
 pub(super) enum Finding {
-    /// The store has the current layout; its tenant graphs may still wait for their owner record.
-    Current(OwnerLayout, OwnerRecords),
+    /// The store has the current layout; nothing waits.
+    Current(OwnerLayout),
     /// A registered upgrade admits the store.
     Admitted(&'static OfflineStoreUpgrade, InspectedStoreUpgrade),
     /// An earlier start of this version checked the store, and its file is unchanged. It is
@@ -49,8 +48,7 @@ impl Finding {
     pub(super) fn waits(&self) -> bool {
         match self {
             Self::Admitted(..) | Self::Remembered(_) => true,
-            Self::Current(_, records) => records.recorded > 0,
-            Self::Refused(..) | Self::Unread(_) | Self::Empty => false,
+            Self::Current(_) | Self::Refused(..) | Self::Unread(_) | Self::Empty => false,
         }
     }
 
@@ -69,25 +67,12 @@ impl Finding {
     /// The report line of a store that was checked and not changed.
     pub(super) fn report(&self, store: &StoreFile) -> StoreReport {
         match self {
-            Self::Current(layout, records) => {
-                let format = Ok(OwnerStoreFormat::Current(*layout));
-                let mut report = StoreReport::classified(&store.name, &format);
-                if records.recorded > 0 {
-                    report.outcome = StoreStatus::UpgradeAvailable;
-                }
-                records.annotate(report)
+            Self::Current(layout) => {
+                StoreReport::classified(&store.name, &Ok(OwnerStoreFormat::Current(*layout)))
             }
             Self::Admitted(upgrade, _) | Self::Remembered(upgrade) => {
                 let format = Ok(OwnerStoreFormat::UpgradeAvailable(upgrade));
-                let report = StoreReport::classified(&store.name, &format);
-                // The check of the upgrade read these records; a store that was not closed
-                // cleanly is upgraded all the same and only keeps its names out of this line.
-                match owner_record::planned_tenant_graph_owners(&store.path) {
-                    Ok(records) if upgrade.predecessor.layout == OwnerLayout::GraphShard => {
-                        records.annotate(report)
-                    }
-                    _ => report,
-                }
+                StoreReport::classified(&store.name, &format)
             }
             Self::Refused(refusal) => refusal.0.clone(),
             Self::Unread(reason) => StoreReport::classified(&store.name, &Err(reason.clone())),
@@ -241,7 +226,7 @@ pub(super) fn check_receipts(
     staging: &Staging,
 ) -> Result<Vec<String>, Finding> {
     let layout = match finding {
-        Finding::Current(layout, _) => *layout,
+        Finding::Current(layout) => *layout,
         Finding::Admitted(upgrade, _) | Finding::Remembered(upgrade) => upgrade.predecessor.layout,
         Finding::Refused(..) | Finding::Unread(_) | Finding::Empty => return Ok(Vec::new()),
     };
@@ -320,10 +305,10 @@ fn check_declared(store: &StoreFile, format: OwnerStoreFormat, staging: &Staging
 
 fn check_current(store: &StoreFile, layout: OwnerLayout) -> Finding {
     if store.served_layout != Some(OwnerLayout::GraphShard) {
-        return Finding::Current(layout, OwnerRecords::default());
+        return Finding::Current(layout);
     }
-    match owner_record::planned_tenant_graph_owners(&store.path) {
-        Ok(records) => Finding::Current(layout, records),
+    match graph_records::check_stored(&store.path) {
+        Ok(()) => Finding::Current(layout),
         Err(problem) => refused(store, layout, problem),
     }
 }

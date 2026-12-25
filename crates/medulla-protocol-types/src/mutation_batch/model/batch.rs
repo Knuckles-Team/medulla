@@ -79,8 +79,7 @@ pub struct MutationBatch {
     pub created_at_ms: u64,
     /// The owning tenant named by an engine-internal graph create (MEDULLA-IDENTITY-R765.1):
     /// the durable `graph_meta` row of a tenant's storage graph records this tenant as its
-    /// owner at creation, so the R765.6 owner upgrade step never has to refuse the engine's
-    /// own `tenant__` naming. `None` for every other batch: the row's owner stays the
+    /// owner at creation. `None` for every other batch: the row's owner stays the
     /// `GraphType::Tenant` rule of the lifecycle row writer. Never read at runtime for a
     /// graph whose type is not `Tenant` -- an owner on another graph type is a record, not
     /// an access grant.

@@ -1,5 +1,5 @@
 //! medulla-h-admin-content: method handlers (admin) for the agent library, component content, skill admission,
-//! introspection, backup, resharding, namespace migration and knowledge bundles. Split out of `medulla-h-admin-schema`
+//! introspection, backup, resharding and knowledge bundles. Split out of `medulla-h-admin-schema`
 //! (MEDULLA-CONTRACT-R077.3); layer 5 of the crate layering (MEDULLA-CONTRACT-R056).
 
 #![forbid(unsafe_code)]
@@ -14,9 +14,6 @@ pub mod agent_library_projection;
 /// The knowledge bundle handlers (MEDULLA-DURABLE-KERNEL-R877.2).
 #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
 pub mod knowledge_bundle;
-
-/// The boot-time namespace migration task.
-pub mod namespace_migration;
 
 /// The Raft membership admin handlers.
 pub mod raft_admin;

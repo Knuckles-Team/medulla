@@ -73,9 +73,9 @@ The user is an owner or a tenant admin. The outcome is that a share grant or rev
 **Acceptance scenarios**
 
 1. **Given** a node shared to `tenant` and then revoked, **When** the engine restarts, **Then** a second principal does not see the node.
-2. **Given** a tenant graph created before the recorded-ownership upgrade, **When** the engine opens after the one upgrade step, **Then** its registry entry records the owning tenant and the graph name is never consulted again.
+2. **Given** a graph that records no owning tenant and has a name of the form of a tenant's graph, **When** the engine starts again, **Then** its type and its owner are as before and no tenant role reaches it.
 
-Independent test: `MEDULLA-IDENTITY-R023.13.6` and `MEDULLA-IDENTITY-R765.6`.
+Independent test: `MEDULLA-IDENTITY-R023.13.6` and `MEDULLA-IDENTITY-R765.2`.
 
 ### User Story 7 - Resolve, inspect and renew sessions and approval keys (Priority: P2)
 

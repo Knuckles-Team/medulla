@@ -49,10 +49,6 @@ pub async fn spawn_post_bind_maintenance(state: Arc<RwLock<ServerState>>) {
     // this boot is recorded, and this boot's report is stored once its boot tasks have ended.
     #[cfg(feature = "redb")]
     load_previous_startup_reports(&state).await;
-    // The last step of a store upgrade; a store that no upgrade marked has nothing to rewrite.
-    if let Some(data_dir) = medulla_h_admin_content::namespace_migration::pending(&state).await {
-        medulla_h_admin_content::namespace_migration::spawn(state.clone(), data_dir);
-    }
     #[cfg(any(feature = "compute-dist", feature = "matview"))]
     spawn_matview_reload(state.clone());
     #[cfg(all(feature = "redb", feature = "tsdb"))]
@@ -63,11 +59,7 @@ pub async fn spawn_post_bind_maintenance(state: Arc<RwLock<ServerState>>) {
 
 /// The tasks whose end closes the boot report.
 #[cfg(feature = "redb")]
-pub const BOOT_TASKS: [&str; 3] = [
-    medulla_h_admin_content::namespace_migration::TASK_NAME,
-    "matview-reload",
-    "time-series-reconcile",
-];
+pub const BOOT_TASKS: [&str; 2] = ["matview-reload", "time-series-reconcile"];
 
 /// How often the persist task checks that the boot tasks have ended.
 #[cfg(feature = "redb")]

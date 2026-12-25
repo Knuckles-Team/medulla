@@ -19,6 +19,7 @@ Usage: _production_store_writer.py <pin.json> <server> <root> <settings.json> [r
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import json
 import os
@@ -62,6 +63,9 @@ def _environment(pin: dict, settings: dict, persist: str, state: str) -> dict:
 
 def _start(server: str, root: str, env: dict) -> tuple[subprocess.Popen, str]:
     socket = os.path.join(root, "production.sock")
+    # The run before leaves its socket, and a file that is there reads as a ready engine.
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(socket)
     log = open(os.path.join(root, "production-engine.log"), "w", encoding="utf-8")
     process = subprocess.Popen(
         [server, "--socket-path", socket], env=env, stdout=log, stderr=subprocess.STDOUT

@@ -18,7 +18,6 @@ use std::io::{ErrorKind, Seek as _, SeekFrom, Write as _};
 use std::path::{Component, Path, PathBuf};
 
 use crate::durable_stores::DURABLE_STORES;
-use medulla_core_lifecycle::content_upgrade::{fire, ContentUpgradeEvent};
 use medulla_direct_state::durable_directory::{
     lock_directory_exclusive, sync_directory, REASONING_IMAGES_DIR,
 };
@@ -168,7 +167,6 @@ impl RestoreRun {
     pub(crate) fn finish(mut self, reason: &str, content_from_ms: u64) -> Result<(), String> {
         let finished = |error: std::io::Error| format!("finish the restore: {error}");
         sync_directory(&self.dir).map_err(finished)?;
-        fire(&self.dir, ContentUpgradeEvent::UpgradeShard, false).map_err(finished)?;
         self.advance(RestoreRunEvent::Install)?;
         hold_restored(&self.dir, reason, content_from_ms, now_ms())?;
         self.advance(RestoreRunEvent::Hold)?;
@@ -343,18 +341,6 @@ mod tests {
         std::fs::remove_file(dir.path().join(STORE)).unwrap();
         begin(dir.path()).finish("restored", 1).unwrap();
         assert!(!images.exists());
-    }
-
-    // spec: MEDULLA-DURABLE-KERNEL-R862.25
-    #[test]
-    fn a_finished_restore_asks_for_one_pass_over_its_content() {
-        use medulla_core_lifecycle::content_upgrade::{state, ContentUpgradeState};
-        let dir = tempfile::tempdir().unwrap();
-        let run = begin(dir.path());
-        std::fs::write(dir.path().join(STORE), b"content of the bundle").unwrap();
-        assert_eq!(state(dir.path()).unwrap(), ContentUpgradeState::Current);
-        run.finish("restored", 1).unwrap();
-        assert_eq!(state(dir.path()).unwrap(), ContentUpgradeState::Pending);
     }
 
     /// A run that was killed in `state`: its process is gone, its files are not.

@@ -42,7 +42,7 @@ This spec adds identity, scope and metadata types to the engine. Types marked ne
 ### Tenant graph owner record
 
 - Fields: the registry entry `owner` of `crates/medulla-core/src/registry.rs` holds the owning tenant as a (kind, id) pair for a `GraphType::Tenant` graph (`MEDULLA-IDENTITY-R765.1`); the caller's level in the owning tenant is the action set of the tenant role the caller holds — reader Read, writer Read and Write, admin Read, Write and Admin (`MEDULLA-IDENTITY-R765.3`); per-graph exception grants are the exact grants `provision_exact_graph_access` writes for the tenant-tree shared links and the explicit elevations (`MEDULLA-IDENTITY-R765.4`, `MEDULLA-IDENTITY-R006`).
-- Rule: the record is written at creation and by the one offline upgrade step (`MEDULLA-IDENTITY-R765.6`); no owner is derived from a graph name, and an explicit RBAC Deny is never overridden by a tenant role or a share.
+- Rule: the record is written at creation and never later; no owner is derived from a graph name, and an explicit RBAC Deny is never overridden by a tenant role or a share.
 
 ### Delegation, policy bundle, resource access and client session
 

@@ -146,8 +146,8 @@ is refused with `BACKUP_RUNNING`.
 The manifest also names the state of the bundle: `collecting`, `sealed` or `failed`. A restore opens a
 sealed bundle only (`BUNDLE_INCOMPLETE`); make the backup again otherwise.
 
-A bundle of an earlier version has no states and holds no files, series or statecharts. It still
-restores, and the output says what it lacks. A bundle whose `bundled_stores` map is
+A bundle of 3.3.5 or earlier holds stores of an earlier format. A restore refuses it with
+`STORE_FORMAT_TOO_OLD` and restores nothing; the release that made it still restores it. A bundle whose `bundled_stores` map is
 **empty** was written before this scope was declared: restoring it brings back graph
 shards and coordinator receipts only, and the engine comes up with NO RBAC/identity
 state — no roles, no grants, no registered identities, and a `Consumed` bootstrap that
@@ -294,13 +294,13 @@ or correct the access rights.
 data. For a graph that holds data, use `Reshard`, which moves it. If a route was set wrongly,
 assign the former shard again and restart the engine.
 
-A graph whose name begins with `tenant__` but does not end in `__default` or
-`____commons__`, such as `tenant__local`, records no owning tenant.
-Its stored grants still decide who reads it. An administrator gives a role access to it with
-one call of the Python client:
+The name of a graph gives nobody access. Only a graph of the type `Tenant` records an owning
+tenant, and it records the tenant of the caller that created it. A graph of another type is
+reached by its creator, by a role with a grant and by an administrator. An administrator gives
+a role access to it with one call of the Python client:
 
 ```python
-client.rbac.add_grant("<role>", {"Graph": "tenant__local"}, "Read")
+client.rbac.add_grant("<role>", {"Graph": "notes"}, "Read")
 ```
 
 Use `"Write"` for write access. A row in the graph keeps its own owner and visibility.
