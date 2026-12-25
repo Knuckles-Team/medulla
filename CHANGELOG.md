@@ -966,6 +966,20 @@ under `warmups` as `foreign_sources`.
 
 ---
 
+## Changed (3.3.6): an insert or a create never replaces a stored node
+
+An `INSERT INTO nodes` without `ON CONFLICT`, over `Method::Sql` and over the PostgreSQL, MySQL, TDS and
+SQLite interfaces, and the GraphQL `createNode` now follow the rule of the Cypher `CREATE`: when the id is
+taken, the whole statement is refused with `NODE_ID_EXISTS` and nothing changes. Until now they replaced the
+whole row.
+
+- **What to do:** to change a stored node, write `ON CONFLICT (id) DO UPDATE SET …` in SQL, `updateNode` in
+  GraphQL, or `MERGE` with `SET` in Cypher. `ON CONFLICT (id) DO NOTHING` leaves it as it is.
+- The native `AddNode` still replaces the whole row, and an upsert still joins the properties it gives. See
+  [the SQL interface](docs/interfaces/sql.md) (MEDULLA-UNIFIED-DATA-PLANE-R941).
+
+---
+
 ## Changed (3.3.6): `AddTriples` adds a value and no longer replaces one
 
 Before 3.3.6 a second value of a predicate replaced the first without a word. Now the

@@ -330,7 +330,7 @@ mod ne_004_ne_005_tests {
         session
             .commit_graph_methods_with_op(
                 graph,
-                methods,
+                medulla_wire_core::wire::GraphWrites::Statement(methods),
                 operation_id,
                 isolation,
                 begin_version,

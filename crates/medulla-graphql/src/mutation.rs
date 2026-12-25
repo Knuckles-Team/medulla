@@ -3,7 +3,7 @@
 //! resolver snapshots — NO async-graphql, NO second graph. The five CRUD root fields
 //! mirror the engine's primitives one-for-one:
 //!
-//!   * `createNode(label, props)` → `GraphCore::add_node` (the `props` object becomes
+//!   * `createNode(label, props)` → `GraphCore::create_node_if_absent` (the `props` object becomes
 //!     the node blob, stamped with `type = label` so the read surface sees the label);
 //!   * `updateNode(id, props)`    → read-merge-write the node blob via `add_node`
 //!     (overwrites properties under the topology guard);
@@ -76,7 +76,7 @@ fn execute_field(core: &GraphCore, field: &Field) -> Result<Value, String> {
     }
 }
 
-/// `createNode(label, props)` → `add_node`. The `props` object is the node blob,
+/// `createNode(label, props)` → a new node. The `props` object is the node blob,
 /// stamped with `type = label`. The node id is an explicit `id` arg, else `props.id`,
 /// else a generated `<label>:<ts>-<seq>`.
 fn create_node(core: &GraphCore, field: &Field) -> Result<Value, String> {
@@ -97,7 +97,12 @@ fn create_node(core: &GraphCore, field: &Field) -> Result<Value, String> {
         .or_insert_with(|| Value::String(label.clone()));
 
     let blob = rmp_serde::to_vec_named(&Value::Object(obj)).map_err(|e| e.to_string())?;
-    core.add_node(id.clone(), blob);
+    // MEDULLA-UNIFIED-DATA-PLANE-R941: a create never replaces a stored node.
+    if !core.create_node_if_absent(id.clone(), blob) {
+        return Err(format!(
+            "NODE_ID_EXISTS: node `{id}` already exists; change it with updateNode"
+        ));
+    }
     shape_node(core, &id, &field.selection)
 }
 

@@ -2344,7 +2344,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "UNKNOWN_VIEW",
         ],
     ),
-    ("GraphQl", &["REPLAY_NONCE_CONSUMED"]),
+    ("GraphQl", &["NODE_ID_EXISTS", "REPLAY_NONCE_CONSUMED"]),
+    ("Sql", &["NODE_ID_EXISTS"]),
     // MEDULLA-DURABLE-KERNEL-R865 (child input), R750.750.1 (signed agent-turn
     // envelope) and R750.752 (conversation head).
     (
