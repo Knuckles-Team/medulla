@@ -214,6 +214,7 @@ fn an_absent_property_is_a_null_column_and_keeps_no_rows() {
             sql,
             &crate::sql::CancellationToken::new(),
             &absent,
+            None,
         )
         .expect("a query over an absent property plans")
     };

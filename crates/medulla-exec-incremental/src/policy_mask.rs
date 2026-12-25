@@ -278,15 +278,7 @@ pub fn apply_policies(
                 };
                 (pred, column)
             }
-            // Fail closed: a predicate the rewrite cannot express admits no rows —
-            // an empty membership list matches nothing.
-            None => (
-                Pred::In {
-                    prop: filter.tag.clone(),
-                    values: Vec::new(),
-                },
-                filter.tag.clone(),
-            ),
+            None => (row_filter_pred(filter), filter.tag.clone()),
         };
         join_row_filter(plan, pred);
         applied.push(AppliedPolicy {
@@ -299,9 +291,30 @@ pub fn apply_policies(
     applied
 }
 
+/// The predicate of a row filter. One the plan algebra cannot express fails closed: an empty
+/// membership list keeps no row.
+fn row_filter_pred(filter: &RowFilterPolicy) -> Pred {
+    predicate_from_syntax(&filter.predicate).unwrap_or_else(|| Pred::In {
+        prop: filter.tag.clone(),
+        values: Vec::new(),
+    })
+}
+
+impl PolicySet {
+    /// Whether `preds` are the condition of one of the row filters.
+    pub fn is_row_filter(&self, preds: &[Pred]) -> bool {
+        let [pred] = preds else { return false };
+        self.row_filters
+            .iter()
+            .any(|filter| row_filter_pred(filter) == *pred)
+    }
+}
+
 /// Put a row-filter predicate directly after every op that may bring in rows of its own, wherever
 /// it stands: a second scan drops the rows of the first one and reads the graph again. Only the
 /// ops that pass on some of the rows they are given need none, so an op added later is filtered.
+/// A plan that opens with a filter of the caller's has the row filter before it: the condition of
+/// the caller never meets a row the policy hides.
 fn join_row_filter(plan: &mut Plan, pred: Pred) {
     let filter = Op::Filter { preds: vec![pred] };
     let ops = std::mem::take(&mut plan.ops);
@@ -315,8 +328,12 @@ fn join_row_filter(plan: &mut Plan, pred: Pred) {
                 | Op::Project { .. }
                 | Op::RequireNonEmpty { .. }
         );
+        let opens = position == 0 && matches!(op, Op::Filter { .. });
+        if opens {
+            plan.ops.push(filter.clone());
+        }
         plan.ops.push(op);
-        if position == 0 || !passes_on {
+        if !opens && (position == 0 || !passes_on) {
             plan.ops.push(filter.clone());
         }
     }

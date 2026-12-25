@@ -108,6 +108,18 @@ pub(crate) fn infer_nodes(view: &GraphView) -> Result<(SchemaRef, RecordBatch), 
     infer_kept_nodes(view, |_, object| Some(object))
 }
 
+/// [`infer_nodes`] of the nodes `ids` names, in their order.
+pub(crate) fn infer_named_nodes(
+    view: &GraphView,
+    ids: &[String],
+) -> Result<(SchemaRef, RecordBatch), String> {
+    let rows = ids.iter().filter_map(|id| {
+        let blob = view.node_properties.get(id)?;
+        Some((id.as_str(), blob.as_slice()))
+    });
+    infer_rows(rows, |_, object| Some(object))
+}
+
 /// The decoded properties of a node; `None` when its blob holds no object.
 pub(super) type NodeObject = Option<serde_json::Map<String, Value>>;
 
@@ -117,13 +129,22 @@ pub(super) fn infer_kept_nodes(
     view: &GraphView,
     keep: impl Fn(&str, NodeObject) -> Option<NodeObject>,
 ) -> Result<(SchemaRef, RecordBatch), String> {
+    let rows = view.node_properties.iter();
+    infer_rows(rows.map(|(id, blob)| (id.as_str(), blob.as_slice())), keep)
+}
+
+/// The table of `rows`, each a node id and its stored properties.
+fn infer_rows<'a>(
+    rows: impl Iterator<Item = (&'a str, &'a [u8])>,
+    keep: impl Fn(&str, NodeObject) -> Option<NodeObject>,
+) -> Result<(SchemaRef, RecordBatch), String> {
     // Pass 1: decode blobs and infer the per-key type union.
-    let mut decoded: Vec<DecodedNode> = Vec::with_capacity(view.node_properties.len());
+    let mut decoded: Vec<DecodedNode> = Vec::with_capacity(rows.size_hint().0);
     // BTreeMap keeps a stable, deterministic column order.
     let mut inferred: BTreeMap<String, Inferred> = BTreeMap::new();
 
-    for (id, blob) in view.node_properties.iter() {
-        let obj = medulla_types::msgpack::decode_property_object(blob.as_slice()).ok();
+    for (id, blob) in rows {
+        let obj = medulla_types::msgpack::decode_property_object(blob).ok();
         let Some(obj) = keep(id, obj) else { continue };
         if let Some(ref m) = obj {
             for (k, v) in m.iter() {
@@ -134,11 +155,7 @@ pub(super) fn infer_kept_nodes(
                     .or_insert(kind);
             }
         }
-        decoded.push(DecodedNode {
-            id,
-            raw: blob.as_slice(),
-            obj,
-        });
+        decoded.push(DecodedNode { id, raw: blob, obj });
     }
 
     // Schema: id (Utf8, non-null), inferred columns (all nullable), props (Binary).
