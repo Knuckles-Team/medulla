@@ -26,26 +26,35 @@ pub struct BranchWriteFields {
 const TARGET_CREATE_KEY: &str = "branch-target-graph";
 
 #[cfg(feature = "redb")]
-/// A mutation a branch accepts: a graph mutation the caller is allowed, that
-/// is neither a lifecycle operation nor another branch operation.
+/// The writes a branch takes: those its history can tell and a merge can judge. The list is
+/// closed, because the write goes to the graph without the checks the request boundary makes for
+/// an envelope, a draft or an operation on another store (MEDULLA-BRANCH-MERGE-R002.2).
+fn is_branch_mutation(mutation: &Method) -> bool {
+    matches!(
+        mutation,
+        Method::AddNode { .. }
+            | Method::CreateNodeIfAbsent { .. }
+            | Method::RemoveNode { .. }
+            | Method::AddEdge { .. }
+            | Method::SupersedeEdge { .. }
+            | Method::RemoveEdge { .. }
+            | Method::InvalidateEdge { .. }
+            | Method::BatchUpdate { .. }
+    )
+}
+
+#[cfg(feature = "redb")]
+/// A mutation a branch accepts: a write of nodes and edges the caller is allowed.
 fn check_mutation(
     mutation: &Method,
     verified: &VerifiedRequestContext,
 ) -> Result<(), &'static str> {
-    if matches!(
-        mutation,
-        Method::BranchWrite { .. }
-            | Method::BranchMerge { .. }
-            | Method::CreateBranch { .. }
-            | Method::CreateGraph { .. }
-            | Method::DeleteGraph { .. }
-            | Method::MultiGraphBatchUpdate { .. }
-    ) {
-        return Err("a branch write takes one graph mutation, not a lifecycle or branch operation");
-    }
     let policy = medulla_capabilities::policy(mutation);
     if !policy.mutates {
         return Err("a branch write takes a mutation, not a read");
+    }
+    if !is_branch_mutation(mutation) {
+        return Err("a branch write takes one write of nodes or edges, no other operation");
     }
     if !verified.allows_method(policy.authz_action, true) {
         return Err("the verified request context lacks the scope of the inner mutation");

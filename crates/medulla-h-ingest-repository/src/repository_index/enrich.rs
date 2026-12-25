@@ -46,7 +46,7 @@ const PATTERN_RUNG: ProvenanceRung = ProvenanceRung::SymbolResolution;
 /// The second envelope's id prefix: `repository-enrich:<index digest>`.
 pub const ENVELOPE_PREFIX: &str = "repository-enrich:";
 /// The outbox topic of the follow-on work item.
-pub const TOPIC: &str = "repository.enrich.code";
+pub const TOPIC: &str = medulla_protocol_types::mutation_batch::REPOSITORY_ENRICH_CODE_TOPIC;
 /// The durable consumer that claims the follow-on work item.
 pub const CONSUMER: &str = "repository-enrich-code-v1";
 /// The enrichment service's name: the acting host of the originator mints the
@@ -876,6 +876,7 @@ mod worker {
             .await?
             .ok_or("CONFLICT: repository enrichment index envelope is not committed")?
             .envelope;
+        require_own_index(state, lease, &item, &index).await?;
         let run_item = item.clone();
         let core = state
             .read()
@@ -908,6 +909,36 @@ mod worker {
         .map_err(|error| format!("repository enrichment run failed: {error}"))??;
         medulla_graph_core::unreadable::refuse_commit()?;
         commit(state, graph, &item, write_set).await
+    }
+
+    /// Refuse a work item that did not come with the index it names, or that names another
+    /// originator than the actor who committed that index: the enrichment is written as that person
+    /// (MEDULLA-INCREMENTAL-VIEWS-R018.8).
+    async fn require_own_index(
+        state: &Arc<RwLock<ServerState>>,
+        lease: &MutationOutboxLease,
+        item: &FollowOn,
+        index: &medulla_protocol_types::change_envelope::ChangeEnvelope,
+    ) -> Result<(), String> {
+        let originator = service_context(state, item)
+            .await?
+            .principal_persistence_id();
+        refuse_foreign_item(&lease.record.batch_id, &originator, &index.mutation)
+    }
+
+    fn refuse_foreign_item(
+        batch_id: &str,
+        originator: &str,
+        index: &medulla_protocol_types::mutation_batch::MutationBatch,
+    ) -> Result<(), String> {
+        let actor = medulla_server_api::batch_compile::batch_actor(index);
+        if batch_id == index.batch_id && actor == Some(originator) {
+            return Ok(());
+        }
+        Err(
+            "REPOSITORY_ENRICH_FOREIGN_ORIGINATOR: the work item did not come with its index, or names another actor"
+                .into(),
+        )
     }
 
     async fn service_context(
@@ -1053,6 +1084,47 @@ mod worker {
         match response.refusal_text() {
             Some(refusal) => Err(refusal),
             None => Ok(()),
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use medulla_server_api::batch_compile::{batch_actor, compile_methods, CompileBatch};
+
+        /// The enrichment runs as the actor who committed the index, and only for the work item
+        /// that came with that commit.
+        // spec: MEDULLA-INCREMENTAL-VIEWS-R018.8
+        #[test]
+        fn a_work_item_names_the_actor_of_its_own_index() {
+            let index = compile_methods(
+                CompileBatch {
+                    status_writer: medulla_types::edit_machine::StatusWriter::Caller,
+                    batch_id: "index",
+                    request_id: 1,
+                    attempt_nonce: None,
+                    principal: Some("agent:indexer"),
+                    tenant: "tenant-a",
+                    graph: "graph-a",
+                    placement_epoch: 0,
+                    idempotency_key: "index",
+                    expected_graph_version: Some(0),
+                    fencing_token: None,
+                    created_at_ms: 1,
+                    default_surface: medulla_mutation_types::mutation_scope::MutationSurface::Graph,
+                    authoritative_state: None,
+                },
+                vec![Method::RemoveNode {
+                    node_id: "n".into(),
+                }],
+            )
+            .unwrap();
+            let actor = batch_actor(&index).unwrap().to_string();
+            assert_eq!(refuse_foreign_item("index", &actor, &index), Ok(()));
+            for (batch, originator) in [("index", "somebody-else"), ("another", actor.as_str())] {
+                let refused = refuse_foreign_item(batch, originator, &index).unwrap_err();
+                assert!(refused.starts_with("REPOSITORY_ENRICH_FOREIGN_ORIGINATOR"));
+            }
         }
     }
 }

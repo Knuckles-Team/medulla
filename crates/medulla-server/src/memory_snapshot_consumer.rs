@@ -24,7 +24,7 @@ use tokio::sync::RwLock;
 /// The durable consumer name the outbox cursor is kept under.
 pub const CONSUMER: &str = "memory-snapshot-holder";
 /// The outbox topic the committed sync intents are published under.
-pub const TOPIC: &str = "memory_snapshot_synced";
+pub const TOPIC: &str = medulla_protocol_types::mutation_batch::MEMORY_SNAPSHOT_TOPIC;
 /// The engine service actor the consumer runs as.
 pub const SERVICE_ACTOR: &str = "engine:memory-snapshot";
 
