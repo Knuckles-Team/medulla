@@ -186,31 +186,6 @@ async fn within_visibility<T>(
     read.await
 }
 
-/// Refuse a question that reads the tools or connectors of the tenant and names no set, unless the
-/// System identity asks (MEDULLA-DECISION-ENGINE-R134.110.8). Only the host knows which servers and
-/// tools a person or a run may use, so an answer over the whole tenant would name tools the asker
-/// has no right to.
-async fn named_tool_set(
-    state: &Arc<RwLock<ServerState>>,
-    verified: &VerifiedRequestContext,
-    request: &DecideRequest,
-) -> Result<(), String> {
-    use medulla_decision_statistical_types::decision::tool_set::TOOL_SET_REQUIRED;
-    if !super::tool_guard::reads_the_whole_tenant(request)? {
-        return Ok(());
-    }
-    // The owner of an instance without sign-in is registered as System; a program that such an
-    // instance admits under a name of its own is not.
-    let state = state.read().await;
-    if state.isolation.is_system(verified.agent_id()) {
-        return Ok(());
-    }
-    Err(format!(
-        "{}: a question about tools names the servers or the tools that the asker may use",
-        TOOL_SET_REQUIRED.as_str()
-    ))
-}
-
 pub(super) async fn serve(
     state: &Arc<RwLock<ServerState>>,
     verified: &VerifiedRequestContext,
@@ -238,7 +213,9 @@ pub(super) async fn serve(
         }
         Ok(())
     })?;
-    named_tool_set(state, verified, &request).await?;
+    let whole = super::tool_guard::reads_the_whole_tenant(&request)?;
+    medulla_h_decide_base::decide::family::support::require_tool_set(state, verified, whole)
+        .await?;
     let (store, secret) = {
         let mut guard = state.write().await;
         (guard.ensure_agent_library()?, guard.auth_secret.clone())

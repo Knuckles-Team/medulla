@@ -2,11 +2,14 @@
 //! one-declared-option gate and the advisory answer every plan-shaped family
 //! returns.
 
-use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
-use medulla_decision_statistical_types::decision::tool_set::{ToolSet, TOOL_SET_PARAM};
+use medulla_decision_statistical_types::decision::tool_set::{
+    AskedTools, ToolSet, TOOL_SET_PARAM, TOOL_SET_REQUIRED,
+};
 use medulla_decision_stats::decision::ladder::LadderResult;
-use medulla_persistence_records::connector_pack_rows::pack_connector;
+use medulla_decision_types::decision::request::LibraryCandidateScope;
+pub use medulla_persistence_catalog_ledgers::decision_record::{is_connector_kind, within};
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode,
@@ -23,6 +26,7 @@ use {
 
 use crate::decide::stat_executor::Executed;
 use crate::decide::stat_support::refusal;
+use crate::decide::SharedState;
 
 /// The Q32 fixed-point value for "chosen".
 const CHOSEN_SCORE: i64 = 1i64 << 32;
@@ -62,36 +66,41 @@ pub fn named_tools(params: &[TypedParam]) -> Result<Option<ToolSet>, String> {
     }
 }
 
-/// Whether a component of `kind` is a part of a connector or names one.
-pub fn is_connector_kind(kind: AgentComponentKind) -> bool {
-    matches!(
-        kind,
-        AgentComponentKind::Tool
-            | AgentComponentKind::Toolset
-            | AgentComponentKind::McpServer
-            | AgentComponentKind::McpPrompt
-            | AgentComponentKind::McpResource
-            | AgentComponentKind::SystemPrompt
-            | AgentComponentKind::Skill
-    )
+/// Refuse a request that reads the tools or connectors of the tenant and names no set of them,
+/// which `whole` says, unless the System identity asks (MEDULLA-DECISION-ENGINE-R134.110.8). Only
+/// the host knows which servers and tools a person or a run may use, so an answer over the whole
+/// tenant would name tools the asker has no right to.
+pub async fn require_tool_set(
+    state: &SharedState,
+    verified: &VerifiedRequestContext,
+    whole: bool,
+) -> Result<(), String> {
+    if !whole {
+        return Ok(());
+    }
+    // The owner of an instance without sign-in is registered as System; a program that such an
+    // instance admits under a name of its own is not.
+    let state = state.read().await;
+    if state.isolation.is_system(verified.agent_id()) {
+        return Ok(());
+    }
+    Err(format!(
+        "{}: a question about tools names the servers or the tools that the asker may use",
+        TOOL_SET_REQUIRED.as_str()
+    ))
 }
 
-/// Whether `set` lets the asker see a component of the library. A part of a connector is seen when
-/// the set names the connector or the part. A prompt or a skill that no connector brought is not a
-/// tool, so every set lets it through; a tool, a toolset or a server is seen only when named.
-pub fn within(set: &ToolSet, component_id: &str, kind: AgentComponentKind) -> bool {
-    match pack_connector(component_id) {
-        Some(connector) => set.holds(component_id, connector),
-        None => {
-            let usable = matches!(
-                kind,
-                AgentComponentKind::Tool
-                    | AgentComponentKind::Toolset
-                    | AgentComponentKind::McpServer
-            );
-            !usable || set.holds(component_id, component_id)
-        }
-    }
+/// The set a request states beside the library scope it reads, admitted for this asker.
+pub async fn scoped_tool_set(
+    state: &SharedState,
+    verified: &VerifiedRequestContext,
+    scope: &LibraryCandidateScope,
+    asked: Option<&AskedTools>,
+) -> Result<ToolSet, String> {
+    let set = asked.map(AskedTools::tool_set).unwrap_or_default();
+    let of_connectors = scope.kinds.iter().any(|kind| is_connector_kind(*kind));
+    require_tool_set(state, verified, of_connectors && set.is_whole()).await?;
+    Ok(set)
 }
 
 /// The integer parameter `name`, if present; any other type refuses.
