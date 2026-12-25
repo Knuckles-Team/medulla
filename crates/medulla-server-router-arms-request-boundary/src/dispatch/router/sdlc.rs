@@ -967,7 +967,7 @@ fn defect_operations(write: &DefectWrite, target: &SdlcTarget<'_>) -> Result<Vec
 /// The approval of a change as its verified caller gives it (MEDULLA-SDLC-R012.8). The body only
 /// states the reason: the approver is who sent the request, and the time is the clock of the
 /// engine. An approver of another name is refused, and so is a service or an agent that approves
-/// for itself. Without sign-in the local owner is the caller.
+/// for itself: a caller that acts in its own name needs the right of an administrator. Without sign-in the local owner is the caller.
 async fn callers_approval(
     state: &Arc<RwLock<ServerState>>,
     target: &SdlcTarget<'_>,
@@ -977,7 +977,7 @@ async fn callers_approval(
         return Ok(None);
     };
     let (principal, agent) = (target.verified.principal(), target.verified.agent_id());
-    let (local, system) = {
+    let (local, administers) = {
         let state = timed_read(state).await;
         let local = state.local_anonymous;
         let system = medulla_server_mutation::mutation::writer_is_system(
@@ -985,13 +985,14 @@ async fn callers_approval(
             Some(agent),
             local,
         );
-        (local, system)
+        (local, system || state.isolation.has_admin_capability(agent))
     };
     if !local && ![principal, agent].contains(&given.approver.as_str()) {
         return Err("the approver of a change is the caller that sends it".to_string());
     }
-    let machine = principal.starts_with("service:") || principal.starts_with("agent:");
-    if machine && !system {
+    let machine =
+        principal == agent || principal.starts_with("service:") || principal.starts_with("agent:");
+    if machine && !administers {
         return Err("a person approves the change, not a service or an agent".to_string());
     }
     Ok(Some(ProjectModeApproval {

@@ -1,5 +1,6 @@
 use super::*;
 use crate::redb_store::store_cleanup::clear_graph_rows;
+use medulla_mutation_types::governance_record::StateWrites;
 use medulla_mutation_types::mutation_scope::LogicalName;
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
 use medulla_protocol_types::mutation_batch::MutationBatch;
@@ -576,7 +577,7 @@ pub(crate) fn apply_snapshot_state(
     let _ = (batch, audited);
     // An image replaces every row without the row rules, so it comes only from the replay of a
     // commit that is already published (MEDULLA-IDENTITY-R763.2). A write commits row deltas.
-    if !write.record_writes(graph_fname).admitted() {
+    if write.record_writes(graph_fname).states() != StateWrites::AsStored {
         return Err(
             "POLICY_DENIED: a whole graph image is not a write; commit its rows".to_string(),
         );

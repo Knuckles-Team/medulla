@@ -6,59 +6,46 @@
 //! `System` identity and a caller without sign-in are refused too. A new record starts in the first
 //! state. A removal and the image of a restored graph are not judged here.
 
-use crate::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
 use crate::protocol::Method;
 use crate::sealed_guard::{created_row, decode_row, node_writes, row_after, StoredNodeRows};
+
+use medulla_mutation_types::governance_record::{RecordWrites, StateWrites};
+use medulla_source_types::stateful_records::{stateful_records, StatefulRecord};
 
 /// The stored properties of a row.
 type Row = serde_json::Map<String, serde_json::Value>;
 
-/// A kind of record whose state is one stored field.
-#[derive(Clone, Copy, Debug)]
-pub struct StatefulRecord {
-    /// The name of its machine.
-    pub machine: &'static str,
-    /// The label of the record.
-    pub label: &'static str,
-    /// The start of its id, when an operation reads it by id.
-    pub id_prefix: Option<&'static str>,
-    /// The keys that tell the record from a row of another trade with the same label.
-    pub marks: &'static [&'static str],
-    /// The field that holds the state.
-    pub field: &'static str,
-    /// The stored text of the state a new record starts in.
-    pub initial: &'static str,
-    /// The operations that apply its events.
-    pub work: MarkedRowWork,
+/// Whether the row is a record of `kind`.
+fn is_a(kind: &StatefulRecord, node_id: &str, row: &Row) -> bool {
+    kind.id_prefix
+        .is_some_and(|prefix| crate::authority_guard::starts_with_any(node_id, &[prefix]))
+        || (crate::authority_guard::is_any(row, &[kind.label])
+            && kind.marks.iter().all(|key| row.contains_key(*key)))
 }
 
-impl StatefulRecord {
-    fn is(&self, node_id: &str, row: &Row) -> bool {
-        self.id_prefix
-            .is_some_and(|prefix| crate::authority_guard::starts_with_any(node_id, &[prefix]))
-            || (crate::authority_guard::is_any(row, &[self.label])
-                && self.marks.iter().all(|key| row.contains_key(*key)))
+/// Judge the row `node_id` before and after a write by the machine of `kind`.
+fn refuse_moved(
+    kind: &StatefulRecord,
+    node_id: &str,
+    current: Option<&Row>,
+    after: &Row,
+) -> Result<(), String> {
+    if !is_a(kind, node_id, after) {
+        return Ok(());
     }
-
-    /// Judge the row `node_id` before and after a write.
-    fn judge(&self, node_id: &str, current: Option<&Row>, after: &Row) -> Result<(), String> {
-        if !self.is(node_id, after) || marked_row_work() == Some(self.work) {
-            return Ok(());
-        }
-        let stands = match current.filter(|row| self.is(node_id, row)) {
-            Some(row) => row.get(self.field) == after.get(self.field),
-            // A new record, or a row that becomes one.
-            None => after
-                .get(self.field)
-                .is_none_or(|state| state.as_str() == Some(self.initial)),
-        };
-        stands.then_some(()).ok_or_else(|| {
-            format!(
-                "ACCESS_DENIED: only an event of {} moves the '{}' of a {}; a new one starts as '{}'",
-                self.machine, self.field, self.label, self.initial
-            )
-        })
-    }
+    let stands = match current.filter(|row| is_a(kind, node_id, row)) {
+        Some(row) => row.get(kind.field) == after.get(kind.field),
+        // A new record, or a row that becomes one.
+        None => after
+            .get(kind.field)
+            .is_none_or(|state| state.as_str() == Some(kind.initial)),
+    };
+    stands.then_some(()).ok_or_else(|| {
+        format!(
+            "ACCESS_DENIED: only an event of {} moves the '{}' of a {}; a new one starts as '{}'",
+            kind.machine, kind.field, kind.label, kind.initial
+        )
+    })
 }
 
 /// The start of the id the engine gives a work item. An item may also have an id of its submitter,
@@ -107,17 +94,46 @@ fn refuse_work_item(
     Ok(())
 }
 
-/// Refuse a node write of `method` that moves the state of one of `records` past its machine.
-pub fn refuse_moved_state(
-    method: &Method,
-    rows: &dyn StoredNodeRows,
-    records: &[StatefulRecord],
-) -> Result<(), String> {
-    if let Method::Batch { operations } = method {
-        return operations
-            .iter()
-            .try_for_each(|operation| refuse_moved_state(&Method::from(operation), rows, records));
+/// The stored rows, and over them the rows the writes judged so far leave behind.
+struct RowsSoFar<'a> {
+    stored: &'a dyn StoredNodeRows,
+    written: std::collections::HashMap<String, Option<Vec<u8>>>,
+}
+
+impl StoredNodeRows for RowsSoFar<'_> {
+    fn stored(&self, node_id: &str) -> Result<Option<Vec<u8>>, String> {
+        match self.written.get(node_id) {
+            Some(row) => Ok(row.clone()),
+            None => self.stored.stored(node_id),
+        }
     }
+}
+
+/// Refuse node writes of `methods`, one commit in order, that move the state of a record past its
+/// machine, unless `records` says who answers for it. Each is judged on the rows the ones before
+/// it leave.
+pub fn refuse_moved_state<'a>(
+    methods: impl IntoIterator<Item = &'a Method>,
+    stored: &dyn StoredNodeRows,
+    records: RecordWrites,
+) -> Result<(), String> {
+    if records.states() == StateWrites::AsStored {
+        return Ok(());
+    }
+    let by_machine = records.states() == StateWrites::ByMachine;
+    let mut rows = RowsSoFar {
+        stored,
+        written: Default::default(),
+    };
+    methods.into_iter().try_for_each(|method| match method {
+        Method::Batch { operations } => operations
+            .iter()
+            .try_for_each(|operation| judge(&Method::from(operation), &mut rows, by_machine)),
+        method => judge(method, &mut rows, by_machine),
+    })
+}
+
+fn judge(method: &Method, rows: &mut RowsSoFar<'_>, by_machine: bool) -> Result<(), String> {
     let Some(method) = crate::authority_guard::as_written(method, rows)? else {
         return Ok(());
     };
@@ -129,10 +145,14 @@ pub fn refuse_moved_state(
             None => created_row(&write),
         };
         refuse_work_item(write.node_id(), current.as_ref(), after.as_ref())?;
-        let Some(after) = after else { continue };
-        for record in records {
-            record.judge(write.node_id(), current.as_ref(), &after)?;
+        if let (Some(after), false) = (&after, by_machine) {
+            for kind in stateful_records() {
+                refuse_moved(&kind, write.node_id(), current.as_ref(), after)?;
+            }
         }
+        let left = after.as_ref().map(rmp_serde::to_vec_named).transpose();
+        let left = left.map_err(|error| error.to_string())?;
+        rows.written.insert(write.node_id().to_string(), left);
     }
     Ok(())
 }
@@ -140,17 +160,7 @@ pub fn refuse_moved_state(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::dispatch_support::with_marked_row_work;
-
-    const RECORD: StatefulRecord = StatefulRecord {
-        machine: "ProposalMachine",
-        label: "Proposal",
-        id_prefix: None,
-        marks: &["evidence", "project"],
-        field: "status",
-        initial: "proposed",
-        work: MarkedRowWork::LandingRecord,
-    };
+    use crate::kernel::dispatch_support::{record_writes, with_marked_row_work, MarkedRowWork};
 
     struct One(Option<Vec<u8>>);
     impl StoredNodeRows for One {
@@ -168,7 +178,7 @@ mod tests {
     }
 
     fn judged(stored: Option<serde_json::Value>, method: &Method) -> Result<(), String> {
-        refuse_moved_state(method, &One(stored.map(blob)), &[RECORD])
+        refuse_moved_state([method], &One(stored.map(blob)), record_writes())
     }
 
     fn add(row: serde_json::Value) -> Method {
@@ -223,6 +233,9 @@ mod tests {
         let half = serde_json::json!({"type": "Proposal", "project": "p", "status": "approved"});
         assert!(judged(None, &add(half.clone())).is_ok());
         assert!(judged(Some(half), &add(row("approved"))).is_err());
+        // The second write of one commit is judged on the row the first one leaves.
+        let both = [add(row("proposed")), approve.clone()];
+        assert!(refuse_moved_state(&both, &One(None), record_writes()).is_err());
         // Another field moves nothing, and a removal ends the record.
         let mut noted = row("approved");
         noted["note"] = "seen".into();

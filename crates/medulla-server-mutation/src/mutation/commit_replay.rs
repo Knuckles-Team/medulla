@@ -429,7 +429,7 @@ pub(super) fn compile_batch_and_encode_result(
     // MEDULLA-IDENTITY-R760.8: the row applier refuses a governance record in a commit that does
     // not carry this verdict on its writer.
     let compiled = medulla_kernel::kernel::dispatch_support::as_record_writer(
-        super::row_write_guard::record_writes(ctx),
+        super::row_write_guard::commit_writes(ctx, &methods),
         || {
             medulla_server_api::batch_compile::compile_methods_with_source_dirty(
                 compile,

@@ -5,12 +5,13 @@ Submit and claim read every work item of a graph, so one false row would stop th
 
 from __future__ import annotations
 
+import os
 import time
 import uuid
 
 import msgpack
 import pytest
-from conftest import request_context
+from conftest import register_commons_agents, request_context
 from durable.test_row_shape_served import NOT_A_MAP
 from test_canonical_body_served import _claim_request, _submit_request
 
@@ -27,7 +28,7 @@ from ._write_paths import (
     labelled,
     send,
 )
-from .test_governance_record_paths_served import Scene, _refusal, scene
+from .test_governance_record_paths_served import AGENT, Scene, _refusal, scene
 
 pytestmark = pytest.mark.spec("MEDULLA-IDENTITY-R760.24")
 
@@ -89,7 +90,15 @@ def test_no_plain_write_changes_a_work_item(scene: Scene, write: str) -> None:
     _submitted(scene.system, scene.graph, item)
     before = scene.system.nodes.properties(item)
     target = Target(scene.graph, item, item, "WorkItem", "id")
-    told = _refusal(lambda: (CREATES | CHANGES)[write](scene.system, target))
+    run = {
+        **CREATES,
+        **CHANGES,
+        # A work item has no `text` this statement could remove.
+        "cypher-remove": lambda c, _: c.query.cypher_write(
+            f"MATCH (n:WorkItem) WHERE n.id = '{item}' REMOVE n.kind"
+        ),
+    }[write]
+    told = _refusal(lambda: run(scene.system, target))
     assert "ACCESS_DENIED" in told, told
     assert scene.system.nodes.properties(item) == before
 
@@ -156,3 +165,51 @@ def test_a_signed_in_writer_stores_no_row_that_is_no_property_map(
         assert "INVALID_ARGUMENT" in told, (method, told)
     assert scene.system.lifecycle.to_msgpack() == before
     _still_works(scene)
+
+
+#: A row that says more than its writer may, in the form the engine keeps it.
+MADE_UP = {
+    "a claimed work item": {**labelled("WorkItem"), "status": "leased"},
+    "an approved proposal": {
+        **labelled("Proposal"),
+        "project": "p",
+        "evidence": "[]",
+        "status": "approved",
+    },
+    "an evolving project": {**labelled("ProjectMode"), "mode": "evolving"},
+}
+
+
+@pytest.mark.parametrize("made_up", sorted(MADE_UP))
+@pytest.mark.parametrize("way", ["FromMsgpack", "Reconcile", "ApplyLedger"])
+def test_who_may_only_write_a_graph_brings_no_state_in_an_image(
+    scene: Scene, way: str, made_up: str
+) -> None:
+    """Only System and an administrator of the instance bring an image back as it is."""
+    graph = f"image-{uuid.uuid4().hex}"
+    scene.system.tenants.create(graph, graph_type="Global")
+    register_commons_agents(AGENT, graph=graph)
+    node, row = f"urn:image:{uuid.uuid4().hex}", msgpack.packb(MADE_UP[made_up])
+    with SyncMedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        graph_name=graph,
+        verified_context=request_context(agent_id=AGENT),
+    ) as writer:
+        writer.nodes.add("urn:own", labelled("Note"))
+        image = msgpack.unpackb(bytes(writer.lifecycle.to_msgpack()), raw=False)
+
+        def bring(content: bytes) -> object:
+            image["nodes"] = [[node, list(content)]]
+            packed = msgpack.packb({**image, "edges": []})
+            params = {
+                "FromMsgpack": {"msgpack": packed},
+                "Reconcile": {"graph_name": graph, "msgpack": packed},
+                "ApplyLedger": {"transactions": [f"ADD_NODE|{node}|{content.hex()}"]},
+            }
+            return send(writer, way, params[way])
+
+        assert "ACCESS_DENIED" in _refusal(lambda: bring(row))
+        assert not writer.nodes.has(node)
+        # The same call brings in a plain row, so the refusal is one of the row.
+        bring(msgpack.packb(labelled("Note")))
+        assert writer.nodes.has(node)

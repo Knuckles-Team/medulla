@@ -1,6 +1,6 @@
 //! Helpers moved down from the server dispatch layer to their kernel users.
 
-use medulla_mutation_types::governance_record::RecordWrites;
+use medulla_mutation_types::governance_record::{RecordWrites, StateWrites};
 
 /// The replicated-apply scope carried by every committed native command.
 #[cfg(feature = "raft")]
@@ -86,12 +86,19 @@ pub fn as_record_writer<T>(records: RecordWrites, work: impl FnOnce() -> T) -> T
     RECORD_WRITES.sync_scope(records, work)
 }
 
-/// Whether the writer now served may write governance records. Outside a scope nothing is known
-/// about the writer, so it may not.
+/// What the writer now served may write. Outside a scope nothing is known about the writer, so
+/// it writes no governance record. An operation of the development lifecycle has applied an event
+/// to the machine of the record it writes.
 pub fn record_writes() -> RecordWrites {
-    RECORD_WRITES
+    let records = RECORD_WRITES
         .try_with(|records| *records)
-        .unwrap_or_default()
+        .unwrap_or_default();
+    match (records.states(), marked_row_work()) {
+        (StateWrites::Judged, Some(MarkedRowWork::LandingRecord)) => {
+            records.with_states(StateWrites::ByMachine)
+        }
+        _ => records,
+    }
 }
 
 #[cfg(any(test, feature = "test-support"))]

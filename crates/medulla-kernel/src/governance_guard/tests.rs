@@ -226,17 +226,20 @@ fn the_applier_judges_the_rows_of_a_commit_unless_it_is_admitted() {
         let error =
             refuse_generic_row_write(&method, &stored(), RecordWrites::default()).unwrap_err();
         assert!(error.starts_with("POLICY_DENIED"), "{error}");
-        refuse_generic_row_write(&method, &stored(), RecordWrites::Admitted).unwrap();
+        refuse_generic_row_write(&method, &stored(), RecordWrites::ADMITTED).unwrap();
     }
     let note = add("note-1", serde_json::json!({"type": "Note", "text": "new"}));
-    refuse_generic_row_write(&note, &stored(), RecordWrites::Refused).unwrap();
+    refuse_generic_row_write(&note, &stored(), RecordWrites::REFUSED).unwrap();
 }
 
 /// What decides, carries or states that a commit may write governance records, and the one
 /// call that makes a consensus log entry.
 const RECORD_WRITER_NAMES: &[&str] = &[
     "RecordWrites::of_system(",
-    "RecordWrites::Admitted",
+    "RecordWrites::ADMITTED",
+    "RecordWrites::AS_STORED",
+    "StateWrites::ByMachine",
+    "StateWrites::AsStored",
     "with_record_writes(",
     "as_record_writer(",
     "with_admitted_records(",
@@ -270,13 +273,13 @@ const RECORD_WRITERS: &[(&str, &str, usize)] = &[
     (
         "medulla-server-mutation/src/mutation_batch/commit/internal.rs",
         "RecordWrites::of_system(",
-        2,
+        1,
     ),
     // The object log and the consensus log, where a committed entry is applied again. The
     // uses in the context of an entry are its accessors and their test.
     (
         "medulla-persistence/src/object_store_backend/mod.rs",
-        "RecordWrites::Admitted",
+        "RecordWrites::AS_STORED",
         2,
     ),
     (
@@ -308,12 +311,39 @@ const RECORD_WRITERS: &[(&str, &str, usize)] = &[
     // Maintenance has no caller, and the shard hands on the mark of its batch.
     (
         "medulla-protocol-types/src/mutation_batch/model/envelope.rs",
-        "RecordWrites::Admitted",
+        "RecordWrites::AS_STORED",
+        1,
+    ),
+    // Who answers for the states of the records of a commit: the work of an operation, and
+    // content that was judged before (an image, the entry of a log).
+    (
+        "medulla-kernel/src/kernel/dispatch_support.rs",
+        "StateWrites::ByMachine",
         1,
     ),
     (
-        "medulla-store/src/redb_store/shard.rs",
-        "RecordWrites::of_system(",
+        "medulla-server-mutation/src/mutation/row_write_guard.rs",
+        "StateWrites::AsStored",
+        1,
+    ),
+    (
+        "medulla-server-api-knob-config/src/lib.rs",
+        "StateWrites::AsStored",
+        1,
+    ),
+    (
+        "medulla-kernel/src/state_guard.rs",
+        "StateWrites::ByMachine",
+        1,
+    ),
+    (
+        "medulla-kernel/src/state_guard.rs",
+        "StateWrites::AsStored",
+        1,
+    ),
+    (
+        "medulla-store-apply/src/redb_store/store_state.rs",
+        "StateWrites::AsStored",
         1,
     ),
 ];

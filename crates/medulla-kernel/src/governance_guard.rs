@@ -13,7 +13,7 @@
 //! resident rows, so a refusal comes before any work. The row applier judges again inside the
 //! owner transaction, against the stored rows ([`refuse_generic_row_write`]), and that
 //! judgement decides: every commit of a graph row passes it, whatever way it came in, and a
-//! commit that does not carry [`RecordWrites::Admitted`] writes no record.
+//! commit that does not carry [`RecordWrites::ADMITTED`] writes no record.
 
 use medulla_graph_core::rls::MARKINGS_KEY;
 use medulla_mutation_types::governance_record::{
@@ -53,7 +53,8 @@ pub fn refuse_governance_write(
 }
 
 /// Judge one generic row write inside the transaction that commits it: the sealed-record rule
-/// and, unless `records` admits them, the governance-record rule, each against the row stored
+/// and, unless `records` admits them, the governance-record rule and the rule on the state of a
+/// record (MEDULLA-IDENTITY-R760.24), each against the row stored
 /// now. The row applier calls this for every row method, so one read of the stored row serves
 /// both rules. The ends of an edge are judged where the applier reads them.
 pub fn refuse_generic_row_write(
@@ -74,7 +75,7 @@ pub fn refuse_generic_row_write(
             refuse_governance_row(write.node_id(), stored.as_deref())?;
         }
     }
-    Ok(())
+    crate::state_guard::refuse_moved_state([method], rows, records)
 }
 
 /// The value `write` leaves under the markings `key` of a row stored as `stored`, and the stored

@@ -135,7 +135,36 @@ pub(super) fn refuse_forged_receipt(
     if has_reserved_run_binding(&row) {
         return Err(NATIVE_KEY_AUTHORITY.to_string());
     }
-    refuse_policy_row(Some(&row))
+    refuse_policy_row(Some(&row))?;
+    refuse_kept_id(receipt)
+}
+
+/// A receipt is a new row, and its worker chooses the id: it takes no id an operation of the
+/// engine keeps, such as the one of a work item or of a landing policy
+/// (MEDULLA-IDENTITY-R760.24).
+fn refuse_kept_id(
+    receipt: &medulla_result_types::outcome_bundle::ReceiptNode,
+) -> Result<(), String> {
+    use medulla_kernel::{authority_guard, state_guard};
+    struct NoRow;
+    impl medulla_kernel::sealed_guard::StoredNodeRows for NoRow {
+        fn stored(&self, _: &str) -> Result<Option<Vec<u8>>, String> {
+            Ok(None)
+        }
+    }
+    let write = Method::AddNode {
+        node_id: receipt.node_id.clone(),
+        properties_msgpack: receipt.properties_msgpack.clone(),
+    };
+    let nobody = authority_guard::WriteCaller {
+        agent_id: "",
+        principal: None,
+        privileged: false,
+        steward_may_change: &|_, _| false,
+        own_metadata: &|_| false,
+    };
+    authority_guard::refuse_authority_forgery(&write, &NoRow, nobody)?;
+    state_guard::refuse_moved_state([&write], &NoRow, Default::default())
 }
 
 struct RowGuard<'g, 't> {

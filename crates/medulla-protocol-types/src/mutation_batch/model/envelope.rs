@@ -1006,7 +1006,7 @@ impl MutationEnvelope {
     pub fn record_writes(&self) -> RecordWrites {
         match self {
             Self::Operation(envelope) => envelope.record_writes.0,
-            Self::Maintenance(_) => RecordWrites::Admitted,
+            Self::Maintenance(_) => RecordWrites::AS_STORED,
         }
     }
 

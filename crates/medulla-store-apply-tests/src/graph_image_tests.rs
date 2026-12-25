@@ -78,12 +78,13 @@ fn an_image_commits_only_as_the_replay_of_an_admitted_commit() {
         "node_type": "WorkItem", "status": "ready",
         "work_item_submitter": {"principal": "principal:other", "tenant": "tenant-a"}
     });
-    for (name, row) in [
-        ("planted", planted.clone()),
-        ("plain", serde_json::json!({"a": 1})),
+    let plain = || serde_json::json!({"a": 1});
+    for (name, row, records) in [
+        ("planted", planted.clone(), RecordWrites::REFUSED),
+        ("plain", plain(), RecordWrites::REFUSED),
+        ("system", plain(), RecordWrites::ADMITTED),
     ] {
-        let error =
-            commit_image(&shard, name, 3, &[("row", row)], RecordWrites::Refused).unwrap_err();
+        let error = commit_image(&shard, name, 3, &[("row", row)], records).unwrap_err();
         assert!(error.starts_with("POLICY_DENIED"), "{name}: {error}");
         assert!(
             read_one_node(&shard, "graph-a", "row", DurableCrypto::none())
@@ -96,7 +97,7 @@ fn an_image_commits_only_as_the_replay_of_an_admitted_commit() {
         "replay",
         3,
         &[("row", planted)],
-        RecordWrites::Admitted,
+        RecordWrites::AS_STORED,
     )
     .unwrap();
     let kept = read_one_node(&shard, "graph-a", "row", DurableCrypto::none())

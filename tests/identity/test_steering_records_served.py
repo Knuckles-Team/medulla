@@ -22,6 +22,7 @@ from ._write_paths import (
     MERGES,
     REMOVALS,
     Target,
+    envelope,
     labelled,
     send,
 )
@@ -236,6 +237,18 @@ def test_nobody_writes_the_state_of_a_record_past_its_machine(
         assert nodes.properties(node)[field] == first
     assert nodes.compare_and_set(node, {}, {"note": "seen"})
     nodes.remove(node)
+
+    # The second write of one envelope is judged on the row the first one leaves.
+    new = {"node_id": node, "properties_msgpack": msgpack.packb({**row, field: first})}
+    moves = {
+        "node_id": node,
+        "conditions_msgpack": msgpack.packb({}),
+        "updates_msgpack": msgpack.packb({field: later}),
+    }
+    both = (("AddNode", new), ("CompareAndSetNodeFields", moves))
+    with pytest.raises(Exception, match=told):
+        scene.system.changes.apply(envelope(scene.graph, *both))
+    assert not nodes.has(node)
 
 
 def test_an_agent_makes_up_no_verdict_of_a_gate(scene: Scene) -> None:

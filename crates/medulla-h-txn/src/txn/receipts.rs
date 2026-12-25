@@ -978,7 +978,7 @@ pub(super) fn refuse_txn_rows(
             }
         }
         // Judged last and for every writer, so it tells nothing of a row the caller cannot see.
-        medulla_server_mutation::mutation::refuse_moved_states(&entry.core, methods)?;
+        medulla_server_mutation::mutation::refuse_moved_states(entry.core.as_ref(), methods)?;
     }
     Ok(())
 }

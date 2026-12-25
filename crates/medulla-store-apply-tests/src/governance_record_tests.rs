@@ -81,7 +81,7 @@ fn a_commit_that_is_not_admitted_writes_no_record_on_any_row_method() {
     assert!(commit(&shard, "unmarked-seed", 3, seed.clone(), None)
         .unwrap_err()
         .contains("POLICY_DENIED"));
-    commit(&shard, "seed", 3, seed, Some(RecordWrites::Admitted)).unwrap();
+    commit(&shard, "seed", 3, seed, Some(RecordWrites::ADMITTED)).unwrap();
 
     let writes = [
         add("new", serde_json::json!({"type": "ApprovalReceipt"})),
@@ -122,7 +122,7 @@ fn a_commit_that_is_not_admitted_writes_no_record_on_any_row_method() {
         Method::ClearGraph,
     ];
     for (number, method) in writes.into_iter().enumerate() {
-        for records in [None, Some(RecordWrites::Refused)] {
+        for records in [None, Some(RecordWrites::REFUSED)] {
             let name = format!("refused-{number}-{}", records.is_some());
             let error = commit(&shard, &name, 4, vec![method.clone()], records)
                 .expect_err("the applier refuses the record");
@@ -141,7 +141,7 @@ fn a_commit_that_is_not_admitted_writes_no_record_on_any_row_method() {
         "admitted-removal",
         5,
         vec![removal],
-        Some(RecordWrites::Admitted),
+        Some(RecordWrites::ADMITTED),
     )
     .unwrap();
 }
@@ -151,9 +151,9 @@ fn a_commit_that_is_not_admitted_writes_no_record_on_any_row_method() {
 fn no_encoded_commit_states_that_it_may_write_records() {
     let mut marked = batch("marked", "marked");
     let plain = rmp_serde::to_vec_named(&marked).unwrap();
-    marked.mark_record_writes(RecordWrites::Admitted);
+    marked.mark_record_writes(RecordWrites::ADMITTED);
     let encoded = rmp_serde::to_vec_named(&marked).unwrap();
     assert_eq!(encoded, plain);
     let decoded: MutationBatch = rmp_serde::from_slice(&encoded).unwrap();
-    assert_eq!(decoded.record_writes(), RecordWrites::Refused);
+    assert_eq!(decoded.record_writes(), RecordWrites::REFUSED);
 }

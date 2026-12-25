@@ -8928,6 +8928,7 @@ dependencies = [
  "medulla-query-types",
  "medulla-resource",
  "medulla-semantic-index",
+ "medulla-source-types",
  "medulla-storage",
  "medulla-table-store",
  "medulla-tables",
