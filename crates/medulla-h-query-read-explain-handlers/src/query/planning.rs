@@ -1840,11 +1840,14 @@ mod tenant_scope_served_tests {
     #[tokio::test]
     async fn the_served_read_chokepoint_refuses_a_plan_without_a_bound_variable() {
         let (core, snap) = tenant_graph();
-        let plan = Plan::new(vec![Op::Filter { preds: Vec::new() }]);
+        let ranked = Op::Rank { query: vec![1.0] };
+        let plan = Plan::new(vec![ranked, Op::Filter { preds: Vec::new() }]);
         assert!(
             bound_variables(&plan).is_empty(),
-            "a filter-only plan binds no node variable"
+            "a plan that opens with a transform binds no node variable"
         );
+        let filter = Plan::new(vec![Op::Filter { preds: Vec::new() }]);
+        assert_eq!(bound_variables(&filter), ["n"]);
         let outcome = run(&core, snap, plan, "team").await;
         assert!(
             outcome.is_err(),

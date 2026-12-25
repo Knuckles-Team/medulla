@@ -15,6 +15,7 @@ import hmac
 import os
 import re
 import socket
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -1055,6 +1056,51 @@ def test_an_empty_step_makes_no_later_step_read_the_graph(
     # The first step of a plan still reads the graph.
     first = _text(doors.native("UnifiedQuery", plan={"ops": [any_row]}))
     assert f"{label}-eu" in first and (f"{label}-us" in first) is not bound
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R022")
+def test_a_text_begins_with_any_step_that_can_read_the_graph(doors: Doors) -> None:
+    """Alone and before another step, each one reads the graph as the first step."""
+    label = doors.label
+    rows = {
+        "claim": {"type": f"{label}Claim", "confidence": 0.5},
+        "for": {"type": f"{label}Evidence", "confidence": 0.9},
+        "against": {"type": f"{label}Evidence", "confidence": 0.9},
+    }
+    for name, row in rows.items():
+        doors.system.nodes.add(f"{label}-{name}", row | {"_shared_scope": "org"})
+    for name, relation in (("for", "SUPPORTS"), ("against", "CONTRADICTS")):
+        doors.system.edges.add(
+            f"{label}-{name}", f"{label}-claim", {"relationship": relation}
+        )
+    ahead = int(time.time() * 1000) + 3_600_000
+    for text, found in {
+        "WHERE region = 'us'": "us",
+        f"AS OF @{ahead}": "us",
+        f"VALID AS OF @{ahead}": "us",
+        f"AS OF TX @{ahead}": "us",
+        f"REASON <http://example.org/{label}Claim>": "claim",
+        f"EVIDENCE FOR '{label}-claim'": "for",
+        f"CONTRADICTS '{label}-claim'": "against",
+        f"SUPPORTED BY '{label}-for'": "claim",
+        f"EXPLAIN BELIEF '{label}-claim'": "claim",
+        f"BELIEF AS OF @{ahead}": "claim",
+    }.items():
+        for asked in (text, f"{text} |> LIMIT 1000"):
+            told = _text(_uql(doors, asked))
+            assert f"{label}-{found}" in told, (asked, told)
+            assert "UQL_W_" not in told, (asked, told)
+    # Behind an empty step, SQL and the rules infer nothing either.
+    for statement in (
+        f"SELECT id FROM (SELECT id FROM nodes WHERE type = '{label}' LIMIT 0) AS none"
+        " WHERE id IS NOT NULL",
+        f"WITH none AS (SELECT id FROM nodes WHERE type = '{label}None')"
+        " SELECT id FROM none WHERE id IS NOT NULL",
+    ):
+        assert f"{label}-" not in _text(doors.sql(statement))
+    chain = [("NoSuchRelation", "SUPPORTS", "inferred")]
+    told = doors.system.reasoning.reason(property_chains=chain)
+    assert told["inferred_count"] == 0
 
 
 def test_no_later_scan_of_a_plan_lifts_the_row_filter(doors: Doors) -> None:

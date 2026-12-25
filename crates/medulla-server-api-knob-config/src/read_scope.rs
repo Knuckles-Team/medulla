@@ -190,13 +190,16 @@ fn hidden_metadata(view: &GraphView, caller: &ReadCaller) -> BTreeSet<String> {
     hidden
 }
 
-/// The node variables a plan binds: each row source, in plan order.
+/// The node variables a plan binds: each row source, in plan order. A filter and `AS OF` read the
+/// graph as the first step of a plan and bind it there.
 #[cfg(feature = "query")]
 pub fn bound_variables(plan: &medulla_query_types::wire::Plan) -> Vec<String> {
     use medulla_query_types::wire::Op;
     plan.ops
         .iter()
-        .filter_map(|op| match op {
+        .enumerate()
+        .filter_map(|(place, op)| match op {
+            Op::Filter { .. } | Op::AsOf { .. } if place == 0 => Some("n".to_owned()),
             Op::Scan { label } if !label.is_empty() => Some(label.clone()),
             Op::Scan { .. } | Op::ScanAll {} => Some("n".to_owned()),
             Op::Filter { .. }
