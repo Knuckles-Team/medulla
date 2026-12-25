@@ -79,6 +79,8 @@ struct CrashyStore {
     fault: AtomicBool,
     fail_manifest: bool,
     fail_head: bool,
+    /// The put of `HEAD` lands, and only its answer is lost.
+    head_lands: bool,
 }
 
 fn crash_error() -> object_store::Error {
@@ -95,6 +97,17 @@ impl CrashyStore {
             fault: AtomicBool::new(false),
             fail_manifest,
             fail_head,
+            head_lands: false,
+        })
+    }
+
+    fn losing_the_answer_of_head() -> Arc<Self> {
+        Arc::new(Self {
+            inner: InMemory::new(),
+            fault: AtomicBool::new(false),
+            fail_manifest: false,
+            fail_head: true,
+            head_lands: true,
         })
     }
 
@@ -126,6 +139,9 @@ impl ObjectStore for CrashyStore {
             && ((self.fail_head && p.ends_with("HEAD"))
                 || (self.fail_manifest && p.contains("manifests/")))
         {
+            if self.head_lands {
+                self.inner.put_opts(location, payload, options).await?;
+            }
             return Err(crash_error());
         }
         self.inner.put_opts(location, payload, options).await
@@ -363,6 +379,33 @@ async fn a_manifest_without_its_head_is_passed_over() {
         .unwrap();
     assert_eq!(ack.version, 2);
     assert_eq!(head(&crashy.inner).await.version, 2);
+}
+
+// spec: MEDULLA-OBJECT-STORAGE-BACKEND-R003
+// `HEAD` moved and the answer was lost: the commit reads `HEAD`, finds its own manifest and is
+// acknowledged, and the next commit goes on from there. A root that another engine moved refuses
+// and says what to do.
+#[tokio::test]
+async fn a_head_that_moved_without_an_answer_is_recognised() {
+    let crashy = CrashyStore::losing_the_answer_of_head();
+    seed(&crashy.inner).await;
+    let backend = backend(crashy.clone());
+    let batch = to_vec_named(&["rows"]).unwrap();
+    crashy.arm();
+    for version in 1..=2 {
+        let ack = backend
+            .commit_mutation_batch(TENANT, GRAPH, &batch, Some(version), &at(version - 1))
+            .await
+            .unwrap();
+        assert_eq!(ack.version, version);
+        assert_eq!(head(&crashy.inner).await, ack);
+    }
+    let refused = backend
+        .commit_mutation_batch(TENANT, GRAPH, &batch, Some(2), &at(1))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.wire_code(), "OBJECT_PUBLISH_STALE");
+    assert!(format!("{refused:?}").contains("start this engine again"));
 }
 
 // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R003
@@ -1421,8 +1464,12 @@ async fn a_held_engine_leaves_the_root_alone_and_takes_it_over_after_its_release
         .unwrap();
     let refused = add(&copy, 2).await.unwrap_err();
     assert!(refused.contains("ENGINE_HELD: "), "{refused}");
-    copy.replay_version_bump(GRAPH_FNAME).await.unwrap();
-    copy.replay_version_bump(GRAPH_FNAME).await.unwrap();
+    copy.replay_version_bump(GRAPH_FNAME, "own-1")
+        .await
+        .unwrap();
+    copy.replay_version_bump(GRAPH_FNAME, "own-2")
+        .await
+        .unwrap();
     assert_eq!(copy.graph_identity(GRAPH_FNAME).unwrap().unwrap().2, 4);
     assert_eq!(fetcher.head(tenant, GRAPH_FNAME).await.unwrap(), before);
 
@@ -1470,7 +1517,9 @@ async fn a_restored_engine_tells_its_own_count_from_a_commit_of_the_first_one() 
     add(&first, 0).await.unwrap();
 
     let mut copy = copied(copy_dir.path(), 1).await;
-    copy.replay_version_bump(GRAPH_FNAME).await.unwrap();
+    copy.replay_version_bump(GRAPH_FNAME, "own-1")
+        .await
+        .unwrap();
     let hold = held(copy_dir.path());
     copy.attach_object_store(Arc::new(backend(store.clone())), hold.clone())
         .unwrap();
@@ -1495,7 +1544,9 @@ async fn a_restored_engine_tells_its_own_count_from_a_commit_of_the_first_one() 
     add(&first, 0).await.unwrap();
     let copy_dir = tempfile::tempdir().unwrap();
     let mut copy = copied(copy_dir.path(), 1).await;
-    copy.replay_version_bump(GRAPH_FNAME).await.unwrap();
+    copy.replay_version_bump(GRAPH_FNAME, "own-1")
+        .await
+        .unwrap();
     let hold = held(copy_dir.path());
     copy.attach_object_store(Arc::new(backend(own)), hold.clone())
         .unwrap();
@@ -1524,7 +1575,9 @@ async fn two_engines_on_one_root_never_mix_their_commits() {
     let hold = held(copy_dir.path());
     copy.attach_object_store(Arc::new(backend(store.clone())), hold.clone())
         .unwrap();
-    copy.replay_version_bump(GRAPH_FNAME).await.unwrap();
+    copy.replay_version_bump(GRAPH_FNAME, "own-1")
+        .await
+        .unwrap();
     assert_eq!(copy.object_root_moved(false).await.unwrap(), [""; 0]);
     // As many versions as the copy moved on by itself: the count alone does not tell.
     add(&first, 1).await.unwrap();
@@ -1539,4 +1592,139 @@ async fn two_engines_on_one_root_never_mix_their_commits() {
     let read = backend(store.clone()).restore_into(&copy, &hold).await;
     assert!(read.unwrap_err().starts_with("OBJECT_PUBLISH_STALE: "));
     add(&first, 2).await.unwrap();
+}
+
+/// An open of `redb` on the root, as a start of the engine does it.
+#[cfg(feature = "redb")]
+async fn restart(
+    store: &Arc<InMemory>,
+    redb: &crate::redb_backend::RedbBackend,
+    hold: &EngineHold,
+) -> Result<usize, String> {
+    backend(store.clone()).restore_into(redb, hold).await
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R862.26
+// Two copies of one engine are both released at the same root. One begins the root anew; the other
+// one starts again, finds the root at a version it has itself, and does not go on with it.
+#[cfg(feature = "redb")]
+#[tokio::test]
+async fn a_second_copy_does_not_take_the_root_of_the_first_for_its_own() {
+    let store = Arc::new(InMemory::new());
+    let dirs = [(); 3].map(|()| tempfile::tempdir().unwrap());
+    let mut first = copied(dirs[0].path(), 0).await;
+    first
+        .attach_object_store(Arc::new(backend(store.clone())), Arc::default())
+        .unwrap();
+    add(&first, 0).await.unwrap();
+    let mut copies = Vec::new();
+    for (dir, own) in [(&dirs[1], 1), (&dirs[2], 2)] {
+        let mut copy = copied(dir.path(), 1).await;
+        let hold = held(dir.path());
+        copy.attach_object_store(Arc::new(backend(store.clone())), hold.clone())
+            .unwrap();
+        for count in 0..own {
+            copy.replay_version_bump(GRAPH_FNAME, &format!("own-{count}"))
+                .await
+                .unwrap();
+        }
+        assert_eq!(copy.object_root_moved(true).await.unwrap(), [""; 0]);
+        release(&hold);
+        copies.push(copy);
+    }
+    let [one, other] = copies.try_into().ok().unwrap();
+    add(&one, 1).await.unwrap();
+    let version = |redb: &crate::redb_backend::RedbBackend| {
+        redb.graph_identity(GRAPH_FNAME).unwrap().unwrap().2
+    };
+    assert_eq!((version(&one), version(&other)), (3, 3));
+
+    for _again in 0..2 {
+        let refused = restart(&store, &other, &EngineHold::open(dirs[2].path()))
+            .await
+            .unwrap_err();
+        assert!(refused.starts_with("OBJECT_PUBLISH_STALE: "), "{refused}");
+        assert!(refused.contains("not in this store"), "{refused}");
+    }
+    assert_eq!(
+        restart(&store, &one, &EngineHold::open(dirs[1].path())).await,
+        Ok(0)
+    );
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R862.26
+// A restored engine that was released without an object root gets one later, that of the first
+// engine, which has committed as often as the restore counted on.
+#[cfg(feature = "redb")]
+#[tokio::test]
+async fn an_object_root_that_is_configured_after_the_release_is_compared_too() {
+    let store = Arc::new(InMemory::new());
+    let (first_dir, copy_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let mut first = copied(first_dir.path(), 0).await;
+    first
+        .attach_object_store(Arc::new(backend(store.clone())), Arc::default())
+        .unwrap();
+    add(&first, 0).await.unwrap();
+    add(&first, 1).await.unwrap();
+
+    let copy = copied(copy_dir.path(), 1).await;
+    copy.replay_version_bump(GRAPH_FNAME, "restored")
+        .await
+        .unwrap();
+    release(&held(copy_dir.path()));
+    let refused = restart(&store, &copy, &EngineHold::open(copy_dir.path()))
+        .await
+        .unwrap_err();
+    assert!(refused.starts_with("OBJECT_PUBLISH_STALE: "), "{refused}");
+    assert!(refused.contains("at version 2"), "{refused}");
+}
+
+// spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.5
+// A drain and a version bump have an id of their own in the store that applies them. A start finds
+// them again, also those that an earlier release applied without the name of the commit.
+#[cfg(feature = "redb")]
+#[tokio::test]
+async fn a_store_that_applied_a_drain_and_a_version_bump_starts_again_on_the_root() {
+    let store = Arc::new(InMemory::new());
+    let dirs = [(); 3].map(|()| tempfile::tempdir().unwrap());
+    let mut first = copied(dirs[0].path(), 0).await;
+    first
+        .attach_object_store(Arc::new(backend(store.clone())), Arc::default())
+        .unwrap();
+    let methods = || {
+        vec![medulla_protocol_types::protocol::Method::AddNode {
+            node_id: "drained".to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"n": 1})).unwrap(),
+        }]
+    };
+    let applied = copied(dirs[1].path(), 0).await;
+    let earlier = copied(dirs[2].path(), 0).await;
+    for (step, op) in ["replay_drain/7-1:0/0", "replay_version_bump/7-1:1"]
+        .into_iter()
+        .enumerate()
+    {
+        match step {
+            0 => first
+                .replay_drain(GRAPH_FNAME, "drain-1", methods())
+                .await
+                .unwrap(),
+            _ => first
+                .replay_version_bump(GRAPH_FNAME, "bump-1")
+                .await
+                .unwrap(),
+        }
+        let hold = EngineHold::default();
+        assert_eq!(restart(&store, &applied, &hold).await, Ok(1), "{op}");
+        assert_eq!(restart(&store, &applied, &hold).await, Ok(0), "{op}");
+        earlier.bump_version_as(GRAPH_FNAME, op).unwrap();
+        assert_eq!(restart(&store, &earlier, &hold).await, Ok(0), "{op}");
+    }
+    // Any other maintenance write at the version of a commit of the root is not that commit.
+    first
+        .replay_version_bump(GRAPH_FNAME, "bump-2")
+        .await
+        .unwrap();
+    earlier.bump_version_as(GRAPH_FNAME, "audit/7-1:2").unwrap();
+    let refused = restart(&store, &earlier, &EngineHold::default()).await;
+    assert!(refused.unwrap_err().starts_with("OBJECT_PUBLISH_STALE: "));
 }

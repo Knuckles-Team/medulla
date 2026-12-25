@@ -402,8 +402,10 @@ impl ObjectStoreBackend {
     /// the number of entries after them: every published entry is one commit and
     /// moves the version by exactly one. The entries then re-commit, in order,
     /// through the local store by the path each was first committed through, and
-    /// an entry whose version the local graph already holds is skipped. A read
-    /// never writes to the root. A graph whose local version ends past the head's
+    /// an entry whose version the local graph already holds is skipped. The last one
+    /// skipped must be a commit of this store: at the same version another engine can
+    /// have committed something else, and then the graph refuses with
+    /// `OBJECT_PUBLISH_STALE`. A read never writes to the root. A graph whose local version ends past the head's
     /// refuses with `OBJECT_LOCAL_AHEAD`; one that ends before it refuses with
     /// `OBJECT_SEGMENT_MISSING`. Returns the number of entries applied.
     #[cfg(feature = "redb")]
@@ -541,6 +543,21 @@ impl ObjectStoreBackend {
                 if local != base {
                     return Err(format!(
                         "OBJECT_SEGMENT_MISSING: graph {graph_fname} restored to version {local}, the snapshot stands for {base}"
+                    ));
+                }
+            }
+            // Each store takes the commits of the root in their order, so the last one it
+            // already has stands for those before it.
+            let held = usize::try_from(local.saturating_sub(base)).unwrap_or(usize::MAX);
+            if let Some(last) = entries[..entries.len().min(held)].last() {
+                if !redb
+                    .holds_published_commit(&graph_fname, &last.record)
+                    .await?
+                {
+                    return Err(format!(
+                        "{}: {}. {MOVED_ADVICE}",
+                        ServerErrorCode::ObjectPublishStale.as_str(),
+                        not_in_this_store(&version.graph_name, local.min(version.graph_version))
                     ));
                 }
             }
@@ -695,10 +712,12 @@ impl ObjectStoreBackend {
                 }
             }
             CommitMaterial::Drain { methods } => {
-                redb.replay_drain(graph_fname, methods.clone()).await?;
+                redb.replay_drain(graph_fname, &record.batch.batch_id, methods.clone())
+                    .await?;
             }
             CommitMaterial::VersionBump => {
-                redb.replay_version_bump(graph_fname).await?;
+                redb.replay_version_bump(graph_fname, &record.batch.batch_id)
+                    .await?;
             }
         }
         Ok(())
@@ -730,6 +749,14 @@ fn left_behind(
             ServerErrorCode::ObjectPublishStale.as_str()
         )),
     }
+}
+
+/// What is wrong when another engine committed the version `at` of the root.
+#[cfg(feature = "redb")]
+fn not_in_this_store(graph: &str, at: u64) -> String {
+    format!(
+        "graph {graph} has a commit in the object root, at version {at}, that is not in this store"
+    )
 }
 
 /// Whether the root was begun after the version `at`. Only a store that went past it does that:
@@ -789,7 +816,6 @@ pub(crate) async fn compare_with_root(
     hold: &EngineHold,
     heads: &[RootHead],
 ) -> Result<RootDifference, String> {
-    use medulla_server_api::api::persistence::PersistenceBackend;
     let mut found = RootDifference::default();
     for RootHead {
         manifest: head,
@@ -806,18 +832,7 @@ pub(crate) async fn compare_with_root(
             continue;
         };
         let here = match last_commit {
-            Some(last) => {
-                let own = PersistenceBackend::read_mutation_batch(
-                    redb,
-                    &head.graph,
-                    &last.batch.batch_id,
-                )
-                .await?;
-                Some(own.is_some_and(|own| {
-                    own.committed_version == last.committed_version
-                        && own.committed_at_ms == last.committed_at_ms
-                }))
-            }
+            Some(last) => Some(redb.holds_published_commit(&head.graph, last).await?),
             None => None,
         };
         let at = match here {
@@ -828,11 +843,11 @@ pub(crate) async fn compare_with_root(
         match compare_root(head, incarnation.as_deref(), at) {
             RootComparison::Moved(detail) => found.moved.push(detail),
             RootComparison::OfAnEarlierGraph => {}
-            RootComparison::Same if here == Some(false) => found.moved.push(format!(
-                "graph {name} has a commit in the object root, at version {}, that is not in this \
-                 store",
-                head.graph_version
-            )),
+            RootComparison::Same if here == Some(false) => {
+                found
+                    .moved
+                    .push(not_in_this_store(name, head.graph_version));
+            }
             RootComparison::Same if local != head.graph_version => {
                 found.behind.insert(head.graph.clone(), head.graph_version);
             }

@@ -424,21 +424,39 @@ not held is refused with `TRANSITION_REFUSED`.
 A held engine still answers calls that take something away, such as `LPOP` of the Redis interface. Do not
 connect a worker that uses a list as its queue before the release.
 
-A held engine writes nothing outside its data directory. It does not read and does not write a
-configured object root (`MEDULLA_STORAGE_BACKEND`). A write to a graph is then refused with
-`ENGINE_HELD`, because every graph lives there. `BlobGc` is refused when the files lie in an object store.
+A held engine does not read and does not write a configured object root (`MEDULLA_STORAGE_BACKEND`). A
+write to a graph is then refused with `ENGINE_HELD`, because every graph lives there. In an object store
+for file content it deletes nothing: `BlobGc` is refused. New file content is still uploaded there, under
+the digest of the content, so it changes no file of the other engine. But `BlobGc` of the other engine
+deletes it, because only the held one names it: upload nothing that must last before the copy has a
+bucket of its own.
 The release compares every graph with the object root. If the other engine wrote there since,
 `ReleaseHold` names the graphs in `object_root_moved` and refuses with `OBJECT_PUBLISH_STALE`. It also
 refuses if the engine of the backup had itself opened from the root and written nothing since. Configure
-the object root before the release: later it is not compared. There are two ways on:
+the object root before the release. Each start on an object root compares as well: when the root has a
+commit at a version this store already has, and the commit is not in this store, the start is refused
+with `OBJECT_PUBLISH_STALE`. There are two ways on:
 
 - to have the latest content, start an engine with an empty data directory on the object root;
 - to have the content of the backup, configure another, empty object root, start again and release.
 
 Two released engines must never use one bucket. On an object root only the commits of one of them land,
-and the other is refused with `OBJECT_PUBLISH_STALE` until it starts again. On a bucket with file content
+and the other is refused with `OBJECT_PUBLISH_STALE`, also after a restart if it has commits of its own.
+On a bucket with file content
 `BlobGc` of one deletes files that only the other still names. Give a copy that is to stay a bucket of its
 own.
+
+**When every write to one graph is refused with `OBJECT_PUBLISH_STALE`,** the object root has a commit that
+the running engine does not know. Either another engine wrote there, or the connection broke after a
+commit of this engine had landed. A commit whose answer is lost reads `HEAD` once more and recognises
+itself; the refusal remains when that read fails too. Look for a second engine on the same root and stop
+it. Then restart this one: it takes the commits of the root over and accepts writes again. The write that
+was answered with an error is then in the graph, so read before you send it again.
+
+**What an object root does not hold.** The read-audit chains and the observer log are only in the data
+directory. An engine that starts from the root with an empty directory begins them anew. `AuditVerify`
+then answers `ok`, because an empty chain has no broken link: compare `read_entries` with the number you
+noted before. Keep the old data directory, or a backup of it, for as long as the audit must be kept.
 
 Stop the old engine first, or make sure that both may act. The times a schedule missed are recorded
 as missed and do not fire. Analytics jobs are not in a bundle: a job from before the backup answers
