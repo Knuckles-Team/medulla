@@ -120,13 +120,11 @@ pub(super) fn guard_refusal(
     ]
     .iter()
     .any(|code| rejection.message.starts_with(code));
-    if typed {
+    if typed && !medulla_server_api::icv_guard::may_pass_when_repeated(&rejection) {
         return rejection.message;
     }
-    // MEDULLA-UNIFIED-DATA-PLANE-R794.3: the guard's refusal is the engine's
-    // declared SHACL-violation token with the guard's own text as its detail;
-    // uncoded text would be masked as an unclassified INTERNAL.
-    format!("SHACL_VIOLATION: {operation} rejected: {rejection}")
+    // Uncoded text would be masked as an unclassified INTERNAL.
+    medulla_server_api::icv_guard::shape_refusal(operation, &rejection)
 }
 
 /// Serialize the target graph back OUT to N-Triples (unioning the lossless extras).
@@ -185,9 +183,7 @@ pub(super) async fn handle_remove_triples(
         ) {
             return Response::err(
                 req_id,
-                // MEDULLA-UNIFIED-DATA-PLANE-R794.3: the declared SHACL-violation
-                // token leads the guard's own text (R794.3).
-                format!("SHACL_VIOLATION: RemoveTriples rejected: {rej}"),
+                medulla_server_api::icv_guard::shape_refusal("RemoveTriples", &rej),
             );
         }
     }
@@ -232,9 +228,7 @@ pub(super) async fn handle_drop_named_graph(
         ) {
             return Response::err(
                 req_id,
-                // MEDULLA-UNIFIED-DATA-PLANE-R794.3: the declared SHACL-violation
-                // token leads the guard's own text (R794.3).
-                format!("SHACL_VIOLATION: DropNamedGraph rejected: {rejection}"),
+                medulla_server_api::icv_guard::shape_refusal("DropNamedGraph", &rejection),
             );
         }
     }

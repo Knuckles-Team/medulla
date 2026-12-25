@@ -131,7 +131,10 @@ is now withheld by its own id as well, as in a query.
 - Shapes that select their nodes with `sh:target` are refused by name; they were accepted and never
   checked (MEDULLA-UNIFIED-DATA-PLANE-R794.4).
 - A policy with `inferences` uses no stored derived fact while the reasoning projection is behind the graph.
-  A write that needs one is refused and can be repeated (MEDULLA-UNIFIED-DATA-PLANE-R796.3).
+  A write that needs one is refused with the retryable code `ENTAILMENTS_BEHIND`
+  (MEDULLA-UNIFIED-DATA-PLANE-R796.3).
+- A new or cleared graph no longer refuses guarded writes as stale after the first sweep of the capacity
+  leases (MEDULLA-DURABLE-KERNEL-R031.5).
 - A large pack import that waits for its tenant no longer holds up the imports of other tenants
   (MEDULLA-TYPED-PACKS-R041.6).
 - The reasoning projection of a graph whose rows another process still held repeated the same refused

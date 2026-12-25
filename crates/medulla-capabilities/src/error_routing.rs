@@ -262,13 +262,14 @@ const STATE_SPACE_ERRORS: &[&str] = &[
 ];
 
 /// The refusals of an RDF write, `AddTriples` or `RemoveTriples`, that a change envelope carries.
-const ENVELOPE_RDF_CODES: [&str; 17] = [
+const ENVELOPE_RDF_CODES: [&str; 18] = [
     "METADATA_UNTYPED",
     "METADATA_PRINCIPAL_UNKNOWN",
     "METADATA_SCHEMA_INVALID",
     "ASSET_CLASS_ORPHAN",
     "FIELD_MARKED",
     "SHACL_VIOLATION",
+    "ENTAILMENTS_BEHIND",
     "RDF_BODY_TOO_LARGE",
     "RDF_PARSE_FAILED",
     "RDF_DATASET_GRAPH_MISMATCH",
@@ -3340,7 +3341,7 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
         id,
         "AddTriples" | "RemoveTriples" | "DropNamedGraph" | "ApplyMutation" | "RdfStageCommit"
     ) {
-        codes.insert("SHACL_VIOLATION");
+        codes.extend(["SHACL_VIOLATION", "ENTAILMENTS_BEHIND"]);
     }
     // MEDULLA-FEDERATED-QUERY-R740.1: the body of RemoveTriples is parsed like AddTriples' turtle
     // and ntriples routes, so an unreadable one refuses with the parse code and the parser's text.
@@ -4266,7 +4267,9 @@ mod tests {
             "ApplyMutation",
             "RdfStageCommit",
         ] {
-            assert!(method_allows_error(method, "SHACL_VIOLATION"), "{method}");
+            for code in ["SHACL_VIOLATION", "ENTAILMENTS_BEHIND"] {
+                assert!(method_allows_error(method, code), "{method} {code}");
+            }
         }
     }
 

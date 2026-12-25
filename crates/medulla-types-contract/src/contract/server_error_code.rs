@@ -967,6 +967,9 @@ closed_error_codes! {
         ScopeExceedsPolicy => "SCOPE_EXCEEDS_POLICY",
         ScopePolicyUnreadable => "SCOPE_POLICY_UNREADABLE",
         ShaclViolation => "SHACL_VIOLATION",
+        /// A write needs a stored derived fact while the reasoning projection is behind the graph.
+        /// It wrote nothing and is retryable (MEDULLA-UNIFIED-DATA-PLANE-R796.3).
+        EntailmentsBehind => "ENTAILMENTS_BEHIND",
         ShapeFatalFinding => "SHAPE_FATAL_FINDING",
         ShapeUnknown => "SHAPE_UNKNOWN",
         SeedBulkData => "SEED_BULK_DATA",

@@ -204,7 +204,7 @@ fn idle_sweep_result(
     }
     let handle = shard.graph(graph).ok()?;
     let read = shard.read(&handle).ok()?;
-    // Nothing is known about a graph without entries: the sweep itself reads it once.
+    // Leases of an earlier release have no entries: the sweep itself reads them once.
     let deadline_passed = |lease: &CapacityLease| lease.deadline_passed(request.now_ms);
     if open_leases::snapshot(&read, graph, crypto)?
         .iter()
