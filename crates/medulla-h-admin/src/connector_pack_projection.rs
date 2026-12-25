@@ -62,11 +62,14 @@ pub mod pack_admin;
 
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
 pub mod worker {
+    use std::collections::{BTreeSet, VecDeque};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use tokio::sync::RwLock;
+
+    use medulla_kernel::lock_recovery::LockRecovery;
 
     use medulla_catalog_types::{
         connector_pack::PackImportRecord, connector_pack::CONNECTOR_PACK_IMPORT_TOPIC,
@@ -84,6 +87,7 @@ pub mod worker {
     use medulla_server_api::state::ServerState;
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_transaction::OutboxWrite;
+    use medulla_types_contract::contract::ResourceId;
 
     #[cfg(feature = "jobs")]
     use medulla_jobs::actor_authority::{
@@ -117,22 +121,32 @@ pub mod worker {
     /// topic is therefore a distinct identity; the retired one is never read
     /// again and its history is not replayed.
     pub const CONSUMER: &str = "connector-pack-projection-v2";
-    /// Rows a sweep holds at most: claimed and not yet settled.
-    const CLAIM_LIMIT: u32 = 16;
-    /// How long a claimed row stays leased: a projection reads bodies and
-    /// commits a graph, so the lease is generous.
+    /// Rows a sweep holds at most: claimed and not yet settled. The stream settles in its order,
+    /// so the rows behind a slow connector wait here when they are done. A row is a few hundred
+    /// bytes, and the bound is only there so that it has one.
+    const HELD: usize = 1024;
+    /// How long a claimed row stays leased. One that is still worked on after that is claimed
+    /// again by the same sweep, which goes on with the new lease, up to [`longest`].
     const LEASE_MS: u64 = 120_000;
-    /// How long a sweep claims further rows. Half a lease: when it claims, every row it holds is
-    /// still leased, so none of them is handed out a second time.
-    const CLAIM_FOR: Duration = Duration::from_millis(LEASE_MS / 2);
+    /// How long one projection may run, its waiting for others included. The sweep then gives it
+    /// up, so its row settles and its lease is not renewed any further. The default is many times
+    /// what the largest pack takes, and with [`LEASE_MS`] the most the knob allows ends before the
+    /// outbox gives the row up by itself.
+    fn longest() -> Duration {
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
+        Duration::from_secs(knobs.connector_pack_projection_longest_s)
+    }
+    /// How long the note about a projection that was given up may take.
+    const NOTED: Duration = Duration::from_secs(30);
+    /// How often a sweep that goes on and on says what it did.
+    const REPORTED: Duration = Duration::from_secs(60);
     /// How long an idle worker waits at most; a commit with outbox rows ends the wait.
     const IDLE: Duration = Duration::from_millis(500);
 
     /// How many packs one sweep projects side by side: each reasons on one core, so more of them
     /// than the process has cores only wait for each other. A container's CPU limit counts.
-    fn packs_side_by_side() -> u32 {
-        let cores = medulla_resource::detect_capacity().reserved_cpus();
-        u32::try_from(cores).map_or(CLAIM_LIMIT, |cores| cores.min(CLAIM_LIMIT))
+    fn packs_side_by_side() -> usize {
+        medulla_resource::detect_capacity().reserved_cpus().max(1)
     }
 
     /// A durable consumer and the topic it reads.
@@ -142,36 +156,71 @@ pub mod worker {
     /// What one row came to: the reason it is rejected, and whether a graph was committed.
     type Outcome = (Option<OutboxRejectReason>, bool);
 
-    /// The deployment tenant's import stream as one sweep works on it.
-    struct ImportStream<'s> {
+    /// What a sweep decides: the connector of an import, or of a retry that is due. An import
+    /// that cannot be read has none.
+    type Record = Option<ResourceId>;
+
+    /// The deployment tenant's import stream as one sweep works on it, with the retries that are
+    /// due beside it. A row of the window has a lease unless it is a retry.
+    struct ImportStream<'s, C> {
         state: &'s Arc<RwLock<ServerState>>,
         store: &'s Arc<AgentLibraryStore>,
         tenant: &'s str,
+        clock: C,
         /// Rows that land after the last claim.
         arrivals: Option<Arrivals>,
-        /// Creation time and attempt of the claimed rows that are not settled, oldest first.
-        held: std::collections::VecDeque<(u64, u32)>,
+        /// The leases of the claimed rows that are not settled, in the order of the stream.
+        held: VecDeque<MutationOutboxLease>,
+        /// The connectors of the retries that are not decided.
+        retried: Retried,
         committed_graphs: usize,
+        settled: usize,
+        since: Instant,
     }
 
-    impl window::Stream for ImportStream<'_> {
-        type Lease = MutationOutboxLease;
-        type Record = Option<PackImportRecord>;
+    type Retried = Arc<std::sync::Mutex<BTreeSet<ResourceId>>>;
+
+    fn undecided(retried: &Retried) -> std::sync::MutexGuard<'_, BTreeSet<ResourceId>> {
+        retried.lock_or_panic("the retries of a projection sweep")
+    }
+
+    /// The place of a row in the window: one of the stream, or the retry of a connector.
+    enum Place {
+        Import,
+        Retry(ResourceId),
+    }
+
+    impl<C: Fn() -> RetryAt> window::Stream for ImportStream<'_, C> {
+        type Lease = Place;
+        type Record = Record;
         type Outcome = Outcome;
 
         async fn claim(
             &mut self,
             rows: usize,
         ) -> Result<Vec<window::Row<Self::Lease, Self::Record>>, String> {
+            medulla_observe::spawn::heartbeat();
             self.arrivals = Some(Arrivals::from_now(self.state).await);
-            let rows = u32::try_from(rows).unwrap_or(CLAIM_LIMIT);
+            let rows = u32::try_from(rows).unwrap_or(u32::MAX);
             let outcome = claim(self.store, self.tenant, CONSUMER, rows).await?;
             count_dead_lettered(&outcome, CONSUMER, CONNECTOR_PACK_IMPORT_TOPIC);
-            let claimed = outcome.claims.iter();
-            self.held
-                .extend(claimed.map(|lease| (lease.record.created_at_ms, lease.attempt)));
+            let mut claimed = self.retries().await;
+            for lease in outcome.claims {
+                let same = |held: &&mut MutationOutboxLease| {
+                    (&held.record.batch_id, held.record.ordinal)
+                        == (&lease.record.batch_id, lease.record.ordinal)
+                };
+                if let Some(held) = self.held.iter_mut().find(same) {
+                    // Its lease ran out while it is worked on.
+                    *held = lease;
+                    continue;
+                }
+                let record = connector_of(&lease);
+                claimed.push(row(Place::Import, record));
+                self.held.push_back(lease);
+            }
             self.report_head();
-            Ok(outcome.claims.into_iter().map(row_of).collect())
+            Ok(claimed)
         }
 
         async fn arrival(&mut self) {
@@ -182,15 +231,25 @@ pub mod worker {
         }
 
         /// The stream is strictly ordered: runs of projected rows are acknowledged together,
-        /// and a rejected row settles between them.
+        /// and a rejected row settles between them. What a retry came to stands at its pack.
         async fn settle(&mut self, rows: Vec<(Self::Lease, Option<Outcome>)>) {
             let mut acknowledged = Vec::new();
-            self.held.drain(..rows.len().min(self.held.len()));
-            for (lease, outcome) in rows {
+            self.settled += rows.len();
+            for (place, outcome) in rows {
                 // A task that failed rejects its row as a failed projection (dead-lettered and
                 // counted), so the ordered stream still moves past it.
                 let failed = (Some(OutboxRejectReason::ProjectionFailed), false);
                 let (reason, projected) = outcome.unwrap_or(failed);
+                let lease = match place {
+                    Place::Import => self.held.pop_front(),
+                    Place::Retry(connector) => {
+                        // Also for a task that failed and could not say so itself.
+                        undecided(&self.retried).remove(&connector);
+                        self.committed_graphs += usize::from(projected);
+                        None
+                    }
+                };
+                let Some(lease) = lease else { continue };
                 let Some(reason) = reason else {
                     acknowledged.push((lease, projected));
                     continue;
@@ -200,41 +259,83 @@ pub mod worker {
             }
             self.acknowledge(acknowledged).await;
             self.report_head();
+            if self.since.elapsed() >= REPORTED {
+                self.report_progress();
+            }
         }
     }
 
-    impl ImportStream<'_> {
+    impl<C: Fn() -> RetryAt> ImportStream<'_, C> {
         async fn acknowledge(&mut self, rows: Vec<(MutationOutboxLease, bool)>) {
             self.committed_graphs += acknowledge(self.store, self.tenant, rows, IMPORTS).await;
+        }
+
+        /// The packs whose retry is due now. One that runs is not due a second time: its state
+        /// moves when it ends.
+        async fn retries(&mut self) -> Vec<window::Row<Place, Record>> {
+            let (store, tenant) = (Arc::clone(self.store), self.tenant.to_string());
+            let now_ms = (self.clock)().now_ms;
+            let due = medulla_server_api::api::dispatch_support::blocking_task(
+                BLOCKING_TASK,
+                move || store.due_connector_pack_retries(&tenant, now_ms),
+            )
+            .await;
+            let due = due.unwrap_or_else(|error| {
+                tracing::warn!(
+                    code = "CONNECTOR_PACK_PROJECTION_RETRY_SCAN_FAILED",
+                    %error,
+                    "connector pack projection retry scan failed"
+                );
+                Vec::new()
+            });
+            let mut undecided = undecided(&self.retried);
+            due.into_iter()
+                .filter(|connector| undecided.insert(connector.clone()))
+                .map(|connector| row(Place::Retry(connector.clone()), Some(connector)))
+                .collect()
         }
 
         /// The head of the stream is the oldest row this sweep still holds, also while it claims
         /// further rows behind it.
         fn report_head(&self) {
+            let head = self.held.front();
             report_head(
-                self.held.front().copied(),
+                head.map(|lease| (lease.record.created_at_ms, lease.attempt)),
                 CONSUMER,
                 CONNECTOR_PACK_IMPORT_TOPIC,
             );
         }
+
+        /// One line for each non-empty sweep and one a minute while it goes on, so a drain of
+        /// many minutes is never silent in the log (MEDULLA-DURABLE-KERNEL-R006.4).
+        fn report_progress(&mut self) {
+            let rows = std::mem::take(&mut self.settled);
+            let committed_graphs = std::mem::take(&mut self.committed_graphs);
+            let since = std::mem::replace(&mut self.since, Instant::now());
+            tracing::info!(
+                rows,
+                committed_graphs,
+                elapsed_ms = u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX),
+                "connector pack projection: projected rows of the import outbox"
+            );
+        }
     }
 
-    /// A claimed row under its connector: independent connectors project side by side, one
-    /// connector's rows one after another. An unreadable row depends on no other.
-    fn row_of(
-        lease: MutationOutboxLease,
-    ) -> window::Row<MutationOutboxLease, Option<PackImportRecord>> {
+    /// A row under its connector: independent connectors project side by side, one connector's
+    /// rows one after another. An unreadable row depends on no other.
+    fn row(lease: Place, record: Record) -> window::Row<Place, Record> {
+        let key = record
+            .as_ref()
+            .map(|connector| connector.as_str().to_string());
+        window::Row { lease, key, record }
+    }
+
+    /// The connector of a claimed import, or none when its record cannot be read.
+    fn connector_of(lease: &MutationOutboxLease) -> Record {
         let record = medulla_storage_recovery::codec::decode_ledger_record::<PackImportRecord>(
             &lease.record.intent.payload,
-        )
-        .ok();
-        window::Row {
-            key: record
-                .as_ref()
-                .map(|record| record.connector.as_str().to_string()),
-            lease,
-            record,
-        }
+        );
+        record.ok().map(|record| record.connector)
     }
 
     pub(super) async fn run(state: Arc<RwLock<ServerState>>) {
@@ -280,17 +381,18 @@ pub mod worker {
         state: &Arc<RwLock<ServerState>>,
         subscribed: &AtomicBool,
     ) -> Result<bool, String> {
-        sweep_at(state, subscribed, RetryAt::now()).await
+        sweep_at(state, subscribed, RetryAt::now, longest()).await
     }
 
-    /// One sweep judged by `retry_at`: the clock the retry backoff is measured
-    /// against and the knobs it follows. Production passes [`RetryAt::now`]; a
-    /// test passes the time it has advanced to, so the backoff never depends on
-    /// the wall clock.
+    /// One sweep judged by `clock`: the time the retry backoff is measured against
+    /// and the knobs it follows. Production passes [`RetryAt::now`]; a test passes
+    /// the time it has advanced to, so the backoff never depends on the wall clock. A projection
+    /// that runs for `longest` is given up.
     pub(crate) async fn sweep_at(
         state: &Arc<RwLock<ServerState>>,
         subscribed: &AtomicBool,
-        retry_at: RetryAt,
+        clock: impl Fn() -> RetryAt + Copy + Send + 'static,
+        longest: Duration,
     ) -> Result<bool, String> {
         let tenant = deployment_tenant(state).await?;
         let store = open_agent_library(state).await?;
@@ -302,40 +404,45 @@ pub mod worker {
             .await?;
             subscribed.store(true, Ordering::Release);
         }
-        let drain_started = std::time::Instant::now();
+        let retried = Retried::default();
         let mut stream = ImportStream {
             state,
             store: &store,
             tenant: &tenant,
+            clock,
             arrivals: None,
-            held: std::collections::VecDeque::new(),
+            held: VecDeque::new(),
+            retried: Arc::clone(&retried),
             committed_graphs: 0,
+            settled: 0,
+            since: Instant::now(),
         };
         let limits = window::Limits {
-            side_by_side: packs_side_by_side() as usize,
-            held: CLAIM_LIMIT as usize,
-            claim_for: CLAIM_FOR,
+            side_by_side: packs_side_by_side(),
+            held: HELD,
         };
-        let claimed = window::sweep(&mut stream, limits, |record| {
+        let swept = window::sweep(&mut stream, limits, |record| {
             let (state, store, tenant) = (Arc::clone(state), Arc::clone(&store), tenant.clone());
-            async move { decide(&state, &store, &tenant, record, retry_at).await }
+            let retried = Arc::clone(&retried);
+            async move {
+                let decision = decide(&state, &store, &tenant, record.as_ref(), clock());
+                let outcome = match tokio::time::timeout(longest, decision).await {
+                    Ok(outcome) => outcome,
+                    Err(_) => {
+                        give_up(&state, &store, &tenant, record.as_ref(), clock(), longest).await
+                    }
+                };
+                if let Some(connector) = &record {
+                    undecided(&retried).remove(connector);
+                }
+                outcome
+            }
         })
-        .await?;
-        let committed_graphs = stream.committed_graphs;
-        let mut progressed = claimed > 0;
-        progressed |= retry_due(state, &store, &tenant, retry_at).await;
-        if progressed {
-            // Bounded cadence: one INFO per non-empty sweep (a sweep claims for at most
-            // CLAIM_FOR), so a multi-minute drain is never silent in the log
-            // (MEDULLA-DURABLE-KERNEL-R006.4).
-            tracing::info!(
-                rows_claimed = claimed,
-                committed_graphs,
-                elapsed_ms = drain_started.elapsed().as_millis() as u64,
-                "connector pack projection: drained one sweep of the import outbox"
-            );
+        .await;
+        if stream.settled > 0 {
+            stream.report_progress();
         }
-        Ok(progressed)
+        Ok(swept? > 0)
     }
 
     /// Acknowledge a run of projected rows in one store transaction. When the run is refused,
@@ -478,13 +585,13 @@ pub mod worker {
         state: &Arc<RwLock<ServerState>>,
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
-        record: Option<PackImportRecord>,
+        connector: Option<&ResourceId>,
         retry_at: RetryAt,
     ) -> Outcome {
-        match record {
+        match connector {
             None => (Some(OutboxRejectReason::InvalidEvent), false),
-            Some(record) => {
-                match project(state, store, tenant, &record.connector, retry_at).await {
+            Some(connector) => {
+                match project(state, store, tenant, connector, retry_at).await {
                     Ok(projected) => (None, projected),
                     Err(error) => {
                         // MEDULLA-TYPED-PACKS-R096.2: the row is resolved either way so
@@ -496,7 +603,7 @@ pub mod worker {
                             );
                         tracing::warn!(
                             code = "CONNECTOR_PACK_PROJECTION_FAILED",
-                            connector = record.connector.as_str(),
+                            connector = connector.as_str(),
                             retryable,
                             %error,
                             "connector pack projection failed; the pack's retry state carries it"
@@ -507,6 +614,52 @@ pub mod worker {
                 }
             }
         }
+    }
+
+    /// Give up the projection of `connector` that did not end within `longest`. The pack's retry
+    /// state carries it like any other failed attempt, so it runs again after its backoff and
+    /// ends for good after the last one. What the given-up work may still write is fenced: the
+    /// head turns visible and the catalog moves only from the state the work has read.
+    async fn give_up(
+        state: &Arc<RwLock<ServerState>>,
+        store: &Arc<AgentLibraryStore>,
+        tenant: &str,
+        connector: Option<&ResourceId>,
+        at: RetryAt,
+        longest: Duration,
+    ) -> Outcome {
+        let Some(connector) = connector else {
+            return (Some(OutboxRejectReason::ProjectionFailed), false);
+        };
+        let error = format!(
+            "PACK_PROJECTION_STORE_BUSY: the projection did not end within {} ms",
+            longest.as_millis()
+        );
+        tracing::warn!(
+            code = "CONNECTOR_PACK_PROJECTION_GIVEN_UP",
+            connector = connector.as_str(),
+            %error,
+            "connector pack projection given up; the pack's retry state carries it"
+        );
+        let noted = tokio::time::timeout(NOTED, async {
+            let status = store.connector_pack_status(tenant, connector)?;
+            let visible = status.head.is_none_or(|head| {
+                head.visible_record_id.as_deref() == Some(head.record_id.as_str())
+            });
+            if visible {
+                return catalog::fail(state, store, tenant, connector, at.failed(&error)).await;
+            }
+            let plan = store.prepare_connector_pack_projection(tenant, connector)?;
+            record_failure(state, store, tenant, &plan, at.failed(&error)).await
+        });
+        let noted = noted
+            .await
+            .unwrap_or_else(|_| Err("the store did not answer".to_string()));
+        let reason = noted
+            .is_err()
+            .then_some(OutboxRejectReason::ProjectionFailed);
+        report_unrecorded(connector, noted);
+        (reason, false)
     }
 
     async fn resolve(
@@ -563,7 +716,7 @@ pub mod worker {
         state: &Arc<RwLock<ServerState>>,
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
-        connector: &medulla_types_contract::contract::ResourceId,
+        connector: &ResourceId,
         at: RetryAt,
     ) -> Result<bool, String> {
         let projected = project_graph(state, store, tenant, connector, at).await;
@@ -584,7 +737,7 @@ pub mod worker {
         state: &Arc<RwLock<ServerState>>,
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
-        connector: &medulla_types_contract::contract::ResourceId,
+        connector: &ResourceId,
         at: RetryAt,
     ) -> Result<bool, String> {
         let status = store.connector_pack_status(tenant, connector)?;
@@ -643,10 +796,7 @@ pub mod worker {
             .map(drop)
     }
 
-    fn report_unrecorded(
-        connector: &medulla_types_contract::contract::ResourceId,
-        recorded: Result<(), String>,
-    ) {
+    fn report_unrecorded(connector: &ResourceId, recorded: Result<(), String>) {
         if let Err(failure) = recorded {
             tracing::warn!(
                 code = "CONNECTOR_PACK_PROJECTION_RETRY_UNRECORDED",
@@ -748,32 +898,6 @@ pub mod worker {
                 knobs: self.knobs,
             }
         }
-    }
-
-    /// Run every pack retry that is due. Returns whether any ran. A pack's
-    /// failure only moves its own retry state; the other due packs still run.
-    pub(crate) async fn retry_due(
-        state: &Arc<RwLock<ServerState>>,
-        store: &Arc<AgentLibraryStore>,
-        tenant: &str,
-        at: RetryAt,
-    ) -> bool {
-        let due = match store.due_connector_pack_retries(tenant, at.now_ms) {
-            Ok(due) => due,
-            Err(error) => {
-                tracing::warn!(
-                    code = "CONNECTOR_PACK_PROJECTION_RETRY_SCAN_FAILED",
-                    %error,
-                    "connector pack projection retry scan failed"
-                );
-                return false;
-            }
-        };
-        for connector in &due {
-            // What fails is recorded where it failed.
-            let _ = project(state, store, tenant, connector, at).await;
-        }
-        !due.is_empty()
     }
 
     /// The context one projection write of `plan`'s head commits under
@@ -887,17 +1011,17 @@ pub mod worker {
             subscribed: &AtomicBool,
             retry_at: RetryAt,
         ) -> Result<bool, String> {
-            super::sweep_at(state, subscribed, retry_at.into()).await
+            sweep_within(state, subscribed, retry_at, super::longest()).await
         }
 
-        /// Run every pack retry that is due.
-        pub async fn retry_due(
+        /// One sweep judged by `retry_at` that gives a projection up after `longest`.
+        pub async fn sweep_within(
             state: &Arc<RwLock<ServerState>>,
-            store: &Arc<AgentLibraryStore>,
-            tenant: &str,
-            at: RetryAt,
-        ) -> bool {
-            super::retry_due(state, store, tenant, at.into()).await
+            subscribed: &AtomicBool,
+            retry_at: RetryAt,
+            longest: std::time::Duration,
+        ) -> Result<bool, String> {
+            super::sweep_at(state, subscribed, move || retry_at.into(), longest).await
         }
 
         /// Project the connector's current head, unless it is already visible.

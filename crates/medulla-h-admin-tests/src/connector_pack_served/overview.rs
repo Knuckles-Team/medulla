@@ -20,7 +20,11 @@ fn ask(tenant: &str, after: Option<&str>, limit: Option<u32>) -> ConnectorPackOp
     }
 }
 
-async fn page(served: &Served, after: Option<&str>, limit: Option<u32>) -> ConnectorPackOverview {
+pub(super) async fn page(
+    served: &Served,
+    after: Option<&str>,
+    limit: Option<u32>,
+) -> ConnectorPackOverview {
     let op = ask(TENANT, after, limit);
     ok("Overview", served.pack("overview", op).await)
 }

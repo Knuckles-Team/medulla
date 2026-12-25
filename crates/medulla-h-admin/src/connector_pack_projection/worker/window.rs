@@ -2,16 +2,15 @@
 //!
 //! A sweep decides its rows side by side and settles them in the order of the stream. A row
 //! that finishes frees its place at once, and the next row of the stream takes it, so one slow
-//! pack holds back neither the packs beside it nor those that arrive while it runs.
+//! pack holds back neither the packs beside it nor those that arrive while it runs. A row that
+//! waits for an earlier one of its own key takes no place, so many rows of one connector leave
+//! the places to the others.
 //!
-//! Three limits are fixed: how many rows are decided side by side, how many claimed rows wait
-//! for their turn to be settled, and for how long a sweep goes on claiming. The last one keeps
-//! every lease of the sweep younger than its expiry whenever the sweep claims, so it never
-//! hands out a row again that it still holds.
+//! Two limits are fixed: how many rows are decided side by side, and how many claimed rows wait
+//! for their turn to be settled.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
-use std::time::{Duration, Instant};
 
 use tokio::task::{Id, JoinError, JoinSet};
 
@@ -22,8 +21,6 @@ pub(super) struct Limits {
     pub(super) side_by_side: usize,
     /// Rows claimed and not yet settled, those being decided included.
     pub(super) held: usize,
-    /// How long after its start the sweep still claims.
-    pub(super) claim_for: Duration,
 }
 
 /// One claimed row. Rows of the same `key` are decided one after another; a row without one
@@ -81,8 +78,19 @@ impl<L, R, O> Window<L, R, O> {
 
     /// How many further rows may be claimed now.
     fn room(&self) -> usize {
-        let undecided = |row: &&Held<L, R, O>| !matches!(row.progress, Progress::Decided(_));
-        let busy = self.held.iter().filter(undecided).count();
+        let mut keys = HashSet::new();
+        let mut busy = 0;
+        for row in &self.held {
+            let decided = matches!(row.progress, Progress::Decided(_));
+            if decided {
+                continue;
+            }
+            // A row behind another one of its key takes no place.
+            busy += match &row.key {
+                Some(key) => usize::from(keys.insert(key.as_str())),
+                None => 1,
+            };
+        }
         let free = self.limits.side_by_side.saturating_sub(busy);
         free.min(self.limits.held.saturating_sub(self.held.len()))
     }
@@ -155,7 +163,6 @@ where
     D: Fn(S::Record) -> F,
     F: Future<Output = S::Outcome> + Send + 'static,
 {
-    let started = Instant::now();
     let mut window = Window::new(limits);
     let mut tasks = JoinSet::new();
     let mut running: HashMap<Id, usize> = HashMap::new();
@@ -166,10 +173,13 @@ where
         if !decided.is_empty() {
             stream.settle(decided).await;
         }
-        let claiming = failure.is_none() && started.elapsed() < limits.claim_for;
-        if claiming && window.room() > 0 {
-            match stream.claim(window.room()).await {
+        // Rows behind another one of their connector take no place, so a full claim can leave room.
+        let mut more = true;
+        while more && failure.is_none() && window.room() > 0 {
+            let room = window.room();
+            match stream.claim(room).await {
                 Ok(rows) => {
+                    more = rows.len() == room;
                     claimed += rows.len();
                     rows.into_iter().for_each(|row| window.push(row));
                 }
@@ -183,7 +193,7 @@ where
         if tasks.is_empty() {
             return failure.map_or(Ok(claimed), Err);
         }
-        let wakes = failure.is_none() && claiming && window.room() > 0;
+        let wakes = failure.is_none() && window.room() > 0;
         tokio::select! {
             Some(joined) = tasks.join_next_with_id() => {
                 let (id, outcome) = outcome_of(joined);
@@ -222,14 +232,9 @@ mod tests {
     const LIMITS: Limits = Limits {
         side_by_side: 2,
         held: 5,
-        claim_for: Duration::from_secs(60),
     };
 
     type Log = Arc<Mutex<Vec<String>>>;
-
-    /// Blocks its thread for longer than [`SHORT`].
-    const BLOCKING: u64 = u64::MAX;
-    const SHORT: Duration = Duration::from_millis(200);
 
     /// A stream of `(connector, turns)` rows: a row is decided after that many turns of the
     /// single-threaded scheduler; `0` panics.
@@ -266,12 +271,8 @@ mod tests {
                     async move {
                         most.fetch_max(now.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
                         log.lock().unwrap().push(format!("start {connector}"));
-                        if turns == BLOCKING {
-                            std::thread::sleep(SHORT + SHORT / 4);
-                        } else {
-                            for _ in 0..turns {
-                                tokio::task::yield_now().await;
-                            }
+                        for _ in 0..turns {
+                            tokio::task::yield_now().await;
                         }
                         log.lock().unwrap().push(format!("end {connector}"));
                         now.fetch_sub(1, Ordering::SeqCst);
@@ -384,14 +385,11 @@ mod tests {
 
     // spec: MEDULLA-TYPED-PACKS-R096.4
     #[tokio::test]
-    async fn a_sweep_past_its_claiming_time_claims_nothing_more() {
-        let mut script = Script::new(&[("a", BLOCKING), ("b", 1), ("c", 1), ("d", 1)]);
-        let limits = Limits {
-            claim_for: SHORT,
-            ..LIMITS
-        };
-        let (claimed, _) = script.run(limits).await;
-        assert_eq!(claimed, Ok(2));
-        assert_eq!(script.rows.len(), 2);
+    async fn the_waiting_rows_of_one_connector_leave_the_places_to_the_others() {
+        let rows = [("slow", 900), ("slow", 1), ("slow", 1), ("a", 1)];
+        let mut script = Script::new(&rows);
+        let (claimed, most) = script.run(LIMITS).await;
+        assert_eq!((claimed, most), (Ok(4), LIMITS.side_by_side));
+        assert!(script.at("end a") < script.at("end slow"));
     }
 }

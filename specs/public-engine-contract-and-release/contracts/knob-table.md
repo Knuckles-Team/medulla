@@ -150,6 +150,7 @@ The initial `KNOB_TABLE` of `crates/medulla-server-api-knob-config/src/knob_conf
 | `team.signal_max_age` | u64 | 30 | [1, 3600] | seconds | Tunable | none (registry knob, not an environment variable) |
 | `connector_pack.projection_max_attempts` | u64 | 5 | [1, 50] | attempts | Tunable | `MEDULLA_CONNECTOR_PACK_PROJECTION_MAX_ATTEMPTS` |
 | `connector_pack.projection_backoff_ms` | u64 | 1000 | [10, 600000] | milliseconds | Tunable | `MEDULLA_CONNECTOR_PACK_PROJECTION_BACKOFF_MS` |
+| `connector_pack.projection_longest_s` | u64 | 900 | [60, 1500] | seconds | Tunable | `MEDULLA_CONNECTOR_PACK_PROJECTION_LONGEST_S` |
 | `graph.node_history_revisions` | u64 | 200000 | [0, 100000000] | revisions | Tunable | `MEDULLA_GRAPH_NODE_HISTORY_REVISIONS` |
 | `pack.projection_parallelism` | u64 | 4 | [1, 16] | projections | Tunable | `MEDULLA_PACK_PROJECTION_PARALLELISM` |
 | `pack.reproject_ready_wait_ms` | u64 | 5000 | [0, 600000] | milliseconds | Tunable | `MEDULLA_PACK_REPROJECT_READY_WAIT_MS` |
