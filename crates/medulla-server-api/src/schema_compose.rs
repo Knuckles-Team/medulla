@@ -1123,7 +1123,8 @@ ex:parent a owl:ReflexiveProperty .
         // relationships of link-keys-v1.ttl and their inverses, five triples each.
         // +114 (MEDULLA-DURABLE-KERNEL-R862.20): the :EngineHoldMachine block in
         // state-machines-v1.ttl, by an RDF parse of that file, as for the next four.
-        assert_eq!(composed.ontology.len(), 32_927);
+        // +98 (MEDULLA-DURABLE-KERNEL-R862.1): the :RestoreRunMachine block.
+        assert_eq!(composed.ontology.len(), 33_025);
 
         let ontology_subjects: BTreeSet<String> = composed
             .ontology
