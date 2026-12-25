@@ -1630,7 +1630,8 @@ use material::{
     made_no_progress, snapshot_changed,
 };
 pub use reserved::{
-    validate_graph_name, FOREIGN_SOURCE_RESOURCE_PREFIX, RESERVED_RBAC_RESOURCE_PREFIXES,
+    admit_new_graph_name, validate_graph_name, FOREIGN_SOURCE_RESOURCE_PREFIX,
+    RESERVED_RBAC_RESOURCE_PREFIXES,
 };
 
 /// Register one graph's server-layer indexes. Spatial indexes are derived entirely

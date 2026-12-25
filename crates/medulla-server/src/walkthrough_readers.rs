@@ -90,29 +90,31 @@ impl GraphIndexReader {
         }
     }
 
-    /// Run `read` over each resident graph of the tenant (`tenant__<tenant>` and every
-    /// `tenant__<tenant>__<base>`), in name order, and return the first answer; a tenant id that
-    /// is not valid or a tenant with no graph reads as absent.
+    /// Run `read` over each resident graph whose recorded owner is the tenant
+    /// (MEDULLA-IDENTITY-R765.2), in name order, and return the first answer; a tenant with no
+    /// graph reads as absent.
     fn with_tenant_graph<T>(
         &self,
         tenant: &str,
         read: impl Fn(&medulla_graph_core::graph::GraphCore) -> Option<T>,
     ) -> Option<T> {
-        let tenant = medulla_identity_core_types_relations::tenancy::TenantId::new(tenant).ok()?;
-        let whole = medulla_identity_core_types_relations::tenancy::tenant_graph(&tenant);
-        let prefix = format!("{whole}__");
         with_state(&self.state, |state| {
             let mut names: Vec<String> = state
                 .registry
                 .list()
                 .into_iter()
                 .map(|(name, _)| name)
-                .filter(|name| *name == whole || name.starts_with(&prefix))
                 .collect();
             names.sort();
             names
                 .iter()
-                .find_map(|name| state.registry.get(name).and_then(|entry| read(&entry.core)))
+                .filter_map(|name| state.registry.get(name))
+                .filter(|entry| {
+                    entry.owning_tenant().is_some_and(|(_, owner)| {
+                        medulla_types::tenant_identity::same_tenant(owner, tenant)
+                    })
+                })
+                .find_map(|entry| read(&entry.core))
         })
     }
 }

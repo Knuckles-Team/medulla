@@ -38,7 +38,7 @@ pytestmark = [
 AGENT = "service:test-suite"
 SIGNER_KEY = "test-operation-signer-key"  # sanitizer:ignore — test-only value
 AUTH_SECRET = "test-upgrade-listing-secret"  # sanitizer:ignore — test-only value
-TENANT_GRAPH = "tenant__homelab____commons__"
+TENANT_GRAPH = "tenant__tenant-3atest____commons__"
 UNGRANTED = "service:upgrade-ungranted"
 UNREGISTERED = "service:upgrade-unregistered"
 BOTH = ["__commons__", TENANT_GRAPH]
@@ -101,7 +101,7 @@ async def _populate(socket_path: str) -> None:
         )
         await send_create_graph(
             client,
-            {"graph_name": TENANT_GRAPH, "graph_type": "Global"},
+            {"graph_name": TENANT_GRAPH, "graph_type": "Tenant"},
             TENANT_GRAPH,
             idempotency_key=f"arbora:create-graph:{TENANT_GRAPH}",
         )

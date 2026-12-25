@@ -571,6 +571,23 @@ pub async fn propose_native_mutation(
             medulla_work_store::redb_store::work_item_capability::AUTHORITY_UNAVAILABLE,
         );
     }
+    // MEDULLA-IDENTITY-R765.13: a replica knows only the one-way scope of the tenant, so the name
+    // of a new graph is judged here, for the verified tenant.
+    if let Method::CreateGraph {
+        graph_name,
+        graph_type,
+    } = &method
+    {
+        let admitted = medulla_server_auth::access::admit_new_graph(
+            &*timed_read(state).await,
+            verified_context,
+            graph_name,
+            *graph_type,
+        );
+        if let Err(reserved) = admitted {
+            return Response::err(request_id, reserved);
+        }
+    }
     let authority = match CarrierAuthority::from_verified(verified_context) {
         Ok(authority) => authority,
         Err(error) => return Response::err(request_id, error),

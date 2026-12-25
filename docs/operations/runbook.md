@@ -303,6 +303,12 @@ a role access to it with one call of the Python client:
 client.rbac.add_grant("<role>", {"Graph": "notes"}, "Read")
 ```
 
+A name that begins with `tenant__` is kept for the graphs of the tenant it stands for. Build it
+with `medulla.tenant_graph_name(tenant, base)`: every sign of the id except letters and digits is
+written as `-` and hexadecimal digits. `CreateGraph`, a bundle import and a SPARQL update answer
+`RESERVED_GRAPH_NAME` when the tenant of the caller is another one, or when the graph type is
+not `Tenant`.
+
 Use `"Write"` for write access. A row in the graph keeps its own owner and visibility.
 
 Restore validates all aggregate counts against the copied stores. Coordinator

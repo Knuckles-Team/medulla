@@ -549,8 +549,8 @@ fn begin_sealed_sparql_saga(
     .map_err(|error| Box::new(Response::err(coord.req_id, error)))
 }
 
-/// Refuse a plan that writes a governance record (MEDULLA-IDENTITY-R760.8) or moves the state of
-/// a record past its machine (MEDULLA-IDENTITY-R760.24) before the saga
+/// Refuse a plan that writes a governance record (MEDULLA-IDENTITY-R760.8), moves the state of
+/// a record past its machine (MEDULLA-IDENTITY-R760.24) or makes a graph under a kept name before the saga
 /// begins: nothing is written, so there is nothing to compensate and the refusal keeps its code.
 /// The commit judges the rows again.
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
@@ -563,6 +563,16 @@ async fn refuse_planned_records(
     let absent = medulla_graph_core::graph::GraphCore::new();
     for update in planned {
         let entry = current.registry.loaded(&update.graph)?;
+        if entry.is_none() {
+            // MEDULLA-IDENTITY-R765.13: the creation refuses the name too, but only after the
+            // graphs before it are there.
+            medulla_server_auth::access::admit_new_graph(
+                &current,
+                coord.verified_context,
+                &update.graph,
+                update.graph_type,
+            )?;
+        }
         let stored = entry.as_ref().map_or(&absent, |entry| entry.core.as_ref());
         let after = medulla_graph_core::graph::GraphCore::new();
         after.from_msgpack(&update.after_msgpack)?;

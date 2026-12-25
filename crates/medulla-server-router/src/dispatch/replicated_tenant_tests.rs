@@ -26,7 +26,7 @@ use medulla_server_api_knob_config::RaftMutationContext;
 use medulla_server_api_knob_config::RaftMutationTiming;
 use medulla_server_consensus::dispatch::consensus::apply_replicated_native;
 
-const GRAPH: &str = "tenant__subjectbinding__default";
+const GRAPH: &str = "tenant__tenant-2dshared__default";
 /// The verified tenant of every context [`verified`] mints.
 const TENANT: &str = "tenant-shared";
 const SECRET: &str = "synthetic-replicated-tenant-test-secret";

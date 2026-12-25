@@ -82,7 +82,8 @@ pub(super) async fn ensure_target_graph(
     .map_err(|denied| Box::new(Response::err(req.id, denied)))?
     // The caller's attempt nonce is the inner mutation's; creating the target
     // graph must not consume it first (MEDULLA-BRANCH-MERGE-R002).
-    .without_attempt_nonce();
+    .without_attempt_nonce()
+    .with_admitted_name();
     let created = create_graph(
         state,
         request,

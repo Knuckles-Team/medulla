@@ -315,7 +315,7 @@ The owner decision of 2026-12-15 (research.md, Decisions) replaces inferred grap
 3. **One chokepoint decision.** Access to a tenant graph is the caller's role in the owning tenant — reader, writer, admin — decided at the one access chokepoint; the row-level read scope still narrows rows, and an explicit RBAC Deny is never overridden by a tenant role or a share (`MEDULLA-IDENTITY-R765.3`).
 4. **Grants for exceptions only.** Per-graph grants exist for the tenant-tree shared links and the explicit elevations only; the creation-time provisioning, the post-create grant with its swallowed error and the `ServiceGraphGrant` uses are removed (`MEDULLA-IDENTITY-R765.4`, with `MEDULLA-IDENTITY-R762` and `MEDULLA-IDENTITY-R006`).
 5. **Jobs hold their originator's rights.** A job reads its tenant's graphs through the originator's tenant role with no grant of its own (`MEDULLA-IDENTITY-R765.5`, with `MEDULLA-IDENTITY-R761.1` and `MEDULLA-IDENTITY-R744`).
-6. **Hard cutover.** One offline upgrade step records the owning tenant of every existing tenant graph from its canonical name once; a second run is a no-op and no code consults a name after the step (`MEDULLA-IDENTITY-R765.6`).
+6. **Kept names.** A caller creates a graph with the form of a tenant's graph only for the own tenant and with the type that records it (`MEDULLA-IDENTITY-R765.13`). No step reads an owner from a name; `MEDULLA-IDENTITY-R765.6` is retired.
 
 ### Retirement: the R700 family
 

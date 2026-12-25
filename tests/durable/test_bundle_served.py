@@ -20,6 +20,7 @@ import pytest
 from conftest import request_context, second_tenant_engine, tenant_request_context
 
 from medulla.client import MedullaClient
+from medulla.tenancy import tenant_graph_name
 
 pytestmark = [pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R877")]
 
@@ -125,6 +126,42 @@ async def _journey(suffix: str, tenant_b: str, socket_b: str) -> dict[str, Any]:
         except Exception as error:
             again = str(error)
 
+        # An import gives no graph the name that is kept for another tenant's graph.
+        reserved = None
+        try:
+            await client_b._send(
+                "BundleImport",
+                {
+                    "bundle_ref": ref_b,
+                    "target_graph_prefix": "tenant__acme__",
+                    "on_conflict": "refuse",
+                },
+            )
+        except Exception as error:
+            reserved = str(error)
+
+        # Under the name of the own tenant the graph belongs to the tenant, and only a
+        # caller who may create such a graph imports it.
+        own = {
+            "bundle_ref": ref_b,
+            "target_graph_prefix": f"{tenant_graph_name(tenant_b)}__",
+            "on_conflict": "refuse",
+        }
+        writer = await _connect(
+            tenant_request_context(tenant_b, scopes=["kg:read", "graph:write"]),
+            COMMONS,
+            socket_b,
+        )
+        narrow = None
+        try:
+            await writer._send("BundleImport", own)
+        except Exception as error:
+            narrow = str(error)
+        finally:
+            await writer.close()
+        without = [row["name"] for row in await client_b.tenants.list()]
+        await client_b._send("BundleImport", own)
+
         # One changed byte of a part refuses and leaves no graph behind.
         damaged = archive.replace(TOKEN.encode(), b"alpha-tokeX", 1)
         assert damaged != archive and len(damaged) == len(archive)
@@ -151,6 +188,11 @@ async def _journey(suffix: str, tenant_b: str, socket_b: str) -> dict[str, Any]:
             "moved": moved,
             "again": again,
             "broken": broken,
+            "reserved": reserved,
+            "narrow": narrow,
+            "without": without,
+            "own": tenant_graph_name(tenant_b, graph_a),
+            "types": {row["name"]: str(row["type"]) for row in listed},
             "graphs": [row["name"] for row in listed],
             "bad_graph": f"bad-{suffix}-{graph_a}",
         }
@@ -202,4 +244,9 @@ def test_export_import_round_trip_between_tenants(clean_graph, tmp_path):
     # A refusal names its code and writes nothing.
     assert out["again"] is not None and "BUNDLE_GRAPH_EXISTS" in out["again"]
     assert out["broken"] is not None and "BUNDLE_DIGEST_MISMATCH" in out["broken"]
+    assert out["reserved"] is not None and "RESERVED_GRAPH_NAME" in out["reserved"]
+    assert not [name for name in out["graphs"] if str(name).startswith("tenant__acme")]
+    assert out["narrow"] is not None and "ACCESS_DENIED" in out["narrow"]
+    assert out["own"] not in out["without"]
+    assert out["types"][out["own"]] == "Tenant"
     assert out["bad_graph"] not in out["graphs"]

@@ -82,6 +82,7 @@ if TYPE_CHECKING:
     from .otlp_logs import OtlpLogBatch
     from .parser import RustASTParser
     from .policy_evolution import PolicyEvolutionClient, PolicyEvolutionRefused
+    from .tenancy import tenant_graph_name
     from .world_view import (
         CatalogEntry,
         CityEntity,
@@ -184,6 +185,7 @@ _PLACES = {
             "PolicyEvolutionClient",
             "PolicyEvolutionRefused",
         ),
+        "tenancy": ("tenant_graph_name",),
         "world_view": (
             "CatalogEntry",
             "CityEntity",
@@ -224,6 +226,7 @@ _MODULES = frozenset(
         "parser",
         "placement",
         "policy_evolution",
+        "tenancy",
         "work_market",
         "world_view",
     }
@@ -329,6 +332,7 @@ __all__ = [
     "build_world_envelope",
     "derive_placements",
     "read_world_envelope",
+    "tenant_graph_name",
     "PolicyEvolutionRefused",
     "FleetDiscoveryRecordRequest",
     "FleetOverrideClearRequest",
