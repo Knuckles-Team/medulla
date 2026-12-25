@@ -36,9 +36,12 @@ pub fn note_storage_fault(path: &Path) {
         .or_insert(since);
 }
 
-/// The refusal of a faulted store inside `text`, the error of a step that met the fault before
-/// the commit. Each step hands on the text of the storage error; it holds the refusal as its cause.
-pub fn storage_fault_in(text: &str) -> Option<&str> {
+/// What the database answers to a step after the one that met the fault. It names no store.
+pub const LATER_FAULT: &str = "Previous I/O error occurred. Please close and re-open the database.";
+
+/// The refusal of a faulted store inside `text`, the error of a step that met the fault, or of a
+/// later one, a read too. Each step hands on the text of the storage error.
+pub fn storage_fault_in(text: &str) -> Option<String> {
     const CAUSE: &str = "I/O error: ";
     let refusal = text
         .match_indices(CAUSE)
@@ -47,9 +50,27 @@ pub fn storage_fault_in(text: &str) -> Option<&str> {
             cause
                 .strip_prefix(STORAGE_FAULT_LATCHED)
                 .is_some_and(|rest| rest.starts_with(": "))
-        })?;
+        });
+    if refusal.is_none() && !text.contains(LATER_FAULT) {
+        return None;
+    }
+    let faults = storage_faults();
     // Without a fault it is the text of a request, which an error may repeat.
-    (!storage_faults().is_empty()).then_some(refusal)
+    let (first, _) = faults.first()?;
+    Some(refusal.map_or_else(
+        || {
+            let stores = if faults.len() == 1 {
+                format!("the store '{first}'")
+            } else {
+                "a store".to_string()
+            };
+            format!(
+                "{STORAGE_FAULT_LATCHED}: {stores} can not be read or written since an I/O error; \
+                 repair the storage, then start the engine again"
+            )
+        },
+        str::to_string,
+    ))
 }
 
 /// The file name of each noted store, and the Unix milliseconds of its first fault.
@@ -81,5 +102,10 @@ mod tests {
         assert!(first > 0);
         note_storage_fault(path);
         assert_eq!(since(storage_faults()), first);
+
+        // Every later step names the code too, and a text of a request does not.
+        let told = storage_fault_in(&format!("open the table: {LATER_FAULT}")).unwrap();
+        assert!(told.starts_with("STORAGE_FAULT_LATCHED: "), "{told}");
+        assert_eq!(storage_fault_in("STORAGE_FAULT_LATCHED: a title"), None);
     }
 }

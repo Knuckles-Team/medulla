@@ -285,7 +285,7 @@ impl Response {
         // A fault of a store keeps its code, whichever step of a write met it
         // (MEDULLA-DURABLE-KERNEL-R884.1).
         if let Some(fault) = medulla_types_contract::storage_faults::storage_fault_in(&text) {
-            text = fault.to_string();
+            text = fault;
         }
         let (error, error_detail) = match text.split_once(": ") {
             Some((code, detail)) if crate::error_registry::declared_error_code(code) => {

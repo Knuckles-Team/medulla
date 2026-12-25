@@ -354,7 +354,7 @@ impl PhysicalStore {
     pub fn begin_read(&self) -> Result<ReadTransaction, String> {
         self.open_database()?
             .begin_read()
-            .map_err(|error| error.to_string())
+            .map_err(|error| self.fault.of_begin(&error))
     }
 
     pub(crate) fn validate_physical_root(&self) -> Result<(), String> {
