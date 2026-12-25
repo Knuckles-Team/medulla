@@ -22,10 +22,7 @@ use medulla_storage_recovery::tables::{
     SCOPE_BINDINGS, STORE_ROOT, VERSIONS,
 };
 use medulla_storage_recovery::visit_scoped_ledger_tables;
-use redb::{
-    ReadOnlyDatabase, ReadTransaction, ReadableDatabase, ReadableTable, ReadableTableMetadata,
-    TableHandle,
-};
+use redb::{ReadTransaction, ReadableDatabase, ReadableTable, ReadableTableMetadata, TableHandle};
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
@@ -85,7 +82,7 @@ pub fn validate_bundle_file_read_only(
     path: &Path,
     private_integrity: Option<Arc<dyn PrivatePayloadIntegrity>>,
 ) -> Result<RecoveryStoreCounts, String> {
-    let database = ReadOnlyDatabase::open(path).map_err(|error| error.to_string())?;
+    let database = medulla_storage_recovery::physical::read_only::open_database(path)?;
     let rtx = database.begin_read().map_err(|error| error.to_string())?;
     let recorded_root = {
         let table = rtx

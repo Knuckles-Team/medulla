@@ -152,10 +152,10 @@ impl StoreOpenOptions {
     fn database(&self, path: &Path, create: bool) -> Result<OpenedFile, String> {
         let fault = Arc::new(StorageFaultLatch::new(path.to_path_buf()));
         let file = LatchedFile::open(path, create, fault.clone())?;
-        let database = self
-            .builder()
-            .create_with_backend(file)
-            .map_err(|error| error.to_string())?;
+        let database = medulla_storage_recovery::physical::read_only::opened(|| {
+            self.builder().create_with_backend(file)
+        })?
+        .map_err(|error| error.to_string())?;
         Ok((database, fault))
     }
 }

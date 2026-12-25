@@ -176,14 +176,13 @@ fn inspect_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Str
         }
         if let Some(error) = finding.problem(store) {
             problems.refuse(store, error);
-        } else if medulla_storage::store_root_is_current(&store.path) == Ok(false) {
+        } else if let Some(detail) = refused_root(store, &finding, closed) {
             // It would refuse the start, however sound its content is.
-            let detail = "STORE_COPY_NOT_BOUND: the file is a copy; run `store-upgrade rebind`";
             problems.refuse(
                 store,
                 auto_migrate::AutoMigrationError::Refused {
                     file: store.name.clone(),
-                    detail: detail.to_string(),
+                    detail,
                 },
             );
         }
@@ -203,6 +202,25 @@ fn inspect_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Str
         problems.collect(),
         no_way_back,
     ))
+}
+
+/// Why the open of a checked store would refuse its root. An empty file has none, and the root of
+/// one that was not closed cleanly is read after its recovery.
+fn refused_root(
+    store: &StoreFile,
+    finding: &Finding,
+    closed: Option<report::Closed>,
+) -> Option<String> {
+    if matches!(finding, Finding::Empty) || matches!(closed, Some(report::Closed::NotCleanly)) {
+        return None;
+    }
+    match medulla_storage::store_root_is_current(&store.path) {
+        Ok(true) => None,
+        Ok(false) => {
+            Some("STORE_COPY_NOT_BOUND: the file is a copy; run `store-upgrade rebind`".to_string())
+        }
+        Err(problem) => Some(format!("the root of the store can not be read: {problem}")),
+    }
 }
 
 fn apply_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, String> {

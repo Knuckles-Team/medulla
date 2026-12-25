@@ -5,7 +5,7 @@ use medulla_storage_recovery::codec::{decode_batch_record, decode_outbox_record}
 use medulla_storage_recovery::row_upgrade::problems::Problems;
 use medulla_storage_recovery::tables::{BATCHES, OUTBOX};
 use medulla_types::msgpack::{validate_single_value, MsgpackLimits};
-use redb::{ReadOnlyDatabase, ReadableDatabase, ReadableTable};
+use redb::{ReadableDatabase, ReadableTable};
 use std::path::Path;
 
 /// The limits under which 3.3.5 and every release before it read a receipt back.
@@ -15,7 +15,7 @@ const EARLIER_RELEASES: MsgpackLimits = MsgpackLimits::new(64 * 1024 * 1024, 1_0
 /// error names every record it can not read. The result names the records that 3.3.5 and earlier
 /// can not read: such a release refuses to open the store.
 pub fn receipts_no_earlier_release_reads(path: &Path) -> Result<Vec<String>, String> {
-    let database = ReadOnlyDatabase::open(path).map_err(|error| error.to_string())?;
+    let database = medulla_storage_recovery::physical::read_only::open_database(path)?;
     let read = database.begin_read().map_err(|error| error.to_string())?;
     let mut problems = Problems::default();
     let mut too_large = Vec::new();

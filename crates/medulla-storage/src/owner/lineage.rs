@@ -630,8 +630,9 @@ pub fn validate_against_lineage(manifest: &OwnerManifest) -> Result<(), String> 
 /// it for write. A file that cannot be inspected read-only is left to the
 /// normal open, which is the authority on what is wrong with it.
 pub(crate) fn refuse_lineage_file(path: &Path, layout: OwnerLayout) -> Result<(), String> {
-    // A writable open changes bytes, so another store format is refused before it.
-    stored_format(path, false).map_or(Ok(()), admit_format)?;
+    // A writable open changes bytes, so another store format, and a damaged one, is refused before
+    // it.
+    stored_format(path, false)?.map_or(Ok(()), admit_format)?;
     for predecessor in layout_predecessors(layout) {
         crate::owner::persisted_layout::refuse_known_predecessor(path, predecessor)?;
     }

@@ -1,5 +1,5 @@
 use crate::codec::decode_ledger_record;
-use crate::physical::format_mark::{admit_format, declared_format};
+use crate::physical::format_mark::{admit_format, damaged_format, declared_format};
 use medulla_mutation_types::mutation_scope::IncarnationId;
 use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
@@ -78,11 +78,11 @@ impl StoreIncarnation {
     }
 
     pub fn validate_digest(&self) -> Result<(), String> {
-        admit_format(self.schema_version)?;
+        // The digest covers the number, so a damaged number is no other format.
         if self.identity_digest != store_digest(self.schema_version, &self.root_id) {
-            return Err("mutation store root digest mismatch".to_string());
+            return Err(damaged_format("the root does not match its digest"));
         }
-        Ok(())
+        admit_format(self.schema_version)
     }
 
     fn from_wire(wire: StoreIncarnationWire) -> Result<Self, String> {
@@ -106,20 +106,23 @@ impl<'de> Deserialize<'de> for StoreIncarnation {
     }
 }
 
-/// The format number of the one store root in `table`, whatever format it names. The digest of the
-/// root covers the number, so a damaged number names no format.
-pub(crate) fn declared_root_format<T>(table: &T) -> Option<u16>
-where
-    T: redb::ReadableTable<&'static str, &'static [u8]>,
-{
-    let decode = |bytes: &[u8]| decode_ledger_record::<StoreIncarnationWire>(bytes);
-    let root = read_single_slot(table, STORE_ROOT_KEY, "", decode).ok()??;
-    let sealed = store_digest(root.schema_version, &root.root_id) == root.identity_digest;
-    sealed.then_some(root.schema_version)
+/// The format number of an encoded store root, whatever format it names. The digest of the root
+/// covers the number, so a damaged number is refused as damage. A later format may give the root
+/// another form; then only its number is read.
+pub(crate) fn root_format(bytes: &[u8]) -> Result<u16, String> {
+    let unreadable = |_| damaged_format("the root can not be read");
+    let declared = declared_format(bytes).map_err(unreadable)?;
+    match decode_ledger_record::<StoreIncarnationWire>(bytes) {
+        Ok(root) if store_digest(declared, &root.root_id) != root.identity_digest => {
+            Err(damaged_format("the root does not match its digest"))
+        }
+        Err(error) if declared <= STORAGE_KERNEL_SCHEMA_VERSION => Err(unreadable(error)),
+        _ => Ok(declared),
+    }
 }
 
 fn decode_incarnation(bytes: &[u8]) -> Result<StoreIncarnation, String> {
-    admit_format(declared_format(bytes)?)?;
+    admit_format(root_format(bytes)?)?;
     let wire: StoreIncarnationWire = decode_ledger_record(bytes)?;
     StoreIncarnation::from_wire(wire)
 }
