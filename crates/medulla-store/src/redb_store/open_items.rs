@@ -124,6 +124,10 @@ pub fn note(
 }
 
 /// [`note`] for a row a generic writer stores. A row that names no WorkItem only ends an entry.
+///
+/// Without sign-in a writer may store any value, also under the id of a WorkItem. Such a row is
+/// damaged as [`read_row`] judges it, so the entries say nothing until the rows are read again:
+/// the next reader refuses it by its name.
 pub fn note_encoded(
     ledger: &mut Ledger<'_>,
     graph: &str,
@@ -135,6 +139,15 @@ pub fn note_encoded(
     let named = properties_msgpack
         .windows(LABEL.len())
         .any(|part| part == LABEL);
+    let map = properties_msgpack
+        .first()
+        .is_some_and(|marker| is_map(*marker));
+    if !named && (!map || node_id.starts_with(ITEM_ID_PREFIX)) {
+        let plain = DurableCrypto::none();
+        if read_row(ledger, graph, node_id, properties_msgpack, plain).is_err() {
+            return invalidate(ledger, graph);
+        }
+    }
     let props = if named {
         decode_durable(properties_msgpack)?
     } else {

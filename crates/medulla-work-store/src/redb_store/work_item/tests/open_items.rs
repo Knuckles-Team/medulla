@@ -142,6 +142,37 @@ fn every_edge_of_the_item_machine_leaves_the_entry_at_the_new_state() {
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R028.2.3
+/// A generic writer replaces an item by a value that is no property map, in a graph whose entries
+/// are complete. The item is refused by its name until it is removed; a foreign node is not.
+#[test]
+fn a_value_written_over_an_item_is_named_too() {
+    let temp = open("open-items-overwritten");
+    let id = submit(&temp.shard, "item", 4_096).unwrap();
+    let store = |tag: &str, node_id: &str| {
+        with_node_rows(&temp.shard, tag, |nodes, ledger| {
+            nodes.insert((GRAPH, node_id), &[0][..])?;
+            open_items::note_encoded(ledger, GRAPH, node_id, &[0], plain())
+        });
+    };
+    store("foreign", "foreign");
+    assert_eq!(listed(&temp.shard, "after-foreign"), [id.clone()]);
+    for (number, damaged) in [id.as_str(), "work-item:chosen"].into_iter().enumerate() {
+        store(&format!("damage-{number}"), damaged);
+        let refused = submit(&temp.shard, &format!("refused-{number}"), 4_096).unwrap_err();
+        assert!(refused.starts_with("STORED_ROW_UNREADABLE: "), "{refused}");
+        assert!(
+            refused.contains(&format!("work item '{damaged}'")),
+            "{refused}"
+        );
+        with_node_rows(&temp.shard, &format!("remove-{number}"), |nodes, ledger| {
+            nodes.remove((GRAPH, damaged))?;
+            medulla_store::redb_store::remove_work_item_transitions(GRAPH, damaged, ledger)
+        });
+        submit(&temp.shard, &format!("free-{number}"), 4_096).unwrap();
+    }
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R028.2.3
 /// Every change of state leaves the entries equal to a reading of all rows, and an aborted
 /// transaction leaves them as they were.
 #[test]

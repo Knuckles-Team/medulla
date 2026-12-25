@@ -1403,7 +1403,9 @@ ex:parent a owl:ReflexiveProperty .
             // (the independent parse reads 1819 -> 1839, the same +20).
             // +12 (the same parse, 1839 -> 1851): the ten jesus-christ-ethiopian-bible classes
             // (e31b79613b) and the link-key module's two (41e1d2e501).
-            1855
+            // +37: six named subclass axioms for each of the six new state machines and the guard
+            // class of PackRelease (see the total pin).
+            1892
         );
     }
 
