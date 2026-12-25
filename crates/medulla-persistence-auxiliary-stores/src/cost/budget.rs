@@ -179,4 +179,29 @@ mod tests {
         assert_eq!(fair_share(1, vec![5, 5]), 1);
         assert_eq!(fair_share(7, Vec::new()), 7);
     }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R086.17
+    #[test]
+    fn no_tenant_pushes_another_below_an_even_part() {
+        // Every mix of small and large tenants, below, at and above the ceiling.
+        let needs = [0_u64, 1, 7, 33, 100, 250, 400, 1_000, 5_000];
+        for ceiling in [1_u64, 100, 1_000] {
+            for a in needs {
+                for b in needs {
+                    for c in needs {
+                        let resident = vec![a, b, c];
+                        let share = fair_share(ceiling, resident.clone());
+                        assert!(share >= (ceiling / 3).max(1), "{ceiling} {resident:?}");
+                        let kept: u64 = resident.iter().map(|need| share.min(*need)).sum();
+                        // The one byte a tenant always keeps is more than a third of a ceiling of 1.
+                        assert!(kept <= ceiling.max(3), "{ceiling} {resident:?}");
+                    }
+                }
+            }
+        }
+        // The room a tenant used while the others were small is given back when they grow.
+        assert_eq!(fair_share(1_000, vec![900, 50]), 1_000);
+        assert_eq!(fair_share(1_000, vec![900, 400]), 600);
+        assert_eq!(fair_share(1_000, vec![900, 900]), 500);
+    }
 }
