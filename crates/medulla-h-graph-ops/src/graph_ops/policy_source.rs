@@ -254,18 +254,19 @@ pub async fn handle_policy_source_bind(
     let apply_write = write.clone();
     // Only the bind names the approver of a policy (MEDULLA-TYPED-PACKS-R802.12).
     use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
-    let commit = medulla_server_ops::api::ingest::graph::commit_gateway(ctx, &plan, &write, move |core| {
-        if !apply_node_write(core, &apply_write)? {
-            return Err(PolicySourceRefusal::new(
-                ServerErrorCode::PolicySourceStale,
-                "the activation record changed since the bind was read",
-            )
-            .to_string());
-        }
-        ResultPayload::of::<
-            medulla_protocol_types_result_contract::result_contract::graph::PolicySourceBind,
-        >(binding)
-    });
+    let commit =
+        medulla_server_ops::api::ingest::graph::commit_gateway(ctx, &plan, &write, move |core| {
+            if !apply_node_write(core, &apply_write)? {
+                return Err(PolicySourceRefusal::new(
+                    ServerErrorCode::PolicySourceStale,
+                    "the activation record changed since the bind was read",
+                )
+                .to_string());
+            }
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::graph::PolicySourceBind,
+            >(binding)
+        });
     with_marked_row_work(MarkedRowWork::ReviewRecord, commit).await
 }
 

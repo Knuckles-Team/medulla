@@ -542,7 +542,10 @@ mod tests {
         };
         let core = image();
         core.add_node("request".into(), blob(request("open")));
-        core.add_node("half".into(), blob(json!({"request_id": "half", "_owner_id": "bob"})));
+        core.add_node(
+            "half".into(),
+            blob(json!({"request_id": "half", "_owner_id": "bob"})),
+        );
         let add = |id: &str, row: Value| Method::AddNode {
             node_id: id.into(),
             properties_msgpack: blob(row),
@@ -589,7 +592,10 @@ mod tests {
             let reviewed = with_marked_row_work(MarkedRowWork::ReviewRecord, reviewed).await;
             assert_eq!(reviewed, Ok(()), "{method:?}");
         }
-        assert_eq!(bob.refuse(&core, &set("request", json!({"note": "seen"}))), Ok(()));
+        assert_eq!(
+            bob.refuse(&core, &set("request", json!({"note": "seen"}))),
+            Ok(())
+        );
         let remove = Method::RemoveNode {
             node_id: "request".into(),
         };
@@ -658,26 +664,72 @@ mod tests {
         let review = MarkedRowWork::ReviewRecord;
         let landing = MarkedRowWork::LandingRecord;
         let kinds = [
-            ("cat:DescriptionProposal", json!({"target": "a", "state": "approved"}),
-             ("reviewed_by", json!("alice")), review),
-            ("cat:Certification", json!({"asset": "a", "level": "gold"}),
-             ("by", json!("alice")), review),
-            ("cat:TrustFlag", json!({"asset": "a", "flag": "endorsement"}),
-             ("principal", json!("alice")), review),
-            ("CriticalElement", json!({"element": "a", "gaps": ""}),
-             ("marked_by", json!("alice")), review),
-            ("QualityRule", json!({"rule": "{}", "state": approved}),
-             ("consecutive_failures", json!(0)), review),
-            ("PolicySourceBinding", json!({"policy_iri": "p", "source_ref": "s"}),
-             ("approver", json!("alice")), review),
-            ("ProgramRevision", json!({"held_out": {}, "program_ref": "p"}),
-             ("content_digest", json!("d")), review),
-            ("SourceConnection", json!({"connection_id": "c", "provider": "p"}),
-             ("credential_ref", json!("env://X")), review),
-            ("SourceMapping", json!({"connection_id": "c", "mapping": "{}"}),
-             ("state", json!("approved")), review),
-            ("Release", json!({"release_seal": "s"}), ("version", json!("2")), landing),
-            ("DeployRecord", json!({"deploy_seal": "s"}), ("target", json!("t")), landing),
+            (
+                "cat:DescriptionProposal",
+                json!({"target": "a", "state": "approved"}),
+                ("reviewed_by", json!("alice")),
+                review,
+            ),
+            (
+                "cat:Certification",
+                json!({"asset": "a", "level": "gold"}),
+                ("by", json!("alice")),
+                review,
+            ),
+            (
+                "cat:TrustFlag",
+                json!({"asset": "a", "flag": "endorsement"}),
+                ("principal", json!("alice")),
+                review,
+            ),
+            (
+                "CriticalElement",
+                json!({"element": "a", "gaps": ""}),
+                ("marked_by", json!("alice")),
+                review,
+            ),
+            (
+                "QualityRule",
+                json!({"rule": "{}", "state": approved}),
+                ("consecutive_failures", json!(0)),
+                review,
+            ),
+            (
+                "PolicySourceBinding",
+                json!({"policy_iri": "p", "source_ref": "s"}),
+                ("approver", json!("alice")),
+                review,
+            ),
+            (
+                "ProgramRevision",
+                json!({"held_out": {}, "program_ref": "p"}),
+                ("content_digest", json!("d")),
+                review,
+            ),
+            (
+                "SourceConnection",
+                json!({"connection_id": "c", "provider": "p"}),
+                ("credential_ref", json!("env://X")),
+                review,
+            ),
+            (
+                "SourceMapping",
+                json!({"connection_id": "c", "mapping": "{}"}),
+                ("state", json!("approved")),
+                review,
+            ),
+            (
+                "Release",
+                json!({"release_seal": "s"}),
+                ("version", json!("2")),
+                landing,
+            ),
+            (
+                "DeployRecord",
+                json!({"deploy_seal": "s"}),
+                ("target", json!("t")),
+                landing,
+            ),
         ];
         let bob = authority("bob");
         let bob = bob.row_writer().unwrap();

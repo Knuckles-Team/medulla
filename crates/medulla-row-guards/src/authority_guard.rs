@@ -454,7 +454,9 @@ fn changes_a_review(current: Option<&Row>, after: Option<&Row>) -> bool {
     let changed = REVIEWED_RECORDS.iter().any(|(label, marker, keys)| {
         let is_one = |row: &Row| row.contains_key(*marker) && is_any(row, &[*label]);
         (is_one(now) || current.is_some_and(is_one))
-            && ([*marker, "tenant_id", "type"].iter().any(|key| differs(key))
+            && ([*marker, "tenant_id", "type"]
+                .iter()
+                .any(|key| differs(key))
                 || keys.iter().any(|key| differs(key)))
     });
     changed && marked_row_work() != Some(MarkedRowWork::ReviewRecord)

@@ -37,7 +37,9 @@ pub fn is_source_refusal(error: &str) -> bool {
 /// follows the code is not repeated, so a source cannot send its own words through.
 pub fn refusal_of_read(error: &str) -> Option<&'static str> {
     // The code is shared with the port, so this refusal is known by its own words.
-    let credential = CREDENTIAL_REFUSAL.split_once(": ").map(|(_, reason)| reason);
+    let credential = CREDENTIAL_REFUSAL
+        .split_once(": ")
+        .map(|(_, reason)| reason);
     if error.starts_with(OUTBOUND_TARGET_DENIED)
         && credential.is_some_and(|reason| error.ends_with(reason))
     {

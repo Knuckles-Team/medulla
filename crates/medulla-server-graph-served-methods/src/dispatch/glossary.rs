@@ -514,7 +514,14 @@ async fn put_term(
     let stored = scheme_terms(state, target, &term.scheme).await?;
     check_broader_acyclic_over(stored, &single.terms).map_err(glossary_refusal)?;
     let plan = plan_put(state, target, iri, term).await?;
-    write_planned(state, target, version, vec![iri.to_string()], &plan.operations).await?;
+    write_planned(
+        state,
+        target,
+        version,
+        vec![iri.to_string()],
+        &plan.operations,
+    )
+    .await?;
     Ok(GlossaryReceipt {
         iri: iri.to_string(),
         status: Some(plan.status),
@@ -574,7 +581,14 @@ async fn transition(
             (properties, "article")
         }
     };
-    let moved = record_move(target, iri, kind, (from, to), change_request, &mut properties);
+    let moved = record_move(
+        target,
+        iri,
+        kind,
+        (from, to),
+        change_request,
+        &mut properties,
+    );
     let operations = [upsert(iri, properties), moved];
     write_planned(state, target, version, vec![iri.to_string()], &operations).await?;
     Ok(GlossaryReceipt {
@@ -755,9 +769,9 @@ async fn propose_description(
     properties.insert("change_request".into(), request.into());
     properties.insert(TENANT_PROPERTY.into(), tenant.into());
     let record = Method::CreateNodeIfAbsent {
-            node_id: id.clone(),
-            properties_msgpack: encode(&properties)?,
-        };
+        node_id: id.clone(),
+        properties_msgpack: encode(&properties)?,
+    };
     with_marked_row_work(MarkedRowWork::ReviewRecord, write(state, target, record)).await?;
     Ok(GlossaryReceipt {
         iri: id,
@@ -822,10 +836,10 @@ async fn review_description(
     updates.insert("state".into(), state_after.as_str().into());
     updates.insert("reviewed_by".into(), target.verified.agent_id().into());
     let decision = Method::CompareAndSetNodeFields {
-            node_id: id.to_string(),
-            conditions_msgpack: encode(&conditions)?,
-            updates_msgpack: encode(&updates)?,
-        };
+        node_id: id.to_string(),
+        conditions_msgpack: encode(&conditions)?,
+        updates_msgpack: encode(&updates)?,
+    };
     let committed =
         with_marked_row_work(MarkedRowWork::ReviewRecord, write(state, target, decision)).await?;
     if !took_effect(&committed) {
