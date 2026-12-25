@@ -138,7 +138,7 @@ pub async fn activate_held_release(
     let usage = medulla_h_admin_schema::admin::connector_pack::import::release::GraphClassUsage {
         state: Arc::clone(state),
         // The change request lives in the graph, whose right the approval was asked for.
-        refused_class: None,
+        class_of_graph: None,
     };
     medulla_server_api::api::dispatch_support::blocking_task(
         "connector pack release activation",

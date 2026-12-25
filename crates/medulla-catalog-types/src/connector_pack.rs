@@ -160,11 +160,11 @@ pub use index::{
     PackProducer, PackRef, PackSection,
 };
 pub use ops::{
-    ConnectorPackBindRequest, ConnectorPackConformanceEvidenceRequest, ConnectorPackImportRequest,
-    ConnectorPackOp, ConnectorPackReconcileRequest, ConnectorPackReprojectRequest,
-    ConnectorPackRetireRequest, ConnectorPackRevokeEvidenceRequest,
+    ClassOfGraph, ConnectorPackBindRequest, ConnectorPackConformanceEvidenceRequest,
+    ConnectorPackImportRequest, ConnectorPackOp, ConnectorPackReconcileRequest,
+    ConnectorPackReprojectRequest, ConnectorPackRetireRequest, ConnectorPackRevokeEvidenceRequest,
     ConnectorPackSourceApprovalRequest, ConnectorPackStatusRequest, ConnectorPackUnbindRequest,
-    PackHeadRef, RefusedClass,
+    PackHeadRef,
 };
 pub use page::{
     count_pages, first_page_predecessor, flatten_pages, paginate, verify_pages, PackEntryPage,

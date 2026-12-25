@@ -150,6 +150,7 @@ pub(super) async fn load_target_facts(
 /// No named cell reads nothing: every target then has zero headroom.
 async fn read_headroom(
     state: &SharedState,
+    verified: &VerifiedRequestContext,
     question: &PlacementQuestion,
 ) -> Result<Vec<CapacityHeadroom>, String> {
     let cells = &question.body.constraints.capacity_cells;
@@ -161,7 +162,7 @@ async fn read_headroom(
             .map_err(|detail| invalid_parameter(format!("capacity_cells: {detail}")))?,
         priority: question.body.constraints.priority,
     };
-    capacity_premise::headroom(state, &question.graph, &scope).await
+    capacity_premise::headroom(state, verified, &question.graph, &scope).await
 }
 
 /// Read the target facts and capacity headroom of the question and put them in
@@ -180,7 +181,7 @@ pub async fn with_read(
     }
     question.read = Some(PlacementRead {
         targets: load_target_facts(state, &question.graph, verified).await?,
-        headroom: read_headroom(state, &question).await?,
+        headroom: read_headroom(state, verified, &question).await?,
     });
     let mut params = request.params.as_slice().to_vec();
     params[0].value = TypedValue::Placement(Box::new(question));

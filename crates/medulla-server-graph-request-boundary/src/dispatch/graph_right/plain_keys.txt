@@ -507,7 +507,6 @@ lexical_index_digest
 lineage_id
 lineage_refs
 listing_id
-logical
 logical_type
 loop_id
 maintenance_key

@@ -104,18 +104,19 @@ DashboardAsset op.body.panels.source: a panel is stored as it is and read as a r
 DataProductRegister product.datasets: a node of the graph the request is addressed to
 DataProductRegister product.ports.name: a node or a value of the graph the request is addressed to
 Decide request.candidates.plan: the graph of a source outside this engine
-Decide request.params: the family that reads a graph asks the right to it before it opens it (medulla-h-decide-base/src/decide/stat_support.rs)
+Decide request.params: the family that reads a graph asks the right to it first; decision_readers.txt lists every place
 DecisionCommit request.record: a value of the record the request writes or compares
 DecisionCommit request.topology.evidence: a value of the record the request writes or compares
 DecisionEval op.request.case.expected_trajectory.name: a part of the case that is measured
 DecisionEval op.request.cases.expected_trajectory.name: a part of the case that is measured
 DecisionEval op.request.runs.actual_trajectory.name: a part of the case that is measured
 DecisionEval op.request.scope: a part of the case that is measured
+DecisionLog op.logical: the read asks the right to the logical graph and to its generation (medulla-h-decide-runlog-policy-activation/src/decide/stat_generation_space.rs)
 DecisionLog op.record: a value of the record the request writes or compares
 DecisionLog op.request.attribution: a digest names nothing
 DecisionLog op.scope: the scope or the source of a record of the tenant
 DecisionLog op.source: the scope or the source of a record of the tenant
-DecisionLog op.write: only an administrator of the decision heads asks, before any graph is looked at
+DecisionLog op.write: a learning write asks the right to each graph it names before it opens one or takes a lease (medulla-h-decide/src/decide/stat_learning.rs)
 DeleteGraph graph_name: the graph the request is addressed to; another one is refused
 DeliveryList request.repo: the repository is a value of a row of the graph the request is addressed to
 DeliveryOpen request.repo: the repository is a value of a row of the graph the request is addressed to

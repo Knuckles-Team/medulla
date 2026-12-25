@@ -79,14 +79,17 @@ pub struct ConnectorPackImportRequest {
     pub allow_mass_withdrawal: bool,
 }
 
-/// A class whose declaration makes the engine act on a graph the importer has no right to
-/// (MEDULLA-IDENTITY-R779.3). A pack that declares it is refused before anything is written.
+/// A class whose declaration makes the engine read a graph for the importer
+/// (MEDULLA-IDENTITY-R779.3). A pack that declares it is refused before anything is written when
+/// the importer has no right to that graph; no other pack asks.
 #[derive(Debug, Clone)]
-pub struct RefusedClass {
+pub struct ClassOfGraph {
     /// The class.
     pub class: &'static str,
-    /// Why the importer may not have the engine act on the graph.
-    pub refusal: String,
+    /// The graph the engine reads.
+    pub graph: String,
+    /// The importer.
+    pub agent: String,
 }
 
 /// Approve one held source declaration from the current connector-pack head.

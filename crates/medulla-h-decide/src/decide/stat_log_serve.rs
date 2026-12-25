@@ -14,7 +14,6 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use std::time::Instant;
 use tracing::Instrument;
 use {
@@ -427,13 +426,10 @@ pub(super) async fn serve(
         (guard.ensure_agent_library()?, guard.auth_secret.clone())
     };
     if let DecisionLogOp::GenerationSpace { logical, model, .. } = &op {
-        let tenant = CarrierAuthority::from_verified(verified)?
-            .tenant_scope()
-            .to_string();
         let read = medulla_h_decide_runlog_policy_activation::decide::stat_generation_space::serve(
             state,
             &store,
-            &tenant,
+            verified,
             logical,
             model.as_ref(),
         )

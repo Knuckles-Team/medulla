@@ -491,6 +491,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Accept: `pytest tests/identity/test_refusal_codes_served.py -q`.
 - [ ] T3410 [US1] MEDULLA-IDENTITY-R779.3 Ask the right to each graph a request names at one door (after T193)
 - [ ] T3415 [US1] MEDULLA-IDENTITY-R779.3 Send every form of every method, and ask about the graphs inside statements, envelopes and decision requests (after T3410)
+- [ ] T3416 [US1] MEDULLA-IDENTITY-R779.3 Ask the right to every graph a question or a learning write names in free text (after T3415)
   - Files: new: `crates/medulla-server-graph-request-boundary/src/dispatch/graph_right.rs`, `crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary.rs`, `crates/medulla-server-auth/src/access.rs`, new: `tests/identity/test_graph_right_served.py`, new: `tests/test_branch_graph_right.py`.
   - Outcome: The test must send every method as a person without a share and get the refusal of an absent graph.
   - Refusal triggers: ACCESS_DENIED.

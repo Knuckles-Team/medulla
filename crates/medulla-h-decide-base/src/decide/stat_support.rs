@@ -167,6 +167,21 @@ pub async fn readable_graph(
     .await
 }
 
+/// Refuse `agent_id` that has no right to `graph`, in the words for a graph nobody created
+/// (MEDULLA-IDENTITY-R779.3). Asked before the graph, its ledger or a pointer to it is looked at.
+pub async fn refuse_without_right(
+    state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
+    agent_id: &str,
+    graph: &str,
+    level: medulla_isolation::isolation::AccessLevel,
+) -> Result<(), String> {
+    let current = state.read().await;
+    match medulla_server_auth::access::graph_right_refusal(&current, Some(agent_id), graph, level) {
+        Some(refused) => Err(refused),
+        None => Ok(()),
+    }
+}
+
 /// `graph`, with `level` access checked for `agent_id`.
 pub async fn graph_at_level(
     state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
@@ -181,14 +196,7 @@ pub async fn graph_at_level(
     ),
     String,
 > {
-    // MEDULLA-IDENTITY-R779.3: the right comes before the graph is opened or missed.
-    let current = state.read().await;
-    let refused =
-        medulla_server_auth::access::graph_right_refusal(&current, Some(agent_id), graph, level);
-    drop(current);
-    if let Some(refused) = refused {
-        return Err(refused);
-    }
+    refuse_without_right(state, agent_id, graph, level).await?;
     // After a restart a durable graph is cold until a request opens it.
     medulla_server_api::api::reentry::ensure_graph_resident(state, graph).await;
     let guard = state.read().await;

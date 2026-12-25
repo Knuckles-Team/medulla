@@ -190,6 +190,14 @@ pub(in crate::decide) async fn check_ledger_access(
     verified: &VerifiedRequestContext,
     capacity_graph: &str,
 ) -> Result<(), String> {
+    let write = medulla_isolation::isolation::AccessLevel::Write;
+    medulla_h_decide_base::decide::stat_support::refuse_without_right(
+        state,
+        verified.agent_id(),
+        capacity_graph,
+        write,
+    )
+    .await?;
     let s = state.read().await;
     let entry = s
         .registry
@@ -202,6 +210,6 @@ pub(in crate::decide) async fn check_ledger_access(
         entry.graph_type,
         entry.owner.as_deref(),
         entry.importing.as_deref(),
-        medulla_isolation::isolation::AccessLevel::Write,
+        write,
     )
 }

@@ -523,15 +523,20 @@ pub async fn open_graph(
     request: &FreshnessRefresh,
 ) -> Result<Option<GraphVectors>, String> {
     let graph = request.logical_graph.as_str();
+    let write = medulla_isolation::isolation::AccessLevel::Write;
+    let agent = verified.agent_id();
+    // The right comes before the answer whether the graph is virtual only.
+    medulla_h_decide_base::decide::stat_support::refuse_without_right(state, agent, graph, write)
+        .await?;
     if state.read().await.registry.catalog_record(graph).is_none() {
         return Ok(None);
     }
     let (core, _) = medulla_h_decide_base::decide::stat_support::graph_at_level(
         state,
-        verified.agent_id(),
+        agent,
         graph,
         StatisticalErrorCode::ParameterInvalid,
-        medulla_isolation::isolation::AccessLevel::Write,
+        write,
     )
     .await?;
     let reader =

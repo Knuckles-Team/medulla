@@ -14,13 +14,18 @@ use medulla_agent_graph_types::agent_topology::CapacityHeadroom;
 use medulla_agent_graph_types::agent_topology::CapacityScope;
 
 use super::SharedState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
-/// The headroom of every cell `scope` names, in request order.
+/// The headroom of every cell `scope` names, in request order, for a caller that may read
+/// `graph`: a capacity cell is a resource of its graph.
 pub async fn headroom(
     state: &SharedState,
+    verified: &VerifiedRequestContext,
     graph: &str,
     scope: &CapacityScope,
 ) -> Result<Vec<CapacityHeadroom>, String> {
+    let read = medulla_isolation::isolation::AccessLevel::Read;
+    super::stat_support::refuse_without_right(state, verified.agent_id(), graph, read).await?;
     let persistence = state.read().await.persistence.clone().ok_or_else(|| {
         "CAPACITY_UNAVAILABLE: a topology decision needs the durable capacity ledger".to_string()
     })?;

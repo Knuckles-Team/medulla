@@ -349,3 +349,69 @@ fn a_form_that_uses_the_graph_asks_for_it() {
     assert_eq!(projection, read("theirs"));
     assert_eq!(asked(&awaited("catalog:files"), "own"), []);
 }
+
+/// Where the decision crates look at a graph or its ledger, and how often.
+const LOOKS: [&str; 6] = [
+    "commit_capacity_lease_published",
+    "ensure_graph_resident",
+    "open_graphs",
+    "read_capacity_headroom",
+    "registry.get",
+    "registry.loaded",
+];
+
+/// The sources of the decision crates without their tests, by path from the crates.
+fn decision_sources(folder: &std::path::Path, found: &mut Vec<(String, String)>) {
+    let crates = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.strip_prefix(crates).unwrap().display().to_string();
+        if name.contains("test") {
+            continue;
+        }
+        if path.is_dir() {
+            decision_sources(&path, found);
+        } else if name.ends_with(".rs") {
+            found.push((name, std::fs::read_to_string(&path).unwrap()));
+        }
+    }
+}
+
+/// The code of a source file without spaces, comments and the tests at its end.
+fn code_of(source: &str) -> String {
+    let source = source.split("#[cfg(test)]\nmod tests").next().unwrap();
+    let lines = source.lines().map(|line| line.split("//").next().unwrap());
+    lines.flat_map(str::split_whitespace).collect()
+}
+
+/// A question or a write of the decision log takes a graph from free text, so the field lists do
+/// not hold it. Every place of the decision crates that looks at a graph is listed with what asks
+/// the right, and a new place fails here.
+// spec: MEDULLA-IDENTITY-R779.3
+#[test]
+fn every_place_that_reads_a_graph_for_a_decision_is_known() {
+    let crates = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
+    let mut sources = Vec::new();
+    for entry in std::fs::read_dir(crates).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        if name.starts_with("medulla-h-decide") && !name.contains("test") {
+            decision_sources(&path.join("src"), &mut sources);
+        }
+    }
+    let mut found = BTreeSet::new();
+    for (name, source) in &sources {
+        let code = code_of(source);
+        for look in LOOKS {
+            match code.matches(&format!("{look}(")).count() {
+                0 => {}
+                times => drop(found.insert(format!("{name} {look} {times}"))),
+            }
+        }
+    }
+    let listed: BTreeSet<String> = include_str!("decision_readers.txt")
+        .lines()
+        .map(|line| line.split_once(": ").expect(line).0.to_string())
+        .collect();
+    assert_eq!(found, listed, "graph_right/decision_readers.txt");
+}

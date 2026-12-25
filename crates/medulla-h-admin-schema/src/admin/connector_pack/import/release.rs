@@ -18,7 +18,7 @@ use medulla_catalog_types::connector_pack::contract_version::{
 };
 use medulla_catalog_types::connector_pack::release_machine::{ReleaseStatus, PACK_RELEASE_MACHINE};
 use medulla_catalog_types::connector_pack::{
-    ChangeRequestRef, ConnectorPackImportRequest, PackEntryKind, PackImportResult,
+    ChangeRequestRef, ClassOfGraph, ConnectorPackImportRequest, PackEntryKind, PackImportResult,
     PackReleaseEvidence, PackViolation, PackViolationCode,
 };
 use medulla_core::stewardship::TargetScopes;
@@ -63,8 +63,11 @@ pub trait ClassUsage: Send + Sync {
         tenant: &str,
     ) -> Result<super::target_vocabulary::TenantVocabularies, String>;
 
-    /// The class this import may not declare, if there is one.
-    fn refused_class(&self) -> Option<&medulla_catalog_types::connector_pack::RefusedClass>;
+    /// The class that asks the importer a right when the pack declares it, if there is one.
+    fn class_of_graph(&self) -> Option<&ClassOfGraph>;
+
+    /// Why the importer may not read the graph of `asked`.
+    fn refusal(&self, asked: &ClassOfGraph) -> Option<String>;
 }
 
 /// The served implementation (DECISIONS PACK-CLASS-IN-USE-IS-SCOPED-AND-INDEXED).
@@ -88,8 +91,8 @@ pub trait ClassUsage: Send + Sync {
 /// the async runtime.
 pub struct GraphClassUsage {
     pub state: Arc<RwLock<ServerState>>,
-    /// The class this import may not declare.
-    pub refused_class: Option<medulla_catalog_types::connector_pack::RefusedClass>,
+    /// The class that asks the importer a right when the pack declares it.
+    pub class_of_graph: Option<ClassOfGraph>,
 }
 
 /// One registered graph the check may read.
@@ -225,8 +228,17 @@ fn graph_belongs_to_tenant(owning_tenant: Option<&str>, tenant: &str) -> bool {
 }
 
 impl ClassUsage for GraphClassUsage {
-    fn refused_class(&self) -> Option<&medulla_catalog_types::connector_pack::RefusedClass> {
-        self.refused_class.as_ref()
+    fn class_of_graph(&self) -> Option<&ClassOfGraph> {
+        self.class_of_graph.as_ref()
+    }
+
+    fn refusal(&self, asked: &ClassOfGraph) -> Option<String> {
+        medulla_server_auth::access::graph_right_refusal(
+            &self.state.blocking_read(),
+            Some(&asked.agent),
+            &asked.graph,
+            medulla_isolation::isolation::AccessLevel::Read,
+        )
     }
 
     fn tenant_ontologies(

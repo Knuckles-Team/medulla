@@ -52,6 +52,16 @@ async fn is_installed(served: &Served, connector: &str) -> bool {
     ok::<ConnectorPackStatus>("Status", answer).head.is_some()
 }
 
+/// How many refusals of the graph to the importer were recorded since the last look.
+async fn refusals_recorded(served: &Served) -> usize {
+    let (samples, dropped) = served.state().read().await.isolation.drain_denials();
+    assert_eq!(dropped, 0);
+    let of_graph = samples
+        .iter()
+        .filter(|sample| sample.principal == IMPORTER && sample.action == GRAPH);
+    of_graph.count()
+}
+
 // spec: MEDULLA-IDENTITY-R779.3
 #[tokio::test(flavor = "multi_thread")]
 async fn a_pack_of_bookmarks_needs_the_right_to_the_graph_before_the_import_writes() {
@@ -61,12 +71,15 @@ async fn a_pack_of_bookmarks_needs_the_right_to_the_graph_before_the_import_writ
         .await;
     let imported = ok::<PackImportResult>("Import", plain);
     assert!(matches!(imported, PackImportResult::Imported { .. }));
+    // A pack without a class of the binding asks nothing, so nothing is recorded as refused.
+    assert_eq!(refusals_recorded(&served).await, 0);
 
     let refused = served
         .import_as(IMPORTER, GRAPH, "bookmark-source", &BOOKMARKS, &[])
         .await;
     let refusal = refused.refusal_text().expect("no right to the graph");
     assert!(refusal.starts_with("ACCESS_DENIED"), "{refusal}");
+    assert_eq!(refusals_recorded(&served).await, 1);
     assert!(!is_installed(&served, "bookmark-source").await);
 
     served.grant_graph_read(IMPORTER).await;

@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use medulla_catalog_types::connector_pack::RefusedClass;
+use medulla_catalog_types::connector_pack::ClassOfGraph;
 use medulla_h_retrieve::bookmark_binding::{
     author_bookmark_binding, BookmarkBindingInputs, BOOKMARK_NODE_TYPE,
 };
@@ -20,27 +20,21 @@ use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use tokio::sync::RwLock;
 
-/// The `Bookmark` class with the refusal, when the caller of an import may not read `graph`, the
-/// graph its `bookmark` binding would be built from. Without a text embedder no binding is
-/// authored, and nothing is refused.
-pub async fn refused_class(
+/// The `Bookmark` class with `graph`, the graph the `bookmark` binding of an import would be
+/// built from and its caller needs the right to read. Without a text embedder no binding is
+/// authored, and nothing is asked.
+pub async fn class_of_graph(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
     verified: &VerifiedRequestContext,
-) -> Option<RefusedClass> {
-    let current = state.read().await;
+) -> Option<ClassOfGraph> {
     medulla_server_ops::api::query_txn::query_support::state_text_encoder_identity(
-        current.text_embedder_override.as_ref(),
+        state.read().await.text_embedder_override.as_ref(),
     )?;
-    let refusal = medulla_server_auth::access::graph_right_refusal(
-        &current,
-        Some(verified.agent_id()),
-        graph,
-        medulla_isolation::isolation::AccessLevel::Read,
-    )?;
-    Some(RefusedClass {
+    Some(ClassOfGraph {
         class: BOOKMARK_NODE_TYPE,
-        refusal,
+        graph: graph.to_string(),
+        agent: verified.agent_id().to_string(),
     })
 }
 
@@ -64,8 +58,16 @@ pub async fn author_on_pack_activation(
         return Ok(());
     }
     // MEDULLA-IDENTITY-R779.3: a pack that was imported before is activated again here.
-    if let Some(refused) = refused_class(state, graph, verified).await {
-        return Err(refused.refusal);
+    if let Some(asked) = class_of_graph(state, graph, verified).await {
+        let refused = medulla_server_auth::access::graph_right_refusal(
+            &*state.read().await,
+            Some(&asked.agent),
+            &asked.graph,
+            medulla_isolation::isolation::AccessLevel::Read,
+        );
+        if let Some(refused) = refused {
+            return Err(refused);
+        }
     }
     // With no text embedder bound there is no registered space to embed into, so no binding can
     // be authored. The import itself stays valid; the next activation of the pack authors it,

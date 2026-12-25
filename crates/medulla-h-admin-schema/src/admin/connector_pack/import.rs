@@ -240,12 +240,12 @@ fn check_declared_classes(
         .filter_map(|member| member.schema_mappings.as_ref())
         .flat_map(|by_name| by_name.values())
         .collect();
-    let refused = usage.refused_class().filter(|refused| {
+    let asked = usage.class_of_graph().filter(|asked| {
         let mappings = mappings.iter().copied();
-        medulla_persistence_catalog_ledgers::connector_pack::maps_to_class(mappings, refused.class)
+        medulla_persistence_catalog_ledgers::connector_pack::maps_to_class(mappings, asked.class)
     });
-    if let Some(refused) = refused {
-        return Err(refused.refusal.clone());
+    if let Some(refused) = asked.and_then(|asked| usage.refusal(asked)) {
+        return Err(refused);
     }
     let listed = &request.index.target_vocabulary;
     if listed.is_empty() && !target_vocabulary::names_absolute_terms(&mappings) {

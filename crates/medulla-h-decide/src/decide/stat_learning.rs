@@ -36,6 +36,7 @@ use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::SharedState;
 use medulla_h_decide_commit::decide::stat_distilled::upload_scores;
 use medulla_h_decide_runlog_policy_activation::decide::stat_retrieval::record_outcome;
+use medulla_isolation::isolation::AccessLevel;
 use medulla_mutation_types::capacity_lease::{CapacityResourceClass, LeasePriority};
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_jobs::read_pointer;
@@ -97,6 +98,7 @@ use {
 use {
     medulla_h_decide_base::decide::stat_support::invalid_parameter,
     medulla_h_decide_base::decide::stat_support::refusal,
+    medulla_h_decide_base::decide::stat_support::refuse_without_right,
 };
 use {
     medulla_h_decide_base::decide::stat_vectors::graph_vectors,
@@ -854,6 +856,36 @@ fn graphs_of(write: &LearningWrite) -> Vec<&str> {
     }
 }
 
+/// The graphs a learning write names and the right it needs to each: write where it stores
+/// embeddings, rows or a lease, and where it changes what the graph serves. A logical graph is
+/// asked as a graph of that name (MEDULLA-IDENTITY-R779.3).
+fn rights_of(write: &LearningWrite) -> Vec<(&str, AccessLevel)> {
+    use AccessLevel::{Read, Write};
+    let mut asked: Vec<(&str, AccessLevel)> = match write {
+        LearningWrite::RunGenerationCycle { request } => vec![
+            (request.evaluation.logical.as_str(), Write),
+            (request.evaluation.shadow_graph.as_str(), Write),
+        ],
+        LearningWrite::EvaluateGeneration { request } => vec![(request.logical.as_str(), Read)],
+        LearningWrite::EvaluateDrift { logical_graph, .. }
+        | LearningWrite::RefreshDrift { logical_graph, .. }
+        | LearningWrite::RegisterDriftPolicy { logical_graph, .. } => {
+            vec![(logical_graph.as_str(), Write)]
+        }
+        LearningWrite::RecordSessionNote { graph, .. } => vec![(graph.as_str(), Write)],
+        LearningWrite::MovePointer { pointer, .. } => match pointer {
+            PointerRef::Adapter { graph } | PointerRef::ScopedAdapter { graph, .. } => {
+                vec![(graph.as_str(), Write)]
+            }
+            PointerRef::Generation { logical } => vec![(logical.as_str(), Write)],
+            PointerRef::RerankCalibration { .. } | PointerRef::Champion { .. } => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    asked.extend(graphs_of(write).into_iter().map(|graph| (graph, Read)));
+    asked
+}
+
 /// Request the background capacity lease a cycle holds, before its first
 /// batch. The request is idempotent per job, so a resumed cycle gets the same
 /// lease; it expires with its ttl once the cycle stops submitting.
@@ -1012,6 +1044,10 @@ pub(super) async fn prepare(
     let served_tenant = CarrierAuthority::from_verified(verified)?
         .tenant_scope()
         .to_string();
+    // Every right comes before the first graph is opened and before a lease is taken.
+    for (graph, level) in rights_of(write) {
+        refuse_without_right(state, verified.agent_id(), graph, level).await?;
+    }
     let mut graphs = Vec::new();
     for graph in graphs_of(write) {
         graphs.push(graph_vectors(state, verified, graph).await?);

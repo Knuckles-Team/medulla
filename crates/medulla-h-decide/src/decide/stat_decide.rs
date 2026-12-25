@@ -313,7 +313,7 @@ pub(super) async fn serve(
             telemetry::Stage::Entailment,
             &family,
             verified.tenant(),
-            super::stat_capacity::with_read(state, request),
+            super::stat_capacity::with_read(state, verified, request),
         )
         .await?
     } else if request.question.kind == QuestionKind::TaskPlan {

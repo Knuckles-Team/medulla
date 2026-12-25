@@ -11,6 +11,7 @@
 use medulla_agent_graph_types::agent_topology::CapacityScope;
 use medulla_decision_types::decision::statistical::{DecideRequest, TypedParam, TypedValue};
 use medulla_mutation_types::capacity_lease::LeasePriority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::statistical::capacity::CapacityAdjustmentProposal,
@@ -39,6 +40,7 @@ fn text<'a>(request: &'a DecideRequest, name: &str) -> Result<&'a str, String> {
 /// Read the cell's headroom and put it in the question's `observation`.
 pub(super) async fn with_read(
     state: &SharedState,
+    verified: &VerifiedRequestContext,
     mut request: DecideRequest,
 ) -> Result<DecideRequest, String> {
     if request.params.iter().any(|p| p.name == PARAM_OBSERVATION) {
@@ -55,7 +57,7 @@ pub(super) async fn with_read(
         priority: LeasePriority::Orchestration,
     };
     let graph = text(&request, PARAM_GRAPH)?.to_string();
-    let headroom = capacity_premise::headroom(state, &graph, &scope).await?;
+    let headroom = capacity_premise::headroom(state, verified, &graph, &scope).await?;
     let cell = headroom
         .iter()
         .find(|h| h.cell_id == proposal.resource_class_iri)

@@ -38,6 +38,8 @@ pub async fn graph_core(
     graph: &str,
     verified: &VerifiedRequestContext,
 ) -> Result<Arc<medulla_graph_core::graph::GraphCore>, String> {
+    let read = medulla_isolation::isolation::AccessLevel::Read;
+    super::stat_support::refuse_without_right(state, verified.agent_id(), graph, read).await?;
     // After a restart no graph is resident until a read asks for it; open a
     // cold one before the registry lookup.
     medulla_server_api::api::reentry::ensure_graph_resident(state, graph).await;
@@ -53,7 +55,7 @@ pub async fn graph_core(
         entry.graph_type,
         entry.owner.as_deref(),
         entry.importing.as_deref(),
-        medulla_isolation::isolation::AccessLevel::Read,
+        read,
     )?;
     Ok(entry.core.clone())
 }
@@ -87,7 +89,7 @@ pub async fn read(
     })
     .await
     .map_err(|error| format!("topology entailment task failed: {error}"))??;
-    let headroom = capacity_premise::headroom(state, graph, &asked.capacity).await?;
+    let headroom = capacity_premise::headroom(state, verified, graph, &asked.capacity).await?;
     Ok(Some(TopologyInputs {
         schema_digest: entailed.schema_digest,
         admissions: bounded(entailed.admissions, "admissions")?,
