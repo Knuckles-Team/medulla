@@ -51,7 +51,7 @@ medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-res
 
 [features]
 epistemic = ["query", "dep:medulla-plan", "dep:medulla-modality", "dep:medulla-epistemic", "medulla-exec/epistemic", "medulla-plan?/epistemic", "medulla-protocol-types/epistemic", "medulla-server-api/epistemic", "medulla-server-mutation/epistemic", "medulla-server-ops/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic"]
-federation = ["query", "dep:medulla-plan", "medulla-exec/federation", "medulla-plan?/federation", "medulla-protocol-types/federation", "medulla-server-api/federation", "medulla-server-ops/federation", "medulla-types/federation", "medulla-query-types/federation"]
+federation = ["query", "dep:medulla-plan", "medulla-exec/federation", "medulla-plan?/federation", "medulla-protocol-types/federation", "medulla-server-api/federation", "medulla-server-ops/federation", "medulla-types/federation", "medulla-query-types/federation", "medulla-h-query-read-explain-handlers/federation"]
 mining = ["query", "tsdb", "medulla-mining/mining", "medulla-protocol-types/mining", "medulla-result-types/mining", "medulla-server-api/mining", "medulla-server-mutation/mining", "medulla-server-ops/mining", "medulla-types/mining", "medulla-query-types/mining"]
 query = ["dep:medulla-tsdb", "dep:medulla-plan", "medulla-exec/query", "medulla-plan?/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-mutation/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "medulla-h-query-read-explain-handlers/query"]
 tsdb = ["dep:medulla-tsdb", "dep:medulla-plan", "medulla-server-api/tsdb", "medulla-server-ops/tsdb", "medulla-h-query-read-explain-handlers/tsdb"]
