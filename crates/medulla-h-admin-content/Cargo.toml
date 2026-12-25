@@ -5,7 +5,7 @@ name = "medulla-h-admin-content"
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine method handlers (admin): agent library, component content, introspection, backup, namespace migration, knowledge bundles"
+description = "medulla-engine method handlers (admin): agent library, component content, introspection, backup, knowledge bundles"
 license = "MIT"
 publish = false
 

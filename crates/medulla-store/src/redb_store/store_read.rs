@@ -797,7 +797,7 @@ pub fn encode_meta_record(
         schema_sources: std::sync::Arc::new(schema_sources.clone()),
         importing: importing.map(str::to_string),
         // MEDULLA-IDENTITY-R765.1: the owning tenant of a tenant graph, as
-        // recorded at creation or by the one upgrade step of R765.6. A row
+        // recorded at creation. A row
         // without the field decodes as `None`: no owner recorded, and the
         // access chokepoint refuses rather than deriving one from the name.
         owner: owner.map(str::to_string),
@@ -911,8 +911,7 @@ pub struct GraphMetaRecord {
     pub importing: Option<String>,
     /// The owning tenant recorded at creation (MEDULLA-IDENTITY-R765.1): the
     /// id half of the registry entry's (kind, id) owner record, written for a
-    /// `GraphType::Tenant` graph at creation and by the one upgrade step of
-    /// MEDULLA-IDENTITY-R765.6. A row without the field decodes as `None`.
+    /// `GraphType::Tenant` graph at creation. A row without the field decodes as `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
 }

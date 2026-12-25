@@ -90,7 +90,6 @@ crates/medulla-server-router/src/dispatch/request_boundary.rs existing (R002.3, 
 crates/medulla-server-router/src/dispatch/router/service_control.rs existing (R007.2, R007.3)
 crates/medulla-h-admin-content/src/admin/introspect.rs              new (R006.1, R006.5, R008.4)
 crates/medulla-h-admin-content/src/admin/profile.rs                 new (R010.1, R010.3)
-crates/medulla-h-admin-content/src/namespace_migration.rs           existing (R003.5, R008.3)
 crates/medulla-h-admin/src/boot_maintenance.rs              existing (R003.6)
 crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs              existing (R003.3, MEDULLA-DURABLE-KERNEL-R873.1)
 crates/medulla-store-apply/src/redb_store/dump.rs           existing (MEDULLA-DURABLE-KERNEL-R873.2)
@@ -129,7 +128,7 @@ Three machines (R004) use `medulla_types_contract::transition_refused::transitio
 
 ### Task registry
 
-`TaskRegistry` is a process-wide handle reached through `medulla_observe::global()`. Tests build isolated instances. A job registers through `observe::spawn`. A job reports `progress(cursor, units)`. The handle drives `TaskMachine`. The inventory of registered jobs is closed: lazy paging, index builds, store and namespace migration, matview reload, time-series reconcile, pack projection drain, reasoning projection, replica pull, listener accept loops and the watchdog (R003.3 to R003.6). A consumer outside the inventory binds through [contracts/task-registry.md](contracts/task-registry.md).
+`TaskRegistry` is a process-wide handle reached through `medulla_observe::global()`. Tests build isolated instances. A job registers through `observe::spawn`. A job reports `progress(cursor, units)`. The handle drives `TaskMachine`. The inventory of registered jobs is closed: lazy paging, index builds, store upgrade, matview reload, time-series reconcile, pack projection drain, reasoning projection, replica pull, listener accept loops and the watchdog (R003.3 to R003.6). A consumer outside the inventory binds through [contracts/task-registry.md](contracts/task-registry.md).
 
 ### Introspection
 
@@ -141,7 +140,7 @@ Three machines (R004) use `medulla_types_contract::transition_refused::transitio
 
 ### Startup report
 
-`StartupReport::step` records duration and outcome per step (R008.1). The last reports persist across restarts (R008.2). The namespace migration records each graph and its refusal code (R008.3).
+`StartupReport::step` records duration and outcome per step (R008.1). The last reports persist across restarts (R008.2).
 
 ### Progress proofs
 
@@ -219,7 +218,7 @@ Code shapes: new logic goes into the new files listed above. No function takes m
 - Request: transport frame reader (`crates/medulla-server/src/transport.rs:548`) → `dispatch_reserved_request` (`transport.rs:570`) → `dispatch_verified_request` → `dispatch_with_context` (`crates/medulla-server-router/src/dispatch/request_boundary.rs:43`) → request span and `RequestRegistry::enter` (R002.3, R006.2).
 - Refusal: any handler → `Response::err` (`crates/medulla-protocol-types-result-contract/src/support_04.rs:150`) → wire; `check_materialization_valid` (`graph_access.rs:320`) (R001).
 - Lazy paging: `lazy_open` (`crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs:476`) → `observe::spawn` (`cold_offload.rs:526`) → `page_in_remaining` (`cold_offload.rs:541`) → `materialize_page` (`crates/medulla-core/src/registry.rs:401`) → `read_graph_dump_page_blocking` (`crates/medulla-persistence/src/redb_backend/backend_audit.rs:174`) → `read_graph_dump_page_nodes` (`crates/medulla-store-apply/src/redb_store/dump.rs:454`).
-- Boot: `serve_transports` (`crates/medulla-server/src/server_startup.rs:850`) → `spawn_post_bind_maintenance` (`crates/medulla-h-admin/src/boot_maintenance.rs:35`) → `namespace_migration::spawn` (`namespace_migration.rs:259`).
+- Boot: `serve_transports` (`crates/medulla-server/src/server_startup.rs:850`) → `spawn_post_bind_maintenance` (`crates/medulla-h-admin/src/boot_maintenance.rs:35`) → the matview reload and the time-series reconcile.
 - Health: `Method::Health` → `health_response` (`crates/medulla-server-router/src/dispatch/router/service_control.rs:62`) → `ReadinessRegistry::report`.
 - Probe: `GET /readyz` → `control_response` (`crates/medulla-server-obs/src/obs/http/mod.rs:356`).
 - Introspect: transport → `dispatch` → admin arm (`crates/medulla-h-admin-content/src/admin.rs:67`) → `introspect::handle`.

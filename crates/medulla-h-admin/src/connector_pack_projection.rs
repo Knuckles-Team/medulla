@@ -96,7 +96,6 @@ pub mod worker {
     const CATALOG_SCOPES: &[&str] = &[];
 
     mod catalog;
-    pub(crate) mod importer_migration;
     pub(crate) mod native;
     mod window;
 
@@ -241,15 +240,6 @@ pub mod worker {
         crate::admin::connector_pack::importer_setting::report(
             state.read().await.connector_pack_importers.as_deref(),
         );
-        // MEDULLA-TYPED-PACKS-R074.2: stored importer bindings name agent ids before the first
-        // sweep reads one. A failed rewrite leaves the earlier rows, which every reader refuses.
-        if let Err(error) = importer_migration::run(&state).await {
-            tracing::warn!(
-                code = "CONNECTOR_PACK_IMPORTER_MIGRATION_FAILED",
-                %error,
-                "connector pack importer migration failed; earlier bindings stay refused"
-            );
-        }
         let subscribed = AtomicBool::new(false);
         let mut turns = 0_u64;
         loop {

@@ -27,8 +27,8 @@ use std::path::{Path, PathBuf};
 
 use medulla_core_lifecycle::persist_lock::PersistDirLock;
 use medulla_storage::{
-    classify_owner_store_format, classify_recovered_owner_store_format, graph_shard_holds_nodes,
-    InspectedStoreUpgrade, OfflineStoreUpgrade, OwnerLayout, OwnerStoreFormat, UnreadStore,
+    classify_recovered_owner_store_format, graph_shard_holds_nodes, InspectedStoreUpgrade,
+    OfflineStoreUpgrade, OwnerLayout, OwnerStoreFormat, UnreadStore,
 };
 use medulla_storage_recovery::physical::format_mark::{
     STORE_FORMAT_DAMAGED, STORE_FORMAT_TOO_NEW, STORE_FORMAT_TOO_OLD,
@@ -349,10 +349,6 @@ pub(super) fn migrate_with(
         })
         .collect();
     if pending.is_empty() {
-        // MEDULLA-IDENTITY-R765.6: even with no layout upgrade pending, a
-        // current store may predate the recorded ownership: the owner-record
-        // content step runs over every current graph shard.
-        content_upgrade_stores(&stores)?;
         clear_journal(&journal_path).map_err(failed)?;
         finish(&migration);
         return Ok(migration);
@@ -398,10 +394,6 @@ pub(super) fn migrate_with(
             return Ok(migration);
         }
     }
-    // MEDULLA-IDENTITY-R765.6: after the layout upgrades, every current
-    // graph shard gets the owner-record content step — including the ones
-    // this run just brought current.
-    content_upgrade_stores(&stores)?;
     if after(Step::Finished).is_break() {
         return Ok(migration);
     }
@@ -534,54 +526,6 @@ fn migrate_store(
     };
     tracing::error!(code = refusal.code(), "store migration: {refusal}");
     Err(refusal)
-}
-
-/// MEDULLA-IDENTITY-R765.6: the owner-record content step after the layout
-/// phase. Every graph shard current at this point gets its existing tenant
-/// graphs' owning tenants recorded from their canonical names — the one name
-/// read for ownership in the engine, and the hard cutover of the owner
-/// decision 2026-12-15. Refused and uninspectable stores keep their records
-/// (their ordinary open refuses them by name). A refused step refuses the
-/// open: the records stay as they were, and the next open resumes and
-/// completes them.
-fn content_upgrade_stores(stores: &[StoreFile]) -> Result<(), AutoMigrationError> {
-    for store in stores {
-        if store.served_layout != Some(OwnerLayout::GraphShard) {
-            continue;
-        }
-        if !matches!(
-            classify_owner_store_format(&store.path),
-            Ok(OwnerStoreFormat::Current(_))
-        ) {
-            continue;
-        }
-        match super::owner_record::record_tenant_graph_owners(&store.path) {
-            Ok(done) => {
-                if done.recorded > 0 {
-                    tracing::info!(
-                        store = %store.name,
-                        recorded = done.recorded,
-                        "store migration: recorded the owning tenant of existing tenant graphs"
-                    );
-                    medulla_kernel::metrics::process()
-                        .store_migration_step("owner_record", "recorded");
-                }
-                if let Some(note) = done.without_owner_note() {
-                    tracing::info!(store = %store.name, "store migration: {note}");
-                }
-            }
-            Err(error) => {
-                let refusal = AutoMigrationError::Failed {
-                    file: store.name.clone(),
-                    detail: format!("the tenant owner upgrade was refused: {error}"),
-                };
-                tracing::error!(code = refusal.code(), "store migration: {refusal}");
-                medulla_kernel::metrics::process().store_migration_step("store", "failed");
-                return Err(refusal);
-            }
-        }
-    }
-    Ok(())
 }
 
 pub fn finish(migration: &AutoMigration) {

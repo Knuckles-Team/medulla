@@ -21,7 +21,7 @@ An operator sees a server pod that never becomes ready. One `Health` call or one
 
 1. **Given** a graph stuck in Materializing, **When** the operator calls `Health`, **Then** the answer names the graph, the state `Materializing`, the reason and the blocking task, within the deadline.
 2. **Given** the state lock is held, **When** the operator calls `Health`, **Then** the answer is `degraded` with `STATE_LOCK_BUSY` and the holder, not a hang.
-3. **Given** the namespace migration refused the commons graph on the last boot, **When** the operator reads `Introspect startup`, **Then** the step shows `Refused` with its code and the graph.
+3. **Given** a step of the last boot was refused, **When** the operator reads `Introspect startup`, **Then** the step shows `Refused` with its code.
 
 ### User Story 2 - See what the engine is doing now (Priority: P1)
 
