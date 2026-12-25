@@ -312,8 +312,8 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [x] T3304 [US3] MEDULLA-DURABLE-KERNEL-R862.10.1 A backup and an online move of a graph refuse each other
   - Files: `crates/medulla-persistence-shardops/src/move_or_backup.rs`, `crates/medulla-persistence/src/redb_backend/backend_routing.rs`, `crates/medulla-persistence/src/redb_backend/backend_backup.rs`, `crates/medulla-persistence-tests/src/shard_migrate_tests/contents.rs`
 - [x] T3305 [US3] MEDULLA-DURABLE-KERNEL-R862.10.2 The same move again finishes a move that was cut off
-- [ ] T3190 [US3] MEDULLA-DURABLE-KERNEL-R862.10 Restore a backup of a running move.
   - Files: `crates/medulla-persistence-shardops/src/online_reshard.rs`, `crates/medulla-persistence/src/redb_backend/backend_routing.rs`, `docs/operations/runbook.md`
+- [ ] T3190 [US3] MEDULLA-DURABLE-KERNEL-R862.10 Restore a backup of a running move.
 - [x] T3306 [US3] MEDULLA-DURABLE-KERNEL-R086.12 A call waits a short time for its own graph
   - Files: `crates/medulla-server-api/src/opening_wait.rs`, `crates/medulla-server-graph/src/dispatch/graph_pipeline/opening_wait.rs`, `crates/medulla-server/src/transport.rs`, `crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs`
 - [x] T231 MEDULLA-DURABLE-KERNEL-R863 SyncMemorySnapshot calls the memory-change admission gate
@@ -1340,8 +1340,8 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [x] T3205 MEDULLA-DURABLE-KERNEL-R068.5 A transaction over several graphs loses no update and no part of itself
   - Files: `crates/medulla-h-txn/src/txn/commit_multi_graph.rs`, `crates/medulla-h-txn/src/txn/commit_core.rs`, `crates/medulla-server-mutation/src/mutation_batch/commit/internal.rs`
 - [x] T3206 MEDULLA-DURABLE-KERNEL-R068.6 A commit over several graphs stages every graph first and names what is written when it stops
-- [ ] T3458 [US1] MEDULLA-DURABLE-KERNEL-R068.7 Coordinated writes on different graphs do not refuse each other
   - Files: `crates/medulla-server-mutation/src/mutation_batch/commit/internal.rs`, `crates/medulla-h-txn/src/txn/commit_multi_graph.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-capabilities/src/error_routing.rs`
+- [ ] T3458 [US1] MEDULLA-DURABLE-KERNEL-R068.7 Coordinated writes on different graphs do not refuse each other
 - [ ] T3162 [US2] MEDULLA-DURABLE-KERNEL-R031.3.1 The audit outcome carries the effect that a connector stated.
   - Files: `crates/medulla-store/src/redb_store/operation_audit.rs`, `crates/medulla-store-apply/src/redb_store/operation_audit_tests.rs`.
   - Types: `stated_effect` in `OUTCOME_EVIDENCE_KEYS`; `const STATED_EFFECTS: [&str; 4] = ["read", "write", "destructive", "unstated"]`.
