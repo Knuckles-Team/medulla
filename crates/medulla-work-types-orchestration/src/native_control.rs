@@ -277,6 +277,13 @@ pub struct CapacityStatusResult {
     /// The lease rows themselves are returned without their history.
     #[serde(default)]
     pub transitions: Vec<CapacityLeaseTransitions>,
+    /// The cells whose stored row can not be read (MEDULLA-PLACEMENT-R786.13).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unreadable_cells: Vec<String>,
+    /// The leases of the tenant whose stored row can not be read. They belong to the page as
+    /// `leases` do, and `RevokeCapacity` ends each of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unreadable_leases: Vec<String>,
 }
 
 /// The newest transitions of one lease, oldest first.

@@ -14,15 +14,24 @@ use super::registry::SeamRegistry;
 pub const ENTAILMENT_AUTHORITY_MISSING: &str =
     "UNAVAILABLE: the entailment authority is not installed in this server build";
 
-/// Reads whether any materialization of a graph is `Stale`.
+/// What the reasoning projection says about the entailments of a graph.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EntailmentStatus {
+    /// Whether the graph holds a materialization whose status is `Stale`.
+    pub stale: bool,
+    /// The version of the graph the projection has read; `0` before its first pass.
+    pub graph_version: u64,
+}
+
+/// Reads the materialization status of a graph's entailments.
 pub trait EntailmentAuthority: Send + Sync {
-    /// Whether the graph holds a materialization whose status is `Stale`. A graph with no
-    /// reasoning projection has no materialization, so none is stale.
-    fn is_stale<'a>(
+    /// The status the projection holds now. It follows the commits of the graph in the background,
+    /// so its version may be behind.
+    fn status<'a>(
         &'a self,
         persist_dir: Option<&'a str>,
         graph: &'a str,
-    ) -> SeamFuture<'a, Result<bool, String>>;
+    ) -> SeamFuture<'a, Result<EntailmentStatus, String>>;
 }
 
 /// Install the entailment authority once; a second install returns the rejected value.

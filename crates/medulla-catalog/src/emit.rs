@@ -27,7 +27,7 @@ pub const CORE: &str = "https://knuckles-team.github.io/ontology/core#";
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const DCT_IS_PART_OF: &str = "http://purl.org/dc/terms/isPartOf";
 const PROV_USED: &str = "http://www.w3.org/ns/prov#used";
-const SKOS_PREF_LABEL: &str = "http://www.w3.org/2004/02/skos/core#prefLabel";
+pub(crate) const SKOS_PREF_LABEL: &str = "http://www.w3.org/2004/02/skos/core#prefLabel";
 /// Prefix of every asset node the emitter mints.
 pub const ASSET_NODE_PREFIX: &str = "urn:medulla:asset:";
 /// The `cat:hop` of a lineage edge into a workflow definition (R106.2's closed set).
@@ -138,7 +138,8 @@ pub enum AssetRecord<'a> {
     Product(ProductRecord<'a>),
 }
 
-fn encode(raw: &str) -> String {
+/// Percent-encode everything but the unreserved characters of RFC 3986.
+pub fn encode(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for byte in raw.bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {

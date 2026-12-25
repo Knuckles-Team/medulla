@@ -4420,11 +4420,11 @@
     rdfs:label "Pack projection Retrying"@en ;
     :storedForm "retrying" .
 
-:PackProjectionMachine_Applied a :PackProjectionTerminalState ;
+:PackProjectionMachine_Applied a :PackProjectionState ;
     rdfs:label "Pack projection Applied"@en ;
     :storedForm "applied" .
 
-:PackProjectionMachine_Failed a :PackProjectionTerminalState ;
+:PackProjectionMachine_Failed a :PackProjectionState ;
     rdfs:label "Pack projection Failed"@en ;
     :storedForm "failed" .
 
@@ -4497,6 +4497,34 @@
     :fromState :PackProjectionMachine_Retrying ;
     :toState :PackProjectionMachine_Failed ;
     :firedBy :PackProjectionMachine_Event_Refuse .
+
+:PackProjectionMachine_P09 a :PackProjectionTransition ;
+    rdfs:label "PackProjection P09"@en ;
+    :edgeId "P09" ;
+    :fromState :PackProjectionMachine_Failed ;
+    :toState :PackProjectionMachine_Applied ;
+    :firedBy :PackProjectionMachine_Event_Apply .
+
+:PackProjectionMachine_P10 a :PackProjectionTransition ;
+    rdfs:label "PackProjection P10"@en ;
+    :edgeId "P10" ;
+    :fromState :PackProjectionMachine_Failed ;
+    :toState :PackProjectionMachine_Failed ;
+    :firedBy :PackProjectionMachine_Event_FailRetryable .
+
+:PackProjectionMachine_P11 a :PackProjectionTransition ;
+    rdfs:label "PackProjection P11"@en ;
+    :edgeId "P11" ;
+    :fromState :PackProjectionMachine_Failed ;
+    :toState :PackProjectionMachine_Failed ;
+    :firedBy :PackProjectionMachine_Event_Refuse .
+
+:PackProjectionMachine_P12 a :PackProjectionTransition ;
+    rdfs:label "PackProjection P12"@en ;
+    :edgeId "P12" ;
+    :fromState :PackProjectionMachine_Applied ;
+    :toState :PackProjectionMachine_Applied ;
+    :firedBy :PackProjectionMachine_Event_Apply .
 # spec: MEDULLA-FEDERATED-QUERY-R730
 :PlannerScopeState a owl:Class ;
     rdfs:label "PlannerScope State"@en ;
@@ -5185,6 +5213,11 @@
     rdfs:comment "An event of the PackRelease machine."@en ;
     rdfs:subClassOf :TransitionEvent .
 
+:PackReleaseGuard a owl:Class ;
+    rdfs:label "PackRelease Guard"@en ;
+    rdfs:comment "A guard of the PackRelease machine. It has none today."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
 :PackReleaseMachine a :StateMachine ;
     rdfs:label "PackRelease machine"@en ;
     :initialState :PackReleaseMachine_Pending ;
@@ -5233,6 +5266,13 @@
     rdfs:label "PackRelease P03"@en ;
     :edgeId "P03" ;
     :fromState :PackReleaseMachine_Active ;
+    :toState :PackReleaseMachine_Superseded ;
+    :firedBy :PackReleaseMachine_Event_Supersede .
+
+:PackReleaseMachine_P04 a :PackReleaseTransition ;
+    rdfs:label "PackRelease P04"@en ;
+    :edgeId "P04" ;
+    :fromState :PackReleaseMachine_Pending ;
     :toState :PackReleaseMachine_Superseded ;
     :firedBy :PackReleaseMachine_Event_Supersede .
 # spec: MEDULLA-INGEST-WORKER-R911.1
@@ -11679,3 +11719,746 @@
     :fromState :DeliveryAssignmentMachine_Running ;
     :toState :DeliveryAssignmentMachine_Ended ;
     :firedBy :DeliveryAssignmentMachine_Event_End .
+# spec: MEDULLA-DURABLE-KERNEL-R028.2.3, MEDULLA-PLACEMENT-R786.13
+:OpenEntriesState a owl:Class ;
+    rdfs:label "OpenEntries State"@en ;
+    rdfs:comment "A state of the open entries machine."@en ;
+    rdfs:subClassOf :State .
+
+:OpenEntriesTerminalState a owl:Class ;
+    rdfs:label "OpenEntries Terminal State"@en ;
+    rdfs:comment "A terminal state of the open entries machine."@en ;
+    rdfs:subClassOf :TerminalState, :OpenEntriesState .
+
+:OpenEntriesTransition a owl:Class ;
+    rdfs:label "OpenEntries Transition"@en ;
+    rdfs:comment "A transition of the open entries machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:OpenEntriesEvent a owl:Class ;
+    rdfs:label "OpenEntries Event"@en ;
+    rdfs:comment "An event of the open entries machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:OpenEntriesGuard a owl:Class ;
+    rdfs:label "OpenEntries Guard"@en ;
+    rdfs:comment "A guard of the open entries machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:OpenEntriesMachine a :StateMachine ;
+    rdfs:label "Open entries machine"@en ;
+    rdfs:comment "Whether the kept entries of the open work items, or of the open capacity leases, of a graph can be read instead of its rows."@en ;
+    :initialState :OpenEntriesMachine_Missing ;
+    :hasState :OpenEntriesMachine_Missing, :OpenEntriesMachine_Complete, :OpenEntriesMachine_Blocked .
+
+:OpenEntriesMachine_Missing a :OpenEntriesState ;
+    rdfs:label "Open entries Missing"@en ;
+    rdfs:comment "No entries: an earlier release wrote the graph, or its rows were replaced as a whole."@en ;
+    :storedForm "missing" .
+
+:OpenEntriesMachine_Complete a :OpenEntriesState ;
+    rdfs:label "Open entries Complete"@en ;
+    rdfs:comment "Every open row has an entry, and each of them can be read."@en ;
+    :storedForm "complete" .
+
+:OpenEntriesMachine_Blocked a :OpenEntriesState ;
+    rdfs:label "Open entries Blocked"@en ;
+    rdfs:comment "Every open row has an entry, and at least one row is damaged."@en ;
+    :storedForm "blocked" .
+
+:OpenEntriesMachine_Event_ReadRows a :OpenEntriesEvent ;
+    rdfs:label "Open entries ReadRows"@en ;
+    rdfs:comment "The open rows were read; from Missing, every row of the graph."@en .
+
+:OpenEntriesMachine_Event_ReplaceRows a :OpenEntriesEvent ;
+    rdfs:label "Open entries ReplaceRows"@en ;
+    rdfs:comment "The rows of the graph were replaced as a whole."@en .
+
+:OpenEntriesMachine_Guard_RowDamaged a :OpenEntriesGuard ;
+    rdfs:label "Open entries RowDamaged"@en ;
+    rdfs:comment "Guard: an open row, or one that may be open, can not be read."@en .
+
+:OpenEntriesMachine_O01 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O01"@en ;
+    :edgeId "O01" ;
+    :fromState :OpenEntriesMachine_Missing ;
+    :toState :OpenEntriesMachine_Blocked ;
+    :guardedBy :OpenEntriesMachine_Guard_RowDamaged ;
+    :firedBy :OpenEntriesMachine_Event_ReadRows .
+
+:OpenEntriesMachine_O02 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O02"@en ;
+    :edgeId "O02" ;
+    :fromState :OpenEntriesMachine_Missing ;
+    :toState :OpenEntriesMachine_Complete ;
+    :firedBy :OpenEntriesMachine_Event_ReadRows .
+
+:OpenEntriesMachine_O03 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O03"@en ;
+    :edgeId "O03" ;
+    :fromState :OpenEntriesMachine_Complete ;
+    :toState :OpenEntriesMachine_Blocked ;
+    :guardedBy :OpenEntriesMachine_Guard_RowDamaged ;
+    :firedBy :OpenEntriesMachine_Event_ReadRows .
+
+:OpenEntriesMachine_O04 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O04"@en ;
+    :edgeId "O04" ;
+    :fromState :OpenEntriesMachine_Complete ;
+    :toState :OpenEntriesMachine_Complete ;
+    :firedBy :OpenEntriesMachine_Event_ReadRows .
+
+:OpenEntriesMachine_O05 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O05"@en ;
+    :edgeId "O05" ;
+    :fromState :OpenEntriesMachine_Blocked ;
+    :toState :OpenEntriesMachine_Blocked ;
+    :guardedBy :OpenEntriesMachine_Guard_RowDamaged ;
+    :firedBy :OpenEntriesMachine_Event_ReadRows .
+
+:OpenEntriesMachine_O06 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O06"@en ;
+    :edgeId "O06" ;
+    :fromState :OpenEntriesMachine_Blocked ;
+    :toState :OpenEntriesMachine_Complete ;
+    :firedBy :OpenEntriesMachine_Event_ReadRows .
+
+:OpenEntriesMachine_O07 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O07"@en ;
+    :edgeId "O07" ;
+    :fromState :OpenEntriesMachine_Missing ;
+    :toState :OpenEntriesMachine_Missing ;
+    :firedBy :OpenEntriesMachine_Event_ReplaceRows .
+
+:OpenEntriesMachine_O08 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O08"@en ;
+    :edgeId "O08" ;
+    :fromState :OpenEntriesMachine_Complete ;
+    :toState :OpenEntriesMachine_Missing ;
+    :firedBy :OpenEntriesMachine_Event_ReplaceRows .
+
+:OpenEntriesMachine_O09 a :OpenEntriesTransition ;
+    rdfs:label "Open entries O09"@en ;
+    :edgeId "O09" ;
+    :fromState :OpenEntriesMachine_Blocked ;
+    :toState :OpenEntriesMachine_Missing ;
+    :firedBy :OpenEntriesMachine_Event_ReplaceRows .
+
+# spec: MEDULLA-DURABLE-KERNEL-R070.7
+:ContentUpgradeState a owl:Class ;
+    rdfs:label "ContentUpgrade State"@en ;
+    rdfs:comment "A state of the content upgrade machine."@en ;
+    rdfs:subClassOf :State .
+
+:ContentUpgradeTerminalState a owl:Class ;
+    rdfs:label "ContentUpgrade Terminal State"@en ;
+    rdfs:comment "A terminal state of the content upgrade machine."@en ;
+    rdfs:subClassOf :TerminalState, :ContentUpgradeState .
+
+:ContentUpgradeTransition a owl:Class ;
+    rdfs:label "ContentUpgrade Transition"@en ;
+    rdfs:comment "A transition of the content upgrade machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:ContentUpgradeEvent a owl:Class ;
+    rdfs:label "ContentUpgrade Event"@en ;
+    rdfs:comment "An event of the content upgrade machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:ContentUpgradeGuard a owl:Class ;
+    rdfs:label "ContentUpgrade Guard"@en ;
+    rdfs:comment "A guard of the content upgrade machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:ContentUpgradeMachine a :StateMachine ;
+    rdfs:label "Content upgrade machine"@en ;
+    rdfs:comment "Whether the graphs of an upgraded store hold the current ontology addresses."@en ;
+    :initialState :ContentUpgradeMachine_Current ;
+    :hasState :ContentUpgradeMachine_Current, :ContentUpgradeMachine_Pending .
+
+:ContentUpgradeMachine_Current a :ContentUpgradeState ;
+    rdfs:label "Content upgrade Current"@en ;
+    rdfs:comment "Nothing to do: no graph shard was upgraded since the last complete pass."@en ;
+    :storedForm "current" .
+
+:ContentUpgradeMachine_Pending a :ContentUpgradeState ;
+    rdfs:label "Content upgrade Pending"@en ;
+    rdfs:comment "A graph shard was upgraded, and a graph may hold addresses of the earlier release."@en ;
+    :storedForm "pending" .
+
+:ContentUpgradeMachine_Event_UpgradeShard a :ContentUpgradeEvent ;
+    rdfs:label "Content upgrade UpgradeShard"@en ;
+    rdfs:comment "The layout of a graph shard is upgraded."@en .
+
+:ContentUpgradeMachine_Event_EndPass a :ContentUpgradeEvent ;
+    rdfs:label "Content upgrade EndPass"@en ;
+    rdfs:comment "The pass over the graphs ended."@en .
+
+:ContentUpgradeMachine_Guard_EveryGraphCurrent a :ContentUpgradeGuard ;
+    rdfs:label "Content upgrade EveryGraphCurrent"@en ;
+    rdfs:comment "Guard: the pass visited every graph and none refused."@en .
+
+:ContentUpgradeMachine_U01 a :ContentUpgradeTransition ;
+    rdfs:label "Content upgrade U01"@en ;
+    :edgeId "U01" ;
+    :fromState :ContentUpgradeMachine_Current ;
+    :toState :ContentUpgradeMachine_Pending ;
+    :firedBy :ContentUpgradeMachine_Event_UpgradeShard .
+
+:ContentUpgradeMachine_U02 a :ContentUpgradeTransition ;
+    rdfs:label "Content upgrade U02"@en ;
+    :edgeId "U02" ;
+    :fromState :ContentUpgradeMachine_Pending ;
+    :toState :ContentUpgradeMachine_Pending ;
+    :firedBy :ContentUpgradeMachine_Event_UpgradeShard .
+
+:ContentUpgradeMachine_U03 a :ContentUpgradeTransition ;
+    rdfs:label "Content upgrade U03"@en ;
+    :edgeId "U03" ;
+    :fromState :ContentUpgradeMachine_Pending ;
+    :toState :ContentUpgradeMachine_Current ;
+    :guardedBy :ContentUpgradeMachine_Guard_EveryGraphCurrent ;
+    :firedBy :ContentUpgradeMachine_Event_EndPass .
+
+:ContentUpgradeMachine_U04 a :ContentUpgradeTransition ;
+    rdfs:label "Content upgrade U04"@en ;
+    :edgeId "U04" ;
+    :fromState :ContentUpgradeMachine_Pending ;
+    :toState :ContentUpgradeMachine_Pending ;
+    :firedBy :ContentUpgradeMachine_Event_EndPass .
+
+# spec: MEDULLA-SRC-AUTH-R003.8
+:SourceApprovalState a owl:Class ;
+    rdfs:label "SourceApproval State"@en ;
+    rdfs:comment "A state of the source approval machine."@en ;
+    rdfs:subClassOf :State .
+
+:SourceApprovalTerminalState a owl:Class ;
+    rdfs:label "SourceApproval Terminal State"@en ;
+    rdfs:comment "A terminal state of the source approval machine."@en ;
+    rdfs:subClassOf :TerminalState, :SourceApprovalState .
+
+:SourceApprovalTransition a owl:Class ;
+    rdfs:label "SourceApproval Transition"@en ;
+    rdfs:comment "A transition of the source approval machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:SourceApprovalEvent a owl:Class ;
+    rdfs:label "SourceApproval Event"@en ;
+    rdfs:comment "An event of the source approval machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:SourceApprovalGuard a owl:Class ;
+    rdfs:label "SourceApproval Guard"@en ;
+    rdfs:comment "A guard of the source approval machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:SourceApprovalMachine a :StateMachine ;
+    rdfs:label "Source approval machine"@en ;
+    rdfs:comment "Whether an operator's approval of a source mapping still holds for what it was given for."@en ;
+    :initialState :SourceApprovalMachine_Proposed ;
+    :hasState :SourceApprovalMachine_Proposed, :SourceApprovalMachine_Approved, :SourceApprovalMachine_Ended .
+
+:SourceApprovalMachine_Proposed a :SourceApprovalState ;
+    rdfs:label "Source approval Proposed"@en ;
+    rdfs:comment "No approval is on record."@en ;
+    :storedForm "proposed" .
+
+:SourceApprovalMachine_Approved a :SourceApprovalState ;
+    rdfs:label "Source approval Approved"@en ;
+    rdfs:comment "An operator approved the mapping, and nothing it covers has changed since."@en ;
+    :storedForm "approved" .
+
+:SourceApprovalMachine_Ended a :SourceApprovalState ;
+    rdfs:label "Source approval Ended"@en ;
+    rdfs:comment "Something the approval covers was changed or added to. Only another approval ends this state."@en ;
+    :storedForm "ended" .
+
+:SourceApprovalMachine_Event_Approve a :SourceApprovalEvent ;
+    rdfs:label "Source approval Approve"@en ;
+    rdfs:comment "An operator puts a document in place that states the approval."@en .
+
+:SourceApprovalMachine_Event_ChangeCovered a :SourceApprovalEvent ;
+    rdfs:label "Source approval ChangeCovered"@en ;
+    rdfs:comment "Something the approval covers is no longer what it was."@en .
+
+:SourceApprovalMachine_Event_Retract a :SourceApprovalEvent ;
+    rdfs:label "Source approval Retract"@en ;
+    rdfs:comment "No document of an operator states the approval any more."@en .
+
+:SourceApprovalMachine_Guard_OnlyOperatorStatements a :SourceApprovalGuard ;
+    rdfs:label "Source approval OnlyOperatorStatements"@en ;
+    rdfs:comment "Guard: no other document adds a statement about anything the approval covers."@en .
+
+:SourceApprovalMachine_A01 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A01"@en ;
+    :edgeId "A01" ;
+    :fromState :SourceApprovalMachine_Proposed ;
+    :toState :SourceApprovalMachine_Approved ;
+    :guardedBy :SourceApprovalMachine_Guard_OnlyOperatorStatements ;
+    :firedBy :SourceApprovalMachine_Event_Approve .
+
+:SourceApprovalMachine_A02 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A02"@en ;
+    :edgeId "A02" ;
+    :fromState :SourceApprovalMachine_Proposed ;
+    :toState :SourceApprovalMachine_Ended ;
+    :firedBy :SourceApprovalMachine_Event_Approve .
+
+:SourceApprovalMachine_A03 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A03"@en ;
+    :edgeId "A03" ;
+    :fromState :SourceApprovalMachine_Approved ;
+    :toState :SourceApprovalMachine_Approved ;
+    :guardedBy :SourceApprovalMachine_Guard_OnlyOperatorStatements ;
+    :firedBy :SourceApprovalMachine_Event_Approve .
+
+:SourceApprovalMachine_A04 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A04"@en ;
+    :edgeId "A04" ;
+    :fromState :SourceApprovalMachine_Approved ;
+    :toState :SourceApprovalMachine_Ended ;
+    :firedBy :SourceApprovalMachine_Event_Approve .
+
+:SourceApprovalMachine_A05 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A05"@en ;
+    :edgeId "A05" ;
+    :fromState :SourceApprovalMachine_Ended ;
+    :toState :SourceApprovalMachine_Approved ;
+    :guardedBy :SourceApprovalMachine_Guard_OnlyOperatorStatements ;
+    :firedBy :SourceApprovalMachine_Event_Approve .
+
+:SourceApprovalMachine_A06 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A06"@en ;
+    :edgeId "A06" ;
+    :fromState :SourceApprovalMachine_Ended ;
+    :toState :SourceApprovalMachine_Ended ;
+    :firedBy :SourceApprovalMachine_Event_Approve .
+
+:SourceApprovalMachine_A07 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A07"@en ;
+    :edgeId "A07" ;
+    :fromState :SourceApprovalMachine_Approved ;
+    :toState :SourceApprovalMachine_Ended ;
+    :firedBy :SourceApprovalMachine_Event_ChangeCovered .
+
+:SourceApprovalMachine_A08 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A08"@en ;
+    :edgeId "A08" ;
+    :fromState :SourceApprovalMachine_Ended ;
+    :toState :SourceApprovalMachine_Ended ;
+    :firedBy :SourceApprovalMachine_Event_ChangeCovered .
+
+:SourceApprovalMachine_A09 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A09"@en ;
+    :edgeId "A09" ;
+    :fromState :SourceApprovalMachine_Approved ;
+    :toState :SourceApprovalMachine_Proposed ;
+    :firedBy :SourceApprovalMachine_Event_Retract .
+
+:SourceApprovalMachine_A10 a :SourceApprovalTransition ;
+    rdfs:label "Source approval A10"@en ;
+    :edgeId "A10" ;
+    :fromState :SourceApprovalMachine_Ended ;
+    :toState :SourceApprovalMachine_Proposed ;
+    :firedBy :SourceApprovalMachine_Event_Retract .
+
+# spec: MEDULLA-TYPED-PACKS-R106.10
+:PackCatalogState a owl:Class ;
+    rdfs:label "PackCatalog State"@en ;
+    rdfs:comment "A state of the pack catalog machine."@en ;
+    rdfs:subClassOf :State .
+
+:PackCatalogTerminalState a owl:Class ;
+    rdfs:label "PackCatalog Terminal State"@en ;
+    rdfs:comment "A terminal state of the pack catalog machine."@en ;
+    rdfs:subClassOf :TerminalState, :PackCatalogState .
+
+:PackCatalogTransition a owl:Class ;
+    rdfs:label "PackCatalog Transition"@en ;
+    rdfs:comment "A transition of the pack catalog machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:PackCatalogEvent a owl:Class ;
+    rdfs:label "PackCatalog Event"@en ;
+    rdfs:comment "An event of the pack catalog machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:PackCatalogGuard a owl:Class ;
+    rdfs:label "PackCatalog Guard"@en ;
+    rdfs:comment "A guard of the pack catalog machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:PackCatalogMachine a :StateMachine ;
+    rdfs:label "Pack catalog machine"@en ;
+    rdfs:comment "Where the catalog of a connector stands: whether the graph holds what the host stated last about the current pack."@en ;
+    :initialState :PackCatalogMachine_Undescribed ;
+    :hasState :PackCatalogMachine_Undescribed, :PackCatalogMachine_Waiting, :PackCatalogMachine_Written, :PackCatalogMachine_Withdrawn .
+
+:PackCatalogMachine_Undescribed a :PackCatalogState ;
+    rdfs:label "Pack catalog Undescribed"@en ;
+    rdfs:comment "No host stated anything, so there is no catalog to derive."@en ;
+    :storedForm "undescribed" .
+
+:PackCatalogMachine_Waiting a :PackCatalogState ;
+    rdfs:label "Pack catalog Waiting"@en ;
+    rdfs:comment "Stated, and not yet written from the current pack."@en ;
+    :storedForm "waiting" .
+
+:PackCatalogMachine_Written a :PackCatalogState ;
+    rdfs:label "Pack catalog Written"@en ;
+    rdfs:comment "The graph holds the catalog of the current pack."@en ;
+    :storedForm "written" .
+
+:PackCatalogMachine_Withdrawn a :PackCatalogState ;
+    rdfs:label "Pack catalog Withdrawn"@en ;
+    rdfs:comment "Nobody may import the pack any more, and the graph holds nothing of it."@en ;
+    :storedForm "withdrawn" .
+
+:PackCatalogMachine_Event_Describe a :PackCatalogEvent ;
+    rdfs:label "Pack catalog Describe"@en ;
+    rdfs:comment "A host states what it serves of the current pack."@en .
+
+:PackCatalogMachine_Event_ReplacePack a :PackCatalogEvent ;
+    rdfs:label "Pack catalog ReplacePack"@en ;
+    rdfs:comment "An import puts another pack in the place of the current one."@en .
+
+:PackCatalogMachine_Event_Write a :PackCatalogEvent ;
+    rdfs:label "Pack catalog Write"@en ;
+    rdfs:comment "The graph holds a catalog derived from a pack and a statement."@en .
+
+:PackCatalogMachine_Event_Withdraw a :PackCatalogEvent ;
+    rdfs:label "Pack catalog Withdraw"@en ;
+    rdfs:comment "The graph holds nothing of the connector, because nobody may import its pack."@en .
+
+:PackCatalogMachine_Guard_SameStatement a :PackCatalogGuard ;
+    rdfs:label "Pack catalog SameStatement"@en ;
+    rdfs:comment "Guard: the host states what it stated last."@en .
+
+:PackCatalogMachine_Guard_StatementCurrent a :PackCatalogGuard ;
+    rdfs:label "Pack catalog StatementCurrent"@en ;
+    rdfs:comment "Guard: the catalog was derived from the current pack and the last statement."@en .
+
+:PackCatalogMachine_C01 a :PackCatalogTransition ;
+    rdfs:label "Pack catalog C01"@en ;
+    :edgeId "C01" ;
+    :fromState :PackCatalogMachine_Undescribed ;
+    :toState :PackCatalogMachine_Waiting ;
+    :firedBy :PackCatalogMachine_Event_Describe .
+
+:PackCatalogMachine_C02 a :PackCatalogTransition ;
+    rdfs:label "Pack catalog C02"@en ;
+    :edgeId "C02" ;
+    :fromState :PackCatalogMachine_Waiting ;
+    :toState :PackCatalogMachine_Waiting ;
+    :firedBy :PackCatalogMachine_Event_Describe .
+
+:PackCatalogMachine_C03 a :PackCatalogTransition ;
+    rdfs:label "Pack catalog C03"@en ;
+    :edgeId "C03" ;
+    :fromState :PackCatalogMachine_Written ;
+    :toState :PackCatalogMachine_Written ;
+    :guardedBy :PackCatalogMachine_Guard_SameStatement ;
+    :firedBy :PackCatalogMachine_Event_Describe .
+
+:PackCatalogMachine_C04 a :PackCatalogTransition ;
+    rdfs:label "Pack catalog C04"@en ;
+    :edgeId "C04" ;
+    :fromState :PackCatalogMachine_Written ;
+    :toState :PackCatalogMachine_Waiting ;
+    :firedBy :PackCatalogMachine_Event_Describe .
+
+:PackCatalogMachine_C05 a :PackCatalogTransition ;
+    rdfs:label "Pack catalog C05"@en ;
+    :edgeId "C05" ;
+    :fromState :PackCatalogMachine_Withdrawn ;
+    :toState :PackCatalogMachine_Waiting ;
+    :firedBy :PackCatalogMachine_Event_Describe .
+
+:PackCatalogMachine_C06 a :PackCatalogTransition ;
+    rdfs:label "Pack catalog C06"@en ;
+    :edgeId "C06" ;
+    :fromState :PackCatalogMachine_Waiting ;
+    :toState :PackCatalogMachine_Waiting ;
+    :firedBy :PackCatalogMachine_Event_ReplacePack .
+
+:PackCatalogMachine_C07 a :PackCatalogTransition ;
+    rdfs:label "Pack catalog C07"@en ;
+    :edgeId "C07" ;
+    :fromState :PackCatalogMachine_Written ;
+    :toState :PackCatalogMachine_Waiting ;
+    :firedBy :PackCatalogMachine_Event_ReplacePack .
+
+:PackCatalogMachine_C08 a :PackCatalogTransition ;
+    rdfs:label "Pack catalog C08"@en ;
+    :edgeId "C08" ;
+    :fromState :PackCatalogMachine_Withdrawn ;
+    :toState :PackCatalogMachine_Withdrawn ;
+    :firedBy :PackCatalogMachine_Event_ReplacePack .
+
+:PackCatalogMachine_C09 a :PackCatalogTransition ;
+    rdfs:label "Pack catalog C09"@en ;
+    :edgeId "C09" ;
+    :fromState :PackCatalogMachine_Waiting ;
+    :toState :PackCatalogMachine_Written ;
+    :guardedBy :PackCatalogMachine_Guard_StatementCurrent ;
+    :firedBy :PackCatalogMachine_Event_Write .
+
+:PackCatalogMachine_C10 a :PackCatalogTransition ;
+    rdfs:label "Pack catalog C10"@en ;
+    :edgeId "C10" ;
+    :fromState :PackCatalogMachine_Waiting ;
+    :toState :PackCatalogMachine_Waiting ;
+    :firedBy :PackCatalogMachine_Event_Write .
+
+:PackCatalogMachine_C11 a :PackCatalogTransition ;
+    rdfs:label "Pack catalog C11"@en ;
+    :edgeId "C11" ;
+    :fromState :PackCatalogMachine_Written ;
+    :toState :PackCatalogMachine_Written ;
+    :guardedBy :PackCatalogMachine_Guard_StatementCurrent ;
+    :firedBy :PackCatalogMachine_Event_Write .
+
+:PackCatalogMachine_C12 a :PackCatalogTransition ;
+    rdfs:label "Pack catalog C12"@en ;
+    :edgeId "C12" ;
+    :fromState :PackCatalogMachine_Written ;
+    :toState :PackCatalogMachine_Waiting ;
+    :firedBy :PackCatalogMachine_Event_Write .
+
+:PackCatalogMachine_C13 a :PackCatalogTransition ;
+    rdfs:label "Pack catalog C13"@en ;
+    :edgeId "C13" ;
+    :fromState :PackCatalogMachine_Withdrawn ;
+    :toState :PackCatalogMachine_Written ;
+    :guardedBy :PackCatalogMachine_Guard_StatementCurrent ;
+    :firedBy :PackCatalogMachine_Event_Write .
+
+:PackCatalogMachine_C14 a :PackCatalogTransition ;
+    rdfs:label "Pack catalog C14"@en ;
+    :edgeId "C14" ;
+    :fromState :PackCatalogMachine_Withdrawn ;
+    :toState :PackCatalogMachine_Waiting ;
+    :firedBy :PackCatalogMachine_Event_Write .
+
+:PackCatalogMachine_C15 a :PackCatalogTransition ;
+    rdfs:label "Pack catalog C15"@en ;
+    :edgeId "C15" ;
+    :fromState :PackCatalogMachine_Waiting ;
+    :toState :PackCatalogMachine_Withdrawn ;
+    :firedBy :PackCatalogMachine_Event_Withdraw .
+
+:PackCatalogMachine_C16 a :PackCatalogTransition ;
+    rdfs:label "Pack catalog C16"@en ;
+    :edgeId "C16" ;
+    :fromState :PackCatalogMachine_Written ;
+    :toState :PackCatalogMachine_Withdrawn ;
+    :firedBy :PackCatalogMachine_Event_Withdraw .
+
+:PackCatalogMachine_C17 a :PackCatalogTransition ;
+    rdfs:label "Pack catalog C17"@en ;
+    :edgeId "C17" ;
+    :fromState :PackCatalogMachine_Withdrawn ;
+    :toState :PackCatalogMachine_Withdrawn ;
+    :firedBy :PackCatalogMachine_Event_Withdraw .
+
+# spec: MEDULLA-TYPED-PACKS-R041.6
+:JoinedImportState a owl:Class ;
+    rdfs:label "JoinedImport State"@en ;
+    rdfs:comment "A state of the joined import machine."@en ;
+    rdfs:subClassOf :State .
+
+:JoinedImportTerminalState a owl:Class ;
+    rdfs:label "JoinedImport Terminal State"@en ;
+    rdfs:comment "A terminal state of the joined import machine."@en ;
+    rdfs:subClassOf :TerminalState, :JoinedImportState .
+
+:JoinedImportTransition a owl:Class ;
+    rdfs:label "JoinedImport Transition"@en ;
+    rdfs:comment "A transition of the joined import machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:JoinedImportEvent a owl:Class ;
+    rdfs:label "JoinedImport Event"@en ;
+    rdfs:comment "An event of the joined import machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:JoinedImportGuard a owl:Class ;
+    rdfs:label "JoinedImport Guard"@en ;
+    rdfs:comment "A guard of the joined import machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:JoinedImportMachine a :StateMachine ;
+    rdfs:label "Joined import machine"@en ;
+    rdfs:comment "Where an import stands that shares a durable commit with others. Every import that a commit took gets an answer, also when the commit ends without one."@en ;
+    :initialState :JoinedImportMachine_Waiting ;
+    :hasState :JoinedImportMachine_Waiting, :JoinedImportMachine_Committing, :JoinedImportMachine_Answered .
+
+:JoinedImportMachine_Waiting a :JoinedImportState ;
+    rdfs:label "Joined import Waiting"@en ;
+    rdfs:comment "Nobody commits the import yet."@en ;
+    :storedForm "waiting" .
+
+:JoinedImportMachine_Committing a :JoinedImportState ;
+    rdfs:label "Joined import Committing"@en ;
+    rdfs:comment "A commit took the import."@en ;
+    :storedForm "committing" .
+
+:JoinedImportMachine_Answered a :JoinedImportTerminalState ;
+    rdfs:label "Joined import Answered"@en ;
+    rdfs:comment "The import has its answer."@en ;
+    :storedForm "answered" .
+
+:JoinedImportMachine_Event_Take a :JoinedImportEvent ;
+    rdfs:label "Joined import Take"@en ;
+    rdfs:comment "A commit takes the import."@en .
+
+:JoinedImportMachine_Event_Answer a :JoinedImportEvent ;
+    rdfs:label "Joined import Answer"@en ;
+    rdfs:comment "The commit ended with the answer of the import."@en .
+
+:JoinedImportMachine_Event_Abandon a :JoinedImportEvent ;
+    rdfs:label "Joined import Abandon"@en ;
+    rdfs:comment "The commit ended without an answer, by a panic; the import is told to repeat."@en .
+
+:JoinedImportMachine_J01 a :JoinedImportTransition ;
+    rdfs:label "Joined import J01"@en ;
+    :edgeId "J01" ;
+    :fromState :JoinedImportMachine_Waiting ;
+    :toState :JoinedImportMachine_Committing ;
+    :firedBy :JoinedImportMachine_Event_Take .
+
+:JoinedImportMachine_J02 a :JoinedImportTransition ;
+    rdfs:label "Joined import J02"@en ;
+    :edgeId "J02" ;
+    :fromState :JoinedImportMachine_Committing ;
+    :toState :JoinedImportMachine_Answered ;
+    :firedBy :JoinedImportMachine_Event_Answer .
+
+:JoinedImportMachine_J03 a :JoinedImportTransition ;
+    rdfs:label "Joined import J03"@en ;
+    :edgeId "J03" ;
+    :fromState :JoinedImportMachine_Committing ;
+    :toState :JoinedImportMachine_Answered ;
+    :firedBy :JoinedImportMachine_Event_Abandon .
+
+
+# spec: MEDULLA-FEDERATED-QUERY-R004
+:ReasoningPauseState a owl:Class ;
+    rdfs:label "ReasoningPause State"@en ;
+    rdfs:comment "A state of the reasoning pause machine."@en ;
+    rdfs:subClassOf :State .
+
+:ReasoningPauseTerminalState a owl:Class ;
+    rdfs:label "ReasoningPause Terminal State"@en ;
+    rdfs:comment "A terminal state of the reasoning pause machine."@en ;
+    rdfs:subClassOf :TerminalState, :ReasoningPauseState .
+
+:ReasoningPauseTransition a owl:Class ;
+    rdfs:label "ReasoningPause Transition"@en ;
+    rdfs:comment "A transition of the reasoning pause machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:ReasoningPauseEvent a owl:Class ;
+    rdfs:label "ReasoningPause Event"@en ;
+    rdfs:comment "An event of the reasoning pause machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:ReasoningPauseGuard a owl:Class ;
+    rdfs:label "ReasoningPause Guard"@en ;
+    rdfs:comment "A guard of the reasoning pause machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:ReasoningPauseMachine a :StateMachine ;
+    rdfs:label "Reasoning pause machine"@en ;
+    rdfs:comment "Whether the reasoning image of a graph follows the graph or waits after a stop. The clock ends a pause, so it ends also when the worker that paused is gone."@en ;
+    :initialState :ReasoningPauseMachine_Following ;
+    :hasState :ReasoningPauseMachine_Following, :ReasoningPauseMachine_Paused, :ReasoningPauseMachine_Retrying .
+
+:ReasoningPauseMachine_Following a :ReasoningPauseState ;
+    rdfs:label "Reasoning pause Following"@en ;
+    rdfs:comment "The worker applies what the graph writes."@en ;
+    :storedForm "following" .
+
+:ReasoningPauseMachine_Paused a :ReasoningPauseState ;
+    rdfs:label "Reasoning pause Paused"@en ;
+    rdfs:comment "The worker stopped and leaves the graph alone until the deadline."@en ;
+    :storedForm "paused" .
+
+:ReasoningPauseMachine_Retrying a :ReasoningPauseState ;
+    rdfs:label "Reasoning pause Retrying"@en ;
+    rdfs:comment "The deadline has passed and the worker tries again."@en ;
+    :storedForm "retrying" .
+
+:ReasoningPauseMachine_Event_Stop a :ReasoningPauseEvent ;
+    rdfs:label "Reasoning pause Stop"@en ;
+    rdfs:comment "The worker had to stop on the graph."@en .
+
+:ReasoningPauseMachine_Event_Elapse a :ReasoningPauseEvent ;
+    rdfs:label "Reasoning pause Elapse"@en ;
+    rdfs:comment "A worker looks at the clock."@en .
+
+:ReasoningPauseMachine_Event_ReachEnd a :ReasoningPauseEvent ;
+    rdfs:label "Reasoning pause ReachEnd"@en ;
+    rdfs:comment "The worker reached the end of the rows."@en .
+
+:ReasoningPauseMachine_Guard_DeadlinePassed a :ReasoningPauseGuard ;
+    rdfs:label "Reasoning pause DeadlinePassed"@en ;
+    rdfs:comment "Guard: the deadline of the pause has passed."@en .
+
+:ReasoningPauseMachine_R01 a :ReasoningPauseTransition ;
+    rdfs:label "Reasoning pause R01"@en ;
+    :edgeId "R01" ;
+    :fromState :ReasoningPauseMachine_Following ;
+    :toState :ReasoningPauseMachine_Paused ;
+    :firedBy :ReasoningPauseMachine_Event_Stop .
+
+:ReasoningPauseMachine_R02 a :ReasoningPauseTransition ;
+    rdfs:label "Reasoning pause R02"@en ;
+    :edgeId "R02" ;
+    :fromState :ReasoningPauseMachine_Paused ;
+    :toState :ReasoningPauseMachine_Paused ;
+    :firedBy :ReasoningPauseMachine_Event_Stop .
+
+:ReasoningPauseMachine_R03 a :ReasoningPauseTransition ;
+    rdfs:label "Reasoning pause R03"@en ;
+    :edgeId "R03" ;
+    :fromState :ReasoningPauseMachine_Retrying ;
+    :toState :ReasoningPauseMachine_Paused ;
+    :firedBy :ReasoningPauseMachine_Event_Stop .
+
+:ReasoningPauseMachine_R04 a :ReasoningPauseTransition ;
+    rdfs:label "Reasoning pause R04"@en ;
+    :edgeId "R04" ;
+    :fromState :ReasoningPauseMachine_Paused ;
+    :toState :ReasoningPauseMachine_Retrying ;
+    :guardedBy :ReasoningPauseMachine_Guard_DeadlinePassed ;
+    :firedBy :ReasoningPauseMachine_Event_Elapse .
+
+:ReasoningPauseMachine_R05 a :ReasoningPauseTransition ;
+    rdfs:label "Reasoning pause R05"@en ;
+    :edgeId "R05" ;
+    :fromState :ReasoningPauseMachine_Paused ;
+    :toState :ReasoningPauseMachine_Paused ;
+    :firedBy :ReasoningPauseMachine_Event_Elapse .
+
+:ReasoningPauseMachine_R06 a :ReasoningPauseTransition ;
+    rdfs:label "Reasoning pause R06"@en ;
+    :edgeId "R06" ;
+    :fromState :ReasoningPauseMachine_Following ;
+    :toState :ReasoningPauseMachine_Following ;
+    :firedBy :ReasoningPauseMachine_Event_ReachEnd .
+
+:ReasoningPauseMachine_R07 a :ReasoningPauseTransition ;
+    rdfs:label "Reasoning pause R07"@en ;
+    :edgeId "R07" ;
+    :fromState :ReasoningPauseMachine_Paused ;
+    :toState :ReasoningPauseMachine_Following ;
+    :firedBy :ReasoningPauseMachine_Event_ReachEnd .
+
+:ReasoningPauseMachine_R08 a :ReasoningPauseTransition ;
+    rdfs:label "Reasoning pause R08"@en ;
+    :edgeId "R08" ;
+    :fromState :ReasoningPauseMachine_Retrying ;
+    :toState :ReasoningPauseMachine_Following ;
+    :firedBy :ReasoningPauseMachine_Event_ReachEnd .

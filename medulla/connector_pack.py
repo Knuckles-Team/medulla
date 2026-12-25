@@ -23,8 +23,12 @@ from .generated.connector_pack import (
     AgentLibraryMutationContext,
     ConformanceEvidence,
     ConnectorPackConformanceEvidenceRequest,
+    ConnectorPackDescribeRequest,
+    ConnectorPackDescribeResult,
     ConnectorPackImportRequest,
     ConnectorPackIndex,
+    ConnectorPackOverview,
+    ConnectorPackOverviewRequest,
     ConnectorPackStatus,
     ConnectorPackStatusRequest,
     McpCatalogReconciliationReceipt,
@@ -55,7 +59,9 @@ from .generated.storage import (
     send_blob_commit,
     send_connector_pack_catalog_reconciliation_receipt,
     send_connector_pack_conformance_evidence,
+    send_connector_pack_describe,
     send_connector_pack_import,
+    send_connector_pack_overview,
     send_connector_pack_status,
 )
 
@@ -547,11 +553,34 @@ class ConnectorPackClient:
         *,
         tenant_id: str,
         connector: str,
+        full: bool = False,
         graph: str | None = None,
     ) -> ConnectorPackStatus:
+        """One connector. ``full`` asks for every field this release knows."""
         return await send_connector_pack_status(
             self._client,
-            ConnectorPackStatusRequest(tenant_id=tenant_id, connector=connector),
+            ConnectorPackStatusRequest(
+                tenant_id=tenant_id, connector=connector, full=full
+            ),
+            graph,
+        )
+
+    async def overview(
+        self,
+        *,
+        tenant_id: str,
+        after: str | None = None,
+        limit: int | None = None,
+        graph: str | None = None,
+    ) -> ConnectorPackOverview:
+        """One page of what the engine holds of every connector (R106.11).
+
+        Compare ``content_digest`` with the pack at hand; ``next`` goes into
+        ``after`` for the following page.
+        """
+        return await send_connector_pack_overview(
+            self._client,
+            ConnectorPackOverviewRequest(tenant_id=tenant_id, after=after, limit=limit),
             graph,
         )
 
@@ -566,6 +595,22 @@ class ConnectorPackClient:
             self._client,
             McpCatalogReconciliationReceiptRequest(tenant_id=tenant_id),
             graph,
+        )
+
+    async def describe(
+        self,
+        request: ConnectorPackDescribeRequest,
+        *,
+        idempotency_key: str,
+        graph: str | None = None,
+    ) -> ConnectorPackDescribeResult:
+        """State what the packs of any number of connectors cannot know (R106.10).
+
+        The engine derives the catalog of each connector from the pack it holds.
+        Every statement has its own outcome, in the order of the request.
+        """
+        return await send_connector_pack_describe(
+            self._client, request, graph, idempotency_key=idempotency_key
         )
 
     async def conformance_evidence(

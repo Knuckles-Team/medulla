@@ -9,7 +9,7 @@ use super::{
     WORK_ITEM_METADATA_KEY,
 };
 use medulla_protocol_types::protocol::DevelopmentLaneWorkItemKind;
-use medulla_resource_store::redb_store::resource::resource_decode;
+use medulla_resource_store::redb_store::resource::resource_decode_row;
 use medulla_result_types::epistemic_operations::DevelopmentLaneCleanupIntent;
 use medulla_result_types::epistemic_operations::DevelopmentLaneCleanupIntentSchemaVersion;
 use medulla_result_types::epistemic_operations::DevelopmentLaneHold;
@@ -252,8 +252,9 @@ where
     T: LaneRows<(&'static str, &'static str), &'static [u8]>,
 {
     let mut linked = Vec::new();
-    holds.visit_scope_rows(&mut |_: (&str, &str), value: &[u8]| {
-        let row: DurableLaneHold = resource_decode(value, crypto)?;
+    holds.visit_scope_rows(&mut |(graph, id): (&str, &str), value: &[u8]| {
+        let row: DurableLaneHold =
+            resource_decode_row(value, crypto, "development lane hold", graph, id)?;
         durable_hold_bounds(&row)?;
         if row.hold.state != DevelopmentLaneHoldState::Absent {
             linked.push(row);

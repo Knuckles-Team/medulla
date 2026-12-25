@@ -5,9 +5,9 @@
 use medulla_agent_graph_types::agent_topology::CapacityHeadroom;
 use medulla_mutation_types::{capacity_lease::CapacityCell, capacity_lease::LeasePriority};
 
-use super::{validate_cell_bounds, DurableUsage, CELLS, USAGE};
+use super::{validate_cell_bounds, CELLS, USAGE};
 use medulla_store::redb_store::shard::Shard;
-use medulla_store::{redb_store::decode_durable, redb_store::DurableCrypto};
+use medulla_store::redb_store::DurableCrypto;
 
 /// The headroom one cell offers `priority` with `leased` already out: the
 /// acquire path's own [`CapacityCell::available_for`], so a
@@ -46,11 +46,11 @@ pub fn headroom(
         let cell: CapacityCell = cell_rows
             .get((graph, cell_id.as_str()))?
             .ok_or_else(|| format!("capacity cell '{cell_id}' was not found"))
-            .and_then(|value| decode_durable(&crypto.unseal(value.value())?))?;
+            .and_then(|value| super::cell_row(value.value(), crypto, graph, cell_id))?;
         validate_cell_bounds(&cell)?;
         let leased = usage_rows
             .get((graph, cell_id.as_str()))?
-            .map(|value| decode_durable::<DurableUsage>(&crypto.unseal(value.value())?))
+            .map(|value| super::usage_row(value.value(), crypto, graph, cell_id))
             .transpose()?
             .map_or(0, |row| row.leased_amount);
         out.push(cell_headroom(&cell, leased, priority));

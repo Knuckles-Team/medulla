@@ -358,6 +358,7 @@ from .concept_lineage import (
     ConceptRecord,
 )
 from .connector_pack import (
+    AdmissionReceiptHead,
     BoundedVec_PackEntry_1024,
     BoundedVec_PackRef_64,
     BoundedVec_PackViolation_256,
@@ -367,6 +368,8 @@ from .connector_pack import (
     ConformanceEvidenceState,
     ConnectorPackBindRequest,
     ConnectorPackConformanceEvidenceRequest,
+    ConnectorPackDescribeRequest,
+    ConnectorPackDescribeResult,
     ConnectorPackImportRequest,
     ConnectorPackIndex,
     ConnectorPackOp,
@@ -379,7 +382,9 @@ from .connector_pack import (
     ConnectorPackOpCatalogReconciliationReceipt,
     ConnectorPackOpCatalogRequestOwnerPrincipal,
     ConnectorPackOpConformanceEvidence,
+    ConnectorPackOpDescribe,
     ConnectorPackOpImport,
+    ConnectorPackOpOverview,
     ConnectorPackOpReconcileBodies,
     ConnectorPackOpReconcileCatalog,
     ConnectorPackOpReproject,
@@ -387,6 +392,9 @@ from .connector_pack import (
     ConnectorPackOpRevokeConformanceEvidence,
     ConnectorPackOpStatus,
     ConnectorPackOpUnbind,
+    ConnectorPackOverview,
+    ConnectorPackOverviewRequest,
+    ConnectorPackOverviewRow,
     ConnectorPackReconcileRequest,
     ConnectorPackReprojectRequest,
     ConnectorPackRetireRequest,
@@ -395,14 +403,18 @@ from .connector_pack import (
     ConnectorPackStatus,
     ConnectorPackStatusRequest,
     ConnectorPackUnbindRequest,
+    ConnectorStatement,
     DeclaredCost,
+    HeldPack,
     McpCatalogAuthorityStatusRequest,
     McpCatalogReconcileRequest,
     McpCatalogReconciliationReceipt,
     McpCatalogReconciliationReceiptRequest,
     McpSelfServedCatalogAttestRequest,
+    PackAgreement,
     PackAnnotations,
     PackArchiveRef,
+    PackCatalogProgress,
     PackChunk,
     PackDispositionCounts,
     PackEntry,
@@ -433,6 +445,11 @@ from .connector_pack import (
     PackWarning,
     PackWarningCode,
     PackWriteErrorCode,
+    StatedEffect,
+    StatementOutcome,
+    StatementOutcomeAccepted,
+    StatementOutcomeRefused,
+    ToolDifference,
 )
 from .decision import (
     AgentGraphDraft,
@@ -2576,6 +2593,8 @@ class CapacityStatusResult(BaseModel):
     next_cursor: str | None = None
     schema_version: NativeControlSchemaVersion
     transitions: list[CapacityLeaseTransitions] = Field(default_factory=list)
+    unreadable_cells: list[str] = Field(default_factory=list)
+    unreadable_leases: list[str] = Field(default_factory=list)
 
 
 class CapacityThrottle(BaseModel):
@@ -39260,6 +39279,7 @@ class StewardshipOpReview(BaseModel):
     op: Literal["review"]
     request_id: str
     approve: bool
+    reason: str | None = None
 
 
 class StewardshipOpApply(BaseModel):
@@ -51767,6 +51787,23 @@ __all__ = [
     "McpCatalogReconciliationReceiptRequest",
     "McpCatalogSnapshotBinding",
     "McpSelfServedCatalogAttestRequest",
+    "AdmissionReceiptHead",
+    "ConnectorPackDescribeRequest",
+    "ConnectorPackDescribeResult",
+    "ConnectorPackOpDescribe",
+    "ConnectorPackOpOverview",
+    "ConnectorPackOverview",
+    "ConnectorPackOverviewRequest",
+    "ConnectorPackOverviewRow",
+    "HeldPack",
+    "PackCatalogProgress",
+    "ConnectorStatement",
+    "PackAgreement",
+    "StatedEffect",
+    "StatementOutcome",
+    "StatementOutcomeAccepted",
+    "StatementOutcomeRefused",
+    "ToolDifference",
     "MeasuredFact_ShellProficiency",
     "MeasuredFact_StoppingBehaviour",
     "MeetingSummaryCommitReceipt",

@@ -142,6 +142,68 @@ is now withheld by its own id as well, as in a query.
 
 ---
 
+## Fixed (3.3.6): finished work costs nothing and never stops new work
+
+- A new WorkItem was refused once its graph held more than 50,000 nodes of any kind. The bound of a
+  tenant now counts its open items only, and neither a submit nor a claim reads the other nodes
+  (MEDULLA-DURABLE-KERNEL-R028.2.3).
+- A new capacity lease was refused once 4,096 leases had been issued in a graph. The bound now counts
+  the leases that hold or wait for capacity. A request beyond it is refused as `CAPACITY_LEASES_FULL`,
+  which is worth repeating; a release and a sweep always work (MEDULLA-PLACEMENT-R786.13).
+- One node whose stored value is no property map made every later submit of a WorkItem in its graph fail
+  as `INTERNAL`. Such a node no longer matters. A damaged WorkItem or capacity lease is refused as
+  `STORED_ROW_UNREADABLE`, with its id and the operation that ends it (MEDULLA-DURABLE-KERNEL-R028.2.3,
+  MEDULLA-PLACEMENT-R786.13).
+- An administrator ends a damaged capacity lease with `RevokeCapacity` and its id. Its place is free once
+  the last damaged lease of the graph has ended. `CapacityStatus` shows the other leases and names the
+  damaged ones. A damaged row of a resource reservation, a disk policy, a development lane or a claim
+  capability is refused as `STORED_ROW_UNREADABLE` with its graph and id (MEDULLA-PLACEMENT-R786.13).
+- The approval of a live source ends when anything it covers changes, and stays ended until an operator
+  puts a document that states it in place again (MEDULLA-SRC-AUTH-R003.8).
+- A projection that applied never turns into a failed one, and a catalog that fails no longer refuses
+  `AttachPack` of its pack (MEDULLA-TYPED-PACKS-R096.2).
+- `ConnectorPack.overview` answers `withdrawn` for a catalog that left the graph because nobody may import
+  the pack (MEDULLA-TYPED-PACKS-R106.10).
+- A held breaking release stays visible after another one superseded it, in `held_releases` of
+  `ConnectorPack.status` with `full`. Applying its change request then answers `PACK_PLAN_STALE`; before,
+  it answered success and installed nothing (MEDULLA-TYPED-PACKS-R107.2, R107.6).
+- Rejecting the change request of a held release ends the hold with the reason, and the same release is
+  refused with `CONTRACT_BREAK_REJECTED` afterwards. `Stewardship.review` takes a `reason`
+  (MEDULLA-TYPED-PACKS-R107.4).
+- The change request of a held pack release is opened by who may import packs, and is the only one that
+  decides it: a request in another graph, or a refused review, neither installs nor rejects the release.
+  Only an administrator names the stewards of a pack. For a release held before the upgrade, open the
+  change request once more (MEDULLA-TYPED-PACKS-R107.7).
+  After the upgrade an administrator checks the stewardship assignments on assets
+  `pack:<connector>` that somebody else made.
+- `Stewardship.open_change_request` refuses a scope that does not hold the target, and the asset and the
+  scheme of the target count even when the request does not name them (MEDULLA-TYPED-PACKS-R802.9).
+- Shapes that select their nodes with `sh:target` are refused by name; they were accepted and never
+  checked (MEDULLA-UNIFIED-DATA-PLANE-R794.4).
+- A policy with `inferences` uses no stored derived fact while the reasoning projection is behind the graph.
+  A write that needs one is refused with the retryable code `ENTAILMENTS_BEHIND`
+  (MEDULLA-UNIFIED-DATA-PLANE-R796.3).
+- A new or cleared graph no longer refuses guarded writes as stale after the first sweep of the capacity
+  leases (MEDULLA-DURABLE-KERNEL-R031.5).
+- A finished work item no longer makes the reasoning projection read the whole graph again, and the downtime
+  tick reads the job types and what they point to. A job type is found by its stored `type`; one that is a
+  `JobType` only by a derived class is no longer picked up (MEDULLA-INCREMENTAL-VIEWS-R018).
+- SPARQL updates, batches over several graphs and transactions of different writers no longer refuse each
+  other with `INTERNAL` when they touch different graphs (MEDULLA-DURABLE-KERNEL-R068.7).
+- A large pack import that waits for its tenant no longer holds up the imports of other tenants
+  (MEDULLA-TYPED-PACKS-R041.6).
+- The reasoning projection of a graph whose rows another process still held repeated the same refused
+  write twice a second. It now rebuilds once and waits until the rows are free
+  (MEDULLA-FEDERATED-QUERY-R004).
+- A start searches the graphs for retired addresses only after the upgrade of a store, not every time
+  (MEDULLA-DURABLE-KERNEL-R070.7).
+
+A pack, a seed or a crosswalk that names a retired address no translation knows is refused, and the
+refusal names the address. A seed that names a retired address is refused as `SEED_INVALID` and is told
+the current one, also where it was refused as `SEED_BULK_DATA` before (MEDULLA-TYPED-PACKS-R105.10.6).
+
+---
+
 ## Changed (3.3.6): the server ships without symbols, and a crash names its place
 
 The server in the wheel holds no symbol table, as in 3.3.5. When a thread panics, a Linux server now

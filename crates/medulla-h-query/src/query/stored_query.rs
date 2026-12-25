@@ -23,6 +23,7 @@ use medulla_identity_core_types_relations::segment::{ShareScope, UnitPrincipal};
 use medulla_query_types::wire::{UqlParam, UqlResult, UqlRow};
 use medulla_server_api_knob_config::caller_rows::RESULT_ID_PREFIX;
 use medulla_server_api_knob_config::read_scope::ReadCaller;
+use medulla_source_types::catalog_queries::HIDDEN_PARAM;
 use medulla_source_types::stored_query::{
     args_digest, decode_list_cursor, encode_list_cursor, lint_stored_query, needs_run, refuse,
     serve_materialized, staleness_s, Served, StoredCall, StoredParamType, StoredQuery,
@@ -1008,6 +1009,50 @@ pub(crate) async fn handle_stored_call(
     })
 }
 
+/// The connectors and assets of withdrawn packs (MEDULLA-TYPED-PACKS-R106.9), each between two
+/// spaces; empty when nothing is withdrawn. Read from memory, once for a call.
+#[cfg(feature = "redb")]
+async fn withdrawn_assets(ctx: &QueryHandlerCtx<'_>) -> Result<String, String> {
+    use medulla_catalog::connector::{asset_node, encode};
+    use medulla_catalog_types::connector_pack::PackEntryKind;
+
+    if ctx.state.read().await.persist_dir.is_none() {
+        // Without a library there is no pack to withdraw.
+        return Ok(String::new());
+    }
+    let store = medulla_persistence_records::agent_library::shared_agent_library(ctx.state).await?;
+    let bootstrap = ctx.state.read().await.connector_pack_importers.clone();
+    let withdrawn = medulla_persistence_catalog_ledgers::connector_pack::withdrawn::withdrawn(
+        &store,
+        &reader_of(ctx).tenant,
+        bootstrap.as_deref(),
+    )?;
+    let connectors = withdrawn.connectors.iter().map(|name| encode(name));
+    let members = withdrawn
+        .members
+        .iter()
+        .filter_map(|(connector, kind, name)| {
+            let kind = match kind {
+                PackEntryKind::Tool => "tool",
+                PackEntryKind::Prompt => "prompt",
+                PackEntryKind::Skill => "skill",
+                _ => return None,
+            };
+            Some(asset_node(connector, kind, name))
+        });
+    let hidden: String = connectors
+        .chain(members)
+        .map(|name| format!(" {name} "))
+        .collect();
+    Ok(hidden)
+}
+
+/// A build without the library holds no pack.
+#[cfg(not(feature = "redb"))]
+async fn withdrawn_assets(_ctx: &QueryHandlerCtx<'_>) -> Result<String, String> {
+    Ok(String::new())
+}
+
 /// Run one built-in catalog query on the caller's own graph. It is never materialized, so the
 /// call writes nothing into the graph.
 async fn call_builtin(
@@ -1015,7 +1060,13 @@ async fn call_builtin(
     query: StoredQuery,
     args: &BTreeMap<String, Value>,
 ) -> Result<StoredCall, StoredQueryRefusal> {
-    let bound = query.bind(args)?;
+    let mut args = args.clone();
+    if query.params.contains_key(HIDDEN_PARAM) {
+        // Bound by the engine for whoever asks, over anything the caller says.
+        let hidden = withdrawn_assets(ctx).await.map_err(run_refusal)?;
+        args.insert(HIDDEN_PARAM.to_string(), json!(hidden));
+    }
+    let bound = query.bind(&args)?;
     let (columns, rows, generation) = run_stored(ctx, &query, &bound).await.map_err(run_refusal)?;
     let row_count = rows.as_array().map_or(0, |rows| rows.len() as u64);
     Ok(StoredCall {

@@ -16,6 +16,7 @@ use super::catalog_authority::{
     McpCatalogAuthorityStatusRequest, McpCatalogReconcileRequest,
     McpCatalogReconciliationReceiptRequest,
 };
+use super::describe::ConnectorPackDescribeRequest;
 use super::index::ConnectorPackIndex;
 use super::self_served_catalog::McpSelfServedCatalogAttestRequest;
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
@@ -219,6 +220,15 @@ pub enum ConnectorPackOp {
     RevokeConformanceEvidence {
         request: ConnectorPackRevokeEvidenceRequest,
     },
+    /// State what the packs of some connectors cannot know, so that the engine can derive
+    /// their catalog (MEDULLA-TYPED-PACKS-R106.10).
+    Describe {
+        request: Box<ConnectorPackDescribeRequest>,
+    },
+    /// What the engine holds of every connector of the tenant (MEDULLA-TYPED-PACKS-R106.11).
+    Overview {
+        request: super::overview::ConnectorPackOverviewRequest,
+    },
 }
 
 impl ConnectorPackOp {
@@ -227,6 +237,7 @@ impl ConnectorPackOp {
         !matches!(
             self,
             Self::Status { .. }
+                | Self::Overview { .. }
                 | Self::CatalogAuthorityStatus { .. }
                 | Self::CatalogOwnerPrincipal { .. }
                 | Self::CatalogBindingStatus { .. }
@@ -244,9 +255,11 @@ impl ConnectorPackOp {
     /// connector IS ALLOWED to publish, which is an operator decision.
     pub fn authz_action(&self) -> &'static str {
         match self {
-            Self::Status { .. } | Self::ConformanceEvidence { .. } => "agent:pack-read",
+            Self::Status { .. } | Self::Overview { .. } | Self::ConformanceEvidence { .. } => {
+                "agent:pack-read"
+            }
             Self::Import { request } if !request.allow_mass_withdrawal => "agent:pack-control",
-            Self::ApproveSource { .. } => "agent:pack-control",
+            Self::ApproveSource { .. } | Self::Describe { .. } => "agent:pack-control",
             Self::Import { .. }
             | Self::Bind { .. }
             | Self::Unbind { .. }
@@ -286,6 +299,8 @@ impl ConnectorPackOp {
             Self::CatalogReconciliationReceipt { request } => &request.tenant_id,
             Self::ConformanceEvidence { request } => &request.tenant_id,
             Self::RevokeConformanceEvidence { request } => &request.context.tenant_id,
+            Self::Describe { request } => &request.context.tenant_id,
+            Self::Overview { request } => &request.tenant_id,
         }
     }
 
@@ -310,6 +325,7 @@ impl ConnectorPackOp {
             Self::CatalogReconciliationReceipt { .. } => None,
             Self::ConformanceEvidence { request } => Some(&request.connector),
             Self::RevokeConformanceEvidence { request } => Some(&request.connector),
+            Self::Describe { .. } | Self::Overview { .. } => None,
         }
     }
 }
@@ -332,7 +348,7 @@ mod tests {
 
     /// The committed operation descriptors: wire tag, whether it commits
     /// durable state, and the authorization action it needs.
-    const DESCRIPTORS: [(&str, bool, &str); 17] = [
+    const DESCRIPTORS: [(&str, bool, &str); 19] = [
         ("approve_source", true, "agent:pack-control"),
         ("attest_self_served_catalog", true, "admin:connector-pack"),
         ("bind", true, "admin:connector-pack"),
@@ -354,7 +370,9 @@ mod tests {
             "agent:pack-control",
         ),
         ("conformance_evidence", false, "agent:pack-read"),
+        ("describe", true, "agent:pack-control"),
         ("import", true, "agent:pack-control"),
+        ("overview", false, "agent:pack-read"),
         ("reconcile_bodies", true, "admin:connector-pack"),
         ("reconcile_catalog", true, "admin:connector-pack"),
         ("reproject", true, "admin:connector-pack"),

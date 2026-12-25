@@ -5,7 +5,10 @@ use std::future::Future;
 use std::time::Duration;
 
 use medulla_catalog_types::connector_pack::PackImportResult;
-use medulla_h_admin::admin::connector_pack::test_access::{checked_before_lock, tenant_pack_lock};
+use medulla_h_admin::admin::connector_pack::test_access::{
+    checked_before_lock, connector_is_locked, free_places, import_lock, import_place,
+    tenant_pack_lock,
+};
 use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_server_api::request_scope::{scope, RequestCancel};
@@ -37,7 +40,14 @@ async fn behind_the_lock<T>(
     let both = async { tokio::join!(work, release) };
     tokio::time::timeout(Duration::from_secs(60), both)
         .await
-        .expect("a pack is checked while its tenant is locked")
+        .unwrap_or_else(|_| {
+            panic!(
+                "no pack was checked while its tenant was locked: {} places free, connector locked: {}, {} of {checks} checked",
+                free_places(TENANT),
+                connector_is_locked(TENANT, CONNECTOR),
+                checked_before_lock() - before,
+            )
+        })
         .0
 }
 
@@ -281,4 +291,170 @@ async fn a_right_taken_after_the_check_refuses_the_import() {
         "ACCESS_DENIED"
     );
     assert_eq!(stored(&served).await, before);
+}
+
+// spec: MEDULLA-TYPED-PACKS-R041.6
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn imports_that_meet_share_a_commit_and_answer_as_one_after_the_other() {
+    let served = Served::new();
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let mut pair = 0;
+    let (names, packs, left, right) = loop {
+        pair += 1;
+        assert!(pair <= 20, "no two imports reach their commit side by side");
+        let names = ["a", "b"].map(|side| format!("pack-meet-{side}{pair}"));
+        for name in &names {
+            bind(&served, name, ADMIN).await;
+        }
+        let packs = names
+            .each_ref()
+            .map(|name| build_pack(name, &[tool(name, "a", "Tool a.")]));
+        // Every test of this process shares the lock of the tenant. A write of another one that
+        // waits for it alone goes before the second import, so the first is not held for good:
+        // the two then commit one after the other, and the next pair meets.
+        let release = async {
+            let held = store.hold_joined_imports();
+            let meet = async {
+                while held.waiting() < packs.len() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            };
+            let met = tokio::time::timeout(Duration::from_secs(10), meet).await;
+            drop(held);
+            met.is_ok()
+        };
+        let (met, left, right) = tokio::join!(
+            release,
+            import(&served, &packs[0], None),
+            import(&served, &packs[1], None)
+        );
+        if met {
+            break (names, packs, left, right);
+        }
+        landed("one import", left);
+        landed("the other", right);
+    };
+    assert_eq!(store.last_joined_commit(), 2);
+    let receipts = [landed("one import", left), landed("the other", right)];
+    // Each pack has an import record and an outbox event of its own, as after a commit alone.
+    let after = stored(&served).await;
+    for table in ["CONNECTOR_PACK_IMPORTS", "outbox"] {
+        let rows = after[table].as_array().unwrap();
+        for name in &names {
+            // A row holds the name as text or as the bytes of its encoded value.
+            let bytes = serde_json::to_string(name.as_bytes()).unwrap();
+            let bytes = bytes.trim_matches(['[', ']']);
+            let named = |row: &&serde_json::Value| {
+                let row = row.to_string();
+                row.contains(name.as_str()) || row.contains(bytes)
+            };
+            assert!(rows.iter().any(|row| named(&row)), "{table}: {name}");
+        }
+    }
+    let imports = after["CONNECTOR_PACK_IMPORTS"].as_array().unwrap();
+    assert_eq!(imports.len(), packs.len() * pair);
+    assert_ne!(receipts[0].committed_version, receipts[1].committed_version);
+    for (receipt, (index, _)) in receipts.iter().zip(&packs) {
+        assert_eq!(receipt.binding_revision, 1);
+        let status = store
+            .connector_pack_status(TENANT, &index.connector)
+            .unwrap();
+        assert_eq!(status.head.unwrap().pack_digest, index.pack_digest);
+        // Each repeat finds its own import.
+        let pack = packs
+            .iter()
+            .find(|(other, _)| other.connector == index.connector)
+            .unwrap();
+        let again = landed("a repeat", import(&served, pack, None).await);
+        assert_eq!(again.record_id, receipt.record_id);
+    }
+}
+
+// spec: MEDULLA-TYPED-PACKS-R041.6
+#[tokio::test]
+async fn an_import_holds_its_connector_before_it_waits_for_the_tenant() {
+    let served = Served::new();
+    // The first import of a process sweeps the pack bodies before it takes its connector, and the
+    // sweep needs the tenant alone. This one does it, so the import below only takes its locks.
+    let sweeps = "pack-lock-order-first";
+    bind(&served, sweeps, ADMIN).await;
+    imported(
+        &served,
+        &build_pack(sweeps, &[tool(sweeps, "a", "Tool a.")]),
+        None,
+    )
+    .await;
+    let name = "pack-lock-order";
+    bind(&served, name, ADMIN).await;
+    let pack = build_pack(name, &[tool(name, "a", "Tool a.")]);
+    let answer = behind_the_lock(1, import(&served, &pack, None), async {
+        // In the other order the import waits here without its connector, and this never ends.
+        while !connector_is_locked(TENANT, name) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await;
+    landed("the import", answer);
+    assert!(!connector_is_locked(TENANT, name));
+}
+
+// spec: MEDULLA-TYPED-PACKS-R041.6
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stream_of_imports_does_not_hold_up_a_write_that_needs_the_tenant_alone() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    const STREAMS: usize = 6;
+    let tenant = "tenant-pack-stream";
+    let (taken, ends) = (
+        Arc::new(AtomicUsize::new(0)),
+        Arc::new(AtomicBool::new(false)),
+    );
+    let streams: Vec<_> = (0..STREAMS)
+        .map(|n| {
+            let (taken, ends) = (Arc::clone(&taken), Arc::clone(&ends));
+            tokio::spawn(async move {
+                while !ends.load(Ordering::SeqCst) {
+                    let held = import_lock(tenant, &format!("pack-{n}")).await.unwrap();
+                    taken.fetch_add(1, Ordering::SeqCst);
+                    // The streams overlap, so at every moment some import holds the tenant.
+                    tokio::time::sleep(Duration::from_millis(3 + n as u64)).await;
+                    drop(held);
+                }
+            })
+        })
+        .collect();
+    let all = async {
+        for _ in 0..20 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            let before = taken.load(Ordering::SeqCst);
+            let alone = tenant_pack_lock(tenant).await.unwrap();
+            let passed = taken.load(Ordering::SeqCst) - before;
+            assert!(passed <= STREAMS, "{passed} imports went before the write");
+            drop(alone);
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(30), all)
+        .await
+        .expect("the write gets the tenant while imports keep coming");
+    ends.store(true, Ordering::SeqCst);
+    for stream in streams {
+        stream.await.unwrap();
+    }
+}
+
+// spec: MEDULLA-TYPED-PACKS-R041.6
+#[tokio::test]
+async fn a_waiting_large_import_leaves_room_for_other_tenants() {
+    let import = |tenant: &'static str| {
+        let place = import_place(tenant, 64 << 20);
+        tokio::time::timeout(Duration::from_millis(200), place)
+    };
+    let waiting = import("tenant-large").await.expect("the first has a place");
+    // The same tenant waits for its own; another one, as large, does not.
+    assert!(import("tenant-large").await.is_err());
+    let other = import("tenant-other").await;
+    assert!(other.expect("another tenant has its place").is_ok());
+    drop(waiting);
+    assert!(import("tenant-large").await.is_ok());
 }

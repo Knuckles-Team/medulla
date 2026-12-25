@@ -53,7 +53,7 @@ pub mod vocab;
 #[cfg(feature = "contract")]
 mod contract;
 
-pub use compiled::{CompiledPolicy, PolicyScope};
+pub use compiled::{CompiledPolicy, PolicyScope, ShapeWalk};
 pub use icv::{
     check_write, check_write_with_inferences, validate_icv, validate_icv_turtle,
     validate_icv_with_inferences, IcvReport, IcvViolation, WriteCheck,

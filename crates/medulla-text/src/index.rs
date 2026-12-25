@@ -1,12 +1,15 @@
 //! The Tantivy-backed BM25 inverted index (feature `tantivy`).
 //!
-//! Schema = two fields:
+//! Schema = three fields:
 //!   * `node_id`  — `STRING | STORED`: the un-tokenized exact node id. STRING (not
 //!     TEXT) so it is a single non-analyzed term — that makes `delete_term(node_id)`
 //!     an exact tombstone of one document (the incremental-delete primitive).
 //!   * `text`     — `TEXT`: the analyzed body, tokenized + Porter-stemmed by
 //!     Tantivy's default `en_stem` pipeline, with positions+freqs indexed so BM25 has
 //!     term frequencies. NOT stored — we only need the id back, not the body.
+//!   * `digest`   — `STORED` bytes: SHA-256 of the body the document was indexed from.
+//!     [`TextIndex::reconcile`] reads it to tell a document that is up to date from one
+//!     that is not, without the body.
 //!
 //! Persistence: the index lives in a directory (`MmapDirectory`). Reopening is
 //! [`TextIndex::open`] → `Index::open_in_dir` — it maps the existing segments, it does
@@ -25,7 +28,10 @@ use tantivy::schema::{
     Field, IndexRecordOption, Schema, TextFieldIndexing, TextOptions, Value, STORED, STRING,
 };
 use tantivy::tokenizer::{LowerCaser, SimpleTokenizer, Stemmer, TextAnalyzer};
-use tantivy::{doc, Index, IndexWriter, TantivyDocument, Term};
+use tantivy::{doc, Index, IndexWriter, TantivyDocument, TantivyError, Term};
+
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 
 use crate::TextHit;
 
@@ -43,6 +49,16 @@ pub struct TextIndex {
     reader: tantivy::IndexReader,
     f_node_id: Field,
     f_text: Field,
+    f_digest: Field,
+    /// Whether an upsert or delete waits for a commit.
+    pending: bool,
+}
+
+/// The fields of the schema, in the order `build_schema` returns them.
+type Fields = (Field, Field, Field);
+
+fn digest_of(text: &str) -> [u8; 32] {
+    Sha256::digest(text.as_bytes()).into()
 }
 
 impl TextIndex {
@@ -51,7 +67,7 @@ impl TextIndex {
     /// term). Registered in [`Self::from_index`].
     const ANALYZER: &'static str = "en_stem";
 
-    fn build_schema() -> (Schema, Field, Field) {
+    fn build_schema() -> (Schema, Fields) {
         let mut sb = Schema::builder();
         // STRING => one exact, un-analyzed term; STORED so a hit returns the id.
         let f_node_id = sb.add_text_field("node_id", STRING | STORED);
@@ -62,7 +78,8 @@ impl TextIndex {
             .set_index_option(IndexRecordOption::WithFreqsAndPositions);
         let text_opts = TextOptions::default().set_indexing_options(text_indexing);
         let f_text = sb.add_text_field("text", text_opts);
-        (sb.build(), f_node_id, f_text)
+        let f_digest = sb.add_bytes_field("digest", STORED);
+        (sb.build(), (f_node_id, f_text, f_digest))
     }
 
     fn from_index(index: Index) -> tantivy::Result<Self> {
@@ -74,7 +91,7 @@ impl TextIndex {
             .build();
         index.tokenizers().register(Self::ANALYZER, analyzer);
 
-        let (_schema, f_node_id, f_text) = Self::build_schema();
+        let (_schema, (f_node_id, f_text, f_digest)) = Self::build_schema();
         let writer: IndexWriter = index.writer(WRITER_HEAP_BYTES)?;
         let reader = index
             .reader_builder()
@@ -86,22 +103,39 @@ impl TextIndex {
             reader,
             f_node_id,
             f_text,
+            f_digest,
+            pending: false,
         })
     }
 
     /// Open (or create) a PERSISTENT index in `dir`. On a pre-existing index this maps
     /// the on-disk segments WITHOUT rebuilding postings from raw text — the
     /// no-rebuild-on-load contract.
+    ///
+    /// An index of this crate with an earlier schema is replaced by an empty one: it is derived
+    /// data, and the owner fills it with [`Self::reconcile`]. Any other index in `dir` is
+    /// refused and stays.
     pub fn open(dir: impl AsRef<std::path::Path>) -> tantivy::Result<Self> {
-        let (schema, _, _) = Self::build_schema();
-        let mmap = MmapDirectory::open(dir.as_ref())?;
-        let index = Index::open_or_create(mmap, schema)?;
+        let dir = dir.as_ref();
+        let (schema, _) = Self::build_schema();
+        let index = match Index::open_or_create(MmapDirectory::open(dir)?, schema.clone()) {
+            Err(TantivyError::SchemaError(reason)) => {
+                let stored = Index::open_in_dir(dir)?.schema();
+                if stored.get_field("node_id").is_err() || stored.get_field("text").is_err() {
+                    return Err(TantivyError::SchemaError(reason));
+                }
+                std::fs::remove_dir_all(dir)?;
+                std::fs::create_dir_all(dir)?;
+                Index::open_or_create(MmapDirectory::open(dir)?, schema)?
+            }
+            opened => opened?,
+        };
         Self::from_index(index)
     }
 
     /// An in-RAM index (no persistence) — for tests / ephemeral indexing.
     pub fn in_memory() -> tantivy::Result<Self> {
-        let (schema, _, _) = Self::build_schema();
+        let (schema, _) = Self::build_schema();
         let index = Index::create_in_ram(schema);
         Self::from_index(index)
     }
@@ -111,11 +145,13 @@ impl TextIndex {
     /// re-index of one changed node is O(1 doc). Effective after [`Self::commit`].
     pub fn upsert(&mut self, node_id: &str, text: &str) {
         let term = Term::from_field_text(self.f_node_id, node_id);
+        self.pending = true;
         self.writer.delete_term(term);
         self.writer
             .add_document(doc!(
                 self.f_node_id => node_id,
                 self.f_text => text,
+                self.f_digest => digest_of(text).as_slice(),
             ))
             .expect("add_document into in-RAM/mmap index");
     }
@@ -123,16 +159,72 @@ impl TextIndex {
     /// Tombstone the document for `node_id`. Effective after [`Self::commit`].
     pub fn delete(&mut self, node_id: &str) {
         let term = Term::from_field_text(self.f_node_id, node_id);
+        self.pending = true;
         self.writer.delete_term(term);
     }
 
-    /// Remove every indexed document. Recovery rebuilds use this before replaying
-    /// the authoritative source snapshot so documents deleted while this process
-    /// was offline cannot survive merely because their ids are absent from the
-    /// recovered graph.
-    pub fn clear(&mut self) -> tantivy::Result<()> {
-        self.writer.delete_all_documents()?;
-        Ok(())
+    /// Make the index hold exactly `wanted`, one body per id, and return how many documents
+    /// changed. Only a document whose body differs, is missing or is no longer wanted is
+    /// written; an index that already holds `wanted` is only read, and nothing is committed.
+    ///
+    /// Recovery uses this with the authoritative source snapshot: a document deleted or changed
+    /// while the index was behind can not survive, because the digests are read from the index
+    /// itself and not from a note about it.
+    pub fn reconcile(
+        &mut self,
+        wanted: impl IntoIterator<Item = (String, String)>,
+    ) -> tantivy::Result<usize> {
+        // Changes that are not committed yet would be missed below.
+        if self.pending {
+            self.commit()?;
+        }
+        let mut stored = match self.stored_digests() {
+            Ok(stored) => stored,
+            // Segments that can not be read are replaced as a whole.
+            Err(_) => {
+                self.writer.delete_all_documents()?;
+                HashMap::new()
+            }
+        };
+        let mut changed = 0;
+        for (id, text) in wanted {
+            if stored.remove(&id) != Some(Some(digest_of(&text))) {
+                self.upsert(&id, &text);
+                changed += 1;
+            }
+        }
+        for id in stored.keys() {
+            self.delete(id);
+            changed += 1;
+        }
+        if changed > 0 {
+            self.commit()?;
+        }
+        Ok(changed)
+    }
+
+    /// The digest of each live document by its id; `None` for an id that is there twice or
+    /// carries no whole digest.
+    fn stored_digests(&self) -> tantivy::Result<HashMap<String, Option<[u8; 32]>>> {
+        let mut stored = HashMap::new();
+        for segment in self.reader.searcher().segment_readers() {
+            let store = segment.get_store_reader(1)?;
+            for document in store.iter::<TantivyDocument>(segment.alive_bitset()) {
+                let document = document?;
+                let Some(id) = document.get_first(self.f_node_id).and_then(|v| v.as_str()) else {
+                    continue;
+                };
+                let digest = document
+                    .get_first(self.f_digest)
+                    .and_then(|v| v.as_bytes())
+                    .and_then(|bytes| bytes.try_into().ok());
+                stored
+                    .entry(id.to_owned())
+                    .and_modify(|twice| *twice = None)
+                    .or_insert(digest);
+            }
+        }
+        Ok(stored)
     }
 
     /// Commit pending adds/deletes durably (a new segment + tombstones) and reload the
@@ -140,6 +232,7 @@ impl TextIndex {
     /// after a batch of upserts is the intended usage.
     pub fn commit(&mut self) -> tantivy::Result<()> {
         self.writer.commit()?;
+        self.pending = false;
         self.reader.reload()?;
         Ok(())
     }
@@ -501,5 +594,88 @@ mod tests {
         assert!(ix.search("", 10).is_empty());
         assert!(ix.search("   ", 10).is_empty());
         assert!(ix.search("lazy", 0).is_empty(), "k=0 yields nothing");
+    }
+
+    /// The bytes and the change times of the files of an index.
+    fn files(dir: &std::path::Path) -> Vec<(std::path::PathBuf, u64, std::time::SystemTime)> {
+        let mut files: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| {
+                let path = entry.unwrap().path();
+                let meta = path.metadata().unwrap();
+                (path, meta.len(), meta.modified().unwrap())
+            })
+            // The writer's lock file is made and removed with each open.
+            .filter(|(path, ..)| path.extension().is_none_or(|kind| kind != "lock"))
+            .collect();
+        files.sort();
+        files
+    }
+
+    // spec: MEDULLA-ANN-INDEX-QUALITY-R009.1
+    #[test]
+    fn a_reopened_index_that_is_up_to_date_is_not_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let wanted = || (0..50).map(|n| (format!("n{n}"), format!("body number {n}")));
+        assert_eq!(
+            TextIndex::open(dir.path())
+                .unwrap()
+                .reconcile(wanted())
+                .unwrap(),
+            50
+        );
+        let before = files(dir.path());
+        let mut reopened = TextIndex::open(dir.path()).unwrap();
+        assert_eq!(reopened.reconcile(wanted()).unwrap(), 0);
+        drop(reopened);
+        assert_eq!(files(dir.path()), before);
+    }
+
+    // spec: MEDULLA-ANN-INDEX-QUALITY-R009.1
+    #[test]
+    fn a_reconcile_repairs_what_differs_and_only_that() {
+        let mut ix = TextIndex::in_memory().unwrap();
+        seed(&mut ix);
+        // d1 changed, d2 the same, d3 and d4 gone, d5 new and not yet committed with another text.
+        ix.upsert("d5", "stale words");
+        let wanted = [
+            ("d1", "a changed body"),
+            ("d2", "graph databases store nodes and edges efficiently"),
+            ("d5", "fresh words"),
+        ]
+        .map(|(id, text)| (id.to_string(), text.to_string()));
+        assert_eq!(ix.reconcile(wanted.clone()).unwrap(), 4);
+        assert_eq!(ix.num_docs(), 3);
+        for gone in ["fox", "vector", "sleeps", "stale"] {
+            assert!(ix.search(gone, 10).is_empty(), "{gone}");
+        }
+        for (word, id) in [("changed", "d1"), ("databases", "d2"), ("fresh", "d5")] {
+            assert_eq!(ix.search(word, 10)[0].id, id);
+        }
+        assert_eq!(ix.reconcile(wanted).unwrap(), 0);
+    }
+
+    // spec: MEDULLA-ANN-INDEX-QUALITY-R009.1
+    #[test]
+    fn an_index_of_an_earlier_schema_is_replaced_and_a_foreign_one_is_kept() {
+        let of = |fields: &[&str]| {
+            let dir = tempfile::tempdir().unwrap();
+            let mut schema = Schema::builder();
+            for field in fields {
+                schema.add_text_field(field, STRING | STORED);
+            }
+            Index::create_in_dir(dir.path(), schema.build()).unwrap();
+            dir
+        };
+        let earlier = of(&["node_id", "text"]);
+        let mut ix = TextIndex::open(earlier.path()).unwrap();
+        ix.reconcile([("a".to_string(), "some words".to_string())])
+            .unwrap();
+        assert_eq!(ix.search("words", 10).len(), 1);
+
+        let foreign = of(&["title"]);
+        let before = files(foreign.path());
+        assert!(TextIndex::open(foreign.path()).is_err());
+        assert_eq!(files(foreign.path()), before);
     }
 }

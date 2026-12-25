@@ -271,20 +271,25 @@ fn seed_refusals_write_nothing() {
             assert!(error.contains(property), "{error}");
         }
     }
-    let error = state(format!("<tool://demo/a> <{earlier}#componentId> \"x\" .")).unwrap_err();
-    assert_eq!(refusal_code(&error), "SEED_BULK_DATA", "{error}");
     for statement in [
         format!("<tool://other/a> <{cp}providesCapability> <urn:cap:x> ."),
         format!("<{other}> <{cp}providesFeature> <urn:feature:x> ."),
         format!("<urn:feature:x> <{cp}realizedBy> <tool://other/a> ."),
-        // An earlier namespace is judged as the current one, in each position.
-        format!("<urn:feature:x> <{earlier}#realizedBy> <tool://other/a> ."),
-        format!("<{earlier}/connector/other> <{cp}providesFeature> <urn:feature:x> ."),
-        format!("<urn:feature:x> <{cp}realizedBy> <{earlier}/connector/other> ."),
     ] {
         let error = state(statement).unwrap_err();
         assert_eq!(refusal_code(&error), "SEED_INVALID", "{error}");
         assert!(error.contains("another connector"), "{error}");
+    }
+    // The digest of a part covers its names, so a retired address is refused and never read as
+    // another one, whatever it states.
+    for statement in [
+        format!("<tool://demo/a> <{earlier}#componentId> \"x\" ."),
+        format!("<{earlier}/connector/other> <{cp}providesFeature> <urn:feature:x> ."),
+        format!("<urn:feature:x> <urn:p> <{earlier}/connector/demo> ."),
+    ] {
+        let error = state(statement).unwrap_err();
+        assert_eq!(refusal_code(&error), "SEED_INVALID", "{error}");
+        assert!(error.contains("is a retired address"), "{error}");
     }
     state(format!(
         "<tool://demo/a> <{cp}providesCapability> <urn:cap:x> ."

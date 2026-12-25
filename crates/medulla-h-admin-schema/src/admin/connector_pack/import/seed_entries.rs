@@ -16,6 +16,48 @@ use medulla_persistence_records::connector_pack_rows::ConnectorPackMemberRow;
 
 use super::validation::violation;
 
+/// The core schema with the pack's own ontology and shapes, which its seed parts are judged
+/// against. It depends on the pack alone, so it is composed before the lock of the tenant
+/// (MEDULLA-TYPED-PACKS-R041.5).
+#[cfg(all(feature = "rdf", feature = "shacl"))]
+pub struct SeedSchema {
+    sources: medulla_graph_schema_sources::GraphSchemaSources,
+    composed: std::sync::Arc<medulla_server_api::schema_compose::ComposedSchema>,
+}
+
+#[cfg(not(all(feature = "rdf", feature = "shacl")))]
+pub struct SeedSchema;
+
+/// Compose the [`SeedSchema`] of a pack; `None` when it has no seed part. An error is reported
+/// where the seed is judged.
+pub fn seed_schema(
+    request: &ConnectorPackImportRequest,
+    archive: &[u8],
+    all: &[&PackEntry],
+) -> Option<Result<SeedSchema, String>> {
+    if !all
+        .iter()
+        .any(|entry| entry.kind == PackEntryKind::SeedPart)
+    {
+        return None;
+    }
+    #[cfg(all(feature = "rdf", feature = "shacl"))]
+    {
+        let schema = super::vocabulary::pack_sources(request, archive, all).and_then(|sources| {
+            let composed = medulla_server_api::schema_compose::validate_and_compose(&sources)?;
+            Ok(SeedSchema { sources, composed })
+        });
+        Some(schema.map_err(|error| {
+            format!("SEED_INVALID: the pack's vocabulary does not compose: {error}")
+        }))
+    }
+    #[cfg(not(all(feature = "rdf", feature = "shacl")))]
+    {
+        let _ = (request, archive);
+        None
+    }
+}
+
 #[cfg(all(feature = "rdf", feature = "shacl"))]
 pub fn validate_seed_entries(
     request: &ConnectorPackImportRequest,
@@ -23,15 +65,11 @@ pub fn validate_seed_entries(
     all: &[&PackEntry],
     prior: &[ConnectorPackMemberRow],
     blob: &dyn medulla_server_blob::blob::ChunkStore,
+    schema: Option<Result<SeedSchema, String>>,
     violations: &mut Vec<PackViolation>,
 ) -> Option<SeedImportReceipt> {
-    if !all
-        .iter()
-        .any(|entry| entry.kind == PackEntryKind::SeedPart)
-    {
-        return None;
-    }
-    match plan_seed(request, archive, all, prior, blob) {
+    let schema = schema?;
+    match plan_seed(request, archive, all, prior, blob, schema) {
         Ok(receipt) => Some(receipt),
         Err(error) => {
             violations.push(seed_violation(&error));
@@ -62,6 +100,7 @@ fn plan_seed(
     all: &[&PackEntry],
     prior: &[ConnectorPackMemberRow],
     blob: &dyn medulla_server_blob::blob::ChunkStore,
+    schema: Result<SeedSchema, String>,
 ) -> Result<SeedImportReceipt, String> {
     use crate::admin::connector_pack::seed::{
         canonical_digest, current_seed_content, prepare_seed_import, seed_content_digest,
@@ -141,13 +180,7 @@ fn plan_seed(
         None
     };
 
-    let sources = super::vocabulary::pack_sources(request, archive, all).map_err(|error| {
-        format!("SEED_INVALID: the pack's vocabulary does not compose: {error}")
-    })?;
-    let composed =
-        medulla_server_api::schema_compose::validate_and_compose(&sources).map_err(|error| {
-            format!("SEED_INVALID: the pack's vocabulary does not compose: {error}")
-        })?;
+    let SeedSchema { sources, composed } = schema?;
     let plan = prepare_seed_import(&seed, current.as_ref(), composed.shapes(), &sources)?;
     let outcomes = seed
         .parts
@@ -179,6 +212,7 @@ pub fn validate_seed_entries(
     all: &[&PackEntry],
     _prior: &[ConnectorPackMemberRow],
     _blob: &dyn medulla_server_blob::blob::ChunkStore,
+    _schema: Option<Result<SeedSchema, String>>,
     violations: &mut Vec<PackViolation>,
 ) -> Option<SeedImportReceipt> {
     if all

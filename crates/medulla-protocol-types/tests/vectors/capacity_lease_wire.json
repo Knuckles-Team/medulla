@@ -471,6 +471,13 @@
       "note": "not used for a queued request: a build-slot acquire against a full cell is answered accepted with state queued (see the second AcquireCapacity vector); the engine registers no such code"
     },
     {
+      "code": "CAPACITY_LEASES_FULL",
+      "method": "AcquireCapacity",
+      "error": "CAPACITY_LEASES_FULL: the graph holds 4096 open capacity leases and the request asks for 1 more (limit 4096); repeat it when a lease is released or expires",
+      "fields": {},
+      "note": "worth repeating: a release or an expiry makes room"
+    },
+    {
       "code": "ACCESS_DENIED",
       "method": "RevokeCapacity",
       "error": "ACCESS_DENIED",

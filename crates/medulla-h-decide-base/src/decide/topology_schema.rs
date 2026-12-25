@@ -45,9 +45,9 @@ fn unkey(node: &str) -> String {
 }
 
 /// Importer prefixes whose vocabulary is a publisher CLAIM.
-const CLAIMED_PREFIXES: &[&str] = &["pack:", "ingest:"];
+const CLAIMED_PREFIXES: &[&str] = &["pack:", "ingest:", "ontology:"];
 
-/// A vocabulary a connector pack or an ingest installed is a CLAIM; the EG core
+/// A vocabulary a connector pack, a runtime ontology or an ingest installed is a CLAIM; the EG core
 /// catalog (`core:swarm-topology@1`) and admin-attached keys are DEFINITIONS.
 fn authority_of(source_id: &str) -> SchemaAuthority {
     match CLAIMED_PREFIXES
@@ -57,6 +57,20 @@ fn authority_of(source_id: &str) -> SchemaAuthority {
         true => SchemaAuthority::Pack,
         false => SchemaAuthority::Admin,
     }
+}
+
+/// Whether a triple names an admissibility role: [`ADMITS_TOPOLOGY`] or the `admits` of another
+/// vocabulary that is made a subproperty of it. Judged on the triple, so no spelling of the
+/// document hides which source states it.
+fn states_admissibility(triple: &medulla_rdf::oxrdf::Triple) -> bool {
+    use medulla_rdf::oxrdf::{NamedOrBlankNode, Term};
+    let names = |iri: &str| {
+        let local = iri.rsplit(['#', '/']).next().unwrap_or(iri);
+        iri == ADMITS_TOPOLOGY || local.starts_with("admits")
+    };
+    matches!(&triple.subject, NamedOrBlankNode::NamedNode(node) if names(node.as_str()))
+        || names(triple.predicate.as_str())
+        || matches!(&triple.object, Term::NamedNode(node) if names(node.as_str()))
 }
 
 /// Every ontology triple of the composed sources, blank nodes scoped per
@@ -71,11 +85,12 @@ pub(super) fn ontology(
     for (source_id, document) in sources.ontologies() {
         let scope =
             medulla_types_contract::contract::Digest256::sha256(source_id.as_bytes()).to_hex();
-        if document.contains("admits") {
+        let parsed = medulla_rdf::mapping::parse_turtle(document)?;
+        if parsed.iter().any(states_admissibility) {
             keys.insert(source_id.to_string());
             authority = authority.max(authority_of(source_id));
         }
-        for triple in medulla_rdf::mapping::parse_turtle(document)? {
+        for triple in parsed {
             triples.push(medulla_server_api::schema_compose::scope_blank_nodes(
                 triple,
                 &scope[..16],
@@ -243,5 +258,41 @@ mod tests {
         assert_ne!(before.schema_digest, after.schema_digest);
         assert_eq!(after.admissions.len(), 1);
         assert_eq!(after.admissions[0].topology_class, classes[0]);
+    }
+
+    /// A connector that states admissibility is the authority of the answer, however it spells it.
+    // spec: MEDULLA-DECISION-ENGINE-R109.1
+    #[test]
+    fn a_pack_that_states_admissibility_in_any_spelling_is_a_claim() {
+        let of = |ontology_ttl: &str| {
+            let mut sources = medulla_graph_schema_sources::GraphSchemaSources::default();
+            let source = medulla_graph_schema_sources::GraphSchemaSource::new(
+                medulla_graph_schema_sources::SchemaSourceOrigin::Pack {
+                    connector: "example".to_string(),
+                    record_id: "r1".to_string(),
+                    tenant: None,
+                },
+                None,
+                Some(std::sync::Arc::from(ontology_ttl)),
+                0,
+            )
+            .expect("source");
+            sources
+                .attach_dynamic("pack:example".to_string(), source)
+                .expect("attaches");
+            ontology(&sources).expect("reads").1
+        };
+        let restriction = |role: &str| {
+            format!(
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> . \
+                 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> . \
+                 @prefix ex: <http://example/> . \
+                 ex:Task rdfs:subClassOf [ a owl:Restriction ; owl:onProperty <{S}{role}> ; \
+                 owl:someValuesFrom ex:Spare ] ."
+            )
+        };
+        assert!(of(&restriction("admits")) == SchemaAuthority::Pack);
+        assert!(of(&restriction("admit\\u0073")) == SchemaAuthority::Pack);
+        assert!(of(&restriction("hosts")) == SchemaAuthority::Admin);
     }
 }

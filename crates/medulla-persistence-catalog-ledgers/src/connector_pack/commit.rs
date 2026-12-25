@@ -31,8 +31,9 @@ use medulla_persistence_records::agent_revision::revision_operations;
 use medulla_persistence_records::agent_revision::revision_outbox_headers;
 use medulla_persistence_records::agent_revision::RevisionLayer;
 use medulla_persistence_records::connector_pack_rows::admitted::{
-    PackOwnerWrite, PackWriteEffects, PackWriteIdentity, PackWriteStaged,
+    PackOwnerWrite, PackWriteEffects, PackWriteIdentity, PackWriteJob, PackWriteStaged,
 };
+use medulla_persistence_records::connector_pack_rows::HoldEnd;
 use medulla_persistence_records::connector_pack_rows::{apply_holders, ConnectorPackHolderCommit};
 
 /// One component revision an import commits.
@@ -90,33 +91,61 @@ impl ConnectorPackCommitExt for AgentLibraryStore {
         plan: ConnectorPackCommitPlan,
     ) -> Result<PackImportResult, String> {
         validate_plan(self, &plan)?;
-        let effects = pack_effects(&plan, &plan.context)?;
-        let pack_digest = plan.record.pack_digest.to_hex();
-        let identity = PackWriteIdentity {
+        self.commit_joined_import(Box::new(ImportWrite {
+            pack_digest: plan.record.pack_digest.to_hex(),
+            plan,
+        }))
+    }
+}
+
+/// A checked plan as the library commits it, by itself or with other imports.
+struct ImportWrite {
+    plan: ConnectorPackCommitPlan,
+    /// The digest of the pack in hex, which tells one import of a connector from another.
+    pack_digest: String,
+}
+
+impl PackWriteJob<PackImportResult> for ImportWrite {
+    fn context(&self) -> &medulla_agent_types::agent_library::AgentLibraryMutationContext {
+        &self.plan.context
+    }
+
+    fn identity(&self) -> PackWriteIdentity<'_> {
+        PackWriteIdentity {
             purpose: "connector-pack:import",
             kind: "connector-pack-import",
             slug: "connector-pack",
-            subject: plan.record.connector.as_str(),
-            revision: plan
+            subject: self.plan.record.connector.as_str(),
+            revision: self
+                .plan
                 .expected_head
                 .as_ref()
                 .map_or(0, |head| head.binding_revision),
-            discriminator: Some(&pack_digest),
+            discriminator: Some(&self.pack_digest),
             result_schema: CONNECTOR_PACK_RESULT_SCHEMA_ID,
             noun: "connector pack",
-        };
-        self.commit_pack_write(&plan.context, identity, effects, |write, staged| {
-            let replaced = super::undecodable::replace_undecodable_rows(
-                write,
-                &plan.record.tenant_id,
-                plan.record.connector.as_str(),
-            )?;
-            let mut receipt = import_receipt(&plan, staged)?;
-            super::undecodable::record_replacement(&mut receipt, replaced)?;
-            apply_pack_rows(write, &plan, &receipt)?;
-            Ok(PackImportResult::Imported {
-                receipt: Box::new(receipt),
-            })
+        }
+    }
+
+    fn effects(&self) -> Result<PackWriteEffects, String> {
+        pack_effects(&self.plan, &self.plan.context)
+    }
+
+    fn apply(
+        &self,
+        write: &PackOwnerWrite<'_>,
+        staged: &PackWriteStaged,
+    ) -> Result<PackImportResult, String> {
+        let replaced = super::undecodable::replace_undecodable_rows(
+            write,
+            &self.plan.record.tenant_id,
+            self.plan.record.connector.as_str(),
+        )?;
+        let mut receipt = import_receipt(&self.plan, staged)?;
+        super::undecodable::record_replacement(&mut receipt, replaced)?;
+        apply_pack_rows(write, &self.plan, &receipt)?;
+        Ok(PackImportResult::Imported {
+            receipt: Box::new(receipt),
         })
     }
 }
@@ -241,33 +270,37 @@ fn pack_effects(
         },
     });
     renumber(&mut operations)?;
-    let payload = medulla_storage_recovery::codec::encode_bounded(
-        &plan.record,
-        "connector pack import record",
-    )?;
-    outbox.push(MutationOutboxIntent {
+    outbox.push(import_event(&plan.record)?);
+    Ok(PackWriteEffects { operations, outbox })
+}
+
+/// The event that has the projection worker bring the current head of this import's connector up
+/// to date.
+pub(super) fn import_event(record: &PackImportRecord) -> Result<MutationOutboxIntent, String> {
+    let payload =
+        medulla_storage_recovery::codec::encode_bounded(record, "connector pack import record")?;
+    Ok(MutationOutboxIntent {
         topic: CONNECTOR_PACK_IMPORT_TOPIC.to_string(),
         key: format!(
             "{}:{}:{}",
-            plan.record.tenant_id,
-            plan.record.connector.as_str(),
-            plan.record.binding_revision
+            record.tenant_id,
+            record.connector.as_str(),
+            record.binding_revision
         ),
         payload,
         headers: BTreeMap::from([
-            ("tenant_id".to_string(), plan.record.tenant_id.clone()),
+            ("tenant_id".to_string(), record.tenant_id.clone()),
             (
                 "connector".to_string(),
-                plan.record.connector.as_str().to_string(),
+                record.connector.as_str().to_string(),
             ),
-            ("record_id".to_string(), plan.record.record_id.clone()),
+            ("record_id".to_string(), record.record_id.clone()),
             (
                 "binding_revision".to_string(),
-                plan.record.binding_revision.to_string(),
+                record.binding_revision.to_string(),
             ),
         ]),
-    });
-    Ok(PackWriteEffects { operations, outbox })
+    })
 }
 
 /// The component revisions a pack write commits, as operations plus one
@@ -347,7 +380,7 @@ fn apply_pack_rows(
     plan: &ConnectorPackCommitPlan,
     receipt: &PackImportReceipt,
 ) -> Result<(), String> {
-    let visible_record_id = compare_head(write, plan)?;
+    let prior = compare_head(write, plan)?;
     super::pins::resolve_pack_pins_in_write(write, &plan.context.tenant_id, &plan.components)?;
     apply_catalog_rows(
         write,
@@ -360,7 +393,7 @@ fn apply_pack_rows(
         },
     )?;
     apply_import_record(write, plan)?;
-    apply_head(write, plan, receipt, visible_record_id)
+    apply_head(write, plan, receipt, prior)
 }
 
 /// The catalog rows one pack write names: component revisions, member rows
@@ -440,8 +473,27 @@ fn apply_head(
     write: &PackOwnerWrite<'_>,
     plan: &ConnectorPackCommitPlan,
     receipt: &PackImportReceipt,
-    visible_record_id: Option<String>,
+    prior: Option<ConnectorPackHeadRow>,
 ) -> Result<(), String> {
+    let mut prior = prior;
+    if let Some(row) = prior.as_mut() {
+        let next = plan.release.as_ref();
+        let next = next.map_or("", |release| release.version.version.as_str());
+        let approved = plan.release_evidence.as_ref();
+        let approved = approved.and_then(|evidence| evidence.change_request.as_ref());
+        let held = row.pending_release.as_ref().map(|held| held.view());
+        let activated = held.is_some_and(|held| approved == Some(&held.change_request));
+        row.end_held_release(if activated {
+            HoldEnd::Activated
+        } else {
+            HoldEnd::SupersededBy(next)
+        })?;
+    }
+    let (visible_record_id, catalog, ended_releases) = prior
+        .map(|row| (row.head.visible_record_id, row.catalog, row.ended_releases))
+        .unwrap_or_default();
+    let catalog = catalog.map(|state| state.replace_pack()).transpose();
+    let catalog = catalog.map_err(|refused| refused.to_string())?;
     let tenant = plan.record.tenant_id.as_str();
     let connector = plan.record.connector.as_str();
     let head = ConnectorPackHeadRow {
@@ -469,6 +521,8 @@ fn apply_head(
         projection_retry: None,
         release: plan.release.clone(),
         pending_release: None,
+        ended_releases,
+        catalog,
     };
     let bytes = medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;
     write
@@ -507,7 +561,7 @@ fn issue_conformance_evidence(
 fn compare_head(
     write: &PackOwnerWrite<'_>,
     plan: &ConnectorPackCommitPlan,
-) -> Result<Option<String>, String> {
+) -> Result<Option<ConnectorPackHeadRow>, String> {
     let heads = write.open_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
     let actual = heads
         .get((
@@ -530,7 +584,7 @@ fn compare_head(
     if actual_head != plan.expected_head {
         return Err("PACK_HEAD_CONFLICT: connector pack head changed".to_string());
     }
-    Ok(actual.and_then(|row| row.head.visible_record_id))
+    Ok(actual)
 }
 
 #[cfg(test)]

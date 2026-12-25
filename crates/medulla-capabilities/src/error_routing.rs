@@ -48,6 +48,9 @@ const SHARED_SERVER_ERRORS: &[&str] = &[
     // Any graph operation can meet a graph whose stored rows could not be loaded
     // (MEDULLA-DURABLE-KERNEL-R862.14).
     "GRAPH_UNREADABLE",
+    // A write that counts or selects rows can meet one that is damaged
+    // (MEDULLA-DURABLE-KERNEL-R028.2.3, MEDULLA-PLACEMENT-R786.13).
+    "STORED_ROW_UNREADABLE",
     // Any request can name a graph that does not exist (MEDULLA-IDENTITY-R779).
     "GRAPH_NOT_FOUND",
     "AUTHENTICATION_REQUIRED",
@@ -90,8 +93,11 @@ const SHARED_SERVER_ERRORS: &[&str] = &[
 
 /// A method-specific family wins over the wider domain family.
 const METHOD_PREFIXES: &[(&str, &[&str])] = &[
-    // MEDULLA-PLACEMENT-R786.1.
-    ("AcquireCapacity", &["PRIORITY_NOT_ALLOWED_FOR_RESOURCE"]),
+    // MEDULLA-PLACEMENT-R786.1; MEDULLA-PLACEMENT-R786.13: the bound on open leases.
+    (
+        "AcquireCapacity",
+        &["CAPACITY_LEASES_FULL", "PRIORITY_NOT_ALLOWED_FOR_RESOURCE"],
+    ),
     ("ArgumentMap", &["AIF_", "ARGUMENT_MAP_"]),
     ("LiveArtifact", &["LIVE_ARTIFACT_"]),
     // MEDULLA-FEDERATED-QUERY-R608.4.
@@ -256,13 +262,14 @@ const STATE_SPACE_ERRORS: &[&str] = &[
 ];
 
 /// The refusals of an RDF write, `AddTriples` or `RemoveTriples`, that a change envelope carries.
-const ENVELOPE_RDF_CODES: [&str; 17] = [
+const ENVELOPE_RDF_CODES: [&str; 18] = [
     "METADATA_UNTYPED",
     "METADATA_PRINCIPAL_UNKNOWN",
     "METADATA_SCHEMA_INVALID",
     "ASSET_CLASS_ORPHAN",
     "FIELD_MARKED",
     "SHACL_VIOLATION",
+    "ENTAILMENTS_BEHIND",
     "RDF_BODY_TOO_LARGE",
     "RDF_PARSE_FAILED",
     "RDF_DATASET_GRAPH_MISMATCH",
@@ -3334,7 +3341,7 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
         id,
         "AddTriples" | "RemoveTriples" | "DropNamedGraph" | "ApplyMutation" | "RdfStageCommit"
     ) {
-        codes.insert("SHACL_VIOLATION");
+        codes.extend(["SHACL_VIOLATION", "ENTAILMENTS_BEHIND"]);
     }
     // MEDULLA-FEDERATED-QUERY-R740.1: the body of RemoveTriples is parsed like AddTriples' turtle
     // and ntriples routes, so an unreadable one refuses with the parse code and the parser's text.
@@ -4260,7 +4267,9 @@ mod tests {
             "ApplyMutation",
             "RdfStageCommit",
         ] {
-            assert!(method_allows_error(method, "SHACL_VIOLATION"), "{method}");
+            for code in ["SHACL_VIOLATION", "ENTAILMENTS_BEHIND"] {
+                assert!(method_allows_error(method, code), "{method} {code}");
+            }
         }
     }
 

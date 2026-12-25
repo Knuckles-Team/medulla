@@ -15,22 +15,27 @@ pub use object_model::{extract_object_model, ObjectModelError};
 pub use sources::declared_sources;
 pub use union::{scoped_union, subject_slices, RdfUnion};
 
-/// Check the existing pack per-document triple and term limits after parsing.
+/// Check the existing pack per-document triple and term limits after parsing, and that the
+/// document claims nothing a connector may not (MEDULLA-SRC-AUTH-R003.2).
 /// Callers choose the existing ontology/shapes syntax refusal code.
 /// This is not a streaming allocation bound or a complete pack verdict.
 pub fn validate_document(
     code: PackViolationCode,
     text: &str,
 ) -> Result<(), (PackViolationCode, &'static str)> {
-    let triples =
-        crate::mapping::parse_turtle(text).map_err(|_| (code, "RDF body is not valid Turtle"))?;
+    let (_, parsed) = medulla_graph_schema_sources::parsed_document(text)
+        .map_err(|_| (code, "RDF body is not valid Turtle"))?;
+    if let Some(refusal) = parsed.connector_refusal() {
+        return Err((code, refusal));
+    }
+    let triples = parsed.triples();
     if triples.len() > 100_000 {
         return Err((
             PackViolationCode::ValidationBudgetExceeded,
             "RDF graph exceeds the triple validation budget",
         ));
     }
-    for triple in &triples {
+    for triple in triples {
         validate_rdf_triple(code, triple)?;
     }
     Ok(())

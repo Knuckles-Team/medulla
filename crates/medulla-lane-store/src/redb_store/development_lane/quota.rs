@@ -7,7 +7,7 @@ use super::{
     MAX_DISK_BYTES,
 };
 use medulla_resource_store::{
-    redb_store::resource::resource_decode, redb_store::resource::resource_encode,
+    redb_store::resource::resource_decode_row, redb_store::resource::resource_encode,
 };
 use medulla_result_types::epistemic_operations::DevelopmentLaneHold;
 use medulla_result_types::epistemic_operations::DevelopmentLaneIntent;
@@ -180,7 +180,13 @@ where
     policies
         .row((graph, tenant))?
         .map(|row| {
-            let decoded: DurableLanePolicy = resource_decode(row.value(), crypto)?;
+            let decoded: DurableLanePolicy = resource_decode_row(
+                row.value(),
+                crypto,
+                "development lane policy",
+                graph,
+                tenant,
+            )?;
             durable_policy_bounds(&decoded)?;
             Ok::<DurableLanePolicy, String>(decoded)
         })
@@ -232,7 +238,8 @@ where
     let value: DurableLaneCounter = counters
         .row((graph, key))?
         .map(|row| {
-            let decoded: DurableLaneCounter = resource_decode(row.value(), crypto)?;
+            let decoded: DurableLaneCounter =
+                resource_decode_row(row.value(), crypto, "development lane counter", graph, key)?;
             durable_counter_bounds(&decoded)?;
             Ok::<DurableLaneCounter, String>(decoded)
         })

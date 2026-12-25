@@ -8,7 +8,7 @@ use super::rows::LaneRows;
 use super::DurableLaneHold;
 use medulla_protocol_types::protocol::Method;
 use medulla_resource_store::{
-    redb_store::resource::resource_decode, redb_store::resource::resource_encode,
+    redb_store::resource::resource_decode_row, redb_store::resource::resource_encode,
 };
 use medulla_result_types::epistemic_operations::DevelopmentLaneHold;
 use medulla_result_types::epistemic_operations::DevelopmentLaneIntent;
@@ -108,7 +108,8 @@ where
     holds
         .row((graph, hold_id))?
         .map(|row| {
-            let decoded: DurableLaneHold = resource_decode(row.value(), crypto)?;
+            let decoded: DurableLaneHold =
+                resource_decode_row(row.value(), crypto, "development lane hold", graph, hold_id)?;
             durable_hold_bounds(&decoded)?;
             Ok(decoded)
         })

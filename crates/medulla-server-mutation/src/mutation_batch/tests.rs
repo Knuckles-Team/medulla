@@ -8,8 +8,8 @@ use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
-use super::commit::changed_work_item_ids;
 use super::{commit_work_item, publish_change_envelope_projection, WorkItemCommitRequest};
+use medulla_protocol_types_result_contract::result_contract::coordination::changed_work_item_ids;
 use medulla_server_api::batch_compile::digest::work_item_batch_identity;
 use medulla_server_api::{batch_compile::compile_methods, batch_compile::CompileBatch};
 use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;

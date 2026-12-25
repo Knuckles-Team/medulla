@@ -15,7 +15,7 @@ use super::types::{LaneDecision, ScopeCounter};
 use super::work_item::load_work_item;
 use super::{DurableLaneHold, DurableLanePolicy};
 use medulla_protocol_types::protocol::DevelopmentLaneWorkItemKind;
-use medulla_resource_store::redb_store::resource::resource_decode;
+use medulla_resource_store::redb_store::resource::resource_decode_row;
 use medulla_result_types::epistemic_operations::DevelopmentLaneHold;
 use medulla_result_types::epistemic_operations::DevelopmentLaneIntent;
 use medulla_result_types::epistemic_operations::DevelopmentLaneIntentHostTargetKind;
@@ -308,9 +308,15 @@ pub fn apply_reserve(
     let resource_row = resource_reservations
         .get((graph, work_item.resource_reservation_id.as_str()))?
         .map(|value| {
-            resource_decode::<
+            resource_decode_row::<
                 medulla_resource_store::redb_store::resource_rows::DurableResourceReservation,
-            >(value.value(), crypto)
+            >(
+                value.value(),
+                crypto,
+                "resource reservation",
+                graph,
+                &work_item.resource_reservation_id,
+            )
         })
         .transpose()?;
     let Some(resource_row) = resource_row else {

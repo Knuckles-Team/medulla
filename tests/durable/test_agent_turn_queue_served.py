@@ -65,7 +65,8 @@ def test_full_queue_stale_head_and_bad_capability_refuse(queue_client):
     first = client.work_items.submit(_turn("full-a-" + stem, max_in_flight=1))
 
     # In-flight count meets max_tenant_in_flight: typed refusal, nothing written.
-    with pytest.raises(EngineResponseError, match="WORK_QUEUE_FULL"):
+    full = r"WORK_QUEUE_FULL: tenant has 1 in-flight WorkItems \(limit 1\)"
+    with pytest.raises(EngineResponseError, match=full):
         client.work_items.submit(_turn("full-b-" + stem, max_in_flight=1))
     assert _absent(client, "full-b-" + stem)
 

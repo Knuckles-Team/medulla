@@ -132,6 +132,20 @@ class ConnectorPackOpAttestSelfServedCatalog(BaseModel):
     request: McpSelfServedCatalogAttestRequest
 
 
+class ConnectorPackOpOverview(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    op: Literal["overview"]
+    request: ConnectorPackOverviewRequest
+
+
+class ConnectorPackOpDescribe(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    op: Literal["describe"]
+    request: ConnectorPackDescribeRequest
+
+
 class ConnectorPackOpCatalogAuthorityStatus(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -192,6 +206,8 @@ ConnectorPackOp = Annotated[
     | ConnectorPackOpReconcileBodies
     | ConnectorPackOpReconcileCatalog
     | ConnectorPackOpAttestSelfServedCatalog
+    | ConnectorPackOpDescribe
+    | ConnectorPackOpOverview
     | ConnectorPackOpCatalogAuthorityStatus
     | ConnectorPackOpCatalogOwnerPrincipal
     | ConnectorPackOpCatalogBindingStatus
@@ -201,6 +217,129 @@ ConnectorPackOp = Annotated[
     | ConnectorPackOpRevokeConformanceEvidence,
     Field(discriminator="op"),
 ]
+
+
+class ConnectorPackOverviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    after: str | None = None
+    limit: Annotated[int, Field(ge=0, le=4294967295)] | None = None
+    tenant_id: str
+
+
+class PackCatalogProgress(str, Enum):
+    UNDESCRIBED = "undescribed"
+    WAITING = "waiting"
+    WRITTEN = "written"
+    WITHDRAWN = "withdrawn"
+
+
+class HeldPack(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    approved: bool
+    binding_revision: Annotated[int, Field(ge=0)]
+    catalog: PackCatalogProgress
+    content_digest: Digest256
+    evidence_digest: Digest256 | None = None
+    failed_attempt: str | None = None
+    pack_digest: Digest256
+    projection: PackProjectionState
+    server_package_version: str
+
+
+class ConnectorPackOverviewRow(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    connector: str
+    held: HeldPack | None = None
+
+
+class ConnectorPackOverview(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    connectors: list[ConnectorPackOverviewRow]
+    next: str | None = None
+    schema_version: Annotated[int, Field(ge=0, le=65535)]
+    tenant_id: str
+
+
+class StatedEffect(str, Enum):
+    READ = "read"
+    WRITE = "write"
+    DESTROY = "destroy"
+
+
+class ToolDifference(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    effect: StatedEffect | None = None
+    served: bool
+    tool: str
+
+
+class AdmissionReceiptHead(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    admitted_at_ms: Annotated[int, Field(ge=0)]
+    evidence_digest: Digest256
+    receipt_id: str
+
+
+class ConnectorStatement(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    connector: str
+    differences: list[ToolDifference] = Field(default_factory=list)
+    owner: str | None = None
+    pack_digest: Digest256
+    receipt: AdmissionReceiptHead
+    server_version: str
+
+
+class ConnectorPackDescribeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    context: AgentLibraryMutationContext
+    graph: str
+    statements: list[ConnectorStatement]
+
+
+class PackAgreement(str, Enum):
+    MATCHES = "matches"
+    DIFFERS_FROM_PACK = "differs_from_pack"
+
+
+class StatementOutcomeAccepted(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    agreement: PackAgreement
+    connector: str
+    outcome: Literal["accepted"]
+    pack_digest: Digest256
+
+
+class StatementOutcomeRefused(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    code: str
+    connector: str
+    detail: str
+    outcome: Literal["refused"]
+
+
+StatementOutcome = Annotated[
+    StatementOutcomeAccepted | StatementOutcomeRefused,
+    Field(discriminator="outcome"),
+]
+
+
+class ConnectorPackDescribeResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    outcomes: list[StatementOutcome]
+    schema_version: Annotated[int, Field(ge=0, le=65535)]
+    tenant_id: str
 
 
 class ConformanceEvidenceState(str, Enum):
@@ -268,11 +407,30 @@ class ConnectorPackSourceApprovalRequest(BaseModel):
     resource_uri: str
 
 
+class ReleaseStatus(str, Enum):
+    PENDING = "pending"
+    ACTIVE = "active"
+    SUPERSEDED = "superseded"
+    REJECTED = "rejected"
+
+
+class HeldPackRelease(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    change_request: ChangeRequestRef
+    contract_digest: str
+    reason: str | None = None
+    status: ReleaseStatus
+    superseded_by: str | None = None
+    version: str
+
+
 class ConnectorPackStatus(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     connector: str
     head: PackHeadView | None = None
+    held_releases: list[HeldPackRelease] = Field(default_factory=list)
     importer: str | None = None
     last_receipt: PackImportReceipt | None = None
     members: PackMemberCounts
@@ -753,6 +911,7 @@ class PackViolationCode(str, Enum):
     EXTERNAL_SOURCE_OUT_OF_SCOPE = "EXTERNAL_SOURCE_OUT_OF_SCOPE"
     EXTERNAL_REPORT_FORGED = "EXTERNAL_REPORT_FORGED"
     CONTRACT_BREAK_PENDING = "CONTRACT_BREAK_PENDING"
+    CONTRACT_BREAK_REJECTED = "CONTRACT_BREAK_REJECTED"
     CLASS_IN_USE = "CLASS_IN_USE"
     PACK_SCHEMA_INCOMPATIBLE = "PACK_SCHEMA_INCOMPATIBLE"
     PACK_PLAN_STALE = "PACK_PLAN_STALE"
@@ -797,6 +956,10 @@ class PackWriteErrorCode(str, Enum):
     SOURCE_REGISTRATION_NOT_FOUND = "SOURCE_REGISTRATION_NOT_FOUND"
     SOURCE_CONTRACT_MISMATCH = "SOURCE_CONTRACT_MISMATCH"
     CONNECTOR_PACK_IMPORTER_UNRESOLVED = "CONNECTOR_PACK_IMPORTER_UNRESOLVED"
+    PACK_DIGEST_MISMATCH = "PACK_DIGEST_MISMATCH"
+    PACK_NOT_APPROVED = "PACK_NOT_APPROVED"
+    EFFECT_LOOSER_THAN_PACK = "EFFECT_LOOSER_THAN_PACK"
+    EMPTY_EVIDENCE = "EMPTY_EVIDENCE"
     MCP_REGISTRATION_STALE = "MCP_REGISTRATION_STALE"
     MCP_REGISTRATION_CONFIG_CHANGED = "MCP_REGISTRATION_CONFIG_CHANGED"
 
@@ -886,6 +1049,32 @@ McpCatalogReconciliationReceipt.model_rebuild()
 McpCatalogReconcileRequest.model_rebuild()
 
 McpSelfServedCatalogAttestRequest.model_rebuild()
+
+AdmissionReceiptHead.model_rebuild()
+
+ConnectorPackDescribeRequest.model_rebuild()
+
+ConnectorPackDescribeResult.model_rebuild()
+
+ConnectorPackOpDescribe.model_rebuild()
+
+ConnectorPackOpOverview.model_rebuild()
+
+ConnectorPackOverview.model_rebuild()
+
+ConnectorPackOverviewRequest.model_rebuild()
+
+ConnectorPackOverviewRow.model_rebuild()
+
+HeldPack.model_rebuild()
+
+ConnectorStatement.model_rebuild()
+
+StatementOutcomeAccepted.model_rebuild()
+
+StatementOutcomeRefused.model_rebuild()
+
+ToolDifference.model_rebuild()
 
 PackAnnotations.model_rebuild()
 
@@ -1033,4 +1222,21 @@ __all__ = [
     "StoppingBehaviour",
     "ToolFactDeclarer",
     "ToolSideEffects",
+    "AdmissionReceiptHead",
+    "ConnectorPackDescribeRequest",
+    "ConnectorPackDescribeResult",
+    "ConnectorPackOpDescribe",
+    "ConnectorPackOpOverview",
+    "ConnectorPackOverview",
+    "ConnectorPackOverviewRequest",
+    "ConnectorPackOverviewRow",
+    "HeldPack",
+    "PackCatalogProgress",
+    "ConnectorStatement",
+    "StatementOutcomeAccepted",
+    "StatementOutcomeRefused",
+    "ToolDifference",
+    "PackAgreement",
+    "StatedEffect",
+    "StatementOutcome",
 ]

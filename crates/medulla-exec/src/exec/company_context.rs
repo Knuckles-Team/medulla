@@ -344,6 +344,7 @@ mod tests {
         view.schema_sources = std::sync::Arc::new(GraphSchemaSources {
             core: BTreeMap::new(),
             dynamic: BTreeMap::new(),
+            approvals: Default::default(),
         });
         let semantic = SemanticStore::new();
         let ctx = PlanCtx::new(&view, &semantic).with_plan_scope(scope(&["internal"]));

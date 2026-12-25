@@ -9,8 +9,8 @@ use medulla_protocol_types::protocol::Method;
 use medulla_store::redb_store::shard::Shard;
 use medulla_store::{redb_store::decode_durable, redb_store::DurableCrypto};
 use medulla_work_types_orchestration::native_control::{
-    CapacityAcquireRequest, CapacityAcquireResult, CapacityCellUpdateRequest, CapacityDemand,
-    CapacityLeaseFence, CapacityLeaseMutationRequest, CapacityMutationResult,
+    CapacityAcquireRequest, CapacityAcquireResult, CapacityCellUpdateRequest, CapacityDecision,
+    CapacityDemand, CapacityLeaseFence, CapacityLeaseMutationRequest, CapacityMutationResult,
     CapacityReclaimRequest, CapacityReclaimResult, CapacityRevokeRequest, CapacityStatusRequest,
     CapacityStatusResult, NativeControlSchemaVersion, CAPACITY_SWEEP_ALL_TENANTS,
 };
@@ -156,6 +156,23 @@ impl Harness {
             .commit(&Method::ReclaimExpiredCapacity { request })
             .expect("the sweep commits");
         decode_durable(&bytes).expect("the sweep answers")
+    }
+
+    fn revoke(
+        &mut self,
+        tenant: &str,
+        lease_id: &str,
+        now_ms: u64,
+    ) -> Result<CapacityMutationResult, String> {
+        let request = CapacityRevokeRequest {
+            schema_version: V1,
+            tenant_ref: tenant.to_string(),
+            lease_id: lease_id.to_string(),
+            reason: "damaged".to_string(),
+            now_ms,
+        };
+        self.commit(&Method::RevokeCapacity { request })
+            .and_then(|bytes| decode_durable(&bytes))
     }
 
     fn status(&self, lease_id: &str) -> CapacityStatusResult {
@@ -451,4 +468,316 @@ fn an_administrator_revokes_a_lease_and_its_holder_is_told_to_stop() {
     assert!(harness
         .commit(&revoke(&second.lease_id, "bad\u{7}reason"))
         .is_err());
+}
+
+/// Store `count` copies of a lease: with their entries, or as an earlier release left them.
+fn seed_copies(harness: &Harness, of: &CapacityLease, count: usize, entered: bool) {
+    let members = harness.shard.graph_members(&[GRAPH]).unwrap();
+    let (group, batches) = harness
+        .shard
+        .admit_maintenance(&members, "seed-copies")
+        .unwrap();
+    let write = super::ShardWrite::open(&harness.shard, &group, &members, &batches).unwrap();
+    {
+        let none = DurableCrypto::none();
+        let mut leases = super::LeaseRows::open(&write, GRAPH, none).unwrap();
+        for number in 0..count {
+            let mut lease = of.clone();
+            lease.lease_id = format!("copy-{number:06}");
+            if entered {
+                leases.put(&lease).unwrap();
+            } else {
+                leases.put_row(&lease).unwrap();
+            }
+        }
+    }
+    write.finish().unwrap();
+    harness.shard.commit_drain(group, &batches, 40).unwrap();
+}
+
+// spec: MEDULLA-PLACEMENT-R786.13
+#[test]
+fn finished_leases_never_fill_the_bound() {
+    let mut harness = Harness::open("finished");
+    harness.declare(1, 0);
+    let done = only(
+        harness
+            .acquire("done", "holder", LeasePriority::Lane, 10)
+            .unwrap(),
+    );
+    harness.hold(release, &done, "holder", 20).unwrap();
+    let finished = harness.status(&done.lease_id).leases[0].clone();
+    assert_eq!(finished.state, CapacityLeaseState::Released);
+    seed_copies(&harness, &finished, 5_000, false);
+
+    let holder = only(
+        harness
+            .acquire("a", "holder-a", LeasePriority::Lane, 50)
+            .expect("finished leases do not stop a new one"),
+    );
+    let waiting = only(
+        harness
+            .acquire("b", "holder-b", LeasePriority::Lane, 60)
+            .unwrap(),
+    );
+    assert_eq!(waiting.state, CapacityLeaseState::Queued);
+    harness.hold(release, &holder, "holder-a", 70).unwrap();
+    assert_eq!(
+        harness.state(&waiting.lease_id),
+        CapacityLeaseState::Granted
+    );
+    let expired = harness.sweep(100_000);
+    assert_eq!(expired.reclaimed_lease_ids, [waiting.lease_id]);
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R031.5
+/// A graph that never had a lease, or was cleared, has nothing to expire: its first sweep admits
+/// no batch either, so it refuses no write that read the version before it.
+#[test]
+fn the_first_sweep_of_a_graph_without_leases_admits_no_batch() {
+    let mut harness = Harness::open("first-sweep");
+    harness.declare(1, 0);
+    assert!(harness.sweep(1_000).reclaimed_lease_ids.is_empty());
+    let handle = harness.shard.graph(GRAPH).unwrap();
+    let read = harness.shard.read(&handle).unwrap();
+    let entries = read.scoped_owner_table(super::IDEMPOTENCY).unwrap();
+    // A sweep that commits stores the state of the entries.
+    assert!(entries.get((GRAPH, "\0open", "")).unwrap().is_none());
+}
+
+/// The open leases by the entries, and by a reading of every row.
+fn open_both_ways(harness: &Harness) -> [Vec<String>; 2] {
+    let handle = harness.shard.graph(GRAPH).unwrap();
+    let read = harness.shard.read(&handle).unwrap();
+    let ids = |leases: Vec<CapacityLease>| leases.into_iter().map(|lease| lease.lease_id).collect();
+    let entries = super::open_leases::snapshot(&read, GRAPH, DurableCrypto::none());
+    let rows = read.scoped_owner_table(super::LEASES).unwrap();
+    let rows = rows.scope_rows().unwrap();
+    let rows = rows.map(|row| decode_durable::<CapacityLease>(row.unwrap().1.value()).unwrap());
+    let open = rows.filter(super::open_leases::is_open).collect();
+    [ids(entries.expect("the entries are complete")), ids(open)]
+}
+
+// spec: MEDULLA-PLACEMENT-R786.13
+#[test]
+fn the_open_entries_equal_a_reading_of_every_lease() {
+    let mut harness = Harness::open("entries");
+    harness.declare(3, 0);
+    let mut held = Vec::new();
+    for step in 0..60_u64 {
+        let now = 10 + step * 90;
+        // A fixed mixture of new, started, released, refused and overdue leases.
+        match step * 7 % 5 {
+            0..=2 => held.push(only(
+                harness
+                    .acquire(&format!("{step:02}"), "holder", LeasePriority::Lane, now)
+                    .unwrap(),
+            )),
+            3 if !held.is_empty() => {
+                let lease = held.remove(step as usize % held.len());
+                let method = if step % 2 == 0 { release } else { start };
+                // A refused call aborts its commit and leaves entry and row as they were.
+                let _ = harness.hold(method, &lease, "holder", now);
+            }
+            _ => drop(harness.sweep(now)),
+        }
+        let [entries, rows] = open_both_ways(&harness);
+        assert_eq!(entries, rows, "after step {step}");
+    }
+    // A sweep takes at most 16 leases, and a slot it frees goes to the next in the queue.
+    let mut now = 1_000_000;
+    while !harness.sweep(now).reclaimed_lease_ids.is_empty() {
+        now += 100_000;
+    }
+    assert_eq!(open_both_ways(&harness), [Vec::<String>::new(), Vec::new()]);
+}
+
+// spec: MEDULLA-PLACEMENT-R786.13
+#[test]
+fn every_edge_of_the_lease_machine_leaves_the_entry_at_the_new_state() {
+    let mut harness = Harness::open("edges");
+    harness.declare(1, 0);
+    let mut lease = only(
+        harness
+            .acquire("a", "holder", LeasePriority::Lane, 10)
+            .unwrap(),
+    );
+    let mut store = |state, attempt: &str| {
+        lease.state = state;
+        let members = harness.shard.graph_members(&[GRAPH]).unwrap();
+        let admitted = harness.shard.admit_maintenance(&members, attempt);
+        let (group, batches) = admitted.unwrap();
+        let write = super::ShardWrite::open(&harness.shard, &group, &members, &batches).unwrap();
+        let mut rows = super::LeaseRows::open(&write, GRAPH, DurableCrypto::none()).unwrap();
+        rows.put(&lease).unwrap();
+        drop(rows);
+        write.finish().unwrap();
+        harness.shard.commit_drain(group, &batches, 40).unwrap();
+        open_both_ways(&harness)
+    };
+    let machine = &super::CAPACITY_LEASE_MACHINE;
+    for edge in machine.edges {
+        store(edge.from, &format!("{}-from", edge.id));
+        let [entries, rows] = store(edge.to, &format!("{}-to", edge.id));
+        assert_eq!(entries, rows, "{}", edge.id);
+        assert_eq!(
+            entries.is_empty(),
+            machine.is_terminal(edge.to),
+            "{}",
+            edge.id
+        );
+    }
+}
+
+// spec: MEDULLA-PLACEMENT-R786.13
+#[test]
+fn the_bound_on_open_leases_names_its_numbers_and_leaves_release_and_sweep_open() {
+    let mut harness = Harness::open("bound");
+    harness.declare(1, 0);
+    let holder = only(
+        harness
+            .acquire("a", "holder-a", LeasePriority::Lane, 10)
+            .unwrap(),
+    );
+    let waiting = only(
+        harness
+            .acquire("b", "holder-b", LeasePriority::Lane, 20)
+            .unwrap(),
+    );
+    assert_eq!(waiting.state, CapacityLeaseState::Queued);
+    // Two are open already, so the store now holds two more than the bound.
+    seed_copies(&harness, &waiting, super::MAX_OPEN, true);
+    let refused = harness
+        .acquire("c", "holder-c", LeasePriority::Lane, 30)
+        .unwrap_err();
+    assert_eq!(
+        refused,
+        "CAPACITY_LEASES_FULL: the graph has no room for 1 more open capacity leases (limit 4096); \
+         repeat the request when a lease is released or expires"
+    );
+    // The way out stays open: a release passes its slot on, and a sweep ends what is overdue.
+    harness.hold(release, &holder, "holder-a", 40).unwrap();
+    assert!(!harness.sweep(100_000).reclaimed_lease_ids.is_empty());
+}
+
+/// Damage the stored row of a lease, and with `earlier` leave the graph as an earlier release did.
+fn damage(harness: &Harness, lease_id: &str, earlier: bool) {
+    let members = harness.shard.graph_members(&[GRAPH]).unwrap();
+    let attempt = format!("damage-{lease_id}");
+    let admitted = harness.shard.admit_maintenance(&members, &attempt);
+    let (group, batches) = admitted.unwrap();
+    let write = super::ShardWrite::open(&harness.shard, &group, &members, &batches).unwrap();
+    {
+        let rows = write.graph(GRAPH).unwrap();
+        let mut leases = rows.open_scoped_table(super::LEASES).unwrap();
+        leases.insert((GRAPH, lease_id), &[0x91, 0x00][..]).unwrap();
+        let mut entries = rows.open_scoped_table(super::IDEMPOTENCY).unwrap();
+        if earlier {
+            entries.remove((GRAPH, "\0open", "")).unwrap();
+            entries.remove((GRAPH, "\0open", lease_id)).unwrap();
+        }
+    }
+    write.finish().unwrap();
+    harness.shard.commit_drain(group, &batches, 40).unwrap();
+}
+
+// spec: MEDULLA-PLACEMENT-R786.13
+/// A damaged lease may hold capacity: a new lease is refused by its name, and never counts it as
+/// nothing. The leases that can be read are released, granted and expired as before.
+#[test]
+fn a_damaged_lease_is_named_and_stops_no_release_and_no_sweep() {
+    for earlier in [false, true] {
+        let mut harness = Harness::open(&format!("damaged-{earlier}"));
+        harness.declare(2, 0);
+        let mut lease = |key: &str, now| {
+            let acquired = harness.acquire(key, "holder", LeasePriority::Lane, now);
+            only(acquired.unwrap())
+        };
+        let (damaged, held, waiting) = (lease("a", 10), lease("b", 20), lease("c", 30));
+        assert_eq!(waiting.state, CapacityLeaseState::Queued);
+        damage(&harness, &damaged.lease_id, earlier);
+
+        let refused = harness
+            .acquire("d", "holder", LeasePriority::Lane, 40)
+            .unwrap_err();
+        assert!(refused.starts_with("STORED_ROW_UNREADABLE: "), "{refused}");
+        assert!(refused.contains("capacity lease 'lease-a'"), "{refused}");
+        assert!(refused.contains("RevokeCapacity"), "{refused}");
+        // The status reports the rest and names the damaged one, to its own tenant only.
+        let page = |tenant: &str, max_count, cursor: Option<&str>| {
+            let request = CapacityStatusRequest {
+                schema_version: V1,
+                tenant_ref: tenant.to_string(),
+                cell_id: Some(CELL.to_string()),
+                lease_id: None,
+                max_count,
+                cursor: cursor.map(str::to_string),
+            };
+            let read = super::read(&harness.shard, GRAPH, &request, DurableCrypto::none());
+            read.unwrap()
+        };
+        let status = page("tenant-a", 10, None);
+        let shown: Vec<_> = status.leases.iter().map(|lease| &lease.lease_id).collect();
+        assert_eq!(shown, [&held.lease_id, &waiting.lease_id]);
+        assert_eq!(status.unreadable_leases, [damaged.lease_id.clone()]);
+        assert_eq!(page("tenant-b", 10, None).unreadable_leases, [""; 0]);
+        let first = page("tenant-a", 1, None);
+        assert_eq!(first.leases, []);
+        let next = page("tenant-a", 1, first.next_cursor.as_deref());
+        assert_eq!(next.leases[0].lease_id, held.lease_id);
+
+        let own = harness.hold(release, &damaged, "holder", 45).unwrap_err();
+        assert!(own.contains("capacity lease 'lease-a'"), "{own}");
+
+        harness.hold(release, &held, "holder", 50).unwrap();
+        assert_eq!(
+            harness.state(&waiting.lease_id),
+            CapacityLeaseState::Granted
+        );
+        let expired = harness.sweep(100_000);
+        assert_eq!(expired.reclaimed_lease_ids, [waiting.lease_id]);
+        let still = harness.acquire("e", "holder", LeasePriority::Lane, 100_010);
+        assert!(still.unwrap_err().contains("'lease-a'"));
+
+        // The way out the text names. A lease of another tenant reads as not found.
+        let foreign = harness.revoke("tenant-b", &damaged.lease_id, 100_020);
+        assert_eq!(foreign.unwrap().decision, CapacityDecision::NotFound);
+        let ended = harness.revoke("tenant-a", &damaged.lease_id, 100_030);
+        let ended = ended.unwrap().leases.remove(0);
+        assert_eq!(ended.state, CapacityLeaseState::Revoked);
+        assert_eq!(ended.work_item_id, damaged.work_item_id);
+        let last = ended.transitions.last().unwrap();
+        assert_eq!(last.event, CapacityLeaseEvent::Revoke);
+        let again = harness.revoke("tenant-a", &damaged.lease_id, 100_040);
+        assert!(again.unwrap_err().starts_with("TRANSITION_REFUSED"));
+        // Both places of the cell are free, and no third.
+        for (key, state) in [
+            ("f", CapacityLeaseState::Granted),
+            ("g", CapacityLeaseState::Granted),
+            ("h", CapacityLeaseState::Queued),
+        ] {
+            let next = harness.acquire(key, "holder", LeasePriority::Lane, 100_050);
+            assert_eq!(only(next.unwrap()).state, state, "{key}");
+        }
+    }
+}
+
+// spec: MEDULLA-PLACEMENT-R786.13
+/// Two damaged leases, one that holds a place and one that waits: the place stays taken until
+/// both are ended, and then goes to the next in the queue.
+#[test]
+fn the_place_of_a_damaged_lease_is_free_after_the_last_one_ends() {
+    let mut harness = Harness::open("damaged-two");
+    harness.declare(1, 0);
+    let mut lease = |key: &str, now| {
+        let acquired = harness.acquire(key, "holder", LeasePriority::Lane, now);
+        only(acquired.unwrap())
+    };
+    let (holds, waits, next) = (lease("a", 10), lease("b", 20), lease("c", 30));
+    damage(&harness, &holds.lease_id, false);
+    damage(&harness, &waits.lease_id, false);
+    harness.revoke("tenant-a", &waits.lease_id, 40).unwrap();
+    assert_eq!(harness.state(&next.lease_id), CapacityLeaseState::Queued);
+    harness.revoke("tenant-a", &holds.lease_id, 50).unwrap();
+    assert_eq!(harness.state(&next.lease_id), CapacityLeaseState::Granted);
 }

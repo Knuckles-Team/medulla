@@ -319,11 +319,15 @@ struct EntailmentSeam;
 
 #[cfg(feature = "epistemic-tms")]
 impl medulla_server_api::api::entailment_authority::EntailmentAuthority for EntailmentSeam {
-    fn is_stale<'a>(
+    fn status<'a>(
         &'a self,
         persist_dir: Option<&'a str>,
         graph: &'a str,
-    ) -> medulla_server_api::api::reentry::SeamFuture<'a, Result<bool, String>> {
+    ) -> medulla_server_api::api::reentry::SeamFuture<
+        'a,
+        Result<medulla_server_api::api::entailment_authority::EntailmentStatus, String>,
+    > {
+        use medulla_server_api::api::entailment_authority::EntailmentStatus;
         Box::pin(async move {
             match medulla_h_retrieve::reasoning_projection::stale_materializations(
                 persist_dir,
@@ -331,10 +335,16 @@ impl medulla_server_api::api::entailment_authority::EntailmentAuthority for Enta
             )
             .await
             {
-                Ok((stale, _)) => Ok(!stale.is_empty()),
-                // A graph no reasoning pass has projected holds no materialization.
+                Ok((stale, graph_version)) => Ok(EntailmentStatus {
+                    stale: !stale.is_empty(),
+                    graph_version,
+                }),
+                // No reasoning pass has read the graph yet.
                 Err(error) if error == medulla_h_retrieve::reasoning_projection::NOT_PROJECTED => {
-                    Ok(false)
+                    Ok(EntailmentStatus {
+                        stale: false,
+                        graph_version: 0,
+                    })
                 }
                 Err(error) => Err(error),
             }

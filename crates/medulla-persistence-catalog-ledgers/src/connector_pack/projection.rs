@@ -15,17 +15,20 @@ use medulla_catalog_types::{
     connector_pack::CONNECTOR_PACK_RESULT_SCHEMA_ID,
 };
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
+use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
 use medulla_types_contract::contract::{Digest256, ResourceId};
-use medulla_types_contract::transition_refused::MachineState;
 use redb::ReadableTable;
 
 use super::{ConnectorPackBodyHolderRow, ConnectorPackHeadRow, ConnectorPackMemberRow};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::admitted::{
-    PackOwnerWrite, PackWriteEffects, PackWriteIdentity,
+    PackOwnerWrite, PackWriteEffects, PackWriteIdentity, PackWriteJob, PackWriteStaged,
+};
+use medulla_persistence_records::connector_pack_rows::projection_retry::{
+    FailedAttempt, PackProjectionRetry, ProjectionOutcome,
 };
 
 /// One semantic body of the pack head a projection reads from blob storage.
@@ -129,6 +132,16 @@ pub trait ConnectorPackProjectionExt {
         context: AgentLibraryMutationContext,
         plan: &ConnectorPackProjectionPlan,
         projection: PackProjectionState,
+    ) -> Result<PackImportReceipt, String>;
+
+    /// Record that an attempt to project `plan` failed (MEDULLA-TYPED-PACKS-R096.2): what the
+    /// head shows, and when the next attempt is due, in one write. A projection that applied
+    /// refuses it.
+    fn fail_connector_pack_projection(
+        &self,
+        context: AgentLibraryMutationContext,
+        plan: &ConnectorPackProjectionPlan,
+        failed: FailedAttempt,
     ) -> Result<PackImportReceipt, String>;
 
     /// Complete the projection and, for an applied one, leave the surface
@@ -293,6 +306,15 @@ impl ConnectorPackProjectionExt for AgentLibraryStore {
         self.commit_connector_pack_projection_with_surface(context, plan, projection, None)
     }
 
+    fn fail_connector_pack_projection(
+        &self,
+        context: AgentLibraryMutationContext,
+        plan: &ConnectorPackProjectionPlan,
+        failed: FailedAttempt,
+    ) -> Result<PackImportReceipt, String> {
+        end_projection(self, context, plan, ProjectionOutcome::Failed(failed), None)
+    }
+
     fn commit_connector_pack_projection_with_surface(
         &self,
         context: AgentLibraryMutationContext,
@@ -300,39 +322,95 @@ impl ConnectorPackProjectionExt for AgentLibraryStore {
         projection: PackProjectionState,
         surface: Option<Vec<medulla_catalog_types::connector_pack::PackSurfaceFacts>>,
     ) -> Result<PackImportReceipt, String> {
-        validate_projection_identity(&context, plan, &projection)?;
-        let outbox = match (&projection, surface) {
-            (PackProjectionState::Applied { .. }, Some(members)) => {
-                vec![surface_intent(plan, members)?]
+        let outcome = match projection {
+            PackProjectionState::Applied {
+                graph,
+                graph_version,
+            } => ProjectionOutcome::Applied {
+                graph,
+                graph_version,
+            },
+            PackProjectionState::Failed { code, detail } => {
+                ProjectionOutcome::Failed(FailedAttempt::last(code, detail))
             }
-            _ => Vec::new(),
+            PackProjectionState::None | PackProjectionState::Pending => {
+                return Err("connector pack projection completion must be terminal".into())
+            }
         };
-        let identity = PackWriteIdentity {
+        end_projection(self, context, plan, outcome, surface)
+    }
+}
+
+fn end_projection(
+    store: &AgentLibraryStore,
+    context: AgentLibraryMutationContext,
+    plan: &ConnectorPackProjectionPlan,
+    outcome: ProjectionOutcome,
+    surface: Option<Vec<medulla_catalog_types::connector_pack::PackSurfaceFacts>>,
+) -> Result<PackImportReceipt, String> {
+    validate_projection_identity(&context, plan, &outcome)?;
+    let outbox = match (&outcome, surface) {
+        (ProjectionOutcome::Applied { .. }, Some(members)) => vec![surface_intent(plan, members)?],
+        _ => Vec::new(),
+    };
+    // Projections that end at the same time share a durable commit with each other and with
+    // the imports that wait for one; each keeps its own identity, ledger row and answer.
+    let result = store.commit_joined_import(Box::new(ProjectionWrite {
+        context,
+        plan: plan.clone(),
+        outcome,
+        outbox,
+    }))?;
+    match result {
+        PackImportResult::Imported { receipt } => Ok(*receipt),
+        PackImportResult::Unchanged { .. } | PackImportResult::Rejected { .. } => {
+            Err("CORRUPT_MUTATION_LEDGER: projection replay is not imported".into())
+        }
+    }
+}
+
+/// The end of one projection as the library commits it, by itself or with other pack writes.
+struct ProjectionWrite {
+    context: AgentLibraryMutationContext,
+    plan: ConnectorPackProjectionPlan,
+    outcome: ProjectionOutcome,
+    outbox: Vec<MutationOutboxIntent>,
+}
+
+impl PackWriteJob<PackImportResult> for ProjectionWrite {
+    fn context(&self) -> &AgentLibraryMutationContext {
+        &self.context
+    }
+
+    fn identity(&self) -> PackWriteIdentity<'_> {
+        PackWriteIdentity {
             purpose: "connector-pack:reproject",
             kind: "connector-pack-reproject",
             slug: "connector-pack-projection",
-            subject: plan.connector.as_str(),
-            revision: plan.head.binding_revision,
-            discriminator: Some(&plan.record_id),
+            subject: self.plan.connector.as_str(),
+            revision: self.plan.head.binding_revision,
+            discriminator: Some(&self.plan.record_id),
             result_schema: CONNECTOR_PACK_RESULT_SCHEMA_ID,
             noun: "connector pack projection",
-        };
-        let effects = PackWriteEffects {
-            operations: projection_operations(plan, &projection),
-            outbox,
-        };
-        let result = self.commit_pack_write(&context, identity, effects, |write, _| {
-            let updated = apply_projection_rows(write, plan, projection)?;
-            Ok(PackImportResult::Imported {
-                receipt: Box::new(updated),
-            })
-        })?;
-        match result {
-            PackImportResult::Imported { receipt } => Ok(*receipt),
-            PackImportResult::Unchanged { .. } | PackImportResult::Rejected { .. } => {
-                Err("CORRUPT_MUTATION_LEDGER: projection replay is not imported".into())
-            }
         }
+    }
+
+    fn effects(&self) -> Result<PackWriteEffects, String> {
+        Ok(PackWriteEffects {
+            operations: projection_operations(&self.plan, &self.outcome),
+            outbox: self.outbox.clone(),
+        })
+    }
+
+    fn apply(
+        &self,
+        write: &PackOwnerWrite<'_>,
+        _staged: &PackWriteStaged,
+    ) -> Result<PackImportResult, String> {
+        let receipt = apply_projection_rows(write, &self.plan, &self.outcome)?;
+        Ok(PackImportResult::Imported {
+            receipt: Box::new(receipt),
+        })
     }
 }
 
@@ -340,7 +418,7 @@ impl ConnectorPackProjectionExt for AgentLibraryStore {
 fn surface_intent(
     plan: &ConnectorPackProjectionPlan,
     members: Vec<medulla_catalog_types::connector_pack::PackSurfaceFacts>,
-) -> Result<medulla_mutation_types::mutation_scope::MutationOutboxIntent, String> {
+) -> Result<MutationOutboxIntent, String> {
     let event = medulla_catalog_types::connector_pack::PackSurfaceEvent {
         tenant_id: plan.tenant_id.clone(),
         connector: plan.connector.as_str().to_string(),
@@ -415,28 +493,12 @@ fn receipt_matches_record(
 
 /// The per-pack projection retry state on the pack head, over the Agent Library store.
 pub trait ConnectorPackProjectionRetryExt {
-    /// Record `retry` as the projection retry state of `plan`'s head
-    /// (MEDULLA-TYPED-PACKS-R096.2). One write per attempt: the attempt is part of
-    /// the replay identity, so a re-delivered attempt replays and a later one
-    /// writes.
-    fn record_connector_pack_projection_retry(
-        &self,
-        context: AgentLibraryMutationContext,
-        plan: &ConnectorPackProjectionPlan,
-        retry: &medulla_persistence_records::connector_pack_rows::projection_retry::PackProjectionRetry,
-    ) -> Result<(), String>;
-
     /// The projection retry state of `connector`'s current head record, if any.
     fn connector_pack_projection_retry(
         &self,
         tenant_id: &str,
         connector: &ResourceId,
-    ) -> Result<
-        Option<
-            medulla_persistence_records::connector_pack_rows::projection_retry::PackProjectionRetry,
-        >,
-        String,
-    >;
+    ) -> Result<Option<PackProjectionRetry>, String>;
 
     /// The connectors of `tenant_id` whose current head has a retry due at `now_ms`.
     fn due_connector_pack_retries(
@@ -447,85 +509,11 @@ pub trait ConnectorPackProjectionRetryExt {
 }
 
 impl ConnectorPackProjectionRetryExt for AgentLibraryStore {
-    fn record_connector_pack_projection_retry(
-        &self,
-        context: AgentLibraryMutationContext,
-        plan: &ConnectorPackProjectionPlan,
-        retry: &medulla_persistence_records::connector_pack_rows::projection_retry::PackProjectionRetry,
-    ) -> Result<(), String> {
-        if context.tenant_id != plan.tenant_id || retry.record_id != plan.record_id {
-            return Err("connector pack projection retry differs from its plan".into());
-        }
-        let discriminator = format!("{}#retry-{}", plan.record_id, retry.attempt);
-        let identity = PackWriteIdentity {
-            purpose: "connector-pack:reproject",
-            kind: "connector-pack-projection-retry",
-            slug: "connector-pack-projection",
-            subject: plan.connector.as_str(),
-            revision: plan.head.binding_revision,
-            discriminator: Some(&discriminator),
-            result_schema: CONNECTOR_PACK_RESULT_SCHEMA_ID,
-            noun: "connector pack projection retry",
-        };
-        let effects = PackWriteEffects {
-            operations: vec![MutationOperation {
-                ordinal: 0,
-                surface: MutationSurface::Lifecycle,
-                domain: DurabilityDomain::ControlPlane,
-                method: Method::ApplyMutation {
-                    event_type: format!("connector_pack_projection_{}", retry.phase.stored()),
-                    query: format!("{}:{}", discriminator, plan.head.pack_digest),
-                    idempotency_key: None,
-                },
-            }],
-            outbox: Vec::new(),
-        };
-        let retry = retry.clone();
-        let result = self.commit_pack_write(&context, identity, effects, |write, _| {
-            let tenant = plan.tenant_id.as_str();
-            let connector = plan.connector.as_str();
-            let mut heads = write.open_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
-            let current = heads
-                .get((tenant, connector))
-                .map_err(|error| error.to_string())?
-                .ok_or_else(|| "PACK_PLAN_STALE: connector pack head disappeared".to_string())?;
-            let mut head: ConnectorPackHeadRow =
-                medulla_persistence_records::connector_pack_rows::decode_stored(
-                    current.value(),
-                    "connector pack head",
-                )?;
-            drop(current);
-            if head.head.record_id != plan.record_id {
-                return Err("PACK_PLAN_STALE: connector pack head changed".into());
-            }
-            head.projection_retry = Some(retry);
-            let bytes =
-                medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;
-            heads
-                .insert((tenant, connector), bytes.as_slice())
-                .map_err(|error| error.to_string())?;
-            Ok(PackImportResult::Imported {
-                receipt: Box::new(head.receipt),
-            })
-        })?;
-        match result {
-            PackImportResult::Imported { .. } => Ok(()),
-            PackImportResult::Unchanged { .. } | PackImportResult::Rejected { .. } => {
-                Err("CORRUPT_MUTATION_LEDGER: projection retry replay is not imported".into())
-            }
-        }
-    }
-
     fn connector_pack_projection_retry(
         &self,
         tenant_id: &str,
         connector: &ResourceId,
-    ) -> Result<
-        Option<
-            medulla_persistence_records::connector_pack_rows::projection_retry::PackProjectionRetry,
-        >,
-        String,
-    > {
+    ) -> Result<Option<PackProjectionRetry>, String> {
         medulla_agent_types::agent_library::validate_key(tenant_id, connector.as_str())?;
         let read = self.read()?;
         let heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
@@ -540,9 +528,7 @@ impl ConnectorPackProjectionRetryExt for AgentLibraryStore {
                 row.value(),
                 "connector pack head",
             )?;
-        Ok(head
-            .projection_retry
-            .filter(|retry| retry.record_id == head.head.record_id))
+        Ok(head.graph_retry().cloned())
     }
 
     fn due_connector_pack_retries(
@@ -558,14 +544,11 @@ impl ConnectorPackProjectionRetryExt for AgentLibraryStore {
             let Ok(head) = head else {
                 continue;
             };
-            let Some(retry) = head.projection_retry.as_ref() else {
-                continue;
+            let of_catalog = head.catalog.as_ref().and_then(|state| state.retry());
+            let is_due = |retry: &PackProjectionRetry| {
+                !retry.is_terminal() && retry.next_attempt_ms <= now_ms
             };
-            if retry.record_id == head.head.record_id
-                && !retry.is_terminal()
-                && retry.next_attempt_ms <= now_ms
-                && head.head.visible_record_id.as_deref() != Some(head.head.record_id.as_str())
-            {
+            if head.graph_retry().into_iter().chain(of_catalog).any(is_due) {
                 due.push(connector);
             }
         }
@@ -576,30 +559,29 @@ impl ConnectorPackProjectionRetryExt for AgentLibraryStore {
 fn validate_projection_identity(
     context: &AgentLibraryMutationContext,
     plan: &ConnectorPackProjectionPlan,
-    projection: &PackProjectionState,
+    outcome: &ProjectionOutcome,
 ) -> Result<(), String> {
     if context.tenant_id != plan.tenant_id {
         return Err("connector pack projection tenant differs from its plan".into());
     }
-    match projection {
-        PackProjectionState::Applied {
+    match outcome {
+        ProjectionOutcome::Applied {
             graph,
             graph_version,
-        } if reserved_projection_graph(graph) && *graph_version > 0 => Ok(()),
-        PackProjectionState::Failed { code, detail }
-            if valid_projection_code(code)
-                && detail.as_deref().is_none_or(valid_failure_detail) =>
-        {
-            Ok(())
+        } => {
+            if reserved_projection_graph(graph) && *graph_version > 0 {
+                Ok(())
+            } else {
+                Err("connector pack projection graph identity is invalid".into())
+            }
         }
-        PackProjectionState::Applied { .. } => {
-            Err("connector pack projection graph identity is invalid".into())
-        }
-        PackProjectionState::Failed { .. } => {
-            Err("connector pack projection failure code is invalid".into())
-        }
-        PackProjectionState::None | PackProjectionState::Pending => {
-            Err("connector pack projection completion must be terminal".into())
+        ProjectionOutcome::Failed(failed) => {
+            let detail = failed.detail.as_deref();
+            if valid_projection_code(&failed.code) && detail.is_none_or(valid_failure_detail) {
+                Ok(())
+            } else {
+                Err("connector pack projection failure code is invalid".into())
+            }
         }
     }
 }
@@ -628,13 +610,11 @@ fn reserved_projection_graph(graph: &str) -> bool {
 
 fn projection_operations(
     plan: &ConnectorPackProjectionPlan,
-    projection: &PackProjectionState,
+    outcome: &ProjectionOutcome,
 ) -> Vec<MutationOperation> {
-    let state = match projection {
-        PackProjectionState::Applied { .. } => "applied",
-        PackProjectionState::Failed { .. } => "failed",
-        PackProjectionState::None => "none",
-        PackProjectionState::Pending => "pending",
+    let state = match outcome {
+        ProjectionOutcome::Applied { .. } => "applied",
+        ProjectionOutcome::Failed(_) => "failed",
     };
     vec![MutationOperation {
         ordinal: 0,
@@ -651,7 +631,7 @@ fn projection_operations(
 fn apply_projection_rows(
     write: &PackOwnerWrite<'_>,
     plan: &ConnectorPackProjectionPlan,
-    projection: PackProjectionState,
+    outcome: &ProjectionOutcome,
 ) -> Result<PackImportReceipt, String> {
     let tenant = plan.tenant_id.as_str();
     let connector = plan.connector.as_str();
@@ -685,12 +665,8 @@ fn apply_projection_rows(
         )?;
     drop(current);
     validate_head_record(tenant, &plan.connector, &head, &record)?;
-    record.projection = projection.clone();
-    head.receipt.projection = projection.clone();
-    if matches!(projection, PackProjectionState::Applied { .. }) {
-        head.head.visible_record_id = Some(plan.record_id.clone());
-        head.projection_retry = None;
-    }
+    head.end_projection(&mut record, outcome)
+        .map_err(|refused| refused.to_string())?;
     let record_bytes =
         medulla_storage_recovery::codec::encode_bounded(&record, "connector pack import record")?;
     imports
@@ -707,7 +683,7 @@ fn apply_projection_rows(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::connector_pack::commit::ConnectorPackCommitExt;
     use crate::connector_pack::ConnectorPackCatalogExt;
@@ -722,7 +698,7 @@ mod tests {
 
     use crate::connector_pack::commit::ConnectorPackCommitPlan;
 
-    fn commit_pack(
+    pub(in crate::connector_pack) fn commit_pack(
         store: &AgentLibraryStore,
         tenant_id: &str,
         connector: &str,
@@ -861,27 +837,8 @@ mod tests {
             0,
             "connector-pack:reproject",
         );
-        assert!(validate_projection_identity(
-            &context,
-            &plan,
-            &PackProjectionState::Applied {
-                graph: format!("pack__{}", "a".repeat(64)),
-                graph_version: 1,
-            }
-        )
-        .is_ok());
-        assert!(
-            validate_projection_identity(&context, &plan, &PackProjectionState::Pending).is_err()
-        );
-        assert!(validate_projection_identity(
-            &context,
-            &plan,
-            &PackProjectionState::Failed {
-                code: "not a code".into(),
-                detail: None,
-            }
-        )
-        .is_err());
+        assert!(validate_projection_identity(&context, &plan, &applied(1)).is_ok());
+        assert!(validate_projection_identity(&context, &plan, &failed("not a code", 1)).is_err());
     }
 
     #[test]
@@ -992,6 +949,79 @@ mod tests {
     }
 
     #[test]
+    fn projections_that_end_together_share_a_commit_and_a_stale_one_takes_none_with_it() {
+        let (_dir, store) = medulla_persistence_records::agent_fixtures::open_agent_store();
+        let names = ["demo-a", "demo-b", "demo-c", "demo-d"];
+        let mut plans = Vec::new();
+        for (nonce, name) in (1..).zip(names) {
+            commit_pack(&store, "tenant-a", name, 1, None, nonce);
+            let connector = ResourceId::new(name).unwrap();
+            plans.push(
+                store
+                    .prepare_connector_pack_projection("tenant-a", &connector)
+                    .unwrap(),
+            );
+        }
+        // Ends the projections of `plans` while the commit is held, so that they meet in one.
+        let end_together = |plans: &[ConnectorPackProjectionPlan], nonce: u8| {
+            std::thread::scope(|scope| {
+                let held = store.hold_joined_imports();
+                let ends: Vec<_> = (nonce..)
+                    .zip(plans)
+                    .map(|(nonce, plan)| {
+                        let context = medulla_persistence_records::agent_fixtures::mutation_context(
+                            &store,
+                            "tenant-a",
+                            &format!("reproject-{}-{nonce}", plan.connector.as_str()),
+                            nonce,
+                            0,
+                            "connector-pack:reproject",
+                        );
+                        let applied = PackProjectionState::Applied {
+                            graph: format!("pack__{}", plan.head.pack_digest),
+                            graph_version: 9,
+                        };
+                        let store = &store;
+                        scope.spawn(move || {
+                            store.commit_connector_pack_projection(context, plan, applied)
+                        })
+                    })
+                    .collect();
+                while held.waiting() < plans.len() {
+                    std::thread::yield_now();
+                }
+                drop(held);
+                ends.into_iter()
+                    .map(|end| end.join().unwrap())
+                    .collect::<Vec<_>>()
+            })
+        };
+        let visible = |name: &str| {
+            let status = store
+                .connector_pack_status("tenant-a", &ResourceId::new(name).unwrap())
+                .unwrap();
+            status.head.unwrap().visible_record_id
+        };
+
+        let both = end_together(&plans[..2], 11);
+        assert!(both.iter().all(Result::is_ok), "{both:?}");
+        assert_eq!(store.last_joined_commit(), 2);
+
+        // The third plan is stale by now, and the fourth ends as if it had been alone.
+        let third = plans[2].head.clone();
+        commit_pack(&store, "tenant-a", "demo-c", 2, Some(third), 21);
+        let mixed = end_together(&plans[2..], 31);
+        assert!(mixed[0]
+            .as_ref()
+            .is_err_and(|error| error.starts_with("PACK_PLAN_STALE:")));
+        assert!(mixed[1].is_ok(), "{mixed:?}");
+        assert_eq!(visible("demo-c"), None);
+        for name in ["demo-a", "demo-b", "demo-d"] {
+            assert_eq!(visible(name), Some(format!("pack-record-{name}-1")));
+        }
+    }
+
+    #[test]
     fn newer_pending_and_failed_head_preserves_prior_visible_record() {
         let (_dir, store) = medulla_persistence_records::agent_fixtures::open_agent_store();
         let first = commit_pack(&store, "tenant-a", "demo", 1, None, 1);
@@ -1070,6 +1100,101 @@ mod tests {
             failed.head.unwrap().visible_record_id.as_deref(),
             Some(first_plan.record_id.as_str())
         );
+    }
+
+    fn end(
+        store: &AgentLibraryStore,
+        key: &str,
+        nonce: u8,
+        outcome: ProjectionOutcome,
+    ) -> Result<PackImportReceipt, String> {
+        let connector = ResourceId::new("demo").unwrap();
+        let plan = store.prepare_connector_pack_projection("tenant-a", &connector)?;
+        let context = medulla_persistence_records::agent_fixtures::mutation_context(
+            store,
+            "tenant-a",
+            key,
+            nonce,
+            0,
+            "connector-pack:reproject",
+        );
+        match outcome {
+            ProjectionOutcome::Failed(failed) => {
+                store.fail_connector_pack_projection(context, &plan, failed)
+            }
+            applied => store.commit_connector_pack_projection(context, &plan, applied.shown()),
+        }
+    }
+
+    fn applied(graph_version: u64) -> ProjectionOutcome {
+        ProjectionOutcome::Applied {
+            graph: format!("pack__{}", "a".repeat(64)),
+            graph_version,
+        }
+    }
+
+    fn failed(code: &str, now_ms: u64) -> ProjectionOutcome {
+        use medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs;
+        ProjectionOutcome::Failed(FailedAttempt {
+            code: code.into(),
+            detail: Some("the cause".into()),
+            retryable: true,
+            now_ms,
+            knobs: RetryKnobs {
+                max_attempts: 2,
+                backoff_ms: 5,
+            },
+        })
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R096.2
+    #[test]
+    fn a_failure_and_its_next_attempt_are_one_write() {
+        let (_dir, store) = medulla_persistence_records::agent_fixtures::open_agent_store();
+        let connector = ResourceId::new("demo").unwrap();
+        commit_pack(&store, "tenant-a", "demo", 1, None, 1);
+        let before = ledger_shape(&store, "tenant-a").0;
+        end(&store, "one", 2, failed("STORE_BUSY", 10)).unwrap();
+        assert_eq!(ledger_shape(&store, "tenant-a").0, before + 1);
+        let shown = store.connector_pack_status("tenant-a", &connector).unwrap();
+        assert_eq!(shown.projection, failed("STORE_BUSY", 10).shown());
+        let retry = || {
+            let retry = store.connector_pack_projection_retry("tenant-a", &connector);
+            retry.unwrap()
+        };
+        assert_eq!(retry().unwrap().next_attempt_ms, 15);
+        let due = |now| store.due_connector_pack_retries("tenant-a", now).unwrap();
+        assert!(due(14).is_empty());
+        assert_eq!(due(15), [connector.clone()]);
+        // The second failure is the last one, and the head may still be projected.
+        end(&store, "two", 3, failed("STORE_BUSY", 20)).unwrap();
+        assert!(retry().unwrap().is_terminal());
+        assert!(due(u64::MAX).is_empty());
+        end(&store, "three", 4, applied(3)).unwrap();
+        assert_eq!(retry(), None);
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R096.2
+    #[test]
+    fn an_applied_projection_never_becomes_a_failed_one() {
+        let (_dir, store) = medulla_persistence_records::agent_fixtures::open_agent_store();
+        let connector = ResourceId::new("demo").unwrap();
+        commit_pack(&store, "tenant-a", "demo", 1, None, 1);
+        end(&store, "one", 2, applied(3)).unwrap();
+        let before = store.connector_pack_status("tenant-a", &connector).unwrap();
+        let refused = end(&store, "two", 3, failed("BODY_MISSING", 10)).unwrap_err();
+        assert!(
+            refused.starts_with("TRANSITION_REFUSED: PackProjectionMachine"),
+            "{refused}"
+        );
+        let after = store.connector_pack_status("tenant-a", &connector).unwrap();
+        assert_eq!(after.projection, before.projection);
+        assert_eq!(after.head, before.head);
+        assert_eq!(after.projection, applied(3).shown());
+        // An administrator may project it once more.
+        end(&store, "three", 4, applied(4)).unwrap();
+        let again = store.connector_pack_status("tenant-a", &connector).unwrap();
+        assert_eq!(again.projection, applied(4).shown());
     }
 
     #[test]

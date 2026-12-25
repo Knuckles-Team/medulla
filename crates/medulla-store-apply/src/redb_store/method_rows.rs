@@ -89,6 +89,13 @@ pub fn apply_method_rows_ref(
             nodes
                 .insert((graph, node_id.as_str()), blob.as_ref())
                 .map_err(|e| e.to_string())?;
+            open_items::note_encoded(
+                work_item_transitions,
+                graph,
+                node_id,
+                properties_msgpack,
+                crypto,
+            )?;
         }
         Method::CreateNodeIfAbsent {
             node_id,
@@ -100,6 +107,13 @@ pub fn apply_method_rows_ref(
                 nodes
                     .insert(key, blob.as_ref())
                     .map_err(|e| e.to_string())?;
+                open_items::note_encoded(
+                    work_item_transitions,
+                    graph,
+                    node_id,
+                    properties_msgpack,
+                    crypto,
+                )?;
             }
         }
         Method::RemoveNode { node_id } => {
@@ -124,6 +138,7 @@ pub fn apply_method_rows_ref(
                 conditions_msgpack,
                 updates_msgpack,
                 nodes,
+                work_item_transitions,
                 crypto,
             )?;
         }
@@ -178,7 +193,7 @@ pub fn apply_method_rows_ref(
         // commit a no-op graph delete.
         Method::ClearGraph | Method::DeleteGraph { .. } => {
             sealed_rows::refuse_record_clear(nodes, crypto, records)?;
-            clear_graph_rows(graph, nodes, edges, ledger)?;
+            clear_graph_rows(graph, nodes, work_item_transitions, edges, ledger)?;
             semantic.remove(graph).map_err(|error| error.to_string())?;
         }
         Method::AddEmbedding { node_id, embedding } => {

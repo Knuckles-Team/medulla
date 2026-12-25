@@ -10,4 +10,7 @@ pub mod connector_pack;
 
 pub use cluster::try_handle;
 pub use connector_pack::handle_connector_pack;
-pub use connector_pack::release_approval::activate_held_release;
+pub use connector_pack::release_approval::{
+    activate_held_release, awaited_request, bind_held_release, reject_held_release,
+    require_release_requester,
+};

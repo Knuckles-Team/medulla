@@ -14,6 +14,7 @@ pub fn apply_cas_node_fields_row(
     conditions_msgpack: &[u8],
     updates_msgpack: &[u8],
     nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
+    transitions: &mut ScopedOwnerTableMut<'_, (&str, &str, u64), &[u8]>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
     let Some(current) = nodes
@@ -38,6 +39,7 @@ pub fn apply_cas_node_fields_row(
         nodes
             .insert((graph, node_id), blob.as_ref())
             .map_err(|e| e.to_string())?;
+        open_items::note(transitions, graph, node_id, &props, crypto)?;
     }
     Ok(())
 }
@@ -300,6 +302,7 @@ pub fn apply_batch_add_node_row(
     mut properties_msgpack: Vec<u8>,
     upsert: bool,
     nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
+    transitions: &mut ScopedOwnerTableMut<'_, (&str, &str, u64), &[u8]>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
     if upsert {
@@ -322,7 +325,7 @@ pub fn apply_batch_add_node_row(
     nodes
         .insert((graph, id), sealed.as_ref())
         .map_err(|error| error.to_string())?;
-    Ok(())
+    open_items::note_encoded(transitions, graph, id, &properties_msgpack, crypto)
 }
 
 /// `BatchOperation::AddEdge`.  Both endpoints must exist at this point in the
@@ -450,6 +453,7 @@ pub fn apply_batch_rows(
                     properties_msgpack,
                     upsert,
                     nodes,
+                    transitions,
                     crypto,
                 )?;
             }

@@ -135,6 +135,93 @@ pub fn expand_write_focus(
     focus
 }
 
+/// The triples of a change one shape reads, by node, and how the shape goes on from them.
+pub struct FocusWalk<'a> {
+    /// The subjects of the triples.
+    pub subjects: &'a BTreeSet<String>,
+    /// The objects of the triples, without the classes of `rdf:type`.
+    pub objects: &'a BTreeSet<String>,
+    /// Those classes.
+    pub classes: &'a BTreeSet<String>,
+    /// How far the shape reaches.
+    pub radius: usize,
+    /// Whether it reads along outgoing edges alone.
+    pub forward: bool,
+    /// The predicates it can take a step over.
+    pub follows: &'a dyn Fn(&str) -> bool,
+}
+
+/// Add to `focus` what decides one shape after a change (MEDULLA-TYPED-PACKS-R051.6).
+///
+/// A shape that reads forward changes its verdict only on nodes that lead to a subject of the
+/// change, and reads what those lead to: each node is read with its outgoing edges, so a node
+/// many others point to, such as the library of an entry, does not bring the others in. Another
+/// shape is followed in both directions, as [`expand_write_focus`] does.
+pub fn expand_shape_focus(core: &dyn GraphRows, focus: &mut Focus, walk: &FocusWalk<'_>) {
+    let mut own = Focus::default();
+    let follows = |source: &str, target: &str| {
+        core.edge_properties(source, target).iter().any(|blob| {
+            medulla_types::msgpack::decode_edge_relationship(blob)
+                .is_some_and(|relationship| (walk.follows)(&relationship))
+        })
+    };
+    let leads_to = |id: &str| {
+        let mut others = core.predecessors(id);
+        others.retain(|other| follows(other, id));
+        others
+    };
+    let mut frontier: Vec<(String, bool)> = Vec::new();
+    if walk.forward {
+        let mut nodes: Vec<String> = walk.subjects.iter().cloned().collect();
+        let mut seen = walk.subjects.clone();
+        for _ in 0..walk.radius {
+            nodes = nodes
+                .iter()
+                .flat_map(|id| leads_to(id))
+                .filter(|other| seen.insert(other.clone()))
+                .collect();
+            if nodes.is_empty() {
+                break;
+            }
+        }
+        seen.extend(walk.objects.iter().cloned());
+        frontier.extend(seen.into_iter().map(|id| (id, true)));
+    } else {
+        let ends = walk.subjects.union(walk.objects);
+        frontier.extend(ends.map(|id| (id.clone(), false)));
+    }
+    frontier.extend(walk.classes.iter().map(|id| (id.clone(), true)));
+    frontier.retain(|(id, forward_only)| own.reach(id, *forward_only));
+    for _ in 0..walk.radius {
+        let mut next = Vec::new();
+        for (id, forward_only) in &frontier {
+            for other in core.successors(id) {
+                let crossed = *forward_only || only_types(core, id, &other);
+                if follows(id, &other) && own.reach(&other, crossed) {
+                    next.push((other, crossed));
+                }
+            }
+            if *forward_only {
+                continue;
+            }
+            for other in leads_to(id) {
+                if own.reach(&other, false) {
+                    next.push((other, false));
+                }
+            }
+        }
+        if next.is_empty() {
+            break;
+        }
+        frontier = next;
+    }
+    for (ids, forward_only) in [(own.open, false), (own.forward_only, true)] {
+        for id in ids {
+            focus.reach(&id, forward_only);
+        }
+    }
+}
+
 /// Whether every edge from `source` to `target` is an `rdf:type` edge.
 fn only_types(core: &dyn GraphRows, source: &str, target: &str) -> bool {
     let edges = core.edge_properties(source, target);

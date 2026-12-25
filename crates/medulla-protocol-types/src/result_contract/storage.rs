@@ -163,6 +163,8 @@ method_results! {
     ConnectorPackCatalogRequestOwnerPrincipal(ConnectorPack / "catalog_request_owner_principal") => Raw<String>;
     ConnectorPackConformanceEvidence(ConnectorPack / "conformance_evidence") => Raw<ConformanceEvidence>;
     ConnectorPackRevokeConformanceEvidence(ConnectorPack / "revoke_conformance_evidence") => Raw<ConformanceEvidence>;
+    ConnectorPackOverview(ConnectorPack / "overview") => Raw<medulla_catalog_types::connector_pack::overview::ConnectorPackOverview>;
+    ConnectorPackDescribe(ConnectorPack / "describe") => Raw<medulla_catalog_types::connector_pack::describe::ConnectorPackDescribeResult>;
     DataProductRegister(DataProductRegister) => Raw<medulla_catalog_source_types::data_product::DataProductRegistered>;
     AccessRequestOpen(AccessRequestOpen) => Raw<medulla_catalog_source_types::data_product::AccessRequest>;
     AccessRequestDecide(AccessRequestDecide) => Raw<medulla_catalog_source_types::data_product::AccessRequest>;

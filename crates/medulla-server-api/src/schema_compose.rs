@@ -144,7 +144,9 @@ const SCHEMA_ENTRY_ABOX_BUDGET: medulla_reasoner::owl::DerivationBudget =
 pub fn validate_entering_schema(sources: &GraphSchemaSources) -> Result<(), String> {
     sources.validate()?;
     accepted::AcceptedSchemas::process().check(sources, SCHEMA_ENTRY_ABOX_STEPS, || {
-        compose_checked(sources)?.require_abox_consistency(SCHEMA_ENTRY_ABOX_BUDGET)
+        let composed = compose_checked(sources)?;
+        composed.policy().require_applied_targets()?;
+        composed.require_abox_consistency(SCHEMA_ENTRY_ABOX_BUDGET)
     })
 }
 
@@ -275,13 +277,9 @@ fn compose_beside<'a>(
     let mut seen_documents = BTreeSet::new();
     for (source_id, document) in documents {
         reject_base_directive(source_id, document, shapes)?;
-        let document_digest =
-            medulla_types_contract::contract::Digest256::sha256(document.as_bytes()).to_hex();
-        if held.documents.contains(&document_digest) || !seen_documents.insert(document_digest) {
-            continue;
-        }
-        let parsed =
-            medulla_rdf::mapping::parse_turtle_for_composition(document).map_err(|error| {
+        // The parse that judged the claims of the document at its attach.
+        let (document_digest, parsed) = medulla_graph_schema_sources::parsed_document(document)
+            .map_err(|error| {
                 format!(
                     "{}: source '{source_id}': {error}",
                     if shapes {
@@ -291,6 +289,11 @@ fn compose_beside<'a>(
                     }
                 )
             })?;
+        let document_digest = document_digest.to_hex();
+        if held.documents.contains(&document_digest) || !seen_documents.insert(document_digest) {
+            continue;
+        }
+        let parsed = parsed.triples();
         if parsed.len() > medulla_graph_schema_sources::MAX_SCHEMA_DOCUMENT_TRIPLES {
             return Err(format!(
                 "SCHEMA_SOURCES_TOO_LARGE: source '{source_id}' has {} triples; maximum is {}",
@@ -298,15 +301,15 @@ fn compose_beside<'a>(
                 medulla_graph_schema_sources::MAX_SCHEMA_DOCUMENT_TRIPLES
             ));
         }
-        validate_imports(source_id, &parsed, shapes)?;
+        validate_imports(source_id, parsed, shapes)?;
         if shapes {
-            reject_remote_sparql_service(source_id, &parsed)?;
+            reject_remote_sparql_service(source_id, parsed)?;
         }
         let scope = hex::encode(
             medulla_types_contract::contract::Digest256::sha256(source_id.as_bytes()).as_bytes(),
         );
         for triple in parsed {
-            let triple = scope_blank_nodes(triple, &scope[..16])?;
+            let triple = scope_blank_nodes(triple.clone(), &scope[..16])?;
             let key = triple.to_string();
             if !held.triples.contains(&key) && seen.insert(key.clone()) {
                 composed.push(Composed {
@@ -1124,7 +1127,13 @@ ex:parent a owl:ReflexiveProperty .
         // +204: the :ProposalMachine (MEDULLA-SDLC-R017.6), :ProjectModeMachine
         // (MEDULLA-SDLC-R012.8) and :DeliveryAssignmentMachine (MEDULLA-SDLC-R019.7) blocks
         // in state-machines-v1.ttl.
-        assert_eq!(composed.ontology.len(), 33_017);
+        // +661, an RDF parse of state-machines-v1.ttl by machine:
+        // +106 OpenEntries (MEDULLA-DURABLE-KERNEL-R028.2.3), +69 ContentUpgrade (R070.7), +115
+        // SourceApproval (MEDULLA-SRC-AUTH-R003.8), +169 PackCatalog (MEDULLA-TYPED-PACKS-R106.10),
+        // +67 JoinedImport (R041.6), +101 ReasoningPause (MEDULLA-FEDERATED-QUERY-R004), +24 the
+        // edges P09 to P12 of PackProjection (R096.2) and +10 the event Supersede with its edge
+        // and the guard class of PackRelease (R107.2).
+        assert_eq!(composed.ontology.len(), 33_678);
 
         let ontology_subjects: BTreeSet<String> = composed
             .ontology
@@ -1271,7 +1280,8 @@ ex:parent a owl:ReflexiveProperty .
         // jesus-christ-ethiopian-bible +40, commercial +5; the rest of the total's +405 is the
         // 12 header triples of the two new modules and their 2 catalog imports.
         // +50 (MEDULLA-CQ-XSRC-R013): the peer key relationships (see the total pin).
-        assert_eq!(semantic_axioms, 32_353);
+        // +865: the state machines of the pin above, +204 and +661.
+        assert_eq!(semantic_axioms, 33_218);
 
         let count_type = |object: &str| {
             composed
@@ -1398,7 +1408,10 @@ ex:parent a owl:ReflexiveProperty .
             // (the independent parse reads 1819 -> 1839, the same +20).
             // +12 (the same parse, 1839 -> 1851): the ten jesus-christ-ethiopian-bible classes
             // (e31b79613b) and the link-key module's two (41e1d2e501).
-            1855
+            // +37: six named subclass axioms for each of the six new state machines and the guard
+            // class of PackRelease (see the total pin).
+            // +18: six for each of the three machines of the total pin's +204.
+            1910
         );
     }
 

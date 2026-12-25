@@ -109,8 +109,6 @@ fn completed_literal_is_refused() {
     let error = super::stored_status(&row).unwrap_err();
     assert!(error.starts_with("WORK_ITEM_STATUS_UNKNOWN"), "{error}");
     assert!(!super::is_terminal_row(&row));
-    let error = super::super::is_submit_work_item_inflight_row(&row, "tenant-a").unwrap_err();
-    assert!(error.contains("completed"), "{error}");
     // A firing on the row is refused and leaves it unchanged.
     let mut fired = row.clone();
     let facts = super::row_facts(&row, 0.0, false);

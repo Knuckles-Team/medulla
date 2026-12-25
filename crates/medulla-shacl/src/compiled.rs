@@ -7,15 +7,15 @@
 
 use std::collections::{HashMap, HashSet};
 
-use medulla_rdf::oxrdf::{Graph, NamedNode, NamedOrBlankNode, Term, Triple};
+use medulla_rdf::oxrdf::{Graph, NamedNode, NamedNodeRef, NamedOrBlankNode, Term, Triple};
 
 use crate::icv::{introduced_violations, IcvViolation};
-use crate::radius::{shape_radius, FocusRadius};
-use crate::reads::{shape_reads, Reads};
+use crate::radius::{reads_forward, shape_radius, FocusRadius};
+use crate::reads::{shape_reads, shape_steps, Reads};
 use crate::report::ValidationReport;
 use crate::shapes::{Constraint, Path, Shape, ShapesGraph, SparqlConstraint, Target};
 use crate::validate::Validator;
-use crate::vocab::RDF_TYPE;
+use crate::vocab::{self, RDF_TYPE};
 
 /// Every shape and SPARQL constraint a shapes graph's roots reach, by node.
 #[derive(Debug, Default)]
@@ -79,7 +79,11 @@ impl ParsedShapes {
 struct Root {
     id: Term,
     reads: Reads,
+    /// The part of `reads` its constraints read ([`shape_steps`]).
+    steps: Reads,
     radius: FocusRadius,
+    /// Whether it reads along outgoing edges alone ([`reads_forward`]).
+    forward: bool,
     /// The classes whose instances are its focus nodes; `None` when it finds some otherwise.
     classes: Option<Vec<NamedNode>>,
     /// Whether its evaluation can fail on some data ([`ParsedShapes::can_fail`]).
@@ -95,7 +99,9 @@ impl Root {
         };
         Root {
             reads: shape_reads(held, &shape),
+            steps: shape_steps(held, &shape),
             radius: subject(&id).map_or(FocusRadius::Unbounded, |node| shape_radius(graph, &node)),
+            forward: subject(&id).is_some_and(|node| reads_forward(graph, &node)),
             classes: shape.targets.iter().map(class).collect(),
             can_fail: parsed.can_fail(&id, &mut HashSet::new()),
             id,
@@ -125,6 +131,20 @@ impl Root {
 pub struct PolicyScope {
     roots: Vec<usize>,
     radius: FocusRadius,
+}
+
+/// How one root shape of a scope finds what decides its results (MEDULLA-TYPED-PACKS-R051.6).
+#[derive(Debug, Clone, Copy)]
+pub struct ShapeWalk<'p> {
+    /// The triples its results depend on: a walk starts at those of the change.
+    pub reads: &'p Reads,
+    /// The triples its constraints read: a walk goes on over no other predicate.
+    pub steps: &'p Reads,
+    /// How far it reaches.
+    pub radius: FocusRadius,
+    /// Whether it reads its focus nodes along outgoing edges alone, so a change is decided by the
+    /// nodes that lead to a subject of it and what those lead to.
+    pub forward: bool,
 }
 
 impl PolicyScope {
@@ -174,6 +194,26 @@ impl CompiledPolicy {
         }
     }
 
+    /// Refuse shapes that select their nodes with `sh:target`: no query or custom target is
+    /// evaluated, so such a shape would accept everything without a word.
+    pub fn require_applied_targets(&self) -> Result<(), String> {
+        let shapes = ShapesGraph::new(&self.graph);
+        let unapplied = self
+            .graph
+            .triples_for_predicate(NamedNodeRef::new_unchecked(vocab::TARGET))
+            .map(|triple| Term::from(triple.subject.into_owned()))
+            .filter(|shape| !shapes.parse_shape(shape).deactivated)
+            .map(|shape| shapes.shape_name(&shape))
+            .min();
+        match unapplied {
+            Some(shape) => Err(format!(
+                "the shape {shape} selects its nodes with sh:target, which is not evaluated; use \
+                 sh:targetClass, sh:targetNode, sh:targetSubjectsOf or sh:targetObjectsOf"
+            )),
+            None => Ok(()),
+        }
+    }
+
     /// The shapes graph this policy was compiled from.
     pub fn graph(&self) -> &Graph {
         &self.graph
@@ -213,12 +253,20 @@ impl CompiledPolicy {
     /// a shape that targets only classes without one checks nothing.
     pub fn scope<'t>(
         &self,
-        triples: impl Iterator<Item = &'t Triple> + Clone,
+        triples: impl Iterator<Item = &'t Triple>,
         held: impl Fn(&NamedNode) -> bool,
     ) -> PolicyScope {
+        // A shape tells triples apart by their predicate and, for `rdf:type`, their class.
+        let mut kinds = HashSet::new();
+        let kinds: Vec<&Triple> = triples
+            .filter(|triple| {
+                let class = (triple.predicate.as_str() == RDF_TYPE).then_some(&triple.object);
+                kinds.insert((&triple.predicate, class))
+            })
+            .collect();
         self.scope_of(|root| {
-            (root.reads.is_anything() || triples.clone().any(|triple| root.reads.matches(triple)))
-                && root.can_have_focus(triples.clone(), &held)
+            (root.reads.is_anything() || kinds.iter().any(|triple| root.reads.matches(triple)))
+                && root.can_have_focus(kinds.iter().copied(), &held)
         })
     }
 
@@ -244,6 +292,20 @@ impl CompiledPolicy {
                 FocusRadius::Unbounded
             },
         }
+    }
+
+    /// The walk of every root shape of `scope`.
+    pub fn walks(&self, scope: &PolicyScope) -> impl Iterator<Item = ShapeWalk<'_>> {
+        let roots = scope.roots.clone();
+        roots
+            .into_iter()
+            .filter_map(|index| self.roots.get(index))
+            .map(|root| ShapeWalk {
+                reads: &root.reads,
+                steps: &root.steps,
+                radius: root.radius,
+                forward: root.forward,
+            })
     }
 
     /// The active root shapes that cannot be evaluated over `data_graph`, each with the cause.
@@ -353,5 +415,32 @@ mod tests {
             assert_eq!(introduced.len(), violations);
         }
         assert_eq!(parse_count(), before);
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R794.4
+    /// A shape that no evaluation would ever reach is named, unless its author switched it off.
+    #[test]
+    fn a_shape_with_a_query_target_is_refused_by_name() {
+        let check = |shape: &str| {
+            let shapes = crate::graph_from_turtle(&format!(
+                "@prefix sh: <http://www.w3.org/ns/shacl#> . @prefix ex: <http://example.org/> . \
+                 ex:S a sh:NodeShape ; sh:property [ sh:path ex:p ; sh:maxCount 1 ] ; {shape} ."
+            ))
+            .unwrap();
+            CompiledPolicy::compile(shapes).require_applied_targets()
+        };
+        let query =
+            "sh:target [ a sh:SPARQLTarget ; sh:select \"SELECT ?this WHERE { ?this a ?c }\" ]";
+        for shape in [
+            query,
+            "sh:target ex:Custom",
+            &format!("sh:targetClass ex:T ; {query}"),
+        ] {
+            let refused = check(shape).expect_err(shape);
+            assert!(refused.contains("<http://example.org/S>"), "{refused}");
+            assert!(refused.contains("sh:target,"), "{refused}");
+        }
+        assert_eq!(check("sh:targetClass ex:T"), Ok(()));
+        assert_eq!(check(&format!("{query} ; sh:deactivated true")), Ok(()));
     }
 }

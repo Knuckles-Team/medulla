@@ -54,6 +54,12 @@ impl Reads {
         self.anything
     }
 
+    /// Whether a step can go on over a triple with `predicate`. A test for a class ends at the
+    /// type triple of the node, so it takes no step over `rdf:type`.
+    pub fn follows(&self, predicate: &str) -> bool {
+        self.anything || self.predicates.iter().any(|one| one.as_str() == predicate)
+    }
+
     /// Whether `triple` can be matched.
     pub fn matches(&self, triple: &Triple) -> bool {
         self.anything
@@ -75,6 +81,14 @@ pub(crate) fn shape_reads(shapes: &ShapesGraph<'_>, root: &Shape) -> Reads {
             Target::Node(_) => {}
         }
     }
+    reads.join(shape_steps(shapes, root));
+    reads
+}
+
+/// The triples the constraints of `root` read, with every shape it refers to. A triple that only
+/// makes a node a target decides that node alone, so nothing is reached over it.
+pub(crate) fn shape_steps(shapes: &ShapesGraph<'_>, root: &Shape) -> Reads {
+    let mut reads = Reads::default();
     constraint_reads(shapes, root, &mut reads, &mut HashSet::new());
     reads
 }

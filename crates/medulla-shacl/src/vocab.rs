@@ -27,6 +27,7 @@ sh!(TARGET_CLASS, "targetClass");
 sh!(TARGET_NODE, "targetNode");
 sh!(TARGET_SUBJECTS_OF, "targetSubjectsOf");
 sh!(TARGET_OBJECTS_OF, "targetObjectsOf");
+sh!(TARGET, "target");
 
 // Structure.
 sh!(PATH, "path");

@@ -15,9 +15,8 @@ use medulla_federation_engine::federation::ConnectedSources;
 use medulla_protocol_types::result_contract::query::SourceCoverage;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
 use medulla_virtual_graph::source_selection::{
-    audit_from, connected_sources_from_turtle, fixture_from_schema_sources, role_order,
-    select_sources_with, CoverageFixture, CoverageResult, Premise, SelectionQuery,
-    SourceSelectionHop,
+    audit_from, connected_sources, fixture_from_schema_sources, role_order, select_sources_with,
+    CoverageFixture, CoverageResult, Premise, SelectionQuery, SourceSelectionHop,
 };
 use std::collections::BTreeSet;
 use {
@@ -162,13 +161,7 @@ pub async fn handle_source_coverage(
     let sources = ctx.core.schema_sources();
     let parsed = compute_off_lock(req_id, move || {
         let fixture = fixture_from_schema_sources(&sources)?;
-        let documents: Vec<&str> = sources
-            .core
-            .values()
-            .chain(sources.dynamic.values())
-            .filter_map(|source| source.ontology_ttl.as_deref())
-            .collect();
-        let approved = connected_sources_from_turtle(&documents)?;
+        let approved = connected_sources(&sources)?;
         Ok::<_, String>((fixture, approved))
     })
     .await;

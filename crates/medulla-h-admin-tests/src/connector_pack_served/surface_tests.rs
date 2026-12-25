@@ -5,11 +5,15 @@
 
 use std::sync::atomic::AtomicBool;
 
-use medulla_catalog_types::connector_pack::{ConnectorPackIndex, PackAnnotations, PackEntryKind};
+use medulla_catalog_types::connector_pack::{
+    ConnectorPackIndex, PackAnnotations, PackEntryKind, PackImportResult,
+};
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 use medulla_types_contract::contract::ResourceId;
 
-use super::{bind, build_pack, head_of, imported, tool, Content, Served, ADMIN, TENANT};
+use super::{
+    bind, build_pack, head_of, import, imported, ok, tool, Content, Served, ADMIN, TENANT,
+};
 use medulla_h_admin::connector_pack_projection::worker::sweep;
 
 const CP: &str = "https://knuckles-team.github.io/ontology/connector-pack#";
@@ -265,6 +269,52 @@ async fn a_class_under_a_retired_core_class_extends_the_current_one() {
     assert!(
         warnings.iter().any(|(_, detail)| detail.contains(retired)),
         "the status names the old term: {warnings:?}"
+    );
+}
+
+// spec: MEDULLA-TYPED-PACKS-R105.10.6
+/// No address of a retired namespace reaches the graph of a pack: one with a current form is read
+/// as that, and one without is refused by its name.
+#[tokio::test]
+async fn an_address_of_a_retired_namespace_never_reaches_the_graph() {
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let connector = "r105-moved";
+    bind(&served, connector, ADMIN).await;
+    let class = "@prefix kg: <http://knuckles.team/kg#> .\n\
+         @prefix app: <http://knuckles.team/kg/moved#> .\n\
+         app:Scene a owl:Class ; rdfs:subClassOf kg:Agreement .\n";
+    imported(&served, &pack_stating(connector, class), None).await;
+    project(&served).await;
+    let triples = pack_triples(&served, connector).await;
+    assert_eq!(
+        values(
+            &triples,
+            medulla_types::ontology_iri!("moved#Scene"),
+            "http://www.w3.org/2000/01/rdf-schema#subClassOf"
+        ),
+        [medulla_types::ontology_iri!("core#Agreement")]
+    );
+    assert!(!triples
+        .iter()
+        .any(|triple| triple.to_string().contains("knuckles.team/")));
+
+    let unknown = "http://knuckles.team/nowhere#Scene";
+    let connector = "r105-unknown";
+    bind(&served, connector, ADMIN).await;
+    let class = format!("<{unknown}> a owl:Class ; rdfs:subClassOf <https://example.org/A> .\n");
+    let answer = ok(
+        "Import",
+        import(&served, &pack_stating(connector, &class), None).await,
+    );
+    let PackImportResult::Rejected { violations, .. } = answer else {
+        panic!("the pack must be refused: {answer:?}");
+    };
+    assert!(
+        violations
+            .iter()
+            .any(|found| found.detail.contains(unknown)),
+        "{violations:?}"
     );
 }
 

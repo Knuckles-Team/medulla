@@ -218,6 +218,7 @@ pub(crate) fn apply_native_clear_or_delete_graph_rows(
     clear_graph_rows(
         graph_fname,
         &mut tables.graph.nodes,
+        &mut tables.graph.work_item_transitions,
         &mut tables.graph.edges,
         &mut tables.graph.ledger,
     )?;

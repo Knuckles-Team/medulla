@@ -55,6 +55,7 @@ pub(crate) fn prepare_saga_with_private_payload<D: OwnerDomain>(
         }
         return Ok(result);
     }
+    let batch = &at_current_version(&write, batch)?;
     match begin(&write, batch)? {
         Begin::Replay(record) => {
             commit(write, batch)?;
@@ -65,6 +66,25 @@ pub(crate) fn prepare_saga_with_private_payload<D: OwnerDomain>(
     persist_prepared_saga(&write, batch, prepared_at_ms, private_payload)?;
     write.commit()?;
     Ok(SagaBegin::Execute)
+}
+
+/// The batch with the version its scope holds inside this transaction.
+///
+/// Sagas of one scope begin and end beside each other, so the version moves for a reason that is
+/// not this saga's: between the read its caller made and the prepare, and again between the
+/// prepare and the end. What a saga may do is judged by its operation identity and by the graphs
+/// it writes, never by the place of its receipt among the others.
+fn at_current_version<D: OwnerDomain>(
+    write: &AdmittedMutation<'_, D>,
+    batch: &MutationBatch,
+) -> Result<MutationBatch, String> {
+    let mut settled = batch.clone();
+    settled.version_expectation = match (batch.version_expectation, source_version(write, batch)?) {
+        (VersionExpectation::Graph(_), Some(current)) => VersionExpectation::Graph(current),
+        (VersionExpectation::Native(_), Some(current)) => VersionExpectation::Native(current),
+        (other, _) => other,
+    };
+    Ok(settled)
 }
 
 /// The batch id this saga's own operation identity already recorded, if any.
@@ -203,17 +223,7 @@ pub(crate) fn commit_saga<D: OwnerDomain>(
         return Ok((record, true));
     }
     let source_version = source_version(&write, batch)?;
-    // A saga is prepared and ended in two steps, and another saga of the same scope may commit
-    // between them: the scope's version moves for a reason that is not this saga's. Its prepare
-    // already admitted the batch at the version it saw, so the end settles at the version the
-    // scope holds now rather than refusing a receipt for work that is already sealed.
-    let mut ending = batch.clone();
-    ending.version_expectation = match (batch.version_expectation, source_version) {
-        (VersionExpectation::Graph(_), Some(current)) => VersionExpectation::Graph(current),
-        (VersionExpectation::Native(_), Some(current)) => VersionExpectation::Native(current),
-        (other, _) => other,
-    };
-    let batch = &ending;
+    let batch = &at_current_version(&write, batch)?;
     write.admit_prepared_batch(batch)?;
     let committed = finish(
         &write,

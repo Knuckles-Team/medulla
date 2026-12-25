@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 use medulla_graph_core::graph::GraphCore;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::result_contract::coordination::changed_work_item_ids;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_types_contract::contract::Nonce;
@@ -511,56 +512,4 @@ async fn reconcile_projection_from_authority(
         .await?
         .ok_or_else(|| "committed graph image is missing".to_string())?;
     core.install_committed_snapshot(snapshot, version)
-}
-
-pub(crate) fn changed_work_item_ids(
-    result: &ResultPayload,
-    publishes_work_item_rows: bool,
-) -> Result<Vec<String>, String> {
-    fn from_json(
-        value: &serde_json::Value,
-        publishes_work_item_rows: bool,
-    ) -> Result<Vec<String>, String> {
-        if !publishes_work_item_rows {
-            return if value.get("changed_work_item_ids").is_none() {
-                Ok(Vec::new())
-            } else {
-                Err(
-                    "committed resource-host result unexpectedly has changed_work_item_ids"
-                        .to_string(),
-                )
-            };
-        }
-        let values = value
-            .get("changed_work_item_ids")
-            .ok_or_else(|| "committed WorkItem result has no changed_work_item_ids".to_string())?
-            .as_array()
-            .ok_or_else(|| {
-                "committed WorkItem result has non-array changed_work_item_ids".to_string()
-            })?;
-        values
-            .iter()
-            .map(|value| {
-                value.as_str().map(str::to_string).ok_or_else(|| {
-                    "committed WorkItem result has a non-string changed id".to_string()
-                })
-            })
-            .collect()
-    }
-
-    match result {
-        ResultPayload::Json(value) => from_json(value, publishes_work_item_rows),
-        // ``ResultPayload::raw`` is the one canonical binary result representation.
-        // The durable outer payload decodes to it and carries the typed WorkItem
-        // result that must refresh the resident graph projection.
-        ResultPayload::Raw(bytes) => {
-            let value: serde_json::Value = medulla_types::msgpack::decode_bounded(
-                bytes,
-                medulla_types::msgpack::MsgpackLimits::new(1024 * 1024, 10_000, 32),
-            )
-            .map_err(|_| "committed WorkItem inner result is corrupt".to_string())?;
-            from_json(&value, publishes_work_item_rows)
-        }
-        _ => Err("committed WorkItem result has an invalid payload shape".to_string()),
-    }
 }
