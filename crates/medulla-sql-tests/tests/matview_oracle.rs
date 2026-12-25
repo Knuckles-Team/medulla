@@ -10,6 +10,7 @@
 //! needs the SQL compiler and executor, which the table store cannot depend on.
 #![cfg(feature = "sql")]
 
+use crate::as_request::AsRequest as _;
 use std::collections::BTreeMap;
 
 use medulla_exec_incremental::incremental::oracle::{
@@ -101,6 +102,7 @@ fn commit(store: &TableStore, ops: Vec<TxnOp>) {
     }
     let n = COMMITS.fetch_add(1, Ordering::SeqCst) + 1;
     store
+        .as_request()
         .commit_txn_batch(
             &txn,
             &commit_batch::batch(store, &format!("oracle-{n}"), &format!("idem-oracle-{n}")),
@@ -161,6 +163,7 @@ fn create_view(store: &TableStore, select_sql: &str) {
 fn commit_txn(store: &TableStore, txn: &TableTxn) {
     let n = COMMITS.fetch_add(1, Ordering::SeqCst) + 1;
     store
+        .as_request()
         .commit_txn_batch(
             txn,
             &commit_batch::batch(store, &format!("oracle-{n}"), &format!("idem-oracle-{n}")),

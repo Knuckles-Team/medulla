@@ -22,6 +22,7 @@
 
 #![cfg(feature = "sql")]
 
+use crate::as_request::AsRequest as _;
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::IncarnationId;
 use medulla_mutation_types::mutation_scope::LogicalName;
@@ -122,6 +123,7 @@ fn fresh_commit_applies_rows_and_replay_is_idempotent() {
 
     let b = batch(&store, "batch-1", "idem-1");
     let first = store
+        .as_request()
         .commit_txn_batch(&insert_txn(), &b, 100)
         .expect("fresh commit");
     assert!(!first.replayed);
@@ -135,6 +137,7 @@ fn fresh_commit_applies_rows_and_replay_is_idempotent() {
     // refused by name; it is the idempotency key, not the nonce, that replays.
     let retry = batch(&store, "batch-1", "idem-1");
     let replay = store
+        .as_request()
         .commit_txn_batch(&insert_txn(), &retry, 100)
         .expect("idempotent replay");
     assert!(replay.replayed);
@@ -150,6 +153,7 @@ fn same_idempotency_key_different_batch_is_a_conflict() {
 
     let first = batch(&store, "batch-a", "shared-idem-key");
     store
+        .as_request()
         .commit_txn_batch(&insert_txn(), &first, 100)
         .expect("first commit");
 
@@ -165,6 +169,7 @@ fn same_idempotency_key_different_batch_is_a_conflict() {
         ))
         .expect("the changed batch reseals its envelope");
     let err = store
+        .as_request()
         .commit_txn_batch(&insert_txn(), &second, 100)
         .expect_err("different batch under the same idempotency key must conflict");
     assert!(
@@ -184,6 +189,7 @@ fn stale_version_expectation_is_rejected() {
     };
     stale.version_expectation = VersionExpectation::Native(expected + 1);
     let err = store
+        .as_request()
         .commit_txn_batch(&insert_txn(), &stale, 100)
         .expect_err("stale version_expectation must be rejected");
     assert!(err.contains("WRITE_CONFLICT"), "unexpected error: {err}");

@@ -9,6 +9,8 @@
 #![deny(missing_docs)]
 #![cfg(test)]
 
+#[path = "../../medulla-sql-tests/tests/common/as_request.rs"]
+mod as_request;
 mod column_blocks_tests;
 mod embedding_binding_tests;
 mod snapshot_pin_tests;
