@@ -1816,11 +1816,21 @@ mod tenant_scope_served_tests {
         let (core, snap) = chain_graph();
         let want = vec!["note-commons", "note-leaf", "note-root"];
         assert_eq!(visible_notes(&core, snap.clone(), "leaf").await, want);
+        // A filter that opens a plan reads the graph, and reads it through the same scope: the
+        // private parent, its link and the foreign tenant stay out.
+        let filter = Plan::new(vec![Op::Filter { preds: Vec::new() }]);
+        let read = run(&core, snap.clone(), filter, "leaf").await;
+        let rows = read.expect("it is scoped").expect("the scoped read runs");
+        let mut ids: Vec<&str> = rows.iter().map(|(id, _)| id.as_str()).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, ["link-leaf", "note-commons", "note-leaf", "note-root"]);
+
         let version = core.version();
+        let ranked = Op::Rank { query: vec![1.0] };
         let refused = run(
             &core,
             snap.clone(),
-            Plan::new(vec![Op::Filter { preds: Vec::new() }]),
+            Plan::new(vec![ranked, Op::Filter { preds: Vec::new() }]),
             "leaf",
         )
         .await

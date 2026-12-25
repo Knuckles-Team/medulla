@@ -1,5 +1,5 @@
 //! Terminal commit of a delegated run through the signed dispatch chain:
-//! the whole `AddNode` -> `ClaimWorkItem` -> `CommitWorkItemResult` journey,
+//! the whole `SubmitWorkItem` -> `ClaimWorkItem` -> `CommitWorkItemResult` journey,
 //! then reads of the stored trace and its `produced` link.
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;
@@ -172,7 +172,7 @@ fn extension_with(
     let bundle = CommitOutcomeBundle {
         schema_version: OUTCOME_BUNDLE_VERSION,
         delegation_id: "delegation:terminal".into(),
-        delegator_id: "agent:delegator-a".into(),
+        delegator_id: ISSUER.into(),
         selected_agent_id: "agent:selected-b".into(),
         executor_lease_actor: WORKER.into(),
         outcome: "succeeded".into(),
@@ -219,7 +219,7 @@ fn extension_with(
     let run_event = RunEvent {
         schema_version: OUTCOME_BUNDLE_VERSION,
         delegation_id: "delegation:terminal".into(),
-        delegator_id: "agent:delegator-a".into(),
+        delegator_id: ISSUER.into(),
         selected_agent_id: "agent:selected-b".into(),
         executor_lease_actor: WORKER.into(),
         outcome: "succeeded".into(),
@@ -250,27 +250,30 @@ fn extension_with(
     }
 }
 
-fn work_item_method(now_ms: u64) -> Method {
-    let props = serde_json::json!({
-        "node_type": "WorkItem", "tenant": TENANT, "status": "ready",
-        "lease_owner": null, "last_lease_owner": null,
-        "attempt": 0, "lease_epoch": 0, "fencing_token": 0, "lease_expires_at": 0.0,
-        "max_attempts": 3,
-        "created_at": now_ms as f64 / 1000.0, "updated_at": now_ms as f64 / 1000.0,
-        "heartbeat_at": now_ms as f64 / 1000.0, "next_retry_at": 0.0,
-        "prio_bucket": 0, "kind": "delegated_run", "payload_ref": "terminal-trace-payload",
-        "downstream_ids": [], "dep_count": 0, "backoff_base_s": 1.0,
+/// The submit of the delegated run: its delegator is the verified caller, as for every client.
+fn work_item_method() -> Method {
+    let request = serde_json::json!({
+        "schema_version": "1", "run_id": null, "work_item_id": ITEM,
+        "context": {
+            "schema_version": "2", "request_id": "request:terminal", "subject_id": ISSUER,
+            "tenant_id": TENANT, "agent_id": ISSUER, "scopes": ["work:*"],
+            "audience": "medulla-test", "authentication_method": "local_process",
+            "policy_version": "policy-test", "graph": GRAPH, "placement_epoch": null,
+            "trace_id": "trace:submit", "issued_at_ms": 1, "expires_at_ms": u64::MAX >> 12
+        },
+        "idempotency_key": "terminal-trace-submit", "command_digest": digest_for('a'),
+        "kind": "agent.execute", "priority": 0, "depends_on": [],
+        "input_ref": "terminal-trace-payload", "policy_digest": digest_for('d'),
+        "catalog_digest": digest_for('c'), "model_digest": digest_for('e'),
+        "max_attempts": 3, "deadline_unix": null,
         "metadata": {
             "delegation_id": "delegation:terminal", "run_id": "run:terminal",
             "agent_id": "agent:selected-b", "capability_digest": digest_for('b')
         },
-        "context": {"agent_id": "agent:delegator-a"},
-        "catalog_digest": digest_for('c'), "policy_digest": digest_for('d'),
-        "model_digest": digest_for('e')
+        "provenance_refs": ["terminal-trace"], "max_tenant_in_flight": 0
     });
-    Method::AddNode {
-        node_id: ITEM.to_string(),
-        properties_msgpack: rmp_serde::to_vec_named(&props).unwrap(),
+    Method::SubmitWorkItem {
+        request: Box::new(serde_json::from_value(request).unwrap()),
     }
 }
 
@@ -384,7 +387,7 @@ async fn terminal_commit_with_run_trace_receipt() {
     let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let (_dir, state) = fixture().await;
     let now = medulla_server_api::txn::now_ms();
-    let added = call(&state, 2, "terminal-trace-add", work_item_method(now)).await;
+    let added = call(&state, 2, "terminal-trace-add", work_item_method()).await;
     assert!(added.error.is_none(), "{:?}", added.error);
     let claimed: ClaimWorkItemResult = serde_json::from_value(payload_value(
         call(
@@ -465,13 +468,7 @@ async fn terminal_commit_with_run_trace_receipt() {
 /// Submit the work item and lease it; returns the lease epoch and fence.
 async fn add_and_claim(state: &Arc<RwLock<ServerState>>, tag: &str, first_id: u64) -> (u64, u64) {
     let now = medulla_server_api::txn::now_ms();
-    let added = call(
-        state,
-        first_id,
-        &format!("{tag}-add"),
-        work_item_method(now),
-    )
-    .await;
+    let added = call(state, first_id, &format!("{tag}-add"), work_item_method()).await;
     assert!(added.error.is_none(), "{:?}", added.error);
     let claimed: ClaimWorkItemResult = serde_json::from_value(payload_value(
         call(

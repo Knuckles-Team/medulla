@@ -2,6 +2,7 @@
 //! It lives with the facade because the terminal fixture method is shared with
 //! the transport retry tests in `crate::test_support`.
 
+use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::VersionExpectation;
@@ -37,6 +38,7 @@ fn terminal_work_item_retry_replays_and_conflicting_payload_fails_closed() {
         [1_u8; 32],
     ))
     .expect("terminal seed fixture reseals its final body");
+    seed.mark_record_writes(RecordWrites::AS_STORED);
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,

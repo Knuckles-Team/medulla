@@ -618,7 +618,8 @@ async fn w1c_from_msgpack_and_reconcile_reset_the_cdc_feed_and_audit() {
             ..ctx
         };
         let seed_resp = commit_mutation(&seed_ctx, &seed_plan, &seed, |core| {
-            core.add_node("seed".to_string(), Vec::new());
+            let row = rmp_serde::to_vec_named(&serde_json::json!({"v": 1})).unwrap();
+            core.add_node("seed".to_string(), row);
             Ok(ResultPayload::String("ok".to_string()))
         })
         .await;
@@ -1192,7 +1193,8 @@ async fn staged_query_replay_probes_kernel_before_running_the_handler() {
     let response =
         commit_conditional_mutation_async(&first, &plan, &method, true, move |staged| async move {
             count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            staged.add_node("n1".to_string(), Vec::new());
+            let row = serde_json::json!({"type": "ReplayProbe"});
+            staged.add_node("n1".to_string(), rmp_serde::to_vec_named(&row).unwrap());
             Ok(ResultPayload::String("created".to_string()))
         })
         .await;

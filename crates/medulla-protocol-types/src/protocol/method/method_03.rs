@@ -194,7 +194,7 @@ macro_rules! __eg_method_chunk_3 {
         /// Restore a bundle whose records name files that it does not hold, and count these
         /// references in the answer. Without it such a bundle is refused
         /// (MEDULLA-DURABLE-KERNEL-R862.19).
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         allow_dangling: bool,
     },
 

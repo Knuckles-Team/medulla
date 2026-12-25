@@ -67,7 +67,7 @@ async fn internal_replay_rejects_a_conflicting_terminal_result_after_kernel_admi
     let core = Arc::new(GraphCore::new());
     let method = Method::AddNode {
         node_id: "node-a".to_string(),
-        properties_msgpack: Vec::new(),
+        properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({})).unwrap(),
     };
     let first = commit_internal_graph_methods_with_nonce(
         InternalGraphCommitRequest::new(
@@ -147,7 +147,7 @@ async fn an_internal_commit_on_an_iri_graph_carries_the_given_tenant() {
         "iri-tenant-key",
         vec![Method::AddNode {
             node_id: "node-a".to_string(),
-            properties_msgpack: Vec::new(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({})).unwrap(),
         }],
         &ResultPayload::Bool(true),
     ))
