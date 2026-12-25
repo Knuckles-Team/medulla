@@ -295,6 +295,33 @@ mod tests {
         rmp_serde::to_vec_named(&value).unwrap()
     }
 
+    // spec: MEDULLA-IDENTITY-R760.24
+    #[test]
+    fn a_receipt_takes_no_id_the_engine_keeps() {
+        use medulla_result_types::outcome_bundle::{ReceiptNode, ReceiptNodeKind};
+        let judge = |node_id: &str| {
+            let receipt = ReceiptNode {
+                node_id: node_id.into(),
+                kind: ReceiptNodeKind::RunTrace,
+                delegation_id: String::new(),
+                work_item_id: String::new(),
+                run_id: String::new(),
+                fence_token: 1,
+                result_ref: None,
+                outbox_id: String::new(),
+                payload_ref: String::new(),
+                payload_digest: String::new(),
+                properties_msgpack: msgpack(serde_json::json!({"type": "RunTrace"})),
+            };
+            refuse_forged_receipt(&receipt, "tenant-a")
+        };
+        judge("rt:root").unwrap();
+        for kept in ["work-item:1", "landing_policy:repo:main", "projectmode:1"] {
+            let refused = judge(kept).unwrap_err();
+            assert!(refused.starts_with("ACCESS_DENIED"), "{kept}: {refused}");
+        }
+    }
+
     /// A replica goes on past an entry only when it knows the refusal by its first words, so the
     /// texts here and the list of the replica change together.
     // spec: MEDULLA-IDENTITY-R760.8, MEDULLA-IDENTITY-R779.2
