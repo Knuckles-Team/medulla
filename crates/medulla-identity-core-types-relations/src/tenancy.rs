@@ -466,7 +466,8 @@ mod tests {
         for example in shared["refused"].as_array().unwrap() {
             let repeat = example["repeat"].as_u64().unwrap_or(1) as usize;
             let tenant = example["tenant"].as_str().unwrap().repeat(repeat);
-            tenant_graph_name(&tenant, example["base"].as_str()).unwrap_err();
+            let refused = tenant_graph_name(&tenant, example["base"].as_str()).unwrap_err();
+            assert_eq!(refused.code(), "INVALID_IDENTIFIER", "{tenant}");
         }
     }
 

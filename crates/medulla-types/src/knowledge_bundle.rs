@@ -804,7 +804,8 @@ mod tests {
         let renewed = record.renewed(2_000);
         assert!(!renewed.lease_lapsed(2_000 + IMPORT_GRACE_MS - 1));
         assert!(renewed.lease_lapsed(2_000 + IMPORT_GRACE_MS));
-        assert!(record.apply(ImportEvent::Commit).is_err(), "not written");
+        let refused = record.apply(ImportEvent::Commit).unwrap_err();
+        assert_eq!(refused.reason, TransitionRefusalReason::IllegalTransition);
         let written = record.apply(ImportEvent::Write).unwrap();
         assert!(written.lease_lapsed(1_000 + IMPORT_GRACE_MS));
         let ready = written.apply(ImportEvent::Commit).unwrap();
@@ -813,10 +814,8 @@ mod tests {
             .apply(ImportEvent::Abort)
             .unwrap()
             .lease_lapsed(u64::MAX));
-        assert!(
-            ready.apply(ImportEvent::Abort).is_err(),
-            "a ready import is terminal"
-        );
+        let refused = ready.apply(ImportEvent::Abort).unwrap_err();
+        assert_eq!(refused.reason, TransitionRefusalReason::TerminalState);
         let other = ImportRecord::begin(
             "t",
             "principal:sha256:importer",
