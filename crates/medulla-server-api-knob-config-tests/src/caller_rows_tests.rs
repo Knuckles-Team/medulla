@@ -530,6 +530,80 @@ mod tests {
         assert_eq!(root.admit_delete(&core), Ok(()));
     }
 
+    /// The domain of a row names who reviews it, so nobody but the owner of the row sets, changes or
+    /// ends it, in whatever form the write arrives. The ingest does so for a row it brought in.
+    // spec: MEDULLA-TYPED-PACKS-R802.11
+    #[tokio::test]
+    async fn only_the_owner_of_a_row_puts_it_into_a_domain() {
+        use medulla_graph_core::rls::BROUGHT_IN_BY_KEY;
+        use medulla_kernel::kernel::dispatch_support::with_marked_row_work;
+        let relation = medulla_types::ontology_iri!("catalog#inBusinessDomain").to_string();
+        let edge = |relation: &str| blob(json!({ "relationship": relation }));
+        let core = image();
+        for domain in ["domain", "other-domain"] {
+            core.add_node(domain.into(), blob(json!({"_owner_id": "bob"})));
+        }
+        core.add_node(
+            "brought".into(),
+            blob(json!({"_owner_id": "alice", BROUGHT_IN_BY_KEY: "bob"})),
+        );
+        for source in ["shared", "brought"] {
+            core.add_edge(source.into(), "domain".into(), edge(&relation))
+                .unwrap();
+        }
+        let (alice, bob) = (authority("alice"), authority("bob"));
+        let (alice, bob) = (alice.row_writer().unwrap(), bob.row_writer().unwrap());
+        let link = |source: &str, relation: &str| Method::AddEdge {
+            source_id: source.into(),
+            target_id: "other-domain".into(),
+            properties_msgpack: edge(relation),
+        };
+        let unlink = |source: &str| Method::RemoveEdge {
+            source_id: source.into(),
+            target_id: "domain".into(),
+            relationship: None,
+        };
+        let batch = Method::BatchUpdate {
+            operations_msgpack: blob(json!([
+                {"op": "add_edge", "source": "shared", "target": "other-domain",
+                 "properties": {"relationship": relation}},
+            ])),
+        };
+        let judged = |writer: &RowWriter<'_>, method: &Method| {
+            [
+                writer.refuse(&core, method),
+                writer.refuse_changed_rows(
+                    &core,
+                    std::slice::from_ref(method),
+                    EngineRows::Nothing,
+                ),
+            ]
+        };
+        for method in [link("shared", &relation), unlink("shared")] {
+            for refused in judged(&bob, &method) {
+                let refused = refused.unwrap_err();
+                assert!(
+                    refused.starts_with("ACCESS_DENIED: the business"),
+                    "{refused}"
+                );
+            }
+            assert_eq!(judged(&alice, &method), [Ok(()), Ok(())]);
+        }
+        assert!(bob.refuse(&core, &batch).is_err());
+        assert_eq!(alice.refuse(&core, &batch), Ok(()));
+        // The owner of the domain does not end what others put into it.
+        let remove = Method::RemoveNode {
+            node_id: "domain".into(),
+        };
+        assert!(judged(&bob, &remove).iter().all(Result::is_err));
+        // Any other relation of a shared row is written as before.
+        let about = link("shared", "about");
+        assert_eq!(judged(&bob, &about), [Ok(()), Ok(())]);
+        let ingested = async { bob.refuse(&core, &unlink("brought")) };
+        let ingested = with_marked_row_work(MarkedRowWork::SourceSync, ingested).await;
+        assert_eq!(ingested, Ok(()));
+    }
+
     // spec: MEDULLA-IDENTITY-R944
     #[tokio::test]
     async fn the_stamp_of_a_promoted_claim_adds_markings_and_changes_nothing_else() {

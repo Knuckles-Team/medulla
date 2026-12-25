@@ -412,9 +412,6 @@ pub(super) fn request_id(tenant: &str, asset: &str, digest: &str) -> String {
     format!("change_request:{tenant}:{asset}:{digest}")
 }
 
-/// The relations that put a catalog asset into a business domain.
-const DOMAIN_RELATIONS: [&str; 2] = ["inBusinessDomain", "metricDomain"];
-
 /// The scopes `asset` belongs to by what the graph stores, for a request that names `named`
 /// (MEDULLA-TYPED-PACKS-R802.9). The asset scope is the target itself and the concept scheme is
 /// that of the stored term, named or not, so a more specific assignment always decides. A scope
@@ -504,8 +501,7 @@ async fn in_domain(
     Ok(edges.as_array().into_iter().flatten().any(|edge| {
         edge.get("relationship")
             .and_then(serde_json::Value::as_str)
-            .and_then(|relation| relation.strip_prefix(medulla_source_types::catalog_queries::CAT))
-            .is_some_and(|local| DOMAIN_RELATIONS.contains(&local))
+            .is_some_and(medulla_row_guards::domain_guard::is_domain_relation)
     }))
 }
 

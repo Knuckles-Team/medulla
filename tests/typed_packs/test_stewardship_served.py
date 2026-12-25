@@ -346,6 +346,77 @@ def test_only_a_scope_that_holds_the_target_names_reviewers(served) -> None:
         assigner.close()
 
 
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.11")
+def test_only_the_owner_of_a_row_puts_it_into_a_domain(served) -> None:
+    """An edge, a batch and an RDF write that put a row of somebody else into a domain are
+    refused, and so is each that takes it out; its owner writes them."""
+    graph, client = served
+    relation = "https://knuckles-team.github.io/ontology/catalog#inBusinessDomain"
+    dataset, domain, other = "<urn:data:net>", "<urn:domain:finance>", "<urn:domain:own>"
+    support.register_agents(graph, STRANGER)
+    owner = support.connect(graph, agent_id=REVIEWER)
+    stranger = support.connect(graph, agent_id=STRANGER)
+
+    def writes(target: str) -> list[Any]:
+        properties = {"relationship": relation}
+        return [
+            lambda by: by._send(
+                "AddEdge",
+                {
+                    "source_id": dataset,
+                    "target_id": target,
+                    "properties_msgpack": msgpack.packb(properties, use_bin_type=True),
+                },
+                graph,
+            ),
+            lambda by: by._send(
+                "BatchUpdate",
+                {
+                    "operations_msgpack": msgpack.packb(
+                        [
+                            {
+                                "op": "add_edge",
+                                "source": dataset,
+                                "target": target,
+                                "properties": properties,
+                            }
+                        ],
+                        use_bin_type=True,
+                    )
+                },
+                graph,
+            ),
+            lambda by: by.rdf.add_triples(turtle=f"{dataset} <{relation}> {target} ."),
+        ]
+
+    def removes(by: Any) -> Any:
+        return by._send(
+            "RemoveEdge", {"source_id": dataset, "target_id": domain}, graph
+        )
+
+    def domains() -> list[str]:
+        held = client._send(
+            "GetEdgeProperties", {"source_id": dataset, "target_id": other}, graph
+        )
+        return [edge["relationship"] for edge in _decode(held) or []]
+
+    try:
+        owner.rdf.add_triples(
+            turtle=f"{dataset} a <urn:class:Dataset> ; <{relation}> {domain} ."
+        )
+        stranger.rdf.add_triples(turtle=f"{other} a <urn:class:Domain> .")
+        for write in [*writes(other), removes]:
+            with pytest.raises(Exception, match="ACCESS_DENIED: the business domain"):
+                write(stranger)
+        assert domains() == []
+        for write in [*writes(other), removes]:
+            write(owner)
+        assert domains() and set(domains()) == {relation}
+    finally:
+        owner.close()
+        stranger.close()
+
+
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R822")
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.8")
 def test_critical_element_gaps_reported(served) -> None:

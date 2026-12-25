@@ -689,3 +689,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Refusal triggers: n/a: the row states no refusal.
   - Release: 3.3.7.
   - Accept: `pytest tests/catalog/test_pack_mapping_digest_served.py::test_one_changed_mapping_changes_one_digest -q`.
+- [x] T3531 MEDULLA-TYPED-PACKS-R802.11 Only who may write a target puts it into a domain
