@@ -1159,7 +1159,8 @@ ex:parent a owl:ReflexiveProperty .
         // +41 (MEDULLA-IDENTITY-R761.1.3): the state, events, guard and edges of
         // :ScheduleMachine_AwaitingOwner.
         // +10 (MEDULLA-TYPED-PACKS-R106.14): cat:usesAsset and cat:notStartable, five triples each.
-        assert_eq!(composed.ontology().len(), 34_086);
+        // +5 (MEDULLA-TYPED-PACKS-R106.8): the class cat:ResourceAsset.
+        assert_eq!(composed.ontology().len(), 34_091);
 
         let ontology_subjects: BTreeSet<String> = composed
             .ontology()
@@ -1309,7 +1310,8 @@ ex:parent a owl:ReflexiveProperty .
         // +865: the state machines of the pin above, +204 and +661.
         // +398: the state machine blocks of the total pin, which add no header and no import.
         // +10: the two properties of agent templates, as in the total pin.
-        assert_eq!(semantic_axioms, 33_626);
+        // +5: the class cat:ResourceAsset, as in the total pin.
+        assert_eq!(semantic_axioms, 33_631);
 
         let count_type = |object: &str| {
             composed
@@ -1441,7 +1443,8 @@ ex:parent a owl:ReflexiveProperty .
             // +18: six for each of the three machines of the total pin's +204.
             // +24 (MEDULLA-ORCH-VOCAB-R811.1): six class edges for each of the four machines
             // of a backup bundle, a restore, a held engine and an object root.
-            1934
+            // +2 (MEDULLA-TYPED-PACKS-R106.8): cat:ResourceAsset is an asset and a document.
+            1936
         );
     }
 

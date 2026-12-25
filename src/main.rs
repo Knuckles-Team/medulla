@@ -2088,6 +2088,12 @@ async fn spawn_memory_sweeps(
             cost_config.per_tenant_budget_bytes,
             cost_config.interval_secs
         );
+        #[cfg(feature = "sparql")]
+        state
+            .read()
+            .await
+            .joined_views
+            .keep_within(cost_config.global_ceiling_bytes);
         let budget_state = state.clone();
         spawn_periodic_sweep(cost_config.interval_secs, "budget_enforcer", move || {
             server_startup::budget_tick(budget_state.clone(), cost_config)

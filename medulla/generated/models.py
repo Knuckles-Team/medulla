@@ -31853,12 +31853,22 @@ class SparqlUpdateReport(BaseModel):
     updated_graphs: Annotated[int, Field(ge=0)]
 
 
+class ProofSourceCoreVocabulary(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    kind: Literal["core_vocabulary"]
+
+
+ProofSource = ProofSourceCoreVocabulary
+
+
 class SparqlWitnessTriple(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     object: str
     object_kind: SparqlObjectKind
     predicate: str
+    source: ProofSource | None = None
     subject: str
 
 
@@ -54555,6 +54565,8 @@ __all__ = [
     "SparqlTerm",
     "SparqlTermKind",
     "SparqlUpdateReport",
+    "ProofSource",
+    "ProofSourceCoreVocabulary",
     "SparqlWitnessTriple",
     "SpatialOpKind",
     "SpatialOpKindBuffer",

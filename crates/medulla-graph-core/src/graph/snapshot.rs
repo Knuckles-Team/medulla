@@ -535,6 +535,7 @@ impl GraphCore {
             schema_sources: self.schema_sources(),
             plan_stats_memo: OnceLock::new(),
             label_index_memo: OnceLock::new(),
+            triple_index_memo: OnceLock::new(),
             distinct_stats_memo: OnceLock::new(),
             // No version captured alongside this snapshot (unlike `analysis_snapshot_versioned`),
             // so a freshly materialized projection couldn't be soundly stamped — omit the handle;
@@ -579,6 +580,7 @@ impl GraphCore {
             schema_sources: self.schema_sources(),
             plan_stats_memo: OnceLock::new(),
             label_index_memo: OnceLock::new(),
+            triple_index_memo: OnceLock::new(),
             distinct_stats_memo: OnceLock::new(),
             // No version captured alongside this snapshot — see `topology_snapshot`'s identical
             // note. Callers that need named-projection reuse must use
@@ -627,6 +629,7 @@ impl GraphCore {
             schema_sources: self.schema_sources(),
             plan_stats_memo: OnceLock::new(),
             label_index_memo: OnceLock::new(),
+            triple_index_memo: OnceLock::new(),
             distinct_stats_memo: OnceLock::new(),
             // CONCEPT:MEDULLA-KG.query.named-graph-projection-catalog (W4.5/N5) — hand this view a
             // SHARED handle (Arc clones — the same live objects, not forks) to the graph's named

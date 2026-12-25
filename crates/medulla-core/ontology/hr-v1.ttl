@@ -321,7 +321,7 @@ BFO:GenericallyDependentContinuant."""@en ;
 
 :Credential a owl:Class ;
     rdfs:label "Credential"@en ;
-    rdfs:comment """A certification, license, or qualification with expiry tracking.
+    rdfs:comment """A certification, license, or qualification with expiry tracking. It is not a password, token or key.
 BFO:GenericallyDependentContinuant. Aligned to Open Badges."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
