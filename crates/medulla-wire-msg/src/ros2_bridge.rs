@@ -335,40 +335,44 @@ pub async fn run_ros2_bridge(
     let out_graph = cfg.graph.clone();
     let out_topic = cfg.out_topic.clone();
     let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(1024);
-    tokio::spawn(async move {
-        let mut cursor: u64 = 0;
-        loop {
-            let batch = out_cdc.watch_batch(&out_graph, cursor, "", 256);
-            // B-8: `watch_batch` now signals an unservicable cursor explicitly via
-            // `gap` instead of an `Err` (e.g. `ClearGraph` reset the feed under this
-            // bridge) — end the publish task the same way the old `Err` arm did,
-            // rather than resume from a cursor whose history is no longer provable.
-            if batch.gap {
-                return;
-            }
-            // Re-check on every batch, not just at connect time: authenticated row
-            // ownership can be registered for this engine while the bridge is
-            // already streaming, and this unauthenticated carrier must stop
-            // publishing the instant that happens rather than keep leaking rows a
-            // verified reader would not be authorized to see.
-            if ros2_cdc_denied(&out_state.read().await.isolation) {
-                return;
-            }
-            for ev in &batch.events {
-                if tx
-                    .send(
-                        cdc_to_publish(&medulla_server_cdc::cdc::outward(ev), &out_topic).to_json(),
-                    )
-                    .await
-                    .is_err()
-                {
+    tokio::spawn(medulla_server_api::request_scope::engine_work(
+        "ROS 2 bridge",
+        async move {
+            let mut cursor: u64 = 0;
+            loop {
+                let batch = out_cdc.watch_batch(&out_graph, cursor, "", 256);
+                // B-8: `watch_batch` now signals an unservicable cursor explicitly via
+                // `gap` instead of an `Err` (e.g. `ClearGraph` reset the feed under this
+                // bridge) — end the publish task the same way the old `Err` arm did,
+                // rather than resume from a cursor whose history is no longer provable.
+                if batch.gap {
                     return;
                 }
+                // Re-check on every batch, not just at connect time: authenticated row
+                // ownership can be registered for this engine while the bridge is
+                // already streaming, and this unauthenticated carrier must stop
+                // publishing the instant that happens rather than keep leaking rows a
+                // verified reader would not be authorized to see.
+                if ros2_cdc_denied(&out_state.read().await.isolation) {
+                    return;
+                }
+                for ev in &batch.events {
+                    if tx
+                        .send(
+                            cdc_to_publish(&medulla_server_cdc::cdc::outward(ev), &out_topic)
+                                .to_json(),
+                        )
+                        .await
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+                cursor = batch.next_seq;
+                notify.notified().await;
             }
-            cursor = batch.next_seq;
-            notify.notified().await;
-        }
-    });
+        },
+    ));
 
     // Drive the socket: pump queued publishes out, and apply inbound frames.
     loop {

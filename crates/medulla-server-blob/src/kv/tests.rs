@@ -260,13 +260,14 @@ fn a_key_written_after_a_wait_needs_the_rights_its_caller_holds_then() {
     let first = &first;
     let refused = std::thread::scope(|scope| {
         scope.spawn(move || {
-            durable
-                .admit_batch(&first.0, first.1, |write| {
+            medulla_semantic_index::unreadable::as_engine("first writer", || {
+                durable.admit_batch(&first.0, first.1, |write| {
                     inside.send(()).unwrap();
                     recv_within(&released, "the test releasing the first writer");
                     write_kv_row(write, "first", "k", Some(b"v"))
                 })
-                .unwrap();
+            })
+            .unwrap();
         });
         recv_within(&entered, "the first writer holding the file");
         let waiting = scope.spawn(|| {

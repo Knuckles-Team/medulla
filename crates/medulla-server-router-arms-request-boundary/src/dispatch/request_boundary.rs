@@ -18,6 +18,7 @@ pub mod authorization;
 #[cfg(feature = "raft")]
 pub mod consensus;
 pub mod delegated_actor;
+pub mod in_scope;
 pub mod method_errors;
 pub mod saga;
 

@@ -37,14 +37,78 @@ struct Doubles {
     stored: BTreeSet<String>,
 }
 
+/// The refusal of a write that reached a store without saying whose work it is.
+pub const WORK_UNNAMED: &str =
+    "INTERNAL: a write reached the store that names neither the request nor the work of the \
+     engine it belongs to; nothing was changed";
+
+/// Whose work a commit is.
+#[derive(Clone, Default)]
+enum Work {
+    /// Nobody said. No commit of such work passes.
+    #[default]
+    Unnamed,
+    /// The engine's own work, by the name it started under.
+    Engine(Arc<str>),
+    /// The work of a front that knows its callers by one configured credential alone.
+    Front(Arc<str>),
+    /// A request that was admitted on no right the store can take away.
+    Admitted,
+    /// A request that was admitted to read. No commit of it passes.
+    Reading,
+    /// A request, with the rights it was admitted on.
+    Held(Arc<Held>),
+}
+
 /// The question whether the rights of a request still stand, to be asked where its commit
 /// starts, on whatever thread that is.
 #[derive(Clone, Default)]
-pub struct RightsAtCommit(Option<Arc<Held>>);
+pub struct RightsAtCommit(Work);
 
 impl RightsAtCommit {
+    /// The engine's own work `name`: it has no caller whose rights could end.
+    pub(crate) fn engine(name: &str) -> Self {
+        Self(Work::Engine(name.into()))
+    }
+
+    /// The work of the front `name`, for whoever holds its configured credential.
+    pub(crate) fn front(name: &str) -> Self {
+        Self(Work::Front(
+            format!("front {name}, configured credential").into(),
+        ))
+    }
+
+    /// The rights of a request: `None` for one admitted on no right the store can take away.
+    pub(crate) fn request(rights: Option<Arc<dyn CommitRights>>) -> Self {
+        rights.map_or(Self(Work::Admitted), Self::held)
+    }
+
+    fn rights(&self) -> Option<&Arc<Held>> {
+        match &self.0 {
+            Work::Held(held) => Some(held),
+            Work::Unnamed | Work::Engine(_) | Work::Front(_) | Work::Admitted | Work::Reading => {
+                None
+            }
+        }
+    }
+
+    /// A request that was admitted to read.
+    pub(crate) fn reading() -> Self {
+        Self(Work::Reading)
+    }
+
+    /// Whether nobody said whose work this is.
+    pub fn is_unnamed(&self) -> bool {
+        matches!(self.0, Work::Unnamed)
+    }
+
+    /// Whether a commit of this work is refused whatever its caller may do.
+    pub fn is_barred(&self) -> bool {
+        matches!(self.0, Work::Unnamed | Work::Reading)
+    }
+
     pub(crate) fn held(rights: Arc<dyn CommitRights>) -> Self {
-        Self(Some(Arc::new(Held {
+        Self(Work::Held(Arc::new(Held {
             rights,
             settled: AtomicBool::new(false),
             refused: Mutex::default(),
@@ -53,15 +117,19 @@ impl RightsAtCommit {
         })))
     }
 
-    /// Whether the work runs for no request that was admitted on rights.
-    pub fn is_empty(&self) -> bool {
-        self.0.is_none()
+    /// Whether a store has nothing to ask when the write is its turn.
+    pub fn is_settled(&self) -> bool {
+        matches!(self.0, Work::Engine(_) | Work::Front(_) | Work::Admitted)
     }
 
-    /// Refuse the commit when the caller lost a right the request was admitted on.
+    /// Refuse the commit when the caller lost a right the request was admitted on, and when
+    /// nobody said whose work it is.
+    #[track_caller]
     pub fn ask(&self) -> Result<(), String> {
-        let Some(held) = &self.0 else {
-            return Ok(());
+        let held = match &self.0 {
+            Work::Unnamed | Work::Reading => return unnamed(),
+            Work::Engine(_) | Work::Front(_) | Work::Admitted => return Ok(()),
+            Work::Held(held) => held,
         };
         if held.settled.load(Ordering::Acquire) {
             return Ok(());
@@ -74,7 +142,7 @@ impl RightsAtCommit {
     /// Ask for the last time: the request ends its rights itself.
     pub(crate) fn settle(&self) -> Result<(), String> {
         self.ask()?;
-        if let Some(held) = &self.0 {
+        if let Some(held) = self.rights() {
             held.settled.store(true, Ordering::Release);
         }
         Ok(())
@@ -83,14 +151,14 @@ impl RightsAtCommit {
     /// Note that the commit being made in `place` is not safe to repeat: nothing it writes has a
     /// key a second write would meet.
     pub(crate) fn doubles(&self, place: &str) {
-        if let Some(held) = &self.0 {
+        if let Some(held) = self.rights() {
             held.doubles.lock().staged.insert(place.to_string());
         }
     }
 
     /// Note a commit of the request in `place`.
     pub fn stored(&self, place: &str) {
-        if let Some(held) = &self.0 {
+        if let Some(held) = self.rights() {
             *held.stored.lock().entry(place.to_string()).or_default() += 1;
             let mut doubles = held.doubles.lock();
             if let Some(place) = doubles.staged.take(place) {
@@ -101,7 +169,7 @@ impl RightsAtCommit {
 
     /// The last refusal of a commit, with what the request stored.
     pub(crate) fn refusal(&self) -> Option<String> {
-        let held = self.0.as_ref()?;
+        let held = self.rights()?;
         let refusal = held.refused.lock().clone()?;
         let stored: Vec<String> = held
             .stored
@@ -127,9 +195,27 @@ impl RightsAtCommit {
     }
 }
 
+/// The answer to a write of unnamed work, with the place that asked in the log.
+#[track_caller]
+fn unnamed() -> Result<(), String> {
+    let place = std::panic::Location::caller();
+    tracing::error!(%place, "{WORK_UNNAMED}");
+    #[cfg(any(test, feature = "test-support"))]
+    panic!("{WORK_UNNAMED} (asked at {place})");
+    #[cfg(not(any(test, feature = "test-support")))]
+    Err(WORK_UNNAMED.to_string())
+}
+
+/// Whose work it is, as the log names it.
 impl std::fmt::Debug for RightsAtCommit {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("RightsAtCommit")
+        formatter.write_str(match &self.0 {
+            Work::Unnamed => "unnamed",
+            Work::Engine(name) => return write!(formatter, "engine: {name}"),
+            Work::Front(name) => name,
+            Work::Admitted | Work::Held(_) => "request",
+            Work::Reading => "request that reads",
+        })
     }
 }
 

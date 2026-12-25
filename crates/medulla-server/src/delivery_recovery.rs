@@ -152,16 +152,19 @@ async fn wait_for_release(state: &Arc<RwLock<ServerState>>) {
 
 /// Spawn the one boot pass as a background task, so it never holds the listeners up.
 pub fn spawn(state: Arc<RwLock<ServerState>>) {
-    tokio::spawn(async move {
-        wait_for_release(&state).await;
-        let started = std::time::Instant::now();
-        let changed = run_once(&state).await;
-        tracing::info!(
-            changed,
-            "post-bind maintenance: delivery recovery finished in {:.3}s (R019.13)",
-            started.elapsed().as_secs_f64()
-        );
-    });
+    tokio::spawn(medulla_server_api::request_scope::engine_work(
+        "delivery recovery",
+        async move {
+            wait_for_release(&state).await;
+            let started = std::time::Instant::now();
+            let changed = run_once(&state).await;
+            tracing::info!(
+                changed,
+                "post-bind maintenance: delivery recovery finished in {:.3}s (R019.13)",
+                started.elapsed().as_secs_f64()
+            );
+        },
+    ));
 }
 
 #[cfg(all(test, feature = "jobs"))]

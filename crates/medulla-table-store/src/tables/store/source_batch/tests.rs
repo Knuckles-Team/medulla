@@ -142,7 +142,9 @@ fn checkpoint_compare_and_swap_is_serialized_across_distinct_admitted_owner_scop
     let (outcome, reported) = std::sync::mpsc::sync_channel(1);
     let _ = std::thread::spawn(move || {
         started.send(()).unwrap();
-        let result = competing_store.commit_source_batch(&competing_batch, 103);
+        let result = medulla_semantic_index::unreadable::as_engine("competitor", || {
+            competing_store.commit_source_batch(&competing_batch, 103)
+        });
         let _ = outcome.send(result);
     });
     arrived

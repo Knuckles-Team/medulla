@@ -93,6 +93,7 @@ result-cache = ["medulla-core/result-cache", "medulla-graph-core/result-cache", 
 server = ["medulla-kernel/server", "medulla-server-api/server", "medulla-h-ingest-repository/server"]
 
 [dev-dependencies]
+medulla-test-own-writes = { path = "../medulla-test-own-writes" }
 async-trait = { version = "0.1" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }

@@ -59,6 +59,9 @@ macro_rules! work_item_resource_writes {
 /// named alias so the `&[MeasurementBatch]` params don't trip the `type_complexity` lint.
 pub type MeasurementBatch = (String, usize, u64, Vec<String>, Vec<(i64, Vec<f64>)>);
 
+#[cfg(test)]
+use medulla_test_own_writes as _;
+
 #[cfg(feature = "statechart")]
 pub mod belief_statechart;
 

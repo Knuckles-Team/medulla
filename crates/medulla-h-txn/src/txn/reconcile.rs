@@ -64,7 +64,7 @@ async fn fanout_reconcile_lookups(
         let semaphore = semaphore.clone();
         let fname = fname.clone();
         let batch_id = batch_id.clone();
-        set.spawn(async move {
+        set.spawn(medulla_server_api::request_scope::task(async move {
             let _permit = semaphore
                 .acquire_owned()
                 .await
@@ -73,7 +73,7 @@ async fn fanout_reconcile_lookups(
                 idx,
                 persistence.read_mutation_batch(&fname, &batch_id).await,
             )
-        });
+        }));
     }
     let mut read_results: Vec<ReconcileLookupResult> = (0..lookups.len()).map(|_| None).collect();
     while let Some(joined) = set.join_next().await {

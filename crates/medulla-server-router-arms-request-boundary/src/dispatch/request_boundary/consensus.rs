@@ -113,56 +113,74 @@ pub async fn route_consensus_before_gateway<'a>(
             medulla_server_mutation::mutation::ClusterMutationRoute::ConsensusFanout
         )
     {
-        let (req, _) = judged.into_parts();
-        return Err(Box::new(match req.method {
-            Method::MultiGraphBatchUpdate { batches_msgpack } => {
-                multi_graph_batch_update(
-                    state,
-                    req.id,
-                    req.agent_id.as_deref(),
-                    verified_context,
-                    &batches_msgpack,
-                )
-                .await
-            }
-            #[cfg(feature = "sparql-http")]
-            Method::ApplyMutation {
-                event_type,
-                query,
-                idempotency_key,
-            } if event_type
-                == medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT =>
-            {
-                coordinated_sparql_http_update(
-                    state,
-                    req.id,
-                    req.agent_id.as_deref(),
-                    verified_context,
-                    &req.graph,
+        let (request, _) = judged.into_parts();
+        let Request {
+            id,
+            graph,
+            agent_id,
+            method,
+            ..
+        } = request;
+        // The graphs of a multi-graph batch ride in its method.
+        let several = matches!(method, Method::MultiGraphBatchUpdate { .. });
+        let written = (!several).then_some(graph.as_str());
+        let answer = async {
+            match method {
+                Method::MultiGraphBatchUpdate { batches_msgpack } => {
+                    multi_graph_batch_update(
+                        state,
+                        id,
+                        agent_id.as_deref(),
+                        verified_context,
+                        &batches_msgpack,
+                    )
+                    .await
+                }
+                #[cfg(feature = "sparql-http")]
+                Method::ApplyMutation {
+                    event_type,
                     query,
-                    idempotency_key.as_deref(),
-                )
-                .await
-            }
-            #[cfg(feature = "sparql-http")]
-            Method::ApplyMutation {
-                event_type,
-                query,
-                idempotency_key,
-            } if event_type == medulla_server_api::api::dispatch_support::RDF_GRAPH_WRITE_EVENT => {
-                coordinated_rdf_graph_write(
-                    state,
-                    req.id,
-                    req.agent_id.as_deref(),
-                    verified_context,
-                    &req.graph,
+                    idempotency_key,
+                } if event_type
+                    == medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT =>
+                {
+                    coordinated_sparql_http_update(
+                        state,
+                        id,
+                        agent_id.as_deref(),
+                        verified_context,
+                        &graph,
+                        query,
+                        idempotency_key.as_deref(),
+                    )
+                    .await
+                }
+                #[cfg(feature = "sparql-http")]
+                Method::ApplyMutation {
+                    event_type,
                     query,
-                    idempotency_key.as_deref(),
-                )
-                .await
+                    idempotency_key,
+                } if event_type
+                    == medulla_server_api::api::dispatch_support::RDF_GRAPH_WRITE_EVENT =>
+                {
+                    coordinated_rdf_graph_write(
+                        state,
+                        id,
+                        agent_id.as_deref(),
+                        verified_context,
+                        &graph,
+                        query,
+                        idempotency_key.as_deref(),
+                    )
+                    .await
+                }
+                _ => Response::err(id, "consensus fanout routing error"),
             }
-            _ => Response::err(req.id, "consensus fanout routing error"),
-        }));
+        };
+        let admission = in_scope::Admission::ToWrite;
+        let response =
+            in_scope::answered(state, id, verified_context, admission, written, answer).await;
+        return Err(Box::new(response));
     }
 
     Ok(judged)

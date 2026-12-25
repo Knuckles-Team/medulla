@@ -97,6 +97,16 @@ use medulla_server_auth::auth::build_shared_test_request;
 use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;
 const TEST_AGENT: &str = "unit-test-agent";
 
+/// A task of its own that writes to the store: its writes carry the name of the test, which holds
+/// on the thread of the test only.
+fn spawn_writer<F>(work: F) -> tokio::task::JoinHandle<F::Output>
+where
+    F: std::future::Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    tokio::spawn(medulla_server_api::request_scope::engine_work("test", work))
+}
+
 fn current_request(secret: &str, id: u64, graph: &str, method: Method) -> Request {
     build_shared_test_request(secret, id, graph, TEST_AGENT, method)
 }
@@ -1714,7 +1724,7 @@ async fn record_durable_coalesces_many_writers() {
     let mut handles = Vec::new();
     for i in 0..n {
         let b = backend.clone();
-        handles.push(tokio::spawn(async move {
+        handles.push(spawn_writer(async move {
             b.record_durable(
                 "g1",
                 &Method::AddNode {
@@ -1851,7 +1861,7 @@ async fn reads_run_concurrently_with_inflight_writes() {
     // Writers: many concurrent durable writes keep the single writer busy.
     for i in 0..200usize {
         let b = backend.clone();
-        tasks.push(tokio::spawn(async move {
+        tasks.push(spawn_writer(async move {
             b.record_durable(
                 "g1",
                 &Method::AddNode {
@@ -1867,7 +1877,7 @@ async fn reads_run_concurrently_with_inflight_writes() {
     for _ in 0..200usize {
         let b = backend.clone();
         let want = seed.clone();
-        tasks.push(tokio::spawn(async move {
+        tasks.push(spawn_writer(async move {
             let got = b.read_node("g1", "seed").await?;
             assert_eq!(got, Some(want), "concurrent read sees the committed seed");
             Ok::<Option<()>, String>(Some(()))
@@ -2127,7 +2137,7 @@ async fn micro_linger_disabled_preserves_durability() {
     let mut handles = Vec::new();
     for i in 0..n {
         let b = backend.clone();
-        handles.push(tokio::spawn(async move {
+        handles.push(spawn_writer(async move {
             b.record_durable(
                 "g1",
                 &Method::AddNode {
@@ -2184,7 +2194,7 @@ async fn raft_log_and_mutation_share_one_group_commit() {
     // fsync, neither completes until the group commit fires — so if they both
     // resolve from ONE flush, they rode ONE transaction together.
     let b1 = backend.clone();
-    let mutation = tokio::spawn(async move {
+    let mutation = spawn_writer(async move {
         b1.record_durable(
             "g1",
             &Method::AddNode {
@@ -2196,7 +2206,7 @@ async fn raft_log_and_mutation_share_one_group_commit() {
     });
     let b2 = backend.clone();
     let log_blob = rmp_serde::to_vec_named(&serde_json::json!({"entry": 1})).unwrap();
-    let log = tokio::spawn(async move { b2.raft_log_append(0, vec![(1u64, log_blob)]).await });
+    let log = spawn_writer(async move { b2.raft_log_append(0, vec![(1u64, log_blob)]).await });
 
     mutation.await.unwrap().expect("graph mutation durable");
     log.await.unwrap().expect("raft log append durable");
@@ -2878,7 +2888,7 @@ async fn two_graphs_on_different_shards_commit_concurrently() {
     let bb = backend.clone();
     let ga = a.clone();
     let gb = b.clone();
-    let ha = tokio::spawn(async move {
+    let ha = spawn_writer(async move {
         for i in 0..50 {
             ba.record_durable(
                 &ga,
@@ -2891,7 +2901,7 @@ async fn two_graphs_on_different_shards_commit_concurrently() {
             .expect("a durable");
         }
     });
-    let hb = tokio::spawn(async move {
+    let hb = spawn_writer(async move {
         for i in 0..50 {
             bb.record_durable(
                 &gb,
@@ -3079,7 +3089,7 @@ async fn online_reshard_moves_graph_live_no_loss() {
     // Concurrent writes to `mover` fired together with the move — they straddle the
     // route flip and must ALL survive on the destination shard (zero lost/misrouted).
     let writer_backend = backend.clone();
-    let writer = tokio::spawn(async move {
+    let writer = spawn_writer(async move {
         for i in 10..20u32 {
             writer_backend
                 .record_durable(

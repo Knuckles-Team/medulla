@@ -177,7 +177,7 @@ where
             }
         }
         while let Some((position, record)) = window.start() {
-            let task = tasks.spawn(decide(record));
+            let task = tasks.spawn(medulla_server_api::request_scope::task(decide(record)));
             running.insert(task.id(), position);
         }
         if tasks.is_empty() {

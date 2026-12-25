@@ -677,6 +677,9 @@ impl ServerState {
         isolation: IsolationLayer,
         context: Arc<medulla_server_api_knob_config::server_context::ServerContext>,
     ) -> Self {
+        medulla_semantic_index::unreadable::name_engine_tasks_by(
+            medulla_observe::spawn::current_task_name,
+        );
         Self {
             seams: Default::default(),
             registry: GraphRegistry::default(),

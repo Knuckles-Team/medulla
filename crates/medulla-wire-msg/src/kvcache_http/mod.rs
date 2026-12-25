@@ -1450,7 +1450,9 @@ async fn serve_with_store_inner(
             )
             .await
             {
-                Ok(Some(req)) => handle(&server, &store, &auth, &req),
+                Ok(Some(req)) => medulla_server_api::request_scope::front_work("KV cache", || {
+                    handle(&server, &store, &auth, &req)
+                }),
                 _ => KvResponse::error(ReplyStatus::BadRequest, "InvalidRequest", "malformed"),
             };
             let head = format!(

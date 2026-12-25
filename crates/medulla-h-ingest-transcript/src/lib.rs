@@ -7,6 +7,9 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+#[cfg(test)]
+use medulla_test_own_writes as _;
+
 #[cfg(all(feature = "query", feature = "modality-serving"))]
 pub mod document_delete;
 

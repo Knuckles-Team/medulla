@@ -313,7 +313,7 @@ async fn run_multi_graph_batches(
         let state = Arc::clone(state);
         let caller_owned = caller_owned.clone();
         let verified_context = VerifiedRequestContext::clone(verified_context);
-        set.spawn(async move {
+        set.spawn(medulla_server_api::request_scope::task(async move {
             let metrics = medulla_kernel::metrics::process();
             let queued_us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
             let mut out = Vec::with_capacity(group.len());
@@ -343,7 +343,7 @@ async fn run_multi_graph_batches(
                 });
             }
             out
-        });
+        }));
     }
 
     let mut fanout: Vec<(usize, ShardFanoutReport)> = Vec::new();
