@@ -248,6 +248,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T3446 [US4] MEDULLA-TYPED-PACKS-R106.13 The catalogs of several connectors are evaluated side by side for one commit
 - [ ] T3450 [US4] MEDULLA-TYPED-PACKS-R106.14 The prompts of a pack make agent templates in its import
 - [ ] T3460 [US4] MEDULLA-TYPED-PACKS-R106.15 A pack holds each schema once
+- [ ] T3480 [US4] MEDULLA-TYPED-PACKS-R106.17 The connector catalog answers SQL
 - [ ] T3481 [US4] MEDULLA-TYPED-PACKS-R106.16 No number of tools is refused
 - [ ] T3485 [US4] MEDULLA-TYPED-PACKS-R106.19 The catalog of a large connector is written in parts that take effect together
 - [ ] T3486 MEDULLA-TYPED-PACKS-R106.20 A pack is sent in parts, so that its size does not bound a connector (planned for 3.3.7).

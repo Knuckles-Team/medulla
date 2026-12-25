@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Added (3.3.6): the connector catalog answers SQL
+
+The relations `connectors`, `connector_tools`, `connector_prompts`, `connector_resources`,
+`connector_skills`, `agent_templates` and `agent_template_tools` are read from the records of the packs
+as they are when the statement starts. A caller needs `agent:component-read` and sees the rows of its
+own tenant. The names are reserved: a table of a user cannot take one of them
+(MEDULLA-TYPED-PACKS-R106.17).
+
 ## Connectors of any size (3.3.6): the catalog is written in parts
 
 A connector whose catalog holds more triples than one write takes was refused with

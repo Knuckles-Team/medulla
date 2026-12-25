@@ -368,6 +368,9 @@ pub struct TableStore {
     /// Where the SQL sequence functions of one statement over a projection draw from
     /// (MEDULLA-ENGINE-PARITY-R013.2); `None` means this store's own sequences.
     sequence_source: Option<Arc<dyn medulla_tables::sequence::SequenceSource>>,
+    /// The relations the engine answers from its own records for one statement
+    /// (MEDULLA-TYPED-PACKS-R106.17); `None` on a tenant store.
+    system_relations: Option<Arc<dyn medulla_tables::system_relation::SystemRelations>>,
 }
 
 /// One row from an immutable redb read snapshot. The physical id is an ordering
@@ -481,6 +484,7 @@ impl TableStore {
             column_usage: Arc::default(),
             nearest: None,
             sequence_source: None,
+            system_relations: None,
         };
         store.verify_schema_migrations()?;
         store.restore_ann_generations()?;
@@ -558,7 +562,25 @@ impl TableStore {
         view.ann = Arc::new(self.ann.fork());
         view.nearest = None;
         view.sequence_source = None;
+        view.system_relations = None;
         view
+    }
+
+    /// This handle, for a statement that also reads `relations`.
+    #[must_use]
+    pub fn with_system_relations(
+        mut self,
+        relations: Arc<dyn medulla_tables::system_relation::SystemRelations>,
+    ) -> Self {
+        self.system_relations = Some(relations);
+        self
+    }
+
+    /// The relations of the engine a statement over this handle reads beside the tables.
+    pub fn system_relations(
+        &self,
+    ) -> Option<&Arc<dyn medulla_tables::system_relation::SystemRelations>> {
+        self.system_relations.as_ref()
     }
 
     /// This handle, with the SQL sequence functions drawing from `source`: a projection is a

@@ -45,6 +45,8 @@ pub struct CarrierAuthority {
     admin: bool,
     can_read: bool,
     can_write: bool,
+    /// Whether the verified token may list the components of its tenant.
+    reads_components: bool,
     /// The verified token's scopes, sorted (MEDULLA-FEDERATED-QUERY-R724).
     scopes: Vec<String>,
     /// The verified request principal, as knowledge units name their owner.
@@ -158,6 +160,7 @@ impl CarrierAuthority {
             admin,
             can_read,
             can_write,
+            reads_components: context.allows_method("agent:component-read", false),
             scopes: sorted_scopes,
             #[cfg(feature = "security")]
             principal: context.principal().to_string(),
@@ -319,6 +322,12 @@ impl CarrierAuthority {
                 .scopes
                 .iter()
                 .any(|scope| scope == "security:admin" || scope == "security:*")
+    }
+
+    /// Whether the token may read the components of its tenant, by the rule of the served
+    /// component reads (MEDULLA-TYPED-PACKS-R106.17).
+    pub fn reads_agent_components(&self) -> bool {
+        self.reads_components
     }
 
     /// Coarse read capability (`kg:read` or admin). See the field's doc
