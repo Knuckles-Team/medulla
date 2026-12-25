@@ -14,13 +14,11 @@ impl RedbBackend {
         let (done, rx) = oneshot::channel();
         let name = name.to_string();
         let tx = self.shard0().tx.clone();
-        tokio::task::spawn_blocking(move || {
-            tx.send(Cmd::MatViewPut { name, blob, done })
-                .map_err(|_| ())
-        })
-        .await
-        .map_err(|e| format!("matview_put join error: {e}"))?
-        .map_err(|_| "redb writer thread is gone".to_string())?;
+        let cmd = Cmd::MatViewPut { name, blob, done }.held();
+        tokio::task::spawn_blocking(move || tx.send(cmd).map_err(|_| ()))
+            .await
+            .map_err(|e| format!("matview_put join error: {e}"))?
+            .map_err(|_| "redb writer thread is gone".to_string())?;
         rx.await
             .map_err(|_| "redb writer dropped matview_put completion".to_string())?
     }
@@ -43,13 +41,11 @@ impl RedbBackend {
         let (done, rx) = oneshot::channel();
         let name = name.to_string();
         let tx = self.shard0().tx.clone();
-        tokio::task::spawn_blocking(move || {
-            tx.send(Cmd::PlanMatViewPut { name, blob, done })
-                .map_err(|_| ())
-        })
-        .await
-        .map_err(|e| format!("plan_matview_put join error: {e}"))?
-        .map_err(|_| "redb writer thread is gone".to_string())?;
+        let cmd = Cmd::PlanMatViewPut { name, blob, done }.held();
+        tokio::task::spawn_blocking(move || tx.send(cmd).map_err(|_| ()))
+            .await
+            .map_err(|e| format!("plan_matview_put join error: {e}"))?
+            .map_err(|_| "redb writer thread is gone".to_string())?;
         rx.await
             .map_err(|_| "redb writer dropped plan_matview_put completion".to_string())?
     }
@@ -60,13 +56,11 @@ impl RedbBackend {
         let (done, rx) = oneshot::channel();
         let name = name.to_string();
         let tx = self.shard0().tx.clone();
-        tokio::task::spawn_blocking(move || {
-            tx.send(Cmd::PlanMatViewDelete { name, done })
-                .map_err(|_| ())
-        })
-        .await
-        .map_err(|e| format!("plan_matview_delete join error: {e}"))?
-        .map_err(|_| "redb writer thread is gone".to_string())?;
+        let cmd = Cmd::PlanMatViewDelete { name, done }.held();
+        tokio::task::spawn_blocking(move || tx.send(cmd).map_err(|_| ()))
+            .await
+            .map_err(|e| format!("plan_matview_delete join error: {e}"))?
+            .map_err(|_| "redb writer thread is gone".to_string())?;
         rx.await
             .map_err(|_| "redb writer dropped plan_matview_delete completion".to_string())?
     }

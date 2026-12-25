@@ -399,6 +399,8 @@ pub fn with_source_authority_write_under<T>(
     let guard = lock
         .write()
         .map_err(|_| "SQL source authority lock is unavailable".to_string())?;
+    // An import holds this lock until it is stored (MEDULLA-IDENTITY-R760.29).
+    medulla_server_api::request_scope::admit_rights()?;
     let source = SqlSourceAuthorityWrite {
         _guard: &guard,
         acl,
@@ -2706,6 +2708,54 @@ mod tests {
         })
         .unwrap()
         .is_none());
+    }
+
+    struct Lost(std::sync::atomic::AtomicBool);
+
+    impl medulla_semantic_index::commit_rights::CommitRights for Lost {
+        fn still_stand(&self) -> Result<(), String> {
+            match self.0.load(std::sync::atomic::Ordering::Acquire) {
+                true => Err("WRITE_CONFLICT: lost".to_string()),
+                false => Ok(()),
+            }
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.29
+    #[test]
+    fn a_table_write_that_waited_for_an_import_needs_the_rights_its_caller_holds_then() {
+        let dir = test_persist_dir();
+        let alice = authority("alice", "tenant-kept-rights");
+        let rights = Arc::new(Lost(std::sync::atomic::AtomicBool::new(false)));
+        let written = std::sync::atomic::AtomicBool::new(false);
+        let acl = open_acl(alice.tenant_scope(), &dir).unwrap();
+        let lock = acl.source_authority_lock();
+        let refused = std::thread::scope(|scope| {
+            let import = lock.write().unwrap();
+            let waiting = scope.spawn(|| {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .build()
+                    .unwrap();
+                let write = async {
+                    with_write(&dir, &alice, |_| {
+                        written.store(true, std::sync::atomic::Ordering::Release);
+                        Ok(())
+                    })
+                };
+                runtime
+                    .block_on(medulla_server_api::request_scope::watched_on(
+                        Some(rights.clone()),
+                        write,
+                    ))
+                    .0
+            });
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            rights.0.store(true, std::sync::atomic::Ordering::Release);
+            drop(import);
+            waiting.join().unwrap()
+        });
+        assert_eq!(refused, Err("WRITE_CONFLICT: lost".to_string()));
+        assert!(!written.load(std::sync::atomic::Ordering::Acquire));
     }
 
     // ── two actors in one tenant share a granted table ──────────────────────

@@ -97,7 +97,7 @@ where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
 {
-    tokio::task::spawn_blocking(job)
+    tokio::task::spawn_blocking(medulla_kernel::kernel::dispatch_support::carry_engine_clock(job))
         .await
         .map_err(|_| "SQL source publication task failed".to_string())?
 }

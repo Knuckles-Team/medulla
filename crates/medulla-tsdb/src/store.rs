@@ -1238,6 +1238,11 @@ impl SeriesStore {
                 Ok(count)
             }
             Begin::Apply { source_version } => {
+                // MEDULLA-IDENTITY-R760.29: the write is its turn now.
+                if let Err(refusal) = admit_request() {
+                    write.abort().map_err(redb_err)?;
+                    return Err(refusal);
+                }
                 let owner_write = write.owner_rows(&owner, batch).map_err(redb_err)?;
                 let staged = stage_scoped_append(&owner_write, &storage_key, &request);
                 // Always close the owner capability: dropping it unfinished poisons
@@ -1253,6 +1258,7 @@ impl SeriesStore {
                     .finish(&write, batch, Some(result), committed_at_ms, source_version)
                     .map_err(redb_err)?;
                 self.mutations.commit(write, batch).map_err(redb_err)?;
+                medulla_semantic_index::unreadable::note_stored("time series");
                 Ok(count)
             }
         }
@@ -1420,6 +1426,16 @@ impl SeriesStore {
     /// Meta's `count`/`min_ts` are recomputed from the surviving (possibly trimmed)
     /// buckets; `max_ts` is unchanged unless the series is fully emptied.
     pub fn evict_before(&self, series_id: &str, cutoff: Ts) -> Result<usize> {
+        self.evict_admitted(series_id, cutoff, || Ok(()))
+    }
+
+    /// [`Self::evict_before`], once `admit` lets the write pass whose turn it is.
+    fn evict_admitted(
+        &self,
+        series_id: &str,
+        cutoff: Ts,
+        admit: fn() -> Result<()>,
+    ) -> Result<usize> {
         let meta = match self.meta(series_id)? {
             Some(m) => m,
             None => return Ok(0),
@@ -1432,13 +1448,16 @@ impl SeriesStore {
             return Ok(0);
         }
         self.maintain("evict", series_id, |wtx| {
+            admit()?;
             evict_before_in_wtx(wtx, series_id, cutoff, &meta)
         })
     }
 
+    /// [`Self::evict_before`] for a request, on the rights it still holds
+    /// (MEDULLA-IDENTITY-R760.29).
     pub fn evict_before_scoped(&self, key: &SeriesKey, cutoff: Ts) -> Result<usize> {
         let storage_key = key.encode();
-        let dropped = self.evict_before(&storage_key, cutoff)?;
+        let dropped = self.evict_admitted(&storage_key, cutoff, admit_request)?;
         if let Some(meta) = self.meta(&storage_key)? {
             self.mark_projection_ready(&storage_key, &meta)?;
         }
@@ -1453,6 +1472,11 @@ impl SeriesStore {
     /// series). Unlike [`evict_before`], this removes the meta row too, so a
     /// subsequently re-appended series starts fresh (no stale count/span).
     pub fn delete_series(&self, series_id: &str) -> Result<usize> {
+        self.delete_admitted(series_id, || Ok(()))
+    }
+
+    /// [`Self::delete_series`], once `admit` lets the write pass whose turn it is.
+    fn delete_admitted(&self, series_id: &str, admit: fn() -> Result<()>) -> Result<usize> {
         // Same legal-hold correctness boundary as `evict_before`: a held series survives
         // a whole-series delete too, not just the point-level retention trim.
         if let Some(meta) = self.meta(series_id)? {
@@ -1461,6 +1485,7 @@ impl SeriesStore {
             }
         }
         self.maintain("delete", series_id, |wtx| {
+            admit()?;
             let mut dropped = 0usize;
             {
                 let mut chunks = wtx.open_series_table(SERIES_CHUNKS)?;
@@ -1491,8 +1516,11 @@ impl SeriesStore {
             Ok(dropped)
         })
     }
+
+    /// [`Self::delete_series`] for a request, on the rights it still holds
+    /// (MEDULLA-IDENTITY-R760.29).
     pub fn delete_scoped(&self, key: &SeriesKey) -> Result<usize> {
-        self.delete_series(&key.encode())
+        self.delete_admitted(&key.encode(), admit_request)
     }
 
     /// Set (or clear) the durable legal-hold flag on an EXISTING series
@@ -1528,6 +1556,11 @@ impl SeriesStore {
     pub fn set_legal_hold_scoped(&self, key: &SeriesKey, hold: bool) -> Result<()> {
         self.set_legal_hold(&key.encode(), hold)
     }
+}
+
+/// Ask the rights of the request whose write is its turn now.
+fn admit_request() -> Result<()> {
+    medulla_semantic_index::unreadable::admit_rights().map_err(redb_err)
 }
 
 fn meta_in_wtx<W: SeriesTableWriter>(wtx: &W, series_id: &str) -> Result<Option<SeriesMeta>> {
@@ -2600,6 +2633,45 @@ mod delete_series_tests {
     const BUCKET_NS: u64 = 3_600_000_000_000; // 1h buckets
     fn fields() -> Vec<String> {
         vec!["value".to_string()]
+    }
+
+    /// The rights of a caller that lost one.
+    struct Lost;
+
+    impl medulla_semantic_index::commit_rights::CommitRights for Lost {
+        fn still_stand(&self) -> std::result::Result<(), String> {
+            Err("WRITE_CONFLICT: lost".to_string())
+        }
+    }
+
+    /// What `work` answers as the work of a request on the rights of [`Lost`].
+    fn without_right<T>(work: impl FnOnce() -> Result<T>) -> String {
+        use std::future::Future as _;
+        let request = medulla_semantic_index::unreadable::Watched::new(async { work().err() })
+            .on_rights(Some(std::sync::Arc::new(Lost)));
+        let mut waits = std::task::Context::from_waker(std::task::Waker::noop());
+        let std::task::Poll::Ready((refusal, _)) = std::pin::pin!(request).poll(&mut waits) else {
+            panic!("the request waits for nothing");
+        };
+        refusal.expect("a refusal").to_string()
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.29
+    #[test]
+    fn a_request_without_its_right_deletes_and_trims_nothing() {
+        let store = tmp_store();
+        let key = SeriesKey::new("tenant", "g", "s");
+        let points: Vec<Point> = (0..10).map(|i| Point::single(i * 1000, i as f64)).collect();
+        store
+            .append_scoped(&key, 1, BUCKET_NS, &fields(), &points)
+            .unwrap();
+        for refusal in [
+            without_right(|| store.delete_scoped(&key)),
+            without_right(|| store.evict_before_scoped(&key, 5_000)),
+        ] {
+            assert!(refusal.contains("WRITE_CONFLICT: lost"), "{refusal}");
+        }
+        assert_eq!(store.scan_all_scoped(&key).unwrap(), points);
     }
 
     /// `delete_series` removes every chunk + the meta row; a subsequent `meta` is None

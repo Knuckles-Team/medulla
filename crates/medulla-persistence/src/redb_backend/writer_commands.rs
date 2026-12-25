@@ -633,6 +633,11 @@ macro_rules! writer_command_arms {
             let _ = done.send(result);
             false
         }
+        // `handle_cmd` opened the held write, and it holds no other.
+        Cmd::Held { write, .. } => {
+            write.refuse("ENGINE_UNAVAILABLE: a held write was held twice".to_string());
+            false
+        }
         Cmd::Shutdown => true,
         Cmd::RaftLogAppend {
             group_id,

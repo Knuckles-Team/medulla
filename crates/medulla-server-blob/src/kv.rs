@@ -313,9 +313,21 @@ impl RedbBackend {
         let owner = self.bound_scope(&batch.identity)?;
         let owner = owner.as_ref();
         let (txn, begun) = self.mutations.admit(owner, batch)?;
-        self.complete_write(owner, txn, batch, begun, at_ms, |owner_write| {
+        // MEDULLA-IDENTITY-R760.29: the write is its turn now. A replay writes nothing.
+        let applies = matches!(begun, Begin::Apply { .. });
+        if applies {
+            if let Err(refusal) = medulla_server_api::request_scope::admit_rights() {
+                txn.abort()?;
+                return Err(refusal);
+            }
+        }
+        let answer = self.complete_write(owner, txn, batch, begun, at_ms, |owner_write| {
             apply(owner_write).map(|value| (value, true))
-        })
+        })?;
+        if applies {
+            medulla_server_api::request_scope::note_stored("key-value");
+        }
+        Ok(answer)
     }
 
     /// Stage an ALREADY admitted batch's owner rows, persist the exact verdict as the

@@ -41,6 +41,7 @@
 
 #[cfg(feature = "federation")]
 use medulla_server_ops::api::query_txn::ForeignStateExt;
+use std::future::Future;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -2051,7 +2052,8 @@ impl WireSession {
             rows,
         });
         let graph = self.current_graph();
-        self.commit_table_txn(&graph, "COPY", txn).await
+        self.on_rights(self.commit_table_txn(&graph, "COPY", txn))
+            .await
     }
 
     /// Buffer a user-table op into the open transaction (panics if none open — callers
@@ -5152,9 +5154,11 @@ impl WireSession {
                 attempt_nonce,
             ),
         );
-        let result = tokio::task::spawn_blocking(move || {
-            commit_table_txn_blocking(authority, persist_dir, commit)
-        })
+        let result = tokio::task::spawn_blocking(
+            medulla_kernel::kernel::dispatch_support::carry_engine_clock(move || {
+                commit_table_txn_blocking(authority, persist_dir, commit)
+            }),
+        )
         .await
         .map_err(|error| user_err(format!("SQL MutationBatch task failed: {error}")))?;
         result.map_err(user_err)
@@ -6112,11 +6116,33 @@ impl WireSession {
         if let Some(guard) = self.activity_guard.lock().as_ref() {
             guard.begin_statement(&self.current_graph(), sql);
         }
-        let outcome = self.execute_statement(sql, known_kind).await;
+        let outcome = self
+            .on_rights(self.execute_statement(sql, known_kind))
+            .await;
         if let Some(guard) = self.activity_guard.lock().as_ref() {
             guard.end_statement(self.in_txn());
         }
         outcome
+    }
+
+    /// Run `work` of one statement on the rights its actor holds now: a commit in it is refused
+    /// when the actor lost one of them while it waited (MEDULLA-IDENTITY-R760.29).
+    async fn on_rights<T>(&self, work: impl Future<Output = WireResult<T>>) -> WireResult<T> {
+        let rights = match self.verified_actor() {
+            Ok(actor) => {
+                medulla_server_api::request_scope::admitted_rights(&self.state, &actor, None).await
+            }
+            // The work itself refuses a session nobody logged in to.
+            Err(_) => None,
+        };
+        let (answer, unreadable) =
+            medulla_server_api::request_scope::watched_on(rights, work).await;
+        if unreadable {
+            return Err(user_err(
+                medulla_server_api::request_scope::VECTORS_UNREADABLE,
+            ));
+        }
+        answer
     }
 
     /// One statement through the shared pipeline; `known_kind` is a classification the

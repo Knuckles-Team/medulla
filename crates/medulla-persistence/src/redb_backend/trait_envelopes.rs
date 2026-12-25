@@ -39,7 +39,7 @@ pub(super) async fn commit_one_envelope(
     if committed.is_ok() {
         medulla_server_api::state::SemanticWake::signal_for_batch(&envelope.mutation);
     }
-    committed
+    super::backend_write_ledger::noted(graph_fname, committed)
 }
 
 macro_rules! persistence_envelopes {
@@ -117,7 +117,8 @@ macro_rules! persistence_envelopes {
                         .map_err(|refusal| (0, refusal))?,
                 }),
                 done,
-            };
+            }
+            .held();
             let send_result = if self.catalog.is_some() {
                 let guard = self.routing_epoch.clone().read_owned().await;
                 let tx = self.shard_for(graph_fname).tx.clone();
@@ -144,7 +145,7 @@ macro_rules! persistence_envelopes {
                     medulla_server_api::state::SemanticWake::signal_for_batch(&envelope.mutation);
                 }
             }
-            committed
+            super::backend_write_ledger::noted(graph_fname, committed)
         }
 
         async fn read_change_envelope(

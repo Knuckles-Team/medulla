@@ -34,6 +34,7 @@ medulla-identity-core-types-store = { path = "../medulla-identity-core-types-sto
 medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 

@@ -20,10 +20,10 @@ use {
     medulla_identity_core_types::acl::ResourceSelector, medulla_identity_core_types::acl::Role,
 };
 
-const GRAPH: &str = "tenant__acme__default";
+pub(super) const GRAPH: &str = "tenant__acme__default";
 const MINUTE: u64 = 60 * 1000;
 
-fn agent(id: &str) -> AgentIdentity {
+pub(super) fn agent(id: &str) -> AgentIdentity {
     AgentIdentity {
         agent_id: id.to_string(),
         role: AgentRole::Agent,
@@ -32,7 +32,7 @@ fn agent(id: &str) -> AgentIdentity {
     }
 }
 
-fn layer() -> IsolationLayer {
+pub(super) fn layer() -> IsolationLayer {
     let mut layer = IsolationLayer::new();
     layer.register_agent(agent("agent:alice"));
     layer.register_agent(agent("agent:bob"));
@@ -68,7 +68,7 @@ fn request() -> ElevationRequest {
 }
 
 /// Request (alice) and approve (bob) at `now_ms`; returns the hard expiry.
-fn elevate(layer: &mut IsolationLayer, now_ms: u64) -> u64 {
+pub(super) fn elevate(layer: &mut IsolationLayer, now_ms: u64) -> u64 {
     let requested = layer
         .try_request_elevation(
             &actor("agent:alice", ElevationStanding::Requester),

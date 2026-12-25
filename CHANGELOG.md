@@ -36,6 +36,11 @@ marked row enters a decision (MEDULLA-IDENTITY-R944).
 The source of a record decides first who reads it, before the scope the record names. An ingest
 compares a document only with documents its sender may read (MEDULLA-IDENTITY-R944).
 
+A write commits only on the rights its caller still holds when it is its turn. A caller that lost a role,
+a team, a grant or an elevation while its write waited gets `WRITE_CONFLICT` with the right that is gone
+and the steps that are stored, or `ACCESS_DENIED` when it no longer writes the graph; a revoked delegation
+gives `DELEGATION_INVALID` (MEDULLA-IDENTITY-R760.29).
+
 A graph with a query policy answers a caller the policy binds only in ways that apply it: `Uql` as
 `EXPLAIN` or the plain run of one pipeline, `UnifiedQuery`, `NlQuery`, `Sql` as one plain `SELECT` from
 one table, `KnowledgeStream` of the families `sql` and `cross_modal`, and `Sparql` where only shapes

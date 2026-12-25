@@ -580,6 +580,9 @@ async fn end_access_before_purge(
             }
         }
     }
+    // The rights the caller deletes by end here, before the purge commits.
+    medulla_server_api::request_scope::settle_rights()
+        .map_err(|refusal| Response::err(req_id, refusal))?;
     end_graph_access(&mut s, req_agent_id, graph_name).map_err(|e| {
         Response::err(
             req_id,

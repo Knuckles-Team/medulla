@@ -201,7 +201,7 @@ impl RedbBackend {
             None
         };
         self.shard_for(graph_fname)
-            .send_off_reactor(routing, cmd, what)
+            .send_off_reactor(routing, cmd.held(), what)
             .await
     }
 

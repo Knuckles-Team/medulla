@@ -257,6 +257,16 @@ async fn an_envelope_naming_a_delegation_runs_as_its_principal_bounded_to_its_op
         ("svc:host", "svc:host")
     );
 
+    // MEDULLA-IDENTITY-R760.29: what the request was admitted on is asked again at its commit.
+    let rights = medulla_server_api::request_scope::admitted_rights(
+        &state,
+        acting.agent_id(),
+        Some(&acting),
+    )
+    .await
+    .expect("the engine has a policy store");
+    assert_eq!(rights.still_stand(), Ok(()));
+
     // Every way the delegation is unusable refuses the same text.
     let same = |response: Box<Response>| response.error.unwrap_or_default();
     let unknown = same(
@@ -294,4 +304,10 @@ async fn an_envelope_naming_a_delegation_runs_as_its_principal_bounded_to_its_op
             .expect_err("a revoked delegation is unusable"),
     );
     assert_eq!(lapsed, unknown);
+    let waited = rights.still_stand().expect_err("the delegation is revoked");
+    assert_eq!(
+        Response::err(request.id, waited).error,
+        Some(unknown),
+        "a write that waited meets the revocation with the same refusal"
+    );
 }

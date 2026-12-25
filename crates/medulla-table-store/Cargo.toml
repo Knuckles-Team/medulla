@@ -45,6 +45,7 @@ medulla-result-types = { path = "../medulla-result-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-tables = { path = "../medulla-tables" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-modality = { path = "../medulla-modality", optional = true }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-table-catalog = { path = "../medulla-table-catalog", optional = true }

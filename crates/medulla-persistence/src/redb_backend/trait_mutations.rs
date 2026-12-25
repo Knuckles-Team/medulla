@@ -9,7 +9,8 @@ macro_rules! persistence_mutations {
                 method: Box::new(method.clone()),
                 write_count: current_write_count(graph_fname)?,
                 done: done_tx,
-            };
+            }
+            .held();
             // Blocking send = backpressure: park until the bounded channel has room
             // rather than dropping. Off the reactor via spawn_blocking so a saturated
             // writer can't stall the Tokio worker pool. Routed to the graph's shard.
@@ -37,7 +38,7 @@ macro_rules! persistence_mutations {
             // Await the writer's post-commit signal. A dropped sender (writer gone /
             // commit thread died) is a durability failure, surfaced as Err.
             match done_rx.await {
-                Ok(res) => res,
+                Ok(res) => noted(graph_fname, res),
                 Err(_) => Err("redb writer dropped durable-commit completion".to_string()),
             }
         }
@@ -78,7 +79,7 @@ macro_rules! persistence_mutations {
             if committed.is_ok() {
                 medulla_server_api::state::SemanticWake::signal_for_batch(batch);
             }
-            committed
+            noted(graph_fname, committed)
         }
 
         async fn commit_mutation_batch_state(
@@ -118,7 +119,7 @@ macro_rules! persistence_mutations {
             if committed.is_ok() {
                 medulla_server_api::state::SemanticWake::signal_for_batch(batch);
             }
-            committed
+            noted(graph_fname, committed)
         }
 
         async fn commit_mutation_batch_state_segments(
@@ -154,7 +155,7 @@ macro_rules! persistence_mutations {
             if committed.is_ok() {
                 medulla_server_api::state::SemanticWake::signal_for_batch(batch);
             }
-            committed
+            noted(graph_fname, committed)
         }
 
         async fn commit_mutation_batch_crossmodal(
@@ -185,7 +186,7 @@ macro_rules! persistence_mutations {
             if committed.is_ok() {
                 medulla_server_api::state::SemanticWake::signal_for_batch(args.batch);
             }
-            committed
+            noted(graph_fname, committed)
         }
 
         async fn read_mutation_batch(
