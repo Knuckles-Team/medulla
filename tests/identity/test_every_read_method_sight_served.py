@@ -94,7 +94,7 @@ OTHER: dict[str, Params] = {
 #: the request. The cases `GetNodeProperties`, `GetNodes` and `ToMsgpack` read the same
 #: copy.
 SAME_COPY = """
-AtomContext ArchitectureModelExport ArchitectureView 
+AtomContext ArchitectureModelExport ArchitectureView
 AwaitWatermark BatchL2Normalize BestTrajectory BetweennessCentrality BundleExport
 BusRoster CodeExplanationNotes CodeExplanationRead CodeHealthSweep
 ColumnLineage CommunityDetectEphemeral CommunityDetection
