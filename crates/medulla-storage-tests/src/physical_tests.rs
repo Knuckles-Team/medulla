@@ -280,6 +280,56 @@ fn a_scoped_read_proves_the_table_authority_once_until_a_raw_write_can_change_it
     assert!(read(&store).unwrap_err().contains("table census differs"));
 }
 
+/// A binding that was proved before is judged again as soon as its stored row is another: a damaged
+/// one, one of another generation and a removed one are refused, by a read and by a write.
+// spec: MEDULLA-DURABLE-KERNEL-R004.11
+#[test]
+fn a_changed_binding_is_refused_although_it_was_proved_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let identity = native_identity("tenant-a", "incarnation:blob:1");
+    let next = native_identity("tenant-a", "incarnation:blob:2");
+    let store = open_store(&dir.path().join("native.redb"), &identity);
+    let key = identity.binding_digest().to_hex();
+    let read = |identity: &MutationScopeIdentity| {
+        let transaction = store.begin_read().unwrap();
+        binding_for_read(&store, &transaction, identity)
+    };
+    let replace = |bytes: Option<&[u8]>| {
+        let raw = store.database().unwrap().begin_write().unwrap();
+        {
+            let mut table = raw.open_table(SCOPE_BINDINGS).unwrap();
+            match bytes {
+                Some(bytes) => table.insert(key.as_str(), bytes).unwrap(),
+                None => table.remove(key.as_str()).unwrap(),
+            };
+        }
+        raw.commit().unwrap();
+    };
+    read(&identity).unwrap();
+    let mut stored: ScopeBinding = {
+        let transaction = store.begin_read().unwrap();
+        let table = transaction.open_table(SCOPE_BINDINGS).unwrap();
+        let row = table.get(key.as_str()).unwrap().unwrap();
+        medulla_storage_recovery::codec::decode_ledger_record(row.value()).unwrap()
+    };
+    let good = encode_bounded(&stored, "test binding").unwrap();
+    assert!(read(&next).unwrap_err().contains("identity mismatch"));
+
+    let mut damaged = good.clone();
+    *damaged.last_mut().unwrap() ^= 0x01;
+    replace(Some(&damaged));
+    read(&identity).unwrap_err();
+    replace(Some(&good));
+    read(&identity).unwrap();
+
+    stored.identity = next.clone();
+    replace(Some(&encode_bounded(&stored, "test binding").unwrap()));
+    assert!(read(&identity).unwrap_err().contains("identity mismatch"));
+    read(&next).unwrap();
+    replace(None);
+    assert!(read(&next).unwrap_err().contains("not bound"));
+}
+
 #[test]
 fn extra_root_rows_are_rejected_by_every_store_entry_path() {
     let dir = tempfile::tempdir().unwrap();

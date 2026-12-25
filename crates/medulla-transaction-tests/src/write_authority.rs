@@ -150,3 +150,27 @@ fn a_link_in_the_path_is_refused_by_the_next_read() {
     std::os::unix::fs::symlink(&aside, &path).unwrap();
     assert_eq!(read().unwrap_err(), MOVED, "the file became a link");
 }
+
+/// The bindings of a store are decoded once, however often its scopes are read and written.
+// spec: MEDULLA-DURABLE-KERNEL-R004.11
+#[test]
+fn reads_and_writes_decode_the_binding_of_a_scope_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let shard = shard(&dir.path().join("graph-0.redb"), &["graph-a", "graph-b"]);
+    let kernel = &shard.fixture.kernel;
+    let before = kernel.write_validation_counts();
+    for step in 0..50 {
+        for graph in &shard.graphs {
+            kernel.read_scope(graph).unwrap();
+        }
+        let (group, _batches) = shard.admit_current(&format!("step-{step}")).unwrap();
+        shard.fixture.mutations.abort_group(group).unwrap();
+    }
+    let after = kernel.write_validation_counts();
+    assert_eq!(after.scope_bindings - before.scope_bindings, 150);
+    assert!(
+        after.binding_decodes <= 3,
+        "one for each scope at most, not {}",
+        after.binding_decodes
+    );
+}

@@ -2,6 +2,7 @@ use crate::kernel::StoreOpenOptions;
 use crate::owner::{validate_declared_tables_write, validate_manifest_write};
 use crate::physical::clean_marker::CleanMarker;
 use crate::physical::fault_latch::StorageFaultLatch;
+use crate::physical::kept_bindings::KeptBindings;
 use crate::physical::manifest::OwnerManifest;
 use crate::physical::scope_commits::{ScopeCommits, ServedScopes};
 use medulla_storage_recovery::codec::encode_bounded;
@@ -182,6 +183,7 @@ pub struct PhysicalStore {
     /// (MEDULLA-DURABLE-KERNEL-R884.1).
     fault: Arc<StorageFaultLatch>,
     scope_commits: Arc<ScopeCommits>,
+    kept_bindings: KeptBindings,
     /// Clean-shutdown marker (R006.3). MUST stay the last field: its `Drop`
     /// has to run after `database` has been dropped. A live `ValidatedWrite`
     /// holds a second handle, which can only delay that `Drop`, never run it
@@ -322,6 +324,10 @@ impl PhysicalStore {
         })
     }
 
+    pub(super) fn kept_bindings(&self) -> &KeptBindings {
+        &self.kept_bindings
+    }
+
     pub(crate) fn scope_commits(&self) -> &ScopeCommits {
         &self.scope_commits
     }
@@ -403,6 +409,7 @@ impl PhysicalStore {
         Self {
             fault: Arc::new(StorageFaultLatch::new(physical_path.clone())),
             scope_commits: Arc::default(),
+            kept_bindings: KeptBindings::default(),
             database: std::sync::RwLock::new(Some(database)),
             handle,
             physical_path,

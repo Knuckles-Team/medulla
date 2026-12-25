@@ -34,6 +34,8 @@ pub struct WriteValidationCounts {
     pub store_authority: u64,
     /// Scope-binding row reads: one per capability per binding epoch.
     pub scope_bindings: u64,
+    /// Scope bindings decoded, by a read or by a write.
+    pub binding_decodes: u64,
     /// Resolutions of the store's path, part by part.
     pub path_resolutions: u64,
 }
@@ -43,6 +45,7 @@ pub struct WriteValidationCounts {
 pub struct WriteValidationCounters {
     store_authority: AtomicU64,
     scope_bindings: AtomicU64,
+    binding_decodes: AtomicU64,
     path_resolutions: AtomicU64,
 }
 
@@ -55,6 +58,10 @@ impl WriteValidationCounters {
         self.scope_bindings.fetch_add(1, Ordering::Relaxed);
     }
 
+    pub fn scope_binding_decoded(&self) {
+        self.binding_decodes.fetch_add(1, Ordering::Relaxed);
+    }
+
     pub fn path_resolved(&self) {
         self.path_resolutions.fetch_add(1, Ordering::Relaxed);
     }
@@ -63,6 +70,7 @@ impl WriteValidationCounters {
         WriteValidationCounts {
             store_authority: self.store_authority.load(Ordering::Relaxed),
             scope_bindings: self.scope_bindings.load(Ordering::Relaxed),
+            binding_decodes: self.binding_decodes.load(Ordering::Relaxed),
             path_resolutions: self.path_resolutions.load(Ordering::Relaxed),
         }
     }
