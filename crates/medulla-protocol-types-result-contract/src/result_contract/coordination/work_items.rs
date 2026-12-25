@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::support_04::ResultPayload;
+
 /// Why a `RenewWorkItemLease` renewed nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -130,6 +132,61 @@ pub struct WorkItemDeferral {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub defer_count: Option<u64>,
     pub changed_work_item_ids: Vec<String>,
+}
+
+/// The rows a committed WorkItem operation changed, as its result names them. Whoever follows the
+/// commit reads them here: the publication into the serving graph and the reasoning projection.
+/// `publishes_work_item_rows` is false for an operation that changes no graph row.
+pub fn changed_work_item_ids(
+    result: &ResultPayload,
+    publishes_work_item_rows: bool,
+) -> Result<Vec<String>, String> {
+    fn from_json(
+        value: &serde_json::Value,
+        publishes_work_item_rows: bool,
+    ) -> Result<Vec<String>, String> {
+        if !publishes_work_item_rows {
+            return if value.get("changed_work_item_ids").is_none() {
+                Ok(Vec::new())
+            } else {
+                Err(
+                    "committed resource-host result unexpectedly has changed_work_item_ids"
+                        .to_string(),
+                )
+            };
+        }
+        let values = value
+            .get("changed_work_item_ids")
+            .ok_or_else(|| "committed WorkItem result has no changed_work_item_ids".to_string())?
+            .as_array()
+            .ok_or_else(|| {
+                "committed WorkItem result has non-array changed_work_item_ids".to_string()
+            })?;
+        values
+            .iter()
+            .map(|value| {
+                value.as_str().map(str::to_string).ok_or_else(|| {
+                    "committed WorkItem result has a non-string changed id".to_string()
+                })
+            })
+            .collect()
+    }
+
+    match result {
+        ResultPayload::Json(value) => from_json(value, publishes_work_item_rows),
+        // ``ResultPayload::raw`` is the one canonical binary result representation.
+        // The durable outer payload decodes to it and carries the typed WorkItem
+        // result that must refresh the resident graph projection.
+        ResultPayload::Raw(bytes) => {
+            let value: serde_json::Value = medulla_types::msgpack::decode_bounded(
+                bytes,
+                medulla_types::msgpack::MsgpackLimits::new(1024 * 1024, 10_000, 32),
+            )
+            .map_err(|_| "committed WorkItem inner result is corrupt".to_string())?;
+            from_json(&value, publishes_work_item_rows)
+        }
+        _ => Err("committed WorkItem result has an invalid payload shape".to_string()),
+    }
 }
 
 #[cfg(test)]

@@ -43,6 +43,19 @@ impl IncrementalReasoningIndex {
         self.replace_materialization_generator(materialization, generator);
     }
 
+    /// Whether the pair holds a relation of this index.
+    pub(super) fn tracks_pair(&self, pair: &(String, String)) -> bool {
+        self.epistemic_edges.contains_key(pair) || self.provenance_edges.contains_key(pair)
+    }
+
+    /// Whether an edge that leaves the node makes it depend on another one.
+    pub(super) fn has_provenance_edge_from(&self, node_ref: &str) -> bool {
+        self.provenance_edges
+            .range((node_ref.to_string(), String::new())..)
+            .next()
+            .is_some_and(|((source, _), _)| source == node_ref)
+    }
+
     pub(super) fn add_edge(
         &mut self,
         source: &str,

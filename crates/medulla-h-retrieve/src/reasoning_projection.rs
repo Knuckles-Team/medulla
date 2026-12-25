@@ -31,7 +31,7 @@ use medulla_server_api::state::ServerState;
 #[cfg(any(feature = "redb", test))]
 use medulla_epistemic::ProjectionPosition;
 #[cfg(feature = "redb")]
-use medulla_epistemic::{IncrementalDelta, ReasoningProjectionWakeup};
+use medulla_epistemic::{CommittedSource, IncrementalDelta, ReasoningProjectionWakeup};
 #[cfg(feature = "redb")]
 use medulla_mutation_types::mutation_scope::CommittedVersion;
 #[cfg(feature = "redb")]
@@ -545,7 +545,9 @@ async fn process_lease(
     // Projection wake-ups contain only domain-separated identities and closed
     // categorical tags. Bind them to the authoritative operation digest before
     // allowing the side index to advance.
-    let Ok(wakeup) = resolve_projection_wakeup(persistence, graph_fname, lease).await else {
+    let Ok((wakeup, changed_rows)) =
+        resolve_projection_wakeup(persistence, graph_fname, lease).await
+    else {
         recovery::reject_invalid(context, graph_fname, core, lease).await;
         return None;
     };
@@ -555,6 +557,7 @@ async fn process_lease(
         core.clone(),
         lease.clone(),
         wakeup,
+        changed_rows,
         watermark.cloned(),
     )
     .await;
@@ -599,7 +602,7 @@ async fn resolve_projection_wakeup(
     persistence: &Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
     graph_fname: &str,
     lease: &MutationOutboxLease,
-) -> Result<ReasoningProjectionWakeup, ()> {
+) -> Result<(ReasoningProjectionWakeup, Option<Vec<String>>), ()> {
     // The durable subscription bounds every claim to exactly one topic, so a
     // foreign topic here is a corrupt ledger rather than a row to skip. The
     // retired path had to filter after claiming and advanced its cursor over
@@ -619,7 +622,29 @@ async fn resolve_projection_wakeup(
     )
     .map_err(|_| ())?;
     validate_projection_wakeup(&wakeup, &record.batch)?;
-    committed_events(wakeup, &record.batch.operations)
+    let changed_rows = committed_row_ids(&record);
+    let wakeup = committed_events(wakeup, &record.batch.operations)?;
+    Ok((wakeup, changed_rows))
+}
+
+/// The rows the result of a committed WorkItem operation names. `None` when it names none of
+/// them, which a wake-up that needs them answers by invalidating everything.
+#[cfg(feature = "redb")]
+fn committed_row_ids(
+    record: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
+) -> Option<Vec<String>> {
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::result_contract::coordination::changed_work_item_ids;
+    let [operation] = record.batch.operations.as_slice() else {
+        return None;
+    };
+    let result = medulla_types::msgpack::decode_bounded(
+        record.result_msgpack.as_deref()?,
+        medulla_types::msgpack::MsgpackLimits::new(64 * 1024 * 1024, 1_000_000, 64),
+    )
+    .ok()?;
+    let changes_rows = !matches!(operation.method, Method::UpdateResourceHost { .. });
+    changed_work_item_ids(&result, changes_rows).ok()
 }
 
 /// A bounded notice past the inline cap names its batch instead of carrying
@@ -666,13 +691,14 @@ async fn apply_lease_and_publish(
     core: Arc<medulla_graph_core::graph::GraphCore>,
     lease: MutationOutboxLease,
     wakeup: ReasoningProjectionWakeup,
+    changed_rows: Option<Vec<String>>,
     watermark: Option<MutationProjectionCursor>,
 ) -> Result<(usize, usize), String> {
     run_projection_job(move || {
         let mut index = load_index(persist_dir.as_deref(), &graph_fname)?
             .ok_or_else(|| NOT_PROJECTED.to_string())?;
         require_snapshot_not_behind_watermark(&index, watermark.as_ref())?;
-        let delta = apply_lease(&mut index, &core, &lease, &wakeup)?;
+        let delta = apply_lease(&mut index, &core, &lease, &wakeup, changed_rows)?;
         persist_index(persist_dir.as_deref(), &graph_fname, &index)?;
         Ok((
             delta.newly_stale.len(),
@@ -720,6 +746,7 @@ fn apply_lease(
     core: &medulla_graph_core::graph::GraphCore,
     lease: &MutationOutboxLease,
     wakeup: &ReasoningProjectionWakeup,
+    changed_rows: Option<Vec<String>>,
 ) -> Result<IncrementalDelta, String> {
     // Fails closed on any non-`Graph` committed version (`Native` or `None`),
     // matching the original `version_scope != Graph` guard exactly while also
@@ -734,7 +761,17 @@ fn apply_lease(
         // Its first valid position is target 1, not the bootstrap source 0.
         source_graph_version: target,
     };
-    index.apply_wakeup(position, wakeup, &core.analysis_snapshot())
+    let changed_rows = changed_rows.map(|ids| {
+        ids.into_iter()
+            .map(|id| {
+                let properties = core.get_node_properties(&id);
+                (id, properties)
+            })
+            .collect()
+    });
+    let copy = || core.analysis_snapshot();
+    let source = CommittedSource::new(&copy).with_changed_rows(changed_rows);
+    index.apply_wakeup(position, wakeup, &source)
 }
 
 fn snapshot_path(persist_dir: Option<&str>, graph_fname: &str) -> Option<PathBuf> {

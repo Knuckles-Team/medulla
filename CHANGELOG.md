@@ -135,6 +135,9 @@ is now withheld by its own id as well, as in a query.
   (MEDULLA-UNIFIED-DATA-PLANE-R796.3).
 - A new or cleared graph no longer refuses guarded writes as stale after the first sweep of the capacity
   leases (MEDULLA-DURABLE-KERNEL-R031.5).
+- A finished work item no longer makes the reasoning projection read the whole graph again, and the downtime
+  tick reads the job types and what they point to. A job type is found by its stored `type`; one that is a
+  `JobType` only by a derived class is no longer picked up (MEDULLA-INCREMENTAL-VIEWS-R018).
 - A large pack import that waits for its tenant no longer holds up the imports of other tenants
   (MEDULLA-TYPED-PACKS-R041.6).
 - The reasoning projection of a graph whose rows another process still held repeated the same refused
