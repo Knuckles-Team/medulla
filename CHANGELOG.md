@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Component events (3.3.6): one event names up to 256 revisions
+
+Every event of the topic `medulla.agent-component.revision.v1` has a new form, and the old one is not
+read. It holds `schema_version`, `tenant_id`, `performing_actor`, `action_actor_scope` and `revisions`,
+a list of up to 256 entries with `change`, `component_id`, `kind`, `entry_revision` and
+`definition_digest`; the definition itself is no longer in it. Its key names the first revision, and
+the events of an import say in the header `revisions` how many there are. A pack import writes one event for every 256
+components it changed, so the size of a pack is not bounded by the events it writes. No method shows
+the content of these events to a caller (MEDULLA-DECISION-ENGINE-R073.1).
+
 ## Security (3.3.6): an answer made from rows holds only what its caller may read
 
 These methods answer from the rows their caller may read; private rows of others, rows with a marking

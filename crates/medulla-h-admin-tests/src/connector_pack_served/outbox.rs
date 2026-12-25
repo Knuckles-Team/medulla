@@ -1240,6 +1240,26 @@ async fn native_component_event_projects() {
             .any(|triple| triple.contains("tool%3Adep") && triple.contains("PromptRevision")),
         "a tool revision is never projected as a prompt"
     );
+
+    // An event that names a revision which is gone is rejected once, and holds nothing back.
+    use super::agent_library_projection::{consumer_standing, named};
+    let kind = AgentComponentKind::SystemPrompt;
+    let greeting = store
+        .current_component(TENANT, "prompt:greeting")
+        .unwrap()
+        .unwrap();
+    let digest = greeting.definition_digest.as_str();
+    let event = vec![
+        named("prompt:gone", kind, digest),
+        named("prompt:greeting", kind, digest),
+    ];
+    store.emit_component_event_for_test(TENANT, &super::persistence_id(ADMIN), 78, event);
+    while native_sweep(&served.state, &subscribed).await.unwrap() {}
+    let (_, pending, dead) =
+        consumer_standing(&served, "native:gone", "native-component-projection").await;
+    assert_eq!((pending, dead), (0, 1));
+    let again = medulla_rdf::mapping::export_triples(&core, &graph).unwrap();
+    assert_eq!(again.len(), projected.len(), "no second node");
 }
 
 /// A pack ontology whose projection writes the connector's pack graph.

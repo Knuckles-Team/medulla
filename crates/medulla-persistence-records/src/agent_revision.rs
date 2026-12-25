@@ -105,7 +105,7 @@ pub enum RevisionVerb {
 }
 
 impl RevisionVerb {
-    pub(super) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         revision_verb_str(self)
     }
 

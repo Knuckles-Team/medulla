@@ -117,7 +117,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T083 [US5] MEDULLA-DECISION-ENGINE-R071 DecideText parser kept separate from the UQL core
 - [ ] T084 [US5] MEDULLA-DECISION-ENGINE-R072.1 Solver node count and optimality gap are emitted on the Assemble/solver path
 - [ ] T085 [US5] MEDULLA-DECISION-ENGINE-R072.100 Per-stage spans and metrics
-- [ ] T086 [US5] MEDULLA-DECISION-ENGINE-R073.1 One durable outbox event per imported component
+- [ ] T086 [US5] MEDULLA-DECISION-ENGINE-R073.1 An import names every component revision it wrote in durable outbox events
 - [ ] T087 [US5] MEDULLA-DECISION-ENGINE-R073.2 Competing served imports share one head compare-and-set
 - [ ] T088 [US5] MEDULLA-DECISION-ENGINE-R073.3 Fresh owner open and outdated-format refusal
 - [ ] T089 [US5] MEDULLA-DECISION-ENGINE-R073.4 Receipt covers every batch intent

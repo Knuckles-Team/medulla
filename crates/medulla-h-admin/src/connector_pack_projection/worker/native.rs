@@ -1,9 +1,9 @@
 //! The native-component projection: the second Agent Library outbox consumer
 //! (MEDULLA-TYPED-PACKS-R002.12).
 //!
-//! Every committed component revision publishes one event on the component
-//! revision topic. This consumer claims those events and, for a published
-//! blueprint prompt, writes one `PromptRevision` node per component and entry
+//! Every commit of component revisions publishes events that name them on the
+//! component revision topic. This consumer claims those events and, for each
+//! published blueprint prompt, writes one `PromptRevision` node per component and entry
 //! revision into the tenant's `component__<digest>` graph, with a typed
 //! `requires` edge to one `ComponentRef` node per pinned dependency. The write
 //! goes through the same graph gateway commit the pack projection uses
@@ -27,8 +27,7 @@ use std::time::Duration;
 use tokio::sync::RwLock;
 
 use medulla_agent_types::agent_component::{
-    AgentComponentEntry, AgentComponentMutationKind, AgentComponentOutboxEvent,
-    PromptBlueprintIdentity,
+    AgentComponentEntry, AgentComponentKind, AgentComponentMutationKind, PromptBlueprintIdentity,
 };
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_catalog_types::connector_pack::ids::{
@@ -38,8 +37,10 @@ use medulla_catalog_types::graph_schema::{
     GraphSchemaCommitted, GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
 };
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
+use medulla_persistence_records::agent_component::events::{Applied, EventFault};
 use medulla_persistence_records::agent_component::AGENT_COMPONENT_OUTBOX_TOPIC;
 use medulla_persistence_records::agent_library::arrivals::Arrivals;
+use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_transaction::OutboxRejectReason;
 
 use medulla_server_api::state::ServerState;
@@ -50,8 +51,8 @@ pub const NATIVE_CONSUMER: &str = "native-component-projection";
 
 const READER: super::Reader = (NATIVE_CONSUMER, AGENT_COMPONENT_OUTBOX_TOPIC);
 
-/// Rows a sweep claims: most events project nothing, so a page is cheap to work through.
-const CLAIM_LIMIT: u32 = 128;
+/// Rows a sweep claims. An event names up to 256 revisions, and most of them project nothing.
+const CLAIM_LIMIT: u32 = 16;
 
 /// The projection source the gateway commit is attributed to.
 const NATIVE_SOURCE: &str = "native-component-projection";
@@ -73,6 +74,13 @@ enum Settle {
     Retry(String),
     /// Resolve the row as not projectable.
     Reject(OutboxRejectReason, String),
+}
+
+impl Settle {
+    /// Whether the fault may be gone at the next delivery.
+    fn passes(&self) -> bool {
+        matches!(self, Self::Retry(_))
+    }
 }
 
 pub(crate) async fn run(state: Arc<RwLock<ServerState>>) {
@@ -124,7 +132,7 @@ pub async fn sweep(
     // A crash before the acknowledgement redelivers rows whose node is there already.
     let mut projected = Vec::new();
     for lease in outcome.claims {
-        match project_row(state, &tenant, &lease).await {
+        match project_row(state, &store, &tenant, &lease).await {
             Ok(()) => projected.push((lease, false)),
             Err(Settle::Reject(reason, error)) => {
                 tracing::warn!(
@@ -150,37 +158,54 @@ pub async fn sweep(
     Ok(progressed)
 }
 
-/// Project one claimed event.
+/// Project the revisions one claimed event names. A node that is there already is found there, so
+/// an event that is delivered again writes the rest.
 async fn project_row(
     state: &Arc<RwLock<ServerState>>,
+    store: &Arc<AgentLibraryStore>,
     tenant: &str,
     lease: &MutationOutboxLease,
 ) -> Result<(), Settle> {
     let invalid = |error: String| Settle::Reject(OutboxRejectReason::InvalidEvent, error);
-    let event: AgentComponentOutboxEvent =
-        medulla_storage_recovery::codec::decode_ledger_record(&lease.record.intent.payload)
-            .map_err(|error| invalid(error.to_string()))?;
-    let component = &event.component;
-    if component.tenant_id != tenant {
-        return Err(invalid(
-            "the component event names another tenant than its outbox".to_string(),
-        ));
-    }
-    // Only a published revision of a pinned blueprint prompt has a node.
-    if component.lifecycle != AgentLibraryLifecycle::Published
-        || !matches!(
-            event.kind,
-            AgentComponentMutationKind::Publish | AgentComponentMutationKind::Republish
-        )
-    {
-        return Ok(());
-    }
-    let Some(identity) = PromptBlueprintIdentity::of_entry(component) else {
-        return Ok(());
-    };
-    let document = prompt_revision_document(component, &identity);
+    let (rows, scope) = (Arc::clone(store), tenant.to_string());
+    let payload = lease.record.intent.payload.clone();
+    let (event, components) = tokio::task::spawn_blocking(move || {
+        rows.components_of_event(&scope, &payload, |kind| {
+            kind == AgentComponentKind::SystemPrompt
+        })
+    })
+    .await
+    .map_err(|error| Settle::Retry(format!("native component read failed: {error}")))?
+    .map_err(|fault| match fault {
+        EventFault::Invalid(error) => invalid(error),
+        EventFault::Unreadable(error) => Settle::Retry(error),
+    })?;
     let graph = native_component_projection_graph_name(tenant).map_err(invalid)?;
-    write_revision(state, &graph, &identity, &event.performing_actor, document).await
+    let mut applied = Applied::default();
+    for (change, component) in &components {
+        let component = match component {
+            Ok(component) => component,
+            Err(error) => {
+                applied.note(Err(invalid(error.clone())), Settle::passes);
+                continue;
+            }
+        };
+        // Only a published revision of a pinned blueprint prompt has a node.
+        let published = component.lifecycle == AgentLibraryLifecycle::Published
+            && matches!(
+                change,
+                AgentComponentMutationKind::Publish | AgentComponentMutationKind::Republish
+            );
+        let identity = PromptBlueprintIdentity::of_entry(component);
+        let Some(identity) = identity.filter(|_| published) else {
+            continue;
+        };
+        let document = prompt_revision_document(component, &identity);
+        let actor = &event.performing_actor;
+        let written = write_revision(state, &graph, &identity, actor, document).await;
+        applied.note(written, Settle::passes);
+    }
+    applied.end()
 }
 
 /// Write one revision's document into the tenant's native-component graph.

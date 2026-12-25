@@ -3591,7 +3591,7 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-DECISION-ENGINE-R070`: Test: `crates/medulla-compute/src/assemble/tests/planted.rs::the_nogood_loop_terminates_after_its_bounded_rounds`.
 - `MEDULLA-DECISION-ENGINE-R071`: Test: `crates/medulla-nlq/src/decide_text/tests.rs::the_ordinary_uql_parser_refuses_decision_clauses_by_name`.
 - `MEDULLA-DECISION-ENGINE-R072.1`: Test: `crates/medulla-decision-policy/tests/solve/instrumentation.rs::assemble_emits_solver_node_count_and_optimality_gap_metrics`.
-- `MEDULLA-DECISION-ENGINE-R073.1`: Test: `crates/medulla-h-admin-tests/src/connector_pack_served/storage_acceptance.rs::multi_component_import_emits_one_durable_event_per_component`.
+- `MEDULLA-DECISION-ENGINE-R073.1`: Test: `crates/medulla-h-admin-tests/src/connector_pack_served/storage_acceptance.rs::an_import_names_each_component_revision_in_one_durable_event`, `crates/medulla-persistence-records/src/agent_component/events.rs::tests::a_page_names_256_revisions_and_the_next_event_the_rest`.
 - `MEDULLA-DECISION-ENGINE-R073.2`: Test: `crates/medulla-h-admin-tests/src/connector_pack_served/storage_acceptance.rs::competing_imports_have_one_head_winner_without_loser_effects`.
 - `MEDULLA-DECISION-ENGINE-R074`: `tests/test_decision_static_contracts.py::test_agent_slot_kinds_are_documented_in_closure_rule` checks every enum and slot kind against the documented closure rule. Adversarial fixtures reject missing kinds and new undocumented slot references.
 - `MEDULLA-DECISION-ENGINE-R075.1`: Test: `crates/medulla-catalog-types/src/connector_pack/rapid_r075.rs::tests::refuses_a_duplicate_component_id`.

@@ -27,7 +27,8 @@ use medulla_agent_types::{
     agent_component::AgentComponentCommittedResult, agent_component::AgentComponentEntry,
     agent_component::AgentComponentMutationKind, agent_component::AgentComponentOutboxEvent,
     agent_component::AgentComponentPublishRequest, agent_component::AgentComponentRetireRequest,
-    agent_component::AgentComponentStatusRequest, agent_component::AGENT_COMPONENT_SCHEMA_VERSION,
+    agent_component::AgentComponentRevisionRef, agent_component::AgentComponentStatusRequest,
+    agent_component::AGENT_COMPONENT_SCHEMA_VERSION,
 };
 use medulla_agent_types::{
     agent_library::AgentLibraryLifecycle, agent_library::AgentLibraryMutationContext,
@@ -35,9 +36,10 @@ use medulla_agent_types::{
 
 use super::agent_library::AgentLibraryStore;
 use super::agent_revision::{
-    decode_committed, decode_revision, ledger_status_record, status_result_bytes,
-    RevisionDefinition, RevisionLayer, RevisionTables, RevisionVerb,
+    decode_committed, decode_revision, ledger_status_record, require_physical_key,
+    status_result_bytes, RevisionDefinition, RevisionLayer, RevisionTables, RevisionVerb,
 };
+pub mod events;
 pub(crate) mod pins;
 mod write;
 
@@ -451,15 +453,8 @@ impl RevisionLayer for ComponentLayer {
         component: &AgentComponentEntry,
         context: &AgentLibraryMutationContext,
     ) -> Result<Vec<u8>, String> {
-        let event = AgentComponentOutboxEvent {
-            schema_version: AGENT_COMPONENT_SCHEMA_VERSION,
-            kind,
-            component: component.clone(),
-            performing_actor: context.caller_principal.clone(),
-            action_actor_scope: context.actor_scope.clone(),
-        };
-        event.validate()?;
-        medulla_storage_recovery::codec::encode_bounded(&event, "agent component outbox event")
+        let revision = AgentComponentRevisionRef::of(kind, component)?;
+        events::encode(vec![revision], context)
     }
 
     fn retired_revision(
