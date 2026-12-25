@@ -322,12 +322,11 @@ pub(super) async fn stage_measurement(
 /// `AddNode`/`AddEdge` methods (CONCEPT:MEDULLA-KG.query.extended-cross-modal/MEDULLA-372), evaluating the query against
 /// `core`'s committed snapshot. Shared by the RPC [`stage_construct`] and the pgwire
 /// cross-modal txn seam so both surfaces lower a CONSTRUCT identically.
-/// Returns `(methods, schema_refs)` — see [`triples_to_methods`]'s doc.
 #[cfg(feature = "sparql")]
 pub(crate) fn construct_to_methods(
     core: &medulla_graph_core::graph::GraphCore,
     sparql: &str,
-) -> Result<(Vec<Method>, Vec<String>), String> {
+) -> Result<Vec<Method>, String> {
     let snap = core.analysis_snapshot();
     medulla_server_ops::api::query_txn::txn_support::construct_view_to_methods(&snap, sparql)
 }
@@ -368,9 +367,8 @@ pub(super) fn resolve_txn_default_core(
 }
 
 /// Stage OWL AXIOMS (Turtle) into the txn's cross-modal write-set (CONCEPT:MEDULLA-KG.txn.extended-cross-modal). The
-/// axioms are parsed + lowered to `AddNode`/`AddEdge` methods HERE (at stage time) so the
-/// commit path treats them as ordinary graph mutations riding the one cross-modal
-/// `WriteTransaction`. Acks `Bool(true)`.
+/// axioms are parsed + lowered to `AddNode`/`AddEdge` methods HERE (at stage time); the commit
+/// lays them over the graph as it is then, in the one cross-modal `WriteTransaction`. Acks `Bool(true)`.
 #[cfg(feature = "owl")]
 pub(super) async fn stage_axiom(
     state: &Arc<RwLock<ServerState>>,
@@ -388,17 +386,7 @@ pub(super) async fn stage_axiom(
         Ok(t) => t,
         Err(e) => return Response::err(req_id, format!("TxnAxiom: {e}")),
     };
-    // KNOWN GAP (BUG A3, 2026-08-12): `schema_refs` (the 2nd tuple element) is
-    // dropped here. This RPC staging surface (`TxnAxiom`, an explicit
-    // multi-statement transaction) does not yet carry the schema markers
-    // through to its later, separate commit point the way the pgwire
-    // off-txn auto-commit seam does (`WireSession::stage_or_commit_owl`) --
-    // doing so needs the SAME id set threaded through this txn's OWN staged
-    // write-set to its commit function, a larger, separately-scoped change.
-    // Fail-closed in the meantime: an axiom staged through THIS RPC surface
-    // does not get the TBox exemption (ordinary ABox default-deny), never a
-    // widened one.
-    let (methods, _schema_refs) =
+    let methods =
         match medulla_server_ops::api::query_txn::txn_support::triples_to_methods(&triples) {
             Ok(result) => result,
             Err(error) => return Response::err(req_id, format!("TxnAxiom: {error}")),
@@ -430,9 +418,7 @@ pub(super) async fn stage_construct(
         Err(resp) => return *resp,
     };
     let projected = read_authority.project_core(&core);
-    // KNOWN GAP (BUG A3): see `stage_axiom`'s identical note just above --
-    // `schema_refs` is dropped for this staged RPC surface too.
-    let (methods, _schema_refs) = match construct_to_methods(&projected, &sparql) {
+    let methods = match construct_to_methods(&projected, &sparql) {
         Ok(m) => m,
         Err(e) => return Response::err(req_id, format!("TxnConstruct: {e}")),
     };

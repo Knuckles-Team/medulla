@@ -712,7 +712,30 @@ pub(super) async fn authorize_txn_plan(
             AccessLevel::Write,
         )?;
     }
-    refuse_txn_rows(&s, caller, txn)
+    let mut judged = txn.clone();
+    lay_staged_triples(&s, &mut judged)?;
+    refuse_txn_rows(&s, caller, &judged)
+}
+
+/// Lay the triples `txn` staged over the graph as it is now, after the other writes of the plan
+/// (MEDULLA-FEDERATED-QUERY-R752.6). The plan is sealed with what the triples say; the commit
+/// lays them again, under the lock of the graph.
+pub(super) fn lay_staged_triples(s: &ServerState, txn: &mut GraphTxnState) -> Result<(), String> {
+    if txn.axioms.is_empty() && txn.constructs.is_empty() {
+        return Ok(());
+    }
+    #[cfg(feature = "rdf")]
+    if let Some(entry) = s.registry.loaded(&txn.graph)? {
+        use medulla_rdf::mapping::lay_over_graph;
+        let axioms = std::mem::take(&mut txn.axioms);
+        txn.axioms = lay_over_graph(&entry.core, &txn.write_set, axioms)?;
+        let constructs = std::mem::take(&mut txn.constructs);
+        let earlier = txn.write_set.iter().chain(&txn.axioms);
+        txn.constructs = lay_over_graph(&entry.core, earlier, constructs)?;
+    }
+    #[cfg(not(feature = "rdf"))]
+    let _ = s;
+    Ok(())
 }
 
 /// Bind the rows of a staged transaction to its verified caller, before the plan is sealed.
@@ -790,6 +813,7 @@ pub(super) fn judge_clustered_plan(
 ) -> Result<(), String> {
     let mut bound = txn.clone();
     bound.replaced = Default::default();
+    lay_staged_triples(s, &mut bound)?;
     bind_plan(s, agent, &mut bound)?;
     if let Some(id) = bound.replaced.sent().next() {
         return Err(format!("INVALID_ARGUMENT: node '{id}' does not exist"));

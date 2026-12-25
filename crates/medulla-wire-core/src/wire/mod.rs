@@ -4039,6 +4039,34 @@ impl WireSession {
                 props.insert(col.clone(), row[i].clone());
             }
         }
+        Self::insert_node_row(
+            node_id,
+            props,
+            on_conflict,
+            returning,
+            view,
+            cond_blob,
+            empty,
+        )
+    }
+
+    /// The write of one inserted node under its `ON CONFLICT` clause, for a `VALUES` row and for
+    /// a row of a `SELECT`; see [`Self::insert_nodes_select_row`].
+    #[allow(clippy::type_complexity)]
+    fn insert_node_row(
+        node_id: String,
+        props: serde_json::Map<String, serde_json::Value>,
+        on_conflict: Option<&OnConflict>,
+        returning: bool,
+        view: &mut medulla_graph_core::graph::GraphView,
+        cond_blob: &[u8],
+        empty: &serde_json::Map<String, serde_json::Value>,
+    ) -> WireResult<
+        Option<(
+            medulla_protocol_types::protocol::Method,
+            Option<(String, serde_json::Map<String, serde_json::Value>)>,
+        )>,
+    > {
         // ON CONFLICT — conflict key is the node id.
         if view.has_node(&node_id) {
             match on_conflict.map(|oc| &oc.action) {
@@ -4432,19 +4460,26 @@ impl WireSession {
         sql: &str,
         ins: InsertNodes,
     ) -> WireResult<WireOutcome> {
-        let n = ins.rows.len();
+        let mut n = 0usize;
         let mut affected: Vec<(String, serde_json::Map<String, serde_json::Value>)> = Vec::new();
+        // Without the clause no stored row is asked for, so none is read.
+        let mut view = match ins.on_conflict {
+            Some(_) => self.overlaid_snapshot(graph).await?,
+            None => medulla_graph_core::graph::GraphView::default(),
+        };
+        let empty = serde_json::Map::new();
         for node in ins.rows {
-            let props = node.properties.clone();
-            let blob = rmp_serde::to_vec_named(&serde_json::Value::Object(node.properties))
-                .map_err(|e| user_err(format!("encode node properties: {e}")))?;
-            let node_id = node.node_id.clone();
-            self.buffer_node(NodeOp::Add {
-                id: node.node_id,
-                blob,
-            });
-            if ins.returning {
-                affected.push((node_id, props));
+            let row = self.buffer_node_row(
+                node.node_id,
+                node.properties,
+                ins.on_conflict.as_ref(),
+                ins.returning,
+                &mut view,
+                &empty,
+            )?;
+            if let Some(row) = row {
+                affected.extend(row);
+                n += 1;
             }
         }
         if ins.returning {
@@ -4548,6 +4583,21 @@ impl WireSession {
                 props.insert(col.clone(), row[i].clone());
             }
         }
+        self.buffer_node_row(node_id, props, on_conflict, returning, view, empty)
+    }
+
+    /// Buffer one inserted node under its `ON CONFLICT` clause, for a `VALUES` row and for a row
+    /// of a `SELECT`; see [`Self::buffer_insert_nodes_select_row`].
+    #[allow(clippy::type_complexity)]
+    fn buffer_node_row(
+        &self,
+        node_id: String,
+        props: serde_json::Map<String, serde_json::Value>,
+        on_conflict: Option<&OnConflict>,
+        returning: bool,
+        view: &mut medulla_graph_core::graph::GraphView,
+        empty: &serde_json::Map<String, serde_json::Value>,
+    ) -> WireResult<Option<Option<(String, serde_json::Map<String, serde_json::Value>)>>> {
         if view.has_node(&node_id) {
             match on_conflict.map(|oc| &oc.action) {
                 Some(OnConflictAction::DoNothing) => return Ok(None),
@@ -4733,18 +4783,28 @@ impl WireSession {
         } else {
             None
         };
+        // Without the clause no stored row is asked for, so none is read.
+        let mut view = match ins.on_conflict {
+            Some(_) => self.overlaid_snapshot(graph).await?,
+            None => medulla_graph_core::graph::GraphView::default(),
+        };
+        let empty = serde_json::Map::new();
+        let cond_blob = rmp_serde::to_vec_named(&serde_json::Value::Object(empty.clone()))
+            .map_err(|e| user_err(format!("encode CAS conditions: {e}")))?;
         let mut methods = Vec::with_capacity(ins.rows.len());
         for node in ins.rows {
-            let props = node.properties.clone();
-            let blob = rmp_serde::to_vec_named(&serde_json::Value::Object(node.properties))
-                .map_err(|e| user_err(format!("encode node properties: {e}")))?;
-            let node_id = node.node_id.clone();
-            methods.push(medulla_protocol_types::protocol::Method::AddNode {
-                node_id: node_id.clone(),
-                properties_msgpack: blob,
-            });
-            if ins.returning {
-                affected.push((node_id, props));
+            let row = Self::insert_node_row(
+                node.node_id,
+                node.properties,
+                ins.on_conflict.as_ref(),
+                ins.returning,
+                &mut view,
+                &cond_blob,
+                &empty,
+            )?;
+            if let Some((method, row)) = row {
+                methods.push(method);
+                affected.extend(row);
             }
         }
         let n = methods.len();
@@ -5384,54 +5444,39 @@ impl WireSession {
             }
             #[cfg(feature = "sparql")]
             XmodalStmt::SparqlUpdate(update) => {
-                let (methods, schema_refs) =
+                let methods =
                     medulla_server_ops::api::query_txn::txn_support::sparql_update_to_methods(
                         &update,
                     )
                     .map_err(user_err)?;
-                self.stage_or_commit_owl(graph, methods, schema_refs, in_txn)
-                    .await
+                self.stage_or_commit_owl(graph, methods, in_txn).await
             }
             #[cfg(feature = "sparql")]
             XmodalStmt::SparqlConstruct(query) => {
                 let core = self.graph_core(graph).await?;
                 let committed = None::<fn(&mut medulla_graph_core::graph::GraphView)>;
                 let view = self.readable_view(&core, committed).await?;
-                let (methods, schema_refs) =
+                let methods =
                     medulla_server_ops::api::query_txn::txn_support::construct_view_to_methods(
                         &view, &query,
                     )
                     .map_err(user_err)?;
-                self.stage_or_commit_owl(graph, methods, schema_refs, in_txn)
-                    .await
+                self.stage_or_commit_owl(graph, methods, in_txn).await
             }
         }
     }
 
     /// Stage (in a txn) or auto-commit (off-txn) OWL/CONSTRUCT-lowered graph methods.
-    ///
-    /// `schema_refs` (BUG A3, 2026-08-12) — node ids [`triples_to_methods`]
-    /// identified as schema-defining-triple occurrences, see that function's
-    /// doc. The OFF-TXN (auto-commit) branch marks them on the live core
-    /// immediately after `methods` commits, so a lone `SPARQL UPDATE INSERT
-    /// DATA { ... }` statement (no explicit `BEGIN`/`COMMIT TRANSACTION`) —
-    /// the common case, and what a bare `simple_query` always is — gets the
-    /// TBox exemption exactly like the native `medulla_rdf::update::insert_triple`
-    /// path does. The IN-TXN branch stages `methods` for a LATER, SEPARATE
-    /// commit this seam does not yet track `schema_refs` through (a larger,
-    /// separately-scoped change — the ids are dropped, fail-closed: a node
-    /// inserted inside an explicit multi-statement transaction does not get
-    /// the exemption yet, never a widened one).
+    /// The commit lays them over the graph as it is then and marks the schema nodes they name
+    /// (MEDULLA-FEDERATED-QUERY-R752.6).
     #[cfg(feature = "sparql")]
     async fn stage_or_commit_owl(
         &self,
         graph: &str,
         methods: Vec<medulla_protocol_types::protocol::Method>,
-        schema_refs: Vec<String>,
         in_txn: bool,
     ) -> WireResult<WireOutcome> {
         if in_txn {
-            let _ = schema_refs; // KNOWN GAP (BUG A3) -- see this fn's doc.
             self.xmodal.lock().owl_methods.extend(methods);
             Ok(WireOutcome::command("SPARQL"))
         } else {
@@ -5446,12 +5491,6 @@ impl WireSession {
                 .await?;
             ts.axioms.extend(methods);
             self.commit_txn_state(ts).await?;
-            if !schema_refs.is_empty() {
-                let core = self.graph_core(graph).await?;
-                for id in &schema_refs {
-                    core.mark_schema_ref(id);
-                }
-            }
             Ok(WireOutcome::command("SPARQL"))
         }
     }
@@ -5499,13 +5538,12 @@ impl WireSession {
                 None
             };
         let core = self.graph_core(graph).await?;
-        let (overlay_methods, vectors) = if in_txn {
-            let mut methods = Self::node_ops_to_methods(&self.graph_txn.lock().ops)?;
+        let (overlay_methods, owl_methods, vectors) = if in_txn {
+            let methods = Self::node_ops_to_methods(&self.graph_txn.lock().ops)?;
             let xmodal = self.xmodal.lock();
-            methods.extend(xmodal.owl_methods.iter().cloned());
-            (methods, xmodal.vectors.clone())
+            (methods, xmodal.owl_methods.clone(), xmodal.vectors.clone())
         } else {
-            (Vec::new(), Vec::new())
+            (Vec::new(), Vec::new(), Vec::new())
         };
         // CONCEPT:MEDULLA-KG.query.txn-tsdb-read-your — build the in-txn staged-series RYOW overlay from the wire txn's
         // staged, uncommitted measurements (empty off-txn ⇒ committed series only).
@@ -5520,10 +5558,11 @@ impl WireSession {
             staged
         };
         let overlay = |view: &mut _| {
-            medulla_server_ops::api::query_txn::query_support::overlay_write_set(
-                view,
-                &overlay_methods,
-            )
+            use medulla_server_ops::api::query_txn::query_support::{
+                overlay_staged_triples, overlay_write_set,
+            };
+            overlay_write_set(view, &overlay_methods);
+            overlay_staged_triples(view, owl_methods);
         };
         let view = self.readable_view(&core, in_txn.then_some(overlay)).await?;
         #[cfg(feature = "tsdb")]

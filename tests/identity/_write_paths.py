@@ -93,6 +93,21 @@ def _transaction(client: SyncMedullaClient, t: Target, stage: Callable) -> objec
     return client.txn.commit(txn)
 
 
+def _graphql_transaction(client: SyncMedullaClient, t: Target) -> object:
+    """Triples staged by one GraphQL request and committed by another."""
+
+    def ask(field: str) -> dict[str, Any]:
+        answer = client.query.graphql(f"mutation {{ {field} }}")
+        if answer.get("errors"):
+            raise RefusedInAnswer(str(answer["errors"]))
+        return answer.get("data", answer)
+
+    txn = ask("beginTransaction { txnId }")["beginTransaction"]["txnId"]
+    update = json.dumps(f"INSERT DATA {{ {_triples(t)} }}")
+    ask(f'sparqlUpdate(txnId: "{txn}", update: {update}) {{ staged }}')
+    return ask(f'commitTransaction(txnId: "{txn}") {{ committed }}')
+
+
 def _batch(client: SyncMedullaClient, operation: dict) -> object:
     return client.lifecycle.batch_update([operation])
 
@@ -174,6 +189,17 @@ CREATES: dict[str, Callable[[SyncMedullaClient, Target], object]] = {
     "transaction-add": lambda c, t: _transaction(
         c, t, lambda txn, tid: txn.add_node(tid, t.node, t.row(), graph=t.graph)
     ),
+    "transaction-axiom": lambda c, t: _transaction(
+        c, t, lambda txn, tid: txn.axiom(tid, _triples(t), graph=t.graph)
+    ),
+    "transaction-construct": lambda c, t: _transaction(
+        c,
+        t,
+        lambda txn, tid: txn.construct(
+            tid, f"CONSTRUCT {{ {_triples(t)} }} WHERE {{}}", graph=t.graph
+        ),
+    ),
+    "transaction-graphql": _graphql_transaction,
     "graphql-create": lambda c, t: c.query.graphql(
         f'mutation {{ createNode(label: "{t.label}", id: "{t.node}", '
         f'props: {{{t.field}: "{t.key}", text: "changed"}}) {{ id }} }}'
@@ -205,6 +231,9 @@ ADDS_TO_A_ROW = frozenset(
         "rdf-add",
         "rdf-staged",
         "sparql-insert",
+        "transaction-axiom",
+        "transaction-construct",
+        "transaction-graphql",
     }
 )
 

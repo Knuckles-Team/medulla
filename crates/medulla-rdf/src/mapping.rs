@@ -203,7 +203,8 @@ mod serialization;
 pub use canonical::{quad_set_key, triple_set_key};
 pub(crate) use lowering::join_cell;
 pub use lowering::{
-    load_triples, lower_triples, register_named_graph, triples_to_methods, LoweredTripleGraph,
+    joined_node, lay_over_graph, lay_over_view, load_triples, lower_triples, mark_schema_refs,
+    register_named_graph, triples_to_methods, LoweredTripleGraph,
 };
 #[cfg(feature = "json-ld")]
 pub use parsing::parse_jsonld;

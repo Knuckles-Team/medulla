@@ -1516,6 +1516,107 @@ async fn wire_reason_iri_bridges_string_typed_node() {
     );
 }
 
+/// What `core` holds under `id`, without the stamps that name the writer.
+fn unstamped_row(
+    core: &medulla_graph_core::graph::GraphCore,
+    id: &str,
+) -> serde_json::Map<String, serde_json::Value> {
+    let blob = core.get_node_properties(id).expect("stored row");
+    let mut row = medulla_types::msgpack::decode_property_object(&blob).expect("row");
+    row.retain(|key, _| !key.starts_with('_'));
+    row
+}
+
+/// Triples sent over the wire, as one statement or staged in a transaction, leave the graph that
+/// the native update leaves, and lose no write that another connection commits in between.
+// spec: MEDULLA-FEDERATED-QUERY-R752.6
+#[cfg(feature = "sparql")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_sparql_update_over_the_wire_equals_the_native_update() {
+    let (a, b) = ("<http://ex/a>", "<http://ex/b>");
+    let seed = |core: &medulla_graph_core::graph::GraphCore| {
+        let row = serde_json::json!({"type": "Doc", "title": "kept", "nested": {"n": [1]},
+            "http://ex/p": "one", "_visibility": "public", "_owner": "tester"});
+        core.add_node(a.into(), rmp_serde::to_vec_named(&row).unwrap());
+    };
+    let state = seeded_state();
+    let core = {
+        let state = state.read().await;
+        state.registry.get("__commons__").unwrap().core.clone()
+    };
+    let native = medulla_graph_core::graph::GraphCore::new();
+    seed(&core);
+    seed(&native);
+    let addr = spawn_listener(state.clone()).await;
+    let client = connect(&addr).await;
+    let beside = connect(&addr).await;
+
+    let one = format!("INSERT DATA {{ {a} <http://ex/p> \"two\" ; <http://ex/knows> {b} }}");
+    let more = format!("INSERT DATA {{ {a} <http://ex/p> \"two\", \"three\" . {b} <http://ex/p> 1 }}");
+    let send = |update: &str| format!("SPARQL UPDATE {update}");
+    // One statement, and the same one again.
+    for _ in 0..2 {
+        client.simple_query(&send(&one)).await.expect("update");
+    }
+    // Two staged statements, with a write of another connection before the commit.
+    client.simple_query("BEGIN").await.expect("BEGIN");
+    for update in [&one, &more] {
+        client.simple_query(&send(update)).await.expect("stage");
+    }
+    let write = format!("UPDATE nodes SET title = 'newer' WHERE id = '{a}'");
+    beside.simple_query(&write).await.expect("beside");
+    client.simple_query("COMMIT").await.expect("COMMIT");
+
+    let newer = serde_json::json!({"title": "newer"});
+    let nothing = serde_json::Map::new();
+    assert!(native.compare_and_set_fields(a, &nothing, newer.as_object().unwrap()));
+    for update in [&one, &more] {
+        let triples = medulla_rdf::update::insert_data_triples(update).expect("triples");
+        medulla_rdf::update::insert_triples(&native, &triples).expect("native update");
+    }
+    for id in [a, b] {
+        assert_eq!(unstamped_row(&core, id), unstamped_row(&native, id), "{id}");
+    }
+    assert_eq!(unstamped_row(&core, a)["title"], "newer");
+    assert_eq!(core.get_edge_properties(a, b).len(), 1);
+    assert_eq!(native.get_edge_properties(a, b).len(), 1);
+}
+
+/// `ON CONFLICT` holds for a node that is stored, as one statement and inside a transaction.
+// spec: MEDULLA-ENGINE-PARITY-R009.5
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn on_conflict_over_the_wire_keeps_a_stored_node() {
+    let state = seeded_state();
+    let core = {
+        let state = state.read().await;
+        state.registry.get("__commons__").unwrap().core.clone()
+    };
+    let addr = spawn_listener(state).await;
+    let client = connect(&addr).await;
+    let insert = "INSERT INTO nodes (id, title) VALUES ('c1', 'second') ON CONFLICT (id) DO";
+    for in_txn in [false, true] {
+        let first = "INSERT INTO nodes (id, title, kept, _visibility, _owner) \
+                     VALUES ('c1', 'first', 'yes', 'public', 'tester')";
+        client.simple_query(first).await.expect("insert");
+        let title = || {
+            let row = unstamped_row(&core, "c1");
+            assert_eq!(row["kept"], "yes", "in a transaction: {in_txn}");
+            row["title"].as_str().unwrap().to_string()
+        };
+        for (clause, expected) in [("NOTHING", "first"), ("UPDATE SET title = 'third'", "third")] {
+            if in_txn {
+                client.simple_query("BEGIN").await.expect("BEGIN");
+            }
+            let statement = format!("{insert} {clause}");
+            client.simple_query(&statement).await.expect("conflict");
+            if in_txn {
+                client.simple_query("COMMIT").await.expect("COMMIT");
+            }
+            assert_eq!(title(), expected, "in a transaction: {in_txn}");
+        }
+    }
+}
+
 // ───────────────────────────────────────────────────────────────────────────
 // DIFFERENTIAL WIRE-SURFACE ORACLE (CONCEPT:MEDULLA-KG.query.pgwire-leg) — the pgwire leg of the
 // query-surface harness. The in-process UQL-vs-builder-vs-oracle legs live in

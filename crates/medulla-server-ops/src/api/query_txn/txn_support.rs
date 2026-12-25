@@ -20,21 +20,13 @@ use tokio::sync::RwLock;
 ///   * resource object → subject + object nodes + an edge `{"relationship": predicate}`,
 ///     and (for `rdf:type`) the subject's `type` label.
 ///
-/// The SAME lowered `Vec<Method>` is applied both durably (`apply_method_rows`) and
-/// in-memory (`apply_staged`), so the two are identical by construction.
-/// Returns `(methods, schema_refs)` — `schema_refs` (BUG A3, 2026-08-12) is
-/// [`medulla_rdf::mapping::LoweredTripleGraph::schema_refs`] passed through
-/// unchanged: one entry per schema-defining triple occurrence this batch
-/// contributed. This lowering produces GENERIC `AddNode`/`AddEdge` methods
-/// with no room to carry a "this is schema" signal on the wire, so a caller
-/// that auto-commits immediately (the pgwire off-txn `SPARQL UPDATE` seam,
-/// `WireSession::stage_or_commit_owl`) MUST mark these on the live core
-/// itself right after the methods commit — see that function's doc for why
-/// a staged (explicit multi-statement transaction) caller does not yet.
+/// The lowering sees no graph, so a node it writes holds only what the triples say. A plan
+/// carries the methods as its axioms or constructs, and the commit lays them over the graph as it
+/// is then (`medulla_rdf::mapping::lay_over_graph`, MEDULLA-FEDERATED-QUERY-R752.6).
 #[cfg(feature = "sparql")]
 pub fn triples_to_methods(
     triples: &[medulla_rdf::oxrdf::Triple],
-) -> Result<(Vec<Method>, Vec<String>), String> {
+) -> Result<Vec<Method>, String> {
     let lowered = medulla_rdf::mapping::lower_triples(triples.iter().cloned())?;
     let mut methods = Vec::with_capacity(lowered.nodes.len() + lowered.edges.len());
     for (id, blob) in lowered.nodes {
@@ -50,15 +42,15 @@ pub fn triples_to_methods(
             properties_msgpack: blob,
         });
     }
-    Ok((methods, lowered.schema_refs))
+    Ok(methods)
 }
 
-/// Returns `(methods, schema_refs)` — see [`triples_to_methods`]'s doc.
+/// The staged methods of a CONSTRUCT or DESCRIBE over `snap`; see [`triples_to_methods`].
 #[cfg(feature = "sparql")]
 pub fn construct_view_to_methods(
     snap: &medulla_graph_core::graph::GraphView,
     sparql: &str,
-) -> Result<(Vec<Method>, Vec<String>), String> {
+) -> Result<Vec<Method>, String> {
     let proj = medulla_rdf::sparql::Projection::from_wire("", "");
     let dataset = medulla_rdf::sparql::Dataset::new(snap, Vec::new());
     let triples = match medulla_rdf::sparql::execute(&dataset, sparql, &proj, None) {
@@ -72,9 +64,8 @@ pub fn construct_view_to_methods(
 /// Lower a SPARQL UPDATE's `INSERT DATA` triples to graph-native `AddNode`/`AddEdge`
 /// methods (CONCEPT:MEDULLA-KG.txn.isolation-ryow-begin-set), reusing the SAME `triples_to_methods` lowering as the OWL
 /// axiom path. Used by the pgwire cross-modal txn seam's `SPARQL UPDATE` verb.
-/// Returns `(methods, schema_refs)` — see [`triples_to_methods`]'s doc.
 #[cfg(feature = "sparql")]
-pub fn sparql_update_to_methods(update_str: &str) -> Result<(Vec<Method>, Vec<String>), String> {
+pub fn sparql_update_to_methods(update_str: &str) -> Result<Vec<Method>, String> {
     let triples = medulla_rdf::update::insert_data_triples(update_str)?;
     triples_to_methods(&triples)
 }

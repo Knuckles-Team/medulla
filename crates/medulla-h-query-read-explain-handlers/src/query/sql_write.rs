@@ -42,16 +42,8 @@ pub async fn exec_sql_write_insert_nodes(
     let r = compute_off_lock(req_id, move || {
         let mut n = 0usize;
         for node in ins.rows {
-            if core.has_node(&node.node_id) && !visible.has_node(&node.node_id) {
-                medulla_kernel::metrics::process().access_denied();
-                return Err(
-                    "ACCESS_DENIED: node write is outside the visible row scope".to_string()
-                );
-            }
-            let blob = rmp_serde::to_vec_named(&serde_json::Value::Object(node.properties))
-                .map_err(|e| format!("encode node properties: {e}"))?;
-            core.add_node(node.node_id, blob);
-            n += 1;
+            let on_conflict = ins.on_conflict.as_ref();
+            n += insert_node_row(&core, &visible, on_conflict, node.node_id, node.properties)?;
         }
         Ok::<usize, String>(n)
     })
@@ -204,6 +196,19 @@ pub fn apply_insert_nodes_select_row(
             props.insert(col.clone(), row[i].clone());
         }
     }
+    insert_node_row(core, visible, on_conflict, node_id, props)
+}
+
+/// Insert one node under its `ON CONFLICT` clause, for a `VALUES` row and for a row of a
+/// `SELECT`. Returns `1` if the row counted as written, `0` if skipped (`DO NOTHING`).
+#[cfg(feature = "query")]
+fn insert_node_row(
+    core: &GraphCore,
+    visible: &GraphCore,
+    on_conflict: Option<&medulla_sql_lang::sql::classify::OnConflict>,
+    node_id: String,
+    props: serde_json::Map<String, serde_json::Value>,
+) -> Result<usize, String> {
     if core.has_node(&node_id) && !visible.has_node(&node_id) {
         medulla_kernel::metrics::process().access_denied();
         return Err("ACCESS_DENIED: node write is outside the visible row scope".to_string());

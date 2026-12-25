@@ -432,6 +432,19 @@ pub fn plan_needs_tsdb(ops: &[medulla_query_types::wire::Op]) -> bool {
     })
 }
 
+/// Overlay the triples a transaction staged, laid over what `view` holds as the commit lays them
+/// over the graph (MEDULLA-FEDERATED-QUERY-R752.6). A row that cannot be read stays as it is; the
+/// commit refuses it.
+#[cfg(feature = "query")]
+pub fn overlay_staged_triples(
+    view: &mut medulla_graph_core::graph::GraphView,
+    lowered: Vec<Method>,
+) {
+    #[cfg(feature = "sparql")]
+    let lowered = medulla_rdf::mapping::lay_over_view(view, lowered).unwrap_or_default();
+    overlay_write_set(view, &lowered);
+}
+
 /// Replay a txn's staged durable-mutation `write_set` onto a cloned `GraphView` as an
 /// overlay (CONCEPT:MEDULLA-KG.query.txn-cross-modal-ryow — in-txn cross-modal RYOW). Mirrors `medulla_h_txn::txn::
 /// apply_staged`, but against a view's overlay ops (no ledger/durability): so the

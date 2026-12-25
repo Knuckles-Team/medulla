@@ -1371,11 +1371,11 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Refusal triggers: INVALID_ARGUMENT.
   - Release: 3.3.6.
   - Accept: `pytest tests/federated/test_add_triples_keeps_values_served.py::test_a_replacing_load_leaves_the_values_of_the_last_body -q`.
-- [ ] T631 [US1] MEDULLA-FEDERATED-QUERY-R752.6 Compare both ways by a test, then lower staged triples against the graph.
+- [x] T631 [US1] MEDULLA-FEDERATED-QUERY-R752.6 Compare both ways by a test, then lower staged triples against the graph.
   - Files: `crates/medulla-server-ops/src/api/query_txn/txn_support.rs`, `crates/medulla-wire-core/src/wire/mod.rs`, `crates/medulla-h-txn/src/txn/staging.rs`, `tests/pgwire_roundtrip.rs`.
   - Outcome: No route to a transaction must lose a property or store a relation twice.
   - Refusal triggers: n/a: the row states no refusal.
-  - Release: 3.3.7, after MEDULLA-FEDERATED-QUERY-R752.4.
+  - Release: 3.3.6.
   - Accept: `cargo test --test pgwire_roundtrip a_sparql_update_over_the_wire_equals_the_native_update`.
 - [ ] T632 [US1] MEDULLA-FEDERATED-QUERY-R766 Put the revisions of all sources in the key.
   - Files: `crates/medulla-h-query/src/query.rs`, `crates/medulla-query-cache/src/result_cache.rs`, new: `tests/federated/test_result_cache_sources_served.py`.

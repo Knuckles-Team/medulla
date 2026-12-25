@@ -44,9 +44,9 @@ use serde_json::{Map, Value};
 
 use crate::parser::{parse_operation, Field, GqlValue, Operation};
 
-/// A lowered graph write staged into a cross-modal txn — a node upsert or a typed edge.
-/// The SAME shape the in-txn overlay and authoritative facade commit both apply, so
-/// read-your-own-writes and the committed result are identical by construction.
+/// A graph write lowered from triples and staged into a cross-modal txn — what the triples say of
+/// a node, or a typed edge. The in-txn overlay and the facade commit both join it into the row the
+/// graph holds (MEDULLA-FEDERATED-QUERY-R752.6).
 pub enum GraphWrite {
     Node {
         id: String,
@@ -472,7 +472,14 @@ fn rollback_transaction(
 fn overlay_txn(view: &mut medulla_graph_core::graph::GraphView, txn: &CrossModalTxn) {
     for w in &txn.graph {
         match w {
-            GraphWrite::Node { id, blob } => view.overlay_add_node(id.clone(), blob.clone()),
+            GraphWrite::Node { id, blob } => {
+                let held = view.node_properties.get(id).map(|held| held.to_vec());
+                let row = match held {
+                    Some(held) => medulla_rdf::mapping::joined_node(id, &held, blob).unwrap_or(held),
+                    None => blob.clone(),
+                };
+                view.overlay_add_node(id.clone(), row);
+            }
             GraphWrite::Edge { from, to, blob } => {
                 // `overlay_add_edge` returns whether both endpoints resolved; a staged edge
                 // to a not-yet-present endpoint is a best-effort no-op (matching the RPC
