@@ -583,11 +583,13 @@ async fn a_killed_restore_is_run_again() {
     }
     std::fs::write(
         restored.join(RESTORE_MARKER),
-        serde_json::to_vec(&serde_json::json!({
-            "files": created,
-            "command": "medulla-server restore --bundle b --persist-dir d --shards 2",
-        }))
-        .unwrap(),
+        format!(
+            "{}\nbegun\n",
+            serde_json::json!({
+                "files": created,
+                "command": "medulla-server restore --bundle b --persist-dir d --shards 2",
+            })
+        ),
     )
     .unwrap();
     for name in cut_off {

@@ -39,6 +39,7 @@ pub mod readiness_report;
 pub mod refusal_code;
 #[allow(missing_docs)]
 pub mod regime_forecast;
+pub mod restore_run_machine;
 #[allow(missing_docs)]
 pub mod run_metrics;
 #[allow(missing_docs)]

@@ -11563,3 +11563,123 @@
     :fromState :EngineHoldMachine_Held ;
     :toState :EngineHoldMachine_Retired ;
     :firedBy :EngineHoldMachine_Event_Retire .
+
+
+# spec: MEDULLA-DURABLE-KERNEL-R862.1
+# The restore run machine. The Rust edge table RESTORE_RUN_MACHINE is the same table; the
+# ontology test asserts equal edge sets.
+
+:RestoreRunState a owl:Class ;
+    rdfs:label "Restore run State"@en ;
+    rdfs:comment "A state of the restore run machine."@en ;
+    rdfs:subClassOf :State .
+
+:RestoreRunTerminalState a owl:Class ;
+    rdfs:label "Restore run Terminal State"@en ;
+    rdfs:comment "A terminal state of the restore run machine."@en ;
+    rdfs:subClassOf :TerminalState, :RestoreRunState .
+
+:RestoreRunTransition a owl:Class ;
+    rdfs:label "Restore run Transition"@en ;
+    rdfs:comment "A transition of the restore run machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:RestoreRunEvent a owl:Class ;
+    rdfs:label "Restore run Event"@en ;
+    rdfs:comment "An event of the restore run machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:RestoreRunGuard a owl:Class ;
+    rdfs:label "Restore run Guard"@en ;
+    rdfs:comment "A guard of the restore run machine; the machine has none."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:RestoreRunMachine a :StateMachine ;
+    rdfs:label "Restore run machine"@en ;
+    :initialState :RestoreRunMachine_Begun ;
+    :hasState :RestoreRunMachine_Begun, :RestoreRunMachine_Installed, :RestoreRunMachine_Undoing, :RestoreRunMachine_Held .
+
+:RestoreRunMachine_Begun a :RestoreRunState ;
+    rdfs:label "Restore run Begun"@en ;
+    rdfs:comment "The run creates the store files; some can be missing."@en ;
+    :storedForm "begun" .
+
+:RestoreRunMachine_Installed a :RestoreRunState ;
+    rdfs:label "Restore run Installed"@en ;
+    rdfs:comment "Every store file is complete and durable; the hold is not confirmed yet."@en ;
+    :storedForm "installed" .
+
+:RestoreRunMachine_Undoing a :RestoreRunState ;
+    rdfs:label "Restore run Undoing"@en ;
+    rdfs:comment "The run was refused, and its files are being removed."@en ;
+    :storedForm "undoing" .
+
+:RestoreRunMachine_Held a :RestoreRunTerminalState ;
+    rdfs:label "Restore run Held"@en ;
+    rdfs:comment "The restored engine is held; only the marker file is left to remove."@en ;
+    :storedForm "held" .
+
+:RestoreRunMachine_Event_Install a :RestoreRunEvent ;
+    rdfs:label "Restore run Install"@en ;
+    rdfs:comment "The last store file, and the replay of the archive, is complete."@en .
+
+:RestoreRunMachine_Event_Hold a :RestoreRunEvent ;
+    rdfs:label "Restore run Hold"@en ;
+    rdfs:comment "The engine record says that the engine is held."@en .
+
+:RestoreRunMachine_Event_Undo a :RestoreRunEvent ;
+    rdfs:label "Restore run Undo"@en ;
+    rdfs:comment "The run is refused."@en .
+
+:RestoreRunMachine_Event_Restart a :RestoreRunEvent ;
+    rdfs:label "Restore run Restart"@en ;
+    rdfs:comment "A later run takes the directory over from a run that was killed."@en .
+
+:RestoreRunMachine_Q01 a :RestoreRunTransition ;
+    rdfs:label "Restore run Q01"@en ;
+    :edgeId "Q01" ;
+    :fromState :RestoreRunMachine_Begun ;
+    :toState :RestoreRunMachine_Installed ;
+    :firedBy :RestoreRunMachine_Event_Install .
+
+:RestoreRunMachine_Q02 a :RestoreRunTransition ;
+    rdfs:label "Restore run Q02"@en ;
+    :edgeId "Q02" ;
+    :fromState :RestoreRunMachine_Installed ;
+    :toState :RestoreRunMachine_Held ;
+    :firedBy :RestoreRunMachine_Event_Hold .
+
+:RestoreRunMachine_Q03 a :RestoreRunTransition ;
+    rdfs:label "Restore run Q03"@en ;
+    :edgeId "Q03" ;
+    :fromState :RestoreRunMachine_Begun ;
+    :toState :RestoreRunMachine_Undoing ;
+    :firedBy :RestoreRunMachine_Event_Undo .
+
+:RestoreRunMachine_Q04 a :RestoreRunTransition ;
+    rdfs:label "Restore run Q04"@en ;
+    :edgeId "Q04" ;
+    :fromState :RestoreRunMachine_Installed ;
+    :toState :RestoreRunMachine_Undoing ;
+    :firedBy :RestoreRunMachine_Event_Undo .
+
+:RestoreRunMachine_Q05 a :RestoreRunTransition ;
+    rdfs:label "Restore run Q05"@en ;
+    :edgeId "Q05" ;
+    :fromState :RestoreRunMachine_Begun ;
+    :toState :RestoreRunMachine_Begun ;
+    :firedBy :RestoreRunMachine_Event_Restart .
+
+:RestoreRunMachine_Q06 a :RestoreRunTransition ;
+    rdfs:label "Restore run Q06"@en ;
+    :edgeId "Q06" ;
+    :fromState :RestoreRunMachine_Installed ;
+    :toState :RestoreRunMachine_Begun ;
+    :firedBy :RestoreRunMachine_Event_Restart .
+
+:RestoreRunMachine_Q07 a :RestoreRunTransition ;
+    rdfs:label "Restore run Q07"@en ;
+    :edgeId "Q07" ;
+    :fromState :RestoreRunMachine_Undoing ;
+    :toState :RestoreRunMachine_Begun ;
+    :firedBy :RestoreRunMachine_Event_Restart .

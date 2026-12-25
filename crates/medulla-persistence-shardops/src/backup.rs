@@ -1100,7 +1100,14 @@ fn checked_restore<T>(
             Ok((report, done))
         });
     match restored {
-        Ok(restored) => run.finish().map(|()| restored).map_err(&in_folder),
+        Ok(restored) => {
+            let reason = format!(
+                "its store was restored from a backup of {}, and the engine the backup was made \
+                 from can still run",
+                rfc3339_from_timestamp(restored.0.manifest.timestamp)
+            );
+            run.finish(&reason).map(|()| restored).map_err(&in_folder)
+        }
         Err(error) => {
             run.undo();
             Err(error)

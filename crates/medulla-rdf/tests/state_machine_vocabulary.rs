@@ -1832,3 +1832,10 @@ fn engine_hold_machine_matches_its_ontology() {
     sm::assert_matches(&medulla_types_contract::engine_hold_machine::ENGINE_HOLD_MACHINE);
     sm::assert_extends_core("EngineHold");
 }
+
+// spec: MEDULLA-DURABLE-KERNEL-R862.1
+#[test]
+fn restore_run_machine_matches_its_ontology() {
+    sm::assert_matches(&medulla_types_contract::restore_run_machine::RESTORE_RUN_MACHINE);
+    sm::assert_extends_core("RestoreRun");
+}

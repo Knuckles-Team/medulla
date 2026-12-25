@@ -54,6 +54,7 @@ security = ["redb", "medulla-isolation/security", "medulla-kernel/security", "me
 server = ["medulla-kernel/server", "medulla-lane-store/server", "medulla-resource-store/server", "medulla-server-api/server", "medulla-store/server"]
 
 [dev-dependencies]
+tempfile = "3"
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
