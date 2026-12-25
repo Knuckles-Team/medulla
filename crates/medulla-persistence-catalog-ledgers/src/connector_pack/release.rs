@@ -10,7 +10,7 @@
 
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
 use medulla_catalog_types::connector_pack::contract_version::{
-    HeldPackRelease, PackRelease, PendingPackRelease,
+    HeldPackRelease, HoldDecision, HoldRequest, PackRelease, PendingPackRelease,
 };
 use medulla_catalog_types::connector_pack::PackHeadRef;
 use medulla_types_contract::contract::{Digest256, ResourceId};
@@ -65,13 +65,28 @@ pub trait ConnectorPackReleaseExt {
         pending: PendingPackRelease,
     ) -> Result<PendingPackRelease, String>;
 
-    /// End the hold of the release whose change request proposed `proposed_digest`, because the
-    /// request was rejected for `reason`. Without such a release nothing changes.
+    /// Let the held release that proposed `proposed_digest` wait for the stored change request
+    /// `request` (MEDULLA-TYPED-PACKS-R107.7). A release that waits for another one refuses
+    /// `CONFLICT`, unless that is `gone`, a request that is no longer stored. Without such a
+    /// release nothing changes.
+    fn bind_connector_pack_release(
+        &self,
+        context: AgentLibraryMutationContext,
+        connector: &ResourceId,
+        proposed_digest: &str,
+        request: &HoldRequest,
+        gone: Option<&HoldRequest>,
+    ) -> Result<(), String>;
+
+    /// End the hold of the release whose change request proposed `proposed_digest`, because
+    /// `decision` rejected it for `reason`. A decision on another request is refused. Without
+    /// such a release nothing changes.
     fn reject_connector_pack_release(
         &self,
         context: AgentLibraryMutationContext,
         connector: &ResourceId,
         proposed_digest: &str,
+        decision: &HoldDecision,
         reason: &str,
     ) -> Result<(), String>;
 }
@@ -134,10 +149,43 @@ impl ConnectorPackReleaseExt for AgentLibraryStore {
                 let next = pending.release.version.version.as_str();
                 head.end_held_release(HoldEnd::SupersededBy(next))?;
             }
-            head.pending_release = Some(pending.clone());
+            let waits_for = head.pending_release.take().and_then(|held| held.waits_for);
+            head.pending_release = Some(PendingPackRelease {
+                waits_for,
+                ..pending.clone()
+            });
             Ok(())
         })?;
         Ok(pending)
+    }
+
+    fn bind_connector_pack_release(
+        &self,
+        context: AgentLibraryMutationContext,
+        connector: &ResourceId,
+        proposed_digest: &str,
+        request: &HoldRequest,
+        gone: Option<&HoldRequest>,
+    ) -> Result<(), String> {
+        let subject = (proposed_digest, request, gone);
+        change_release(self, &context, connector, "bind", &subject, |head| {
+            let Some(held) = head
+                .pending_release
+                .as_mut()
+                .filter(|held| held.change_request.proposed_digest == proposed_digest)
+            else {
+                return Ok(());
+            };
+            let other = held
+                .waits_for
+                .as_ref()
+                .filter(|bound| *bound != request && Some(*bound) != gone);
+            if let Some(other) = other {
+                return Err(other.conflict());
+            }
+            held.waits_for = Some(request.clone());
+            Ok(())
+        })
     }
 
     fn reject_connector_pack_release(
@@ -145,12 +193,15 @@ impl ConnectorPackReleaseExt for AgentLibraryStore {
         context: AgentLibraryMutationContext,
         connector: &ResourceId,
         proposed_digest: &str,
+        decision: &HoldDecision,
         reason: &str,
     ) -> Result<(), String> {
         let subject = (proposed_digest, reason);
         change_release(self, &context, connector, "reject", &subject, |head| {
             let held = head.pending_release.as_ref();
-            if held.is_some_and(|held| held.change_request.proposed_digest == proposed_digest) {
+            let held = held.filter(|held| held.change_request.proposed_digest == proposed_digest);
+            if let Some(held) = held {
+                held.admit_decision(decision)?;
                 head.end_held_release(HoldEnd::Rejected(reason))?;
             }
             Ok(())
@@ -282,8 +333,56 @@ mod tests {
                 "reviewers": [],
             }))
             .unwrap(),
+            waits_for: None,
             staged: None,
         }
+    }
+
+    fn rejection(graph: &str) -> HoldDecision {
+        HoldDecision {
+            request: HoldRequest {
+                graph: graph.into(),
+                request_id: "change_request:demo".into(),
+                opened_by: "importer".into(),
+                reviewers: vec!["importer".into(), "steward".into()],
+            },
+            approved: false,
+            decided_by: "steward".into(),
+            principal: "steward".into(),
+        }
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R107.7
+    #[test]
+    fn only_the_reviewers_of_its_own_request_decide_a_held_release() {
+        let mut held = pending("2", '2');
+        let decision = HoldDecision {
+            approved: true,
+            ..rejection("graph-a")
+        };
+        assert!(held.admit_decision(&decision).is_err());
+        held.waits_for = Some(decision.request.clone());
+        held.admit_decision(&decision).unwrap();
+        let refused = |change: &dyn Fn(&mut HoldDecision)| {
+            let mut other = decision.clone();
+            change(&mut other);
+            let refusal = held.admit_decision(&other).unwrap_err();
+            assert!(refusal.starts_with("ACCESS_DENIED"), "{refusal}");
+        };
+        refused(&|other| other.request.graph = "graph-b".into());
+        refused(&|other| other.request.request_id = "change_request:other".into());
+        refused(&|other| other.request.opened_by = "steward-2".into());
+        refused(&|other| other.request.reviewers.push("mallory".into()));
+        refused(&|other| other.principal = "mallory".into());
+        refused(&|other| other.decided_by = "mallory".into());
+        refused(&|other| other.decided_by = "importer".into());
+        // The opener may give up its own request.
+        let given_up = HoldDecision {
+            approved: false,
+            decided_by: "importer".into(),
+            ..decision
+        };
+        held.admit_decision(&given_up).unwrap();
     }
 
     // spec: MEDULLA-TYPED-PACKS-R107.2
@@ -334,15 +433,37 @@ mod tests {
         let superseded = row("2", "superseded", "3");
         assert_eq!(shown(), [superseded.clone(), row("3", "pending", "")]);
         // A rejection of a request that holds nothing changes nothing.
+        let decision = rejection("graph-a");
         let reject = |key: &str, nonce: u8, digest: &str| {
-            store
-                .reject_connector_pack_release(context(key, nonce), &demo, digest, "not now")
-                .unwrap();
+            let context = context(key, nonce);
+            store.reject_connector_pack_release(context, &demo, digest, &decision, "not now")
         };
-        reject("reject-2", 5, &two.change_request.proposed_digest);
+        reject("reject-2", 5, &two.change_request.proposed_digest).unwrap();
         assert_eq!(shown().len(), 2);
         assert_eq!(shown()[1].1, "pending");
-        reject("reject-3", 6, &three.change_request.proposed_digest);
+        // A release that waits for no stored request, or for another one, is not rejected.
+        let digest = three.change_request.proposed_digest.as_str();
+        let bind = |key: &str, nonce: u8, graph: &str, gone: Option<&str>| {
+            let gone = gone.map(|graph| rejection(graph).request);
+            store.bind_connector_pack_release(
+                context(key, nonce),
+                &demo,
+                digest,
+                &rejection(graph).request,
+                gone.as_ref(),
+            )
+        };
+        assert!(reject("reject-3a", 9, digest).is_err());
+        bind("bind-b", 10, "graph-b", None).unwrap();
+        assert!(reject("reject-3b", 11, digest).is_err());
+        assert_eq!(shown()[1].1, "pending");
+        // It waits for one request; another takes its place only when that one is gone, and the
+        // same release held once more waits for the same request.
+        let conflict = bind("bind-a", 12, "graph-a", None).unwrap_err();
+        assert!(conflict.starts_with("CONFLICT"), "{conflict}");
+        bind("bind-a-instead", 13, "graph-a", Some("graph-b")).unwrap();
+        hold("hold-3-again", 14, &three);
+        reject("reject-3", 6, digest).unwrap();
         let rejected = row("3", "rejected", "not now");
         assert_eq!(shown(), [superseded.clone(), rejected.clone()]);
         assert!(store

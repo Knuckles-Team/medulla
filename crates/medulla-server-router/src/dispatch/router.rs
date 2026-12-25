@@ -46,6 +46,7 @@ mod data_product;
 mod decision_plane;
 mod graph_lifecycle;
 mod identity_access;
+mod pack_release_request;
 
 use control_plane::{
     dispatch_agent_library_methods, dispatch_cluster_admin_methods,

@@ -245,6 +245,36 @@ pub fn authorize_review(
     Ok(())
 }
 
+/// Whether `principal` may apply `request`, which `approved_by` approved: a reviewer applies it, and
+/// a reviewer other than its opener approved it. The approval is judged again, because applying
+/// is what gives it an effect.
+pub fn authorize_apply(
+    request: &ChangeRequest,
+    opened_by: &str,
+    approved_by: Option<&str>,
+    principal: &str,
+    opened_digest: &str,
+    current_digest: &str,
+) -> Result<(), ReviewRefusal> {
+    let of = |who: &str, approving: bool| {
+        authorize_review(
+            request,
+            opened_by,
+            who,
+            approving,
+            opened_digest,
+            current_digest,
+        )
+    };
+    of(principal, false)?;
+    // A request nobody approved is refused by its machine.
+    match approved_by {
+        Some(approver) => of(approver, true),
+        None if request.state == ChangeRequestState::Approved => Err(ReviewRefusal::RoleMissing),
+        None => Ok(()),
+    }
+}
+
 /// Certify `asset` at `now` (unix seconds); it lapses after `ttl_days`.
 pub fn certify(
     asset: &str,

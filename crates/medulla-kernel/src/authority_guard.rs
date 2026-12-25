@@ -21,7 +21,9 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
-use medulla_catalog_source_types::stewardship::{ASSIGNMENT_LABEL, DATA_ASSET_LABELS};
+use medulla_catalog_source_types::stewardship::{
+    ASSIGNMENT_LABEL, DATA_ASSET_LABELS, PACK_TARGET_PREFIX,
+};
 use medulla_catalog_types::fleet_catalog::{
     registry_record_fields, REGISTRATION_ID_PREFIX, REGISTRATION_NODE_TYPE,
 };
@@ -290,6 +292,11 @@ pub fn refuse_authority_forgery(
         let assets = assignment_assets([current.as_ref(), after.as_ref()]);
         if !assets.is_empty() {
             for asset in assets {
+                // A pack belongs to its tenant. Whoever makes a row under its name governs that
+                // row, not the pack.
+                if asset.starts_with(PACK_TARGET_PREFIX) {
+                    return denied("only an administrator names the stewards of a connector pack");
+                }
                 if !owns(rows, &asset, caller.agent_id)? {
                     return denied("only the owner of the named asset may write it");
                 }
@@ -1175,6 +1182,20 @@ mod tests {
         assert!(refuse_authority_forgery(&confer, &rows(), caller("mallory", false)).is_err());
         refuse_authority_forgery(&confer, &rows(), caller("owner", false)).unwrap();
         refuse_authority_forgery(&confer, &rows(), caller("root", true)).unwrap();
+        // Who made a row under the name of a pack names no stewards of the pack.
+        let made = Rows(vec![(
+            "pack:github",
+            blob(serde_json::json!({"type": "Dataset", "_owner_id": "owner"})),
+        )]);
+        let of_the_pack = Method::AddNode {
+            node_id: "of-the-pack".into(),
+            properties_msgpack: blob(serde_json::json!({
+                "type": ASSIGNMENT_LABEL, "scope_kind": "asset", "scope_id": "pack:github",
+                "role": "steward", "principal": "owner"
+            })),
+        };
+        assert!(refuse_authority_forgery(&of_the_pack, &made, caller("owner", false)).is_err());
+        refuse_authority_forgery(&of_the_pack, &made, caller("root", true)).unwrap();
     }
 
     // spec: MEDULLA-IDENTITY-R760.4

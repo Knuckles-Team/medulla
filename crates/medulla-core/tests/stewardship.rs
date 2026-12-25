@@ -139,7 +139,7 @@ fn most_specific_assignment_wins_and_certification_expires() {
 // spec: MEDULLA-TYPED-PACKS-R802.4
 #[test]
 fn review_refuses_missing_role_self_approval_and_a_moved_target() {
-    use medulla_core::stewardship::{authorize_review, ReviewRefusal};
+    use medulla_core::stewardship::{authorize_apply, authorize_review, ReviewRefusal};
 
     let request = open_change_request(
         "table:orders",
@@ -172,6 +172,21 @@ fn review_refuses_missing_role_self_approval_and_a_moved_target() {
     assert_eq!(
         authorize_review(&request, "opener", "steward-a", true, "d1", "d1"),
         Ok(())
+    );
+    // Applying judges the approval once more, whatever the stored request says of itself.
+    let mut approved = request;
+    approved.state = ChangeRequestState::Approved;
+    let apply = |opened_by: &str, approved_by: Option<&str>, principal: &str| {
+        authorize_apply(&approved, opened_by, approved_by, principal, "d1", "d1")
+    };
+    assert_eq!(apply("opener", Some("steward-a"), "steward-a"), Ok(()));
+    let missing = Err(ReviewRefusal::RoleMissing);
+    assert_eq!(apply("opener", Some("steward-a"), "stranger"), missing);
+    assert_eq!(apply("opener", Some("stranger"), "steward-a"), missing);
+    assert_eq!(apply("opener", None, "steward-a"), missing);
+    assert_eq!(
+        apply("steward-a", Some("steward-a"), "steward-a"),
+        Err(ReviewRefusal::SelfApproval)
     );
 }
 

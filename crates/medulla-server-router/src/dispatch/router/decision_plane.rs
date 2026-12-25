@@ -906,56 +906,12 @@ async fn dispatch_catalog_admin_methods(
         }
         // MEDULLA-TYPED-PACKS-R802.3: the stewardship ops commit through the graph gateway.
         Method::Stewardship { op } => {
-            dispatch_boxed(async {
-                let target = medulla_server_graph::dispatch::graph_client::GraphTarget {
-                    graph: &req.graph,
-                    req_id: req.id,
-                    caller: req.agent_id.as_deref(),
-                    verified: verified_context,
-                };
-                let applied = match op.as_ref() {
-                    medulla_catalog_source_types::stewardship::StewardshipOp::Apply {
-                        request_id,
-                    } => Some((request_id.clone(), true)),
-                    medulla_catalog_source_types::stewardship::StewardshipOp::Review {
-                        request_id,
-                        approve: false,
-                        ..
-                    } => Some((request_id.clone(), false)),
-                    _ => None,
-                };
-                let response = medulla_server_graph_served_methods::dispatch::stewardship::dispatch_stewardship(
-                    state, target, *op,
-                )
-                .await;
-                // MEDULLA-TYPED-PACKS-R107.6: an applied change request that holds a pack
-                // release activates it through `ContractHistory::approve`, the one path.
-                match applied {
-                    Some((request_id, true)) if response.refusal_text().is_none() => {
-                        activate_held_pack_release(
-                            state,
-                            req,
-                            verified_context,
-                            &request_id,
-                            response,
-                        )
-                        .await
-                    }
-                    // MEDULLA-TYPED-PACKS-R107.4: a rejected one ends the hold. A repeat of the
-                    // review is refused and still ends a hold that a crash left behind.
-                    Some((request_id, false)) => {
-                        end_rejected_pack_release(
-                            state,
-                            req,
-                            verified_context,
-                            &request_id,
-                            response,
-                        )
-                        .await
-                    }
-                    _ => response,
-                }
-            })
+            dispatch_boxed(super::pack_release_request::serve(
+                state,
+                req,
+                verified_context,
+                *op,
+            ))
             .await
         }
         // MEDULLA-IDENTITY-R753: the credential receipt commits through the graph gateway.
@@ -1100,89 +1056,6 @@ async fn unregistered_workflow(
         }
     }
     None
-}
-
-/// Activate the pack release held behind the change request just applied, when it holds one.
-/// A failed activation answers its refusal: the request stays applied and a repeat of the
-/// apply finds nothing held.
-async fn activate_held_pack_release(
-    state: &Arc<RwLock<ServerState>>,
-    req: &DispatchHeader,
-    verified: &VerifiedRequestContext,
-    request_id: &str,
-    applied: Response,
-) -> Response {
-    let target = medulla_server_graph::dispatch::graph_client::GraphTarget {
-        graph: &req.graph,
-        req_id: req.id,
-        caller: req.agent_id.as_deref(),
-        verified,
-    };
-    let (subject, digest) =
-        match medulla_server_graph_served_methods::dispatch::stewardship::change_request(
-            state, &target, request_id,
-        )
-        .await
-        {
-            Ok((request, _)) => (request.target, request.proposed_digest),
-            Err(refusal) => return Response::err(req.id, refusal),
-        };
-    match medulla_h_admin::admin::activate_held_release(state, req.id, verified, &subject, &digest)
-        .await
-    {
-        // MEDULLA-MEDIA-VOCAB-R001.102.2: a released pack that declares `Bookmark` authors the
-        // tenant's `bookmark` semantic binding.
-        #[cfg(all(feature = "ann-redb", feature = "query"))]
-        Ok(Some(_)) => {
-            let connector = subject.strip_prefix("pack:").unwrap_or(&subject);
-            match super::bookmark_binding::author_on_pack_activation(
-                state, &req.graph, verified, connector,
-            )
-            .await
-            {
-                Ok(()) => applied,
-                Err(refusal) => Response::err(req.id, refusal),
-            }
-        }
-        Ok(_) => applied,
-        Err(refusal) if refusal.starts_with("PACK_RELEASE_NOT_HELD") => applied,
-        Err(refusal) => Response::err(req.id, refusal),
-    }
-}
-
-/// End the hold of the pack release behind the change request that was just rejected. `reviewed`
-/// is the answer of the review; it stands unless the hold cannot be ended.
-async fn end_rejected_pack_release(
-    state: &Arc<RwLock<ServerState>>,
-    req: &DispatchHeader,
-    verified: &VerifiedRequestContext,
-    request_id: &str,
-    reviewed: Response,
-) -> Response {
-    use medulla_types::change_request_machine::ChangeRequestState;
-    let target = medulla_server_graph::dispatch::graph_client::GraphTarget {
-        graph: &req.graph,
-        req_id: req.id,
-        caller: req.agent_id.as_deref(),
-        verified,
-    };
-    let stored = medulla_server_graph_served_methods::dispatch::stewardship::change_request(
-        state, &target, request_id,
-    )
-    .await;
-    let Ok((request, reason)) = stored else {
-        return reviewed;
-    };
-    if request.state != ChangeRequestState::Rejected {
-        return reviewed;
-    }
-    let reason = reason.as_deref();
-    match medulla_h_admin::admin::reject_held_release(state, req.id, verified, &request, reason)
-        .await
-    {
-        Ok(()) => reviewed,
-        Err(refusal) => Response::err(req.id, refusal),
-    }
 }
 
 /// `Method::TriageDefect` (MEDULLA-SDLC-R004.3): triage and commit the record through the
