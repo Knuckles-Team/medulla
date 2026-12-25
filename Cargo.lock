@@ -10549,6 +10549,7 @@ dependencies = [
  "medulla-query-types",
  "medulla-source-types",
  "medulla-types",
+ "medulla-types-contract",
  "medulla-workspace-hack",
  "rmp-serde",
  "serde",
