@@ -328,8 +328,6 @@ async fn run() -> Result<Option<server_startup::StoppedEngine>, Box<dyn std::err
     }
 }
 
-/// A setting whose code is not in this build refuses the start or is named in one warning,
-/// which `Health` repeats (MEDULLA-ENGINE-PARITY-R016.1).
 /// The cores of the engine (MEDULLA-DURABLE-KERNEL-R957). A setting that nobody can read ends the
 /// start. The shared pool of the parallel iterators gets the same width.
 fn cores_or_exit() -> usize {
@@ -346,6 +344,8 @@ fn cores_or_exit() -> usize {
     choice.cores
 }
 
+/// A setting whose code is not in this build refuses the start or is named in one warning,
+/// which `Health` repeats (MEDULLA-ENGINE-PARITY-R016.1).
 #[cfg(feature = "security")]
 fn refuse_or_name_ignored_settings() {
     let knobs = medulla_server_api_knob_config::knob_config::knobs();
