@@ -25,14 +25,15 @@ use medulla_graph_core::row_markings::{missing_markings, piece_of};
 use medulla_isolation::isolation::row_write::WriteShape;
 use medulla_isolation::isolation::steward_rows::{stewarded_assets, writes_only_approval_fields};
 use medulla_isolation::isolation::IsolationLayer;
+use medulla_graph_core::rls::{carry_access, ACCESS_KEYS};
 use medulla_kernel::graph_delta::GraphRowDelta;
 use medulla_kernel::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
 use medulla_protocol_types::protocol::Method;
 use medulla_query_types::wire::BatchOperation;
 use medulla_row_guards::authority_guard::{
-    carry_access, forges_the_engine_mark, is_conversation_of_others, keep_stored_access,
+    forges_the_engine_mark, is_conversation_of_others, keep_stored_access,
     refuse_authority_forgery, refuse_forged_schedule, refuse_forged_stamps,
-    refuse_server_registration, WriteCaller, ACCESS_KEYS, ENGINE_RECORD_KEY, THREAD_ID_PREFIX,
+    refuse_server_registration, WriteCaller, ENGINE_RECORD_KEY, THREAD_ID_PREFIX,
 };
 use medulla_row_guards::governance_guard::{refuse_changed_markings, refuse_unregistered_markings};
 use medulla_row_guards::sealed_guard::{written_nodes, StoredNodeRows};

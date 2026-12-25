@@ -108,7 +108,7 @@ pub async fn handle_put(
             });
             let row = |mut props: serde_json::Value| {
                 if let Some(props) = props.as_object_mut() {
-                    medulla_row_guards::authority_guard::carry_access(access.as_deref(), props);
+                    medulla_graph_core::rls::carry_access(access.as_deref(), props);
                 }
                 msgpack(&props)
             };
