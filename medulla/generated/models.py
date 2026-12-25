@@ -26447,6 +26447,7 @@ class PackRetireResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     agents: PackRetiredAgents | None = None
+    agents_unlisted: bool = False
     batch_id: str
     committed_version: Annotated[int, Field(ge=0)]
     connector: str

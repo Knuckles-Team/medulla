@@ -43,10 +43,12 @@
 //! retired -- a retired record stays RESOLVABLE, so records that already pin it
 //! keep working, but nothing new may be built on something withdrawn. That is
 //! the retained-but-not-buildable rule composition already applies to child
-//! graphs. The KIND check belongs to the layer: only the component layer has
-//! one, and its resolver makes it.
+//! graphs. A template of a connector pack may be pinned at its head alone
+//! ([`AgentTemplateEntry::refuse_other_than_head`]). The KIND check belongs to
+//! the layer: only the component layer has one, and its resolver makes it.
 
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
+use medulla_agent_types::agent_template::{AgentTemplateEntry, TemplateOrigin};
 
 /// A revision table of one agent layer. All four are keyed and valued alike.
 pub(super) type RevisionTable<'a> =
@@ -102,6 +104,15 @@ struct ResolvedHead {
     revision: u64,
     definition_digest: String,
     retired: bool,
+    only_head: Option<AgentTemplateEntry>,
+}
+
+/// What a layer reads of one of its rows.
+struct PinnedRow {
+    definition_digest: String,
+    lifecycle: AgentLibraryLifecycle,
+    /// The row when it is a template of a connector pack, whose head says which pins are allowed.
+    only_head: Option<AgentTemplateEntry>,
 }
 
 /// Everything about ONE agent layer that resolving a pin against it needs.
@@ -158,8 +169,11 @@ pub(super) fn resolve_agent_pins_in_write(
             max_pins: MAX_RESOLVED_AGENT_PINS,
             retained_revision_bound: super::agent_library::MAX_AGENT_LIBRARY_REVISIONS,
             decode: |bytes: &[u8]| {
-                super::agent_library::decode_entry(bytes)
-                    .map(|entry| (entry.definition_digest, entry.lifecycle))
+                super::agent_library::decode_entry(bytes).map(|entry| PinnedRow {
+                    definition_digest: entry.definition_digest,
+                    lifecycle: entry.lifecycle,
+                    only_head: None,
+                })
             },
         },
         write,
@@ -188,8 +202,12 @@ pub(super) fn resolve_template_pins_in_write(
             max_pins: MAX_RESOLVED_TEMPLATE_PINS,
             retained_revision_bound: super::agent_template::MAX_AGENT_TEMPLATE_REVISIONS,
             decode: |bytes: &[u8]| {
-                super::agent_template::decode_template(bytes)
-                    .map(|entry| (entry.definition_digest, entry.lifecycle))
+                super::agent_template::decode_template(bytes).map(|entry| PinnedRow {
+                    definition_digest: entry.definition_digest.clone(),
+                    lifecycle: entry.lifecycle,
+                    only_head: matches!(entry.origin, TemplateOrigin::PackPrompt { .. })
+                        .then_some(entry),
+                })
             },
         },
         write,
@@ -213,7 +231,7 @@ fn resolve_pins<D>(
     pins: &[(&str, &str, Option<u64>)],
 ) -> Result<(), String>
 where
-    D: Fn(&[u8]) -> Result<(String, AgentLibraryLifecycle), String>,
+    D: Fn(&[u8]) -> Result<PinnedRow, String>,
 {
     let distinct: std::collections::BTreeSet<(&str, &str, Option<u64>)> =
         pins.iter().copied().collect();
@@ -245,7 +263,7 @@ fn resolve_pin<D>(
     rows: &mut usize,
 ) -> Result<(), String>
 where
-    D: Fn(&[u8]) -> Result<(String, AgentLibraryLifecycle), String>,
+    D: Fn(&[u8]) -> Result<PinnedRow, String>,
 {
     let record_kind = layer.record_kind;
     let decode = &layer.decode;
@@ -260,6 +278,11 @@ where
         return Err(format!(
             "{subject} pins {record_kind} '{record_id}', which is retired or withdrawn"
         ));
+    }
+    if let Some(template) = &head.only_head {
+        template
+            .refuse_other_than_head(definition_digest)
+            .map_err(|error| format!("{error}; pinned by {subject}"))?;
     }
     let resolved = match head.definition_digest == definition_digest {
         true => Some(head.revision),
@@ -294,7 +317,7 @@ fn resolve_head(
     revisions: &RevisionTable<'_>,
     tenant_id: &str,
     record_id: &str,
-    decode: impl Fn(&[u8]) -> Result<(String, AgentLibraryLifecycle), String>,
+    decode: impl Fn(&[u8]) -> Result<PinnedRow, String>,
 ) -> Result<Option<ResolvedHead>, String> {
     let Some(revision) = heads
         .get((tenant_id, record_id))?
@@ -305,11 +328,12 @@ fn resolve_head(
     let row = revisions
         .get((tenant_id, record_id, revision))?
         .ok_or_else(|| "agent record head points to a missing revision".to_string())?;
-    let (definition_digest, lifecycle) = decode(row.value())?;
+    let row = decode(row.value())?;
     Ok(Some(ResolvedHead {
         revision,
-        definition_digest,
-        retired: lifecycle != AgentLibraryLifecycle::Published,
+        definition_digest: row.definition_digest,
+        retired: row.lifecycle != AgentLibraryLifecycle::Published,
+        only_head: row.only_head,
     }))
 }
 
@@ -327,7 +351,7 @@ fn find_revision_with_digest(
     definition_digest: &str,
     retained_revision_bound: usize,
     rows: &mut usize,
-    decode: impl Fn(&[u8]) -> Result<(String, AgentLibraryLifecycle), String>,
+    decode: impl Fn(&[u8]) -> Result<PinnedRow, String>,
 ) -> Result<Option<u64>, String> {
     let mut scanned = 0usize;
     for row in revisions.range_from((tenant_id, record_id, 0))? {
@@ -339,7 +363,7 @@ fn find_revision_with_digest(
         scanned += 1;
         *rows += 1;
         bound_resolution_work(scanned, *rows, retained_revision_bound)?;
-        if decode(value.value())?.0 == definition_digest {
+        if decode(value.value())?.definition_digest == definition_digest {
             return Ok(Some(row_revision));
         }
     }

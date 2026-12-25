@@ -337,7 +337,8 @@ impl AgentLibraryStore {
     /// let a withdrawn template keep minting agents indefinitely, which is
     /// precisely what retiring it was meant to stop. `AgentTemplateEntry::
     /// instantiate` also refuses a retired entry, but that check can only see
-    /// the row it was called on; this one is the gate that matters.
+    /// the row it was called on; this one is the gate that matters. A template of a pack starts
+    /// nothing but its head, because an earlier pack may have been looser.
     pub fn instantiate_template(
         &self,
         request: &medulla_agent_types::agent_template::AgentTemplateInstantiateRequest,
@@ -360,8 +361,8 @@ impl AgentLibraryStore {
             ))
             .map_err(|error| error.to_string())?
             .ok_or_else(|| "agent template head points to a missing revision".to_string())?;
-        let head_lifecycle = decode_revision::<TemplateLayer>(head.value())?.lifecycle;
-        medulla_agent_types::agent_template::refuse_not_published(head_lifecycle)?;
+        let head = decode_revision::<TemplateLayer>(head.value())?;
+        medulla_agent_types::agent_template::refuse_not_published(head.lifecycle)?;
         let revision = request.entry_revision.unwrap_or(head_revision);
         let pinned = revisions
             .get((
@@ -378,6 +379,7 @@ impl AgentLibraryStore {
             &request.template_id,
             revision,
         )?;
+        head.refuse_other_than_head(&entry.definition_digest)?;
         let mut given = ResolvedDefaults::from(request.defaults.as_ref());
         let named = |pin: &mut _| {
             super::agent_component::pins::name_model_now(self, &request.tenant_id, pin)

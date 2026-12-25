@@ -4,10 +4,14 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use medulla_agent_graph_types::agent_graph::{
+    AgentGraphDraft, AgentGraphEdge, AgentGraphEdgeKind, AgentGraphNode, AgentGraphNodeKind,
+    AgentGraphOp, AgentGraphPublishRequest, AgentGraphShape,
+};
 use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_agent_types::agent_library::{
-    AgentLibraryEntry, AgentLibraryLifecycle, AgentLibraryOp, AgentLibraryPublishRequest,
-    AgentLibraryWriteResult,
+    AgentLibraryEntry, AgentLibraryEntryDraft, AgentLibraryLifecycle, AgentLibraryOp,
+    AgentLibraryPublishRequest, AgentLibraryWriteResult,
 };
 use medulla_agent_types::agent_template::{
     AgentTemplateEntry, AgentTemplateInstantiateRequest, TemplateBlock, TemplateDefaults,
@@ -218,8 +222,6 @@ async fn an_agent_is_made_of_the_template_of_a_pack() {
     describe(&served, "describe:1", vec![statement(&pack.0)]).await;
     work(&served).await;
     let store = library(&served).await;
-    let model = AgentComponentKind::ModelProfile;
-    let model_profile = seed_component_for_test(&store, TENANT, "model:local", model, 90);
     let start = |prompt: &str, defaults: Option<TemplateDefaults>| {
         store.instantiate_template(&AgentTemplateInstantiateRequest {
             tenant_id: TENANT.to_string(),
@@ -230,13 +232,7 @@ async fn an_agent_is_made_of_the_template_of_a_pack() {
             defaults,
         })
     };
-    let defaults = TemplateDefaults {
-        model: TemplateModelPin {
-            model_profile,
-            model_identity: "local".to_string(),
-        },
-        policy_digest: current_agent_library_policy_digest().unwrap(),
-    };
+    let defaults = defaults_of(&store);
     for (prompt, why) in [
         ("alone", TemplateBlock::NoTool),
         ("asks", TemplateBlock::PromptArguments),
@@ -310,9 +306,7 @@ async fn an_agent_is_made_of_the_template_of_a_pack() {
 
     // The prompt that goes for good takes its agents out of work, and the answer names them.
     let clerk = store.current(TENANT, "agent:clerk").unwrap().unwrap();
-    let framed = |agent: &AgentLibraryEntry| {
-        store.refuse_retired_prompt(TENANT, &agent.agent_id, &agent.system_prompt)
-    };
+    let framed = |agent: &AgentLibraryEntry| store.refuse_new_work(agent);
     framed(&clerk).unwrap();
     let key = "retire:clerk-agents";
     let request = ConnectorPackRetireRequest {
@@ -406,6 +400,201 @@ async fn a_tighter_prompt_never_leaves_the_looser_template() {
     assert_eq!(gone.lifecycle, AgentLibraryLifecycle::Withdrawn);
 }
 
+/// The values an installation gives to a start.
+fn defaults_of(store: &AgentLibraryStore) -> TemplateDefaults {
+    let model = AgentComponentKind::ModelProfile;
+    TemplateDefaults {
+        model: TemplateModelPin {
+            model_profile: seed_component_for_test(store, TENANT, "model:local", model, 90),
+            model_identity: "local".to_string(),
+        },
+        policy_digest: current_agent_library_policy_digest().unwrap(),
+    }
+}
+
+/// The context of a first revision that the administrator publishes.
+fn first_of(key: &str) -> medulla_agent_types::agent_library::AgentLibraryMutationContext {
+    let mut context = context(key);
+    context.principal = super::persistence_id(ADMIN);
+    context.caller_principal = super::persistence_id(ADMIN);
+    context.expected_revision = Some(0);
+    context
+}
+
+async fn publish_agent(
+    served: &Served,
+    key: &str,
+    entry: AgentLibraryEntryDraft,
+) -> Result<AgentLibraryEntry, String> {
+    let context = first_of(key);
+    let request = Box::new(AgentLibraryPublishRequest { context, entry });
+    let op = AgentLibraryOp::Publish { request };
+    let answer = served.call(key, Method::AgentLibrary { op }).await;
+    match answer.refusal_text() {
+        Some(refused) => Err(refused),
+        None => Ok(ok::<AgentLibraryWriteResult>("Publish", answer).entry),
+    }
+}
+
+/// Publish a graph of one step that starts `template` at the definition `digest`.
+async fn publish_graph_of(
+    served: &Served,
+    key: &str,
+    template: &str,
+    digest: &str,
+) -> Result<AgentGraphShape, String> {
+    let node = |node_id: &str, kind| AgentGraphNode {
+        node_id: node_id.into(),
+        kind,
+        deps_contract: None,
+        output_contract: None,
+    };
+    let start = AgentGraphNodeKind::Template {
+        template_id: template.into(),
+        definition_digest: digest.into(),
+        bindings: BTreeMap::new(),
+    };
+    let shape = AgentGraphShape {
+        entry_node: "start".into(),
+        nodes: vec![node("start", start), node("done", AgentGraphNodeKind::End)],
+        edges: vec![AgentGraphEdge {
+            from: "start".into(),
+            to: "done".into(),
+            condition: None,
+            kind: AgentGraphEdgeKind::Feeds,
+        }],
+        max_iterations: 2,
+    };
+    let context = first_of(key);
+    let graph = AgentGraphDraft {
+        graph_id: format!("graph:{key}"),
+        version: "1.0.0".into(),
+        shape: shape.clone(),
+        tenant_id: TENANT.into(),
+        actor_scope: "action-scope:a".into(),
+        purpose_id: "agent-graph:publish".into(),
+        policy_digest: current_agent_library_policy_digest().unwrap(),
+        synthesis_evidence: None,
+        topology: None,
+    };
+    let request = Box::new(AgentGraphPublishRequest { context, graph });
+    let op = AgentGraphOp::Publish { request };
+    let answer = served.call(key, Method::AgentGraph { op }).await;
+    match answer.refusal_text() {
+        Some(refused) => Err(refused),
+        None => Ok(shape),
+    }
+}
+
+/// Once a pack tightens a prompt, nothing starts from the looser revision, wherever it is named,
+/// and the agent that was made of it takes no new work.
+// spec: MEDULLA-TYPED-PACKS-R106.14
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn nothing_starts_from_the_looser_revision_of_a_tightened_prompt() {
+    let (served, _guard) = served().await;
+    let store = library(&served).await;
+    let defaults = defaults_of(&store);
+    type Change = fn(&mut serde_json::Value);
+    let unknown: Change =
+        |body| body["agent"]["guardrail"] = serde_json::json!({"never": ["Pay."]});
+    let clean: Change = |body| {
+        body["agent"]["guardrails"]["never"] = serde_json::json!(["Send mail.", "Pay."]);
+    };
+    for (name, change, startable) in [
+        ("pack-tight-unknown", unknown, false),
+        ("pack-tight-clean", clean, true),
+    ] {
+        bind(&served, name, ADMIN).await;
+        let id = format!("{name}/clerk");
+        let key = |what: &str| format!("{name}:{what}");
+        let with = |change: Option<Change>| {
+            let mut clerk = prompt(name, "clerk", &["list"]);
+            let mut body: serde_json::Value = serde_json::from_slice(&clerk.body).unwrap();
+            if let Some(change) = change {
+                change(&mut body);
+            }
+            clerk.body = serde_json::to_vec(&body).unwrap();
+            build_pack(name, &parts(name, &["list"], vec![clerk]))
+        };
+        let first = imported(&served, &with(None), None).await;
+        describe(&served, &key("describe:1"), vec![statement(&with(None).0)]).await;
+        work(&served).await;
+        let start = |entry_revision, agent: &str| {
+            store.instantiate_template(&AgentTemplateInstantiateRequest {
+                tenant_id: TENANT.to_string(),
+                template_id: id.clone(),
+                entry_revision,
+                agent_id: format!("agent:{name}-{agent}"),
+                bindings: BTreeMap::new(),
+                defaults: Some(defaults.clone()),
+            })
+        };
+        let loose = template(&served, &id).await;
+        let running = start(None, "running").unwrap();
+        let running = publish_agent(&served, &key("running"), running)
+            .await
+            .unwrap();
+        store.refuse_new_work(&running).unwrap();
+        let drafted = start(Some(1), "drafted").unwrap();
+        let old = loose.definition_digest.as_str();
+        let shape = publish_graph_of(&served, &key("early"), &id, old)
+            .await
+            .unwrap();
+        store.refuse_new_work_in_graph(TENANT, &shape).unwrap();
+
+        let second = next(&served, &with(Some(change)), &first).await;
+        describe(
+            &served,
+            &key("describe:2"),
+            vec![statement(&with(Some(change)).0)],
+        )
+        .await;
+        work(&served).await;
+        let tight = template(&served, &id).await;
+        assert_eq!(
+            (tight.entry_revision, tight.blocked.is_none()),
+            (2, startable)
+        );
+        let tightened = second.warnings.iter();
+        let tightened = tightened.filter(|one| one.code == PackWarningCode::TemplateTightened);
+        assert_eq!(tightened.count(), 1, "{:?}", second.warnings);
+
+        let refused = [
+            start(Some(1), "late").map(drop),
+            publish_agent(&served, &key("drafted"), drafted)
+                .await
+                .map(drop),
+            publish_graph_of(&served, &key("late"), &id, old)
+                .await
+                .map(drop),
+        ];
+        for refused in refused {
+            let refused = refused.unwrap_err();
+            assert!(refused.contains("TEMPLATE_NOT_STARTABLE"), "{refused}");
+        }
+        let blocked = [
+            store.refuse_new_work(&running),
+            store.refuse_new_work_in_graph(TENANT, &shape),
+        ];
+        for blocked in blocked {
+            let blocked = blocked.unwrap_err();
+            assert!(blocked.starts_with("AGENT_LIMITS_TIGHTENED"), "{blocked}");
+        }
+
+        // The present revision starts an agent exactly when it is not blocked itself.
+        let now = start(None, "now");
+        let present = tight.definition_digest.as_str();
+        let graph = publish_graph_of(&served, &key("now"), &id, present).await;
+        assert_eq!((now.is_ok(), graph.is_ok()), (startable, startable));
+        if let Ok(now) = now {
+            let now = publish_agent(&served, &key("now-agent"), now)
+                .await
+                .unwrap();
+            store.refuse_new_work(&now).unwrap();
+        }
+    }
+}
+
 /// The written limits are never dropped: a word the engine does not know blocks its template, and
 /// the rest of the pack is there.
 // spec: MEDULLA-TYPED-PACKS-R106.14
@@ -420,7 +609,7 @@ async fn a_word_the_engine_does_not_know_blocks_the_one_template() {
     body["agent"]["guardrail"] = serde_json::json!({"never": ["Send mail."]});
     clerk.body = serde_json::to_vec(&body).unwrap();
     let prompts = vec![clerk, prompt(name, "reader", &["list"])];
-    imported(
+    let receipt = imported(
         &served,
         &build_pack(name, &parts(name, &["list"], prompts)),
         None,
@@ -430,6 +619,15 @@ async fn a_word_the_engine_does_not_know_blocks_the_one_template() {
     assert_eq!(clerk.blocked, Some(TemplateBlock::UnknownWord));
     let words = ["'guardrail'", "guardrails.'only_on_weekdays'"];
     assert_eq!(clerk.unknown_words, words);
+    let said: Vec<_> = receipt
+        .warnings
+        .iter()
+        .filter(|warning| warning.code == PackWarningCode::TemplateBlocked)
+        .collect();
+    assert_eq!(said.len(), 1, "{:?}", receipt.warnings);
+    let uri = format!("prompt://{name}/clerk");
+    assert_eq!(said[0].uri.as_deref(), Some(uri.as_str()));
+    assert!(words.iter().all(|word| said[0].detail.contains(word)));
     assert_eq!(
         template(&served, &format!("{name}/reader")).await.blocked,
         None

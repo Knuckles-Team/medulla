@@ -123,6 +123,8 @@ fn known(code: PackWarningCode) -> bool {
         | PackWarningCode::ProverUnavailable
         | PackWarningCode::ProverBudgetExceeded
         | PackWarningCode::PromptNameMissing
-        | PackWarningCode::TemplateNotDerived => false,
+        | PackWarningCode::TemplateNotDerived
+        | PackWarningCode::TemplateBlocked
+        | PackWarningCode::TemplateTightened => false,
     }
 }

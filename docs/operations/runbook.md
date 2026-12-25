@@ -679,6 +679,18 @@ To deliver it again, remove the cause first, for example give the person the rig
 send `op: rewind` with `to: {to: at, position: <the position of the dead letter>}`. The consumer takes that row
 and every later one again, also those that it has already done; done work is recognised and not done twice.
 
+### Enrichment of repository indexes
+
+The settings `MEDULLA_REPOSITORY_ENRICHMENT_*` ([list](../deployment.md)) allow the enrichment under a policy. The
+server reads them once when it starts. A changed setting takes effect with the next start and applies to the indexes
+that are committed after it: an index that was committed before keeps the policy, the model and the budget it was
+committed with.
+
+Removing the settings and starting again therefore stops new work only. To stop work that is queued already, cancel
+it: list the items of the tenant with `ListWorkItems` and send `CancelWorkItem` for each. Only the submitter or an
+administrator may cancel. An item that a worker holds is not taken away from it: it ends with the result or with the
+lease of the worker.
+
 !!! note "Deferred — admin console UI (🗺)"
     Tenant / shard / RBAC / backup administration is fully driveable over the **APIs + CLI** today
     (`Method::Backup`/`Restore`, the RBAC admin surface, `GroupRouter` resharding). A browser **admin

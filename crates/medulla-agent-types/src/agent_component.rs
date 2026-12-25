@@ -1872,6 +1872,9 @@ pub const PROMPT_SERVED_REFUSALS: &[&str] = &[
 
 /// No new work for an agent whose system prompt was retired (MEDULLA-TYPED-PACKS-R106.14).
 pub const AGENT_PROMPT_RETIRED: &str = "AGENT_PROMPT_RETIRED";
+/// No new work for an agent that a pack's template made when its prompt said less than it does now
+/// (MEDULLA-TYPED-PACKS-R106.14).
+pub const AGENT_LIMITS_TIGHTENED: &str = "AGENT_LIMITS_TIGHTENED";
 
 /// The answer to a receipt check that passed. A receipt that fails is refused
 /// with [`PROMPT_RECEIPT_INVALID`] instead.

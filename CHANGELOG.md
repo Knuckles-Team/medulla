@@ -74,6 +74,21 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
 
 ---
 
+## Security (3.3.6): the prompt of a connector pack starts agents with its present limits only
+
+A new pack may give a prompt more limits. Only the present revision of its agent template starts an agent
+now, also inside a graph: an earlier one is refused with `TEMPLATE_NOT_STARTABLE`. An agent that was made of
+an earlier, looser one takes no new work until it is made of its template again; its delegation is refused
+with `AGENT_LIMITS_TIGHTENED`. The answer of the import warns with `TEMPLATE_TIGHTENED`, and with
+`TEMPLATE_BLOCKED` when a prompt has a word the engine does not know. A retirement whose agents could not be
+listed is a success with `agents_unlisted` (MEDULLA-TYPED-PACKS-R106.14).
+
+## Changed (3.3.6): the policy of the repository enrichment is read at the start
+
+`MEDULLA_REPOSITORY_ENRICHMENT_*` is read once when the server starts and applies to the indexes that are
+committed after that. Before, a changed setting applied to the next index. The settings are listed in
+[Deployment](docs/deployment.md) (MEDULLA-INCREMENTAL-VIEWS-R018.8).
+
 ## Added (3.3.6): a backup holds the files, and a restored engine waits for its release
 
 - **After a restore the engine is held.** It fires no schedule, delivers no outbox row and hands out no
