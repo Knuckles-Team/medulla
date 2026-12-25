@@ -1112,10 +1112,18 @@ fn the_kernel_replay_rule_covers_the_complete_batch_identity() {
             target_graph_version: 1,
         },
     );
-    assert!(store
+    remint_sql_envelope(
+        &mut changed,
+        &format!("principal:sha256:{}", "a".repeat(64)),
+    );
+    let error = store
         .as_request()
         .commit_txn_batch(&create_metrics_txn(), &changed, 103)
-        .is_err());
+        .unwrap_err();
+    assert!(
+        error.contains("authoritative graph state source version must equal"),
+        "{error}"
+    );
 }
 
 /// RF-RULING-004/006, the version half: EVERY admitted mutation advances the
@@ -1267,22 +1275,27 @@ fn create_metrics_txn() -> TableTxn {
 
 #[test]
 fn mutation_batch_crash_before_commit_recovers_neither_half() {
-    for point in [
-        SqlMutationCrashpoint::BeforeRows,
-        SqlMutationCrashpoint::AfterRowsBeforeMetadata,
-        SqlMutationCrashpoint::BeforeCommit,
+    for (point, crash) in [
+        (
+            SqlMutationCrashpoint::BeforeRows,
+            "before SQL mutation rows",
+        ),
+        (
+            SqlMutationCrashpoint::AfterRowsBeforeMetadata,
+            "after SQL mutation rows",
+        ),
+        (
+            SqlMutationCrashpoint::BeforeCommit,
+            "before SQL mutation commit",
+        ),
     ] {
         let (store, path) = TableStore::open_temp().unwrap();
         let batch = sql_batch(&format!("before-{point:?}"));
         let create = create_metrics_txn();
-        assert!(served(|| store.commit_txn_batch_inner_for_test(
-            &create,
-            &batch,
-            101,
-            Some(point),
-            None
-        ))
-        .is_err());
+        let crashed = served(|| {
+            store.commit_txn_batch_inner_for_test(&create, &batch, 101, Some(point), None)
+        });
+        assert_eq!(crashed.unwrap_err(), format!("injected crash {crash}"));
         drop(store);
         let reopened = reopen(&path);
         assert!(reopened.get_schema("metrics").unwrap().is_none());
@@ -1305,10 +1318,11 @@ fn mutation_batch_write_budgets_leave_no_sql_or_receipt_effects() {
     // The result alone fits the shared 64 MiB write budget, while the
     // complete encoded receipt necessarily exceeds the decoder ceiling.
     let result = vec![0; MAX_SQL_STORED_VALUE_BYTES];
-    assert!(store
+    let error = store
         .as_request()
         .commit_txn_batch_result(&create_metrics_txn(), &oversized, result, 101)
-        .is_err());
+        .unwrap_err();
+    assert!(error.starts_with("ENGINE_RESOURCE_EXHAUSTED"), "{error}");
     assert!(store.get_schema("metrics").unwrap().is_none());
     assert!(store
         .mutation_batch(&oversized.identity, &oversized.batch_id)
@@ -1322,10 +1336,16 @@ fn mutation_batch_write_budgets_leave_no_sql_or_receipt_effects() {
 
     let mut excessive_collection = sql_batch("excessive-collection");
     excessive_collection.outbox = vec![excessive_collection.outbox[0].clone(); 100_001];
-    assert!(store
+    // The envelope covers the outbox, so only its size is wrong.
+    remint_sql_envelope(
+        &mut excessive_collection,
+        &format!("principal:sha256:{}", "a".repeat(64)),
+    );
+    let error = store
         .as_request()
         .commit_txn_batch(&create_metrics_txn(), &excessive_collection, 102)
-        .is_err());
+        .unwrap_err();
+    assert!(error.contains("collection budget"), "{error}");
     assert!(store.get_schema("metrics").unwrap().is_none());
     assert!(store
         .mutation_batch(
@@ -1343,9 +1363,11 @@ fn mutation_batch_after_commit_replays_without_sql_reexecution() {
     let batch = sql_batch("after-commit");
     let create = create_metrics_txn();
     let crash = Some(SqlMutationCrashpoint::AfterCommitBeforeAck);
-    assert!(
-        served(|| store.commit_txn_batch_inner_for_test(&create, &batch, 101, crash, None))
-            .is_err()
+    let crashed =
+        served(|| store.commit_txn_batch_inner_for_test(&create, &batch, 101, crash, None));
+    assert_eq!(
+        crashed.unwrap_err(),
+        "injected crash after SQL mutation commit before ack"
     );
     drop(store);
 
