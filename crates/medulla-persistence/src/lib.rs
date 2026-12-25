@@ -72,6 +72,9 @@ pub mod node_info_store;
 // every other own-file side store in this module.
 // MEDULLA-FEDERATED-QUERY-R081.101.1: the derived retrieval document-state owner file.
 #[cfg(feature = "redb")]
+pub mod import_marker;
+
+#[cfg(feature = "redb")]
 pub mod doc_state_store;
 // MEDULLA-DURABLE-KERNEL-R076.2: the durable scheduler policy owner file.
 #[cfg(feature = "redb")]

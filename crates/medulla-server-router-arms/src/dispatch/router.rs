@@ -36,7 +36,5 @@ pub mod submit_symbol_edit;
 
 #[cfg(feature = "security")]
 pub use lifecycle::apply_rbac_admin;
-#[cfg(feature = "redb")]
-pub use lifecycle::mark_graph_ready;
 pub use lifecycle::{create_graph, GraphLifecycleRequest};
 pub use lifecycle::{delete_graph, dispatch_get_identity, index_kind_label, index_validity_label};

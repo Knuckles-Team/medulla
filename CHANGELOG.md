@@ -109,6 +109,11 @@ runs as the one who asked for it and with the rights it has at that moment, with
 that does not say who asked is refused by name and noted in the log
 (MEDULLA-IDENTITY-R761.1.3, MEDULLA-TYPED-PACKS-R106.8).
 
+The clean-up of an unfinished bundle import acts for the one who imports. It judges each graph by itself and
+deletes only one that this import marked and its importer may delete at that moment; it names every other one
+with the reason on the record of the import. An import that had written everything is finished instead
+(MEDULLA-DURABLE-KERNEL-R877.3).
+
 ## Security (3.3.6): the prompt of a connector pack starts agents with its present limits only
 
 A new pack may give a prompt more limits. Only the present revision of its agent template starts an agent
