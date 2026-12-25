@@ -28,7 +28,8 @@ const CRITICAL_GAPS_TEXT: &str = "MATCH (:CriticalElement) WHERE gaps != '' \
 |> ORDER BY element \
 |> RETURN element, gaps, marked_by";
 
-const CAT: &str = "https://knuckles-team.github.io/ontology/catalog#";
+/// The namespace of the metadata catalog.
+pub const CAT: &str = "https://knuckles-team.github.io/ontology/catalog#";
 const CORE: &str = "https://knuckles-team.github.io/ontology/core#";
 
 /// The node of an asset of a connector starts with this and the connector's name.
