@@ -1180,6 +1180,7 @@ fn owns(rows: &dyn StoredNodeRows, asset: &str, agent_id: &str) -> Result<bool, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kernel::dispatch_support::with_marked_row_work;
 
     struct Rows(Vec<(&'static str, Vec<u8>)>);
 
