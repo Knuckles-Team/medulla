@@ -89,7 +89,7 @@ def _requests(model: type[Any] | None) -> list[dict[str, Any]]:
 
 
 @pytest.fixture
-def client(dedicated_engine: Any) -> Iterator[SyncMedullaClient]:
+def client() -> Iterator[SyncMedullaClient]:
     opened = SyncMedullaClient.connect(verified_context=request_context())
     yield opened
     opened.close()

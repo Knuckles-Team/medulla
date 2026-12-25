@@ -480,7 +480,7 @@ async fn decide(
         .data_product(tenant, product_id)
         .map_err(store_error)?
         .ok_or_else(|| invalid(format!("data product '{product_id}' is not registered")))?;
-    let mut request = store
+    let mut request: AccessRequest = store
         .access_request(tenant, product_id, principal)
         .map_err(store_error)?
         .ok_or_else(|| {

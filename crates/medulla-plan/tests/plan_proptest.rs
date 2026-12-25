@@ -506,7 +506,7 @@ fn sized_items(
         medulla_graph_core::graph::GraphCore::new(),
         medulla_graph_core::graph::GraphCore::new(),
     );
-    let mut add = |id: String, label: &str, is_open: bool, at: usize| {
+    let add = |id: String, label: &str, is_open: bool, at: usize| {
         let (region, zip) = if is_open {
             ("eu", (at % 10).to_string())
         } else {

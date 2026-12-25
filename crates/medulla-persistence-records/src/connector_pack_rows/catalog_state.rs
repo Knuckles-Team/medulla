@@ -98,10 +98,15 @@ impl PackCatalogState {
         })
     }
 
+    fn step(&mut self, event: PackCatalogEvent, holds: bool) -> Result<(), TransitionRefused> {
+        self.state = self.state.apply(event, holds)?;
+        Ok(())
+    }
+
     /// Another pack is the current one. The assets of the one before stay until those of the new
     /// one are written.
     pub fn replace_pack(mut self) -> Result<Self, TransitionRefused> {
-        self.state = self.state.apply(PackCatalogEvent::ReplacePack, false)?;
+        self.step(PackCatalogEvent::ReplacePack, false)?;
         self.retry = None;
         Ok(self)
     }
@@ -126,8 +131,8 @@ impl PackCatalogState {
             }
             CatalogWork::Withdrawn(written) => (PackCatalogEvent::Withdraw, false, written),
         };
-        let next = self.state.apply(event, holds);
-        self.state = next.map_err(|refused| refused.to_string())?;
+        self.step(event, holds)
+            .map_err(|refused| refused.to_string())?;
         self.written = Some(written);
         self.settle_attempts()
     }

@@ -126,13 +126,13 @@ fn a_request_of_another_release_is_refused_with_the_field_named() {
     );
     assert!(detail.ends_with("upgrade the client"), "{detail}");
 
-    let secret = "caller-chosen-name";
+    let field = "caller-chosen-name";
     let mut params = serde_json::json!({"context": {}, "connector": "c"});
-    params[secret] = 1.into();
+    params[field] = 1.into();
     let op = serde_json::json!({"op": {"op": "retire", "request": params}});
     let unknown = decode_request_payload(&frame("ConnectorPack", op), 4_096)
         .expect_err("a field is unknown or absent");
-    assert!(!unknown.error_detail.expect("detail").contains(secret));
+    assert!(!unknown.error_detail.expect("detail").contains(field));
 }
 
 #[tokio::test]

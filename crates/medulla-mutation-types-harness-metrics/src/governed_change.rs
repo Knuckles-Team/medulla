@@ -321,6 +321,15 @@ impl GovernedChange {
         self.proposer_tenant.is_empty()
     }
 
+    /// Move the change at `now_ms`. The machine refuses what its status does not allow.
+    fn advance(&mut self, event: GovernedEvent, now_ms: u64) -> Result<(), GovernedRefusal> {
+        self.status = self
+            .status_at(now_ms)
+            .apply(event, |_| true)
+            .map_err(|_| GovernedRefusal::Conflict)?;
+        Ok(())
+    }
+
     /// The change as it stands at `now_ms`.
     fn at(&self, now_ms: u64) -> Self {
         GovernedChange {
@@ -769,20 +778,18 @@ impl GovernedLedger {
         }
         // The machine is consulted before the digest: a decided change refuses as a
         // conflict even when the request's digest is stale as well.
-        let status = change.status_at(now_ms);
-        status
+        change
+            .status_at(now_ms)
             .apply(GovernedEvent::Approve, |_| true)
             .map_err(|_| GovernedRefusal::Conflict)?;
         if change.digest != request.digest {
             return Err(GovernedRefusal::DigestMismatch);
         }
-        let change: &mut GovernedChange = self
+        let change = self
             .changes
             .get_mut(&request.change_id)
             .ok_or(GovernedRefusal::NotFound)?;
-        change.status = status
-            .apply(GovernedEvent::Approve, |_| true)
-            .map_err(|_| GovernedRefusal::Conflict)?;
+        change.advance(GovernedEvent::Approve, now_ms)?;
         change.approver = Some(actor.agent_id.clone());
         change.approved_until_ms = Some(now_ms.saturating_add(change.window_ms));
         let approved = change.clone();
@@ -808,14 +815,11 @@ impl GovernedLedger {
         if !party && !actor.scopes.contains(approve) {
             return Err(GovernedRefusal::NotAuthorized);
         }
-        let status = change.status_at(now_ms);
-        let change: &mut GovernedChange = self
+        let change = self
             .changes
             .get_mut(change_id)
             .ok_or(GovernedRefusal::NotFound)?;
-        change.status = status
-            .apply(GovernedEvent::Revoke, |_| true)
-            .map_err(|_| GovernedRefusal::Conflict)?;
+        change.advance(GovernedEvent::Revoke, now_ms)?;
         change.ended_at_ms = Some(now_ms);
         let revoked = change.clone();
         self.record(
@@ -845,14 +849,11 @@ impl GovernedLedger {
         if !exact {
             return Err(GovernedRefusal::DigestMismatch);
         }
-        let status = change.status_at(now_ms);
-        let change: &mut GovernedChange = self
+        let change = self
             .changes
             .get_mut(&consumption.change_id)
             .ok_or(GovernedRefusal::NotFound)?;
-        change.status = status
-            .apply(GovernedEvent::Consume, |_| true)
-            .map_err(|_| GovernedRefusal::Conflict)?;
+        change.advance(GovernedEvent::Consume, now_ms)?;
         change.ended_at_ms = Some(now_ms);
         let consumed = change.clone();
         self.record(
