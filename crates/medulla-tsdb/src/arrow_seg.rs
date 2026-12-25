@@ -22,7 +22,7 @@ use std::sync::Arc;
 use arrow::array::{Float64Array, Int64Array};
 use arrow::datatypes::{DataType, Field, Schema};
 use arrow::record_batch::RecordBatch;
-use datafusion::prelude::SessionContext;
+use datafusion::prelude::{SessionConfig, SessionContext};
 
 use crate::point::Point;
 
@@ -44,7 +44,8 @@ pub async fn time_bucket_sql(points: &[Point], width: i64) -> Result<Vec<(i64, f
     if width <= 0 {
         return Err("time_bucket width must be positive".into());
     }
-    let ctx = SessionContext::new();
+    // A segment is small: one partition, whatever the machine has.
+    let ctx = SessionContext::new_with_config(SessionConfig::new().with_target_partitions(1));
     let batch = segment_from_points(points);
     ctx.register_batch("series", batch)
         .map_err(|e| e.to_string())?;
