@@ -153,6 +153,15 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
 - An HTTP source that answers with an error status is told apart from one that cannot be reached.
 - An answer that is derived from a node becomes stale when the node changes, also when a second edge,
   such as `SUPPORTS`, links the same two nodes (MEDULLA-INCREMENTAL-VIEWS-R016).
+- An answer derived from a run becomes stale when the run ends, and one derived from a row that was only
+  just written is not missed (MEDULLA-INCREMENTAL-VIEWS-R018).
+- From this release on, a request that is repeated under its idempotency key after an upgrade returns the
+  first answer: neither the method catalog of a version nor the events the engine adds count as part of the
+  request (MEDULLA-DURABLE-KERNEL-R909, MEDULLA-DURABLE-KERNEL-R909.1).
+- A stop and a start after a kill read a large store several times faster: the scan decodes each batch
+  once instead of five times and uses up to four threads (MEDULLA-DURABLE-KERNEL-R006.11).
+- A graph that is created again under the name of a deleted one no longer reports the derived answers of
+  the old one as its own (MEDULLA-INCREMENTAL-VIEWS-R018).
 - A work item that cannot be submitted answers `INVALID_ARGUMENT` with the reason instead of
   `INTERNAL` (MEDULLA-IDENTITY-R763.5).
 - The status of an analytical job names the graph version it read, `read_snapshot_version`
@@ -193,7 +202,8 @@ public names, imports and types stay as they are (MEDULLA-CONTRACT-R120).
 
 The engine composes the core ontology once and checks each pack against it. A pack that the kept core
 does not accept is composed as a whole, so every verdict, violation, budget and policy digest stays the
-same (MEDULLA-TYPED-PACKS-R051.3). A slow pack no longer holds back the projection of the others
+same (MEDULLA-TYPED-PACKS-R051.3). The import of a pack and its projection share one composition
+(MEDULLA-TYPED-PACKS-R051.1). A slow pack no longer holds back the projection of the others
 (MEDULLA-TYPED-PACKS-R096.4).
 
 An RDF write of a change envelope judges the rows it touches or reads, not every row of the graph. Its
@@ -647,6 +657,7 @@ too: a program that reads one of the old names needs the 3.3.6 client.
 | `Consolidate`; `SyncMemorySnapshot` over existing content | request | no receipts | `admit_receipt_digests` is needed (`MEMORY_RECEIPT_REQUIRED`) | Name the admission receipts. |
 | `ConnectorPack` import | request | `entries` | `pages` | Import with the 3.3.6 client. |
 | `ConnectorPack` retire | request | `uris` | `uri_pages` | Retire with the 3.3.6 client. |
+| `ApplyChangeEnvelope` with a sealed batch | request | no `outbox_digest` | `outbox_digest` is needed | Upgrade the client, or send the draft form: the engine seals it. |
 | `EncodeDocument` with a policy | request | no `space` | `space` is needed | Name the embedding space. |
 | `AnalyticsJob` `WorkerCheckpoint` | request | `stage` | `label` | Upgrade the client. |
 | `FinanceMarket` `signal_advance` | request | `state` | `checkpoint` | Upgrade the client. |

@@ -6,7 +6,7 @@
 # `medulla` package (see docs/architecture/unified-inprocess-engine.md);
 # here it builds standalone for local proving / smoke tests.
 #
-#   maturin build --release -m crates/medulla-pyengine/Cargo.toml --features python,security
+#   maturin build --profile release-module -m crates/medulla-pyengine/Cargo.toml --features python,security
 #
 [build-system]
 requires = ["maturin>=1.15.0,<2.0"]

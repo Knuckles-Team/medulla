@@ -995,7 +995,7 @@ fn datalog_input_from_graph_schema(core: &GraphCore) -> Result<DatalogReasoningI
     // independently would let their local blank-node labels alias one another
     // and would bypass the conflict/import checks used at commit time.
     let composed = medulla_server_api::schema_compose::validate_and_compose(&sources)?;
-    let ontology = medulla_reasoner::owl::parse_ontology(&composed.ontology);
+    let ontology = medulla_reasoner::owl::parse_ontology(composed.ontology());
     let mut input = datalog_input_from_ontology(ontology, sources.composed_digest().to_hex());
     let spellings = declared_label_spellings(core, &input);
     input.subproperty_relations.extend(spellings);

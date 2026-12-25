@@ -2,8 +2,9 @@
 //!
 //! Composing a graph's schema (Turtle parse, K1–K7, EL⁺/RL terminology
 //! classification) is a pure function of the composed schema's content identity,
-//! [`medulla_graph_schema_sources::GraphSchemaSources::composed_digest`]: the ordered scope, id, origin and the
-//! shapes/ontology document digests of every core and dynamic source. Callers
+//! [`medulla_graph_schema_sources::GraphSchemaSources::composition_digest`]:
+//! the ordered scope, id and the shapes/ontology document digests of every core and dynamic source. Who attached a source
+//! decides nothing, so the import of a pack and its projection share one entry. Callers
 //! validate the sources before asking, so every declared document digest is the
 //! digest of the bytes it travels with, and the core catalog is this binary's.
 //!
@@ -23,10 +24,30 @@ use parking_lot::Mutex;
 
 use super::ComposedSchema;
 
-/// Distinct composed schemas kept compiled at once. The shipped core corpus alone
-/// composes to ~12.7k ontology triples, so an entry costs megabytes; sixteen bounds
-/// the cache while covering every graph that shares a handful of attached schemas.
-pub(crate) const COMPILED_SCHEMA_CAPACITY: usize = 16;
+/// What the kept compositions may weigh together: sixteen whole ones, which cost megabytes each
+/// (the shipped core corpus alone composes to ~12.7k ontology triples), or as many small ones as
+/// a full load of connector packs has between the import of a pack and its projection.
+pub(crate) const COMPILED_SCHEMA_CAPACITY: usize = 256;
+/// The weight of a whole composition, or of one that joined the core's triples to its own.
+const WHOLE: usize = COMPILED_SCHEMA_CAPACITY / 16;
+
+/// What an entry of a [`CompiledCache`] weighs now, against the capacity of the cache. It may
+/// grow while the entry is held.
+pub(crate) trait Weight {
+    fn weight(&self) -> usize;
+}
+
+impl Weight for ComposedSchema {
+    fn weight(&self) -> usize {
+        let entering = self.entering.as_ref();
+        let small = entering.is_some_and(|entering| entering.is_small(&self.policy));
+        if small && self.ontology.get().is_none() {
+            1
+        } else {
+            WHOLE
+        }
+    }
+}
 
 type Flight<T> = Arc<OnceLock<Result<Arc<T>, String>>>;
 
@@ -38,7 +59,7 @@ pub(crate) struct CompiledCache<T> {
     compiles: std::sync::atomic::AtomicU64,
 }
 
-impl<T> CompiledCache<T> {
+impl<T: Weight> CompiledCache<T> {
     pub fn new(capacity: usize) -> Self {
         Self {
             capacity: capacity.max(1),
@@ -82,8 +103,14 @@ impl<T> CompiledCache<T> {
             entries.push(entry);
             return flight;
         }
-        if entries.len() >= self.capacity {
-            entries.remove(0);
+        // One in flight counts as a small one until it is there.
+        let weight = |(_, flight): &(Digest256, Flight<T>)| match flight.get() {
+            Some(Ok(value)) => value.weight(),
+            _ => 1,
+        };
+        let mut total: usize = entries.iter().map(weight).sum();
+        while total >= self.capacity && !entries.is_empty() {
+            total -= weight(&entries.remove(0));
         }
         let flight = Flight::default();
         entries.push((key, Arc::clone(&flight)));
@@ -130,7 +157,7 @@ impl ComposedSchema {
             *accepted = true;
             return Ok(());
         }
-        match medulla_reasoner::tableau::abox_consistency_within(&self.ontology, budget) {
+        match medulla_reasoner::tableau::abox_consistency_within(self.ontology(), budget) {
             Ok(true) => {
                 *accepted = true;
                 Ok(())

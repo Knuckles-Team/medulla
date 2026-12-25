@@ -21,6 +21,9 @@ use tokio::sync::RwLock;
 
 use medulla_server_api::state::ServerState;
 
+pub use image::ImageOwner;
+use image::{Image, ImageRef};
+
 // The outbox-tailing half of this module. The durable outbox -- its leases, its
 // claim budget and its projection cursors -- is a mutation-kernel ledger only the
 // redb authority holds, so the `PersistenceBackend` methods that carry it are
@@ -65,7 +68,7 @@ pub const CONSUMER: &str = "reasoning-projection-v1";
 /// committed stream rather than a slice of it -- and it is where the filtering
 /// the retired path did after claiming now happens, one index scan earlier.
 #[cfg(feature = "redb")]
-const TOPIC: &str = "engine.projection.rebuild";
+const TOPIC: &str = medulla_protocol_types::mutation_batch::PROJECTION_TOPIC;
 
 /// Rows one sweep may claim across every graph it visits.
 ///
@@ -349,13 +352,18 @@ async fn process_graph(
     if pause::waits(&graph_fname, (context.clock)()) {
         return false;
     }
-    if !initialize_index(
-        context.persist_dir.clone(),
-        graph_fname.clone(),
-        core.clone(),
-    )
-    .await
-    {
+    let owner = match ImageOwner::of(
+        Some(&context.persistence),
+        context.persist_dir.as_deref(),
+        graph,
+    ) {
+        Ok(owner) => owner,
+        Err(error) => {
+            tracing::warn!(%error, "reasoning projection could not read the graph catalog");
+            return false;
+        }
+    };
+    if !initialize_index(owner.clone(), core.clone()).await {
         return false;
     }
     if !ensure_subscription(&context.persistence, &graph_fname).await {
@@ -384,26 +392,37 @@ async fn process_graph(
             // rebuilds from the current GraphCore before re-subscribing.  Other
             // claim errors must never discard a valid projection image.
             if error == "outbox consumer has no durable subscription"
-                && reset_retired_projection(context.persist_dir.clone(), graph_fname.clone()).await
+                && retire_image(context.persist_dir.clone(), graph_fname.clone()).await
             {
                 subscribed_graphs().write().await.remove(&graph_fname);
             }
             return false;
         }
     };
-    if outcome.is_deferred()
-        || !recovery::rebuild_after_skipped(context, &graph_fname, core, &outcome).await
-    {
+    if outcome.is_deferred() || !recovery::rebuild_after_skipped(&owner, core, &outcome).await {
         return false;
     }
     let leased = outcome.claims.len();
-    let done = process_leases(context, &graph_fname, core.clone(), outcome.claims).await;
+    let done = process_leases(context, graph, &owner, core.clone(), outcome.claims).await;
     if done < leased {
         pause::after_stop(&graph_fname, (context.clock)());
     } else {
         pause::clear(&graph_fname);
     }
     done > 0
+}
+
+/// Remove the image of a deleted graph with the deletion. Without it the image is read by nobody,
+/// since the next graph of the name is another incarnation; it only keeps room on the disk.
+pub async fn forget_graph(persist_dir: Option<&str>, graph: &str) {
+    let persist_dir = persist_dir.map(str::to_owned);
+    let graph_fname = medulla_kernel::persist::sanitize(graph);
+    let removed = run_projection_job(move || {
+        remove_projection_snapshot(persist_dir.as_deref(), &graph_fname)
+    });
+    if let Err(error) = removed.await {
+        tracing::warn!(%error, "the reasoning projection of a deleted graph stays on the disk");
+    }
 }
 
 /// Remove the name-keyed derived image after the durable ledger proves that
@@ -414,7 +433,7 @@ async fn process_graph(
 /// missing-subscription recovery instead of subscribing while a retired image
 /// could still shadow the recreated graph.
 #[cfg(feature = "redb")]
-async fn reset_retired_projection(persist_dir: Option<String>, graph_fname: String) -> bool {
+async fn retire_image(persist_dir: Option<String>, graph_fname: String) -> bool {
     run_projection_job(move || remove_projection_snapshot(persist_dir.as_deref(), &graph_fname))
         .await
         .is_ok()
@@ -437,11 +456,13 @@ fn image_stamp(path: &Path) -> Option<ImageStamp> {
     Some((metadata.modified().ok()?, metadata.len(), file))
 }
 
-/// The images this process has read and found valid. A sweep reads an image again only when the
+/// The images this process has read and found valid for the incarnation beside the stamp. A sweep reads an image again only when the
 /// file is another one, so a graph without new events costs a sweep no decoding.
 #[cfg(feature = "redb")]
-fn checked_images() -> std::sync::MutexGuard<'static, HashMap<PathBuf, ImageStamp>> {
-    static CHECKED: OnceLock<std::sync::Mutex<HashMap<PathBuf, ImageStamp>>> = OnceLock::new();
+fn checked_images() -> std::sync::MutexGuard<'static, HashMap<PathBuf, (ImageStamp, Option<String>)>>
+{
+    static CHECKED: OnceLock<std::sync::Mutex<HashMap<PathBuf, (ImageStamp, Option<String>)>>> =
+        OnceLock::new();
     CHECKED
         .get_or_init(Default::default)
         .lock()
@@ -450,19 +471,21 @@ fn checked_images() -> std::sync::MutexGuard<'static, HashMap<PathBuf, ImageStam
 
 #[cfg(feature = "redb")]
 async fn initialize_index(
-    persist_dir: Option<String>,
-    graph_fname: String,
+    owner: ImageOwner,
     core: Arc<medulla_graph_core::graph::GraphCore>,
 ) -> bool {
     match run_projection_job(move || {
-        let path = snapshot_path(persist_dir.as_deref(), &graph_fname);
-        let stamp = path.as_deref().and_then(image_stamp);
+        let path = snapshot_path(owner.persist_dir.as_deref(), &owner.graph_fname);
+        let stamp = path
+            .as_deref()
+            .and_then(image_stamp)
+            .map(|stamp| (stamp, owner.incarnation.clone()));
         if let (Some(path), Some(stamp)) = (&path, &stamp) {
             if checked_images().get(path) == Some(stamp) {
                 return Ok(true);
             }
         }
-        match load_index(persist_dir.as_deref(), &graph_fname) {
+        match load_index(&owner) {
             Ok(Some(_)) => {
                 // The stamp was taken before the read: an image replaced since is read again.
                 if let (Some(path), Some(stamp)) = (path, stamp) {
@@ -472,7 +495,7 @@ async fn initialize_index(
             }
             Ok(None) => {
                 let index = IncrementalReasoningIndex::from_graph_view(&core.analysis_snapshot())?;
-                persist_index(persist_dir.as_deref(), &graph_fname, &index)?;
+                persist_index(&owner, &index)?;
                 Ok(true)
             }
             // A present-but-invalid authority is never replaced from RAM.
@@ -494,10 +517,12 @@ async fn initialize_index(
 #[cfg(feature = "redb")]
 async fn process_leases(
     context: &ProjectionContext,
-    graph_fname: &str,
+    graph: &str,
+    owner: &ImageOwner,
     core: Arc<medulla_graph_core::graph::GraphCore>,
     leases: Vec<MutationOutboxLease>,
 ) -> usize {
+    let graph_fname = owner.graph_fname.as_str();
     // The durable watermark is the restart/reconciliation boundary, and it is
     // read ONCE per poll rather than once per lease: after the first
     // acknowledgement the watermark is exactly the cursor that acknowledgement
@@ -514,14 +539,11 @@ async fn process_leases(
     };
     let mut done = 0;
     for lease in leases {
-        let Some(advanced) = process_lease(
-            context,
-            graph_fname,
-            core.clone(),
-            &lease,
-            watermark.as_ref(),
-        )
-        .await
+        if !publication::has_ended(context, graph, graph_fname, &core, &lease).await {
+            break;
+        }
+        let Some(advanced) =
+            process_lease(context, owner, core.clone(), &lease, watermark.as_ref()).await
         else {
             break;
         };
@@ -536,24 +558,24 @@ async fn process_leases(
 #[cfg(feature = "redb")]
 async fn process_lease(
     context: &ProjectionContext,
-    graph_fname: &str,
+    owner: &ImageOwner,
     core: Arc<medulla_graph_core::graph::GraphCore>,
     lease: &MutationOutboxLease,
     watermark: Option<&MutationProjectionCursor>,
 ) -> Option<MutationProjectionCursor> {
     let persistence = &context.persistence;
+    let graph_fname = owner.graph_fname.as_str();
     // Projection wake-ups contain only domain-separated identities and closed
     // categorical tags. Bind them to the authoritative operation digest before
     // allowing the side index to advance.
     let Ok((wakeup, changed_rows)) =
         resolve_projection_wakeup(persistence, graph_fname, lease).await
     else {
-        recovery::reject_invalid(context, graph_fname, core, lease).await;
+        recovery::reject_invalid(context, owner, core, lease).await;
         return None;
     };
     let applied = apply_lease_and_publish(
-        context.persist_dir.clone(),
-        graph_fname.to_string(),
+        owner.clone(),
         core.clone(),
         lease.clone(),
         wakeup,
@@ -567,7 +589,7 @@ async fn process_lease(
             tracing::warn!(%error, "reasoning projection lease persistence failed");
             if error.starts_with(STALE_POSITION) {
                 // The image holds rows after this one and can never take it. The graph can.
-                recovery::rebuild(context.persist_dir.clone(), graph_fname, core).await;
+                recovery::rebuild(owner, core).await;
             }
             return None;
         }
@@ -591,7 +613,7 @@ async fn process_lease(
         tracing::warn!(%error, "reasoning projection acknowledgement refused");
         if error.contains(ORDER_GAP) {
             // The image took a row before its predecessors, which come back later.
-            recovery::rebuild(context.persist_dir.clone(), graph_fname, core).await;
+            recovery::rebuild(owner, core).await;
         }
     }
     acknowledged.ok()
@@ -686,8 +708,7 @@ fn validate_projection_wakeup(
 
 #[cfg(feature = "redb")]
 async fn apply_lease_and_publish(
-    persist_dir: Option<String>,
-    graph_fname: String,
+    owner: ImageOwner,
     core: Arc<medulla_graph_core::graph::GraphCore>,
     lease: MutationOutboxLease,
     wakeup: ReasoningProjectionWakeup,
@@ -695,11 +716,10 @@ async fn apply_lease_and_publish(
     watermark: Option<MutationProjectionCursor>,
 ) -> Result<(usize, usize), String> {
     run_projection_job(move || {
-        let mut index = load_index(persist_dir.as_deref(), &graph_fname)?
-            .ok_or_else(|| NOT_PROJECTED.to_string())?;
+        let mut index = load_index(&owner)?.ok_or_else(|| NOT_PROJECTED.to_string())?;
         require_snapshot_not_behind_watermark(&index, watermark.as_ref())?;
         let delta = apply_lease(&mut index, &core, &lease, &wakeup, changed_rows)?;
-        persist_index(persist_dir.as_deref(), &graph_fname, &index)?;
+        persist_index(&owner, &index)?;
         Ok((
             delta.newly_stale.len(),
             index.stale_materialization_refs().len(),
@@ -788,19 +808,20 @@ fn snapshot_path(persist_dir: Option<&str>, graph_fname: &str) -> Option<PathBuf
     )
 }
 
-fn load_index(
-    persist_dir: Option<&str>,
-    graph_fname: &str,
-) -> Result<Option<IncrementalReasoningIndex>, String> {
-    load_index_with_limits(
-        persist_dir,
-        graph_fname,
+/// The index of the graph `owner` names. The image of another incarnation counts as none.
+fn load_index(owner: &ImageOwner) -> Result<Option<IncrementalReasoningIndex>, String> {
+    let image = load_image_with_limits(
+        owner.persist_dir.as_deref(),
+        &owner.graph_fname,
         medulla_types::msgpack::MsgpackLimits::new(
             MAX_PROJECTION_SNAPSHOT_BYTES as usize,
             MAX_PROJECTION_SNAPSHOT_ITEMS,
             MAX_PROJECTION_SNAPSHOT_DEPTH,
         ),
-    )
+    )?;
+    Ok(image
+        .filter(|image| image.graph_incarnation == owner.incarnation)
+        .map(|image| image.index))
 }
 
 fn remove_projection_snapshot(persist_dir: Option<&str>, graph_fname: &str) -> Result<(), String> {
@@ -822,11 +843,11 @@ fn remove_projection_snapshot(persist_dir: Option<&str>, graph_fname: &str) -> R
     Ok(())
 }
 
-fn load_index_with_limits(
+fn load_image_with_limits(
     persist_dir: Option<&str>,
     graph_fname: &str,
     limits: medulla_types::msgpack::MsgpackLimits,
-) -> Result<Option<IncrementalReasoningIndex>, String> {
+) -> Result<Option<Image>, String> {
     let Some(path) = snapshot_path(persist_dir, graph_fname) else {
         return Ok(None);
     };
@@ -878,7 +899,7 @@ fn open_regular_snapshot(path: &Path) -> Result<Option<std::fs::File>, String> {
 fn decode_snapshot_file(
     file: &mut std::fs::File,
     limits: medulla_types::msgpack::MsgpackLimits,
-) -> Result<IncrementalReasoningIndex, String> {
+) -> Result<Image, String> {
     if file
         .metadata()
         .map_err(|_| "reasoning projection snapshot is unavailable".to_string())?
@@ -895,11 +916,10 @@ fn decode_snapshot_file(
     if bytes.len() > limits.max_bytes {
         return Err("reasoning projection snapshot exceeds its size limit".to_string());
     }
-    let index: IncrementalReasoningIndex =
-        medulla_types::msgpack::decode_bounded(&bytes, limits)
-            .map_err(|_| "reasoning projection snapshot is invalid".to_string())?;
-    index.validate()?;
-    Ok(index)
+    let image: Image = medulla_types::msgpack::decode_bounded(&bytes, limits)
+        .map_err(|_| "reasoning projection snapshot is invalid".to_string())?;
+    image.index.validate()?;
+    Ok(image)
 }
 
 /// The worker that follows the commits has not projected this graph yet.
@@ -908,21 +928,12 @@ pub const NOT_PROJECTED: &str =
 
 /// Read the durable reasoning authority for one graph. Missing and corrupt images
 /// are distinct hard errors; served queries never manufacture an empty projection.
-pub async fn read_index(
-    persist_dir: Option<&str>,
-    graph_name: &str,
-) -> Result<IncrementalReasoningIndex, String> {
-    let graph_fname = medulla_kernel::persist::sanitize(graph_name);
-    let persist_dir = persist_dir.map(str::to_owned);
-    run_projection_job(move || {
-        load_index(persist_dir.as_deref(), &graph_fname)?.ok_or_else(|| NOT_PROJECTED.to_string())
-    })
-    .await
+pub async fn read_index(owner: ImageOwner) -> Result<IncrementalReasoningIndex, String> {
+    run_projection_job(move || load_index(&owner)?.ok_or_else(|| NOT_PROJECTED.to_string())).await
 }
 
 pub async fn materialization_status(
-    persist_dir: Option<&str>,
-    graph_name: &str,
+    owner: ImageOwner,
     node_id: &str,
 ) -> Result<
     (
@@ -931,7 +942,7 @@ pub async fn materialization_status(
     ),
     String,
 > {
-    let index = read_index(persist_dir, graph_name).await?;
+    let index = read_index(owner).await?;
     let source_graph_version = index
         .position
         .as_ref()
@@ -939,11 +950,8 @@ pub async fn materialization_status(
     Ok((index.status_of(node_id), source_graph_version))
 }
 
-pub async fn stale_materializations(
-    persist_dir: Option<&str>,
-    graph_name: &str,
-) -> Result<(Vec<String>, u64), String> {
-    let index = read_index(persist_dir, graph_name).await?;
+pub async fn stale_materializations(owner: ImageOwner) -> Result<(Vec<String>, u64), String> {
+    let index = read_index(owner).await?;
     let source_graph_version = index
         .position
         .as_ref()
@@ -955,8 +963,7 @@ pub async fn stale_materializations(
 /// Provenance comes only from the authoritative graph post-image, never request
 /// fields. The updated projection is fsync'd before its result is returned.
 pub async fn recompute_materialization(
-    persist_dir: Option<&str>,
-    graph_name: &str,
+    owner: ImageOwner,
     view: medulla_graph_core::graph::GraphView,
     authoritative_graph_version: u64,
     node_id: &str,
@@ -965,12 +972,9 @@ pub async fn recompute_materialization(
     if authoritative_graph_version != expected_source_graph_version {
         return Err("STALE_RECOMPUTE_FENCE: authoritative graph version changed".to_string());
     }
-    let graph_fname = medulla_kernel::persist::sanitize(graph_name);
-    let persist_dir = persist_dir.map(str::to_owned);
     let node_id = node_id.to_string();
     let (materialization, fence_epoch, stale_count) = run_projection_job(move || {
-        let mut index = load_index(persist_dir.as_deref(), &graph_fname)?
-            .ok_or_else(|| NOT_PROJECTED.to_string())?;
+        let mut index = load_index(&owner)?.ok_or_else(|| NOT_PROJECTED.to_string())?;
         let fence_epoch = index.claim_recompute(&node_id, expected_source_graph_version)?;
         let provenance = resolve_materialization_provenance(&view, &node_id);
         let materialization = index.complete_recompute(
@@ -979,7 +983,7 @@ pub async fn recompute_materialization(
             fence_epoch,
             provenance,
         )?;
-        persist_index(persist_dir.as_deref(), &graph_fname, &index)?;
+        persist_index(&owner, &index)?;
         Ok((
             materialization,
             fence_epoch,
@@ -1019,11 +1023,11 @@ fn resolve_materialization_provenance(
 
 fn encode_index_bounded<W: Write + ?Sized>(
     writer: &mut W,
-    index: &IncrementalReasoningIndex,
+    image: &ImageRef<'_>,
     max_bytes: u64,
 ) -> Result<u64, String> {
     let mut writer = BoundedSnapshotWriter::new(writer, max_bytes);
-    let encoded = rmp_serde::encode::write_named(&mut writer, index);
+    let encoded = rmp_serde::encode::write_named(&mut writer, image);
     if writer.limit_exceeded {
         return Err(PROJECTION_SNAPSHOT_SIZE_LIMIT_ERROR.to_string());
     }
@@ -1034,27 +1038,18 @@ fn encode_index_bounded<W: Write + ?Sized>(
     Ok(writer.written)
 }
 
-fn persist_index(
-    persist_dir: Option<&str>,
-    graph_fname: &str,
-    index: &IncrementalReasoningIndex,
-) -> Result<(), String> {
-    persist_snapshot(
-        persist_dir,
-        graph_fname,
-        index,
-        MAX_PROJECTION_SNAPSHOT_BYTES,
-    )
+fn persist_index(owner: &ImageOwner, index: &IncrementalReasoningIndex) -> Result<(), String> {
+    persist_snapshot(owner, index, MAX_PROJECTION_SNAPSHOT_BYTES)
 }
 
 fn persist_snapshot(
-    persist_dir: Option<&str>,
-    graph_fname: &str,
+    owner: &ImageOwner,
     index: &IncrementalReasoningIndex,
     max_bytes: u64,
 ) -> Result<(), String> {
     index.validate()?;
-    let Some(path) = snapshot_path(persist_dir, graph_fname) else {
+    let persist_dir = owner.persist_dir.as_deref();
+    let Some(path) = snapshot_path(persist_dir, &owner.graph_fname) else {
         return Err(
             "reasoning projection requires a configured durable persistence directory".to_string(),
         );
@@ -1076,7 +1071,11 @@ fn persist_snapshot(
     }
     let temporary = path.with_extension("msgpack.tmp");
     let file = create_temporary_snapshot(&temporary)?;
-    write_and_publish_snapshot(file, &temporary, &path, parent, index, max_bytes)
+    let image = ImageRef {
+        graph_incarnation: owner.incarnation.as_deref(),
+        index,
+    };
+    write_and_publish_snapshot(file, &temporary, &path, parent, &image, max_bytes)
 }
 
 fn prepare_snapshot_directory(root: &Path, parent: &Path) -> Result<(), String> {
@@ -1133,12 +1132,12 @@ fn write_and_publish_snapshot(
     temporary: &Path,
     path: &Path,
     parent: &Path,
-    index: &IncrementalReasoningIndex,
+    image: &ImageRef<'_>,
     max_bytes: u64,
 ) -> Result<(), String> {
     // The encoder writes every value on its own.
     let mut buffered = std::io::BufWriter::new(&mut file);
-    let encoded = encode_index_bounded(&mut buffered, index, max_bytes);
+    let encoded = encode_index_bounded(&mut buffered, image, max_bytes);
     drop(buffered);
     if let Err(error) = encoded {
         drop(file);
@@ -1284,13 +1283,18 @@ fn current_time_ms() -> u64 {
     }
 }
 
+mod image;
 #[cfg(feature = "redb")]
 mod pause;
+#[cfg(feature = "redb")]
+mod publication;
 #[cfg(feature = "redb")]
 mod recovery;
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "redb")]
+    mod publication;
     #[cfg(feature = "redb")]
     mod sweep_clock;
 
@@ -1304,6 +1308,30 @@ mod tests {
     use medulla_server_api::api::persistence::PersistenceBackend;
 
     use super::*;
+
+    /// The image of a graph the catalog does not know, and any image as it lies on the disk.
+    fn owner(root: Option<&str>, graph: &str) -> ImageOwner {
+        ImageOwner::of(None, root, graph).unwrap()
+    }
+
+    fn persist_index(
+        root: Option<&str>,
+        graph: &str,
+        index: &IncrementalReasoningIndex,
+    ) -> Result<(), String> {
+        super::persist_index(&owner(root, graph), index)
+    }
+
+    async fn read_index(
+        root: Option<&str>,
+        graph: &str,
+    ) -> Result<IncrementalReasoningIndex, String> {
+        let fname = medulla_kernel::persist::sanitize(graph);
+        let limits = medulla_types::msgpack::MsgpackLimits::new(1 << 20, 1 << 16, 64);
+        load_image_with_limits(root, &fname, limits)?
+            .map(|image| image.index)
+            .ok_or_else(|| NOT_PROJECTED.to_string())
+    }
 
     fn test_root() -> PathBuf {
         static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -1475,7 +1503,7 @@ mod tests {
         let root = test_root();
         let root_str = root.to_string_lossy().to_string();
         let core = Arc::new(medulla_graph_core::graph::GraphCore::new());
-        let sweep = || initialize_index(Some(root_str.clone()), "graph".into(), core.clone());
+        let sweep = || initialize_index(owner(Some(&root_str), "graph"), core.clone());
         persist_index(Some(&root_str), "graph", &stale_index()).unwrap();
         assert!(sweep().await);
 
@@ -1501,7 +1529,9 @@ mod tests {
 
         std::fs::remove_file(&path).unwrap();
         assert!(sweep().await, "a missing image is built from the graph");
-        assert!(load_index(Some(&root_str), "graph").unwrap().is_some());
+        assert!(load_index(&owner(Some(&root_str), "graph"))
+            .unwrap()
+            .is_some());
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1566,8 +1596,7 @@ mod tests {
         let core = medulla_graph_core::graph::GraphCore::new();
         core.add_node("derived".to_string(), derived_properties());
         let error = recompute_materialization(
-            Some(&root_str),
-            "graph",
+            owner(Some(&root_str), "graph"),
             core.analysis_snapshot(),
             2,
             "derived",
@@ -1629,7 +1658,15 @@ mod tests {
         const TEST_CAP: u64 = 32;
         let initial = stale_index();
         let mut sink = CountingWriter::default();
-        let error = encode_index_bounded(&mut sink, &initial, TEST_CAP).unwrap_err();
+        let error = encode_index_bounded(
+            &mut sink,
+            &ImageRef {
+                graph_incarnation: None,
+                index: &initial,
+            },
+            TEST_CAP,
+        )
+        .unwrap_err();
         assert!(error.contains("size limit"));
         assert!(sink.written <= TEST_CAP);
 
@@ -1650,7 +1687,7 @@ mod tests {
             .unwrap();
         let persist_root = root_str.to_string();
         let error = run_projection_job(move || {
-            persist_snapshot(Some(&persist_root), "graph", &replacement, TEST_CAP)
+            persist_snapshot(&owner(Some(&persist_root), "graph"), &replacement, TEST_CAP)
         })
         .await
         .unwrap_err();
@@ -1671,7 +1708,7 @@ mod tests {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, [0_u8; 5]).unwrap();
 
-        let error = load_index_with_limits(
+        let error = load_image_with_limits(
             Some(&root_str),
             "graph",
             medulla_types::msgpack::MsgpackLimits::new(4, 4, 4),
@@ -1762,14 +1799,19 @@ mod tests {
         core.add_node("derived".to_string(), derived_properties());
         let view = core.analysis_snapshot();
 
-        let mismatch =
-            recompute_materialization(Some(&root_str), "graph", view.clone(), 3, "derived", 2)
-                .await
-                .unwrap_err();
+        let mismatch = recompute_materialization(
+            owner(Some(&root_str), "graph"),
+            view.clone(),
+            3,
+            "derived",
+            2,
+        )
+        .await
+        .unwrap_err();
         assert!(mismatch.contains("authoritative graph version changed"));
 
         let (materialization, fence_epoch) =
-            recompute_materialization(Some(&root_str), "graph", view, 2, "derived", 2)
+            recompute_materialization(owner(Some(&root_str), "graph"), view, 2, "derived", 2)
                 .await
                 .unwrap();
         assert_eq!(materialization.status, MaterializationStatus::Fresh);
@@ -1883,7 +1925,9 @@ mod tests {
             *backend.deferred_reason.lock().unwrap(),
             Some(medulla_transaction::OutboxDeferral::BudgetSpent)
         );
-        assert!(load_index(Some(&root_str), &graph).unwrap().is_some());
+        assert!(load_index(&owner(Some(&root_str), &graph))
+            .unwrap()
+            .is_some());
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -2035,6 +2079,20 @@ mod tests {
         row: u64,
         batch_id: String,
     ) -> medulla_protocol_types::mutation_batch::MutationBatch {
+        let method = Method::AddNode {
+            node_id: format!("projection-budget-node-{row}"),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({})).unwrap(),
+        };
+        projection_batch_of(graph, row, batch_id, method)
+    }
+
+    #[cfg(feature = "redb")]
+    fn projection_batch_of(
+        graph: &str,
+        row: u64,
+        batch_id: String,
+        written: Method,
+    ) -> medulla_protocol_types::mutation_batch::MutationBatch {
         use std::collections::BTreeMap;
 
         use medulla_kernel::kernel::persistence::ENGINE_LEDGER_PRINCIPAL;
@@ -2078,10 +2136,7 @@ mod tests {
             ordinal: 0,
             surface: MutationSurface::Graph,
             domain: DurabilityDomain::GraphRows,
-            method: Method::AddNode {
-                node_id: format!("projection-budget-node-{row}"),
-                properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({})).unwrap(),
-            },
+            method: written,
         };
         let payload = medulla_kernel::projection_wakeup::projection_payload_for_operations(
             std::slice::from_ref(&operation),
@@ -2111,6 +2166,7 @@ mod tests {
                     .expect("compiled batch schema id"),
                     method_schema_digest: schema_digest,
                     canonical_payload_digest: Digest256::from_bytes([2_u8; 32]),
+                    outbox_digest: Digest256::from_bytes([2_u8; 32]),
                 },
             )
             .expect("test batch envelope"),
@@ -2275,6 +2331,66 @@ mod tests {
         subscribed_graphs().write().await.remove(&graph_fname);
         backend.shutdown();
         drop(backend);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The process that knew the deleted graph is gone, and its image is still on the disk. Neither
+    /// a reader before the first sweep nor the worker takes it for a graph created again under the
+    /// name, whether the old image had followed an event or was only built from the graph.
+    // spec: MEDULLA-INCREMENTAL-VIEWS-R018
+    #[cfg(feature = "redb")]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_graph_made_again_does_not_take_the_image_of_the_deleted_one() {
+        for followed in [true, false] {
+            made_again(followed).await;
+        }
+    }
+
+    #[cfg(feature = "redb")]
+    async fn made_again(followed: bool) {
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let (root, root_str, backend) = shard_backend("open projection restart backend");
+        let graph = format!("projection-again-{followed}-{}", std::process::id());
+        let fname = medulla_kernel::persist::sanitize(&graph);
+        let persistence: Arc<dyn PersistenceBackend> = backend.clone();
+        let served = || ImageOwner::of(Some(&persistence), Some(&root_str), &graph).unwrap();
+        for (at, derived) in [(1, "retired-derived"), (2, "fresh-derived")] {
+            // A new process remembers no subscription.
+            subscribed_graphs().write().await.remove(&fname);
+            let batch = projection_batch(&fname, 0, format!("again-{at}-{fname}"));
+            persistence
+                .commit_mutation_batch(&fname, &batch, None, at)
+                .await
+                .unwrap();
+            let before = super::read_index(served()).await;
+            assert_eq!(before.unwrap_err(), NOT_PROJECTED, "{at}: before a sweep");
+            let core = Arc::new(medulla_graph_core::graph::GraphCore::new());
+            core.add_node(derived.to_string(), derived_properties());
+            core.mark_dirty_at(1);
+            let context = ProjectionContext {
+                persistence: persistence.clone(),
+                persist_dir: Some(root_str.clone()),
+                graphs: vec![(graph.clone(), core.clone())],
+                clock: current_time_ms,
+            };
+            let mut budget =
+                OutboxClaimBudget::new(CLAIM_SWEEP_LIMIT, CLAIM_LEASE_MS, current_time_ms())
+                    .unwrap();
+            if at == 2 || followed {
+                process_graph(&context, &graph, &core, &mut budget).await;
+            } else {
+                assert!(initialize_index(served(), core).await);
+            }
+            let index = super::read_index(served()).await.unwrap();
+            assert_eq!(index.status_of("retired-derived").is_some(), at == 1);
+            assert_eq!(index.status_of("fresh-derived").is_some(), at == 2);
+            if at == 1 {
+                persistence.purge_graph(&fname).await.unwrap();
+            }
+        }
+        forget_graph(Some(&root_str), &graph).await;
+        assert!(!snapshot_path(Some(&root_str), &fname).unwrap().exists());
+        backend.shutdown();
         let _ = std::fs::remove_dir_all(root);
     }
 

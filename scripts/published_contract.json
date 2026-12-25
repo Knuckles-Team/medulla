@@ -82,6 +82,12 @@
       ]
     },
     {
+      "call": "ApplyChangeEnvelope",
+      "changes": [
+        "request OperationEnvelope.outbox_digest required"
+      ]
+    },
+    {
       "call": "AnalyticsJob",
       "changes": [
         "answer AnalyticsJobRecord.cancel_requested removed",

@@ -34,6 +34,8 @@ class KernelSpec:
     expected_stamp: str
     script: str
     features: tuple[str, ...] = ("python",)
+    #: The cargo profile of the published wheel for this module.
+    release_profile: str = "release"
 
     @property
     def manifest(self) -> Path:
@@ -89,7 +91,11 @@ def build_kernel(spec: KernelSpec, profile: str = "release") -> Path:
         output = Path(temporary)
         command = ["maturin", "build"]
         if profile == "release":
-            command.append("--release")
+            command += (
+                ["--release"]
+                if spec.release_profile == "release"
+                else ["--profile", spec.release_profile]
+            )
         else:
             command += ["--profile", profile]
         command += [

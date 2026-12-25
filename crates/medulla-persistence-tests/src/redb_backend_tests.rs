@@ -3754,12 +3754,15 @@ async fn a_deleted_graph_stays_empty_over_a_restart_and_a_new_creation() {
         assert!(done.error.is_none(), "{:?}", done.error);
     }
     assert!(owned_rows(&backend, "again").contains(&("nodes".to_string(), 1)));
+    let first = backend.graph_incarnation("again").unwrap();
+    assert!(first.is_some());
     let delete = Method::DeleteGraph {
         graph_name: "again".into(),
     };
     let deleted = dispatch_on_heap(&state, current_request(SECRET, 3, "__commons__", delete)).await;
     assert!(deleted.error.is_none(), "{:?}", deleted.error);
     assert_eq!(owned_rows(&backend, "again"), Vec::new());
+    assert_eq!(backend.graph_incarnation("again"), Ok(None));
     drop(state);
     backend.shutdown();
     drop(backend);
@@ -3772,6 +3775,8 @@ async fn a_deleted_graph_stays_empty_over_a_restart_and_a_new_creation() {
         assert!(created.error.is_none(), "{:?}", created.error);
     }
     assert_eq!(owned_rows(&backend, "again"), owned_rows(&backend, "fresh"));
+    let second = backend.graph_incarnation("again").unwrap();
+    assert!(second.is_some() && second != first, "{second:?} {first:?}");
 
     backend.shutdown();
     let _ = std::fs::remove_dir_all(&dir);

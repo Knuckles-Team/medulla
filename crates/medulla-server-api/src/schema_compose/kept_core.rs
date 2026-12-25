@@ -8,7 +8,7 @@
 //!
 //! The kept core only accepts, and it accepts exactly what the whole composition accepts, with
 //! the same triples in the same order, the same shapes and the same budget steps. Everything
-//! else (a refused document, attached shapes, a structure that spans core and document)
+//! else (a refused document, a structure that spans core and document)
 //! returns `None` here, and [`super::compose_whole`] decides it.
 //!
 //! One core is held for the process, not one per graph or tenant. It is identified by the
@@ -21,6 +21,9 @@ use super::*;
 use medulla_reasoner::owl::DerivationBudget;
 use medulla_reasoner::tableau::KeptCore as KeptReasoning;
 use medulla_types_contract::contract::Digest256;
+
+/// The most triples of its own a composition holds that counts as a small one.
+const SMALL_TRIPLES: usize = 1_000;
 
 struct Core {
     /// In the order of the composition.
@@ -47,6 +50,24 @@ impl std::fmt::Debug for Entering {
 }
 
 impl Entering {
+    /// The triples of the core and of the attached sources, in the order of their renderings.
+    pub(super) fn triples(&self) -> impl Iterator<Item = &Triple> {
+        let mut core = self.core.ontology.iter().peekable();
+        let mut added = self.added.iter().peekable();
+        let merged = std::iter::from_fn(move || match (core.peek(), added.peek()) {
+            (Some((held, _)), Some((other, _))) if other < held => added.next(),
+            (None, _) => added.next(),
+            _ => core.next(),
+        });
+        merged.map(|(_, triple)| triple)
+    }
+
+    /// Whether the entry holds little of its own: the triples of its documents, and neither a
+    /// copy of the core's nor shapes compiled for it.
+    pub(super) fn is_small(&self, policy: &Arc<medulla_shacl::CompiledPolicy>) -> bool {
+        self.added.len() <= SMALL_TRIPLES && Arc::ptr_eq(policy, &self.core.policy)
+    }
+
     /// The steps the full-ABox check of the composition spends to accept it, or `None` when it
     /// is not accepted within `budget`.
     pub(super) fn accepted_steps(&self, budget: DerivationBudget) -> Option<u64> {
@@ -80,18 +101,18 @@ pub(super) fn compose(sources: &GraphSchemaSources) -> Option<ComposedSchema> {
     if !core.reasoning.extend(&added)?.is_coherent() {
         return None;
     }
-    note_wide_shapes(sources, &core.wide);
+    let policy = core.policy_with(sources)?;
     Some(ComposedSchema {
-        policy: Arc::clone(&core.policy),
-        ontology: core.ontology_with(&added),
+        policy,
+        ontology: OnceLock::new(),
         abox_consistent: parking_lot::Mutex::new(false),
         entering: Some(Entering { core, added }),
     })
 }
 
-/// Attached shapes change the compiled policy, and a forged core origin is refused by name.
+/// A forged core origin is refused by name.
 fn must_be_composed_whole(source: &GraphSchemaSource) -> bool {
-    source.shapes_ttl.is_some() || matches!(source.origin, SchemaSourceOrigin::Core { .. })
+    matches!(source.origin, SchemaSourceOrigin::Core { .. })
 }
 
 /// The core this process keeps, under the digest of its sources.
@@ -114,6 +135,29 @@ fn current(kept: &mut Kept, sources: &GraphSchemaSources) -> Option<Arc<Core>> {
 }
 
 impl Core {
+    /// The compiled shapes of the core and of the attached sources, or `None` when they do not
+    /// compose. No shape is read by the reasoner and no axiom by a shape, so the ontology is
+    /// composed on the kept core whatever shapes come with it.
+    fn policy_with(
+        &self,
+        sources: &GraphSchemaSources,
+    ) -> Option<Arc<medulla_shacl::CompiledPolicy>> {
+        let mut attached = sources.dynamic.values();
+        if attached.all(|source| source.shapes_ttl.is_none()) {
+            note_wide_shapes(sources, &self.wide);
+            return Some(Arc::clone(&self.policy));
+        }
+        let shapes = compose_documents(sources.shapes(), true).ok()?;
+        validate_named_shape_ownership(shapes.iter()).ok()?;
+        let mut graph = Graph::new();
+        for part in &shapes {
+            graph.insert(&part.triple);
+        }
+        let policy = medulla_shacl::CompiledPolicy::compile(graph);
+        note_wide_shapes(sources, &wide_shapes(&policy));
+        Some(Arc::new(policy))
+    }
+
     fn build(sources: &GraphSchemaSources) -> Option<Self> {
         // This binary's core is composed once, and its compiled shapes are shared with it.
         let composed = match sources.validate() {
@@ -122,7 +166,7 @@ impl Core {
             Err(_) => Arc::new(compose_whole(sources).ok()?),
         };
         let ontology: Vec<(String, Triple)> = composed
-            .ontology
+            .ontology()
             .iter()
             .map(|triple| (triple.to_string(), triple.clone()))
             .collect();
@@ -153,20 +197,6 @@ impl Core {
     /// Does `triple`, which the core does not hold, declare a term of the core?
     fn is_redefined_by(&self, triple: &Triple) -> bool {
         is_named_declaration(triple) && self.declarations.contains_key(&triple.subject.to_string())
-    }
-
-    /// The core's triples and the added ones in the order of their renderings.
-    fn ontology_with(&self, added: &[(String, Triple)]) -> Vec<Triple> {
-        let mut out = Vec::with_capacity(self.ontology.len() + added.len());
-        let mut added = added.iter().peekable();
-        for (key, triple) in &self.ontology {
-            while let Some((_, before)) = added.next_if(|(other, _)| other < key) {
-                out.push(before.clone());
-            }
-            out.push(triple.clone());
-        }
-        out.extend(added.map(|(_, triple)| triple.clone()));
-        out
     }
 }
 

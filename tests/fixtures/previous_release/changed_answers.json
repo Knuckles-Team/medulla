@@ -937,6 +937,7 @@
   "OpUsageScan.Scan is gone",
   "OpUsageScan.UsageScan is new",
   "OpValidateShapeBody.fail_on_fatal is new",
+  "OperationEnvelope.outbox_digest is new",
   "OutcomeAggregateRequest.corrections is new",
   "PackAnnotations.prompt_role is new",
   "PackEntry.kind has the new value external_schema",

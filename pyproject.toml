@@ -238,6 +238,7 @@ python-source = "."
 # (MEDULLA-CONTRACT-R053.9). The sdist builds the extension modules only.
 manifest-path = "crates/medulla-pyengine/Cargo.toml"
 module-name = "medulla.engine"
+profile = "release-module"
 strip = true
 # Never carry interpreter caches from a reused checkout into a wheel or sdist.
 # These are source-level Maturin globs, so the checkout itself remains untouched.

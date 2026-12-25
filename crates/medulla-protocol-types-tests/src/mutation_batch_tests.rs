@@ -452,44 +452,9 @@ fn stored_query_call_batch() -> MutationBatch {
     batch
 }
 
-/// A record minted by a release through v3.3.5 carries the digest of the form
-/// that release minted with: the method's msgpack bytes as they are. The stored
-/// record validates under that form -- the MEDULLA-DURABLE-KERNEL-R070.3 ruling
-/// applied to the payload byte form: stored records validate under the form they
-/// were minted with, new writes stay strict.
+/// An edit after the mint is refused: the envelope still covers the body before it.
 #[test]
-fn a_record_minted_under_the_direct_msgpack_form_still_validates() {
-    let mut batch = stored_query_call_batch();
-    let record_form = medulla_protocol_types::mutation_batch::canonical_payload_digest_in_direct_msgpack_form_for_test(
-        &batch.identity,
-        &batch.operations,
-        &batch.outbox,
-        batch.authoritative_state.as_ref(),
-    )
-    .unwrap();
-    let strict = medulla_protocol_types::mutation_batch::canonical_payload_digest(
-        &batch.identity,
-        &batch.operations,
-        &batch.outbox,
-        batch.authoritative_state.as_ref(),
-    )
-    .unwrap();
-    assert_ne!(
-        record_form, strict,
-        "the fixture's method must separate the two forms"
-    );
-    let MutationEnvelope::Operation(envelope) = &mut batch.envelope else {
-        panic!("an operation batch has an operation envelope");
-    };
-    envelope.canonical_payload_digest = record_form;
-    batch.validate().unwrap();
-}
-
-/// An edit after the mint matches NEITHER form: the envelope still covers the
-/// pre-edit body, so the batch is refused under both the strict and the record
-/// form.
-#[test]
-fn a_record_edited_after_sealing_matches_neither_form() {
+fn a_batch_edited_after_sealing_is_refused() {
     let mut batch = stored_query_call_batch();
     batch.operations[0].method = Method::StoredQueryCall {
         name: "edited".into(),
@@ -544,34 +509,4 @@ fn a_node_write_has_one_digest_whatever_its_transaction_time() {
     let valid_time =
         node_write_batch(serde_json::json!({"type": "Doc", "text": "one", "valid_from": 10}));
     assert_ne!(payload_digest(&valid_time), payload_digest(&plain));
-}
-
-/// A record minted before the digest left the transaction time out covers it, and still
-/// validates as stored; the time it covers is its own, not another one.
-// spec: MEDULLA-DURABLE-KERNEL-R078.1
-#[test]
-fn a_record_whose_digest_covers_the_transaction_time_still_validates() {
-    let covering = |tx_from: u64| {
-        let mut batch = node_write_batch(serde_json::json!({"type": "Doc", "tx_from": tx_from}));
-        let digest = canonical_payload_digest_with_node_tx_from_for_test(
-            &batch.identity,
-            &batch.operations,
-            &batch.outbox,
-            batch.authoritative_state.as_ref(),
-        )
-        .unwrap();
-        assert_ne!(digest, payload_digest(&batch));
-        let MutationEnvelope::Operation(envelope) = &mut batch.envelope else {
-            panic!("an operation batch has an operation envelope");
-        };
-        envelope.canonical_payload_digest = digest;
-        batch
-    };
-    let mut record = covering(10);
-    record.validate().unwrap();
-    record.operations = covering(20).operations;
-    assert!(record
-        .validate()
-        .unwrap_err()
-        .contains("canonical payload digest"));
 }

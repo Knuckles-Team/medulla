@@ -14,6 +14,11 @@ use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::api::persistence::PersistenceBackend as _;
 
+/// The row of the graph at `index`: the store takes property maps only.
+fn row(index: usize) -> Vec<u8> {
+    rmp_serde::to_vec_named(&serde_json::json!({ "graph": index })).expect("a property map")
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn production_factory_reads_durable_rows_for_existing_and_future_graphs() {
     let _env_guard = medulla_kernel::crypto::acquire_test_env_read_lock().await;
@@ -42,7 +47,7 @@ async fn production_factory_reads_durable_rows_for_existing_and_future_graphs() 
                 &graph_key,
                 &Method::AddNode {
                     node_id: "shared-node".to_owned(),
-                    properties_msgpack: vec![index as u8, 0, 255],
+                    properties_msgpack: row(index),
                 },
             )
             .await
@@ -60,7 +65,7 @@ async fn production_factory_reads_durable_rows_for_existing_and_future_graphs() 
 
     for (index, graph) in graphs.iter().enumerate() {
         let core = &registry.get(graph).expect("registered graph").core;
-        let expected = vec![index as u8, 0, 255];
+        let expected = row(index);
         core.add_node("shared-node".to_owned(), expected.clone());
         assert_eq!(core.evict_resident_nodes(&["shared-node".to_owned()]), 1);
         assert!(core.get_nodes_arc().is_empty());

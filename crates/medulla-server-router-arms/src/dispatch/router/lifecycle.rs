@@ -272,13 +272,6 @@ async fn create_declared_graph(
             "ENGINE_UNAVAILABLE: graph creation requires durable persistence",
         );
     };
-    let incarnation_id = medulla_server_api::batch_compile::lifecycle_batch_id(
-        "create",
-        &tenant_scope,
-        &graph_name,
-        req_agent_id.as_deref(),
-        &idempotency_key,
-    );
     if already_exists {
         return reconcile_existing_graph_create(
             &backend,
@@ -321,16 +314,22 @@ async fn create_declared_graph(
     if let Some(owner) = graph_owner_tenant.as_deref() {
         lifecycle = lifecycle.with_graph_owner_tenant(owner);
     }
-    if let Err(e) = medulla_server_mutation::mutation_batch::commit_lifecycle(lifecycle).await {
-        return Response::err(
-            req_id,
-            medulla_protocol_types_result_contract::error_registry::classify_refusal(
-                "INTERNAL",
-                "durable graph registration failed: ",
-                &e,
-            ),
-        );
-    }
+    let committed = medulla_server_mutation::mutation_batch::commit_lifecycle(lifecycle)
+        .await
+        .and_then(|committed| committed.record.batch.created_incarnation());
+    let incarnation_id = match committed {
+        Ok(incarnation_id) => incarnation_id,
+        Err(e) => {
+            return Response::err(
+                req_id,
+                medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                    "INTERNAL",
+                    "durable graph registration failed: ",
+                    &e,
+                ),
+            );
+        }
+    };
     let graph_fname = medulla_kernel::persist::sanitize(&graph_name);
     // The creator is recorded before the committed version is read: the record is a durable
     // commit in the graph's scope, and the registry must publish the version that includes it.
@@ -445,6 +444,7 @@ async fn reconcile_missing_graph_delete(
         // A delete that committed and could not finish removing the rights of its
         // name is finished here.
         Ok(true) => {
+            forget_graph_files(state, graph_name).await;
             let mut s = timed_write(state).await;
             match end_graph_access(&mut s, principal, graph_name) {
                 Ok(_) => Response::ok(req_id, deleted_result),
@@ -848,6 +848,7 @@ async fn delete_declared_graph(
         let refusal = purge_refusal(state, req_agent_id.as_deref(), graph_name, ended, &e).await;
         return Response::err(req_id, refusal);
     }
+    forget_graph_files(state, graph_name).await;
 
     teardown_deleted_graph_in_memory(
         state,
@@ -857,6 +858,12 @@ async fn delete_declared_graph(
         deleted_result,
     )
     .await
+}
+
+/// The derived files of the graph, removed under the graph's lane once the purge has committed.
+async fn forget_graph_files(state: &Arc<RwLock<ServerState>>, graph_name: &str) {
+    let persist_dir = timed_read(state).await.persist_dir.clone();
+    medulla_h_retrieve::forget_graph_files(persist_dir.as_deref(), graph_name).await;
 }
 
 /// The in-memory teardown half of `DeleteGraph`, after the durable purge has

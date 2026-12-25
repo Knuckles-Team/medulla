@@ -439,12 +439,13 @@ pub async fn resolve_entailments(
     if !icv_inferences(core) {
         return Ok(EntailmentFreshness::Fresh);
     }
-    let (authority, persist_dir, version) = {
+    let (authority, persistence, persist_dir, version) = {
         let current = state.read().await;
         // The copy a statement runs on counts its own changes, so the served graph is asked.
         let served = current.registry.get(graph);
         (
             current.seams.entailments.get().cloned(),
+            current.persistence.clone(),
             current.persist_dir.clone(),
             served.map_or_else(|| core.version(), |entry| entry.core.version()),
         )
@@ -452,7 +453,9 @@ pub async fn resolve_entailments(
     let Some(authority) = authority else {
         return Err(crate::api::entailment_authority::ENTAILMENT_AUTHORITY_MISSING.to_string());
     };
-    let status = authority.status(persist_dir.as_deref(), graph).await?;
+    let status = authority
+        .status(persistence.as_ref(), persist_dir.as_deref(), graph)
+        .await?;
     Ok(if status.stale {
         EntailmentFreshness::Stale
     } else if status.graph_version < version {
@@ -653,8 +656,7 @@ fn composed_class_typings(sources: &Arc<GraphSchemaSources>, additions: &[Triple
         return Vec::new();
     };
     composed
-        .ontology
-        .iter()
+        .triples()
         .filter(|triple| {
             triple.predicate.as_str() == RDF_TYPE
                 && matches!(&triple.object, Term::NamedNode(object) if object.as_str() == OWL_CLASS)
@@ -2432,6 +2434,7 @@ ex:OwnerShape a sh:NodeShape ;
     impl crate::api::entailment_authority::EntailmentAuthority for FixedStatus {
         fn status<'a>(
             &'a self,
+            _: Option<&'a Arc<dyn crate::api::persistence::PersistenceBackend>>,
             _: Option<&'a str>,
             _: &'a str,
         ) -> crate::api::reentry::SeamFuture<

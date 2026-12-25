@@ -252,7 +252,30 @@ impl MutationBatch {
         envelope.method_schema_id = resealed.method_schema_id;
         envelope.method_schema_digest = resealed.method_schema_digest;
         envelope.canonical_payload_digest = resealed.canonical_payload_digest;
+        envelope.outbox_digest = resealed.outbox_digest;
         Ok(())
+    }
+
+    /// The incarnation of a graph that this batch creates.
+    ///
+    /// The batch id alone would repeat: a caller who deletes a graph and creates it again under the
+    /// first idempotency key sends the same id. The nonce of the attempt never repeats, and every
+    /// replica reads the same one. A repeat without a deletion in between is a replay and creates
+    /// nothing.
+    pub fn created_incarnation(&self) -> Result<String, String> {
+        let nonce = self
+            .envelope
+            .operation()
+            .map(|operation| operation.authority.nonce);
+        let digest = medulla_types_contract::contract::Digest256::framed(
+            b"eg/graph-incarnation/v1",
+            &[
+                self.batch_id.as_bytes(),
+                nonce.as_ref().map_or(&[][..], |nonce| nonce.as_bytes()),
+                &self.created_at_ms.to_be_bytes(),
+            ],
+        )?;
+        Ok(format!("incarnation:durable:{}", digest.to_hex()))
     }
 
     /// The caller-stable retry key, read through the envelope.

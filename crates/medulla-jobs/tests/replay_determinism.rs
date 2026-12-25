@@ -130,6 +130,7 @@ fn submit_envelope(batch_id: &str) -> MutationEnvelope {
             canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
                 [0_u8; 32],
             ),
+            outbox_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
         },
     )
     .unwrap()

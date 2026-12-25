@@ -244,8 +244,7 @@ pub(super) fn memory_snapshot_intents(
         .collect()
 }
 
-/// The topic of the projection wake-up every compiled batch carries.
-pub(super) const PROJECTION_TOPIC: &str = "engine.projection.rebuild";
+pub(super) use medulla_protocol_types::mutation_batch::PROJECTION_TOPIC;
 
 /// Construct every intent before minting the envelope that covers their bytes.
 pub(super) fn compiled_outbox(
@@ -256,41 +255,44 @@ pub(super) fn compiled_outbox(
     actor: &str,
     batch_id: &str,
 ) -> Result<Vec<MutationOutboxIntent>, String> {
+    // These events are no part of the identity of the request, so a caller cannot send them.
+    if let Some(intent) = outbox_plan
+        .extra
+        .iter()
+        .find(|intent| medulla_protocol_types::mutation_batch::is_engine_event(&intent.topic))
+    {
+        return Err(format!(
+            "INVALID_ARGUMENT: only the engine adds an event of topic '{}'",
+            intent.topic
+        ));
+    }
     let terminal_outcome = outbox_plan
         .extra
         .iter()
         .any(|intent| intent.topic == medulla_result_types::outcome_bundle::RUN_EVENT_OUTBOX_TOPIC);
-    let mut outbox = if terminal_outcome {
-        // A terminal receipt's conditional RunEvent is the batch's one outbox
-        // currency. The generic projection wake-up would publish a second row
-        // for the same WorkItem transition and would survive no-op/fenced
-        // results unless the native terminal result filtered it too.
-        outbox_plan.extra
-    } else {
-        let projection = MutationOutboxIntent {
-            topic: PROJECTION_TOPIC.to_string(),
-            key: batch_id.to_string(),
-            payload: summary,
-            // `actor` is the verified caller's fingerprint on EVERY batch this
-            // module compiles, whichever ledger commits it. It is the single
-            // source of caller attribution, so an owner-store batch — whose
-            // `context.principal` must be the store's serving principal — loses
-            // none, and a graph batch gains no second, divergent copy.
-            headers: BTreeMap::from([
-                ("scope_sha256".to_string(), scope_digest.to_string()),
-                ("actor".to_string(), actor.to_string()),
-            ]),
-        };
-        let mut outbox = vec![projection];
-        outbox.extend(outbox_plan.extra);
-        outbox
-    };
+    // Every batch wakes the projection, also the one that ends a run: its rows change like those
+    // of any other, and the RunEvent tells a run's subscribers, not the projection
+    // (MEDULLA-INCREMENTAL-VIEWS-R018). For a fenced or repeated end the wake-up says nothing: the
+    // committed result names no changed row.
+    let mut outbox = vec![MutationOutboxIntent {
+        topic: PROJECTION_TOPIC.to_string(),
+        key: batch_id.to_string(),
+        payload: summary,
+        // `actor` is the verified caller's fingerprint on EVERY batch this
+        // module compiles, whichever ledger commits it. It is the single
+        // source of caller attribution, so an owner-store batch — whose
+        // `context.principal` must be the store's serving principal — loses
+        // none, and a graph batch gains no second, divergent copy.
+        headers: BTreeMap::from([
+            ("scope_sha256".to_string(), scope_digest.to_string()),
+            ("actor".to_string(), actor.to_string()),
+        ]),
+    }];
+    outbox.extend(outbox_plan.extra);
     if terminal_outcome {
         for intent in &mut outbox {
             if intent.topic == medulla_result_types::outcome_bundle::RUN_EVENT_OUTBOX_TOPIC {
-                // The conditional terminal event replaces the generic
-                // projection row, so carry the same universal attribution and
-                // scope binding on the sole row that remains.
+                // The terminal event carries the same attribution and scope binding.
                 intent
                     .headers
                     .insert("scope_sha256".to_string(), scope_digest.to_string());
