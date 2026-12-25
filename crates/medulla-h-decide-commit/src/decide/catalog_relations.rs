@@ -165,10 +165,15 @@ impl SystemRelations for CatalogRelations {
         others.into_iter().chain(members).collect()
     }
 
-    fn scan(&self, relation: &str, scan: &SystemScan) -> Result<Vec<Vec<Cell>>, String> {
-        if !self.allowed {
-            return Err(DENIED.to_string());
+    fn admit(&self) -> Result<(), String> {
+        match self.allowed {
+            true => Ok(()),
+            false => Err(DENIED.to_string()),
         }
+    }
+
+    fn scan(&self, relation: &str, scan: &SystemScan) -> Result<Vec<Vec<Cell>>, String> {
+        self.admit()?;
         let snapshot = self.snapshot()?;
         match relation {
             "connectors" => connectors(&snapshot, scan),

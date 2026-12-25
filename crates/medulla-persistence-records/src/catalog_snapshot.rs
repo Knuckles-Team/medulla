@@ -11,7 +11,7 @@ use medulla_agent_types::agent_component::AgentComponentEntry;
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_agent_types::agent_template::{AgentTemplateEntry, TemplateOrigin};
 use medulla_catalog_types::connector_pack::PACK_COMPONENT_ID_PREFIX;
-use redb::{ReadOnlyTable, ReadableTable};
+use redb::ReadOnlyTable;
 
 use crate::agent_component::{
     component_tables, head_revision_row, scan_tenant_heads, ComponentLayer,

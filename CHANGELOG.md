@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Fixed (3.3.6): a table named as a relation of the engine fails no statement
+
+An imported file could bring a table called `connectors` or `nodes`, and every later `SELECT` of its owner
+and of an administrator failed. The store refuses such a name from every way into it. A table that has one
+already is in no read, and `ALTER TABLE ... RENAME TO` and `DROP TABLE` take it away
+(MEDULLA-TYPED-PACKS-R106.17).
+
 ## Security (3.3.6): every question that reads tools names them
 
 `UsageGuidance`, a plan over published skills and every question whose candidates are the tools, servers,
