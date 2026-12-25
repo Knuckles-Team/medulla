@@ -72,7 +72,7 @@ fn table<K: redb::Key + 'static, V: redb::Value + 'static>(
     path: &Path,
     definition: TableDefinition<'static, K, V>,
 ) -> Result<Option<redb::ReadOnlyTable<K, V>>, String> {
-    let database = redb::ReadOnlyDatabase::open(path).map_err(text)?;
+    let database = medulla_storage_recovery::physical::read_only::open_database(path)?;
     let read = database.begin_read().map_err(text)?;
     match read.open_table(definition) {
         Ok(table) => Ok(Some(table)),

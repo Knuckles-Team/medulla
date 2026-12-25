@@ -139,7 +139,9 @@ pub fn write_fixture_rows(
     table: redb::TableDefinition<&str, &[u8]>,
     rows: &[(&str, &[u8])],
 ) -> Result<(), String> {
-    let database = redb::Database::open(path).map_err(|error| error.to_string())?;
+    let database =
+        medulla_storage_recovery::physical::read_only::opened(|| redb::Database::open(path))?
+            .map_err(|error| error.to_string())?;
     let write = database.begin_write().map_err(|error| error.to_string())?;
     {
         let mut open = write.open_table(table).map_err(|error| error.to_string())?;
@@ -176,7 +178,9 @@ pub fn create_predecessor_owner_file(
 /// `predecessor`. Its rows stay, except those of the tables the predecessor does not have.
 #[doc(hidden)]
 pub fn reduce_to_predecessor(path: &Path, predecessor: &LayoutPredecessor) -> Result<(), String> {
-    let database = redb::Database::open(path).map_err(|error| error.to_string())?;
+    let database =
+        medulla_storage_recovery::physical::read_only::opened(|| redb::Database::open(path))?
+            .map_err(|error| error.to_string())?;
     let write = database.begin_write().map_err(|error| error.to_string())?;
     let mut manifest = {
         let table = write

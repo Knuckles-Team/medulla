@@ -44,7 +44,7 @@ pub(crate) fn recovery_store_fingerprint_of(store: &PhysicalStore) -> Result<[u8
 /// store before and after its rebind and the source it was copied from
 /// (MEDULLA-DURABLE-KERNEL-R862.2).
 pub fn recovery_store_data_fingerprint(path: &Path) -> Result<[u8; 32], String> {
-    let database = redb::ReadOnlyDatabase::open(path).map_err(|error| error.to_string())?;
+    let database = medulla_storage_recovery::physical::read_only::open_database(path)?;
     let rtx = database.begin_read().map_err(|error| error.to_string())?;
     let snapshot = HashSnapshot::Read(&rtx);
     let mut hasher = Sha256::new();

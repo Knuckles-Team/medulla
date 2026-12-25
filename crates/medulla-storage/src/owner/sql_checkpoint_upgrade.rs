@@ -384,9 +384,10 @@ where
 {
     validate_descriptor(opened_file)?;
     preview::validate_fingerprint(opened_file, source.source_bytes, source.source_fingerprint)?;
-    let database = upgrade_builder()
-        .create_with_backend(backend)
-        .map_err(|error| error.to_string())?;
+    let database = medulla_storage_recovery::physical::read_only::opened(|| {
+        upgrade_builder().create_with_backend(backend)
+    })?
+    .map_err(|error| error.to_string())?;
     validate_descriptor(opened_file)?;
     Ok(database)
 }

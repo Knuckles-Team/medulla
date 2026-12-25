@@ -11,6 +11,7 @@
 use medulla_storage::owner::identity::PhysicalStoreIdentity;
 use medulla_storage::physical::manifest::OwnerManifest;
 use medulla_storage_recovery::codec::decode_ledger_record;
+use medulla_storage_recovery::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
 use medulla_storage_recovery::tables::OWNER_MANIFEST;
 use redb::{ReadableDatabase, TableHandle};
 use std::path::Path;
@@ -63,6 +64,19 @@ impl RecordedLayout {
                 .map(str::to_string)
                 .collect(),
         }
+    }
+
+    /// The recorded layout under the format number this build writes. The recorded builds wrote
+    /// number 2; nothing else of their manifest differs.
+    pub(crate) fn of_this_format(recorded: &str) -> Self {
+        let mut layout = Self::parse(recorded);
+        let name = b"schema_version";
+        let row = &mut layout.manifest_bytes;
+        let at = row.windows(name.len()).position(|part| part == name);
+        let number = &mut row[at.expect("the manifest names its format") + name.len()];
+        assert_eq!(*number, 2, "the format number of the recorded builds");
+        *number = u8::try_from(STORAGE_KERNEL_SCHEMA_VERSION).unwrap();
+        layout
     }
 
     /// What the file at `path` persists right now, read through plain redb so

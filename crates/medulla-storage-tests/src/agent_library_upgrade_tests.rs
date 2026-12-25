@@ -199,7 +199,7 @@ impl GraphGeneration {
         create_predecessor_owner_file(path, self.identity(), predecessor).unwrap();
         assert_eq!(
             RecordedLayout::read(path),
-            RecordedLayout::parse(self.recorded)
+            RecordedLayout::of_this_format(self.recorded)
         );
         let database = Database::open(path).unwrap();
         let write = database.begin_write().unwrap();

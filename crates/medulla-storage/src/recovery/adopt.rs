@@ -112,7 +112,7 @@ pub fn classify_recovery_store(
         } => open_recovery(path, physical_identity, private_integrity, layout)
             .map(|store| ClassifiedRecoveryStore::Mutation(Box::new(store))),
         RecoveryExpectation::Plain => {
-            let database = redb::ReadOnlyDatabase::open(path).map_err(|error| error.to_string())?;
+            let database = medulla_storage_recovery::physical::read_only::open_database(path)?;
             let rtx = database.begin_read().map_err(|error| error.to_string())?;
             let names = rtx
                 .list_tables()
@@ -146,7 +146,7 @@ pub fn open_recovery(
     private_integrity: Option<Arc<dyn PrivatePayloadIntegrity>>,
     layout: OwnerLayout,
 ) -> Result<ValidatedRecoveryStore, String> {
-    let database = redb::ReadOnlyDatabase::open(path).map_err(|error| error.to_string())?;
+    let database = medulla_storage_recovery::physical::read_only::open_database(path)?;
     let rtx = database.begin_read().map_err(|error| error.to_string())?;
     let manifest = validate_manifest_read(&rtx, &physical_identity, layout)?;
     let root = rtx
@@ -182,7 +182,7 @@ pub fn inspect_staged_mutation_store(
     private_integrity: Option<Arc<dyn PrivatePayloadIntegrity>>,
 ) -> Result<ValidatedStagedMutationStore, String> {
     let (target_root, physical_path) = StoreIncarnation::derive(path)?;
-    let read_only = redb::ReadOnlyDatabase::open(path).map_err(|error| error.to_string())?;
+    let read_only = medulla_storage_recovery::physical::read_only::open_database(path)?;
     let rtx = read_only.begin_read().map_err(|error| error.to_string())?;
     let manifest = read_current_manifest(&rtx)?;
     if manifest.physical_identity != expected_physical_identity
@@ -287,7 +287,10 @@ where
 pub fn adopt_staged_mutation_store(
     token: ValidatedStagedMutationStore,
 ) -> Result<StorageKernel, String> {
-    let database = Database::open(&token.path).map_err(|error| error.to_string())?;
+    let database = medulla_storage_recovery::physical::read_only::opened(|| {
+        redb::Database::open(&token.path)
+    })?
+    .map_err(|error| error.to_string())?;
     let (adopted, physical_path) = StoreIncarnation::derive(&token.path)?;
     if adopted != token.target_root || physical_path != token.physical_path {
         return Err("staged mutation physical identity changed after validation".to_string());
@@ -347,7 +350,10 @@ pub fn adopt_recovery(
     token: ValidatedRecoveryStore,
     destination_identity: PhysicalStoreIdentity,
 ) -> Result<StorageKernel, String> {
-    let database = Database::open(&token.path).map_err(|error| error.to_string())?;
+    let database = medulla_storage_recovery::physical::read_only::opened(|| {
+        redb::Database::open(&token.path)
+    })?
+    .map_err(|error| error.to_string())?;
     let rtx = database.begin_read().map_err(|error| error.to_string())?;
     let current = validate_manifest_read(
         &rtx,

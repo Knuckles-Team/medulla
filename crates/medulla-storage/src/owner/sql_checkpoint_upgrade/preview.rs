@@ -168,9 +168,10 @@ where
         Option<&dyn PrivatePayloadIntegrity>,
     ) -> Result<(OwnerManifest, StrictRecoveryEvidence), String>,
 {
-    let database = upgrade_builder()
-        .create_with_backend(backend)
-        .map_err(|error| error.to_string())?;
+    let database = medulla_storage_recovery::physical::read_only::opened(|| {
+        upgrade_builder().create_with_backend(backend)
+    })?
+    .map_err(|error| error.to_string())?;
     let result = inspect(&database, incarnation, physical, integrity);
     drop(database);
     result

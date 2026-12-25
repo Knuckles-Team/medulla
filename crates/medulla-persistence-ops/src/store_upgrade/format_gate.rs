@@ -6,8 +6,9 @@
 //! so a refused directory keeps every store file as it was. One file of another format refuses the
 //! whole directory: beside it, no store is upgraded and no new one is created.
 //!
-//! A file without a readable number is not judged here. The check of the stores, or their ordinary
-//! open, says what is wrong with it, under another code.
+//! A file without a number, or with a damaged one, is not judged here, so a damaged catalog can still
+//! be rebuilt. The check of the stores and their ordinary open say what is wrong with it, under
+//! another code.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -19,7 +20,10 @@ use super::discover::{discover, StoreFile};
 
 /// The refusal of `store` when its format number is not the one of this build.
 pub(super) fn admit_store(store: &StoreFile, recover_a_view: bool) -> Result<(), String> {
-    stored_format(&store.path, recover_a_view).map_or(Ok(()), admit_format)
+    match stored_format(&store.path, recover_a_view) {
+        Ok(Some(format)) => admit_format(format),
+        Ok(None) | Err(_) => Ok(()),
+    }
 }
 
 /// Refuse `data_dir` when one of its stores has another format than this build.

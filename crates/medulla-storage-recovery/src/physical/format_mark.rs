@@ -3,13 +3,15 @@
 //!
 //! Every release stamps [`STORAGE_KERNEL_SCHEMA_VERSION`] on the root and on the owner manifest of
 //! each store file. The two rows say which format wrote the file, so an earlier format is known by
-//! its number and never by a row that fails to decode. Rows that are missing, or that disagree, name
-//! no format: such a file is damaged or no store, and no reader may call it old.
+//! its number and never by a row that fails to decode. A file without one of the rows names no format.
+//! Rows that can not be read, or that disagree, are damage with a code of its own
+//! ([`STORE_FORMAT_DAMAGED`]), and no reader may call such a file old.
 
 use crate::codec::decode_ledger_record;
-use crate::physical::incarnation::{declared_root_format, STORAGE_KERNEL_SCHEMA_VERSION};
+use crate::physical::incarnation::{root_format, STORAGE_KERNEL_SCHEMA_VERSION};
+use crate::physical::read_only::opened;
 use crate::tables::{OWNER_MANIFEST, STORE_ROOT};
-use redb::{ReadableDatabase, ReadableTable, StorageBackend};
+use redb::{ReadableDatabase, ReadableTable, StorageBackend, TableDefinition};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::io;
@@ -20,6 +22,16 @@ use std::sync::Mutex;
 pub const STORE_FORMAT_TOO_OLD: &str = "STORE_FORMAT_TOO_OLD";
 /// The code of a store file with a format number above the one of this build.
 pub const STORE_FORMAT_TOO_NEW: &str = "STORE_FORMAT_TOO_NEW";
+/// The code of a store file whose format number is damaged.
+pub const STORE_FORMAT_DAMAGED: &str = "STORE_FORMAT_DAMAGED";
+
+/// The refusal of a store file whose format number is damaged, with what is wrong with it.
+pub(crate) fn damaged_format(reason: &str) -> String {
+    format!(
+        "{STORE_FORMAT_DAMAGED}: {reason}. The file is damaged and is no store of another \
+         release: restore it from a backup"
+    )
+}
 
 /// Bytes of one page of the private view.
 const VIEW_PAGE: u64 = 4096;
@@ -44,34 +56,70 @@ pub fn admit_format(version: u16) -> Result<(), String> {
     }
 }
 
-/// The format number of the store file at `path`; `None` when the file names none.
+/// The format number of the store file at `path`; `None` when the file names none, and
+/// [`STORE_FORMAT_DAMAGED`] when its rows can not be read or disagree, or when the file ends early.
 ///
 /// The file is only read. A file that was not closed cleanly needs a recovery before it can be
 /// read; with `recover_a_view` that recovery runs in memory, and the file keeps its bytes. It reads
 /// the whole file, so a caller that already knows who wrote the file leaves it out.
-pub fn stored_format(path: &Path, recover_a_view: bool) -> Option<u16> {
-    // The library ends with a panic on a file that is shorter than its own layout.
-    let read = std::panic::catch_unwind(|| match redb::ReadOnlyDatabase::open(path) {
+pub fn stored_format(path: &Path, recover_a_view: bool) -> Result<Option<u16>, String> {
+    opened(|| match redb::ReadOnlyDatabase::open(path) {
         Ok(database) => format_in(&database),
         Err(redb::DatabaseError::RepairAborted) if recover_a_view => {
-            let view = redb::Database::builder()
-                .set_cache_size(VIEW_CACHE_BYTES)
-                .create_with_backend(PrivateView::over(path).ok()?)
-                .ok()?;
-            format_in(&view)
+            let view = PrivateView::over(path).ok().and_then(|bytes| {
+                redb::Database::builder()
+                    .set_cache_size(VIEW_CACHE_BYTES)
+                    .create_with_backend(bytes)
+                    .ok()
+            });
+            view.map_or(Ok(None), |view| format_in(&view))
         }
-        Err(_) => None,
-    });
-    read.ok().flatten()
+        Err(error)
+            if ends_early(&error) && std::fs::metadata(path).is_ok_and(|file| file.len() > 0) =>
+        {
+            Err(damaged_format("the file ends early"))
+        }
+        Err(_) => Ok(None),
+    })?
 }
 
-fn format_in(database: &impl ReadableDatabase) -> Option<u16> {
-    let transaction = database.begin_read().ok()?;
-    let root = transaction.open_table(STORE_ROOT).ok()?;
-    let root = declared_root_format(&root)?;
-    let manifest = transaction.open_table(OWNER_MANIFEST).ok()?;
-    let (_, row) = manifest.iter().ok()?.next()?.ok()?;
-    (declared_format(row.value()).ok()? == root).then_some(root)
+fn ends_early(error: &redb::DatabaseError) -> bool {
+    matches!(
+        error,
+        redb::DatabaseError::Storage(redb::StorageError::Io(error))
+            if error.kind() == io::ErrorKind::UnexpectedEof
+    )
+}
+
+/// Why a file that is not empty does not open.
+pub fn unopened(error: &redb::DatabaseError) -> String {
+    match ends_early(error) {
+        true => damaged_format("the file ends early"),
+        false => error.to_string(),
+    }
+}
+
+fn format_in(database: &impl ReadableDatabase) -> Result<Option<u16>, String> {
+    let rows = || {
+        let transaction = database.begin_read().ok()?;
+        let first = |table: TableDefinition<'static, &'static str, &'static [u8]>| {
+            let table = transaction.open_table(table).ok()?;
+            let (_, row) = table.iter().ok()?.next()?.ok()?;
+            Some(row.value().to_vec())
+        };
+        Some((first(STORE_ROOT)?, first(OWNER_MANIFEST)?))
+    };
+    let Some((root, manifest)) = rows() else {
+        return Ok(None);
+    };
+    let root = root_format(&root)?;
+    let manifest = declared_format(&manifest)
+        .map_err(|_| damaged_format("the owner manifest can not be read"))?;
+    if root == manifest {
+        return Ok(Some(root));
+    }
+    let reason = format!("the root names format {root} and the owner manifest format {manifest}");
+    Err(damaged_format(&reason))
 }
 
 /// The format number of an encoded root or manifest row, whatever else the row holds.
