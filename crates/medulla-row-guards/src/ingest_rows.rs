@@ -112,9 +112,10 @@ fn is_stub(row: &Row) -> bool {
     row.get("stub").and_then(Value::as_bool) == Some(true)
 }
 
-/// The property that holds the description of a record that a review approved, and the one that
-/// holds what the source says beside it (MEDULLA-TYPED-PACKS-R801.7).
+/// The property that holds the description of a record that a review approved
+/// (MEDULLA-TYPED-PACKS-R801.7).
 pub const APPROVED_DESCRIPTION: &str = "approved_description";
+/// The property that holds what the source says beside an approved description.
 pub const SOURCE_DESCRIPTION: &str = "source_description";
 
 /// Keep the approved description of the stored row `before` in the `row` a source sends anew.
