@@ -46,6 +46,11 @@ macro_rules! persistence_outbox {
                 .map_err(|_| "redb writer dropped outbox subscription completion".to_string())?
         }
 
+        fn outbox_writes(&self, graph_fname: &str) -> Option<u64> {
+            let shard = self.shard_for(graph_fname).shard.upgrade()?;
+            shard.scope_commits(graph_fname).ok()
+        }
+
         async fn claim_mutation_outbox(
             &self,
             graph_fname: &str,

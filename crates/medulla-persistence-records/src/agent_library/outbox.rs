@@ -65,6 +65,12 @@ impl AgentLibraryStore {
         self.mutations.outbox_claim(&owner, consumer, budget)
     }
 
+    /// How often this process has committed a write to `tenant_id`'s scope, read from memory.
+    pub fn outbox_writes(&self, tenant_id: &str) -> Result<u64, String> {
+        let owner = self.scope_handle(tenant_id)?;
+        Ok(self.mutations.scope_commits(&owner))
+    }
+
     /// Acknowledge one held lease in `tenant_id`'s scope.
     pub fn outbox_ack(
         &self,

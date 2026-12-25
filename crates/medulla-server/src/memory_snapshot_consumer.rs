@@ -41,6 +41,7 @@ mod worker {
     use super::*;
     use medulla_core::memory_snapshot as store;
     use medulla_mutation_types::memory_sync::{DocId, SyncRequest};
+    use medulla_server_api::outbox_follower::{Followers, Waits};
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_blob::blob::store::{ChunkStore, HolderChange, HolderId};
     use medulla_server_blob::blob::BlobStateExt;
@@ -55,6 +56,7 @@ mod worker {
 
     pub(super) async fn run(state: Arc<RwLock<ServerState>>) {
         let mut next_graph = 0_usize;
+        let mut followers = Followers::new(Waits::default());
         let mut last_tick = std::time::Instant::now();
         loop {
             if last_tick.elapsed() >= RETENTION_TICK {
@@ -64,7 +66,7 @@ mod worker {
                         "memory snapshot retention tick failed");
                 }
             }
-            match sweep(&state, &mut next_graph).await {
+            match sweep(&state, &mut next_graph, &mut followers).await {
                 Ok(true) => {}
                 Ok(false) => tokio::time::sleep(IDLE).await,
                 Err(error) => {
@@ -79,6 +81,7 @@ mod worker {
     async fn sweep(
         state: &Arc<RwLock<ServerState>>,
         next_graph: &mut usize,
+        followers: &mut Followers,
     ) -> Result<bool, String> {
         let mut graphs: Vec<String> = state
             .read()
@@ -99,7 +102,8 @@ mod worker {
         let mut progressed = false;
         let mut first_error = None;
         for offset in 0..count {
-            match sweep_graph(state, &graphs[(start + offset) % graphs.len()]).await {
+            let graph = &graphs[(start + offset) % graphs.len()];
+            match sweep_graph(state, graph, followers).await {
                 Ok(true) => progressed = true,
                 Ok(false) => {}
                 Err(error) => {
@@ -110,7 +114,11 @@ mod worker {
         first_error.map_or(Ok(progressed), Err)
     }
 
-    async fn sweep_graph(state: &Arc<RwLock<ServerState>>, graph: &str) -> Result<bool, String> {
+    async fn sweep_graph(
+        state: &Arc<RwLock<ServerState>>,
+        graph: &str,
+        followers: &mut Followers,
+    ) -> Result<bool, String> {
         let persistence = state
             .read()
             .await
@@ -118,14 +126,22 @@ mod worker {
             .clone()
             .ok_or("CONFLICT: memory snapshot consumer persistence is unavailable")?;
         let fname = medulla_kernel::persist::sanitize(graph);
+        let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+        let writes = persistence.outbox_writes(&fname);
+        let follower = followers.of(&fname);
+        if !follower.asks(writes, now_ms) {
+            return Ok(false);
+        }
         persistence
             .subscribe_mutation_outbox(&fname, CONSUMER, TOPIC)
             .await?;
-        let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
         let mut budget = medulla_transaction::OutboxClaimBudget::new(1, LEASE_MS, now_ms)?;
         let outcome = persistence
             .claim_mutation_outbox(&fname, CONSUMER, &mut budget)
             .await?;
+        if let Some(idle_until_ms) = outcome.idle_until_ms {
+            follower.find_nothing(writes, idle_until_ms, now_ms);
+        }
         let mut progressed = false;
         for lease in outcome.claims {
             match hold(state, graph, &lease.record.intent).await {

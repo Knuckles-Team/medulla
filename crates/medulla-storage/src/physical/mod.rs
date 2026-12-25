@@ -7,3 +7,4 @@ mod fault_latch;
 pub mod manifest;
 pub mod open_stores;
 pub mod root;
+mod scope_commits;

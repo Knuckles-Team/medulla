@@ -13,7 +13,7 @@ use medulla_transaction::ReplayResolution;
 use redb::ReadableTable;
 
 /// Reopen the same owner file and rebind its serving scope.
-fn reopen(
+pub(super) fn reopen(
     path: &Path,
     identity: MutationScopeIdentity,
 ) -> (Fixture, OwnedStoreHandle<LedgerOnlyOwner>) {

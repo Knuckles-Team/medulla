@@ -3,6 +3,7 @@ use crate::owner::{validate_declared_tables_write, validate_manifest_write};
 use crate::physical::clean_marker::CleanMarker;
 use crate::physical::fault_latch::StorageFaultLatch;
 use crate::physical::manifest::OwnerManifest;
+use crate::physical::scope_commits::{ScopeCommits, ServedScopes};
 use medulla_storage_recovery::codec::encode_bounded;
 use medulla_storage_recovery::physical::incarnation::{
     persisted_root, require_persisted_root, StoreIncarnation, STORE_ROOT_KEY,
@@ -18,7 +19,8 @@ use std::sync::Arc;
 /// A panic while holding a store handle lock may have left the handle half-updated;
 /// refuse to continue with it rather than recover silently (clippy.toml forbids
 /// `PoisonError::into_inner`).
-const STORE_LOCK_POISONED: &str = "store handle lock poisoned: a panic occurred while it was held";
+pub(super) const STORE_LOCK_POISONED: &str =
+    "store handle lock poisoned: a panic occurred while it was held";
 
 // NOTE: bare `mutation_batches`/`mutation_idempotency`/`mutation_outbox` are
 // DELIBERATELY NOT listed here. Those exact names are still the live,
@@ -87,9 +89,15 @@ pub struct ValidatedWrite {
     marker: Option<Arc<CleanMarker>>,
     /// The latch of the store: an I/O error of the commit sets it (R884.1).
     fault: Arc<StorageFaultLatch>,
+    served: ServedScopes,
 }
 
 impl ValidatedWrite {
+    /// Name a scope this transaction writes to, so that its commit is counted for it.
+    pub(crate) fn serve(&self, scope: String) {
+        self.served.serve(scope);
+    }
+
     /// Commit at [`WRITE_DURABILITY`].
     ///
     /// The one place a kernel write transaction ends durably, so the
@@ -109,9 +117,12 @@ impl ValidatedWrite {
         }
         let _phase = tracing::debug_span!("commit_phase", phase = "redb_commit").entered();
         let fault = self.fault;
-        self.transaction
+        let ended = self
+            .transaction
             .commit()
-            .map_err(|error| fault.of_commit(&error))
+            .map_err(|error| fault.of_commit(&error));
+        self.served.committed();
+        ended
     }
 
     /// Discard the transaction.
@@ -170,6 +181,7 @@ pub struct PhysicalStore {
     /// Set by the first I/O error of a write and never cleared
     /// (MEDULLA-DURABLE-KERNEL-R884.1).
     fault: Arc<StorageFaultLatch>,
+    scope_commits: Arc<ScopeCommits>,
     /// Clean-shutdown marker (R006.3). MUST stay the last field: its `Drop`
     /// has to run after `database` has been dropped. A live `ValidatedWrite`
     /// holds a second handle, which can only delay that `Drop`, never run it
@@ -306,7 +318,12 @@ impl PhysicalStore {
             transaction,
             marker: self.marker.lock().expect(STORE_LOCK_POISONED).clone(),
             fault: self.fault.clone(),
+            served: ServedScopes::new(Arc::clone(&self.scope_commits)),
         })
+    }
+
+    pub(crate) fn scope_commits(&self) -> &ScopeCommits {
+        &self.scope_commits
     }
 
     /// Revalidate the persisted root, the owner manifest and the declared
@@ -374,6 +391,7 @@ impl PhysicalStore {
     ) -> Self {
         Self {
             fault: Arc::new(StorageFaultLatch::new(physical_path.clone())),
+            scope_commits: Arc::default(),
             database: std::sync::RwLock::new(Some(database)),
             handle,
             physical_path,

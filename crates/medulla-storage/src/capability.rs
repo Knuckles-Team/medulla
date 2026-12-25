@@ -141,6 +141,7 @@ impl<'a, D: OwnerDomain> PhysicalWriteCapability<'a, D> {
         }
         let epoch = txn.binding_epoch();
         binding_for_write(store, transaction.get(), owner.identity())?;
+        transaction.get().serve(ledger_scope_key(owner.identity()));
         Ok(Self {
             transaction,
             store,

@@ -79,9 +79,9 @@ pub(crate) fn claim<D: OwnerDomain>(
             // An exhausted allowance still lets one retry through.
             let room = budget.allowance(&tenant).max(1);
             match idle::poll(&read, consumer, room, budget.now_ms()) {
-                idle::Poll::Idle => {
+                idle::Poll::Idle(until_ms) => {
                     budget.record(&tenant, 0);
-                    return Ok(OutboxClaimOutcome::claimed(Vec::new(), false, Vec::new()));
+                    return Ok(OutboxClaimOutcome::idle_until(until_ms));
                 }
                 idle::Poll::Work(prepared) => proven = prepared,
             }

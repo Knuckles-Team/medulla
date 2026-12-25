@@ -741,6 +741,12 @@ impl Shard {
             .outbox_subscribe(handle.as_ref(), consumer, topic)
     }
 
+    /// How often this process has committed a write to the graph's scope, read from memory.
+    pub fn scope_commits(&self, graph_fname: &str) -> Result<u64, String> {
+        let handle = self.graph(graph_fname)?;
+        Ok(self.mutations.scope_commits(handle.as_ref()))
+    }
+
     /// Claim up to `limit` pending outbox rows of one graph for one consumer.
     ///
     /// Selection and lease installation share one transaction, so queue

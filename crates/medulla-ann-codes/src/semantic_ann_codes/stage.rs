@@ -514,6 +514,10 @@ fn merge_claims(mut all: OutboxClaimOutcome, next: OutboxClaimOutcome) -> Outbox
     all.claims.extend(next.claims);
     all.dead_lettered.extend(next.dead_lettered);
     all.more_available |= next.more_available;
+    all.idle_until_ms = all
+        .idle_until_ms
+        .zip(next.idle_until_ms)
+        .map(|(first, second)| first.min(second));
     if next.deferred.is_none() || !all.claims.is_empty() {
         all.deferred = None;
     }

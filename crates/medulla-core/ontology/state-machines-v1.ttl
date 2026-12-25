@@ -12393,125 +12393,175 @@
     :firedBy :JoinedImportMachine_Event_Abandon .
 
 
+# spec: MEDULLA-DURABLE-KERNEL-R004.8
 # spec: MEDULLA-FEDERATED-QUERY-R004
-:ReasoningPauseState a owl:Class ;
-    rdfs:label "ReasoningPause State"@en ;
-    rdfs:comment "A state of the reasoning pause machine."@en ;
+:OutboxFollowerState a owl:Class ;
+    rdfs:label "OutboxFollower State"@en ;
+    rdfs:comment "A state of the outbox follower machine."@en ;
     rdfs:subClassOf :State .
 
-:ReasoningPauseTerminalState a owl:Class ;
-    rdfs:label "ReasoningPause Terminal State"@en ;
-    rdfs:comment "A terminal state of the reasoning pause machine."@en ;
-    rdfs:subClassOf :TerminalState, :ReasoningPauseState .
+:OutboxFollowerTerminalState a owl:Class ;
+    rdfs:label "OutboxFollower Terminal State"@en ;
+    rdfs:comment "A terminal state of the outbox follower machine."@en ;
+    rdfs:subClassOf :TerminalState, :OutboxFollowerState .
 
-:ReasoningPauseTransition a owl:Class ;
-    rdfs:label "ReasoningPause Transition"@en ;
-    rdfs:comment "A transition of the reasoning pause machine."@en ;
+:OutboxFollowerTransition a owl:Class ;
+    rdfs:label "OutboxFollower Transition"@en ;
+    rdfs:comment "A transition of the outbox follower machine."@en ;
     rdfs:subClassOf :Transition .
 
-:ReasoningPauseEvent a owl:Class ;
-    rdfs:label "ReasoningPause Event"@en ;
-    rdfs:comment "An event of the reasoning pause machine."@en ;
+:OutboxFollowerEvent a owl:Class ;
+    rdfs:label "OutboxFollower Event"@en ;
+    rdfs:comment "An event of the outbox follower machine."@en ;
     rdfs:subClassOf :TransitionEvent .
 
-:ReasoningPauseGuard a owl:Class ;
-    rdfs:label "ReasoningPause Guard"@en ;
-    rdfs:comment "A guard of the reasoning pause machine."@en ;
+:OutboxFollowerGuard a owl:Class ;
+    rdfs:label "OutboxFollower Guard"@en ;
+    rdfs:comment "A guard of the outbox follower machine."@en ;
     rdfs:subClassOf :TransitionGuard .
 
-:ReasoningPauseMachine a :StateMachine ;
-    rdfs:label "Reasoning pause machine"@en ;
-    rdfs:comment "Whether the reasoning image of a graph follows the graph or waits after a stop. The clock ends a pause, so it ends also when the worker that paused is gone."@en ;
-    :initialState :ReasoningPauseMachine_Following ;
-    :hasState :ReasoningPauseMachine_Following, :ReasoningPauseMachine_Paused, :ReasoningPauseMachine_Retrying .
+:OutboxFollowerMachine a :StateMachine ;
+    rdfs:label "Outbox follower machine"@en ;
+    rdfs:comment "How a worker follows one outbox stream: it asks for rows, is quiet while there is nothing to do, and pauses after a stop. The clock ends a pause, so it ends also when the worker that paused is gone."@en ;
+    :initialState :OutboxFollowerMachine_Asking ;
+    :hasState :OutboxFollowerMachine_Asking, :OutboxFollowerMachine_Quiet, :OutboxFollowerMachine_Paused, :OutboxFollowerMachine_Retrying .
 
-:ReasoningPauseMachine_Following a :ReasoningPauseState ;
-    rdfs:label "Reasoning pause Following"@en ;
-    rdfs:comment "The worker applies what the graph writes."@en ;
-    :storedForm "following" .
+:OutboxFollowerMachine_Asking a :OutboxFollowerState ;
+    rdfs:label "Outbox follower Asking"@en ;
+    rdfs:comment "The worker asks the stream for rows."@en ;
+    :storedForm "asking" .
 
-:ReasoningPauseMachine_Paused a :ReasoningPauseState ;
-    rdfs:label "Reasoning pause Paused"@en ;
-    rdfs:comment "The worker stopped and leaves the graph alone until the deadline."@en ;
+:OutboxFollowerMachine_Quiet a :OutboxFollowerState ;
+    rdfs:label "Outbox follower Quiet"@en ;
+    rdfs:comment "The stream had nothing to do. The worker asks again after a write or at the deadline."@en ;
+    :storedForm "quiet" .
+
+:OutboxFollowerMachine_Paused a :OutboxFollowerState ;
+    rdfs:label "Outbox follower Paused"@en ;
+    rdfs:comment "The worker stopped at a row and leaves the stream alone until the deadline."@en ;
     :storedForm "paused" .
 
-:ReasoningPauseMachine_Retrying a :ReasoningPauseState ;
-    rdfs:label "Reasoning pause Retrying"@en ;
-    rdfs:comment "The deadline has passed and the worker tries again."@en ;
+:OutboxFollowerMachine_Retrying a :OutboxFollowerState ;
+    rdfs:label "Outbox follower Retrying"@en ;
+    rdfs:comment "The pause has ended and the worker tries the row again."@en ;
     :storedForm "retrying" .
 
-:ReasoningPauseMachine_Event_Stop a :ReasoningPauseEvent ;
-    rdfs:label "Reasoning pause Stop"@en ;
-    rdfs:comment "The worker had to stop on the graph."@en .
+:OutboxFollowerMachine_Event_Stop a :OutboxFollowerEvent ;
+    rdfs:label "Outbox follower Stop"@en ;
+    rdfs:comment "The worker stopped at a row that it could not settle."@en .
 
-:ReasoningPauseMachine_Event_Elapse a :ReasoningPauseEvent ;
-    rdfs:label "Reasoning pause Elapse"@en ;
+:OutboxFollowerMachine_Event_Elapse a :OutboxFollowerEvent ;
+    rdfs:label "Outbox follower Elapse"@en ;
     rdfs:comment "A worker looks at the clock."@en .
 
-:ReasoningPauseMachine_Event_ReachEnd a :ReasoningPauseEvent ;
-    rdfs:label "Reasoning pause ReachEnd"@en ;
-    rdfs:comment "The worker reached the end of the rows."@en .
+:OutboxFollowerMachine_Event_ReachEnd a :OutboxFollowerEvent ;
+    rdfs:label "Outbox follower ReachEnd"@en ;
+    rdfs:comment "The worker settled every row it had claimed."@en .
 
-:ReasoningPauseMachine_Guard_DeadlinePassed a :ReasoningPauseGuard ;
-    rdfs:label "Reasoning pause DeadlinePassed"@en ;
-    rdfs:comment "Guard: the deadline of the pause has passed."@en .
+:OutboxFollowerMachine_Event_FindNothing a :OutboxFollowerEvent ;
+    rdfs:label "Outbox follower FindNothing"@en ;
+    rdfs:comment "The stream proved that it has nothing to do."@en .
 
-:ReasoningPauseMachine_R01 a :ReasoningPauseTransition ;
-    rdfs:label "Reasoning pause R01"@en ;
-    :edgeId "R01" ;
-    :fromState :ReasoningPauseMachine_Following ;
-    :toState :ReasoningPauseMachine_Paused ;
-    :firedBy :ReasoningPauseMachine_Event_Stop .
+:OutboxFollowerMachine_Event_Write a :OutboxFollowerEvent ;
+    rdfs:label "Outbox follower Write"@en ;
+    rdfs:comment "A write to the scope of the stream was committed."@en .
 
-:ReasoningPauseMachine_R02 a :ReasoningPauseTransition ;
-    rdfs:label "Reasoning pause R02"@en ;
-    :edgeId "R02" ;
-    :fromState :ReasoningPauseMachine_Paused ;
-    :toState :ReasoningPauseMachine_Paused ;
-    :firedBy :ReasoningPauseMachine_Event_Stop .
+:OutboxFollowerMachine_Guard_DeadlinePassed a :OutboxFollowerGuard ;
+    rdfs:label "Outbox follower DeadlinePassed"@en ;
+    rdfs:comment "Guard: the deadline of the wait has passed."@en .
 
-:ReasoningPauseMachine_R03 a :ReasoningPauseTransition ;
-    rdfs:label "Reasoning pause R03"@en ;
-    :edgeId "R03" ;
-    :fromState :ReasoningPauseMachine_Retrying ;
-    :toState :ReasoningPauseMachine_Paused ;
-    :firedBy :ReasoningPauseMachine_Event_Stop .
+:OutboxFollowerMachine_F01 a :OutboxFollowerTransition ;
+    rdfs:label "Outbox follower F01"@en ;
+    :edgeId "F01" ;
+    :fromState :OutboxFollowerMachine_Asking ;
+    :toState :OutboxFollowerMachine_Paused ;
+    :firedBy :OutboxFollowerMachine_Event_Stop .
 
-:ReasoningPauseMachine_R04 a :ReasoningPauseTransition ;
-    rdfs:label "Reasoning pause R04"@en ;
-    :edgeId "R04" ;
-    :fromState :ReasoningPauseMachine_Paused ;
-    :toState :ReasoningPauseMachine_Retrying ;
-    :guardedBy :ReasoningPauseMachine_Guard_DeadlinePassed ;
-    :firedBy :ReasoningPauseMachine_Event_Elapse .
+:OutboxFollowerMachine_F02 a :OutboxFollowerTransition ;
+    rdfs:label "Outbox follower F02"@en ;
+    :edgeId "F02" ;
+    :fromState :OutboxFollowerMachine_Paused ;
+    :toState :OutboxFollowerMachine_Paused ;
+    :firedBy :OutboxFollowerMachine_Event_Stop .
 
-:ReasoningPauseMachine_R05 a :ReasoningPauseTransition ;
-    rdfs:label "Reasoning pause R05"@en ;
-    :edgeId "R05" ;
-    :fromState :ReasoningPauseMachine_Paused ;
-    :toState :ReasoningPauseMachine_Paused ;
-    :firedBy :ReasoningPauseMachine_Event_Elapse .
+:OutboxFollowerMachine_F03 a :OutboxFollowerTransition ;
+    rdfs:label "Outbox follower F03"@en ;
+    :edgeId "F03" ;
+    :fromState :OutboxFollowerMachine_Retrying ;
+    :toState :OutboxFollowerMachine_Paused ;
+    :firedBy :OutboxFollowerMachine_Event_Stop .
 
-:ReasoningPauseMachine_R06 a :ReasoningPauseTransition ;
-    rdfs:label "Reasoning pause R06"@en ;
-    :edgeId "R06" ;
-    :fromState :ReasoningPauseMachine_Following ;
-    :toState :ReasoningPauseMachine_Following ;
-    :firedBy :ReasoningPauseMachine_Event_ReachEnd .
+:OutboxFollowerMachine_F04 a :OutboxFollowerTransition ;
+    rdfs:label "Outbox follower F04"@en ;
+    :edgeId "F04" ;
+    :fromState :OutboxFollowerMachine_Paused ;
+    :toState :OutboxFollowerMachine_Retrying ;
+    :guardedBy :OutboxFollowerMachine_Guard_DeadlinePassed ;
+    :firedBy :OutboxFollowerMachine_Event_Elapse .
 
-:ReasoningPauseMachine_R07 a :ReasoningPauseTransition ;
-    rdfs:label "Reasoning pause R07"@en ;
-    :edgeId "R07" ;
-    :fromState :ReasoningPauseMachine_Paused ;
-    :toState :ReasoningPauseMachine_Following ;
-    :firedBy :ReasoningPauseMachine_Event_ReachEnd .
+:OutboxFollowerMachine_F05 a :OutboxFollowerTransition ;
+    rdfs:label "Outbox follower F05"@en ;
+    :edgeId "F05" ;
+    :fromState :OutboxFollowerMachine_Paused ;
+    :toState :OutboxFollowerMachine_Paused ;
+    :firedBy :OutboxFollowerMachine_Event_Elapse .
 
-:ReasoningPauseMachine_R08 a :ReasoningPauseTransition ;
-    rdfs:label "Reasoning pause R08"@en ;
-    :edgeId "R08" ;
-    :fromState :ReasoningPauseMachine_Retrying ;
-    :toState :ReasoningPauseMachine_Following ;
-    :firedBy :ReasoningPauseMachine_Event_ReachEnd .
+:OutboxFollowerMachine_F06 a :OutboxFollowerTransition ;
+    rdfs:label "Outbox follower F06"@en ;
+    :edgeId "F06" ;
+    :fromState :OutboxFollowerMachine_Asking ;
+    :toState :OutboxFollowerMachine_Asking ;
+    :firedBy :OutboxFollowerMachine_Event_ReachEnd .
+
+:OutboxFollowerMachine_F07 a :OutboxFollowerTransition ;
+    rdfs:label "Outbox follower F07"@en ;
+    :edgeId "F07" ;
+    :fromState :OutboxFollowerMachine_Paused ;
+    :toState :OutboxFollowerMachine_Asking ;
+    :firedBy :OutboxFollowerMachine_Event_ReachEnd .
+
+:OutboxFollowerMachine_F08 a :OutboxFollowerTransition ;
+    rdfs:label "Outbox follower F08"@en ;
+    :edgeId "F08" ;
+    :fromState :OutboxFollowerMachine_Retrying ;
+    :toState :OutboxFollowerMachine_Asking ;
+    :firedBy :OutboxFollowerMachine_Event_ReachEnd .
+
+:OutboxFollowerMachine_F09 a :OutboxFollowerTransition ;
+    rdfs:label "Outbox follower F09"@en ;
+    :edgeId "F09" ;
+    :fromState :OutboxFollowerMachine_Asking ;
+    :toState :OutboxFollowerMachine_Quiet ;
+    :firedBy :OutboxFollowerMachine_Event_FindNothing .
+
+:OutboxFollowerMachine_F10 a :OutboxFollowerTransition ;
+    rdfs:label "Outbox follower F10"@en ;
+    :edgeId "F10" ;
+    :fromState :OutboxFollowerMachine_Retrying ;
+    :toState :OutboxFollowerMachine_Quiet ;
+    :firedBy :OutboxFollowerMachine_Event_FindNothing .
+
+:OutboxFollowerMachine_F11 a :OutboxFollowerTransition ;
+    rdfs:label "Outbox follower F11"@en ;
+    :edgeId "F11" ;
+    :fromState :OutboxFollowerMachine_Quiet ;
+    :toState :OutboxFollowerMachine_Asking ;
+    :firedBy :OutboxFollowerMachine_Event_Write .
+
+:OutboxFollowerMachine_F12 a :OutboxFollowerTransition ;
+    rdfs:label "Outbox follower F12"@en ;
+    :edgeId "F12" ;
+    :fromState :OutboxFollowerMachine_Quiet ;
+    :toState :OutboxFollowerMachine_Asking ;
+    :guardedBy :OutboxFollowerMachine_Guard_DeadlinePassed ;
+    :firedBy :OutboxFollowerMachine_Event_Elapse .
+
+:OutboxFollowerMachine_F13 a :OutboxFollowerTransition ;
+    rdfs:label "Outbox follower F13"@en ;
+    :edgeId "F13" ;
+    :fromState :OutboxFollowerMachine_Quiet ;
+    :toState :OutboxFollowerMachine_Quiet ;
+    :firedBy :OutboxFollowerMachine_Event_Elapse .
 
 # spec: MEDULLA-DURABLE-KERNEL-R862.20
 # The engine hold machine. The Rust edge table ENGINE_HOLD_MACHINE is the same table; the

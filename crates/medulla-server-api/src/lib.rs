@@ -58,6 +58,8 @@ pub mod system_bootstrap;
 
 /// The short wait of a call for its own graph (MEDULLA-DURABLE-KERNEL-R086.12).
 pub mod opening_wait;
+/// Where a worker stands on the outbox streams it follows.
+pub mod outbox_follower;
 
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)

@@ -19,37 +19,37 @@ use crate::outbox::{graft_fenced_in_read, index};
 use crate::tables::OUTBOX_DELIVERIES;
 use medulla_storage::{ledger_scope_key, OwnerDomain, ScopedRead};
 
-/// Whether a claim by `consumer` at `now_ms` would find no row to lease and no
-/// delivery state to move.
+/// The instant before which a claim by `consumer` at `now_ms` or later finds no row to lease and no
+/// delivery state to move, as long as no write to the scope is committed.
 ///
-/// `true` only when the snapshot proves it: the subscription exists, no fence,
+/// `Some` only when the snapshot proves it: the subscription exists, no fence,
 /// backfill, rewind or prune is outstanding, and every row past the resolved
-/// prefix is held by a live lease. Anything else is `false`, and the admitted
-/// claim decides; it alone refuses, so its refusals keep their one wording. A
+/// prefix is held by a live lease, the first of which ends at that instant. Anything else is
+/// `None`, and the admitted claim decides; it alone refuses, so its refusals keep their one wording. A
 /// row committed after the snapshot is found by the next poll, exactly as a row
 /// committed after an admitted claim is.
 pub(super) fn nothing_to_claim<D: OwnerDomain>(
     read: &ScopedRead<'_, D>,
     consumer: &str,
     now_ms: u64,
-) -> Result<bool, String> {
+) -> Result<Option<u64>, String> {
     let identity = read.scope();
     let scope = ledger_scope_key(identity);
     if graft_fenced_in_read(read, identity)?
         || !index::backfill_complete_in_read(read, identity)?
         || rewind_is_pending_in_read(read, &scope, consumer)?
     {
-        return Ok(false);
+        return Ok(None);
     }
     let Some(topic) = subscribed_topic_in_read(read, &scope, consumer)? else {
-        return Ok(false);
+        return Ok(None);
     };
     crate::outbox::cursor::read_cursor(read, consumer)?;
     crate::outbox::status::consumer_state(read, &scope, consumer)?;
     let cursor = read_claim_cursor_in_read(read, &scope, consumer, identity)?;
     validate_claim_cursor_in_read(read, &scope, &topic, identity, &cursor)?;
     if !prune_is_complete_in_read(read, &scope, consumer, cursor.resolved_through.as_ref())? {
-        return Ok(false);
+        return Ok(None);
     }
     let page = index::scan_in_read(
         read,
@@ -59,29 +59,30 @@ pub(super) fn nothing_to_claim<D: OwnerDomain>(
         MAX_CLAIM_SCAN_ROWS,
     )?;
     if page.truncated || page.entries.len() >= OUTBOX_QUEUE_CAPACITY as usize {
-        return Ok(false);
+        return Ok(None);
     }
+    let mut until_ms = u64::MAX;
     for entry in &page.entries {
-        let held = validated_delivery_in_read(
+        let delivery = validated_delivery_in_read(
             read,
             &scope,
             &topic,
             consumer,
             &entry.position,
             cursor.acked_through.as_ref(),
-        )?
-        .is_some_and(|delivery| delivery.leased_at(now_ms));
-        if !held {
-            return Ok(false);
+        )?;
+        match delivery {
+            Some(held) if held.leased_at(now_ms) => until_ms = until_ms.min(held.lease_until_ms),
+            _ => return Ok(None),
         }
     }
-    Ok(true)
+    Ok(Some(until_ms))
 }
 
 /// What a poll found in its snapshot.
 pub(super) enum Poll {
-    /// Proven: there is nothing to lease and nothing to move.
-    Idle,
+    /// Proven: there is nothing to lease and nothing to move before this instant.
+    Idle(u64),
     /// The admitted claim decides, with these records prepared for it.
     Work(ProvenRows),
 }
@@ -94,8 +95,8 @@ pub(super) fn poll<D: OwnerDomain>(
     room: u32,
     now_ms: u64,
 ) -> Poll {
-    if nothing_to_claim(read, consumer, now_ms).unwrap_or(false) {
-        return Poll::Idle;
+    if let Ok(Some(until_ms)) = nothing_to_claim(read, consumer, now_ms) {
+        return Poll::Idle(until_ms);
     }
     Poll::Work(prepare(read, consumer, room, now_ms).unwrap_or_default())
 }

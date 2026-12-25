@@ -397,6 +397,14 @@ pub trait PersistenceBackend: Send + Sync {
         Err("persistence backend does not support durable outbox subscriptions".to_string())
     }
 
+    /// How often this process has committed a write to `graph_fname`'s scope, read from memory. A
+    /// worker that found nothing to claim asks again when the count has moved
+    /// (MEDULLA-DURABLE-KERNEL-R004.8). `None` when the backend does not count.
+    #[cfg(feature = "redb")]
+    fn outbox_writes(&self, _graph_fname: &str) -> Option<u64> {
+        None
+    }
+
     /// Atomically lease pending outbox rows of `graph_fname`'s scope for one
     /// durable consumer. The default fails closed because a read-then-mark
     /// implementation can duplicate or lose projection work under concurrency.

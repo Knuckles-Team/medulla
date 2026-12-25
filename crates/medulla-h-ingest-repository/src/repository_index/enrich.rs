@@ -732,6 +732,7 @@ mod worker {
     use medulla_protocol_types::change_envelope::MaterialClass;
     use medulla_protocol_types::protocol::{Method, Request};
     use medulla_server_api::api::persistence::PersistenceBackend;
+    use medulla_server_api::outbox_follower::{Followers, Waits};
     use medulla_server_api::state::ServerState;
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_cdc::cdc::CdcStateExt;
@@ -745,8 +746,9 @@ mod worker {
 
     pub async fn run(state: Arc<RwLock<ServerState>>, timeout_ms: u64, history: HistoryConfig) {
         let mut next_graph = 0_usize;
+        let mut followers = Followers::new(Waits::default());
         loop {
-            match sweep(&state, &mut next_graph, timeout_ms, history).await {
+            match sweep(&state, &mut next_graph, &mut followers, timeout_ms, history).await {
                 Ok(true) => {}
                 Ok(false) => tokio::time::sleep(IDLE).await,
                 Err(error) => {
@@ -761,6 +763,7 @@ mod worker {
     async fn sweep(
         state: &Arc<RwLock<ServerState>>,
         next_graph: &mut usize,
+        followers: &mut Followers,
         timeout_ms: u64,
         history: HistoryConfig,
     ) -> Result<bool, String> {
@@ -784,7 +787,7 @@ mod worker {
         let mut first_error = None;
         for offset in 0..count {
             let graph = &graphs[(start + offset) % graphs.len()];
-            match sweep_graph(state, graph, timeout_ms, history).await {
+            match sweep_graph(state, graph, followers, timeout_ms, history).await {
                 Ok(true) => progressed = true,
                 Ok(false) => {}
                 Err(error) => {
@@ -798,6 +801,7 @@ mod worker {
     async fn sweep_graph(
         state: &Arc<RwLock<ServerState>>,
         graph: &str,
+        followers: &mut Followers,
         timeout_ms: u64,
         history: HistoryConfig,
     ) -> Result<bool, String> {
@@ -808,14 +812,22 @@ mod worker {
             .clone()
             .ok_or("CONFLICT: repository enrichment persistence is unavailable")?;
         let fname = medulla_kernel::persist::sanitize(graph);
+        let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+        let writes = persistence.outbox_writes(&fname);
+        let follower = followers.of(&fname);
+        if !follower.asks(writes, now_ms) {
+            return Ok(false);
+        }
         persistence
             .subscribe_mutation_outbox(&fname, CONSUMER, TOPIC)
             .await?;
-        let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
         let mut budget = medulla_transaction::OutboxClaimBudget::new(1, LEASE_MS, now_ms)?;
         let outcome = persistence
             .claim_mutation_outbox(&fname, CONSUMER, &mut budget)
             .await?;
+        if let Some(idle_until_ms) = outcome.idle_until_ms {
+            follower.find_nothing(writes, idle_until_ms, now_ms);
+        }
         let mut progressed = false;
         for lease in outcome.claims {
             // Outside a request: the item keeps its own notes of stored rows it can not read.

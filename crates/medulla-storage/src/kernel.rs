@@ -613,6 +613,13 @@ impl MutationOwnerAuthority {
         self.store.incarnation()
     }
 
+    /// A count that moves with every write this process commits to `owner`'s scope and that differs
+    /// for each opening of the store. Read from memory (MEDULLA-DURABLE-KERNEL-R004.8).
+    pub fn scope_commits<D: OwnerDomain>(&self, owner: &OwnedStoreHandle<D>) -> u64 {
+        let scope = crate::ledger_scope_key(owner.identity());
+        self.store.scope_commits().of(&scope)
+    }
+
     /// Digest of the persisted owner manifest anchored to this incarnation.
     pub fn owner_authority_digest(&self) -> Result<[u8; 32], String> {
         Ok(current_owner_manifest(&self.store)?.authority_digest(self.store.incarnation()))

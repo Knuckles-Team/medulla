@@ -22,6 +22,13 @@ impl MutationKernel {
         crate::outbox::subscribe(&self.authority, owner, consumer, topic)
     }
 
+    /// How often this process has committed a write to `owner`'s scope since the store was
+    /// opened, read from memory. Together with [`OutboxClaimOutcome::idle_until_ms`] it tells a
+    /// worker when to claim again.
+    pub fn scope_commits<D: OwnerDomain>(&self, owner: &OwnedStoreHandle<D>) -> u64 {
+        self.authority.scope_commits(owner)
+    }
+
     /// Claim pending outbox rows of `owner`'s scope for one durable consumer.
     ///
     /// Rows come in commit order from a durable scan position, each under a

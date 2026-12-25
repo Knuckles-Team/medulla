@@ -1898,9 +1898,9 @@ fn joined_import_machine_matches_edge_table() {
 
 // spec: MEDULLA-FEDERATED-QUERY-R004
 #[test]
-fn reasoning_pause_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_types_contract::reasoning_pause_machine::REASONING_PAUSE_MACHINE);
-    sm::assert_extends_core("ReasoningPause");
+fn outbox_follower_machine_matches_edge_table() {
+    sm::assert_matches(&medulla_types_contract::outbox_follower_machine::OUTBOX_FOLLOWER_MACHINE);
+    sm::assert_extends_core("OutboxFollower");
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R862.20

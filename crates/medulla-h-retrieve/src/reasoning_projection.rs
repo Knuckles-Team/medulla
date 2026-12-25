@@ -346,7 +346,9 @@ async fn process_graph(
     budget: &mut OutboxClaimBudget,
 ) -> bool {
     let graph_fname = medulla_kernel::persist::sanitize(graph);
-    if pause::waits(&graph_fname, (context.clock)()) {
+    // Counted before the claim reads the store, so a write that lands in between is asked for.
+    let writes = context.persistence.outbox_writes(&graph_fname);
+    if !pause::asks(&graph_fname, writes, (context.clock)()) {
         return false;
     }
     if !initialize_index(
@@ -387,6 +389,7 @@ async fn process_graph(
                 && reset_retired_projection(context.persist_dir.clone(), graph_fname.clone()).await
             {
                 subscribed_graphs().write().await.remove(&graph_fname);
+                pause::forget(&graph_fname);
             }
             return false;
         }
@@ -394,6 +397,10 @@ async fn process_graph(
     if outcome.is_deferred()
         || !recovery::rebuild_after_skipped(context, &graph_fname, core, &outcome).await
     {
+        return false;
+    }
+    if let Some(idle_until_ms) = outcome.idle_until_ms {
+        pause::after_nothing(&graph_fname, writes, idle_until_ms, (context.clock)());
         return false;
     }
     let leased = outcome.claims.len();
@@ -1839,6 +1846,7 @@ mod tests {
                 deferred: Some(medulla_transaction::OutboxDeferral::BudgetSpent),
                 more_available: true,
                 dead_lettered: Vec::new(),
+                idle_until_ms: None,
             })
         }
 
@@ -1884,6 +1892,101 @@ mod tests {
             Some(medulla_transaction::OutboxDeferral::BudgetSpent)
         );
         assert!(load_index(Some(&root_str), &graph).unwrap().is_some());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A store whose graphs have nothing to claim. It counts the claims of each graph.
+    #[cfg(feature = "redb")]
+    #[derive(Default)]
+    struct QuietBackend {
+        writes: StdMutex<HashMap<String, u64>>,
+        claims: StdMutex<Vec<String>>,
+    }
+
+    #[cfg(feature = "redb")]
+    #[async_trait::async_trait]
+    impl medulla_server_api::api::persistence::PersistenceBackend for QuietBackend {
+        async fn load_all(
+            &self,
+            _state: &Arc<RwLock<medulla_server_api::state::ServerState>>,
+        ) -> Result<usize, String> {
+            Ok(0)
+        }
+
+        async fn record_durable(&self, _graph_fname: &str, _method: &Method) -> Result<(), String> {
+            Ok(())
+        }
+
+        async fn subscribe_mutation_outbox(
+            &self,
+            _graph_fname: &str,
+            _consumer: &str,
+            _topic: &str,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn outbox_writes(&self, graph_fname: &str) -> Option<u64> {
+            let writes = self.writes.lock().unwrap();
+            Some(writes.get(graph_fname).copied().unwrap_or(0))
+        }
+
+        async fn claim_mutation_outbox(
+            &self,
+            graph_fname: &str,
+            _consumer: &str,
+            _budget: &mut medulla_transaction::OutboxClaimBudget,
+        ) -> Result<medulla_transaction::OutboxClaimOutcome, String> {
+            self.claims.lock().unwrap().push(graph_fname.to_string());
+            Ok(medulla_transaction::OutboxClaimOutcome {
+                claims: Vec::new(),
+                deferred: None,
+                more_available: false,
+                dead_lettered: Vec::new(),
+                idle_until_ms: Some(u64::MAX),
+            })
+        }
+
+        fn shutdown(&self) {}
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R004.8
+    /// Of a hundred quiet graphs a sweep asks the one that was written to. Every graph is asked
+    /// once after the start, and once again after the longest silence.
+    #[cfg(feature = "redb")]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_sweep_asks_only_the_graphs_that_were_written_to() {
+        static NOW_MS: AtomicU64 = AtomicU64::new(1_000_000);
+        let root = test_root();
+        let backend = Arc::new(QuietBackend::default());
+        let core = Arc::new(medulla_graph_core::graph::GraphCore::new());
+        let name = |index: usize| format!("quiet-{}-{index:03}", std::process::id());
+        let context = ProjectionContext {
+            persistence: backend.clone(),
+            persist_dir: Some(root.to_string_lossy().to_string()),
+            graphs: (0..100).map(|index| (name(index), core.clone())).collect(),
+            clock: || NOW_MS.load(Ordering::SeqCst),
+        };
+        let asked = || std::mem::take(&mut *backend.claims.lock().unwrap());
+
+        assert!(!process_graphs(&context).await);
+        assert_eq!(asked().len(), 100);
+        for _ in 0..20 {
+            assert!(!process_graphs(&context).await);
+        }
+        assert_eq!(asked(), Vec::<String>::new());
+
+        backend.writes.lock().unwrap().insert(name(42), 1);
+        for _ in 0..20 {
+            assert!(!process_graphs(&context).await);
+        }
+        assert_eq!(asked(), [name(42)]);
+
+        NOW_MS.fetch_add(CLAIM_LEASE_MS, Ordering::SeqCst);
+        for _ in 0..20 {
+            assert!(!process_graphs(&context).await);
+        }
+        assert_eq!(asked().len(), 100);
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1939,6 +2042,7 @@ mod tests {
                 claims: Vec::new(),
                 deferred: None,
                 more_available: false,
+                idle_until_ms: None,
                 dead_lettered: vec![medulla_transaction::OutboxPosition {
                     sequence: 1,
                     created_at_ms: 1,
@@ -2352,14 +2456,14 @@ mod tests {
         for _ in 0..6 {
             pause::after_stop(graph, now);
             let begin = now;
-            while pause::waits(graph, now) {
+            while !pause::asks(graph, None, now) {
                 now += 1_000;
             }
             lengths.push((now - begin) / CLAIM_LEASE_MS);
         }
         assert_eq!(lengths, [1, 2, 4, 8, 8, 8]);
         pause::clear(graph);
-        assert!(!pause::waits(graph, 0));
+        assert!(pause::asks(graph, None, 0));
     }
 
     /// The worker that paused is gone. The clock ends the pause for the next one, which waits
@@ -2374,14 +2478,14 @@ mod tests {
             panic!("the worker ends");
         });
         assert!(gone.join().is_err());
-        assert!(pause::waits(graph, 1_000 + CLAIM_LEASE_MS));
-        assert!(!pause::waits(graph, 1_001 + CLAIM_LEASE_MS));
+        assert!(!pause::asks(graph, None, 1_000 + CLAIM_LEASE_MS));
+        assert!(pause::asks(graph, None, 1_001 + CLAIM_LEASE_MS));
         // The clock may be read again without a new wait.
-        assert!(!pause::waits(graph, 1_000));
+        assert!(pause::asks(graph, None, 1_000));
         pause::after_stop(graph, 0);
-        assert!(pause::waits(graph, CLAIM_LEASE_MS + 1));
+        assert!(!pause::asks(graph, None, CLAIM_LEASE_MS + 1));
         pause::clear(graph);
-        assert!(!pause::waits(graph, 0));
+        assert!(pause::asks(graph, None, 0));
     }
 
     #[cfg(feature = "redb")]

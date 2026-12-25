@@ -26,6 +26,8 @@
 //!   a row behind the offset is acknowledged without a commit.
 //! * A newer revision replaces the older revision's triples in one commit.
 //! * A retired entry removes its triples.
+//! * The rows of one page that share their originator are committed together: one commit of the
+//!   graph, all of them or none. When it is refused, each row commits alone.
 //! * A crash between the commit and the acknowledgement redelivers the row,
 //!   which the offset then skips.
 //! * Rows settle in claim order. A row the originator may not project (it holds no role in the
@@ -45,8 +47,6 @@ use tokio::sync::RwLock;
 
 use medulla_server_api::state::ServerState;
 
-#[cfg(all(feature = "redb", feature = "rdf"))]
-mod follower;
 #[cfg(feature = "rdf")]
 pub mod map;
 #[cfg(feature = "rdf")]
@@ -297,6 +297,7 @@ pub fn draft_for_step(
 /// The sweep loop: claim, project, commit, acknowledge.
 #[cfg(all(feature = "redb", feature = "rdf"))]
 pub mod worker {
+    use std::collections::{HashSet, VecDeque};
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -307,18 +308,22 @@ pub mod worker {
     use medulla_persistence_records::agent_library::{
         AgentLibraryStore, AGENT_LIBRARY_OUTBOX_TOPIC,
     };
+    use medulla_protocol_types::change_envelope::ChangeEnvelopeDraft;
     use medulla_protocol_types::protocol::{Method, Request};
     use medulla_protocol_types_result_contract::change_envelope::{
         ChangeCursor, ContentVersion, CursorPosition,
     };
-    use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_protocol_types_result_contract::result_contract::transactions::{
+        ChangeEnvelopeBatch, ChangeEnvelopeOutcome,
+    };
+    use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+    use medulla_server_api::outbox_follower::{Follower, Waits};
     use medulla_server_api::state::ServerState;
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_transaction::OutboxWrite;
     use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome, OutboxRejectReason};
     use medulla_work_types::scheduler_config::{OrchestrationLimits, SchedulerConfig};
 
-    pub use super::follower::Follower;
     use super::{
         content_object_id, cursor_partition, draft_for_step, plan_component_step, plan_step,
         ProjectionStep, COMPONENT_CURSOR_SOURCE, CURSOR_SOURCE,
@@ -334,6 +339,21 @@ pub mod worker {
     /// The component stream's durable consumer name on the same outbox
     /// (MEDULLA-ORCH-VOCAB-R003.6).
     pub const COMPONENT_CONSUMER: &str = "agent-component-projection";
+
+    /// Where the worker stands on one stream.
+    pub struct Standing {
+        subscribed: bool,
+        follower: Follower,
+    }
+
+    impl Default for Standing {
+        fn default() -> Self {
+            Self {
+                subscribed: false,
+                follower: Follower::new(Waits::default()),
+            }
+        }
+    }
 
     /// One outbox stream the worker projects: the entry stream or the component stream.
     #[derive(Clone, Copy, PartialEq, Eq)]
@@ -444,7 +464,7 @@ pub mod worker {
     }
 
     async fn run_stream(state: Arc<RwLock<ServerState>>, stream: Stream) {
-        let follower = Follower::default();
+        let mut standing = Standing::default();
         let mut turns = 0_u64;
         loop {
             turns += 1;
@@ -453,7 +473,7 @@ pub mod worker {
                 turns,
             );
             let arrivals = Arrivals::from_now(&state).await;
-            match sweep_stream(&state, &follower, stream, now_ms()).await {
+            match sweep_stream(&state, &mut standing, stream, now_ms()).await {
                 Ok(true) => {}
                 Ok(false) => arrivals.wait(IDLE).await,
                 Err(error) => {
@@ -476,37 +496,34 @@ pub mod worker {
     /// Returns whether it settled any row, so an idle or failing worker backs off.
     pub async fn sweep(
         state: &Arc<RwLock<ServerState>>,
-        follower: &Follower,
+        standing: &mut Standing,
     ) -> Result<bool, String> {
-        sweep_stream(state, follower, Stream::Entries, now_ms()).await
+        sweep_stream(state, standing, Stream::Entries, now_ms()).await
     }
 
     /// One sweep over the deployment tenant's component stream, in claim order.
     pub async fn sweep_components(
         state: &Arc<RwLock<ServerState>>,
-        follower: &Follower,
+        standing: &mut Standing,
     ) -> Result<bool, String> {
-        sweep_components_at(state, follower, now_ms()).await
+        sweep_components_at(state, standing, now_ms()).await
     }
 
     /// [`sweep_components`] at the instant `now_ms`.
     pub async fn sweep_components_at(
         state: &Arc<RwLock<ServerState>>,
-        follower: &Follower,
+        standing: &mut Standing,
         now_ms: u64,
     ) -> Result<bool, String> {
-        sweep_stream(state, follower, Stream::Components, now_ms).await
+        sweep_stream(state, standing, Stream::Components, now_ms).await
     }
 
     async fn sweep_stream(
         state: &Arc<RwLock<ServerState>>,
-        follower: &Follower,
+        standing: &mut Standing,
         stream: Stream,
         now_ms: u64,
     ) -> Result<bool, String> {
-        if follower.waits(now_ms) {
-            return Ok(false);
-        }
         let (anonymous, server) = {
             let state = state.read().await;
             (state.local_anonymous, state.context.clone())
@@ -519,15 +536,20 @@ pub mod worker {
             server.request_policy()?.expected_tenant.clone()
         };
         let store = medulla_persistence_records::agent_library::shared_agent_library(state).await?;
-        if !follower.is_subscribed() {
+        // Counted before the claim reads the store, so a row that lands in between is asked for.
+        let writes = store.outbox_writes(&tenant)?;
+        if !standing.follower.asks(Some(writes), now_ms) {
+            return Ok(false);
+        }
+        if !standing.subscribed {
             let (store, tenant) = (Arc::clone(&store), tenant.clone());
             medulla_server_api::api::dispatch_support::blocking_task(BLOCKING_TASK, move || {
                 store.outbox_subscribe(&tenant, stream.consumer(), stream.topic())
             })
             .await?;
-            follower.subscribed();
+            standing.subscribed = true;
         }
-        let limit = follower.page(projection_batch(state).await);
+        let limit = standing.follower.page(projection_batch(state).await);
         let outcome = claim(&store, &tenant, limit, stream, now_ms).await?;
         if !outcome.dead_lettered.is_empty() {
             medulla_kernel::metrics::process().outbox_dead_lettered(
@@ -538,6 +560,7 @@ pub mod worker {
             );
         }
         let resolved = !outcome.dead_lettered.is_empty();
+        let idle_until_ms = outcome.idle_until_ms;
         let (settled, unsettled) = if starts_at_the_head(&outcome.claims) {
             settle_page(state, &store, &tenant, outcome.claims, stream).await
         } else {
@@ -546,9 +569,14 @@ pub mod worker {
         let progressed = resolved || settled > 0;
         if !unsettled.is_empty() {
             let released = release(&store, &tenant, unsettled).await;
-            follower.stop(now_ms, progressed, released, LEASE_MS);
-        } else if progressed {
-            follower.reach_end();
+            let leases_end = if released { 0 } else { LEASE_MS + 1 };
+            standing.follower.stop(now_ms, progressed, leases_end);
+        } else if let Some(idle_until_ms) = idle_until_ms {
+            standing
+                .follower
+                .find_nothing(Some(writes), idle_until_ms, now_ms);
+        } else {
+            standing.follower.reach_end();
         }
         // Progress is a settled row. A sweep whose every claim failed reports none, so the
         // worker takes its idle back-off instead of spinning on the failing row.
@@ -574,18 +602,15 @@ pub mod worker {
         stream: Stream,
     ) -> (usize, Vec<MutationOutboxLease>) {
         let mut settled = 0usize;
-        let mut waiting = claims.into_iter();
+        let mut waiting = VecDeque::from(claims);
         // Rows whose projection is committed, or that project nothing, waiting for the one
         // transaction that acknowledges them. A crash before it redelivers them, and the stored
         // offset skips what is already in the graph.
         let mut projected = Vec::new();
-        let mut stopped_at = None;
-        for lease in waiting.by_ref() {
-            let (reason, error) = match project(state, store, tenant, &lease, stream).await {
-                Ok(()) => {
-                    projected.push(lease);
-                    continue;
-                }
+        while !waiting.is_empty() {
+            let run = project_run(state, store, tenant, &mut waiting, &mut projected, stream);
+            let (reason, error) = match run.await {
+                Ok(()) => continue,
                 Err(Settle::Reject(reason, error)) => (reason, error),
                 Err(Settle::Retry(error)) => {
                     tracing::warn!(
@@ -593,7 +618,6 @@ pub mod worker {
                         %error,
                         "agent library projection: one row failed and will be redelivered"
                     );
-                    stopped_at = Some(lease);
                     break;
                 }
             };
@@ -607,19 +631,75 @@ pub mod worker {
             let (acknowledged, left) = acknowledge(store, tenant, run, stream).await;
             settled += acknowledged;
             projected = left;
-            if !projected.is_empty()
-                || !settle(store, tenant, lease.clone(), Some(reason), stream).await
-            {
-                projected.push(lease);
-                projected.extend(waiting);
-                return (settled, projected);
+            if !projected.is_empty() {
+                break;
             }
+            let Some(refused) = waiting.front().cloned() else {
+                break;
+            };
+            if !settle(store, tenant, refused, Some(reason), stream).await {
+                break;
+            }
+            waiting.pop_front();
             settled += 1;
         }
         let (acknowledged, mut unsettled) = acknowledge(store, tenant, projected, stream).await;
-        unsettled.extend(stopped_at);
         unsettled.extend(waiting);
         (settled + acknowledged, unsettled)
+    }
+
+    /// Project rows from the front of `waiting` with one commit of the tenant graph and move them
+    /// to `projected`. A run holds rows of one originator, each of another subject, so the rights
+    /// of each row are judged for its own writer and no row waits for the offset of another one.
+    /// When the commit is refused, every row of the run commits alone, which names the row that is
+    /// at fault. After an error that row is the first one of `waiting`.
+    async fn project_run(
+        state: &Arc<RwLock<ServerState>>,
+        store: &Arc<AgentLibraryStore>,
+        tenant: &str,
+        waiting: &mut VecDeque<MutationOutboxLease>,
+        projected: &mut Vec<MutationOutboxLease>,
+        stream: Stream,
+    ) -> Result<(), Settle> {
+        let mut run: Vec<PlannedRow> = Vec::new();
+        let mut subjects = HashSet::new();
+        let mut ended = Ok(());
+        for lease in waiting.iter() {
+            match plan_row(state, store, tenant, lease, stream).await {
+                Ok(row) => {
+                    let other_writer = run
+                        .first()
+                        .is_some_and(|first| first.originator != row.originator);
+                    if other_writer || !subjects.insert(row.subject.clone()) {
+                        break;
+                    }
+                    run.push(row);
+                }
+                Err(error) => {
+                    ended = Err(error);
+                    break;
+                }
+            }
+        }
+        if commit_together(state, tenant, &run, stream).await {
+            projected.extend(waiting.drain(..run.len()));
+            return ended;
+        }
+        for row in run {
+            if let Err(error) = commit_row(state, tenant, row, stream).await {
+                let lease = waiting.front().cloned();
+                match (error, lease) {
+                    (Settle::Retry(error), Some(lease))
+                        if refusal_code(&error) == "WRITE_CONFLICT" =>
+                    {
+                        project(state, store, tenant, &lease, stream).await?;
+                    }
+                    (error, _) => return Err(error),
+                }
+            }
+            projected.extend(waiting.pop_front());
+        }
+        ended
     }
 
     /// Give the leases of the rows that did not settle back, so that the next claim gets them in
@@ -756,7 +836,12 @@ pub mod worker {
     ) -> Result<(), Settle> {
         let mut retries = 0;
         loop {
-            match project_once(state, store, tenant, lease, stream).await {
+            let planned = plan_row(state, store, tenant, lease, stream).await;
+            let committed = match planned {
+                Ok(row) => commit_row(state, tenant, row, stream).await,
+                Err(error) => Err(error),
+            };
+            match committed {
                 Err(Settle::Retry(error))
                     if retries < WRITE_CONFLICT_RETRIES
                         && refusal_code(&error) == "WRITE_CONFLICT" =>
@@ -768,13 +853,28 @@ pub mod worker {
         }
     }
 
-    async fn project_once(
+    /// What one row commits to the tenant graph, decided against the offset the graph holds.
+    struct PlannedRow {
+        /// The registered agent the row commits as.
+        originator: String,
+        /// The agent or component the row is about.
+        subject: String,
+        /// `None` when the row writes nothing.
+        write: Option<PlannedWrite>,
+    }
+
+    struct PlannedWrite {
+        revision: u64,
+        draft: ChangeEnvelopeDraft,
+    }
+
+    async fn plan_row(
         state: &Arc<RwLock<ServerState>>,
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
         lease: &MutationOutboxLease,
         stream: Stream,
-    ) -> Result<(), Settle> {
+    ) -> Result<PlannedRow, Settle> {
         // The originator of the row: the authenticated caller the gateway
         // recorded on the outbox event (`performing_actor`). Every projection
         // of the row commits as that principal (MEDULLA-PLACEMENT-R790.3).
@@ -843,15 +943,8 @@ pub mod worker {
                 )
             })?
         };
-        let graph = medulla_identity_core_types_relations::tenancy::tenant_graph(
-            &medulla_identity_core_types_relations::tenancy::TenantId::new(tenant)
-                .map_err(Settle::invalid)?,
-        );
-        let session = format!(
-            "{}:{tenant}:{}",
-            stream.consumer(),
-            cursor_partition(&agent_id)
-        );
+        let graph = graph_of(tenant)?;
+        let session = session_key(tenant, &agent_id, stream);
         let context = service_context(anonymous, &server, &originator, session.clone())?;
         // The graph is the tenant's own, so the originator reaches it with its tenant role
         // (MEDULLA-IDENTITY-R765.3) and with nothing else.
@@ -892,41 +985,125 @@ pub mod worker {
             }
             (None, None) => return Err(Settle::invalid("the outbox event names no subject")),
         };
-        let Some(draft) =
-            draft_for_step(stream.source(), tenant, &agent_id, &step, previous_digest)
-                .map_err(Settle::invalid)?
-        else {
+        let draft = draft_for_step(stream.source(), tenant, &agent_id, &step, previous_digest)
+            .map_err(Settle::invalid)?;
+        let write = match (step, draft) {
+            (ProjectionStep::Commit { revision, .. }, Some(draft)) => {
+                Some(PlannedWrite { revision, draft })
+            }
+            _ => None,
+        };
+        Ok(PlannedRow {
+            originator,
+            subject: agent_id,
+            write,
+        })
+    }
+
+    /// The tenant's own graph.
+    fn graph_of(tenant: &str) -> Result<String, Settle> {
+        let tenant = medulla_identity_core_types_relations::tenancy::TenantId::new(tenant)
+            .map_err(Settle::invalid)?;
+        Ok(medulla_identity_core_types_relations::tenancy::tenant_graph(&tenant))
+    }
+
+    fn session_key(tenant: &str, subject: &str, stream: Stream) -> String {
+        let partition = cursor_partition(subject);
+        format!("{}:{tenant}:{partition}", stream.consumer())
+    }
+
+    /// Commit one planned row; one that writes nothing is done.
+    async fn commit_row(
+        state: &Arc<RwLock<ServerState>>,
+        tenant: &str,
+        row: PlannedRow,
+        stream: Stream,
+    ) -> Result<(), Settle> {
+        let Some(PlannedWrite { revision, draft }) = row.write else {
             return Ok(());
         };
-        let ProjectionStep::Commit { revision, .. } = step else {
-            return Ok(());
+        let session = session_key(tenant, &row.subject, stream);
+        let method = Method::ApplyChangeEnvelopeDraft {
+            draft: Box::new(draft),
         };
-        let commit_context = service_context(
-            anonymous,
-            &server,
-            &originator,
-            format!("{session}:{revision}"),
-        )?;
-        let request = Request {
-            id: 0,
-            graph,
-            auth_token: String::new(),
-            agent_id: Some(commit_context.agent_id().to_string()),
-            method: Method::ApplyChangeEnvelopeDraft {
-                draft: Box::new(draft),
-            },
-            trace_id: None,
-        };
-        let response = medulla_server_api::api::reentry::dispatch_verified_request(
-            state,
-            request,
-            commit_context,
-        )
-        .await;
+        let key = format!("{session}:{revision}");
+        let response = write_as(state, tenant, &row.originator, key, method).await?;
         match response.refusal_text() {
             Some(refusal) => Err(classify(refusal)),
             None => Ok(()),
         }
+    }
+
+    /// Commit the rows of one run in their order with one commit of the graph, all of them or
+    /// none. Returns whether every row is in the graph now.
+    async fn commit_together(
+        state: &Arc<RwLock<ServerState>>,
+        tenant: &str,
+        run: &[PlannedRow],
+        stream: Stream,
+    ) -> bool {
+        use sha2::{Digest, Sha256};
+        let writes: Vec<_> = run.iter().filter_map(|row| row.write.as_ref()).collect();
+        let Some(first) = run.first().filter(|_| writes.len() != 1) else {
+            // One row commits alone, and its own refusal is the answer.
+            return run.is_empty();
+        };
+        if writes.is_empty() {
+            return true;
+        }
+        let mut content = Sha256::new();
+        for write in &writes {
+            content.update(write.draft.envelope_id.as_bytes());
+            content.update([0]);
+        }
+        let key = format!(
+            "{}:{tenant}:page:{}",
+            stream.consumer(),
+            hex::encode(content.finalize())
+        );
+        let method = Method::ApplyChangeEnvelopeDrafts {
+            drafts: writes.iter().map(|write| write.draft.clone()).collect(),
+        };
+        let Ok(response) = write_as(state, tenant, &first.originator, key, method).await else {
+            return false;
+        };
+        let Some(ResultPayload::Json(batch)) = response.result else {
+            return false;
+        };
+        serde_json::from_value::<ChangeEnvelopeBatch>(batch).is_ok_and(|batch| {
+            batch.results.len() == writes.len()
+                && !batch
+                    .results
+                    .iter()
+                    .any(|result| matches!(result, ChangeEnvelopeOutcome::Conflict(_)))
+        })
+    }
+
+    /// Dispatch one write to the tenant graph as `originator`.
+    async fn write_as(
+        state: &Arc<RwLock<ServerState>>,
+        tenant: &str,
+        originator: &str,
+        key: String,
+        method: Method,
+    ) -> Result<Response, Settle> {
+        let (anonymous, server) = {
+            let state = state.read().await;
+            (state.local_anonymous, state.context.clone())
+        };
+        let context = service_context(anonymous, &server, originator, key)?;
+        let request = Request {
+            id: 0,
+            graph: graph_of(tenant)?,
+            auth_token: String::new(),
+            agent_id: Some(context.agent_id().to_string()),
+            method,
+            trace_id: None,
+        };
+        Ok(
+            medulla_server_api::api::reentry::dispatch_verified_request(state, request, context)
+                .await,
+        )
     }
 
     /// The stored entry revision `revision` of `agent_id`, the one whose

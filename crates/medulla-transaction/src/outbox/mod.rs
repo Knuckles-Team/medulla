@@ -261,9 +261,21 @@ pub struct OutboxClaimOutcome {
     /// a skipped position instead of discovering the gap from a later ack
     /// refusal (X10-R4, X10-R5).
     pub dead_lettered: Vec<OutboxPosition>,
+    /// Proven: there is nothing to do for this consumer before this instant, unless a write to the
+    /// scope is committed. Every row that waits is held by a lease, and the first of them ends
+    /// then; `u64::MAX` when none waits. `None` when nothing is proven, so the caller asks again.
+    pub idle_until_ms: Option<u64>,
 }
 
 impl OutboxClaimOutcome {
+    /// See [`Self::idle_until_ms`].
+    pub(crate) fn idle_until(instant_ms: u64) -> Self {
+        Self {
+            idle_until_ms: Some(instant_ms),
+            ..Self::claimed(Vec::new(), false, Vec::new())
+        }
+    }
+
     pub(crate) fn claimed(
         claims: Vec<MutationOutboxLease>,
         more_available: bool,
@@ -274,6 +286,7 @@ impl OutboxClaimOutcome {
             deferred: None,
             more_available,
             dead_lettered,
+            idle_until_ms: None,
         }
     }
 
@@ -283,6 +296,7 @@ impl OutboxClaimOutcome {
             deferred: Some(reason),
             more_available: true,
             dead_lettered: Vec::new(),
+            idle_until_ms: None,
         }
     }
 
