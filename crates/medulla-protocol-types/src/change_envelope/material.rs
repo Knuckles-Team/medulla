@@ -19,6 +19,7 @@
 //! declared `INVALID_ARGUMENT` code and names the shape it found without
 //! echoing the value (spec: MEDULLA-DURABLE-KERNEL-R043.8).
 
+use medulla_types_contract::contract::Digest256;
 use serde::{Deserialize, Serialize};
 
 /// How an envelope's inline material values are screened for host identity.
@@ -256,6 +257,116 @@ pub fn redacted_attested_text(value: &str) -> Option<String> {
     Some(text)
 }
 
+/// `address` without what can hold a secret: the user of its host, and the values of its query and
+/// of its fragment. A value that is a placeholder of a template (`{id}`) stays, and so does a text that is no address. Every place that
+/// shows or stores an address a connector published takes it from here.
+pub fn shown_address(text: &str) -> String {
+    // Each address of a longer text, which stays as it is around them.
+    let words = text.split_inclusive(char::is_whitespace);
+    words.map(shown_word).collect()
+}
+
+fn shown_word(address: &str) -> String {
+    let Some((scheme, rest)) = address.split_once("://") else {
+        return address.to_string();
+    };
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (host, tail) = rest.split_at(end);
+    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
+    let mut shown = format!("{scheme}://{host}");
+    let from = tail.find(['?', '#']).unwrap_or(tail.len());
+    shown.push_str(&tail[..from]);
+    for part in tail[from..].split_inclusive(['&', '?', '#', ';']) {
+        let end = part.trim_end_matches(['&', '?', '#', ';']);
+        match end.split_once('=') {
+            Some((key, value)) if !(value.starts_with('{') && value.ends_with('}')) => {
+                shown.push_str(key);
+                shown.push('=');
+            }
+            _ => shown.push_str(end),
+        }
+        shown.push_str(&part[end.len()..]);
+    }
+    shown
+}
+
+/// Whether a node may be called by `name`, the name or address of something a connector
+/// published: it holds no host identity and nothing [`shown_address`] leaves out, as it stands and
+/// with its percent-encoded characters read. Asked of the raw name, before a node id encodes it.
+pub fn names_a_node(name: &str) -> bool {
+    let mut read = name.to_string();
+    // Each round reads one layer of encoding, and a name without any ends it.
+    for _ in 0..4 {
+        // An address has no space, so what stands behind one could be a part of a secret.
+        let broken = read.contains("://") && read.contains(char::is_whitespace);
+        if broken || validate_attested_text(&read).is_err() || shown_address(&read) != read {
+            return false;
+        }
+        // An encoded path of a host stands behind the separator of the address.
+        let own = read.find("://").map_or(0, |at| at + 3);
+        let mut inner = read[own..].match_indices("//");
+        if inner.any(|(at, _)| validate_attested_text(&read[own + at + 1..]).is_err()) {
+            return false;
+        }
+        let next = percent_decoded(&read);
+        if next == read {
+            return true;
+        }
+        read = next;
+    }
+    false
+}
+
+/// What the id of a node calls something a connector published as `entry` under the address
+/// `name`: the name itself, or, for one no node may be called by, a digest. The digest is made of
+/// what is left of both without the user and the query values of an address, so nobody can try
+/// secrets against it; `entry` keeps apart two addresses that differ in nothing else.
+pub fn asset_name(name: &str, entry: &str) -> String {
+    if names_a_node(name) {
+        return name.to_string();
+    }
+    let said = format!("{}\0{}", without_secrets(name), without_secrets(entry));
+    format!("sha256-{}", Digest256::sha256(said.as_bytes()).to_hex())
+}
+
+/// `text` as it reads decoded, without what [`shown_address`] leaves out. Of an address with a
+/// space only the scheme is left: what stands behind the space could be a part of a secret.
+fn without_secrets(text: &str) -> String {
+    let mut read = text.to_string();
+    loop {
+        let next = percent_decoded(&read);
+        // Decoding only ever shortens a text.
+        if next.len() >= read.len() {
+            break;
+        }
+        read = next;
+    }
+    match read.split_once("://") {
+        Some((scheme, _)) if read.contains(char::is_whitespace) => scheme.to_string(),
+        _ => shown_address(&read),
+    }
+}
+
+fn percent_decoded(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut read = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let digits = text.get(at + 1..at + 3).filter(|_| bytes[at] == b'%');
+        match digits.and_then(|digits| u8::from_str_radix(digits, 16).ok()) {
+            Some(byte) => {
+                read.push(byte);
+                at += 3;
+            }
+            None => {
+                read.push(bytes[at]);
+                at += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&read).into_owned()
+}
+
 pub(super) fn validate_repository_text(value: &str) -> Result<(), String> {
     let lower = value.to_ascii_lowercase();
     let host_path = HOST_PATH_PREFIXES.iter().any(|prefix| {
@@ -270,6 +381,80 @@ pub(super) fn validate_repository_text(value: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: MEDULLA-TYPED-PACKS-R106.8
+    #[test]
+    fn an_address_is_shown_without_its_secrets() {
+        for (address, shown) in [
+            ("data://demo/orders", "data://demo/orders"),
+            ("https://user:pw@host.org/a", "https://host.org/a"),
+            ("https://a@b:pw@host.org", "https://host.org"),
+            (
+                "https://h/a?token=x&page={page}",
+                "https://h/a?token=&page={page}",
+            ),
+            ("https://h/a{?q,limit}", "https://h/a{?q,limit}"),
+            ("https://h/a#access_token=x", "https://h/a#access_token="),
+            ("list a@b", "list a@b"),
+            ("Why? a=b & c", "Why? a=b & c"),
+        ] {
+            assert_eq!(shown_address(address), shown);
+            assert_eq!(names_a_node(address), address == shown, "{address}");
+        }
+    }
+
+    /// Whatever the secret is, the digest is the same, so it tells nothing about it.
+    // spec: MEDULLA-TYPED-PACKS-R106.8
+    #[test]
+    fn no_digest_is_made_of_a_secret() {
+        for secret in ["a", "b", "p w", "%2541"] {
+            for (address, shown) in [
+                (
+                    format!("https://ann:{secret}@host/a"),
+                    "https://ann:x@host/a",
+                ),
+                (format!("https://host/a?t={secret}"), "https://host/a?t=x"),
+                (
+                    format!("https%3A%2F%2Fu%3A{secret}%40host"),
+                    "https%3A%2F%2Fu%3Ax%40host",
+                ),
+            ] {
+                let of = |entry: &str| asset_name(&address, entry);
+                assert!(of("orders").starts_with("sha256-"), "{address}");
+                assert_ne!(of("orders"), of("refunds"));
+                if !secret.contains(' ') {
+                    assert_eq!(of("orders"), asset_name(shown, "orders"));
+                }
+            }
+        }
+        assert_eq!(asset_name("data://demo/a", "orders"), "data://demo/a");
+        assert_ne!(asset_name("/home/a", "a"), asset_name("/home/b", "a"));
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.8
+    #[test]
+    fn an_encoded_name_is_judged_by_what_it_says() {
+        for name in [
+            "file:///srv/a",
+            "data://x/%2Fhome%2Fperson%2Fa",
+            "%252Fhome%252Fperson",
+            "https%3A%2F%2Fuser%3Apw%40host.org",
+            "mail%20dev%40vendor.net",
+            "https://user:p w@host",
+        ] {
+            assert!(!names_a_node(name), "{name}");
+        }
+        for name in [
+            "list orders",
+            "100% sure",
+            "%zz",
+            "a%20b",
+            "é%C3%A9",
+            "ts/get@2",
+        ] {
+            assert!(names_a_node(name), "{name}");
+        }
+    }
 
     #[test]
     fn repository_content_keeps_code_and_relative_paths() {

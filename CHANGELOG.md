@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Security (3.3.6): the address of a resource is stored without its secrets
+
+The user of a host, the values of a query and host paths in the address or the name of a pack member no
+longer reach a node id or a label of the catalog, also when they were percent-encoded. `connector_resources`
+shows the address without them. A withdrawn resource leaves the catalog reads at once, as tools do
+(MEDULLA-TYPED-PACKS-R106.8, MEDULLA-TYPED-PACKS-R106.9).
+
 ## Fixed (3.3.6): a table named as a relation of the engine fails no statement
 
 An imported file could bring a table called `connectors` or `nodes`, and every later `SELECT` of its owner

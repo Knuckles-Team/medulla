@@ -5021,6 +5021,7 @@ dependencies = [
  "medulla-agent-types",
  "medulla-identity-core-types",
  "medulla-identity-core-types-relations",
+ "medulla-protocol-types",
  "medulla-source-types",
  "medulla-types-contract",
  "medulla-work-types",
