@@ -268,6 +268,54 @@ async fn an_attestation_waits_only_for_imports_of_its_connector_and_server() {
     }
 }
 
+/// Pinning the catalog of a mounted server waits for the imports of its connector too, and one
+/// who may not pin it is refused without waiting.
+// spec: MEDULLA-TYPED-PACKS-R041.8
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_mounted_server_is_pinned_behind_the_import_of_its_connector() {
+    use medulla_catalog_types::connector_pack::{
+        pack_component_id, McpCatalogReconcileRequest, PackEntryKind,
+    };
+    use medulla_h_admin::admin::connector_pack::test_access::import_lock;
+    use std::time::Duration;
+
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let pack = ready(&served).await;
+    let seen = observe(&served, "observe:mounted", &pack).await;
+    let reconcile = |scopes: &'static [&'static str], key: &'static str| {
+        let request = McpCatalogReconcileRequest {
+            context: context(key),
+            server_name: "mounted".to_string(),
+            component_id: pack_component_id(CONNECTOR, PackEntryKind::McpServer, CONNECTOR),
+            component_revision: 1,
+            component_digest: seen.server_entry_digest,
+            registry_revision: seen.registry_revision,
+            registry_digest: seen.registry_digest,
+            registration_config_digest: seen.registration_config_digest,
+            four_family_digest: seen.four_family_digest,
+            child_id: "child".to_string(),
+            discovery_tenant: TENANT.to_string(),
+            local_catalog_epoch: 1,
+            child_connection_generation: 1,
+            expected_catalog_generation: None,
+        };
+        let op = ConnectorPackOp::ReconcileCatalog {
+            request: Box::new(request),
+        };
+        let method = Method::ConnectorPack { op: Box::new(op) };
+        served.call_as(ADMIN, scopes, key, method)
+    };
+    let held = import_lock(TENANT, [CONNECTOR, "another"]).await.unwrap();
+    let mut answer = std::pin::pin!(reconcile(ATTESTER, "mounted:1"));
+    let behind = tokio::time::timeout(Duration::from_millis(300), &mut answer).await;
+    assert!(behind.is_err(), "it waits for the import");
+    let denied = tokio::time::timeout(Duration::from_secs(10), reconcile(&[], "mounted:2")).await;
+    refused("no role", denied.expect("a refusal waits for nothing"));
+    drop(held);
+    answer.await;
+}
+
 /// A server is pinned again while its pack and the pack of another connector are imported. The
 /// import of the pack lands under the binding it carries or is refused, never under one that was
 /// replaced before it committed; the other import lands.

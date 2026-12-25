@@ -65,7 +65,8 @@ impl Places {
     pub(super) fn new(total: usize, share: usize) -> Arc<Self> {
         let total = total.max(2);
         Arc::new(Self {
-            share: share.clamp(1, total),
+            // Below the total, so a tenant alone never holds every place.
+            share: share.clamp(1, total - 1),
             state: Mutex::new(State {
                 free: total,
                 tenants: HashMap::new(),
@@ -191,6 +192,18 @@ mod tests {
         // Its place is free again and still not lent.
         assert_eq!(many.iter_mut().skip(7).filter_map(got).count(), 0);
         drop(held);
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R041.9
+    #[test]
+    fn a_share_of_every_place_still_leaves_one() {
+        for total in [1, 2, 5] {
+            let places = Places::new(total, total);
+            let mut many: Vec<_> = (0..8).map(|_| taking(&places, "many")).collect();
+            let held: Vec<_> = many.iter_mut().filter_map(got).collect();
+            assert_eq!(held.len(), total.max(2) - 1);
+            assert!(got(&mut taking(&places, "few")).is_some());
+        }
     }
 
     // spec: MEDULLA-TYPED-PACKS-R041.9

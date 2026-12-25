@@ -80,7 +80,7 @@ pub async fn handle_connector_pack(
             reconcile::serve(state, req_id, verified, request).await
         }
         ConnectorPackOp::ReconcileCatalog { request } => {
-            catalog_authority::serve(state, req_id, verified, *request).await
+            serve_mounted_reconcile(state, req_id, verified, *request).await
         }
         ConnectorPackOp::AttestSelfServedCatalog { request } => {
             self_served_catalog::serve(state, req_id, verified, *request).await
@@ -113,6 +113,32 @@ pub async fn handle_connector_pack(
             describe::serve(state, req_id, verified, *request).await
         }
     }
+}
+
+/// Pin the catalog of a mounted server under the locks of an import of its connector, so no import
+/// reads a binding that is replaced before it commits (MEDULLA-TYPED-PACKS-R041.8).
+async fn serve_mounted_reconcile(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    verified: &VerifiedRequestContext,
+    request: medulla_catalog_types::connector_pack::McpCatalogReconcileRequest,
+) -> Response {
+    #[cfg(feature = "redb")]
+    let _pack_guard = {
+        let tenant = request.context.tenant_id.as_str();
+        // The role first: who may not attest holds no lock of a connector.
+        if let Err(denied) = catalog_authority::require_catalog_attester(verified, tenant, true) {
+            return Response::err(req_id, denied);
+        }
+        let connector =
+            medulla_persistence_records::connector_pack_rows::pack_connector(&request.component_id);
+        let server = request.server_name.as_str();
+        match import_lock(verified.tenant(), [connector.unwrap_or(server), server]).await {
+            Ok(guard) => guard,
+            Err(cancelled) => return Response::err(req_id, cancelled),
+        }
+    };
+    catalog_authority::serve(state, req_id, verified, request).await
 }
 
 #[cfg(feature = "redb")]
@@ -220,6 +246,10 @@ async fn serve_import(
     #[cfg(all(feature = "redb", feature = "blob"))]
     {
         let tenant = medulla_persistence_catalog_ledgers::connector_pack::pack_tenant_key(verified);
+        // Who may not import takes no place, whatever length the request claims.
+        if let Err(denied) = require_pack_admin(state, verified).await {
+            return Response::err(req_id, denied);
+        }
         // Held to the end: it bounds the archives a tenant keeps in memory.
         let _place = match import_place(tenant, request.index.archive.length).await {
             Ok(place) => place,
