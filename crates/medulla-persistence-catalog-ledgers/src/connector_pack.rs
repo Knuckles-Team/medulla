@@ -58,7 +58,7 @@ pub use declaration::{
 use crate::connector_pack::undecodable::ConnectorPackUndecodableExt;
 use medulla_persistence_records::connector_pack_rows::{
     ConnectorPackBindingRow, ConnectorPackBodyHolderRow, ConnectorPackHeadRow,
-    ConnectorPackImporter, ConnectorPackMemberRow,
+    ConnectorPackImporter, ConnectorPackMemberRow, ConnectorPackReleaseRow,
 };
 
 /// Authoritative connector mapping resolved from the current imported

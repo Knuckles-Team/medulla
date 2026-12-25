@@ -45,6 +45,7 @@ impl AgentLibraryStore {
             }};
         }
         capture!(CONNECTOR_PACK_HEADS);
+        capture!(CONNECTOR_PACK_RELEASES);
         capture!(CONNECTOR_PACK_MEMBERS);
         capture!(CONNECTOR_PACK_IMPORTS);
         capture!(CONNECTOR_PACK_BODY_HOLDERS);

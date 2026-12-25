@@ -337,6 +337,10 @@ pub const AGENT_TEMPLATE_HEADS: TableDefinition<'static, (&str, &str), u64> =
 /// Current ConnectorPack head and last receipt per tenant and connector.
 pub const CONNECTOR_PACK_HEADS: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("connector_pack_heads");
+/// What the current ConnectorPack head is compared and judged by, per tenant and connector: a row
+/// that grows with the tools of the pack, beside a head that does not.
+pub const CONNECTOR_PACK_RELEASES: TableDefinition<'static, (&str, &str), &[u8]> =
+    TableDefinition::new("connector_pack_releases");
 /// Current ConnectorPack membership per tenant, connector and entry URI.
 pub const CONNECTOR_PACK_MEMBERS: TableDefinition<'static, (&str, &str, &str), &[u8]> =
     TableDefinition::new("connector_pack_members");
@@ -517,6 +521,7 @@ macro_rules! visit_owner_tables {
                 $visit!(AGENT_TEMPLATE_REVISIONS);
                 $visit!(AGENT_TEMPLATE_HEADS);
                 $visit!(CONNECTOR_PACK_HEADS);
+                $visit!(CONNECTOR_PACK_RELEASES);
                 $visit!(CONNECTOR_PACK_MEMBERS);
                 $visit!(CONNECTOR_PACK_IMPORTS);
                 $visit!(CONNECTOR_PACK_BODY_HOLDERS);
@@ -954,6 +959,7 @@ pub fn owner_table_names(layout: OwnerLayout) -> &'static [&'static str] {
             "agent_template",
             "agent_template_heads",
             "connector_pack_heads",
+            "connector_pack_releases",
             "connector_pack_members",
             "connector_pack_imports",
             "connector_pack_body_holders",

@@ -49,7 +49,8 @@ pub enum BindingChange<'a> {
         /// The principal persistence id the connector is bound to.
         importer: &'a str,
     },
-    /// Remove the connector's binding; the bootstrap importer applies again.
+    /// Remove the connector's binding; the bootstrap importer applies again. A damaged release
+    /// row ends with it, so the pack can be bound and imported anew (MEDULLA-TYPED-PACKS-R106.22).
     Unbind,
 }
 
@@ -424,9 +425,10 @@ fn apply_binding(
     let mut bindings = write.open_table(medulla_storage::CONNECTOR_PACK_BINDINGS)?;
     let Some(importer) = importer else {
         let removed = bindings.remove(key).map_err(|error| error.to_string())?;
-        return removed.map(|_| ()).ok_or_else(|| {
+        removed.map(|_| ()).ok_or_else(|| {
             "CONNECTOR_PACK_UNBOUND: connector has no importer binding".to_string()
-        });
+        })?;
+        return super::release::end_damaged_release(write, context, connector);
     };
     let row = ConnectorPackBindingRow {
         importer: super::ConnectorPackImporter::Agent(importer.to_string()),

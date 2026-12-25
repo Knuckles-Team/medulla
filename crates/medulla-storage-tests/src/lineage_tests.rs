@@ -512,16 +512,17 @@ fn agent_library_before_retry_allowances_is_a_frozen_predecessor() {
         AGENT_LIBRARY_PRE_RETRY_ALLOWANCES_DIGEST,
         medulla_storage::test_access::layout_digest(OwnerLayout::AgentLibrary)
     );
-    // The predecessor lacks exactly the new table and has every other one.
+    // The predecessor lacks exactly the two tables of this layout and has every other one.
+    let added = ["connector_pack_releases", "decision_retry_allowance"];
     let current = owner_table_names(OwnerLayout::AgentLibrary);
-    assert!(current.contains(&"decision_retry_allowance"));
-    assert!(!predecessor
-        .owner_tables
-        .contains(&"decision_retry_allowance"));
+    for table in added {
+        assert!(current.contains(&table));
+        assert!(!predecessor.owner_tables.contains(&table));
+    }
     let mut expected: Vec<&str> = current
         .iter()
         .copied()
-        .filter(|table| *table != "decision_retry_allowance")
+        .filter(|table| !added.contains(table))
         .collect();
     expected.sort_unstable();
     let mut declared: Vec<&str> = predecessor.owner_tables.to_vec();
