@@ -129,7 +129,12 @@ pub fn authorize_resolution(
     }
     validate_policy(claims, policy)?;
     store
-        .authorize(op, stamp, &medulla_capabilities::scopes::ScopeRegistry)
+        .authorize(
+            op,
+            stamp,
+            &medulla_capabilities::scopes::ScopeRegistry,
+            None,
+        )
         .map_err(|error| error.to_string())
 }
 

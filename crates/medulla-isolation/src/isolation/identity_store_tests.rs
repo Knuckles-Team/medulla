@@ -58,7 +58,7 @@ impl ScopeClassifier for Registry {
 
 pub(super) fn stamp(scope: &str) -> IdentityStamp {
     IdentityStamp::for_actor(IdentityActor {
-        principal_id: "usr:admin".to_string(),
+        principal_id: SYSTEM_AGENT.to_string(),
         delegated: false,
         scopes: BTreeSet::from([scope.to_string()]),
     })
@@ -770,6 +770,8 @@ fn identity_write_records_tenant_and_the_authorization_digest_change() {
     assert_ne!(change.from, change.to, "the recompute moved the image");
 }
 
+#[path = "identity_store_tests/admission.rs"]
+mod admission;
 mod approval_keys;
 #[path = "identity_store_tests/session_evidence.rs"]
 mod session_evidence;
@@ -800,8 +802,15 @@ fn durable_fixture_dir(label: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!("{label}-{}-{nonce}", std::process::id()))
 }
 
+/// The seeded store with a session of `owner`, the registered System identity that brokers it.
 fn session_fixture(owner: &IdentityStamp) -> IsolationLayer {
     let mut fixture = seeded();
+    fixture
+        .try_register_agent(AgentIdentity {
+            role: AgentRole::System,
+            ..agent(&owner.actor.principal_id)
+        })
+        .unwrap();
     apply(
         &mut fixture,
         IdentityOp::Credential(CredentialOp::BootstrapSession {

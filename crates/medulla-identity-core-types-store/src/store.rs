@@ -29,9 +29,9 @@ use medulla_identity_core_types::identity::IdentityRefusal;
 mod access_ops;
 mod approval_keys;
 mod auth;
-mod authority;
+pub mod authority;
 mod credentials;
-mod delegation;
+pub mod delegation;
 mod external;
 mod graph_end;
 mod import;
@@ -51,7 +51,7 @@ mod verdict;
 mod webauthn;
 mod wire_logins;
 
-pub use delegation::DelegatedActor;
+pub use authority::AdmittedBy;
 pub use tenant::{is_tenant_role, tenant_of_role, tenant_role_id};
 pub use throttle::ThrottleEntry;
 
@@ -76,6 +76,8 @@ pub struct ApplyContext<'a> {
     pub now_ms: u64,
     /// Classifies each scope by who may hold it.
     pub classifier: &'a dyn ScopeClassifier,
+    /// The standing the caller has in the engine itself, whoever manages it.
+    pub engine: Option<AdmittedBy>,
 }
 
 /// The whole store. Every map is ordered, so the serialized image is
@@ -306,10 +308,20 @@ impl IdentityStore {
         stamp: &IdentityStamp,
         ctx: &ApplyContext<'_>,
     ) -> Result<IdentityReply, IdentityRefusal> {
-        self.authorize(op, stamp, ctx.classifier)?;
-        let reply = self.dispatch(op, stamp, ctx)?;
-        if reshapes_authority(op) {
+        self.authorize(op, stamp, ctx.classifier, ctx.engine)?;
+        let admitted_by = self.admission(op, &stamp.actor, ctx.classifier, ctx.engine);
+        self.audit
+            .set_admitted_by(admitted_by.map(AdmittedBy::as_str));
+        let reshapes = reshapes_authority(op);
+        let administered = reshapes && self.has_active_administrator(ctx.classifier);
+        let reply = self.dispatch(op, stamp, ctx);
+        self.audit.set_admitted_by(None);
+        let reply = reply?;
+        if reshapes {
             self.validate(ctx.classifier)?;
+        }
+        if administered && !self.has_active_administrator(ctx.classifier) {
+            return Err(IdentityRefusal::PreconditionFailed);
         }
         Ok(reply)
     }

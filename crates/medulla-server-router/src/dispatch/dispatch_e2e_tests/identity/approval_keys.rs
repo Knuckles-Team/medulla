@@ -68,6 +68,6 @@ async fn approval_key_stamping_erases_session_secret_and_replaces_untrusted_evid
                 &context,
             )
         );
-        assert_eq!(stamp.actor.principal_id, "svc:graph-os");
+        assert_eq!(stamp.actor.principal_id, "engine-root");
     }
 }
