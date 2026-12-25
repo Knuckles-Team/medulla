@@ -12,6 +12,7 @@ import hashlib
 import struct
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from functools import cached_property
 
 from ._transport import EngineTransport
 from .generated.agent_component import (
@@ -303,6 +304,33 @@ def _entry_digest(entry: PackEntry) -> bytes:
     )
 
 
+class PackEntries(tuple[PackEntry, ...]):
+    """The entries of one archive, whose digests are computed once.
+
+    One import needs the digest of each entry several times: for the pack, for its
+    content and for its pages. The entries are immutable, so the digests stay right.
+    The engine computes them itself and refuses an import whose digest differs.
+    """
+
+    @cached_property
+    def digests(self) -> tuple[bytes, ...]:
+        """The digest of each entry, in the order of the entries."""
+        return tuple(_entry_digest(entry) for entry in self)
+
+
+def _entry_digests(entries: Sequence[PackEntry]) -> Sequence[bytes]:
+    if isinstance(entries, PackEntries):
+        return entries.digests
+    return [_entry_digest(entry) for entry in entries]
+
+
+def _digests_by_uri(entries: Sequence[PackEntry]) -> list[bytes]:
+    """The entry digests in URI order, as the engine frames them."""
+    named = zip(entries, _entry_digests(entries), strict=True)
+    ordered = sorted(named, key=lambda pair: pair[0].uri.encode("utf-8"))
+    return [digest for _entry, digest in ordered]
+
+
 def _catalog_digest(catalog: McpCatalogSnapshotBinding) -> bytes:
     return _raw_digest(
         framed_sha256(
@@ -347,14 +375,14 @@ def pack_content_digest(
     the digest a connector can compute for itself.
     """
 
-    ordered = sorted(entries, key=lambda entry: entry.uri.encode("utf-8"))
+    ordered = _digests_by_uri(entries)
     return framed_sha256(
         _PACK_CONTENT_DIGEST_DOMAIN,
         [
             connector.encode("utf-8"),
             _entry_digest(server),
             _u64(len(ordered)),
-            *(_entry_digest(entry) for entry in ordered),
+            *ordered,
             *_target_vocabulary_fields(target_vocabulary),
         ],
     )
@@ -374,7 +402,7 @@ def pack_digest(
     binding, and every entry annotation/reference are included.
     """
 
-    ordered = sorted(entries, key=lambda entry: entry.uri.encode("utf-8"))
+    ordered = _digests_by_uri(entries)
     return framed_sha256(
         _PACK_DIGEST_DOMAIN,
         [
@@ -382,7 +410,7 @@ def pack_digest(
             _catalog_digest(catalog),
             _entry_digest(server),
             _u64(len(ordered)),
-            *(_entry_digest(entry) for entry in ordered),
+            *ordered,
             *_target_vocabulary_fields(target_vocabulary),
         ],
     )
@@ -396,6 +424,7 @@ def paginate_entries(entries: Sequence[PackEntry]) -> list[PackEntryPage]:
     before it (the zero digest for the first page).  A pack has no entry cap.
     """
 
+    digests = _entry_digests(entries)
     pages: list[PackEntryPage] = []
     previous = "00" * 32
     for position, start in enumerate(range(0, len(entries), MAX_PACK_PAGE_ENTRIES)):
@@ -411,7 +440,7 @@ def paginate_entries(entries: Sequence[PackEntry]) -> list[PackEntryPage]:
                 struct.pack(">I", position),
                 bytes.fromhex(previous),
                 _u64(len(chunk)),
-                *(_entry_digest(entry) for entry in chunk),
+                *digests[start : start + MAX_PACK_PAGE_ENTRIES],
             ],
         )
     return pages
@@ -439,6 +468,10 @@ class ConnectorPackArchive:
     data: bytes
     server: PackEntry
     entries: tuple[PackEntry, ...]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.entries, PackEntries):
+            object.__setattr__(self, "entries", PackEntries(self.entries))
 
     @property
     def sha256(self) -> str:
@@ -762,6 +795,7 @@ __all__ = [
     "ConnectorPackClient",
     "ConnectorPackEntryContent",
     "ConnectorPackWriteError",
+    "PackEntries",
     "PackImportResult",
     "PackImportResultImported",
     "PackImportResultRejected",
