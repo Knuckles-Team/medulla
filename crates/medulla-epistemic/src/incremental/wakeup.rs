@@ -1,3 +1,4 @@
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use medulla_graph_core::graph::GraphView;
@@ -11,12 +12,44 @@ use super::{
     ReasoningProjectionWakeup, WakeupEventSource,
 };
 
+/// A row that a committed result names, with the properties the graph holds for it now.
+pub type ChangedRow = (String, Option<Vec<u8>>);
+
+/// What a wake-up is resolved against: the graph after the commit, and the rows the committed
+/// result names. The graph is copied for the first event that reads all of it, so a change that
+/// nothing derived depends on copies nothing.
+pub struct CommittedSource<'a> {
+    copy: &'a dyn Fn() -> GraphView,
+    view: OnceCell<GraphView>,
+    changed_rows: Option<Vec<ChangedRow>>,
+}
+
+impl<'a> CommittedSource<'a> {
+    pub fn new(copy: &'a dyn Fn() -> GraphView) -> Self {
+        Self {
+            copy,
+            view: OnceCell::new(),
+            changed_rows: None,
+        }
+    }
+
+    /// `None` when the result does not name every row it changed: then everything is invalid.
+    pub fn with_changed_rows(mut self, rows: Option<Vec<ChangedRow>>) -> Self {
+        self.changed_rows = rows;
+        self
+    }
+
+    fn view(&self) -> &GraphView {
+        self.view.get_or_init(self.copy)
+    }
+}
+
 impl IncrementalReasoningIndex {
     pub fn apply_wakeup(
         &mut self,
         position: ProjectionPosition,
         wakeup: &ReasoningProjectionWakeup,
-        view: &GraphView,
+        source: &CommittedSource<'_>,
     ) -> Result<IncrementalDelta, String> {
         wakeup.validate()?;
         if wakeup.event_source != WakeupEventSource::Inline {
@@ -33,7 +66,7 @@ impl IncrementalReasoningIndex {
         {
             let mut context = WakeupContext {
                 committed_source_graph_version: position.source_graph_version,
-                view,
+                source,
                 touched_nodes: &mut touched_nodes,
                 touched_edges: &mut touched_edges,
                 delta: &mut delta,
@@ -42,7 +75,7 @@ impl IncrementalReasoningIndex {
                 apply_event(self, event, &mut context)?;
             }
         }
-        let delta = complete_wakeup(self, view, touched_nodes, touched_edges, delta)?;
+        let delta = complete_wakeup(self, source, touched_nodes, touched_edges, delta)?;
         self.position = Some(position);
         Ok(delta)
     }
@@ -50,7 +83,7 @@ impl IncrementalReasoningIndex {
 
 struct WakeupContext<'a> {
     committed_source_graph_version: u64,
-    view: &'a GraphView,
+    source: &'a CommittedSource<'a>,
     touched_nodes: &'a mut BTreeSet<String>,
     touched_edges: &'a mut BTreeSet<(String, String)>,
     delta: &'a mut IncrementalDelta,
@@ -104,10 +137,11 @@ fn apply_event(
                 materialization_ref,
                 *expected_source_graph_version,
                 context.committed_source_graph_version,
-                context.view,
+                context.source.view(),
             )?;
             Ok(())
         }
+        IncrementalReasoningEvent::CommittedRows => apply_committed_rows(index, context),
         IncrementalReasoningEvent::InvalidateAll => apply_invalidate_all(index, context),
     }
 }
@@ -130,7 +164,34 @@ fn apply_node_upserted(
     } else {
         index.clear_materialization_state(node_ref);
     }
-    context.touched_nodes.insert(node_ref.to_string());
+    // The event says all there is to know about a node without provenance.
+    if is_materialization || index.has_provenance_edge_from(node_ref) {
+        context.touched_nodes.insert(node_ref.to_string());
+    }
+    Ok(())
+}
+
+/// The rows a native operation changed make stale what depends on them, and nothing else. A row
+/// that is itself derived is read again with its edges.
+fn apply_committed_rows(
+    index: &mut IncrementalReasoningIndex,
+    context: &mut WakeupContext<'_>,
+) -> Result<(), String> {
+    let Some(rows) = &context.source.changed_rows else {
+        return apply_invalidate_all(index, context);
+    };
+    for (node_id, properties) in rows {
+        let node_ref = opaque_identity(node_id);
+        index.stale_dependents(&node_ref, context.delta)?;
+        let (dependencies, generator) = crate::resolve_provenance(properties.as_deref(), []);
+        if index.materializations.contains_key(&node_ref)
+            || index.has_provenance_edge_from(&node_ref)
+            || !dependencies.is_empty()
+            || generator.is_some()
+        {
+            context.touched_nodes.insert(node_ref);
+        }
+    }
     Ok(())
 }
 
@@ -163,9 +224,11 @@ fn apply_edge_upserted(
     }
     index.stale_dependents(source_ref, context.delta)?;
     index.stale_dependents(target_ref, context.delta)?;
-    context
-        .touched_edges
-        .insert((source_ref.to_string(), target_ref.to_string()));
+    // A pair that holds no relation of the index has nothing to read again.
+    let pair = (source_ref.to_string(), target_ref.to_string());
+    if index.tracks_pair(&pair) {
+        context.touched_edges.insert(pair);
+    }
     Ok(())
 }
 
@@ -175,14 +238,18 @@ fn apply_edge_removed(
     target_ref: &str,
     context: &mut WakeupContext<'_>,
 ) -> Result<(), String> {
-    if index.remove_edge_refs(source_ref, target_ref)? {
+    let removed = index.remove_edge_refs(source_ref, target_ref)?;
+    if removed {
         context.delta.edge_changes += 1;
     }
     index.stale_dependents(source_ref, context.delta)?;
     index.stale_dependents(target_ref, context.delta)?;
-    context
-        .touched_edges
-        .insert((source_ref.to_string(), target_ref.to_string()));
+    // The removal may have named one of several edges of the pair: the others are read again.
+    if removed {
+        context
+            .touched_edges
+            .insert((source_ref.to_string(), target_ref.to_string()));
+    }
     Ok(())
 }
 
@@ -209,7 +276,7 @@ fn apply_invalidate_all(
     context: &mut WakeupContext<'_>,
 ) -> Result<(), String> {
     let prior_epoch = index.recompute_epoch;
-    let mut rebuilt = IncrementalReasoningIndex::from_graph_view(context.view)?;
+    let mut rebuilt = IncrementalReasoningIndex::from_graph_view(context.source.view())?;
     rebuilt.recompute_epoch = prior_epoch;
     let materializations: Vec<String> = rebuilt.materializations.keys().cloned().collect();
     for materialization in materializations {
@@ -228,7 +295,7 @@ fn apply_invalidate_all(
 
 fn complete_wakeup(
     index: &mut IncrementalReasoningIndex,
-    view: &GraphView,
+    source: &CommittedSource<'_>,
     touched_nodes: BTreeSet<String>,
     touched_edges: BTreeSet<(String, String)>,
     delta: IncrementalDelta,
@@ -236,6 +303,7 @@ fn complete_wakeup(
     if touched_nodes.is_empty() && touched_edges.is_empty() {
         return Ok(delta);
     }
+    let view = source.view();
     let source_nodes = view
         .node_properties
         .keys()
@@ -287,3 +355,6 @@ fn complete_wakeup(
     }
     Ok(delta)
 }
+
+#[cfg(test)]
+mod tests;

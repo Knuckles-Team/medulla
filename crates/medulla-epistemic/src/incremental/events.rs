@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types::protocol::{Method, MethodWriteFamily};
 use serde::{Deserialize, Serialize};
 
 use super::{decode, opaque_identity};
@@ -43,6 +43,9 @@ pub enum IncrementalReasoningEvent {
         materialization_ref: String,
         expected_source_graph_version: u64,
     },
+    /// The operation itself does not name the rows it changes: a claim chooses its work item in
+    /// the transaction. Its committed result names them, and the consumer reads them there.
+    CommittedRows,
     InvalidateAll,
 }
 
@@ -234,6 +237,7 @@ impl IncrementalReasoningEvent {
             Self::EdgeRemoved { .. } => "edge_removed",
             Self::Invalidate { .. } => "invalidate",
             Self::Recompute { .. } => "recompute",
+            Self::CommittedRows => "committed_rows",
             Self::InvalidateAll => "invalidate_all",
         }
     }
@@ -271,7 +275,7 @@ impl IncrementalReasoningEvent {
                 materialization_ref,
                 expected_source_graph_version,
             } => validate_recompute(materialization_ref, *expected_source_graph_version),
-            Self::InvalidateAll => Ok(()),
+            Self::CommittedRows | Self::InvalidateAll => Ok(()),
         }
     }
 }
@@ -456,7 +460,14 @@ fn event_for_method(method: &Method) -> IncrementalReasoningEvent {
         Method::AddEmbedding { node_id, .. } => IncrementalReasoningEvent::NodeChanged {
             node_ref: opaque_identity(node_id),
         },
-        _ => IncrementalReasoningEvent::InvalidateAll,
+        method => match method.write_family() {
+            Some(
+                MethodWriteFamily::WorkItemSubmission
+                | MethodWriteFamily::WorkItemLease
+                | MethodWriteFamily::WorkItemResource,
+            ) => IncrementalReasoningEvent::CommittedRows,
+            _ => IncrementalReasoningEvent::InvalidateAll,
+        },
     }
 }
 
