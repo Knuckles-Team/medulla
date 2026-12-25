@@ -529,10 +529,7 @@ async fn ensure_internal_graph(
         .with_own_attempt_nonce();
     // MEDULLA-IDENTITY-R765.1: name the verified tenant as the owning tenant of
     // the engine-owned graph this creates, so the durable `graph_meta` row
-    // records its owner in the same commit. The R765.6 owner upgrade step skips
-    // a row that already records its owner; refusing the engine's own
-    // `tenant__` storage-graph naming as malformed is what kept a restarted
-    // engine from opening its own store. An owner is never derived from the
+    // records its owner in the same commit. An owner is never derived from the
     // graph name here: it is the caller's verified tenant, or nothing.
     // A tenant graph takes its owner from the lifecycle's own tenant rule.
     if graph_type != GraphType::Tenant && !verified.tenant().trim().is_empty() {

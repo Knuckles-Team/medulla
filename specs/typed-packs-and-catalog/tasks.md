@@ -144,7 +144,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T112 [US3] MEDULLA-TYPED-PACKS-R071.100 Canonical hierarchical concept paths
 - [ ] T113 [US3] MEDULLA-TYPED-PACKS-R073 Raise the core schema source bound to 64 and split world_model
 - [ ] T114 [US3] MEDULLA-TYPED-PACKS-R074 Pack projection runs as the importer under the pack administration role, with recorded failure
-- [ ] T371 [US3] MEDULLA-TYPED-PACKS-R074.2 The importer binding names a resolvable principal, rewritten once by migration (next train, after IDENTITY T111)
+- [ ] T371 [US3] MEDULLA-TYPED-PACKS-R074.2 The importer binding names a resolvable principal
 - [ ] T372 [US3] MEDULLA-TYPED-PACKS-R074.1 Pack graphs belong to the engine system tenant, and only a pack administrator's import writes them (next train, after T371 and IDENTITY T113)
 - [ ] T115 [US3] MEDULLA-TYPED-PACKS-R077 GraphSchemaClasses exposes canonical class and property names
 - [ ] T116 [US3] MEDULLA-TYPED-PACKS-R078 Proven retrieval-plan templates keyed by task class and schema digest
@@ -546,20 +546,20 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Docs: `specs/typed-packs-and-catalog/plan.md` section R823 (the size argument).
   - Accept: `python3 -m pytest tests/typed_packs/test_pack_instance_data_served.py -q`.
 - [ ] T378 MEDULLA-TYPED-PACKS-R105.10.5 Rename the core builder tool class to connector-builder in company-v1 and migrate the retired IRI
-  - Files: `crates/medulla-core/ontology/company-v1.ttl`, `crates/medulla-h-admin-content/src/namespace_migration.rs`, `crates/medulla-graph-schema-sources/src/lib.rs`, `tests/test_core_ontology_closed.py`.
-  - Types: Turtle only. In `company-v1.ttl` the two `:companyUsesTool` entries `:ToolMcpBuilder,` become `:ToolConnectorBuilder,` (keeping the alphabetical position in each list is not required), and the individual block becomes `:ToolConnectorBuilder a :MCPServer ;\n    rdfs:label "connector-builder"@en .`. In `namespace_migration.rs` the constant `pub const RETIRED_TERMS: &[(&str, &str)]` gains `(medulla_types::ontology_iri!("core#ToolMcpBuilder"), medulla_types::ontology_iri!("core#ToolConnectorBuilder"))`.
+  - Files: `crates/medulla-core/ontology/company-v1.ttl`, `crates/medulla-h-admin-schema/src/retired_terms.rs`, `crates/medulla-graph-schema-sources/src/lib.rs`, `tests/test_core_ontology_closed.py`.
+  - Types: Turtle only. In `company-v1.ttl` the two `:companyUsesTool` entries `:ToolMcpBuilder,` become `:ToolConnectorBuilder,` (keeping the alphabetical position in each list is not required), and the individual block becomes `:ToolConnectorBuilder a :MCPServer ;\n    rdfs:label "connector-builder"@en .`. In `retired_terms.rs` the constant `pub const RETIRED_TERMS: &[(&str, &str)]` gains `(medulla_types::ontology_iri!("core#ToolMcpBuilder"), medulla_types::ontology_iri!("core#ToolConnectorBuilder"))`.
   - Wire: n/a: the ontology file is compiled into the binary and no method changes. Wire change: no.
   - Refusal triggers: none: the row refuses nothing; a Turtle edit that breaks closure fails the existing core tests.
   - Machine: n/a: a rename has no lifecycle.
-  - Storage: stored node ids, edge endpoints and string properties that hold `core#ToolMcpBuilder` are rewritten to `core#ToolConnectorBuilder` by the namespace migration `rewrite_text`, which matches whole IRIs only (a longer live name that starts with the retired one is kept). Migration: the migration runs once per store open under the registered namespace migration, is idempotent (`rewrite_text` of a live term returns `None`), and has no rollback because the retired IRI is not served again.
+  - Storage: none: no stored row is rewritten (MEDULLA-DURABLE-KERNEL-R070.7). `rewrite_text` replaces the retired IRI while a pack is read and matches whole IRIs only.
   - Flags: n/a: no cargo feature; the module is part of every build profile that includes `medulla-core`.
-  - Semantics: concurrency is none, because the module loads once at bootstrap and stays immutable and the migration runs before the first request; idempotency holds because a second `rewrite_text` pass changes nothing; durability is the migration's own commit, which finishes before the store reports ready.
+  - Semantics: concurrency is none, because the module loads once at bootstrap and stays immutable; idempotency holds because a second `rewrite_text` pass changes nothing.
   - Limits: the retired-term table holds one more entry (a linear scan over fewer than 100 entries per rewritten string); the renamed individual adds 0 triples to the composed ontology beyond the two it already had.
-  - Observability: the migration records its rewrite counts in the namespace migration task `namespace-migration` of MEDULLA-OBSERVE-R003.5 and the startup report step of MEDULLA-OBSERVE-R008.3.
-  - Security: the rename grants no scope and removes none; the migration rewrites every tenant's stored IRIs in place under the engine's own namespace migration, and a tenant's rows stay in that tenant's graph.
+  - Observability: n/a: the rename adds no work to a start.
+  - Security: the rename grants no scope and removes none.
   - Out of scope: renaming any other core term, the connector-builder skill content (owned by the universal skills repository), and changing the `:MCPServer` type.
   - Docs: `docs/architecture/ontology.md` (the tool list names `connector-builder`).
-  - Accept: `python3 -m pytest tests/test_core_ontology_closed.py -q` and `cargo test -p medulla-h-admin-content namespace_migration::tests`.
+  - Accept: `python3 -m pytest tests/test_core_ontology_closed.py -q` and `cargo test -p medulla-h-admin-schema --test retired_terms`.
 - [ ] T379 MEDULLA-TYPED-PACKS-R002.14 Project pack members in parallel and add the wall-budget bench key
   - Files: `crates/medulla-h-admin/src/admin/connector_pack/reproject.rs`, `crates/medulla-h-admin/src/connector_pack_projection.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, `crates/medulla-plan/benches/thresholds.json`, `crates/medulla-h-admin-tests/Cargo.toml`, `crates/medulla-h-admin-tests/src/connector_pack_served/scale.rs`, new: `crates/medulla-h-admin-tests/benches`, new: `crates/medulla-h-admin-tests/benches/connector_pack_projection.rs`, `specs/public-engine-contract-and-release/contracts/knob-table.md`.
   - Types: knob `pack_projection_parallelism: u64 = "pack.projection_parallelism", U64(4), [1, 16], "tasks", Tunable;` in `knob_config.rs`; `fn chunk_ranges(bodies: usize, tasks: usize) -> Vec<std::ops::Range<usize>>` (contiguous ranges, sizes differ by at most 1, empty input gives an empty list); `fn read_body_chunk(store: &dyn ChunkStore, tenant_id: &str, bodies: &[PackProjectionBody]) -> Result<Vec<Vec<u8>>, String>` extracted from the loop of `projection_documents_from_store`; `async fn materialize_projection_documents(blob: Arc<BlobCursors>, plan: &ConnectorPackProjectionPlan) -> Result<PackProjectionDocuments, String>` keeps its signature. `crates/medulla-h-admin-tests/Cargo.toml` gains `[[bench]] name = "connector_pack_projection" path = "benches/connector_pack_projection.rs" harness = false` and the dev-dependency `criterion`.

@@ -1,13 +1,10 @@
 //! The class and property IRIs a release renamed or merged, and what replaced each one.
 //!
-//! Two readers share the tables: a connector pack that names a retired address is read as if it
-//! named the current one (`admin::connector_pack::admitted`), and the upgrade of a store of an
-//! earlier release rewrites what that release stored.
+//! A connector pack that names a retired address is read as if it named the current one
+//! (`admin::connector_pack::admitted`).
 //!
 //! medulla-rename-codemod: keep-old-names (this module must name the retired terms; the rename
 //! codemod skips files carrying this marker).
-
-use std::collections::BTreeSet;
 
 /// Every retired class IRI under the one ontology base and the IRI that replaces
 /// it (MEDULLA-TYPED-PACKS-R105.10.3: one local name per class across the core
@@ -453,7 +450,7 @@ fn name_char(byte: u8) -> bool {
 
 /// The first rewrite entry matching the start of `tail`, with the byte length of
 /// the old text it covers.
-fn matching_rewrite(tail: &str) -> Option<(usize, &'static str, &'static str)> {
+fn matching_rewrite(tail: &str) -> Option<(usize, &'static str)> {
     RETIRED_TERMS
         .iter()
         .chain(NAMESPACE_REWRITES)
@@ -461,34 +458,30 @@ fn matching_rewrite(tail: &str) -> Option<(usize, &'static str, &'static str)> {
             let rest = tail.strip_prefix(old)?;
             let prefix = old.ends_with(['#', '/']);
             let whole = prefix || !rest.as_bytes().first().copied().is_some_and(name_char);
-            whole.then_some((old.len(), *old, *new))
+            whole.then_some((old.len(), *new))
         })
 }
 
 /// Whether `text` may hold a retired IRI: a retired-namespace host fragment or a
 /// retired class IRI (a quick filter; matching decides).
-pub fn may_hold_retired(text: &[u8]) -> bool {
-    let holds = |needle: &str| {
-        text.windows(needle.len())
-            .any(|window| window == needle.as_bytes())
-    };
-    RETIRED_MARKERS.iter().any(|marker| holds(marker))
-        || RETIRED_TERMS.iter().any(|(old, _)| holds(old))
+fn may_hold_retired(text: &str) -> bool {
+    RETIRED_MARKERS.iter().any(|marker| text.contains(marker))
+        || RETIRED_TERMS.iter().any(|(old, _)| text.contains(old))
 }
 
-/// Rewrite `text` until it holds no retired IRI: a retired-namespace IRI whose
-/// replacement is itself a retired class IRI is rewritten twice. Replacements
-/// never hold a retired IRI, so the second pass is the last. `seen` collects every old IRI met.
-pub fn rewrite_traced(text: &str, mut seen: Option<&mut BTreeSet<&'static str>>) -> Option<String> {
-    let mut current = rewrite_pass(text, seen.as_deref_mut())?;
-    while let Some(next) = rewrite_pass(&current, seen.as_deref_mut()) {
+/// `text` with every retired IRI replaced, or `None` when it holds none. A retired-namespace IRI
+/// whose replacement is itself a retired class IRI is rewritten twice. Replacements never hold a
+/// retired IRI, so the second pass is the last.
+pub fn rewrite_text(text: &str) -> Option<String> {
+    let mut current = rewrite_pass(text)?;
+    while let Some(next) = rewrite_pass(&current) {
         current = next;
     }
     Some(current)
 }
 
-fn rewrite_pass(text: &str, mut seen: Option<&mut BTreeSet<&'static str>>) -> Option<String> {
-    if !may_hold_retired(text.as_bytes()) {
+fn rewrite_pass(text: &str) -> Option<String> {
+    if !may_hold_retired(text) {
         return None;
     }
     let mut out = String::with_capacity(text.len() + 32);
@@ -498,13 +491,10 @@ fn rewrite_pass(text: &str, mut seen: Option<&mut BTreeSet<&'static str>>) -> Op
         out.push_str(&rest[..at]);
         let tail = &rest[at..];
         match matching_rewrite(tail) {
-            Some((len, old, new)) => {
+            Some((len, new)) => {
                 out.push_str(new);
                 rest = &tail[len..];
                 changed = true;
-                if let Some(seen) = seen.as_deref_mut() {
-                    seen.insert(old);
-                }
             }
             None => {
                 out.push_str("http");
@@ -514,10 +504,4 @@ fn rewrite_pass(text: &str, mut seen: Option<&mut BTreeSet<&'static str>>) -> Op
     }
     out.push_str(rest);
     changed.then_some(out)
-}
-
-/// `text` with every retired-namespace occurrence rewritten, or `None` when it
-/// holds none.
-pub fn rewrite_text(text: &str) -> Option<String> {
-    rewrite_traced(text, None)
 }

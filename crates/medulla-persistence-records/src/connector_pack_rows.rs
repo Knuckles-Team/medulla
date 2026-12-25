@@ -169,7 +169,7 @@ pub struct ConnectorPackBindingRow {
 /// The principal a connector's importer binding names (MEDULLA-TYPED-PACKS-R074.2).
 ///
 /// A binding names the importer's verified agent id, never a principal persistence id. A
-/// binding the importer migration could not match to any principal is `Unresolved`: its
+/// binding that names no principal is `Unresolved`: its
 /// connector refuses `CONNECTOR_PACK_IMPORTER_UNRESOLVED` until an administrator rebinds it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

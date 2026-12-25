@@ -7,7 +7,7 @@
 //! with the whole module (MEDULLA-IDENTITY-R760.1's Shape: the module goes
 //! with MEDULLA-IDENTITY-R762, which deletes its `ServiceGraphGrant` type).
 //! The tenant-graph writers that held a standing grant — the CDC impact
-//! watch, the namespace migration and the agent library projection, the
+//! watch, the agent library projection, the
 //! schedule tick and the lake lineage — act as jobs under their
 //! originator's authority (MEDULLA-IDENTITY-R765.5) and read tenant graphs
 //! through the recorded owning tenant and the originator's role

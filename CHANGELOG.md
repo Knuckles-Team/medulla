@@ -19,6 +19,7 @@ place, and no export from 3.3.5 with an import into 3.3.6 that we have tested.
   source for the data, stay on the earlier release.
 - `STORE_FORMAT_TOO_OLD` stands for a store that says it has an earlier format, never for damage. A
   damaged store of 3.3.6 has another code: restore it from a backup, do not start with an empty directory.
+- A backup bundle of 3.3.5 or earlier is refused in the same way, and a restore from it changes nothing.
 - Later releases carry the format of 3.3.6 over (MEDULLA-DURABLE-KERNEL-R070.10).
 
 ---
@@ -209,6 +210,8 @@ committed after that. Before, a changed setting applied to the next index. The s
   cluster and after a member loads it again (MEDULLA-IDENTITY-R765.9).
 - A graph that was deleted and created again by another tenant is restored from an object-store root for
   its new owner, and a root never replaces a local graph of another owner (MEDULLA-IDENTITY-R765.9).
+- A graph has the type and the owner it was created with: no start, no restore and no store command
+  changes them, and the name of a graph gives nobody access (MEDULLA-IDENTITY-R765.2).
 - Retention, the sweep of a source, the trust flag, the merge of a branch and the removal of a document
   commit only on the rows they were planned on: a legal hold, a share or a new delivery that arrives in
   between is respected. A merge or a flag plans again up to three times and then answers `WRITE_CONFLICT`
@@ -952,9 +955,6 @@ by itself: set an alert on the metric `medulla_storage_fault_latched`, which is 
 The state ends when the engine starts again after the repair. The outcome of the write that met the
 error is not known until then: read before you send it again. See
 [engine observability](docs/interfaces/engine-observability.md#a-store-that-takes-no-more-writes).
-
-A graph that the namespace migration visits while it is being opened becomes ready when it is open,
-and with it the engine: `/readyz` answers 200.
 
 ## Behaviour changes (3.3.6): a transaction over several graphs
 

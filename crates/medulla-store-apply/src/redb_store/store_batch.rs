@@ -642,9 +642,7 @@ pub(crate) fn write_mutation_batch_graph_meta_row(
             // shard's own scope here — so a restart reads the same owner back
             // (MEDULLA-IDENTITY-R765.8). An engine-internal
             // create names its owning tenant on the batch
-            // (`graph_owner_tenant`); the R765.6 owner upgrade step then skips
-            // the row instead of refusing the engine's own `tenant__` storage
-            // naming as malformed.
+            // (`graph_owner_tenant`).
             let owner = match batch.graph_owner_tenant.as_deref() {
                 None if graph_type == GraphType::Tenant => Some(batch.committing_tenant()?),
                 named => named,

@@ -382,8 +382,7 @@ impl IsolationLayer {
         })
     }
 
-    /// Every registered agent id, sorted. The connector-pack importer migration matches stored
-    /// bindings against them (MEDULLA-TYPED-PACKS-R074.2).
+    /// Every registered agent id, sorted.
     pub fn registered_agent_ids(&self) -> Vec<String> {
         let mut ids: Vec<String> = self.agents.keys().cloned().collect();
         ids.sort();
