@@ -1424,10 +1424,16 @@ pub fn validate_shapes_union_bounded(
             "SHACL SPARQL SERVICE constraints are forbidden",
         ));
     }
-    medulla_shacl::IcvPolicy::from_turtle(&shape_graph).map_err(|_| {
+    let policy = medulla_shacl::IcvPolicy::from_turtle(&shape_graph).map_err(|_| {
         (
             PackViolationCode::ShapesInvalid,
             "shapes union is not a supported ICV policy",
+        )
+    })?;
+    policy.compiled().require_applied_targets().map_err(|_| {
+        (
+            PackViolationCode::ShapesInvalid,
+            "a shape selects its nodes with sh:target, which is not evaluated",
         )
     })?;
     for slice in &slices {
