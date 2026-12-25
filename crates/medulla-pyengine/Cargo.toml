@@ -86,8 +86,8 @@ blob = ["medulla-protocol-types/blob", "medulla-types/blob"]
 # of the 25 domain stubs calls yet -- not added on spec, per the crates.io-only /
 # "no dependency you cannot prove is needed" edict; the `jobs` Wave-1 lane appends
 # it as its own single feature line if its real implementation needs it).
-jobs = ["mining", "dep:medulla-jobs", "medulla-capabilities/jobs", "medulla-protocol-types/jobs", "medulla-types/jobs"]
-statechart = ["dep:medulla-statechart", "medulla-capabilities/statechart", "medulla-protocol-types/statechart", "medulla-work-types/statechart"]
+jobs = ["mining", "dep:medulla-jobs", "medulla-capabilities/jobs", "medulla-protocol-types/jobs", "medulla-types/jobs", "medulla-server-api-knob-config/jobs"]
+statechart = ["dep:medulla-statechart", "medulla-capabilities/statechart", "medulla-protocol-types/statechart", "medulla-work-types/statechart", "medulla-server-api-knob-config/statechart"]
 [dependencies]
 medulla-types-contract = { path = "../medulla-types-contract" }
 # The engine core this binding embeds directly -- the SAME `GraphCore`/
