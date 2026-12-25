@@ -8,7 +8,7 @@ use medulla_types_contract::contract::{Digest256, ResourceId};
 
 use super::catalog::{describe, served, statement, tools, unbind, work};
 use super::contract::ontology;
-use super::{bind, build_pack, imported, ok, refused, Served, ADMIN, TENANT};
+use super::{bind, build_pack, imported, ok, refused, tool, Served, ADMIN, TENANT};
 
 fn ask(tenant: &str, after: Option<&str>, limit: Option<u32>) -> ConnectorPackOp {
     ConnectorPackOp::Overview {
@@ -116,4 +116,37 @@ async fn the_pages_of_an_overview_name_each_connector_once_and_only_of_the_calle
         .pack("overview:none", ask(TENANT, None, Some(0)))
         .await;
     assert!(refused("a page of nothing", empty).starts_with("INVALID_ARGUMENT"));
+}
+
+/// A description that quotes somebody's address costs the connector neither its catalog nor the
+/// tool: the graph shows the tool with a mark, and the state names the place.
+// spec: MEDULLA-TYPED-PACKS-R106.8
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_address_in_a_description_leaves_the_catalog_whole() {
+    use medulla_protocol_types::change_envelope::REDACTED_HOST_IDENTITY;
+    let (served, _guard) = served().await;
+    let name = "pack-address";
+    bind(&served, name, ADMIN).await;
+    let address = "support@vendor.net";
+    let pack = build_pack(
+        name,
+        &[
+            tool(name, "ask", &format!("Writes to {address} for help.")),
+            tool(name, "list", "Lists the mail of ada@example.org."),
+        ],
+    );
+    imported(&served, &pack, None).await;
+    describe(&served, "describe:address", vec![statement(&pack.0)]).await;
+    work(&served).await;
+    let (_, held) = all(&served).await.swap_remove(0);
+    assert_eq!(held.catalog, PackCatalogProgress::Written, "{held:?}");
+    assert_eq!(held.redacted.count, 1);
+    assert_eq!(held.redacted.names, ["tool:ask.description"]);
+    let stored = super::catalog::stored(&served).await;
+    let shown = format!("Writes to {REDACTED_HOST_IDENTITY} for help.");
+    assert!(stored.iter().any(|triple| triple.contains(&shown)));
+    assert!(stored
+        .iter()
+        .any(|triple| triple.contains("ada@example.org")));
+    assert!(!stored.iter().any(|triple| triple.contains(address)));
 }

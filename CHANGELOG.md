@@ -14,6 +14,14 @@ pack writes only the assets that changed. For that `cp:packVersion` stands once,
 query for the version of a tool goes over `cp:ofConnector`. A pack may hold 32 MiB (it was 16) and its
 index as much (MEDULLA-TYPED-PACKS-R106.16, MEDULLA-TYPED-PACKS-R106.19).
 
+## Connectors (3.3.6): an address in a description does not cost a connector its catalog
+
+A description that quotes an e-mail address or a path of a host was refused with the whole catalog of
+its connector. The catalog now holds the text with `[redacted: host identity]` in its place, and
+`ConnectorPack` `Overview` names the texts in `redacted`; the pack keeps what it was sent. A catalog
+that is refused for good says in `failed_detail` which tool is the reason (MEDULLA-TYPED-PACKS-R106.8,
+MEDULLA-TYPED-PACKS-R106.11).
+
 ## Changed (3.3.6): an address of an example is not taken for the address of a person
 
 A text with an address at a name that is reserved for examples (`example.org`, `example.com`,
