@@ -617,11 +617,7 @@ pub(crate) fn resolve(
             }
         }
     }
-    Ok(Value::Object(
-        [("data".to_string(), Value::Object(data))]
-            .into_iter()
-            .collect(),
-    ))
+    Ok(fed.base.answer(data))
 }
 
 mod entities;
