@@ -10,10 +10,6 @@ use medulla_decision_types::decision::tool_relevance::ToolAssignmentRequest;
 use medulla_h_decide_base::decide::tool_index::ToolIndexCache;
 use medulla_persistence_records::agent_component::test_component_draft;
 use {
-    medulla_decision_statistical_types::decision::knobs::KnobName,
-    medulla_decision_statistical_types::decision::knobs::KnobValue,
-};
-use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_types::decision::record::AbstainReason,
     medulla_decision_types::decision::record::ResolutionKind,
@@ -125,6 +121,8 @@ fn assignment(
                 capabilities.iter().map(|cap| cap.to_string()).collect(),
             )
             .unwrap(),
+            servers: None,
+            tools: None,
         })),
     }
 }
@@ -193,17 +191,6 @@ fn abstain_codes(record: &StatisticalDecisionRecord) -> Vec<String> {
             })
             .collect(),
         other => panic!("expected an abstention, got {other:?}"),
-    }
-}
-
-fn pinned_max_tools(h: &Harness, max: i64) -> DecisionPolicyRef {
-    let mut policy = medulla_decision_statistical_types::decision::DecisionPolicy::engine_default();
-    policy.knobs.insert(
-        KnobName::new("tool_subset.max_tools"),
-        KnobValue::Integer(max),
-    );
-    DecisionPolicyRef::Pinned {
-        component: h.publish_policy(&format!("policy-max-tools-{max}"), &policy),
     }
 }
 
@@ -351,9 +338,7 @@ async fn record_lists_scores_rank_and_revision() {
 
     // One Claim premise per returned tool names its ranks and the index
     // revision, which is the library generation.
-    let index = ToolIndexCache::of(&h.store)
-        .get(&h.store, TENANT, 10_000)
-        .unwrap();
+    let index = ToolIndexCache::of(&h.store).get(&h.store, TENANT).unwrap();
     let rank_premises: Vec<_> = record
         .premises
         .iter()
@@ -457,21 +442,6 @@ async fn each_refusal_returns_its_code_and_no_tools() {
     .unwrap_err();
     assert!(error.contains("EMBEDDING_DIMENSION_MISMATCH"), "{error}");
 
-    // CATALOG_TOO_LARGE: one tool above the pinned bound.
-    let policy = pinned_max_tools(&h, 100);
-    for index in 0..95 {
-        publish_tool(
-            &h,
-            TENANT,
-            &format!("tool-fill-{index}"),
-            "filler",
-            "filler tool",
-        );
-    }
-    // 6 + 1 + 95 = 102 visible tools against a bound of 100.
-    let error = ask(&h, TENANT, policy, assignment("", 10, 1000, &[], None)).unwrap_err();
-    assert!(error.contains("CATALOG_TOO_LARGE"), "{error}");
-
     // The refusals wrote nothing: no decision-log row of any kind exists.
     assert_eq!(
         h.store
@@ -484,39 +454,119 @@ async fn each_refusal_returns_its_code_and_no_tools() {
 
 // spec: MEDULLA-DECISION-ENGINE-R134.751
 #[tokio::test]
-async fn catalog_above_the_cap_refuses_and_cap_size_is_served() {
+async fn a_question_gets_the_best_tools_of_the_servers_it_names() {
     let h = Harness::new().await;
-    // The smallest bound the knob allows keeps the fixture small; the nightly
-    // bench group `decide/tool_relevance_cap` serves the default cap of 10000.
-    let pinned = pinned_max_tools(&h, 100);
-    let policy = || pinned.clone();
     publish_catalog(&h, TENANT);
-    for index in 0..94 {
-        publish_tool(
-            &h,
-            TENANT,
-            &format!("tool-fill-{index}"),
-            "filler",
-            "filler tool",
+    let on = |server: &str, id: &str, summary: &str| {
+        let mut draft = tool_draft(TENANT, id, "report tool", summary, 9_000, &[]);
+        draft
+            .attributes
+            .insert("pack.connector".to_string(), server.to_string());
+        h.commit_in(TENANT, draft, None).unwrap();
+    };
+    // Sixty better matches on a server that the asker may not use.
+    for index in 0..60 {
+        on("closed", &format!("mcp-closed-{index:02}"), TASK);
+    }
+    for index in 0..55 {
+        on(
+            "open",
+            &format!("mcp-open-{index:02}"),
+            "export of one report among several other things",
         );
     }
-    // Exactly `tool_subset.max_tools` (100) tools are served and ranked.
-    let record = ask_in(
-        &h,
-        TENANT,
-        relevance_request(&h, TENANT, policy(), assignment("", 10, 1000, &[], None)),
-    )
-    .unwrap();
-    assert_eq!(ranked(&record), vec!["tool-export".to_string()]);
-    // One tool more is refused with CATALOG_TOO_LARGE.
-    publish_tool(&h, TENANT, "tool-fill-over", "filler", "filler tool");
-    let error = ask_in(
-        &h,
-        TENANT,
-        relevance_request(&h, TENANT, policy(), assignment("", 10, 1000, &[], None)),
-    )
-    .unwrap_err();
-    assert!(error.contains("CATALOG_TOO_LARGE"), "{error}");
+    let ask = |servers: Option<&[&str]>| {
+        let mut param = assignment("", 50, u32::MAX, &[], None);
+        let TypedValue::ToolAssignment(asked) = &mut param.value else {
+            unreachable!()
+        };
+        asked.servers = servers
+            .map(|names| BoundedVec::new(names.iter().map(|n| n.to_string()).collect()).unwrap());
+        ask_in(
+            &h,
+            TENANT,
+            relevance_request(&h, TENANT, DecisionPolicyRef::Default, param),
+        )
+        .unwrap()
+    };
+    let everywhere = ranked(&ask(None));
+    assert_eq!(everywhere.len(), 50, "the request decides how many");
+    assert!(everywhere.iter().all(|id| id.starts_with("mcp-closed-")));
+    let within = ranked(&ask(Some(&["open"])));
+    assert_eq!(within.len(), 50);
+    assert!(within.iter().all(|id| id.starts_with("mcp-open-")));
+    // Naming no server is not naming all of them.
+    assert_eq!(
+        abstain_codes(&ask(Some(&[]))),
+        vec!["EMPTY_CATALOG".to_string()]
+    );
+}
+
+/// A tool that states no schema size can not be counted against a budget. It is not ranked, and
+/// the answer says so for the tools the question may see.
+// spec: MEDULLA-DECISION-ENGINE-R134.110.5
+#[tokio::test]
+async fn an_answer_names_the_tools_it_could_not_rank() {
+    let h = Harness::new().await;
+    let unpriced = |id: &str, connector: &str| {
+        let mut draft = tool_draft(TENANT, id, "export report", "export the report", 1, &[]);
+        let AgentComponentFacts::Tool { schema_tokens, .. } = &mut draft.facts else {
+            panic!("a tool")
+        };
+        *schema_tokens = None;
+        draft
+            .attributes
+            .insert("pack.connector".into(), connector.into());
+        h.commit_in(TENANT, draft, None).unwrap();
+    };
+    unpriced("tool-unpriced-a", "open");
+    let ask = |servers: Option<&[&str]>, role: &str| {
+        let mut param = assignment(role, 10, 1000, &[], None);
+        if let TypedValue::ToolAssignment(asked) = &mut param.value {
+            asked.servers = servers.map(|names| {
+                BoundedVec::new(names.iter().map(|n| n.to_string()).collect()).unwrap()
+            });
+        }
+        ask_in(
+            &h,
+            TENANT,
+            relevance_request(&h, TENANT, DecisionPolicyRef::Default, param),
+        )
+        .unwrap()
+    };
+    let said = |record: &StatisticalDecisionRecord| {
+        let fact = record
+            .premises
+            .iter()
+            .map(|premise| premise.fact.as_str())
+            .find(|fact| fact.starts_with("tools_considered="));
+        fact.unwrap().to_string()
+    };
+    // No tool can be ranked at all, and a role that nobody published sees none.
+    let nothing = ask(None, "");
+    assert_eq!(abstain_codes(&nothing), vec!["EMPTY_CATALOG".to_string()]);
+    assert_eq!(
+        said(&nothing),
+        "tools_considered=0;unknown_cost=1;first=tool-unpriced-a"
+    );
+    assert_eq!(
+        said(&ask(None, "nobody")),
+        "tools_considered=0;unknown_cost=0;first="
+    );
+
+    publish_catalog(&h, TENANT);
+    unpriced("tool-unpriced-b", "closed");
+    let all = ask(None, "");
+    assert_eq!(ranked(&all), vec!["tool-export".to_string()]);
+    assert_eq!(
+        said(&all),
+        "tools_considered=6;unknown_cost=2;first=tool-unpriced-a,tool-unpriced-b"
+    );
+    // A question for one server hears nothing of another one.
+    assert_eq!(
+        said(&ask(Some(&["open"]), "")),
+        "tools_considered=0;unknown_cost=1;first=tool-unpriced-a"
+    );
 }
 
 // Covers the retired and republished cases of R134.110.7; the connector-pack
@@ -539,9 +589,7 @@ async fn index_follows_library_generation_and_hides_invisible_tools() {
         .unwrap()
     };
     let generation = |h: &Harness| -> u64 {
-        let index = ToolIndexCache::of(&h.store)
-            .get(&h.store, TENANT, 10_000)
-            .unwrap();
+        let index = ToolIndexCache::of(&h.store).get(&h.store, TENANT).unwrap();
         index.generation
     };
     publish_catalog(&h, TENANT);
@@ -560,7 +608,7 @@ async fn index_follows_library_generation_and_hides_invisible_tools() {
     // A retired tool leaves the ranking and the catalog digest; the generation
     // still grows because the tombstone is a new revision.
     let digest_before = ToolIndexCache::of(&h.store)
-        .get(&h.store, TENANT, 10_000)
+        .get(&h.store, TENANT)
         .unwrap()
         .catalog_digest
         .clone();
@@ -570,7 +618,7 @@ async fn index_follows_library_generation_and_hides_invisible_tools() {
     let record = ask(&h);
     assert_eq!(abstain_codes(&record), vec!["NO_RELEVANT_TOOL".to_string()]);
     let digest_after = ToolIndexCache::of(&h.store)
-        .get(&h.store, TENANT, 10_000)
+        .get(&h.store, TENANT)
         .unwrap()
         .catalog_digest
         .clone();

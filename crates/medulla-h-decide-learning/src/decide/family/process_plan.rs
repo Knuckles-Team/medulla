@@ -157,6 +157,8 @@ impl Binder<'_> {
             top_k: MAX_TOP_K,
             context_budget_tokens: u32::MAX,
             required_capabilities: BoundedVec::default(),
+            servers: None,
+            tools: None,
         };
         match medulla_h_decide_learning_stat_adapter::decide::family::tool_relevance::fused_ranking(
             self.ctx,

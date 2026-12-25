@@ -606,6 +606,8 @@ async fn tool_ranking(served: &Served, task: &str) -> (Vec<String>, u64, String)
             top_k: 10,
             context_budget_tokens: 1000,
             required_capabilities: BoundedVec::default(),
+            servers: None,
+            tools: None,
         })),
     }])
     .unwrap();
@@ -705,6 +707,25 @@ async fn withdrawn_pack_tool_leaves_the_tool_index() {
         "the catalog digest left the withdrawn tool"
     );
     assert!(next_revision > revision, "{next_revision} > {revision}");
+}
+
+/// The number of tools has no bound: the last one of a connector of 25,000 is found.
+// spec: MEDULLA-TYPED-PACKS-R106.16
+// spec: MEDULLA-DECISION-ENGINE-R134.110
+#[tokio::test]
+async fn a_question_ranks_every_tool_of_a_connector_of_25_000() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let served = Served::new();
+    served.declare_generation().await;
+    served.bind().await;
+    let names: Vec<String> = (0..25_000).map(|at| format!("operation_{at:05}")).collect();
+    let tools: Vec<_> = names.iter().map(|name| (name.as_str(), Some(20))).collect();
+    served.import(build_pack_with(&tools)).await;
+    served.project().await;
+    for last in ["24999", "00000", "12345"] {
+        let (found, _, _) = tool_ranking(&served, &format!("operation {last}")).await;
+        assert_eq!(found[0], format!("mcp:{CONNECTOR}/tool/operation_{last}"));
+    }
 }
 
 // proves R172.7.2: a new active generation re-seats a pinned tenant index

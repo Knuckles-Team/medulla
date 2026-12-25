@@ -51,6 +51,57 @@ impl AgentLibraryStore {
         })?;
         Ok(entries)
     }
+
+    /// The head of every component of the tenant, in id order, without reading what it holds:
+    /// what a derived index compares to learn which components changed. A pack component is
+    /// `visible` while its connector's pack is, as in a component search.
+    pub fn component_heads(&self, tenant_id: &str) -> Result<Vec<ComponentHead>, String> {
+        let read = self.read()?;
+        let heads = read.open_owner_table(component_tables().heads)?;
+        let pack_heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
+        let mut packs = super::connector_pack_rows::visibility::PackVisibility::default();
+        let mut found = Vec::new();
+        scan_tenant_heads(&heads, tenant_id, "", |component_id, revision| {
+            let visible = packs.visible(component_id, |connector| {
+                Ok(pack_heads
+                    .get((tenant_id, connector))
+                    .map_err(|error| error.to_string())?
+                    .map(|row| row.value().to_vec()))
+            })?;
+            found.push(ComponentHead {
+                component_id: component_id.to_string(),
+                revision,
+                visible,
+            });
+            Ok(ControlFlow::Continue(()))
+        })?;
+        Ok(found)
+    }
+
+    /// Hand each named revision to `visit`. A revision never changes, so the answer belongs to
+    /// the heads it was read for, whatever was committed since.
+    pub fn components_at<'a>(
+        &self,
+        tenant_id: &str,
+        wanted: impl IntoIterator<Item = &'a ComponentHead>,
+        mut visit: impl FnMut(&'a ComponentHead, AgentComponentEntry),
+    ) -> Result<(), String> {
+        let read = self.read()?;
+        let revisions = read.open_owner_table(component_tables().revisions)?;
+        for head in wanted {
+            let row = head_revision_row(&revisions, tenant_id, &head.component_id, head.revision)?;
+            visit(head, decode_revision::<ComponentLayer>(row.value())?);
+        }
+        Ok(())
+    }
+}
+
+/// One component's current revision and whether a search may answer it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComponentHead {
+    pub component_id: String,
+    pub revision: u64,
+    pub visible: bool,
 }
 
 #[cfg(test)]
