@@ -125,9 +125,11 @@ SELECT ?site WHERE {
   rejects a write/transaction that will violate a constraint (and also runs in the OWL-reasoned view).
   A policy with `inferences` needs the reasoning projection, which follows a graph in the background. A write
   that needs a derived fact the projection has not confirmed yet is refused `ENTAILMENTS_BEHIND`: it wrote
-  nothing, and the same write may be repeated. Under such a policy a SPARQL update that a graph commits by
-  itself and the commit of a staged load are refused when they touch a shape; `AddTriples`, `RemoveTriples`
-  and the coordinated SPARQL update are judged.
+  nothing, and the same write may be repeated. While the projection is behind, every refusal carries this code,
+  and a shape that targets or forbids a class which a rule other than `rdfs:subClassOf` derives sees no such
+  class, so it refuses nothing until the projection caught up. Under such a policy a SPARQL update that a
+  graph commits by itself and the commit of a staged load are refused when they touch a shape; `AddTriples`,
+  `RemoveTriples` and the coordinated SPARQL update are judged.
 
 ## OBDA / virtual graphs — R2RML (MEDULLA-101)
 
