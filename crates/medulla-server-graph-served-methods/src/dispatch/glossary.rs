@@ -849,9 +849,18 @@ async fn review_description(
     }
     let mut written = 1;
     if approve {
-        // One field: what else the row says, and what changes beside it, stays.
+        // What else the row says, and what changes beside it, stays. The next synchronisation of
+        // a source reads from the mark that this text is approved.
+        use medulla_row_guards::ingest_rows::{APPROVED_DESCRIPTION, SOURCE_DESCRIPTION};
         let mut updates = Properties::new();
         updates.insert("description".into(), description.into());
+        updates.insert(APPROVED_DESCRIPTION.into(), description.into());
+        let before = read_node(state, target, subject).await?.unwrap_or_default();
+        if !before.contains_key(APPROVED_DESCRIPTION) {
+            if let Some(said) = before.get("description") {
+                updates.insert(SOURCE_DESCRIPTION.into(), said.clone());
+            }
+        }
         let described = write(
             state,
             target,
