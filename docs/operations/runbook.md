@@ -650,6 +650,35 @@ is mandatory for any served binary. Startup fails if it is absent.
   `tracing` spans over OTLP (additive; installs only when both are set).
 - **Slow queries**: `MEDULLA_SLOW_QUERY_MS`.
 
+### Work that a consumer set aside
+
+Some work runs after a commit: a consumer of the engine takes it from the outbox of the graph. Work that
+is refused for good is set aside, so that the work behind it runs. Nothing is lost: it stays among the
+dead letters of the consumer until an operator delivers it again.
+
+| What to look at | Where |
+|---|---|
+| How many | `medulla_outbox_dead_lettered_total{consumer, topic, cause}`; `dead_lettered` in the answer of `MutationOutbox` with `op: status` |
+| Which | `MutationOutbox` with `op: dead_letters`: position, topic, attempts and the digest of the payload, never the payload |
+| Why | one log line for each item, with `code`, `graph`, `consumer`, `batch_id` and the text; the batch id is the one of the position |
+
+The three operations `status`, `dead_letters` and `rewind` need the scope `admin:outbox` and name the outbox
+with `target: {target: graph, graph: <name>}` and the consumer. The enrichment of a repository index has the
+consumer `repository-enrich-code-v1`, the one under a configured policy `repository-enrichment-v1`.
+
+The `cause` tells what happened:
+
+- `domain_refused`: refused for good, for example because the person has no right to the graph any more.
+- `exhausted`: a fault did not pass in sixteen attempts. The pauses between them grow from half a second to one
+  minute, so they last about nine minutes. Each failed attempt has its own line with the error.
+- `tenant_not_served`: with sign-in, the enrichment under a policy serves the one tenant of the engine. An index that
+  another tenant committed before sign-in was switched on is not enriched. There is nothing to repair, so no alarm
+  is needed.
+
+To deliver it again, remove the cause first, for example give the person the right to the graph back. Then
+send `op: rewind` with `to: {to: at, position: <the position of the dead letter>}`. The consumer takes that row
+and every later one again, also those that it has already done; done work is recognised and not done twice.
+
 !!! note "Deferred — admin console UI (🗺)"
     Tenant / shard / RBAC / backup administration is fully driveable over the **APIs + CLI** today
     (`Method::Backup`/`Restore`, the RBAC admin surface, `GroupRouter` resharding). A browser **admin
