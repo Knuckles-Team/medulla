@@ -656,8 +656,7 @@ fn composed_class_typings(sources: &Arc<GraphSchemaSources>, additions: &[Triple
         return Vec::new();
     };
     composed
-        .ontology
-        .iter()
+        .triples()
         .filter(|triple| {
             triple.predicate.as_str() == RDF_TYPE
                 && matches!(&triple.object, Term::NamedNode(object) if object.as_str() == OWL_CLASS)
@@ -2434,8 +2433,8 @@ ex:OwnerShape a sh:NodeShape ;
 
     impl crate::api::entailment_authority::EntailmentAuthority for FixedStatus {
         fn status<'a>(
-            _: Option<&'a Arc<dyn crate::api::persistence::PersistenceBackend>>,
             &'a self,
+            _: Option<&'a Arc<dyn crate::api::persistence::PersistenceBackend>>,
             _: Option<&'a str>,
             _: &'a str,
         ) -> crate::api::reentry::SeamFuture<

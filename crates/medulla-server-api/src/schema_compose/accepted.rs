@@ -62,12 +62,12 @@ impl AcceptedSchemas {
 }
 
 /// Everything the verdict depends on: this kind of check, every core and attached document with
-/// its id and origin, and the limits of the check. The rules themselves are part of the binary.
+/// its id, and the limits of the check. The rules themselves are part of the binary.
 fn key(sources: &GraphSchemaSources, abox_steps: u64) -> Result<Digest256, String> {
     Digest256::framed(
         DOMAIN,
         &[
-            sources.composed_digest().as_bytes(),
+            sources.composition_digest().as_bytes(),
             &abox_steps.to_be_bytes(),
             &(MAX_SCHEMA_DOCUMENT_TRIPLES as u64).to_be_bytes(),
         ],

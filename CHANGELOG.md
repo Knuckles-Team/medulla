@@ -178,7 +178,8 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
 
 The engine composes the core ontology once and checks each pack against it. A pack that the kept core
 does not accept is composed as a whole, so every verdict, violation, budget and policy digest stays the
-same (MEDULLA-TYPED-PACKS-R051.3). A slow pack no longer holds back the projection of the others
+same (MEDULLA-TYPED-PACKS-R051.3). The import of a pack and its projection share one composition
+(MEDULLA-TYPED-PACKS-R051.1). A slow pack no longer holds back the projection of the others
 (MEDULLA-TYPED-PACKS-R096.4).
 
 An RDF write of a change envelope judges the rows it touches or reads, not every row of the graph. Its

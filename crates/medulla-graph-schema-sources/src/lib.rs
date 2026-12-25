@@ -68,6 +68,7 @@ pub const OPERATOR_SOURCE_ID: &str = "operator";
 pub const VIRTUAL_GRAPH_SHAPES: &str =
     include_str!("../../medulla-core/ontology/virtual_graph-v1.shapes.ttl");
 const COMPOSED_DIGEST_DOMAIN: &[u8] = b"eg/graph-schema-sources/v1";
+const COMPOSITION_DIGEST_DOMAIN: &[u8] = b"medulla/graph-schema-composition/v1";
 const CORE_SET_DIGEST_DOMAIN: &[u8] = b"eg/core-schema-catalog/v1";
 
 /// Who attached a schema source, and under what authority; the closed set of origins.
@@ -568,6 +569,24 @@ impl GraphSchemaSources {
 
     /// Digest over every source's scope, id, origin and document digests, in order.
     pub fn composed_digest(&self) -> Digest256 {
+        self.digest_of(COMPOSED_DIGEST_DOMAIN, origin_bytes)
+    }
+
+    /// Digest over all a composition is computed from: every source's scope, id and document
+    /// digests, in order, and whether it claims to be a core source. Who attached a document, and
+    /// under which record, decides nothing in a composition, so it is not part of this digest.
+    pub fn composition_digest(&self) -> Digest256 {
+        self.digest_of(COMPOSITION_DIGEST_DOMAIN, |origin| match origin {
+            SchemaSourceOrigin::Core { .. } => origin_bytes(origin),
+            _ => b"attached".to_vec(),
+        })
+    }
+
+    fn digest_of(
+        &self,
+        domain: &[u8],
+        origin: impl Fn(&SchemaSourceOrigin) -> Vec<u8>,
+    ) -> Digest256 {
         let mut fields = Vec::<Vec<u8>>::new();
         for (scope, sources) in [
             (b"core".as_slice(), &self.core),
@@ -576,14 +595,13 @@ impl GraphSchemaSources {
             for (source_id, source) in sources {
                 fields.push(scope.to_vec());
                 fields.push(source_id.as_bytes().to_vec());
-                fields.push(origin_bytes(&source.origin));
+                fields.push(origin(&source.origin));
                 fields.push(optional_digest_bytes(source.shapes_sha256));
                 fields.push(optional_digest_bytes(source.ontology_sha256));
             }
         }
         let refs: Vec<&[u8]> = fields.iter().map(Vec::as_slice).collect();
-        Digest256::framed(COMPOSED_DIGEST_DOMAIN, &refs)
-            .expect("bounded schema fields always fit digest framing")
+        Digest256::framed(domain, &refs).expect("bounded schema fields always fit digest framing")
     }
 
     /// Every source, core first, with its id.
