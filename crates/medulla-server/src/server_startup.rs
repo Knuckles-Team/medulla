@@ -326,8 +326,9 @@ pub fn detect_capacity_and_log_startup(
     }
     let capacity = medulla_resource::detect_capacity();
     info!(
-        "  Capacity: {} cpu(s), {} MiB RAM, tier {:?} (auto-sizing inflight/writer/node-cap defaults)",
-        capacity.cpus,
+        "  Capacity: {}, {} MiB RAM, tier {:?} (auto-sizing inflight/writer/node-cap defaults)",
+        medulla_resource::configured_cpus()
+            .map_or_else(|refusal| refusal, |choice| choice.describe()),
         capacity.total_ram_bytes / (1024 * 1024),
         capacity.tier
     );

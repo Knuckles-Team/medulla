@@ -270,7 +270,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // inherit the host's affinity count or a two-thread floor that exceeds its
     // measured budget. The resolver already reserves CPU headroom and keeps a
     // one-thread progress floor.
-    let cores = medulla_resource::detect_capacity().reserved_cpus();
+    let cores = cores_or_exit();
     let worker_threads = cores.max(1);
     let max_blocking = cores.max(1);
     let driver = medulla_server::spawn_engine_driver(move || {
@@ -330,6 +330,22 @@ async fn run() -> Result<Option<server_startup::StoppedEngine>, Box<dyn std::err
 
 /// A setting whose code is not in this build refuses the start or is named in one warning,
 /// which `Health` repeats (MEDULLA-ENGINE-PARITY-R016.1).
+/// The cores of the engine (MEDULLA-DURABLE-KERNEL-R957). A setting that nobody can read ends the
+/// start. The shared pool of the parallel iterators gets the same width.
+fn cores_or_exit() -> usize {
+    let choice = medulla_resource::configured_cpus().unwrap_or_else(|refusal| {
+        eprintln!("error: {refusal}");
+        std::process::exit(2);
+    });
+    let shared = rayon::ThreadPoolBuilder::new().num_threads(choice.cores);
+    if let Err(error) = shared.build_global() {
+        eprintln!("error: could not build the shared compute pool: {error}");
+        std::process::exit(1);
+    }
+    medulla_types_contract::readiness_report::note_cores(choice.describe());
+    choice.cores
+}
+
 #[cfg(feature = "security")]
 fn refuse_or_name_ignored_settings() {
     let knobs = medulla_server_api_knob_config::knob_config::knobs();

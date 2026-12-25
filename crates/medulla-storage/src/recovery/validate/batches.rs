@@ -95,7 +95,7 @@ fn walkers(batches: u64) -> usize {
     if batches <= 2 * PORTION_ROWS as u64 {
         return 1;
     }
-    std::thread::available_parallelism().map_or(1, |cores| cores.get().min(WALKERS))
+    medulla_resource::detect_cpu_budget(WALKERS, None)
 }
 
 /// Hand out every batch row in portions, until `take` answers that nobody takes them any more.
