@@ -158,7 +158,7 @@ fn the_same_code_is_not_a_privacy_refusal_under_the_attested_rule() {
 /// (unchanged) still screens every committed value.
 #[test]
 fn host_identity_inside_repository_content_is_redacted_not_stored() {
-    for leak in ["/home/alice/project/app.py", "maintainer dev@example.com"] {
+    for leak in ["/home/alice/project/app.py", "maintainer dev@vendor.net"] {
         let envelope = repository_envelope(&code_result(&[("doc", leak)]))
             .expect("the batch commits without the host identity");
         let stored = rmp_serde::to_vec_named(&envelope.mutation.operations).unwrap();

@@ -14,6 +14,13 @@ pack writes only the assets that changed. For that `cp:packVersion` stands once,
 query for the version of a tool goes over `cp:ofConnector`. A pack may hold 32 MiB (it was 16) and its
 index as much (MEDULLA-TYPED-PACKS-R106.16, MEDULLA-TYPED-PACKS-R106.19).
 
+## Changed (3.3.6): an address of an example is not taken for the address of a person
+
+A text with an address at a name that is reserved for examples (`example.org`, `example.com`,
+`example.net` and the endings `.example`, `.invalid`, `.localhost` and `.test`) or with the name of
+an image such as `logo@2x.png` is no longer refused by a change envelope. A refusal names the node of
+the operation it refuses (MEDULLA-DURABLE-KERNEL-R043.7, MEDULLA-DURABLE-KERNEL-R043.8).
+
 ## Component events (3.3.6): one event names up to 256 revisions
 
 Every event of the topic `medulla.agent-component.revision.v1` has a new form, and the old one is not

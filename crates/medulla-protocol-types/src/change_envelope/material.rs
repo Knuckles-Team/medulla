@@ -68,14 +68,58 @@ fn is_token_boundary(ch: char) -> bool {
 /// `local@domain.tld` with a non-empty local part and an alphabetic top-level
 /// label. A decorator (`@dataclass`, `@app.route`) has no local part and a
 /// version pin (`pkg@1.2.3`) has a numeric last label: neither is an address.
-/// Sentence punctuation after the domain (`dev@example.com.`) is ignored.
+/// Sentence punctuation after the domain (`dev@vendor.net.`) is ignored. A domain that is
+/// reserved for documentation belongs to nobody, and `icon@2x.png` is a file name.
 fn is_email_token(token: &str) -> bool {
     token.split_once('@').is_some_and(|(local, domain)| {
         let domain = domain.trim_end_matches(['.', ',', ':', ';', '!', '?']);
         let dotted = domain.contains('.') && !domain.starts_with('.');
         let tld = domain.rsplit('.').next().unwrap_or_default();
         let alphabetic_tld = tld.len() >= 2 && tld.bytes().all(|b| b.is_ascii_alphabetic());
-        !local.is_empty() && dotted && alphabetic_tld
+        !local.is_empty()
+            && dotted
+            && alphabetic_tld
+            && !is_reserved_domain(domain)
+            && !is_image_scale(domain)
+    })
+}
+
+/// The domains the standards set aside for documentation and tests.
+const RESERVED_DOMAINS: &[&str] = &["example.com", "example.net", "example.org"];
+
+/// The top-level labels the standards set aside for documentation and tests.
+const RESERVED_ENDINGS: &[&str] = &["example", "invalid", "localhost", "test"];
+
+/// The endings of an image file that has variants for denser screens.
+const IMAGE_ENDINGS: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "svg", "bmp", "tiff",
+];
+
+/// Whether the whole of `domain` is one of the reserved domains, or its last label is one of the
+/// reserved ones. Anything that is no plain host name is not.
+fn is_reserved_domain(domain: &str) -> bool {
+    let is = |known: &&str, found: &str| found.eq_ignore_ascii_case(known);
+    let mut labels = domain.split('.');
+    let host = labels.all(|label| {
+        !label.is_empty()
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    });
+    let last = domain.rsplit('.').next().unwrap_or_default();
+    host && (RESERVED_DOMAINS.iter().any(|known| is(known, domain))
+        || RESERVED_ENDINGS.iter().any(|known| is(known, last)))
+}
+
+/// `2x.png`: digits, an `x`, a dot and an image ending, and nothing else.
+fn is_image_scale(domain: &str) -> bool {
+    domain.split_once('.').is_some_and(|(scale, ending)| {
+        let digits = scale.strip_suffix('x').unwrap_or_default();
+        !digits.is_empty()
+            && digits.bytes().all(|byte| byte.is_ascii_digit())
+            && IMAGE_ENDINGS
+                .iter()
+                .any(|known| ending.eq_ignore_ascii_case(known))
     })
 }
 
@@ -189,6 +233,29 @@ pub(super) fn validate_attested_text(value: &str) -> Result<(), String> {
     Err(host_identity_refusal(shape, "attested material"))
 }
 
+/// What stands in a stored text where host identity stood.
+pub const REDACTED_HOST_IDENTITY: &str = "[redacted: host identity]";
+
+/// `value` as the attested rule admits it, or `None` when it admits it as it is. Each token that
+/// names a host path, a file URI or an address is replaced; when a finding spans tokens, the
+/// whole text is.
+pub fn redacted_attested_text(value: &str) -> Option<String> {
+    if validate_attested_text(value).is_ok() {
+        return None;
+    }
+    let mut text = String::with_capacity(value.len());
+    for piece in value.split_inclusive(is_token_boundary) {
+        let token = piece.trim_end_matches(is_token_boundary);
+        let kept = validate_attested_text(token).is_ok();
+        text.push_str(if kept { token } else { REDACTED_HOST_IDENTITY });
+        text.push_str(&piece[token.len()..]);
+    }
+    if validate_attested_text(&text).is_err() {
+        text = REDACTED_HOST_IDENTITY.to_string();
+    }
+    Some(text)
+}
+
 pub(super) fn validate_repository_text(value: &str) -> Result<(), String> {
     let lower = value.to_ascii_lowercase();
     let host_path = HOST_PATH_PREFIXES.iter().any(|prefix| {
@@ -225,7 +292,7 @@ mod tests {
             "/home/alice/src/x.py",
             "/Users/bob",
             "file:///etc/passwd",
-            "mail dev@example.com now",
+            "mail dev@vendor.net now",
         ] {
             assert!(rule(value).is_err(), "{value} carries host identity");
         }
@@ -261,8 +328,8 @@ mod tests {
             "path=/Users/person",
             "open file:///etc/hosts",
             "C:\\Users\\person\\Desktop",
-            "mail dev@example.com now",
-            "write to dev@example.com.",
+            "mail dev@vendor.net now",
+            "write to dev@vendor.net.",
         ] {
             assert!(rule(value).is_err(), "{value} carries host identity");
         }
@@ -314,10 +381,74 @@ mod tests {
         assert!(MaterialClass::RepositorySnapshot.value_rule()("/Users/bob").is_err());
     }
 
+    // spec: MEDULLA-DURABLE-KERNEL-R043.7
+    #[test]
+    fn a_reserved_domain_and_an_image_scale_are_no_address() {
+        for class in [MaterialClass::Attested, MaterialClass::RepositorySnapshot] {
+            for value in [
+                "an address (`ada@example.org`) or a domain (`@example.org`)",
+                "dev@example.com",
+                "DEV@Example.NET.",
+                "a@shop.example",
+                "a@mail.vendor.invalid",
+                "a@host.test, b@host.localhost",
+                "layers named \"200% foo@2x.png\", \"icon@10x.JPG\"",
+            ] {
+                assert!(class.value_rule()(value).is_ok(), "{value} names nobody");
+            }
+            for value in [
+                "dev@vendor.net",
+                "a@example.org.attacker.net",
+                "a@evil-example.org",
+                "a@notexample.com",
+                "a@mail.example.org",
+                "a@example.de",
+                "a@test.vendor.net",
+                "a@example.invalid.vendor.net",
+                "a@b@example.org",
+                "a@x_y.test",
+                "a@x..test",
+                "foo@2x.png.vendor.net",
+                "foo@x.png",
+                "foo@2y.png",
+                "foo@a2x.png",
+                "foo@2x.com",
+                "foo@2x.a.png",
+                "a@example.org dev@vendor.net",
+            ] {
+                assert!(class.value_rule()(value).is_err(), "{value} is an address");
+            }
+        }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R043.7
+    #[test]
+    fn a_redacted_text_keeps_everything_but_the_finding() {
+        let mark = REDACTED_HOST_IDENTITY;
+        assert_eq!(redacted_attested_text("ping @alice, a @ b"), None);
+        for (value, stored) in [
+            (
+                "write to <dev@vendor.net>, or call",
+                format!("write to <{mark}>, or call"),
+            ),
+            ("dev@vendor.net", mark.to_string()),
+            (
+                "see /home/person/x and\nfile:///etc/hosts",
+                format!("see {mark} and\n{mark}"),
+            ),
+            // The path goes on after a blank, so no single token is the finding.
+            ("C:\\Documents and Settings\\person", mark.to_string()),
+        ] {
+            let redacted = redacted_attested_text(value).unwrap();
+            assert_eq!(redacted, stored);
+            assert_eq!(redacted_attested_text(&redacted), None, "{redacted}");
+        }
+    }
+
     // spec: MEDULLA-DURABLE-KERNEL-R043.8
     #[test]
     fn host_identity_refusals_are_coded_and_do_not_echo_the_value() {
-        let address = "dev@example.com";
+        let address = "dev@vendor.net";
         for err in [
             MaterialClass::Attested.value_rule()(address).unwrap_err(),
             MaterialClass::RepositorySnapshot.value_rule()(address).unwrap_err(),
