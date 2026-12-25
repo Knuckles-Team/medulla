@@ -1256,6 +1256,10 @@ mod tests {
 
     /// Every way to compile a batch ends in `finish_batch`, whose first event is the wake-up. A
     /// batch without it would leave derived rows fresh for ever: no later event reads its rows.
+    ///
+    /// Two writes compile nothing here. A finished envelope of a caller is held to these events by
+    /// `require_engine_events`. `PersistenceBackend::record_durable` carries no event, and no
+    /// served path writes a graph row with it.
     // spec: MEDULLA-INCREMENTAL-VIEWS-R018
     #[test]
     fn every_way_to_compile_a_batch_wakes_the_projection() {

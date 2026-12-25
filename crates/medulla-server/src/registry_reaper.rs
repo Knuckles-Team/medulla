@@ -131,7 +131,7 @@ pub async fn reap_expired_servers(state: &Arc<RwLock<ServerState>>, now_ms: u64)
 
         // Durable-first (see module docs): only touch the in-memory core / emit
         // CDC once the durable record is confirmed.
-        match backend.record_durable(&fname, &method).await {
+        match remove_durably(&backend, &fname, &core, &method, now_ms).await {
             Ok(()) => {
                 core.remove_node(node_id.clone());
                 medulla_server_api::batch_compile::publish_committed_version(
@@ -164,6 +164,61 @@ pub async fn reap_expired_servers(state: &Arc<RwLock<ServerState>>, now_ms: u64)
         }
     }
     reaped
+}
+
+/// The id of the batch that removes `method`'s node at graph version `version`: a server that
+/// registers again and expires again is another removal.
+fn removal_id(method: &Method, version: u64) -> String {
+    let node = match method {
+        Method::RemoveNode { node_id } => node_id.as_str(),
+        _ => "",
+    };
+    medulla_server_api::batch_compile::opaque_coordinator_key(
+        "expired-server",
+        "__commons__",
+        &format!("{version}:{node}"),
+    )
+}
+
+/// Commit the removal as a batch of its own, so it wakes the projections like any other write
+/// (MEDULLA-INCREMENTAL-VIEWS-R018.6). The caller holds the lane of the graph.
+async fn remove_durably(
+    backend: &Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
+    fname: &str,
+    core: &medulla_graph_core::graph::GraphCore,
+    method: &Method,
+    now_ms: u64,
+) -> Result<(), String> {
+    use medulla_server_api::batch_compile::{
+        authoritative_graph_version, compile_methods, CompileBatch,
+    };
+    let version = authoritative_graph_version(backend, fname, core).await?;
+    let id = removal_id(method, version);
+    let principal =
+        medulla_server_api_knob_config::RaftMutationContext::internal_principal_fingerprint();
+    let batch = compile_methods(
+        CompileBatch {
+            status_writer: medulla_types::edit_machine::StatusWriter::Caller,
+            batch_id: &id,
+            request_id: 0,
+            attempt_nonce: None,
+            principal: Some(&principal),
+            tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+            graph: "__commons__",
+            placement_epoch: 0,
+            idempotency_key: &id,
+            expected_graph_version: Some(version),
+            fencing_token: None,
+            created_at_ms: now_ms,
+            default_surface: medulla_mutation_types::mutation_scope::MutationSurface::Graph,
+            authoritative_state: None,
+        },
+        vec![method.clone()],
+    )?;
+    backend
+        .commit_mutation_batch(fname, &batch, None, now_ms)
+        .await
+        .map(|_| ())
 }
 
 /// Count the registrations that cannot be read, and name them in the log when the set of them
@@ -297,6 +352,46 @@ mod tests {
             s.registry.get("__commons__").unwrap().core.clone()
         };
         assert_eq!(damaged_registrations(&core), ["no-lease"]);
+    }
+
+    /// What was derived from a registration goes stale when it expires: the removal is a batch
+    /// with the wake-up of the projections, and the graph stands at the version it made.
+    // spec: MEDULLA-INCREMENTAL-VIEWS-R018.6
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_expired_registration_wakes_the_projections() {
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let dir = tempfile::tempdir().unwrap();
+        let state = redb_state(&dir.path().to_string_lossy()).await;
+        register(&state, 1, "expired", 1).await;
+        let (core, backend) = {
+            let s = state.read().await;
+            let core = s.registry.get("__commons__").unwrap().core.clone();
+            (core, s.persistence.clone().unwrap())
+        };
+        let before = core.version();
+        let far = medulla_server_api::txn::now_ms() + 10_000;
+        assert_eq!(reap_expired_servers(&state, far).await, 1);
+        assert_eq!(core.version(), before + 1);
+
+        let removal = Method::RemoveNode {
+            node_id: "srv:expired".into(),
+        };
+        let fname = medulla_kernel::persist::sanitize("__commons__");
+        let stored = backend
+            .read_mutation_batch(&fname, &removal_id(&removal, before))
+            .await
+            .unwrap()
+            .expect("the removal is a batch");
+        use medulla_protocol_types::mutation_batch::{
+            identity_normalized_operations, PROJECTION_TOPIC,
+        };
+        let operations = identity_normalized_operations(&stored.batch.operations).unwrap();
+        let wakeup =
+            medulla_kernel::projection_wakeup::projection_payload_for_operations(&operations);
+        assert_eq!(stored.batch.outbox[0].topic, PROJECTION_TOPIC);
+        assert_eq!(stored.batch.outbox[0].payload, wakeup.unwrap());
+        // Nothing is left to expire.
+        assert_eq!(reap_expired_servers(&state, far).await, 0);
     }
 
     /// A registration whose lease has NOT lapsed is left untouched.
