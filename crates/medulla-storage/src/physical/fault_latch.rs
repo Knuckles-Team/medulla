@@ -122,7 +122,7 @@ impl StorageFaultLatch {
         }
     }
 
-    /// The refusal of a write transaction that did not begin: nothing of it was written.
+    /// The refusal of a transaction that did not begin: nothing of it was written.
     pub(crate) fn of_begin(&self, error: &TransactionError) -> String {
         match error {
             TransactionError::Storage(cause) if is_io_fault(cause) => {
@@ -172,7 +172,9 @@ mod tests {
     use crate::owner::layout::OwnerLayout;
     use crate::physical::clean_marker::marker_path;
     use crate::physical::root::PhysicalStore;
-    use medulla_storage_recovery::physical::storage_faults::storage_faults;
+    use medulla_storage_recovery::physical::storage_faults::{
+        storage_fault_in, storage_faults, LATER_FAULT,
+    };
 
     /// A file whose disk is full once `full` is set. It can still be read.
     #[derive(Debug)]
@@ -319,6 +321,17 @@ mod tests {
         let ended = write.abort().unwrap_err();
         assert!(ended.starts_with("STORAGE_FAULT_LATCHED: "), "{ended}");
         assert_eq!(store.begin_write().err(), Some(ended));
+
+        // A read after it names the code as well, where it begins or where it reads.
+        assert_eq!(redb::StorageError::PreviousIo.to_string(), LATER_FAULT);
+        let read = store.begin_read().and_then(|read| {
+            let rows = read.open_table(ROWS).map_err(|error| error.to_string())?;
+            rows.get(1).map(drop).map_err(|error| error.to_string())
+        });
+        if let Err(told) = read {
+            let told = storage_fault_in(&told).unwrap_or(told);
+            assert!(told.starts_with("STORAGE_FAULT_LATCHED: "), "{told}");
+        }
     }
 
     /// An empty file is no store, and an open does not make one of it.
