@@ -226,6 +226,9 @@ Story map: US1 attach and understand a source, US2 dialect adapters and conforma
 - [ ] T221 MEDULLA-UNIFIED-DATA-PLANE-R796 Commit-time ICV runs over the materialized inferences (rollup).
 - [ ] T222 MEDULLA-UNIFIED-DATA-PLANE-R796.1 Behavior: the guard reads the materialized entailments.
 - [ ] T223 MEDULLA-UNIFIED-DATA-PLANE-R796.2 Hot-path proof: an inferred type is enforced at commit.
+- [ ] T254 [US1] MEDULLA-UNIFIED-DATA-PLANE-R796.3 A status speaks for the version it has read
+- [ ] T255 [US1] MEDULLA-UNIFIED-DATA-PLANE-R796.4 Every guarded RDF write resolves the freshness
+- [ ] T256 [US1] MEDULLA-UNIFIED-DATA-PLANE-R796.5 A shape over a derived class is judged only with that class in hand
 
 ## Document intelligence rows
 
@@ -348,6 +351,8 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Docs: `docs/capabilities.md` (the `SourceIngest` facts row names `verdicts`, `verification_requests` and the two knobs).
   - Accept: `cargo test -p medulla-h-ingest-repository --lib verifier_verdicts_link_or_split_band_pairs` and `pytest tests/data_plane/test_entity_resolution_accuracy_served.py -k test_precision_and_recall_with_and_without_a_verifier` and `cargo bench -p medulla --bench resolve_mentions -- entity_resolution_2k`.
 - [ ] T242 MEDULLA-UNIFIED-DATA-PLANE-R794.3 The write guard's refusal reaches the wire as SHACL_VIOLATION.
+- [ ] T252 [US1] MEDULLA-UNIFIED-DATA-PLANE-R794.4 A shape whose target is not evaluated is refused
+- [ ] T253 [US1] MEDULLA-UNIFIED-DATA-PLANE-R794.5 A shape selects its nodes with a query
 - [ ] T243 [US6] MEDULLA-UNIFIED-DATA-PLANE-R766.1 Governed kind registration: a System-principal method registers a kind per tenant (planned, 3.3.7).
 - [ ] T242 MEDULLA-UNIFIED-DATA-PLANE-R760.7 FleetEvent record: dedupe by fingerprint, bounded retention, no raw payload.
   - Files: new: `crates/medulla-h-graph-gateway/src/graph_ops/fleet_event.rs`, `crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs`, `crates/medulla-h-graph-gateway/src/graph_ops/retention_cleanup.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, new: `tests/data_plane/test_fleet_event_record.py`.
@@ -514,6 +519,7 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [x] T249 MEDULLA-UNIFIED-DATA-PLANE-R798.1 Read the media rows of a store without a data key as they are stored, and bind `crates/medulla-store-apply/src/redb_store/scrub_tests.rs::a_media_row_of_a_store_without_a_data_key_is_read_as_written`.
 - [x] T250 MEDULLA-UNIFIED-DATA-PLANE-R798.2 Refuse a node or edge payload that the store could not open again, and bind `tests/test_sealed_looking_payload_served.py::test_a_payload_that_looks_sealed_is_refused` and `crates/medulla-store/src/redb_store/store_types.rs::payload_tests::a_store_seals_only_a_payload_it_opens_again`.
 - [x] T251 MEDULLA-UNIFIED-DATA-PLANE-R798.3 Warn at the start of an empty store without a data key, and bind `crates/medulla-persistence/src/redb_backend/data_key_warning_tests.rs::an_empty_store_without_a_data_key_is_named_at_the_start` and `crates/medulla-persistence-tests/src/redb_backend_tests.rs::a_refused_new_key_changes_nothing_in_a_store_of_several_files`.
+- [ ] T257 [US1] MEDULLA-UNIFIED-DATA-PLANE-R942 A source written inside a query needs the right to register one
 - [ ] T246 MEDULLA-UNIFIED-DATA-PLANE-R021.4 The bridge reports capture lag per source and table.
   - Files: `crates/medulla-protocol-types-debezium-bridge/src/debezium_bridge.rs`, `crates/medulla-protocol-types-debezium-bridge/src/lib.rs`, new: `crates/medulla-protocol-types-debezium-bridge/src/cdc_lag.rs`, `crates/medulla-types-contract/src/readiness_report.rs`, `crates/medulla-plan/benches/thresholds.json`.
   - Types: in `cdc_lag.rs`: `pub const CDC_LAG_MAX_MS_DEFAULT: u64 = 60_000;` `pub struct CdcLag { pub source: String, pub table: String, pub lag_ms: u64, pub observed_at_ms: i64 }`; `pub enum LagObservation { Recorded(CdcLag), LagUnknown { source: String, table: String } }`; `pub struct InvalidLagBound(pub u64)`; `pub struct CdcLagBook` (private fields `lag_max_ms: u64`, `latest: BTreeMap<(String, String), CdcLag>`, `unknown: BTreeMap<(String, String), u64>`); `CdcLagBook::new(lag_max_ms: u64) -> Result<Self, InvalidLagBound>`; `CdcLagBook::record(&mut self, event: &DebeziumChangeEvent, engine_commit_ms: i64) -> LagObservation`; `CdcLagBook::blockers(&self) -> Vec<Blocker>`; `CdcLagBook::unknown_count(&self, source: &str, table: &str) -> u64`; `CdcLagBook::snapshot(&self) -> Vec<CdcLag>`. `lib.rs` gains `pub mod cdc_lag;`. `source` is `event.source.db` and `table` is `event.source.table`.
