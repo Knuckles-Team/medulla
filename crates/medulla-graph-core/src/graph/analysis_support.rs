@@ -330,8 +330,13 @@ pub fn match_props(p_msgpack: &[u8], t_msgpack: &[u8]) -> bool {
     };
 
     if let (Some(p_obj), Some(t_obj)) = (p_val.as_object(), t_val.as_object()) {
-        // The engine stamps every stored row with the time it was written; that is no condition.
-        for (k, v) in p_obj.iter().filter(|(key, _)| *key != "tx_from") {
+        // The engine stamps every stored row with the time it was written, and an edge without a
+        // time of its own holds from then on; neither is a condition.
+        let written = p_obj.get("tx_from");
+        let stamp = |key: &str, value: &serde_json::Value| {
+            key == "tx_from" || (key == "valid_from" && Some(value) == written)
+        };
+        for (k, v) in p_obj.iter().filter(|(key, value)| !stamp(key, value)) {
             if let Some(t_v) = t_obj.get(k) {
                 if v != t_v {
                     return false;
