@@ -848,7 +848,11 @@ def main() -> None:
                 # Both images of a change pass the one rule for a row.
                 "authority.readable_feed_image(&event.node_id, target, image)"
                 in streaming,
-                "authorize_graph(state, carrier" in streaming,
+                # A feed and a standing query open their graph as their caller.
+                "open_named_graph(self.state, caller, graph, AccessLevel::Read)"
+                in streaming,
+                "self.authorize_graph(graph).await" in streaming,
+                "self.authorize_graph(&spec.graph).await" in streaming,
                 # `owned_name(carrier, "cq"` / `("trigger"` were exact call
                 # strings that stopped matching when the handler became a method
                 # and the argument became `self.carrier`; the namespacing itself

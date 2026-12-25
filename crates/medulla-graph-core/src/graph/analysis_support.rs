@@ -330,7 +330,8 @@ pub fn match_props(p_msgpack: &[u8], t_msgpack: &[u8]) -> bool {
     };
 
     if let (Some(p_obj), Some(t_obj)) = (p_val.as_object(), t_val.as_object()) {
-        for (k, v) in p_obj {
+        // The engine stamps every stored row with the time it was written; that is no condition.
+        for (k, v) in p_obj.iter().filter(|(key, _)| *key != "tx_from") {
             if let Some(t_v) = t_obj.get(k) {
                 if v != t_v {
                     return false;

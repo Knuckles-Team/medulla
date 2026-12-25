@@ -926,11 +926,21 @@ def test_registered_catalog_queries_browse_search_and_detail_hide_unreadable_ass
         # R106.1/R106.2: every connector-backed asset names one connector, carries
         # the pack digest and the owner_missing flag until an assignment governs it.
         digest = "ef" * 32
+        # A connector is written by the ingest of its source or by the system only
+        # (MEDULLA-IDENTITY-R760.24).
+        connector = (
+            "<urn:medulla:connector:orders> "
+            "a <https://knuckles-team.github.io/ontology/connector-pack#Connector> .\n"
+        )
+        with pytest.raises(Exception, match="ACCESS_DENIED"):
+            owner.rdf.add_triples(turtle=connector)
+        admin.rdf.add_triples(turtle=connector)
+        admin.nodes.compare_and_set(
+            "<urn:medulla:connector:orders>", {}, {"_shared_scope": "org"}
+        )
         owner.rdf.add_triples(
             turtle=(
                 f"{PREFIX}"
-                "<urn:medulla:connector:orders> "
-                "a <https://knuckles-team.github.io/ontology/connector-pack#Connector> .\n"
                 f'<{tool}> a cat:ToolAsset ; skos:prefLabel "orders tool" ;'
                 ' cat:hasOwner <urn:principal:data-team> ; cat:flag "owner_missing" ;'
                 " <https://knuckles-team.github.io/ontology/connector-pack#ofConnector> "

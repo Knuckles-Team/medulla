@@ -131,3 +131,46 @@ fn masks_and_filters_rewrite_the_plan() {
         );
     }
 }
+
+// spec: MEDULLA-FEDERATED-QUERY-R706.13
+#[test]
+fn every_source_of_a_plan_is_filtered_wherever_it_stands() {
+    use medulla_query_types::wire::{uql_sample_op, OpKind};
+    let mut set = policy_set();
+    set.masks.clear();
+    let scan = || uql_sample_op(OpKind::Scan);
+    let mut admitted = Vec::new();
+    for kind in OpKind::all() {
+        let mut plan = Plan::new(vec![scan(), uql_sample_op(kind), scan()]);
+        let refused = set.check_plan(&plan, "agent").is_err();
+        apply_policies(&mut plan, &set, &PrincipalRef::from("agent"));
+        let of_policy = |op: &Op| {
+            matches!(op, Op::Filter { preds }
+                if matches!(preds.as_slice(), [Pred::Eq { prop, .. }] if prop == "region"))
+        };
+        // The scan before and the scan behind are both filtered at once.
+        assert!(of_policy(&plan.ops[1]), "{}", kind.name());
+        assert!(of_policy(plan.ops.last().unwrap()), "{}", kind.name());
+        if !refused {
+            admitted.push(kind.name());
+        }
+        let filtered = of_policy(&plan.ops[3]);
+        let source = matches!(kind, OpKind::Scan | OpKind::ScanAll);
+        assert!(filtered || (!source && !refused), "{}", kind.name());
+    }
+    // Each of these passes on rows it is given, or is a scan. Another one needs a reason here.
+    admitted.sort_unstable();
+    assert_eq!(
+        admitted,
+        [
+            "Filter",
+            "Limit",
+            "Order",
+            "Project",
+            "RequireNonEmpty",
+            "Scan",
+            "ScanAll",
+            "Skip"
+        ]
+    );
+}

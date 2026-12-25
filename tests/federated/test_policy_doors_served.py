@@ -924,11 +924,18 @@ def test_a_branch_keeps_the_policies_of_its_own_graph(
         def diff(asked: Doors) -> Any:
             return asked.reader._send("BranchDiff", branch)
 
+        def merge(asked: Doors) -> Any:
+            into = {"source": name, "target": "main"}
+            where = {"tenant": TEST_TENANT, "graph": doors.graph}
+            return asked.reader._send("BranchMerge", {**where, **into})
+
         for ask in (read, diff):
             assert held in _text(ask(doors))
         BINDING[policy](dataclasses.replace(doors, system=in_branch))
         for ask in (read, diff):
             _refusal(doors, ask, REFUSED)
+        # A merge reads the rows of the branch, and writes over those of its target.
+        _refusal(doors, merge, REFUSED)
         for method, node, new in (
             ("RemoveNode", "own", None),
             ("RemoveNode", held, None),
@@ -999,3 +1006,62 @@ def test_no_step_of_a_plan_meets_a_row_the_filter_hides(doors: Doors) -> None:
             _uql(doors, text)
         text = f"MATCH (:{doors.label}) |> REQUIRE NONEMPTY 'NOTHING_HERE'{last}"
         assert f"{doors.label}-eu" in _text(_uql(doors, text))
+
+
+def test_no_later_scan_of_a_plan_lifts_the_row_filter(doors: Doors) -> None:
+    """A scan drops the rows it is given and reads the graph again."""
+    label = doors.label
+    alone = f"{label}-alone"
+    doors.system.nodes.add(
+        alone, {"type": f"{label}Alone", "region": "us", "_shared_scope": "org"}
+    )
+    one, hidden = f"MATCH (:{label})", f"MATCH (:{label}Alone)"
+    eu, us = f"{label}-eu", f"{label}-us"
+    where, first = " |> WHERE region = 'eu'", " |> WHERE note IS NOT NULL"
+    scan, every = {"Scan": {"label": label}}, {"ScanAll": {}}
+    limit = {"Limit": {"k": 1000}}
+    texts = (
+        f"{one} |> {one}",
+        f"{one}{first} |> {one}",
+        f"{one}{first} |> {one}{first}",
+        f"{one} |> LIMIT 5 |> {one}",
+        f"{one} |> {one} |> {one}",
+        "MATCH ()",
+        f"{one} |> MATCH ()",
+        f"{one}{first} |> MATCH ()",
+    )
+    plans = ([scan, scan], [every], [scan, every], [every, scan], [scan, limit, every])
+    asks: list[Callable[[], Any]] = [
+        *(lambda t=text: _uql(doors, t) for text in texts),
+        *(lambda p=ops: doors.native("UnifiedQuery", plan={"ops": p}) for ops in plans),
+    ]
+    for ask in asks:
+        assert us in _text(ask())
+    BINDING["row_filter"](doors)
+    for at, ask in enumerate(asks):
+        told = _text(ask())
+        assert eu in told and us not in told and alone not in told, (at, told)
+    # A step that fails on an empty input counts the rows of the scan before it.
+    for text in (
+        f"{one} |> {hidden} |> REQUIRE NONEMPTY 'NOTHING_HERE'",
+        f"{one}{first} |> {hidden} |> REQUIRE NONEMPTY 'NOTHING_HERE'{where}",
+        f"{one} |> REQUIRE NONEMPTY 'A' |> {hidden} |> REQUIRE NONEMPTY 'NOTHING_HERE'",
+    ):
+        with pytest.raises(Exception, match="NOTHING_HERE"):
+            _uql(doors, text)
+    # A step that opens a source of its own is refused.
+    for source in (
+        {"ScanEdges": {"rel": None, "preds": []}},
+        {"Expand": {"rel": None, "dir": "out", "min": 1, "max": 2, "edge_preds": []}},
+        {"FuseRrf": {"branches": [[every], [scan]], "k": 60}},
+    ):
+        plan = {"ops": [scan, source]}
+        with pytest.raises(Exception, match=REFUSED):
+            doors.native("UnifiedQuery", plan=plan)
+    for text in (
+        f"LET a = {one}; LET b = {one}; FROM a UNION b",
+        f"LET a = {one}; FROM a |> {one}",
+    ):
+        with pytest.raises(Exception) as refused:
+            _uql(doors, text)
+        assert us not in str(refused.value)

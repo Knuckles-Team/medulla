@@ -104,7 +104,8 @@ pub(crate) fn apply_crossmodal_blob_ref(
     }
     let mut props: serde_json::Map<String, serde_json::Value> = match current {
         Some(bytes) => decode_durable(&bytes)?,
-        None => serde_json::Map::new(),
+        // The commit has asked for the node before; nothing else may make a row here.
+        None => return Err("INVALID_ARGUMENT: a blob reference names no node".to_string()),
     };
     props.insert(
         "__blob__".to_string(),

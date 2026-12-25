@@ -78,18 +78,18 @@ def test_edge_addition_and_removal(clean_graph):
 def test_topological_sorting(clean_graph):
     """Test Kahn's algorithm topological sorting on valid DAGs and exception on cyclic
     graphs."""
-    clean_graph.nodes.add("X", "{}")
-    clean_graph.nodes.add("Y", "{}")
-    clean_graph.nodes.add("Z", "{}")
+    clean_graph.nodes.add("X", {})
+    clean_graph.nodes.add("Y", {})
+    clean_graph.nodes.add("Z", {})
 
-    clean_graph.edges.add("X", "Y", "{}")
-    clean_graph.edges.add("Y", "Z", "{}")
+    clean_graph.edges.add("X", "Y", {})
+    clean_graph.edges.add("Y", "Z", {})
 
     order = clean_graph.graph.topological_sort()
     assert order == ["X", "Y", "Z"]
 
     # Create cycle Z -> X
-    clean_graph.edges.add("Z", "X", "{}")
+    clean_graph.edges.add("Z", "X", {})
     with pytest.raises(RuntimeError, match="Graph contains cycles"):
         clean_graph.graph.topological_sort()
 
@@ -97,17 +97,17 @@ def test_topological_sorting(clean_graph):
 @pytest.mark.concept("CONCEPT:AU-KG.query.object-graph-mapper")
 def test_cycle_detection(clean_graph):
     """Test that DFS-coloring can detect cycles and return precise paths."""
-    clean_graph.nodes.add("A", "{}")
-    clean_graph.nodes.add("B", "{}")
-    clean_graph.nodes.add("C", "{}")
+    clean_graph.nodes.add("A", {})
+    clean_graph.nodes.add("B", {})
+    clean_graph.nodes.add("C", {})
 
-    clean_graph.edges.add("A", "B", "{}")
-    clean_graph.edges.add("B", "C", "{}")
+    clean_graph.edges.add("A", "B", {})
+    clean_graph.edges.add("B", "C", {})
 
     assert clean_graph.graph.find_cycle() is None
 
     # Introduce cycle: C -> A
-    clean_graph.edges.add("C", "A", "{}")
+    clean_graph.edges.add("C", "A", {})
     cycle = clean_graph.graph.find_cycle()
     assert cycle is not None
     assert len(cycle) == 4
@@ -118,15 +118,15 @@ def test_cycle_detection(clean_graph):
 @pytest.mark.concept("CONCEPT:AU-KG.query.object-graph-mapper")
 def test_shortest_path_bfs(clean_graph):
     """Test unweighted BFS shortest path computations."""
-    clean_graph.nodes.add("1", "{}")
-    clean_graph.nodes.add("2", "{}")
-    clean_graph.nodes.add("3", "{}")
-    clean_graph.nodes.add("4", "{}")
+    clean_graph.nodes.add("1", {})
+    clean_graph.nodes.add("2", {})
+    clean_graph.nodes.add("3", {})
+    clean_graph.nodes.add("4", {})
 
-    clean_graph.edges.add("1", "2", "{}")
-    clean_graph.edges.add("2", "3", "{}")
-    clean_graph.edges.add("1", "3", "{}")
-    clean_graph.edges.add("3", "4", "{}")
+    clean_graph.edges.add("1", "2", {})
+    clean_graph.edges.add("2", "3", {})
+    clean_graph.edges.add("1", "3", {})
+    clean_graph.edges.add("3", "4", {})
 
     # Shortest path from 1 to 4 should be 1 -> 3 -> 4 (length 3 nodes) rather than 1 ->
     # 2 -> 3 -> 4
@@ -134,21 +134,21 @@ def test_shortest_path_bfs(clean_graph):
     assert path == ["1", "3", "4"]
 
     # Try unconnected node
-    clean_graph.nodes.add("unconnected", "{}")
+    clean_graph.nodes.add("unconnected", {})
     assert clean_graph.graph.shortest_path("1", "unconnected").path is None
 
 
 @pytest.mark.concept("CONCEPT:AU-KG.query.object-graph-mapper")
 def test_blast_radius(clean_graph):
     """Test depth-limited BFS blast radius transitive impact mapping."""
-    clean_graph.nodes.add("root", "{}")
-    clean_graph.nodes.add("child1", "{}")
-    clean_graph.nodes.add("child2", "{}")
-    clean_graph.nodes.add("grandchild", "{}")
+    clean_graph.nodes.add("root", {})
+    clean_graph.nodes.add("child1", {})
+    clean_graph.nodes.add("child2", {})
+    clean_graph.nodes.add("grandchild", {})
 
-    clean_graph.edges.add("root", "child1", "{}")
-    clean_graph.edges.add("root", "child2", "{}")
-    clean_graph.edges.add("child1", "grandchild", "{}")
+    clean_graph.edges.add("root", "child1", {})
+    clean_graph.edges.add("root", "child2", {})
+    clean_graph.edges.add("child1", "grandchild", {})
 
     # Blast radius max_depth=1 should only include child1 and child2
     blast_d1 = clean_graph.graph.blast_radius("root", 1)
@@ -188,11 +188,11 @@ def test_ast_ingestion(clean_graph, tmp_path):
 def test_vf2_subgraph_match(clean_graph):
     """Test VF2 subgraph pattern matching with property matching."""
     # Target graph
-    clean_graph.nodes.add("A", '{"type": "class"}')
-    clean_graph.nodes.add("B", '{"type": "function"}')
-    clean_graph.nodes.add("C", '{"type": "other"}')
-    clean_graph.edges.add("A", "B", "{}")
-    clean_graph.edges.add("B", "C", "{}")
+    clean_graph.nodes.add("A", {"type": "class"})
+    clean_graph.nodes.add("B", {"type": "function"})
+    clean_graph.nodes.add("C", {"type": "other"})
+    clean_graph.edges.add("A", "B", {})
+    clean_graph.edges.add("B", "C", {})
 
     # Pattern graph
     import os
@@ -207,9 +207,9 @@ def test_vf2_subgraph_match(clean_graph):
         verified_context=request_context(),
     )
     pattern.graph.clear()
-    pattern.nodes.add("P1", '{"type": "class"}')
-    pattern.nodes.add("P2", '{"type": "function"}')
-    pattern.edges.add("P1", "P2", "{}")
+    pattern.nodes.add("P1", {"type": "class"})
+    pattern.nodes.add("P2", {"type": "function"})
+    pattern.edges.add("P1", "P2", {})
 
     # Pass the pattern client to vf2_subgraph_match (client handles sending
     # pattern_graph_name)
@@ -223,9 +223,9 @@ def test_vf2_subgraph_match(clean_graph):
 @pytest.mark.concept("CONCEPT:AU-KG.query.object-graph-mapper")
 def test_reactive_state_ledger(clean_graph):
     """Test State Ledger serialization, transaction replay, and JSON states."""
-    clean_graph.nodes.add("X", '{"value": 10}')
-    clean_graph.nodes.add("Y", '{"value": 20}')
-    clean_graph.edges.add("X", "Y", '{"rel": "connects"}')
+    clean_graph.nodes.add("X", {"value": 10})
+    clean_graph.nodes.add("Y", {"value": 20})
+    clean_graph.edges.add("X", "Y", {"rel": "connects"})
 
     # Verify ledger entries
     ledger = clean_graph.ledger.get()
@@ -240,8 +240,8 @@ def test_reactive_state_ledger(clean_graph):
 
     # Transaction replay
     graph2.ledger.clear()
-    graph2.nodes.add("Z", '{"value": 30}')
-    graph2.edges.add("Y", "Z", '{"rel": "connects"}')
+    graph2.nodes.add("Z", {"value": 30})
+    graph2.edges.add("Y", "Z", {"rel": "connects"})
 
     txs = graph2.ledger.get()
     assert len(txs) == 2

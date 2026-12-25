@@ -521,3 +521,9 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: ACCESS_DENIED.
   - Release: 3.3.7.
   - Accept: `cargo nextest run -p medulla-server-mutation --test integration`.
+- [ ] T3400 [US1] MEDULLA-IDENTITY-R760.28 Judge a write before a cluster proposes it
+  - Files: `crates/medulla-server-mutation/src/mutation/row_write_guard.rs`, `crates/medulla-raft/src/raft/mod.rs`, `tests/identity/test_cluster_row_judgement_served.py` (new: `tests/identity/test_cluster_row_judgement_served.py`).
+  - Outcome: the leader judges every write once, and a replica applies no unjudged entry
+  - Refusal triggers: ACCESS_DENIED.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/identity/test_cluster_row_judgement_served.py`.
