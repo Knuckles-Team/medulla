@@ -94,6 +94,8 @@ pub struct KernelMetrics {
     pub(super) dispatch_deadline_exceeded: IntCounter,
     pub(super) asset_usage_dropped: IntCounter,
     pub(super) damaged_registrations: IntGauge,
+    pub(super) graphs_closed: IntGaugeVec,
+    pub(super) storage_unreadable_records: IntGauge,
     pub(super) catalog_emit_failures: IntCounter,
     pub(super) query_log_unparsed: IntCounter,
     pub(super) read_reserved_admitted: IntCounter,
@@ -330,6 +332,17 @@ impl KernelMetrics {
             "medulla_damaged_server_registrations",
             "Stored server registrations that cannot be read (MEDULLA-TYPED-PACKS-R041.4); \
              the list of servers leaves them out, and the log names them",
+        ),
+            graphs_closed: gauge_vec(&registry,
+            "medulla_graphs_closed",
+            "Graphs that stay closed now because their stored rows could not be loaded, by the \
+             code of the failure (MEDULLA-DURABLE-KERNEL-R907.1); the log names them",
+            &["reason"],
+        ),
+            storage_unreadable_records: gauge(&registry,
+            "medulla_storage_unreadable_records",
+            "Damaged node records the storage scrub knows now, each counted once \
+             (MEDULLA-DURABLE-KERNEL-R907.1); found since the start, the log names them",
         ),
             asset_usage_dropped: counter(&registry,
             "medulla_asset_usage_dropped_total",

@@ -76,6 +76,24 @@ impl KernelMetrics {
             .set(i64::try_from(count).unwrap_or(i64::MAX));
     }
 
+    /// Set how many graphs stay closed because their stored rows could not be loaded, by reason
+    /// (MEDULLA-DURABLE-KERNEL-R907.1). A reason that no graph has any more is dropped.
+    pub fn set_closed_graphs(&self, counts: &std::collections::BTreeMap<String, u64>) {
+        self.graphs_closed.reset();
+        for (reason, count) in counts {
+            self.graphs_closed
+                .with_label_values(&[reason.as_str()])
+                .set(i64::try_from(*count).unwrap_or(i64::MAX));
+        }
+    }
+
+    /// Set how many damaged node records the storage scrub knows now
+    /// (MEDULLA-DURABLE-KERNEL-R907.1).
+    pub fn set_unreadable_records(&self, count: usize) {
+        self.storage_unreadable_records
+            .set(i64::try_from(count).unwrap_or(i64::MAX));
+    }
+
     /// Count one catalog emit that failed after its source record committed
     /// (MEDULLA-TYPED-PACKS-R108.3). The record stays committed and a replay emits again.
     pub fn catalog_emit_failed(&self) {
