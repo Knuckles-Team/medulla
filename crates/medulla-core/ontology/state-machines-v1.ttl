@@ -11773,3 +11773,95 @@
     :fromState :BackupBundleMachine_Failed ;
     :toState :BackupBundleMachine_Collecting ;
     :firedBy :BackupBundleMachine_Event_Restart .
+
+
+# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002
+# The object root machine. The Rust edge table OBJECT_ROOT_MACHINE is the same table; the
+# ontology test asserts equal edge sets.
+
+:ObjectRootState a owl:Class ;
+    rdfs:label "Object root State"@en ;
+    rdfs:comment "A state of the object root machine."@en ;
+    rdfs:subClassOf :State .
+
+:ObjectRootTerminalState a owl:Class ;
+    rdfs:label "Object root Terminal State"@en ;
+    rdfs:comment "A terminal state of the object root machine; the machine has none."@en ;
+    rdfs:subClassOf :TerminalState, :ObjectRootState .
+
+:ObjectRootTransition a owl:Class ;
+    rdfs:label "Object root Transition"@en ;
+    rdfs:comment "A transition of the object root machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:ObjectRootEvent a owl:Class ;
+    rdfs:label "Object root Event"@en ;
+    rdfs:comment "An event of the object root machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:ObjectRootGuard a owl:Class ;
+    rdfs:label "Object root Guard"@en ;
+    rdfs:comment "A guard of the object root machine; the machine has none."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:ObjectRootMachine a :StateMachine ;
+    rdfs:label "Object root machine"@en ;
+    :initialState :ObjectRootMachine_Live ;
+    :hasState :ObjectRootMachine_Live, :ObjectRootMachine_Retired .
+
+:ObjectRootMachine_Live a :ObjectRootState ;
+    rdfs:label "Object root Live"@en ;
+    rdfs:comment "The versions belong to the graph that has the name."@en ;
+    :storedForm "live" .
+
+:ObjectRootMachine_Retired a :ObjectRootState ;
+    rdfs:label "Object root Retired"@en ;
+    rdfs:comment "The graph was deleted; a graph that is created under the name begins anew."@en ;
+    :storedForm "retired" .
+
+:ObjectRootMachine_Event_Begin a :ObjectRootEvent ;
+    rdfs:label "Object root Begin"@en ;
+    rdfs:comment "A graph is created under the name."@en .
+
+:ObjectRootMachine_Event_Commit a :ObjectRootEvent ;
+    rdfs:label "Object root Commit"@en ;
+    rdfs:comment "A version is published."@en .
+
+:ObjectRootMachine_Event_Retire a :ObjectRootEvent ;
+    rdfs:label "Object root Retire"@en ;
+    rdfs:comment "The graph is deleted."@en .
+
+:ObjectRootMachine_J01 a :ObjectRootTransition ;
+    rdfs:label "Object root J01"@en ;
+    :edgeId "J01" ;
+    :fromState :ObjectRootMachine_Live ;
+    :toState :ObjectRootMachine_Live ;
+    :firedBy :ObjectRootMachine_Event_Begin .
+
+:ObjectRootMachine_J02 a :ObjectRootTransition ;
+    rdfs:label "Object root J02"@en ;
+    :edgeId "J02" ;
+    :fromState :ObjectRootMachine_Live ;
+    :toState :ObjectRootMachine_Live ;
+    :firedBy :ObjectRootMachine_Event_Commit .
+
+:ObjectRootMachine_J03 a :ObjectRootTransition ;
+    rdfs:label "Object root J03"@en ;
+    :edgeId "J03" ;
+    :fromState :ObjectRootMachine_Live ;
+    :toState :ObjectRootMachine_Retired ;
+    :firedBy :ObjectRootMachine_Event_Retire .
+
+:ObjectRootMachine_J04 a :ObjectRootTransition ;
+    rdfs:label "Object root J04"@en ;
+    :edgeId "J04" ;
+    :fromState :ObjectRootMachine_Retired ;
+    :toState :ObjectRootMachine_Live ;
+    :firedBy :ObjectRootMachine_Event_Begin .
+
+:ObjectRootMachine_J05 a :ObjectRootTransition ;
+    rdfs:label "Object root J05"@en ;
+    :edgeId "J05" ;
+    :fromState :ObjectRootMachine_Retired ;
+    :toState :ObjectRootMachine_Retired ;
+    :firedBy :ObjectRootMachine_Event_Retire .

@@ -43,7 +43,7 @@ impl VersionWriteSet {
             graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
             owner: None,
             incarnation_id: None,
-            retired: false,
+            state: medulla_types_contract::object_root_machine::ObjectRootState::Live,
             graph_version: self.version,
             seal_key_id: None,
             snapshot: seg(&self.snapshot_bytes),
