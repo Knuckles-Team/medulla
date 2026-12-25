@@ -475,7 +475,9 @@ fn overlay_txn(view: &mut medulla_graph_core::graph::GraphView, txn: &CrossModal
             GraphWrite::Node { id, blob } => {
                 let held = view.node_properties.get(id).map(|held| held.to_vec());
                 let row = match held {
-                    Some(held) => medulla_rdf::mapping::joined_node(id, &held, blob).unwrap_or(held),
+                    Some(held) => {
+                        medulla_rdf::mapping::joined_node(id, &held, blob).unwrap_or(held)
+                    }
                     None => blob.clone(),
                 };
                 view.overlay_add_node(id.clone(), row);

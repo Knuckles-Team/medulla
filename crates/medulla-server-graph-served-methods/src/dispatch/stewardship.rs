@@ -1051,9 +1051,9 @@ async fn certify_asset(
     properties.insert("expires_at".into(), certification.expires_at.into());
     properties.insert(TENANT_PROPERTY.into(), tenant.into());
     let record = Method::AddNode {
-            node_id: id.clone(),
-            properties_msgpack: encode(&properties)?,
-        };
+        node_id: id.clone(),
+        properties_msgpack: encode(&properties)?,
+    };
     with_marked_row_work(MarkedRowWork::ReviewRecord, write(state, target, record)).await?;
     receipt(state, target, id, &scopes, None, Some(certification)).await
 }
@@ -1161,9 +1161,9 @@ async fn mark_critical(
     properties.insert("gaps".into(), gaps.join(",").into());
     properties.insert(TENANT_PROPERTY.into(), tenant.into());
     let record = Method::AddNode {
-            node_id: id.clone(),
-            properties_msgpack: encode(&properties)?,
-        };
+        node_id: id.clone(),
+        properties_msgpack: encode(&properties)?,
+    };
     with_marked_row_work(MarkedRowWork::ReviewRecord, write(state, target, record)).await?;
     receipt(state, target, id, &scopes, None, None).await
 }

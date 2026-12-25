@@ -1552,7 +1552,8 @@ async fn a_sparql_update_over_the_wire_equals_the_native_update() {
     let beside = connect(&addr).await;
 
     let one = format!("INSERT DATA {{ {a} <http://ex/p> \"two\" ; <http://ex/knows> {b} }}");
-    let more = format!("INSERT DATA {{ {a} <http://ex/p> \"two\", \"three\" . {b} <http://ex/p> 1 }}");
+    let more =
+        format!("INSERT DATA {{ {a} <http://ex/p> \"two\", \"three\" . {b} <http://ex/p> 1 }}");
     let send = |update: &str| format!("SPARQL UPDATE {update}");
     // One statement, and the same one again.
     for _ in 0..2 {
@@ -1606,7 +1607,10 @@ async fn on_conflict_over_the_wire_keeps_a_stored_node() {
             assert_eq!(row["kept"], "yes", "in a transaction: {in_txn}");
             row["title"].as_str().unwrap().to_string()
         };
-        for (clause, expected) in [("NOTHING", "first"), ("UPDATE SET title = 'third'", "third")] {
+        for (clause, expected) in [
+            ("NOTHING", "first"),
+            ("UPDATE SET title = 'third'", "third"),
+        ] {
             if in_txn {
                 client.simple_query("BEGIN").await.expect("BEGIN");
             }
@@ -1655,7 +1659,12 @@ async fn an_insert_over_the_wire_never_replaces_a_stored_node() {
         client.simple_query("ROLLBACK").await.expect("ROLLBACK");
     }
     let prepared = "INSERT INTO nodes (id, title) VALUES ($1, 'second')";
-    taken(client.execute(prepared, &[&"k1"]).await.expect_err("prepared"));
+    taken(
+        client
+            .execute(prepared, &[&"k1"])
+            .await
+            .expect_err("prepared"),
+    );
     assert_eq!(unstamped_row(&core, "k1"), stored);
     assert!(!core.has_node("k2"));
 
@@ -1667,7 +1676,10 @@ async fn an_insert_over_the_wire_never_replaces_a_stored_node() {
     client.simple_query(&insert("one")).await.expect("staged");
     other.simple_query(&insert("two")).await.expect("staged");
     client.simple_query("COMMIT").await.expect("first commit");
-    other.simple_query("COMMIT").await.expect_err("second commit");
+    other
+        .simple_query("COMMIT")
+        .await
+        .expect_err("second commit");
     assert_eq!(unstamped_row(&core, "k3")["title"], "one");
 
     // A transaction that removes the node may insert it again.

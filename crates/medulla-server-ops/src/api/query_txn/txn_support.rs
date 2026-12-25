@@ -24,9 +24,7 @@ use tokio::sync::RwLock;
 /// carries the methods as its axioms or constructs, and the commit lays them over the graph as it
 /// is then (`medulla_rdf::mapping::lay_over_graph`, MEDULLA-FEDERATED-QUERY-R752.6).
 #[cfg(feature = "sparql")]
-pub fn triples_to_methods(
-    triples: &[medulla_rdf::oxrdf::Triple],
-) -> Result<Vec<Method>, String> {
+pub fn triples_to_methods(triples: &[medulla_rdf::oxrdf::Triple]) -> Result<Vec<Method>, String> {
     let lowered = medulla_rdf::mapping::lower_triples(triples.iter().cloned())?;
     let mut methods = Vec::with_capacity(lowered.nodes.len() + lowered.edges.len());
     for (id, blob) in lowered.nodes {

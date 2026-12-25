@@ -4180,9 +4180,7 @@ impl WireSession {
             .iter()
             .map(|row| Self::cell_to_node_id(&row[id_pos]))
             .collect::<WireResult<Vec<_>>>()?;
-        let mut view = self
-            .insert_view(graph, on_conflict.is_some(), &ids)
-            .await?;
+        let mut view = self.insert_view(graph, on_conflict.is_some(), &ids).await?;
         let empty = serde_json::Map::new();
         let cond_blob = rmp_serde::to_vec_named(&serde_json::Value::Object(empty.clone()))
             .map_err(|e| user_err(format!("encode CAS conditions: {e}")))?;
@@ -4796,9 +4794,7 @@ impl WireSession {
             .iter()
             .map(|row| Self::cell_to_node_id(&row[id_pos]))
             .collect::<WireResult<Vec<_>>>()?;
-        let mut view = self
-            .insert_view(graph, on_conflict.is_some(), &ids)
-            .await?;
+        let mut view = self.insert_view(graph, on_conflict.is_some(), &ids).await?;
         let empty = serde_json::Map::new();
         let mut affected: Vec<(String, serde_json::Map<String, serde_json::Value>)> = Vec::new();
         let mut n = 0usize;

@@ -55,9 +55,10 @@ fn parse_entry(entry: &str) -> Option<SourceCredential> {
     let (tenant, name) = who.rsplit_once('/')?;
     let (host, port) = address.rsplit_once(':')?;
     let port = port.parse::<u16>().ok().filter(|port| *port != 0)?;
-    let named = name.bytes().enumerate().all(|(i, b)| {
-        b == b'_' || b.is_ascii_alphabetic() || (i > 0 && b.is_ascii_digit())
-    });
+    let named = name
+        .bytes()
+        .enumerate()
+        .all(|(i, b)| b == b'_' || b.is_ascii_alphabetic() || (i > 0 && b.is_ascii_digit()));
     if tenant.is_empty() || name.is_empty() || !named {
         return None;
     }
@@ -111,8 +112,10 @@ mod tests {
         let host = "sales.example.test";
         assert_eq!(admit(reference, Some(&acme), host, 8443), refused);
         allow(
-            parse("acme/SALES_LOGIN@Sales.example.test.:8443, acme/SALES_LOGIN@[2001:DB8:0::1]:8443")
-                .unwrap(),
+            parse(
+                "acme/SALES_LOGIN@Sales.example.test.:8443, acme/SALES_LOGIN@[2001:DB8:0::1]:8443",
+            )
+            .unwrap(),
         );
         // One address, however it is written.
         for host in [
@@ -152,12 +155,24 @@ mod tests {
         assert!(parse("").unwrap().is_empty());
         assert_eq!(parse(" a/X@h:1, a/b/Y_2@h:2,").unwrap().len(), 2);
         for wrong in [
-            "X@h:1", "/X@h:1", "a/@h:1", "a/X", "a/X@h", "a/X@:1", "a/X@h:0", "a/X@h:p",
-            "a/2X@h:1", "a/X Y@h:1", "a/X@*:1", "a/*@h:1",
+            "X@h:1",
+            "/X@h:1",
+            "a/@h:1",
+            "a/X",
+            "a/X@h",
+            "a/X@:1",
+            "a/X@h:0",
+            "a/X@h:p",
+            "a/2X@h:1",
+            "a/X Y@h:1",
+            "a/X@*:1",
+            "a/*@h:1",
         ] {
             assert!(parse(wrong).is_err(), "{wrong}");
         }
-        let many: Vec<String> = (0..=MAX_CREDENTIALS).map(|i| format!("a/X{i}@h:1")).collect();
+        let many: Vec<String> = (0..=MAX_CREDENTIALS)
+            .map(|i| format!("a/X{i}@h:1"))
+            .collect();
         assert!(parse(&many.join(",")).is_err());
     }
 }

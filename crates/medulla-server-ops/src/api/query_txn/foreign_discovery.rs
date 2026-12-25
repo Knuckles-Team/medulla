@@ -184,13 +184,14 @@ impl SourceDiscoverer for MetastoreDiscoverer {
                 database_filter: database_filter.clone(),
                 auth_ref: auth_ref.clone(),
             };
-            let client = super::hive_sources::hms_client(name, &catalog, allow).map_err(|error| {
-                DiscoveryRefusal {
-                    code: ServerErrorCode::DiscoveryUnreachable,
-                    source: name.to_string(),
-                    detail: error.to_string(),
-                }
-            })?;
+            let client =
+                super::hive_sources::hms_client(name, &catalog, allow).map_err(|error| {
+                    DiscoveryRefusal {
+                        code: ServerErrorCode::DiscoveryUnreachable,
+                        source: name.to_string(),
+                        detail: error.to_string(),
+                    }
+                })?;
             let page =
                 medulla_server_api_knob_config::knob_config::knobs().metastore_list_page_size;
             let limits = ScanLimits::new(page, u64::MAX);

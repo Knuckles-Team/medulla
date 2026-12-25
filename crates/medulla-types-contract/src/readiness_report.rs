@@ -287,11 +287,7 @@ pub fn note_graph_open(graph: &str) {
 /// How many graphs stay closed now, by the code of the failure.
 pub fn closed_graphs() -> std::collections::BTreeMap<String, u64> {
     let mut counts = std::collections::BTreeMap::new();
-    for (code, _) in CLOSED_GRAPHS
-        .lock()
-        .expect(CLOSED_GRAPHS_POISONED)
-        .values()
-    {
+    for (code, _) in CLOSED_GRAPHS.lock().expect(CLOSED_GRAPHS_POISONED).values() {
         *counts.entry(code.clone()).or_default() += 1;
     }
     counts
@@ -422,7 +418,11 @@ mod damage_tests {
         let found = [("a", "1"), ("a", "3"), ("b", "2")];
         assert_eq!(damaged_records_entry(), None);
         for at in [5, 6] {
-            assert_eq!(note_scrubbed(whole, found, at), 3, "a second check adds none");
+            assert_eq!(
+                note_scrubbed(whole, found, at),
+                3,
+                "a second check adds none"
+            );
         }
         let entry = damaged_records_entry().expect("listed");
         assert_eq!(entry.since_unix_ms, 5);
@@ -452,7 +452,10 @@ mod damage_tests {
         let entry = closed_graphs_entry().expect("listed");
         assert_eq!(entry.since_unix_ms, 5);
         let reason = entry.reason.expect("a reason");
-        assert!(reason.contains("1 LOAD_FAILED, 1 NODE_UNREADABLE;"), "{reason}");
+        assert!(
+            reason.contains("1 LOAD_FAILED, 1 NODE_UNREADABLE;"),
+            "{reason}"
+        );
         assert!(!reason.contains("secret"), "{reason}");
         note_graph_open("secret-one");
         note_graph_open("secret-two");
