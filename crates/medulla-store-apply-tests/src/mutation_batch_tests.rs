@@ -5734,6 +5734,7 @@ fn prepare_negative_terminal_case(
                 [1_u8; 32],
             ))
             .unwrap();
+            seed.mark_record_writes(RecordWrites::AS_STORED);
             commit_at(shard, &seed, None).unwrap();
             let claimed = commit_native_claim(
                 shard,
