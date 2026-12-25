@@ -128,8 +128,6 @@ pub use context::MutationCtx;
 use context::{advance_authoritative_manifest, idempotency_store, response_dedup_key};
 pub use context::{durable_receipt_method, LifecycleAttempt};
 pub use row_write_guard::{reads_row, refuse_moved_states, with_readable_ends, writer_is_system};
-#[cfg(feature = "query")]
-pub use stored_filter::refuse_unusable_filters;
 
 pub use coalescer::commit_coalescable_mutation;
 pub use coalescer::{apply_coalescable_write, is_coalescable_structural_write};

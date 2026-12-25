@@ -714,6 +714,7 @@ async fn admit_envelope_rows(
         .flat_map(|envelope| &envelope.mutation.operations);
     medulla_server_mutation::mutation::refuse_moved_states(
         core.as_ref(),
+        core.as_ref(),
         operations.map(|operation| &operation.method),
     )?;
     Ok(ends)

@@ -573,7 +573,7 @@ async fn refuse_planned_records(
             delta.operations(),
             system,
         )?;
-        medulla_server_mutation::mutation::refuse_moved_states(stored, delta.operations())?;
+        medulla_server_mutation::mutation::refuse_moved_states(stored, stored, delta.operations())?;
     }
     Ok(())
 }

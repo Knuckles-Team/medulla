@@ -75,44 +75,7 @@ pub fn refuse_generic_row_write(
             refuse_governance_row(write.node_id(), stored.as_deref())?;
         }
     }
-    crate::state_guard::refuse_moved_state([method], rows, records)
-}
-
-/// The conditions of the row filters `method` writes, as they stand after it, each with the id of
-/// its policy.
-pub fn written_row_filters(
-    method: &Method,
-    rows: &dyn StoredNodeRows,
-) -> Result<Vec<(String, String)>, String> {
-    const UNREADABLE: &str = "INVALID_ARGUMENT: a node row does not decode";
-    let read = |blob: &[u8]| {
-        medulla_types::msgpack::decode_property_object(blob).map_err(|_| UNREADABLE.to_string())
-    };
-    let mut found = Vec::new();
-    for write in node_writes(method)? {
-        let names = |blob: &[u8]| {
-            let mut keys = ["QueryPolicy", "predicate"].into_iter();
-            keys.any(|key| blob.windows(key.len()).any(|part| part == key.as_bytes()))
-        };
-        let Some(incoming) = write.incoming().filter(|blob| names(blob)) else {
-            continue;
-        };
-        let stored = match &write {
-            NodeWrite::Replace(..) => None,
-            _ => rows.stored(write.node_id())?,
-        };
-        let mut row = stored.as_deref().map(read).transpose()?.unwrap_or_default();
-        row.extend(read(incoming)?);
-        let row = serde_json::Value::Object(row);
-        let text = |key: &str| row.get(key).and_then(serde_json::Value::as_str);
-        if medulla_graph_core::graph::node_carries_label(&row, "QueryPolicy")
-            && text("kind") == Some("row_filter")
-        {
-            let condition = text("predicate").unwrap_or_default().to_owned();
-            found.push((write.node_id().to_owned(), condition));
-        }
-    }
-    Ok(found)
+    crate::state_guard::refuse_moved_state([method], rows, records).map(drop)
 }
 
 /// The value `write` leaves under the markings `key` of a row stored as `stored`, and the stored

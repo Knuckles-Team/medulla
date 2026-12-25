@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use medulla_graph_core::graph::{node_carries_label, GraphCore};
-use medulla_protocol_types::protocol::Method;
+use medulla_row_guards::state_guard::WrittenFilters;
 use medulla_sql_lang::sql::governed_read::condition;
 
 /// The refusal of a filter that names a column nothing in its graph knows.
@@ -16,34 +16,43 @@ const ROWS_READ: usize = 20_000;
 /// The rows a policy is made of. They say nothing about the columns of the others.
 const POLICY_ROWS: [&str; 3] = ["QueryPolicy", "Marking", "ClassificationClaim"];
 
-/// Refuse a query policy `methods` store in `core` whose row filter is no condition on one row, or
-/// names a column that no row and no schema of the graph knows. A graph without rows has nothing
-/// to compare a name with.
-pub fn refuse_unusable_filters<'a>(
+/// Refuse a row filter of `written` that is no condition on one row, or names a column that no row
+/// and no schema of `core` knows. A graph without rows has nothing to compare a name with.
+pub(super) fn refuse_unusable_filters(
     core: &GraphCore,
-    methods: impl IntoIterator<Item = &'a Method>,
+    written: &WrittenFilters,
 ) -> Result<(), String> {
-    for method in methods {
-        let written = medulla_row_guards::governance_guard::written_row_filters(method, core)?;
-        for (policy, filter) in written {
-            let condition = condition(&filter)
-                .map_err(|why| format!("INVALID_ARGUMENT: query policy '{policy}': {why}"))?;
-            let mut columns = Vec::new();
-            condition.columns(&mut columns);
-            if let Some((column, nearest)) = unknown(core, &columns) {
-                return Err(format!(
-                    "{NAME_UNKNOWN}: query policy '{policy}' names the column '{column}', which no \
-                     row and no schema of the graph knows; the nearest name is '{nearest}'. A \
-                     column that comes later is declared in the schema of the graph first"
-                ));
-            }
+    for (policy, filter) in written {
+        let condition = condition(filter)
+            .map_err(|why| format!("INVALID_ARGUMENT: query policy '{policy}': {why}"))?;
+        let mut columns = Vec::new();
+        condition.columns(&mut columns);
+        if let Some(Unknown {
+            column,
+            nearest,
+            rows,
+        }) = unknown(core, &columns)
+        {
+            return Err(format!(
+                "{NAME_UNKNOWN}: query policy '{policy}' names the column '{column}', which none of \
+                 the {rows} stored rows read and no schema of the graph knows; the nearest name is \
+                 '{nearest}'. At most {ROWS_READ} rows are read, and none of the same write. Declare \
+                 a column of other rows as a property in the schema of the graph first"
+            ));
         }
     }
     Ok(())
 }
 
-/// The first of `columns` that `core` does not know, and the nearest name it does.
-fn unknown(core: &GraphCore, columns: &[&str]) -> Option<(String, String)> {
+/// A column nothing knows, the nearest name something does, and how many rows were asked.
+struct Unknown {
+    column: String,
+    nearest: String,
+    rows: usize,
+}
+
+/// The first of `columns` that `core` does not know.
+fn unknown(core: &GraphCore, columns: &[&str]) -> Option<Unknown> {
     let mut known = BTreeSet::from(["id".to_owned()]);
     let missing = |known: &BTreeSet<String>| {
         let mut columns = columns.iter();
@@ -83,7 +92,11 @@ fn unknown(core: &GraphCore, columns: &[&str]) -> Option<(String, String)> {
     known.extend(declared(core));
     let column = missing(&known)?;
     let nearest = known.iter().min_by_key(|name| distance(column, name));
-    Some((column.to_owned(), nearest.cloned().unwrap_or_default()))
+    Some(Unknown {
+        column: column.to_owned(),
+        nearest: nearest.cloned().unwrap_or_default(),
+        rows,
+    })
 }
 
 /// The names of the properties the schema of `core` declares, in its ontology or its shapes.
@@ -129,8 +142,14 @@ fn distance(left: &str, right: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{refuse_unusable_filters, GraphCore, Method};
+    use super::GraphCore;
+    use crate::mutation::refuse_moved_states;
+    use medulla_protocol_types::protocol::Method;
     use serde_json::{json, Value};
+
+    fn judged(core: &GraphCore, methods: &[Method]) -> Result<(), String> {
+        refuse_moved_states(core, core, methods)
+    }
 
     fn store(core: &GraphCore, predicate: &str) -> Result<(), String> {
         let policy = json!({
@@ -140,7 +159,7 @@ mod tests {
             node_id: "policy".into(),
             properties_msgpack: blob(&policy),
         };
-        refuse_unusable_filters(core, [&add])
+        judged(core, &[add])
     }
 
     fn blob(row: &Value) -> Vec<u8> {
@@ -182,8 +201,43 @@ mod tests {
             conditions_msgpack: blob(&json!({})),
             updates_msgpack: blob(&json!({ "predicate": predicate })),
         };
-        refuse_unusable_filters(&core, [&change("region = 'us'")]).unwrap();
-        let refused = refuse_unusable_filters(&core, [&change("regoin = 'us'")]).unwrap_err();
+        judged(&core, &[change("region = 'us'")]).unwrap();
+        let refused = judged(&core, &[change("regoin = 'us'")]).unwrap_err();
         assert!(refused.contains("is 'region'"), "{refused}");
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R706.13
+    #[test]
+    fn a_filter_made_by_several_writes_is_judged_as_the_last_one_leaves_it() {
+        let core = GraphCore::new();
+        core.add_node("a".into(), blob(&json!({"type": "Doc", "region": "eu"})));
+        let mask = json!({"type": "QueryPolicy", "kind": "mask", "predicate": "regoin IS NULL"});
+        core.add_node("policy".into(), blob(&mask));
+        let set = |updates: Value| Method::CompareAndSetNodeFields {
+            node_id: "policy".into(),
+            conditions_msgpack: blob(&json!({})),
+            updates_msgpack: blob(&updates),
+        };
+        let turn = || set(json!({"kind": "row_filter"}));
+        let note = || set(json!({"note": "seen"}));
+        for writes in [vec![turn()], vec![note(), turn(), note()]] {
+            let refused = judged(&core, &writes).unwrap_err();
+            assert!(refused.starts_with("POLICY_NAME_UNKNOWN: "), "{refused}");
+            assert!(refused.contains("the 1 stored rows read"), "{refused}");
+            assert!(refused.contains("as a property in the schema"), "{refused}");
+        }
+        judged(&core, &[turn(), set(json!({"predicate": "region = 'eu'"}))]).unwrap();
+        let gone = Method::RemoveNode {
+            node_id: "policy".into(),
+        };
+        judged(&core, &[turn(), gone]).unwrap();
+        // A write that says nothing of the filter is no change of it.
+        core.add_node(
+            "policy".into(),
+            blob(&json!({
+                "type": "QueryPolicy", "kind": "row_filter", "predicate": "regoin IS NULL",
+            })),
+        );
+        judged(&core, &[note()]).unwrap();
     }
 }

@@ -7,7 +7,9 @@
 //! state. A removal and the image of a restored graph are not judged here.
 
 use crate::protocol::Method;
-use crate::sealed_guard::{created_row, decode_row, node_writes, row_after, StoredNodeRows};
+use crate::sealed_guard::{
+    created_row, decode_row, node_writes, row_after, NodeWrite, StoredNodeRows,
+};
 
 use medulla_mutation_types::governance_record::{RecordWrites, StateWrites};
 use medulla_source_types::stateful_records::{stateful_records, StatefulRecord};
@@ -99,6 +101,7 @@ fn refuse_work_item(
 /// The stored rows, and over them the rows the writes judged so far leave behind.
 struct RowsSoFar<'a> {
     stored: &'a dyn StoredNodeRows,
+    filters: WrittenFilters,
     written: std::collections::HashMap<String, Option<Vec<u8>>>,
 }
 
@@ -111,28 +114,64 @@ impl StoredNodeRows for RowsSoFar<'_> {
     }
 }
 
+/// The row filters some writes leave behind: the condition of each by the id of its query policy.
+pub type WrittenFilters = std::collections::BTreeMap<String, String>;
+
+impl RowsSoFar<'_> {
+    /// Note the row filter that `write` leaves as `after`. A write that says nothing about a
+    /// filter leaves what is noted, so an older policy is judged only when somebody changes it.
+    fn note_filter(&mut self, write: &NodeWrite<'_>, after: Option<&Row>) {
+        let names = |part: &str| {
+            let blob = write.incoming().unwrap_or_default();
+            blob.windows(part.len()).any(|at| at == part.as_bytes())
+        };
+        if after.is_some()
+            && !["QueryPolicy", "row_filter", "predicate"]
+                .into_iter()
+                .any(names)
+        {
+            return;
+        }
+        let text = |row: &Row, key: &str| {
+            let text = row.get(key).and_then(serde_json::Value::as_str);
+            text.unwrap_or_default().to_owned()
+        };
+        let policy = after.filter(|row| {
+            text(row, "kind") == "row_filter"
+                && medulla_graph_core::graph::props_carry_label(row, "QueryPolicy")
+        });
+        let id = write.node_id().to_string();
+        match policy {
+            Some(row) => _ = self.filters.insert(id, text(row, "predicate")),
+            None => _ = self.filters.remove(&id),
+        }
+    }
+}
+
 /// Refuse node writes of `methods`, one commit in order, that move the state of a record past its
 /// machine, unless `records` says who answers for it. Each is judged on the rows the ones before
-/// it leave.
+/// it leave. The answer is the row filters they leave, which their caller judges.
 pub fn refuse_moved_state<'a>(
     methods: impl IntoIterator<Item = &'a Method>,
     stored: &dyn StoredNodeRows,
     records: RecordWrites,
-) -> Result<(), String> {
+) -> Result<WrittenFilters, String> {
     if records.states() == StateWrites::AsStored {
-        return Ok(());
+        return Ok(WrittenFilters::new());
     }
     let by_machine = records.states() == StateWrites::ByMachine;
     let mut rows = RowsSoFar {
         stored,
         written: Default::default(),
+        filters: Default::default(),
     };
     methods.into_iter().try_for_each(|method| match method {
         Method::Batch { operations } => operations
             .iter()
             .try_for_each(|operation| judge(&Method::from(operation), &mut rows, by_machine)),
         method => judge(method, &mut rows, by_machine),
-    })
+    })?;
+    Ok(rows.filters)
 }
 
 fn judge(method: &Method, rows: &mut RowsSoFar<'_>, by_machine: bool) -> Result<(), String> {
@@ -152,6 +191,7 @@ fn judge(method: &Method, rows: &mut RowsSoFar<'_>, by_machine: bool) -> Result<
                 refuse_moved(&kind, write.node_id(), current.as_ref(), after)?;
             }
         }
+        rows.note_filter(&write, after.as_ref());
         let left = after.as_ref().map(rmp_serde::to_vec_named).transpose();
         let left = left.map_err(|error| error.to_string())?;
         rows.written.insert(write.node_id().to_string(), left);
@@ -180,7 +220,7 @@ mod tests {
     }
 
     fn judged(stored: Option<serde_json::Value>, method: &Method) -> Result<(), String> {
-        refuse_moved_state([method], &One(stored.map(blob)), record_writes())
+        refuse_moved_state([method], &One(stored.map(blob)), record_writes()).map(drop)
     }
 
     fn add(row: serde_json::Value) -> Method {

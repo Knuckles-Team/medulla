@@ -421,6 +421,10 @@ read, the engine is held as well and the reason says so. Nobody knows then what 
 out, so the release must name `drop_before_ms` (`DROP_BEFORE_REQUIRED`). A release of an engine that is
 not held is refused with `TRANSITION_REFUSED`.
 
+A release is for the whole engine, but the check of the query policies looks only at the graph the request
+names: `ReleaseHold` and `Restore` are refused with `POLICY_REWRITE_UNSUPPORTED_QUERY` while a policy of
+that graph binds the caller.
+
 A held engine still answers calls that take something away, such as `LPOP` of the Redis interface. Do not
 connect a worker that uses a list as its queue before the release.
 

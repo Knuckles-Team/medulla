@@ -573,7 +573,9 @@ id, so an id should carry nothing confidential. A row filter hides the row compl
 
 A row filter is checked when its policy is stored. Its column names are compared exactly as written, upper and
 lower case included, and a name that no row and no schema of the graph knows is refused with
-`POLICY_NAME_UNKNOWN`: declare a property that comes later in the schema first. Values stand in single quotes
+`POLICY_NAME_UNKNOWN`: declare a property that comes later in the schema first. At most 20,000 stored rows are
+read for a name, and none of the write that stores the policy. Every way to write a node is checked, also one that
+turns another kind of policy into a row filter. Values stand in single quotes
 (`owner <> 'editor'`); a word in double quotes is the name of a column and is refused where a value stands.
 `EXPLAIN` tells the tag of a row filter, not its condition.
 

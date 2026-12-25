@@ -27,22 +27,28 @@ use super::MutationCtx;
 /// sign-in too, and it is judged last, so it tells nothing of a row the caller cannot see.
 pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Result<(), String> {
     refuse_foreign_row_writes(ctx, method)?;
-    #[cfg(feature = "query")]
-    super::stored_filter::refuse_unusable_filters(ctx.core.as_ref(), [method])?;
     let rows = medulla_row_guards::sealed_guard::RowsOfWrites::read(ctx.core.as_ref(), [method])?;
-    refuse_moved_states(&rows, [method])
+    refuse_moved_states(ctx.core.as_ref(), &rows, [method])
 }
 
-/// Refuse a write of `methods` that moves the state of a record past its machine, whoever sends it.
+/// Refuse a write of `methods` that moves the state of a record past its machine, or stores a row
+/// filter that cannot work in `core`, whoever sends it. Every way to the rows of a graph asks this,
+/// after the rules on who may write. `rows` are the stored rows of `core`.
 pub fn refuse_moved_states<'a>(
+    core: &GraphCore,
     rows: &dyn medulla_row_guards::sealed_guard::StoredNodeRows,
     methods: impl IntoIterator<Item = &'a Method>,
 ) -> Result<(), String> {
-    refuse_moved_state(
+    let filters = refuse_moved_state(
         methods,
         rows,
         medulla_kernel::kernel::dispatch_support::record_writes(),
-    )
+    )?;
+    #[cfg(feature = "query")]
+    super::stored_filter::refuse_unusable_filters(core, &filters)?;
+    #[cfg(not(feature = "query"))]
+    let _ = (core, filters);
+    Ok(())
 }
 
 fn refuse_foreign_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Result<(), String> {
@@ -213,7 +219,7 @@ pub(super) fn refuse_staged_row_writes(
     if super::consensus_apply_is_authorized() || restores_an_image(ctx, method) {
         return Ok(());
     }
-    refuse_moved_states(ctx.core.as_ref(), operations)
+    refuse_moved_states(ctx.core.as_ref(), ctx.core.as_ref(), operations)
 }
 
 fn refuse_foreign_staged_rows(

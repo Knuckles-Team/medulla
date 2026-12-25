@@ -978,7 +978,11 @@ pub(super) fn refuse_txn_rows(
             }
         }
         // Judged last and for every writer, so it tells nothing of a row the caller cannot see.
-        medulla_server_mutation::mutation::refuse_moved_states(entry.core.as_ref(), methods)?;
+        medulla_server_mutation::mutation::refuse_moved_states(
+            entry.core.as_ref(),
+            entry.core.as_ref(),
+            methods,
+        )?;
     }
     Ok(())
 }
@@ -1032,12 +1036,6 @@ pub(super) fn refuse_governance_plan<'a>(
             .get(graph)
             .ok_or_else(|| format!("Graph '{}' not found", graph))?;
         if system {
-            // Only it stores a query policy, and nobody stores one that cannot be read.
-            #[cfg(feature = "query")]
-            medulla_server_mutation::mutation::refuse_unusable_filters(
-                entry.core.as_ref(),
-                methods,
-            )?;
             continue;
         }
         for method in methods {

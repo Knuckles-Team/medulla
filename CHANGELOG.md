@@ -104,7 +104,7 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
   condition as in SQL: `<>`, `IN`, `NOT` and `IS NULL` work there too, `id` is the id of the node, and whole
   numbers compare exactly. While a policy binds the caller, a condition that fails on a stored value refuses
   with a text that does not quote it (MEDULLA-FEDERATED-QUERY-R706.13).
-- A row filter is checked when its policy is stored. One that cannot be read is refused, and so is a column
+- A row filter is checked when its policy is stored, whichever call writes it. One that cannot be read is refused, and so is a column
   that no row and no schema of the graph knows (`POLICY_NAME_UNKNOWN`). Names are compared exactly as they are
   written: before, `tenantId IS NULL` was read as `tenantid` in SQL and showed every row
   (MEDULLA-FEDERATED-QUERY-R706.13).
@@ -112,7 +112,7 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
   it, and every answer to it names `STORAGE_FAULT_LATCHED`. Before, such a write answered with an internal error,
   the engine stayed ready, and taking the write back could end the thread that writes
   (MEDULLA-DURABLE-KERNEL-R884.1).
-- `--auth-mode none` starts on an empty folder and on one where the first start was cut off
+- `--auth-mode none` starts on an empty folder and on one where the first start was cut off at any step
   (MEDULLA-IDENTITY-R003.1).
 - The rows a write is judged by are one read of the store. A large RDF commit opened the store again for every
   row, while the graph was locked (MEDULLA-FEDERATED-QUERY-R747.6).
