@@ -136,6 +136,10 @@ pub struct ConnectorPackOverviewRow {
     /// imported again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held: Option<HeldPack>,
+    /// Other stored connectors whose names differ from this one in letter case only. No import
+    /// makes one; an operator decides which of them stays (MEDULLA-TYPED-PACKS-R106.27).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub look_alikes: Vec<String>,
 }
 
 /// One page of the connectors of a tenant.

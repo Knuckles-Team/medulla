@@ -908,3 +908,60 @@ async fn an_end_to_end_connector_fixture_imports_through_to_a_served_read() {
         "the fixture's served read matches exactly what Import landed"
     );
 }
+
+/// A connector added with the name of another one in other letter case is no second connector, by
+/// a binding or by a first import, and the refusal names the one that has the name.
+// spec: MEDULLA-TYPED-PACKS-R106.27
+#[tokio::test]
+async fn a_connector_whose_name_looks_like_another_is_refused() {
+    let served = Served::new();
+    let (real, like) = ("pack-look-alike", "Pack-Look-Alike");
+    served.state.write().await.connector_pack_importers = Some(format!("*={ADMIN}"));
+    let first = imported(
+        &served,
+        &build_pack(real, &[tool(real, "a", "Tool a.")]),
+        None,
+    )
+    .await;
+
+    let key = "bind:look-alike";
+    let request = medulla_catalog_types::connector_pack::ConnectorPackBindRequest {
+        context: context(key),
+        connector: ResourceId::new(like).unwrap(),
+        importer: ADMIN.to_string(),
+    };
+    let bound = served.pack(key, ConnectorPackOp::Bind { request }).await;
+    let pack = build_pack(like, &[tool(like, "a", "Tool a.")]);
+    let sent = import(&served, &pack, None).await;
+    for (label, response) in [("a binding", bound), ("a first import", sent)] {
+        let error = response.refusal_text().expect(label);
+        assert!(error.starts_with("CONNECTOR_PACK_NAME_TAKEN"), "{error}");
+        assert!(error.contains(&format!("'{real}'")), "{error}");
+    }
+    assert!(catalog_status(&served, like).await.head.is_none());
+
+    // The real one goes on under its own name.
+    bind(&served, real, ADMIN).await;
+    let newer = build_pack(real, &[tool(real, "a", "Newer.")]);
+    imported(&served, &newer, Some(head_of(&first))).await;
+}
+
+// spec: MEDULLA-TYPED-PACKS-R106.27
+#[tokio::test(flavor = "multi_thread")]
+async fn two_like_names_at_once_have_one_winner() {
+    let served = Served::new();
+    served.state.write().await.connector_pack_importers = Some(format!("*={ADMIN}"));
+    for round in 0..5 {
+        let names = [format!("pack-twin-{round}"), format!("PACK-TWIN-{round}")];
+        let [left, right] = names
+            .each_ref()
+            .map(|name| build_pack(name, &[tool(name, "a", "Tool a.")]));
+        let (left, right) =
+            tokio::join!(import(&served, &left, None), import(&served, &right, None));
+        let errors: Vec<String> = [left.error, right.error].into_iter().flatten().collect();
+        let [error] = &errors[..] else {
+            panic!("one of two like names wins: {errors:?}");
+        };
+        assert!(error.starts_with("CONNECTOR_PACK_NAME_TAKEN"), "{error}");
+    }
+}

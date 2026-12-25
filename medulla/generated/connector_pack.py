@@ -263,6 +263,7 @@ class ConnectorPackOverviewRow(BaseModel):
 
     connector: str
     held: HeldPack | None = None
+    look_alikes: list[str] = Field(default_factory=list)
 
 
 class ConnectorPackOverview(BaseModel):

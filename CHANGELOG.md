@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Security (3.3.6): one name, one connector
+
+A connector name that differs from a stored one in letter case only is refused with
+`CONNECTOR_PACK_NAME_TAKEN` (MEDULLA-TYPED-PACKS-R106.27).
+
 ## Changed (3.3.6): a question over classes goes through the core
 
 The stated edges between classes and between properties of the core vocabulary belong to every default
