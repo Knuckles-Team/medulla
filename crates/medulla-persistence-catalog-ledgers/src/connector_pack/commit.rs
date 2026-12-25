@@ -438,6 +438,10 @@ fn apply_pack_rows(
     receipt: &PackImportReceipt,
 ) -> Result<(), String> {
     let prior = compare_head(write, plan)?;
+    if prior.is_none() {
+        let (tenant, connector) = (&plan.record.tenant_id, &plan.record.connector);
+        super::admin::refuse_look_alike(write, tenant, connector.as_str())?;
+    }
     super::pins::resolve_pack_pins_in_write(
         write,
         &plan.context.tenant_id,

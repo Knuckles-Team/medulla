@@ -495,8 +495,9 @@ impl ConnectorLock {
         Arc::clone(&locks[at])
     }
 
+    /// Names that differ in letter case only share a stripe (MEDULLA-TYPED-PACKS-R106.27).
     fn stripe_of(tenant_id: &str, name: &str) -> usize {
-        stripe_of(&(tenant_id, name), CONNECTOR_STRIPES)
+        stripe_of(&(tenant_id, name.to_ascii_lowercase()), CONNECTOR_STRIPES)
     }
 
     /// Lock the stripes of `names`, each once and in the order of the table, so that two writes

@@ -260,7 +260,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T3510 [US4] MEDULLA-TYPED-PACKS-R106.24 The fleet answers which tool writes a class, what a call has as a consequence and what it needs
 - [ ] T3505 [US4] MEDULLA-TYPED-PACKS-R106.25 Latency: a binding waits for the imports of its own connector only
 - [ ] T3507 [US4] MEDULLA-TYPED-PACKS-R106.26 Behavior: a class belongs to the connector whose namespace it is in, whichever comes first
-- [ ] T3508 [US4] MEDULLA-TYPED-PACKS-R106.27 Security: two connectors never differ only in the form of their name
+- [ ] T3508 [US4] MEDULLA-TYPED-PACKS-R106.27 Security: two connectors never differ only in the letter case of their name
 - [ ] T205 [US4] MEDULLA-TYPED-PACKS-R107.1 Model
 - [ ] T206 [US4] MEDULLA-TYPED-PACKS-R107.2 Behavior
 - [x] T207 [US4] MEDULLA-TYPED-PACKS-R107.3 Wiring
