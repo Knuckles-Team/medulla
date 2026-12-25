@@ -252,6 +252,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T3481 [US4] MEDULLA-TYPED-PACKS-R106.16 No number of tools is refused
 - [ ] T3485 [US4] MEDULLA-TYPED-PACKS-R106.19 The catalog of a large connector is written in parts that take effect together
 - [ ] T3486 MEDULLA-TYPED-PACKS-R106.20 A pack is sent in parts, so that its size does not bound a connector (planned for 3.3.7).
+- [ ] T3489 [US4] MEDULLA-TYPED-PACKS-R106.21 The arguments of a prompt are the parameters of its template (3.3.7)
 - [ ] T205 [US4] MEDULLA-TYPED-PACKS-R107.1 Model
 - [ ] T206 [US4] MEDULLA-TYPED-PACKS-R107.2 Behavior
 - [x] T207 [US4] MEDULLA-TYPED-PACKS-R107.3 Wiring
