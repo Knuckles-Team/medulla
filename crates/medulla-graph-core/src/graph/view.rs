@@ -55,6 +55,9 @@ pub struct GraphView {
     /// how `plan_stats_memo` is filled by the producing crate rather than by
     /// medulla-core itself. `None` until first use.
     pub label_index_memo: OnceLock<HashMap<String, Vec<String>>>,
+    /// Memo of where this view states each predicate, filled by the SPARQL evaluator with the
+    /// first question (MEDULLA-FEDERATED-QUERY-R768.2); a memo like those above.
+    pub triple_index_memo: OnceLock<Arc<dyn Any + Send + Sync>>,
     /// Interior-mutable, type-erased memo of per-column APPROXIMATE DISTINCT-VALUE sketches
     /// (CONCEPT:MEDULLA-KG.query.approx-distinct-cardinality, W4.5/N5) — `medulla-plan`'s `DistinctStats`
     /// (an `medulla_compute::sketch::HyperLogLog` per top-level property key). Same shape and same
@@ -185,6 +188,7 @@ impl GraphView {
             schema_sources: Arc::clone(&self.schema_sources),
             plan_stats_memo: OnceLock::new(),
             label_index_memo: OnceLock::new(),
+            triple_index_memo: OnceLock::new(),
             distinct_stats_memo: OnceLock::new(),
             #[cfg(feature = "result-cache")]
             projection_scope: self.projection_scope.clone(),

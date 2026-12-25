@@ -8661,6 +8661,7 @@ dependencies = [
  "medulla-rdf",
  "medulla-reasoner",
  "medulla-reasoner-datalog",
+ "medulla-resource",
  "medulla-result-types",
  "medulla-semantic-index",
  "medulla-server",

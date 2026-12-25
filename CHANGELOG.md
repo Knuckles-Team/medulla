@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Changed (3.3.6): a question over classes goes through the core
+
+The stated edges between classes and between properties of the core vocabulary belong to every default
+graph, so `rdfs:subClassOf*` from a connector class reaches every core class above it and answers can hold
+more rows than before. Counts of classes, exports and copies are unchanged; `FROM` still names exactly the
+graphs that are read. The edges answer a pattern or a path that itself names `rdfs:subClassOf`,
+`rdfs:subPropertyOf`, `owl:equivalentClass` or `owl:equivalentProperty`; a predicate that is a variable, also
+one bound with `VALUES` or a filter, reads the graphs' own statements alone. The proof of a row names such an edge with the source `core_vocabulary`
+(MEDULLA-FEDERATED-QUERY-R767).
+
+## Performance (3.3.6): questions over many connectors
+
+The joined view of the graphs a question reads is kept for the next question of the same reader, with an
+index by predicate, and ends with any write or any change of a right. After a start the graphs are opened and
+filtered side by side (MEDULLA-FEDERATED-QUERY-R768, MEDULLA-DURABLE-KERNEL-R086.18).
+
 ## Fixed (3.3.6): a read waits for every graph it names
 
 A union, a dataset or a question over the connectors refused `PARTIAL_MATERIALIZATION` when one of the other

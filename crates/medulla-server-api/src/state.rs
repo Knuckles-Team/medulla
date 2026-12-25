@@ -301,6 +301,9 @@ pub struct ServerState {
     pub opening_places: Arc<crate::opening_wait::OpeningPlaces>,
     /// Woken each time the load of a graph ends, whatever its outcome.
     pub graph_opened: Arc<tokio::sync::Notify>,
+    /// The joined views of the graphs that questions read together.
+    #[cfg(feature = "sparql")]
+    pub joined_views: Arc<crate::joined_views::JoinedViews>,
     /// Per-graph write coalescer (CONCEPT:MEDULLA-KG.sharding.per-graph-write-coalescer). Lazily creates one batching
     /// writer per graph name (same lazy-keyed pattern as `per_graph_inflight`), so
     /// concurrent single-op writes to ONE hot graph (the `__commons__` ingestion
@@ -723,6 +726,8 @@ impl ServerState {
             per_graph_inflight_limit: 8,
             opening_places: Arc::new(crate::opening_wait::OpeningPlaces::quarter_of(16, 8)),
             graph_opened: Arc::default(),
+            #[cfg(feature = "sparql")]
+            joined_views: Arc::default(),
             write_coalescer: Arc::default(),
             routed_write_coalescer: Arc::default(),
             open_txns: Arc::default(),

@@ -415,6 +415,7 @@ async fn try_handle_sparql(
                         let response = super::sparql::handle_sparql(
                             req_id,
                             (core, packs),
+                            Arc::clone(&state.read().await.joined_views),
                             super::sparql::SparqlQuery {
                                 query: query.clone(),
                                 proj: projection,
