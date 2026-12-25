@@ -36,6 +36,22 @@ pub fn note_storage_fault(path: &Path) {
         .or_insert(since);
 }
 
+/// The refusal of a faulted store inside `text`, the error of a step that met the fault before
+/// the commit. Each step hands on the text of the storage error; it holds the refusal as its cause.
+pub fn storage_fault_in(text: &str) -> Option<&str> {
+    const CAUSE: &str = "I/O error: ";
+    let refusal = text
+        .match_indices(CAUSE)
+        .map(|(at, _)| &text[at + CAUSE.len()..])
+        .find(|cause| {
+            cause
+                .strip_prefix(STORAGE_FAULT_LATCHED)
+                .is_some_and(|rest| rest.starts_with(": "))
+        })?;
+    // Without a fault it is the text of a request, which an error may repeat.
+    (!storage_faults().is_empty()).then_some(refusal)
+}
+
 /// The file name of each noted store, and the Unix milliseconds of its first fault.
 pub fn storage_faults() -> Vec<(String, u64)> {
     STORAGE_FAULTS

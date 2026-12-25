@@ -102,6 +102,8 @@ impl ValidatedWrite {
     /// exists (MEDULLA-DURABLE-KERNEL-R006.3). An aborted write never reaches this,
     /// so it leaves the marker in place and still valid.
     pub fn commit(self) -> Result<(), String> {
+        // A step before this one can have met the I/O error; the database panics on such a commit.
+        self.fault.check()?;
         if let Some(marker) = &self.marker {
             // No latch here: redb has not failed. The transaction is dropped, and the next write
             // tries the removal again.
@@ -114,9 +116,15 @@ impl ValidatedWrite {
             .map_err(|error| fault.of_commit(&error))
     }
 
-    /// Discard the transaction.
+    /// Discard the transaction. When an I/O error ended it, the answer is the refusal of the
+    /// latched store, so the caller reports that and not the step that met the error.
     pub fn abort(self) -> Result<(), String> {
-        self.transaction.abort().map_err(|error| error.to_string())
+        // The database panics when it takes back a transaction after an I/O error; dropping the
+        // transaction only closes it, and the next open recovers the file.
+        self.fault.check()?;
+        let ended = self.transaction.abort();
+        self.fault.check()?;
+        ended.map_err(|error| error.to_string())
     }
 }
 
@@ -387,6 +395,12 @@ impl PhysicalStore {
             raw_handle_issued: AtomicBool::new(false),
             marker: std::sync::Mutex::new(None),
         }
+    }
+
+    /// The latch that the file of `database` sets.
+    pub(crate) fn with_fault(mut self, fault: Arc<StorageFaultLatch>) -> Self {
+        self.fault = fault;
+        self
     }
 
     /// Apply the open options this handle was created under. Separate from
