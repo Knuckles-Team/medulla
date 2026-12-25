@@ -1,12 +1,12 @@
 //! The durable generic row applier's view of the row guards: the sealed-record rule (EH-558,
-//! [`medulla_kernel::sealed_guard`]) and the governance-record rule (MEDULLA-IDENTITY-R760.8,
-//! [`medulla_kernel::governance_guard`]), judged against the stored rows inside the write
+//! [`medulla_row_guards::sealed_guard`]) and the governance-record rule (MEDULLA-IDENTITY-R760.8,
+//! [`medulla_row_guards::governance_guard`]), judged against the stored rows inside the write
 //! transaction the generic write would commit in.
 
 use super::*;
-use medulla_kernel::governance_guard::refuse_governance_row;
 use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_protocol_types::protocol::Method;
+use medulla_row_guards::governance_guard::refuse_governance_row;
 use medulla_storage::ScopedOwnerTableMut;
 
 type NodeRows<'a> = ScopedOwnerTableMut<'a, (&'static str, &'static str), &'static [u8]>;
@@ -18,7 +18,7 @@ struct DurableRows<'a, 't> {
     crypto: DurableCrypto<'a>,
 }
 
-impl medulla_kernel::sealed_guard::StoredNodeRows for DurableRows<'_, '_> {
+impl medulla_row_guards::sealed_guard::StoredNodeRows for DurableRows<'_, '_> {
     fn stored(&self, node_id: &str) -> Result<Option<Vec<u8>>, String> {
         let Some(value) = self
             .nodes
@@ -48,7 +48,7 @@ pub fn refuse_generic_row_write(
         nodes,
         crypto,
     };
-    medulla_kernel::governance_guard::refuse_generic_row_write(method, &rows, records)
+    medulla_row_guards::governance_guard::refuse_generic_row_write(method, &rows, records)
 }
 
 /// Whether the durable graph holds the end `node_id` of an edge a writer adds or removes. An

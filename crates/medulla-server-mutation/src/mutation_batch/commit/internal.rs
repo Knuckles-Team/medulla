@@ -492,7 +492,7 @@ fn stage_internal_graph(
     )?;
     // MEDULLA-IDENTITY-R760.8: the one place an internal commit's rows are known, judged
     // against the base image the commit diffs from.
-    medulla_kernel::governance_guard::refuse_governance_delta(
+    medulla_row_guards::governance_guard::refuse_governance_delta(
         &base_snapshot_for_delta,
         row_delta.operations(),
         governance_system,
@@ -924,7 +924,7 @@ pub struct StagedGraphCommitRequest<'a> {
     /// (MEDULLA-IDENTITY-R760.8). Every segment of a commit by any other writer is judged.
     pub governance_system: bool,
     /// The stored rows the segments are judged against.
-    pub base_rows: &'a (dyn medulla_kernel::sealed_guard::StoredNodeRows + Send + Sync),
+    pub base_rows: &'a (dyn medulla_row_guards::sealed_guard::StoredNodeRows + Send + Sync),
 }
 
 /// Stored nodes read per page of the base read, and so the most base rows resident at once.
@@ -1057,7 +1057,7 @@ async fn spill_base_removals(
         // MEDULLA-IDENTITY-R760.8: a replace removes every stored row, so each stored
         // governance record it would remove is judged as a removal.
         for (id, blob) in &page.nodes {
-            medulla_kernel::governance_guard::refuse_governance_removal(
+            medulla_row_guards::governance_guard::refuse_governance_removal(
                 id,
                 blob,
                 governance_system,
@@ -1215,7 +1215,7 @@ pub async fn commit_staged_graph_delta(
             request.base_rows,
             medulla_kernel::graph_delta::GraphRowDelta::from_msgpack(&segment)?.operations(),
         )?;
-        medulla_kernel::governance_guard::refuse_governance_segment(
+        medulla_row_guards::governance_guard::refuse_governance_segment(
             &segment,
             request.base_rows,
             request.governance_system,

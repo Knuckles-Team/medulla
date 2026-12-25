@@ -275,7 +275,7 @@ pub fn advance_checkpoint(
                 "type": CHECKPOINT_LABEL,
                 "tenant_scope": tenant,
                 "json": json,
-                (medulla_kernel::authority_guard::ENGINE_RECORD_KEY): true,
+                (medulla_row_guards::authority_guard::ENGINE_RECORD_KEY): true,
             },
         }),
         MemoryEvent::DerivationCompleted(completed.clone()).node_operation(tenant, at_ms)?,

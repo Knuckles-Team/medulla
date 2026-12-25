@@ -510,7 +510,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Release: 3.3.6.
   - Accept: `pytest tests/test_native_no_auth_served.py -k topology -q`.
 - [ ] T3397 [US1] MEDULLA-IDENTITY-R760.26 Let only who may steer a team write who belongs to it
-  - Files: `crates/medulla-kernel/src/authority_guard.rs`, `tests/identity/test_steering_records_served.py`.
+  - Files: `crates/medulla-row-guards/src/authority_guard.rs`, `tests/identity/test_steering_records_served.py`.
   - Outcome: a plain writer adds and removes no `memberOf` edge between a principal and a team
   - Refusal triggers: ACCESS_DENIED.
   - Release: 3.3.7.

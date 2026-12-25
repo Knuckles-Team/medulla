@@ -25,17 +25,17 @@ use medulla_graph_core::row_markings::{missing_markings, piece_of};
 use medulla_isolation::isolation::row_write::WriteShape;
 use medulla_isolation::isolation::steward_rows::{stewarded_assets, writes_only_approval_fields};
 use medulla_isolation::isolation::IsolationLayer;
-use medulla_kernel::authority_guard::{
+use medulla_kernel::graph_delta::GraphRowDelta;
+use medulla_kernel::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
+use medulla_protocol_types::protocol::Method;
+use medulla_query_types::wire::BatchOperation;
+use medulla_row_guards::authority_guard::{
     carry_access, forges_the_engine_mark, is_conversation_of_others, keep_stored_access,
     refuse_authority_forgery, refuse_forged_schedule, refuse_forged_stamps,
     refuse_server_registration, WriteCaller, ACCESS_KEYS, ENGINE_RECORD_KEY, THREAD_ID_PREFIX,
 };
-use medulla_kernel::governance_guard::{refuse_changed_markings, refuse_unregistered_markings};
-use medulla_kernel::graph_delta::GraphRowDelta;
-use medulla_kernel::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
-use medulla_kernel::sealed_guard::{written_nodes, StoredNodeRows};
-use medulla_protocol_types::protocol::Method;
-use medulla_query_types::wire::BatchOperation;
+use medulla_row_guards::governance_guard::{refuse_changed_markings, refuse_unregistered_markings};
+use medulla_row_guards::sealed_guard::{written_nodes, StoredNodeRows};
 use medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
 use parking_lot::Mutex;
 use serde_json::{Map, Value};
@@ -99,7 +99,7 @@ impl RowWriter<'_> {
         marked_row_work() == Some(MarkedRowWork::SourceSync)
             && (self.isolation.is_system(self.agent)
                 || crate::mutation_batch::node_stamp::row_owned_by(stored, self.agent)
-                || medulla_kernel::ingest_rows::brought_in_by(stored).as_deref()
+                || medulla_row_guards::ingest_rows::brought_in_by(stored).as_deref()
                     == Some(self.agent))
     }
 
@@ -874,7 +874,7 @@ impl<'a> RowReader<'a> {
     fn synchronizes(&self, id: &str, stored: &[u8]) -> bool {
         marked_row_work() == Some(MarkedRowWork::SourceSync)
             && ((self.is_of_the_engine(stored)
-                && medulla_kernel::ingest_rows::is_shared_by_ingests(id, stored))
+                && medulla_row_guards::ingest_rows::is_shared_by_ingests(id, stored))
                 || (self.writer.follows_the_source(stored) && self.tenant_admits(stored)))
     }
 
@@ -1962,7 +1962,7 @@ fn keep_own_stamps(stored: &[u8], blob: Vec<u8>, agent: &str) -> Result<Vec<u8>,
     };
     let anew = held.contains_key(OWN_STAMPS[2])
         && OWN_STAMPS.iter().all(|stamp| !row.contains_key(*stamp));
-    if !anew || !medulla_kernel::authority_guard::row_owned_by(stored, agent) {
+    if !anew || !medulla_row_guards::authority_guard::row_owned_by(stored, agent) {
         return Ok(blob);
     }
     if ACCESS_KEYS.iter().all(|key| !row.contains_key(*key)) {

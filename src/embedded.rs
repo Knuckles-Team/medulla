@@ -458,7 +458,7 @@ impl EmbeddedEngine {
         };
         // 0) Sealed records (EH-558) are create-only for generic writes in both the
         // durable and the in-memory embedded modes.
-        medulla_kernel::sealed_guard::refuse_generic_sealed_write(&method, core.as_ref())?;
+        medulla_row_guards::sealed_guard::refuse_generic_sealed_write(&method, core.as_ref())?;
         // 1) Durable typed admission/commit. The shard's graph member resolves
         // its authoritative Graph(version) while the kernel write is held.
         #[cfg(feature = "redb")]

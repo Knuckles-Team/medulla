@@ -66,7 +66,7 @@ impl ScheduleCall<'_> {
 /// `originator` field does. It fires nothing until its owner resumes it
 /// (MEDULLA-IDENTITY-R761.1.3).
 pub(super) fn waits_for_owner(record: &ScheduleRecord) -> bool {
-    !medulla_kernel::authority_guard::names_agent(&record.owner, &record.originator)
+    !medulla_row_guards::authority_guard::names_agent(&record.owner, &record.originator)
 }
 
 /// The served form of `record`. One that waits for its owner reads as paused, because it fires

@@ -529,7 +529,7 @@ fn ensure_receipt_rows_absent(
     for receipt in receipt_nodes {
         // The caller names the node and its content, so neither may be a governance record
         // (MEDULLA-IDENTITY-R760.8).
-        medulla_kernel::governance_guard::refuse_governance_row(
+        medulla_row_guards::governance_guard::refuse_governance_row(
             &receipt.node_id,
             Some(&receipt.properties_msgpack),
         )?;

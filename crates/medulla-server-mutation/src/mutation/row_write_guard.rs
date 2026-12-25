@@ -11,10 +11,10 @@ use std::sync::Arc;
 use medulla_capabilities::rows::{method_rows, RowsOf};
 use medulla_graph_core::graph::GraphCore;
 use medulla_kernel::kernel::dispatch_support::MarkedRowWork;
-use medulla_kernel::state_guard::refuse_moved_state;
 use medulla_mutation_types::governance_record::{RecordWrites, StateWrites};
 use medulla_protocol_types::protocol::{Method, MethodWriteFamily};
 use medulla_query_types::wire::BatchOperation;
+use medulla_row_guards::state_guard::refuse_moved_state;
 use medulla_server_api_knob_config::caller_rows::{
     AccessKeys, CallerRows, EngineRows, RowWriter, StatementCaller,
 };
@@ -32,7 +32,7 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
 
 /// Refuse a write of `methods` that moves the state of a record past its machine, whoever sends it.
 pub fn refuse_moved_states<'a>(
-    rows: &dyn medulla_kernel::sealed_guard::StoredNodeRows,
+    rows: &dyn medulla_row_guards::sealed_guard::StoredNodeRows,
     methods: impl IntoIterator<Item = &'a Method>,
 ) -> Result<(), String> {
     refuse_moved_state(
@@ -48,8 +48,16 @@ fn refuse_foreign_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Result<(
     // and a write with no verified caller is not a System write: it fails closed.
     let system = writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous);
     medulla_server_api_knob_config::media_rows::refuse_named_media_rows(method)?;
-    medulla_kernel::governance_guard::refuse_governance_write(method, ctx.core.as_ref(), system)?;
-    medulla_kernel::governance_guard::refuse_governance_clear(method, ctx.core.as_ref(), system)?;
+    medulla_row_guards::governance_guard::refuse_governance_write(
+        method,
+        ctx.core.as_ref(),
+        system,
+    )?;
+    medulla_row_guards::governance_guard::refuse_governance_clear(
+        method,
+        ctx.core.as_ref(),
+        system,
+    )?;
     let Some(caller) = ctx.caller else {
         return Ok(());
     };
@@ -120,7 +128,7 @@ pub fn with_readable_ends(
         return Ok(method);
     };
     if !writer_is_system(isolation, caller, anonymous) {
-        medulla_kernel::governance_guard::refuse_reserved_ends(&method)?;
+        medulla_row_guards::governance_guard::refuse_reserved_ends(&method)?;
     }
     writer.with_readable_ends(core, method)
 }
@@ -355,7 +363,7 @@ pub(super) fn refuse_staged_governance_writes(
     base: &medulla_graph_core::graph::GraphSnapshot,
     operations: &[Method],
 ) -> Result<(), String> {
-    medulla_kernel::governance_guard::refuse_governance_delta(
+    medulla_row_guards::governance_guard::refuse_governance_delta(
         base,
         operations,
         record_writes(ctx).admitted(),

@@ -123,7 +123,7 @@ pub(super) fn refuse_forged_receipt(
     if row.get(tenant_key).is_some_and(|value| value != tenant) {
         return refuse(tenant_key);
     }
-    if let Some(key) = medulla_kernel::authority_guard::row_rule_key(&row) {
+    if let Some(key) = medulla_row_guards::authority_guard::row_rule_key(&row) {
         return refuse(key);
     }
     if let Some(key) = NATIVE_WORK_ITEM_ROW_KEYS
@@ -145,9 +145,9 @@ pub(super) fn refuse_forged_receipt(
 fn refuse_kept_id(
     receipt: &medulla_result_types::outcome_bundle::ReceiptNode,
 ) -> Result<(), String> {
-    use medulla_kernel::{authority_guard, state_guard};
+    use medulla_row_guards::{authority_guard, state_guard};
     struct NoRow;
-    impl medulla_kernel::sealed_guard::StoredNodeRows for NoRow {
+    impl medulla_row_guards::sealed_guard::StoredNodeRows for NoRow {
         fn stored(&self, _: &str) -> Result<Option<Vec<u8>>, String> {
             Ok(None)
         }

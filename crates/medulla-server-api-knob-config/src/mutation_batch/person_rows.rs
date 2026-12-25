@@ -8,8 +8,8 @@
 use std::collections::HashMap;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_kernel::authority_guard::changes_person_record;
 use medulla_protocol_types::protocol::Method;
+use medulla_row_guards::authority_guard::changes_person_record;
 
 use super::identity_metadata::{
     admit, is_record_of, is_unadmitted, properties_blob, MetadataCaller, MetadataRefusal,

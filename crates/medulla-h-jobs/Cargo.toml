@@ -30,6 +30,7 @@ medulla-decision-statistical-types = { path = "../medulla-decision-statistical-t
 medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-federation = { path = "../medulla-federation", optional = true }
 medulla-jobs = { path = "../medulla-jobs", optional = true }
+medulla-row-guards = { path = "../medulla-row-guards" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-modality = { path = "../medulla-modality", optional = true }
 medulla-mutation-types = { path = "../medulla-mutation-types" }

@@ -713,7 +713,7 @@ async fn admit_delete(
     // The purge refuses this as well, but the rights that name the graph are gone by then.
     match s.registry.loaded(graph_name) {
         Ok(Some(entry)) if !removes_records => {
-            medulla_kernel::governance_guard::refuse_governance_records(&entry.core)
+            medulla_row_guards::governance_guard::refuse_governance_records(&entry.core)
         }
         _ => Ok(()),
     }

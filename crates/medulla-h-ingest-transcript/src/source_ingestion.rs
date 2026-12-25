@@ -2346,7 +2346,7 @@ pub fn compile_mutation(
     batch_id: &str,
     mut methods: Vec<Method>,
 ) -> Result<medulla_protocol_types::mutation_batch::MutationBatch, String> {
-    medulla_kernel::ingest_rows::name_who_brought_in(
+    medulla_row_guards::ingest_rows::name_who_brought_in(
         ctx.core.as_ref(),
         ctx.verified.agent_id(),
         &mut methods,

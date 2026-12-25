@@ -695,7 +695,7 @@ async fn admit_envelope_rows(
         }
         for operation in &envelope.mutation.operations {
             medulla_server_api_knob_config::media_rows::refuse_named_media_rows(&operation.method)?;
-            medulla_kernel::governance_guard::refuse_governance_write(
+            medulla_row_guards::governance_guard::refuse_governance_write(
                 &operation.method,
                 core.as_ref(),
                 system,

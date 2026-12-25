@@ -3358,3 +3358,17 @@ def test_medulla_server_semantic_stage_tests_split_is_within_budget() -> None:
     assert not (REPO / "crates" / origin / "src" / "split_tests" / moved).exists()
     split_tests = (REPO / "crates" / origin / "src" / "split_tests.rs").read_text()
     assert "mod semantic_stage_worker_tests;" not in split_tests
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_row_guards_split_is_within_budget() -> None:
+    """The rules that judge a written row moved from medulla-kernel into
+    medulla-row-guards, which stands above it: the kernel never names that crate."""
+    new, origin = (
+        REPO / "crates" / f"medulla-{name}" for name in ("row-guards", "kernel")
+    )
+    _assert_split(["medulla-row-guards", "medulla-kernel"], budget=15_000)
+    assert "medulla-row-guards" not in (origin / "Cargo.toml").read_text()
+    for name in ("authority_guard", "governance_guard", "sealed_guard", "state_guard"):
+        assert (new / "src" / f"{name}.rs").is_file()
+        assert not (origin / "src" / f"{name}.rs").exists()

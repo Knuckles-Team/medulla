@@ -441,6 +441,7 @@ units = [
   "medulla-graphql",
   "medulla-jobs",
   "medulla-kernel",
+  "medulla-row-guards",
   "medulla-lane-store",
   "medulla-mining",
   "medulla-enrich",
