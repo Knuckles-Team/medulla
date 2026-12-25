@@ -880,13 +880,15 @@ pub(crate) fn sql_batch_at(batch_id: &str, version: u64) -> MutationBatch {
                     .to_string(),
                 idempotency_key: None,
             },
-        }],
+        }]
+        .into(),
         outbox: vec![MutationOutboxIntent {
             topic: "engine.projection.rebuild".to_string(),
             key: batch_id.to_string(),
             payload: vec![1],
             headers: Default::default(),
-        }],
+        }]
+        .into(),
         created_at_ms: 100,
     };
     batch
@@ -1298,7 +1300,7 @@ fn mutation_batch_write_budgets_leave_no_sql_or_receipt_effects() {
     assert_eq!(store.mutation_version("tenant-a", "graph-a").unwrap(), 0);
 
     let mut excessive_collection = sql_batch("excessive-collection");
-    excessive_collection.outbox = vec![excessive_collection.outbox[0].clone(); 100_001];
+    excessive_collection.outbox = vec![excessive_collection.outbox[0].clone(); 100_001].into();
     assert!(store
         .commit_txn_batch(&create_metrics_txn(), &excessive_collection, 102)
         .is_err());

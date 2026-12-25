@@ -295,7 +295,7 @@ fn present_event_payload_corruption_is_refused() {
         payload: vec![0xc1], // Reserved MessagePack byte: cannot encode a RunEvent.
         headers: Default::default(),
     };
-    receipt.batch.outbox = vec![intent.clone()];
+    receipt.batch.outbox = vec![intent.clone()].into();
     let row = MutationOutboxRecord {
         schema_version: 1,
         batch_id: receipt.batch.batch_id.clone(),

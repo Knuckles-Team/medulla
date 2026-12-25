@@ -137,8 +137,8 @@ fn maintenance_batch(
         version_expectation: VersionExpectation::Native(expected_version),
         fencing_token: None,
         authoritative_state: None,
-        operations: vec![operation],
-        outbox: Vec::new(),
+        operations: vec![operation].into(),
+        outbox: Default::default(),
         created_at_ms,
     };
     batch.validate()?;

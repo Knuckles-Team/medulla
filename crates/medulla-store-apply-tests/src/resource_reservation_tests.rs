@@ -2816,8 +2816,8 @@ fn native_retry_comparison_normalizes_only_authoritative_time() {
         version_expectation: VersionExpectation::Graph(0),
         fencing_token: Some(1),
         authoritative_state: None,
-        operations: stored,
-        outbox: Vec::new(),
+        operations: stored.into(),
+        outbox: Default::default(),
         created_at_ms: 1,
     };
     stored_batch

@@ -124,13 +124,15 @@ fn commit(store: &TableStore, tenant: &str, graph: &str, seq: &mut u64, txn: Tab
                     .to_string(),
                 idempotency_key: None,
             },
-        }],
+        }]
+        .into(),
         outbox: vec![MutationOutboxIntent {
             topic: "engine.projection.rebuild".to_string(),
             key: batch_id.clone(),
             payload: vec![1],
             headers: Default::default(),
-        }],
+        }]
+        .into(),
         created_at_ms: 100 + *seq,
     };
     batch

@@ -30,6 +30,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+use super::BatchList;
 use super::MutationCapability;
 use super::{
     MutationOperation, MutationOutboxIntent, MutationScope, MutationScopeIdentity,
@@ -438,17 +439,19 @@ pub fn batch_method_id(
 /// a legitimate retry.
 pub fn canonical_payload_digest(
     identity: &MutationScopeIdentity,
-    operations: &[MutationOperation],
-    outbox: &[MutationOutboxIntent],
+    operations: &BatchList<MutationOperation>,
+    outbox: &BatchList<MutationOutboxIntent>,
     authoritative_state: Option<&MutationStateDescriptor>,
 ) -> Result<Digest256, String> {
     let scope = authority_scope_for_bound_identity(identity)?.digest()?;
-    let operations = digest_operations(operations)?;
-    let outbox = digest_outbox(
-        outbox
-            .iter()
-            .filter(|intent| !is_engine_event(&intent.topic)),
-    )?;
+    let operations = operations.content_digest(digest_operations)?;
+    let outbox = outbox.content_digest(|outbox| {
+        digest_outbox(
+            outbox
+                .iter()
+                .filter(|intent| !is_engine_event(&intent.topic)),
+        )
+    })?;
     let state = match authoritative_state {
         Some(state) => Digest256::framed(
             b"eg/canonical-payload-state/v1",
@@ -510,8 +513,8 @@ pub fn is_listed_engine_topic(topic: &str) -> bool {
 }
 
 /// The seal over every outbox intent of a batch.
-pub fn outbox_digest(outbox: &[MutationOutboxIntent]) -> Result<Digest256, String> {
-    digest_outbox(outbox.iter())
+pub fn outbox_digest(outbox: &BatchList<MutationOutboxIntent>) -> Result<Digest256, String> {
+    outbox.whole_digest(|outbox| digest_outbox(outbox.iter()))
 }
 
 /// Test seam: the canonical bytes of `method` as they are written, and as the encoded value tree
@@ -760,8 +763,8 @@ impl CompiledOperation {
 /// The body of one compiled batch: everything its canonical payload digest
 /// covers, named once so a producer cannot pass three of the four.
 pub struct BatchContent<'a> {
-    pub operations: &'a [MutationOperation],
-    pub outbox: &'a [MutationOutboxIntent],
+    pub operations: &'a BatchList<MutationOperation>,
+    pub outbox: &'a BatchList<MutationOutboxIntent>,
     pub authoritative_state: Option<&'a MutationStateDescriptor>,
 }
 

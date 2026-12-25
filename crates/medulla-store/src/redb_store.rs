@@ -96,8 +96,9 @@ pub fn control_fixture_batch(input: ControlFixtureBatch) -> MutationBatch {
             surface: MutationSurface::Job,
             domain: DurabilityDomain::ControlPlane,
             method: input.method,
-        }],
-        outbox: Vec::new(),
+        }]
+        .into(),
+        outbox: Default::default(),
         created_at_ms: input.created_at_ms,
     };
     batch

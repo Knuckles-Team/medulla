@@ -434,8 +434,9 @@ fn seed_batch(
                 query: format!("sha256:{digest}"),
                 idempotency_key: None,
             },
-        }],
-        outbox: Vec::new(),
+        }]
+        .into(),
+        outbox: Default::default(),
         created_at_ms: 0,
     }
 }

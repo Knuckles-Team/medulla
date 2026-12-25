@@ -2258,7 +2258,7 @@ mod tests {
             version_expectation: VersionExpectation::Graph(row),
             fencing_token: None,
             authoritative_state: None,
-            operations: vec![operation],
+            operations: vec![operation].into(),
             outbox: vec![MutationOutboxIntent {
                 topic: TOPIC.to_string(),
                 key: batch_id.clone(),
@@ -2267,7 +2267,8 @@ mod tests {
                     ("actor".to_string(), actor),
                     ("scope_sha256".to_string(), scope_sha256),
                 ]),
-            }],
+            }]
+            .into(),
             created_at_ms: row + 1,
         };
         batch

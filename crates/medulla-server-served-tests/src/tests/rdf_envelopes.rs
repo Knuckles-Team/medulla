@@ -68,7 +68,8 @@ async fn send_as(
             draft.mutation.operations = vec![MutationOperation {
                 method: write.clone(),
                 ..draft.mutation.operations[0].clone()
-            }];
+            }]
+            .into();
             draft.content_version.object_id = name.clone();
             draft.policies[0].object_id = name;
             draft

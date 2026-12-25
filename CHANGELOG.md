@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Performance (3.3.6): an idle engine and a loading one do less
+
+The digest of a batch is computed once for its content (MEDULLA-DURABLE-KERNEL-R086.20).
+
 ## Security (3.3.6): an assembly and a coverage question name the tools they read
 
 `AgentAssemble`, `AgentExecutionAnswer` and `CapabilityCoverage` take the servers and tools of the asker in
