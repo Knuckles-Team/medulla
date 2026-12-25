@@ -18,13 +18,12 @@ use std::sync::Arc;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_transaction::{OutboxClaimOutcome, OutboxRejectReason};
 
-use super::{initialize_index, reset_retired_projection, ProjectionContext, CONSUMER, TOPIC};
+use super::{initialize_index, retire_image, ImageOwner, ProjectionContext, CONSUMER, TOPIC};
 
 /// Rebuild the index when this claim dead-lettered rows ahead of the leases
 /// it returned. Returns whether the index is ready for the leases.
 pub(super) async fn rebuild_after_skipped(
-    context: &ProjectionContext,
-    graph_fname: &str,
+    owner: &ImageOwner,
     core: &Arc<medulla_graph_core::graph::GraphCore>,
     outcome: &OutboxClaimOutcome,
 ) -> bool {
@@ -37,14 +36,14 @@ pub(super) async fn rebuild_after_skipped(
         "exhausted",
         outcome.dead_lettered.len() as u64,
     );
-    rebuild(context.persist_dir.clone(), graph_fname, core.clone()).await
+    rebuild(owner, core.clone()).await
 }
 
 /// Reject a wake-up that can never apply, then rebuild: the event it carried
 /// is now skipped.
 pub(super) async fn reject_invalid(
     context: &ProjectionContext,
-    graph_fname: &str,
+    owner: &ImageOwner,
     core: Arc<medulla_graph_core::graph::GraphCore>,
     lease: &MutationOutboxLease,
 ) {
@@ -55,7 +54,7 @@ pub(super) async fn reject_invalid(
     };
     if let Err(error) = context
         .persistence
-        .write_mutation_outbox(graph_fname, write)
+        .write_mutation_outbox(&owner.graph_fname, write)
         .await
     {
         tracing::warn!(
@@ -66,14 +65,13 @@ pub(super) async fn reject_invalid(
         return;
     }
     medulla_kernel::metrics::process().outbox_dead_lettered(CONSUMER, TOPIC, "invalid_event", 1);
-    rebuild(context.persist_dir.clone(), graph_fname, core).await;
+    rebuild(owner, core).await;
 }
 
 pub(super) async fn rebuild(
-    persist_dir: Option<String>,
-    graph_fname: &str,
+    owner: &ImageOwner,
     core: Arc<medulla_graph_core::graph::GraphCore>,
 ) -> bool {
-    reset_retired_projection(persist_dir.clone(), graph_fname.to_string()).await
-        && initialize_index(persist_dir, graph_fname.to_string(), core).await
+    retire_image(owner.persist_dir.clone(), owner.graph_fname.clone()).await
+        && initialize_index(owner.clone(), core).await
 }

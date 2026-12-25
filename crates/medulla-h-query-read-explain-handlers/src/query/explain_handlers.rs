@@ -518,11 +518,13 @@ pub async fn handle_recompute_materialization(
     };
     let authoritative_graph_version = core.version();
     let snap = core.analysis_snapshot();
-    let persist_dir = state.read().await.persist_dir.clone();
+    let owner = match projection_owner(state, graph_name).await {
+        Ok(owner) => owner,
+        Err(error) => return Ok(Response::err(req_id, error)),
+    };
     let (materialization, fence_epoch) =
         match medulla_h_retrieve::reasoning_projection::recompute_materialization(
-            persist_dir.as_deref(),
-            graph_name,
+            owner,
             snap,
             authoritative_graph_version,
             &derived_id,
@@ -570,15 +572,12 @@ pub async fn handle_materialization_status(
     let state = ctx.state;
     let req_id = ctx.req_id;
     let graph_name = ctx.graph_name;
-    let persist_dir = state.read().await.persist_dir.clone();
+    let owner = match projection_owner(state, graph_name).await {
+        Ok(owner) => owner,
+        Err(error) => return Ok(Response::err(req_id, error)),
+    };
     let (status, source_graph_version) =
-        match medulla_h_retrieve::reasoning_projection::materialization_status(
-            persist_dir.as_deref(),
-            graph_name,
-            &id,
-        )
-        .await
-        {
+        match medulla_h_retrieve::reasoning_projection::materialization_status(owner, &id).await {
             Ok(value) => value,
             Err(error) => return Ok(Response::err(req_id, error)),
         };
@@ -661,20 +660,32 @@ async fn readable_identities<'a>(
     }
 }
 
+/// Whose projection a read of `graph` takes: the graph that has the name now.
+#[cfg(feature = "epistemic-tms")]
+async fn projection_owner(
+    state: &Arc<RwLock<ServerState>>,
+    graph: &str,
+) -> Result<medulla_h_retrieve::reasoning_projection::ImageOwner, String> {
+    let state = state.read().await;
+    medulla_h_retrieve::reasoning_projection::ImageOwner::of(
+        state.persistence.as_ref(),
+        state.persist_dir.as_deref(),
+        graph,
+    )
+}
+
 // Bulk "what's stale" read on the same durable per-graph projection.
 #[cfg(feature = "epistemic-tms")]
 pub async fn handle_stale_materializations(ctx: &QueryHandlerCtx<'_>) -> Result<Response, Method> {
     let state = ctx.state;
     let req_id = ctx.req_id;
     let graph_name = ctx.graph_name;
-    let persist_dir = state.read().await.persist_dir.clone();
+    let owner = match projection_owner(state, graph_name).await {
+        Ok(owner) => owner,
+        Err(error) => return Ok(Response::err(req_id, error)),
+    };
     let (ids, source_graph_version) =
-        match medulla_h_retrieve::reasoning_projection::stale_materializations(
-            persist_dir.as_deref(),
-            graph_name,
-        )
-        .await
-        {
+        match medulla_h_retrieve::reasoning_projection::stale_materializations(owner).await {
             Ok(value) => value,
             Err(error) => return Ok(Response::err(req_id, error)),
         };

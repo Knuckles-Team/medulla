@@ -29,6 +29,7 @@ pub trait EntailmentAuthority: Send + Sync {
     /// so its version may be behind.
     fn status<'a>(
         &'a self,
+        persistence: Option<&'a Arc<dyn super::persistence::PersistenceBackend>>,
         persist_dir: Option<&'a str>,
         graph: &'a str,
     ) -> SeamFuture<'a, Result<EntailmentStatus, String>>;

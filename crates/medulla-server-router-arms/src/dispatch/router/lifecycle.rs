@@ -444,6 +444,7 @@ async fn reconcile_missing_graph_delete(
         // A delete that committed and could not finish removing the rights of its
         // name is finished here.
         Ok(true) => {
+            forget_graph_files(state, graph_name).await;
             let mut s = timed_write(state).await;
             match end_graph_access(&mut s, principal, graph_name) {
                 Ok(_) => Response::ok(req_id, deleted_result),
@@ -847,6 +848,7 @@ async fn delete_declared_graph(
         let refusal = purge_refusal(state, req_agent_id.as_deref(), graph_name, ended, &e).await;
         return Response::err(req_id, refusal);
     }
+    forget_graph_files(state, graph_name).await;
 
     teardown_deleted_graph_in_memory(
         state,
@@ -856,6 +858,12 @@ async fn delete_declared_graph(
         deleted_result,
     )
     .await
+}
+
+/// The derived files of the graph, removed under the graph's lane once the purge has committed.
+async fn forget_graph_files(state: &Arc<RwLock<ServerState>>, graph_name: &str) {
+    let persist_dir = timed_read(state).await.persist_dir.clone();
+    medulla_h_retrieve::forget_graph_files(persist_dir.as_deref(), graph_name).await;
 }
 
 /// The in-memory teardown half of `DeleteGraph`, after the durable purge has
