@@ -202,6 +202,9 @@ is now withheld by its own id as well, as in a query.
 
 ---
 
+The Python client computes the digest of each entry of a pack once for each import and no longer three
+times (MEDULLA-TYPED-PACKS-R001.5).
+
 ## Fixed (3.3.6): finished work costs nothing and never stops new work
 
 - A new WorkItem was refused once its graph held more than 50,000 nodes of any kind. The bound of a
