@@ -97,9 +97,9 @@ mysql-wire = ["dep:sha1", "query", "server", "medulla-wire-core/mysql-wire"]
 obs = ["server", "tsdb", "text", "medulla-server-api/obs"]
 owl = ["sparql", "medulla-exec/owl", "medulla-persistence/owl", "medulla-plan?/owl", "medulla-protocol-types/owl", "medulla-server-api/owl", "medulla-server-cdc/owl", "medulla-server-ops/owl", "medulla-types/owl", "medulla-query-types/owl", "medulla-uql/owl", "server"]
 pgwire = ["dep:rustix", "dep:windows-sys", "dep:pgwire", "dep:tokio-util", "dep:futures", "query", "server", "security", "kv", "medulla-wire-core/pgwire"]
-policy_export = ["security"]
+policy_export = ["security", "medulla-server/policy_export"]
 query = ["dep:medulla-tsdb", "medulla-tsdb?/arrow-seg", "medulla-sql/sql", "medulla-tables/sql", "medulla-table-store/sql", "medulla-cypher/sql", "dep:medulla-plan", "medulla-plan/query", "redb", "medulla-exec/query", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-cdc/query", "medulla-server-mutation/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "medulla-uql/query", "medulla-wire-core/query"]
-raft = ["dep:futures", "server", "redb", "medulla-exec/raft", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-server-api/raft", "medulla-server-auth/raft", "medulla-server-mutation/raft"]
+raft = ["dep:futures", "server", "redb", "medulla-exec/raft", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-server-api/raft", "medulla-server-auth/raft", "medulla-server-mutation/raft", "medulla-server/raft"]
 redb = ["medulla-kernel/redb", "medulla-persistence/redb", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-server-mutation/redb", "medulla-server-ops/redb", "medulla-wire-core/redb", "medulla-server-graph-request-boundary/redb"]
 redis-wire = ["kv", "server", "medulla-server-api/redis-wire"]
 ros2-bridge = ["dep:futures", "server", "streaming"]
@@ -122,22 +122,22 @@ jobs = ["medulla-capabilities/jobs", "medulla-persistence/jobs", "medulla-protoc
 statechart = ["medulla-capabilities/statechart", "medulla-persistence/statechart", "medulla-protocol-types/statechart", "medulla-server-api/statechart", "medulla-server-mutation/statechart", "medulla-work-types/statechart", "server"]
 viz = ["medulla-capabilities/viz", "medulla-persistence/viz", "medulla-protocol-types/viz", "medulla-server-api/viz", "medulla-query-types/viz"]
 modality-serving = ["medulla-capabilities/modality-serving", "medulla-kernel/modality-serving", "medulla-persistence/modality-serving", "medulla-protocol-types/modality-serving", "medulla-server-api/modality-serving", "medulla-server-auth/modality-serving", "medulla-server-cdc/modality-serving", "medulla-server-mutation/modality-serving", "medulla-server-ops/modality-serving", "medulla-types/modality-serving", "redb", "security", "server", "streaming"]
-asr-whisper = ["medulla-capabilities/asr-native", "medulla-persistence/asr-whisper", "medulla-server-api/asr-whisper", "server"]
+asr-whisper = ["medulla-capabilities/asr-native", "medulla-persistence/asr-whisper", "medulla-server-api/asr-whisper", "server", "medulla-server/asr-whisper"]
 knowledge-batch = ["dep:medulla-plan", "medulla-plan/knowledge-batch", "medulla-capabilities/knowledge-batch", "medulla-kernel/knowledge-batch", "medulla-persistence/knowledge-batch", "medulla-protocol-types/knowledge-batch", "medulla-server-api/knowledge-batch", "medulla-server-ops/knowledge-batch", "medulla-types/knowledge-batch", "query", "redb"]
-quantum-agent-api = ["medulla-capabilities/quantum", "medulla-persistence/quantum-agent-api", "medulla-server-api/quantum-agent-api", "server"]
+quantum-agent-api = ["medulla-capabilities/quantum", "medulla-persistence/quantum-agent-api", "medulla-server-api/quantum-agent-api", "server", "medulla-server/quantum-agent-api"]
 kvcache-compression = ["dep:medulla-kvcache", "medulla-kvcache/compression", "kvcache-server", "server"]
 epistemic = ["dep:medulla-plan", "medulla-plan/epistemic", "medulla-exec/epistemic", "medulla-kernel/epistemic", "medulla-protocol-types/epistemic", "medulla-server-api/epistemic", "medulla-server-auth/epistemic", "medulla-server-cdc/epistemic", "medulla-server-mutation/epistemic", "medulla-server-ops/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic", "medulla-uql/epistemic", "query", "redb"]
 numeric = ["medulla-sql-udfs/numeric", "medulla-sql/numeric", "dep:medulla-plan", "medulla-plan?/numeric", "medulla-exec/numeric", "medulla-kernel/numeric", "medulla-persistence/numeric", "medulla-server-api/numeric", "medulla-uql/numeric"]
 cost-opt = ["dep:medulla-plan", "medulla-plan/cost-opt", "medulla-server-api/cost-opt", "query", "redb"]
-par-runtime = ["dep:medulla-plan", "medulla-plan/par-runtime", "medulla-exec/par-runtime", "medulla-server-api/par-runtime", "query", "redb"]
+par-runtime = ["dep:medulla-plan", "medulla-plan/par-runtime", "medulla-exec/par-runtime", "medulla-server-api/par-runtime", "query", "redb", "medulla-server/par-runtime"]
 federation-sql = ["dep:medulla-plan", "medulla-plan/federation-sql", "medulla-server-api/federation-sql", "medulla-server-ops/federation-sql", "federation", "query", "redb", "server"]
 geo = ["dep:medulla-plan", "medulla-plan/geo", "medulla-exec/geo", "medulla-server-api/geo", "medulla-types/geo", "medulla-query-types/geo", "medulla-uql/geo", "query", "redb"]
 tensor = ["dep:medulla-plan", "medulla-plan/tensor", "medulla-exec/tensor", "medulla-server-api/tensor", "medulla-types/tensor", "medulla-query-types/tensor", "medulla-uql/tensor", "query", "redb"]
 stream = ["dep:medulla-plan", "medulla-plan/stream", "medulla-exec/stream", "medulla-server-api/stream", "medulla-server-cdc/stream", "medulla-server-ops/stream", "medulla-types/stream", "medulla-query-types/stream", "medulla-uql/stream", "query", "redb"]
 nl-query = ["dep:medulla-plan", "medulla-plan/nl-query", "medulla-server-api/nl-query", "medulla-server-blob/nl-query", "query", "redb", "server"]
 wasm-udf = ["dep:medulla-plan", "medulla-plan?/wasm-udf", "medulla-exec/wasm-udf", "medulla-protocol-types/wasm-udf", "medulla-server-api/wasm-udf", "medulla-server-auth/wasm-udf", "medulla-server-ops/wasm-udf", "medulla-types/wasm-udf", "medulla-query-types/wasm-udf", "medulla-uql/wasm-udf", "server"]
-gpu = ["dep:medulla-plan", "medulla-plan/tensor-gpu", "medulla-compute/gpu", "medulla-server-api/gpu", "ann", "query", "redb", "tensor"]
-gpu-cuda = ["dep:medulla-plan", "medulla-plan/tensor-gpu-cuda", "medulla-compute/gpu-cuda", "medulla-server-api/gpu-cuda", "ann", "gpu", "query", "redb", "tensor"]
+gpu = ["dep:medulla-plan", "medulla-plan/tensor-gpu", "medulla-compute/gpu", "medulla-server-api/gpu", "ann", "query", "redb", "tensor", "medulla-server/gpu"]
+gpu-cuda = ["dep:medulla-plan", "medulla-plan/tensor-gpu-cuda", "medulla-compute/gpu-cuda", "medulla-server-api/gpu-cuda", "ann", "gpu", "query", "redb", "tensor", "medulla-server/gpu-cuda"]
 owl-plan = ["dep:medulla-plan", "medulla-plan/owl", "medulla-server-api/owl-plan", "medulla-types/owl-plan", "medulla-query-types/owl-plan", "owl", "query", "redb", "server", "sparql"]
 cypher = ["medulla-cypher/cypher", "medulla-kernel/cypher", "medulla-persistence/cypher", "medulla-server-api/cypher", "medulla-server-auth/cypher", "medulla-server-mutation/cypher"]
 cypher-plan = ["medulla-cypher/cypher-plan", "medulla-kernel/cypher-plan", "medulla-persistence/cypher-plan", "medulla-server-api/cypher-plan", "cypher"]
@@ -155,7 +155,7 @@ medulla-server-ops = { path = "../medulla-server-ops", features = ["test-support
 medulla-server-blob = { path = "../medulla-server-blob", features = ["test-support"] }
 medulla-server-mutation = { path = "../medulla-server-mutation", features = ["test-support"] }
 medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
-medulla-server = { path = "../medulla-server", features = ["amqp-wire", "ann", "ann-redb", "asr-whisper", "cost", "cost-opt", "cypher", "cypher-plan", "decide", "epistemic", "epistemic-tms", "federation", "federation-search", "federation-sql", "full", "geo", "gpu", "gpu-cuda", "graphql", "jobs", "knowledge-batch", "kv", "kvcache-server", "lake", "lake-rest", "metrics", "mining", "modality-serving", "mqtt-wire", "mssql-wire", "mysql-wire", "nl-query", "numeric", "obs", "owl", "owl-plan", "par-runtime", "policy_export", "promql", "quantum-agent-api", "query", "raft", "redb", "redis-wire", "result-cache", "s3-api", "security", "server", "sparql", "sparql-http", "sqlite-file", "statechart", "stomp-wire", "stream", "streaming", "tensor", "test-support", "text", "traces", "tsdb", "viz", "viz-interactive", "wasm-udf"] }
+medulla-server = { path = "../medulla-server", features = ["amqp-wire", "ann", "ann-redb", "cost", "cost-opt", "cypher", "cypher-plan", "decide", "epistemic", "epistemic-tms", "federation", "federation-search", "federation-sql", "full", "geo", "graphql", "jobs", "knowledge-batch", "kv", "kvcache-server", "lake", "lake-rest", "metrics", "mining", "modality-serving", "mqtt-wire", "mssql-wire", "mysql-wire", "nl-query", "numeric", "obs", "owl", "owl-plan", "promql", "query", "redb", "redis-wire", "result-cache", "s3-api", "security", "server", "sparql", "sparql-http", "sqlite-file", "statechart", "stomp-wire", "stream", "streaming", "tensor", "test-support", "text", "traces", "tsdb", "viz", "viz-interactive", "wasm-udf"] }
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 medulla-wire-core = { path = "../medulla-wire-core", features = ["test-support"] }
