@@ -1450,6 +1450,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: REPLAY_ANSWER_NOT_KEPT.
   - Release: 3.3.7.
   - Accept: `pytest tests/test_receipt_size_served.py::test_a_large_answer_leaves_a_small_receipt_and_replays -q`.
+- [x] T3536 MEDULLA-DURABLE-KERNEL-R907.1 The health answer counts what stays closed or damaged now
 - [ ] T3173 [US1] MEDULLA-DURABLE-KERNEL-R907 Mark an unreadable receipt in place of refusing the store.
   - Files: `crates/medulla-storage/src/recovery/validate.rs`, `crates/medulla-storage-recovery/src/codec.rs`, new: `tests/test_unreadable_receipt_served.py`.
   - Outcome: The test must damage one stored receipt and then write to the graph.

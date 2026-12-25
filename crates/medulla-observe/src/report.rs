@@ -93,11 +93,13 @@ pub fn readiness_report(lock_busy: Option<Option<String>>) -> ReadinessReport {
     let mut report = report_of(crate::readiness().snapshot(), lock_busy, storage_faults());
     report.warmups = crate::warmups().snapshot();
     use medulla_types_contract::readiness_report::{
-        cores_entry, engine_hold_entry, ignored_settings_entry, refused_sources_entry,
+        closed_graphs_entry, cores_entry, damaged_records_entry, engine_hold_entry, ignored_settings_entry, refused_sources_entry,
         unwritten_audits_entry,
     };
     let entries = [
+        closed_graphs_entry(),
         cores_entry(),
+        damaged_records_entry(),
         engine_hold_entry(),
         ignored_settings_entry(),
         refused_sources_entry(),
