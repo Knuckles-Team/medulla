@@ -664,8 +664,8 @@ fn acquire(
     let open = leases.open_leases()?.len();
     if open + demands.len() > MAX_OPEN {
         return Err(format!(
-            "{}: the graph holds {open} open capacity leases and the request asks for {} more \
-             (limit {MAX_OPEN}); repeat it when a lease is released or expires",
+            "{}: the graph has no room for {} more open capacity leases (limit {MAX_OPEN}); repeat \
+             the request when a lease is released or expires",
             ServerErrorCode::CapacityLeasesFull.as_str(),
             demands.len()
         ));
