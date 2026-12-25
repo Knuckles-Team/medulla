@@ -397,33 +397,36 @@ fn spawn_cep_broker_forwarder(
     sub_id: u64,
     mut rx: CepSubscription,
 ) {
-    tokio::spawn(async move {
-        let mut told = false;
-        loop {
-            match rx.recv().await {
-                Ok(m) => {
-                    if !told && a_graph_keeps_a_policy(&state).await {
-                        told = true;
+    tokio::spawn(medulla_server_api::request_scope::engine_work(
+        "event pattern publisher",
+        async move {
+            let mut told = false;
+            loop {
+                match rx.recv().await {
+                    Ok(m) => {
+                        if !told && a_graph_keeps_a_policy(&state).await {
+                            told = true;
+                            tracing::warn!(
+                                sub_id,
+                                exchange,
+                                "CEP matches go to the broker unjudged by the query policies"
+                            );
+                        }
+                        publish_match_to_broker(&core, &exchange, sub_id, &m);
+                    }
+                    Err(broadcast::error::RecvError::Lagged(n)) => {
                         tracing::warn!(
                             sub_id,
                             exchange,
-                            "CEP matches go to the broker unjudged by the query policies"
+                            lagged = n,
+                            "CEP broker forwarder dropped the oldest matches"
                         );
                     }
-                    publish_match_to_broker(&core, &exchange, sub_id, &m);
+                    Err(broadcast::error::RecvError::Closed) => break,
                 }
-                Err(broadcast::error::RecvError::Lagged(n)) => {
-                    tracing::warn!(
-                        sub_id,
-                        exchange,
-                        lagged = n,
-                        "CEP broker forwarder dropped the oldest matches"
-                    );
-                }
-                Err(broadcast::error::RecvError::Closed) => break,
             }
-        }
-    });
+        },
+    ));
 }
 
 /// Whether a graph in memory keeps a query policy (MEDULLA-FEDERATED-QUERY-R706.13). A match does

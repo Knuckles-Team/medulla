@@ -583,6 +583,7 @@ units = [
   "medulla-store-apply-tests",
   "medulla-store-apply-development-lane-tests",
   "medulla-test-ambient-auth",
+  "medulla-test-own-writes",
   "medulla-xtask",
 ]
 

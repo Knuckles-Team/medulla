@@ -58,7 +58,7 @@ impl ViewStateSpill for RedbViewStateSpill {
             return;
         };
         let name = name.to_string();
-        runtime.spawn(async move {
+        runtime.spawn(medulla_server_api::request_scope::task(async move {
             let Some(redb) = backend.as_redb() else {
                 return;
             };
@@ -69,7 +69,7 @@ impl ViewStateSpill for RedbViewStateSpill {
                 Ok(()) => matview::manager().spill_acknowledged(&name, &bytes),
                 Err(error) => tracing::warn!(view = %name, "matview spill write failed: {error}"),
             }
-        });
+        }));
     }
 
     fn get(&self, name: &str) -> Option<Vec<u8>> {

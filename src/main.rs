@@ -326,7 +326,7 @@ async fn run() -> Result<Option<server_startup::StoppedEngine>, Box<dyn std::err
     }
     #[cfg(feature = "security")]
     {
-        run_inner().await
+        medulla_server_api::request_scope::engine_work("start and stop", run_inner()).await
     }
 }
 
@@ -1917,35 +1917,38 @@ async fn spawn_reasoning_cascade_and_ann_sweep(
                 medulla_server_graph::semantic_activation::cluster_config(&s),
             )
         };
-        tokio::spawn(async move {
-            // Snapshot (name, core) under a brief read lock; the heavy build runs
-            // OFF the async runtime on a blocking thread.
-            let cores: Vec<(String, std::sync::Arc<medulla_graph_core::graph::GraphCore>)> = {
-                let s = warm_state.read().await;
-                s.registry
-                    .all_entries()
-                    .into_iter()
-                    .map(|e| (e.name.clone(), e.core.clone()))
-                    .collect()
-            };
-            let _ = tokio::task::spawn_blocking(move || {
-                let mut warmed = 0usize;
-                for (name, core) in cores {
-                    if medulla_server_graph::semantic_activation::activate_one(
-                        &name,
-                        &core,
-                        warm_dir.as_deref(),
-                        &warm_cluster,
-                    ) {
-                        warmed += 1;
+        tokio::spawn(medulla_server_api::request_scope::engine_work(
+            "vector index warm-up",
+            async move {
+                // Snapshot (name, core) under a brief read lock; the heavy build runs
+                // OFF the async runtime on a blocking thread.
+                let cores: Vec<(String, std::sync::Arc<medulla_graph_core::graph::GraphCore>)> = {
+                    let s = warm_state.read().await;
+                    s.registry
+                        .all_entries()
+                        .into_iter()
+                        .map(|e| (e.name.clone(), e.core.clone()))
+                        .collect()
+                };
+                let _ = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+                    let mut warmed = 0usize;
+                    for (name, core) in cores {
+                        if medulla_server_graph::semantic_activation::activate_one(
+                            &name,
+                            &core,
+                            warm_dir.as_deref(),
+                            &warm_cluster,
+                        ) {
+                            warmed += 1;
+                        }
                     }
-                }
-                if warmed > 0 {
-                    info!("semantic ANN warm-on-start complete: {warmed} graph(s) ready");
-                }
-            })
-            .await;
-        });
+                    if warmed > 0 {
+                        info!("semantic ANN warm-on-start complete: {warmed} graph(s) ready");
+                    }
+                })
+                .await;
+            },
+        ));
     }
 
     // ── Periodic ANN warm re-check sweep (W0.4 mechanism 2, CONCEPT:MEDULLA-KG.storage.semantic-index-directory) ──
@@ -2215,7 +2218,10 @@ fn spawn_lifecycle_sweeps(state: &Arc<tokio::sync::RwLock<ServerState>>, txn_ttl
 
     // ── Schedules and jobs from before this start (MEDULLA-DURABLE-KERNEL-R862.24) ─────
     #[cfg(feature = "jobs")]
-    tokio::spawn(server_startup::resume_job_workers(state.clone()));
+    tokio::spawn(medulla_server_api::request_scope::engine_work(
+        "job recovery",
+        server_startup::resume_job_workers(state.clone()),
+    ));
 
     // ── Capacity-lease sweep (MEDULLA-PLACEMENT-R786.4) ─────────────────────────────
     // Every `capacity.sweep_secs` seconds expire the leases whose heartbeat deadline passed and

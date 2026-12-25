@@ -197,6 +197,10 @@ impl OperatorCommand {
     /// Run the command, print its report, and return the exit status.
     pub(super) fn run(self) -> i32 {
         let verb = match self {
+        medulla_semantic_index::unreadable::as_engine("operator command", || self.run_named())
+    }
+
+    fn run_named(self) -> i32 {
             Self::StoreUpgrade { verb } => verb,
             #[cfg(feature = "security")]
             Self::IdentityMode { verb } => return run_identity_mode(verb),

@@ -657,7 +657,7 @@ impl TickEffects for StateEffects {
             };
             let state = Arc::clone(&self.state);
             let backend = Arc::clone(&self.backend);
-            let commit = tokio::spawn(async move {
+            let commit = tokio::spawn(medulla_server_api::request_scope::task(async move {
                 medulla_server_api::batch_compile::commit_capacity_lease_published(
                     &state,
                     &backend,
@@ -665,7 +665,7 @@ impl TickEffects for StateEffects {
                     Method::AcquireCapacity { request },
                 )
                 .await
-            });
+            }));
             let receipt = tokio::time::timeout(bound, commit)
                 .await
                 .map_err(|_| retry())?

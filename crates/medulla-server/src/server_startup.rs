@@ -2534,7 +2534,11 @@ mod sweep_lane_tests {
 
         let sweeper = {
             let shared = Arc::clone(&shared);
-            tokio::spawn(async move { capacity_sweep_tick(shared).await })
+            // The name the ticker of the engine starts it under.
+            tokio::spawn(medulla_server_api::request_scope::engine_work(
+                "capacity sweep",
+                async move { capacity_sweep_tick(shared).await },
+            ))
         };
 
         // While the lane is held the sweep is blocked: no maintenance commit

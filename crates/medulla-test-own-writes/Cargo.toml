@@ -1,0 +1,18 @@
+[package]
+name = "medulla-test-own-writes"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "Test harness: names the writes that a test makes itself, without a request. A dev-dependency only."
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_test_own_writes"
+path = "src/lib.rs"
+
+[dependencies]
+ctor = "1"
+medulla-semantic-index = { path = "../medulla-semantic-index" }
+tokio = { version = "1.53", features = ["rt"] }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

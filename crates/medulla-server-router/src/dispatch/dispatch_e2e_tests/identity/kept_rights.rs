@@ -15,9 +15,12 @@ async fn durable_state() -> Arc<RwLock<ServerState>> {
     let state = durable_provisioned_state(&[WRITER]);
     let dir = medulla_server_api::api::dispatch_support::unique_temp_dir("medulla-kept-rights");
     state.write().await.persistence = Some(Arc::new(
-        medulla_persistence::redb_backend::RedbBackend::open(
+        medulla_persistence::redb_backend::RedbBackend::open_with_shards_and_crypto(
             dir.to_string_lossy().into_owned(),
             256,
+            1,
+            &medulla_kernel::crypto::AtRestConfig::unencrypted()
+                .with_txn_recovery_key(b"kept-rights-test-key"),
         )
         .expect("open the test backend"),
     ));
@@ -221,5 +224,138 @@ async fn a_request_that_lost_a_right_between_its_steps_says_what_is_stored_and_c
         let state = state.read().await;
         let core = &state.registry.get(graph).expect("the graph exists").core;
         assert_eq!(core.node_count(), 1, "{graph} holds the step once");
+    }
+
+    // Without any role each graph is refused by itself.
+    hold_roles(&state, &[]).await;
+    let refused = send_method(&state, context(WRITER, &["*"]), write()).await;
+    match refused.refusal_text() {
+        Some(text) => assert!(text.starts_with("ACCESS_DENIED"), "{text}"),
+        None => {
+            let refused = report(refused);
+            assert!(refused.results.is_empty(), "{refused:?}");
+            for graph in graphs {
+                let text = &refused.errors[graph];
+                assert!(text.starts_with("ACCESS_DENIED"), "{text}");
+            }
+        }
+    }
+}
+
+// spec: MEDULLA-IDENTITY-R760.29
+#[tokio::test(flavor = "multi_thread")]
+async fn a_graph_is_deleted_on_the_grant_that_ends_with_it_and_kept_when_that_is_withdrawn() {
+    let state = durable_state().await;
+    let create = |graph: &str| Method::CreateGraph {
+        graph_name: graph.to_string(),
+        graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Tenant,
+    };
+    let delete = |graph: &str| Method::DeleteGraph {
+        graph_name: graph.to_string(),
+    };
+    for graph in ["own-one", "own-two"] {
+        let created = send_method(&state, context(WRITER, &["*"]), create(graph)).await;
+        assert_eq!(created.refusal_text(), None);
+    }
+    // The only right on the graph is the one its creation gave.
+    let deleted = send_method(&state, context(WRITER, &["*"]), delete("own-one")).await;
+    assert_eq!(deleted.refusal_text(), None);
+    assert!(state.read().await.registry.get("own-one").is_none());
+
+    let refused = waited_for(&state, ("own-two", None), delete("own-two"), &[]).await;
+    assert!(refused.refusal_text().is_some(), "{refused:?}");
+    assert!(state.read().await.registry.get("own-two").is_some());
+}
+
+// spec: MEDULLA-IDENTITY-R760.29
+#[cfg(feature = "rdf")]
+#[tokio::test(flavor = "multi_thread")]
+async fn quads_that_waited_are_held_to_the_same_rights() {
+    let state = durable_state().await;
+    let quads = |node: &str| Method::AddTriples {
+        turtle: String::new(),
+        ntriples: String::new(),
+        nquads: format!("<urn:kept:{node}> <urn:kept:p> <urn:kept:o> <urn:kept:g> .\n"),
+        trig: String::new(),
+        replace_named: false,
+    };
+    hold_roles(&state, &[MEMBER, "editor"]).await;
+    let held = send_method(&state, context(WRITER, &["*"]), quads("held")).await;
+    assert_eq!(held.refusal_text(), None);
+    let before = state
+        .read()
+        .await
+        .registry
+        .get(GRAPH)
+        .expect("the graph")
+        .core
+        .node_count();
+    let refused = sent_and_waited(&state, quads("lost"), &[MEMBER]).await;
+    let text = refused.refusal_text().unwrap_or_default();
+    assert!(
+        text.starts_with("WRITE_CONFLICT: the caller lost the role 'editor'"),
+        "{text}"
+    );
+    let after = state
+        .read()
+        .await
+        .registry
+        .get(GRAPH)
+        .expect("the graph")
+        .core
+        .node_count();
+    assert_eq!(after, before);
+}
+
+/// The two writes a coordinator of their own answers, in a build with replication before the
+/// request reaches the place where every other method is run.
+#[cfg(feature = "sparql-http")]
+fn coordinated(event_type: &str, node: &str) -> Method {
+    use medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT;
+    let triple = format!("<urn:kept:{node}> <urn:kept:p> <urn:kept:o> .");
+    let query = if event_type == SPARQL_HTTP_UPDATE_EVENT {
+        format!("INSERT DATA {{ {triple} }}")
+    } else {
+        serde_json::json!({"media_type": "text/turtle", "mode": "merge", "body": triple})
+            .to_string()
+    };
+    Method::ApplyMutation {
+        event_type: event_type.to_string(),
+        query,
+        idempotency_key: None,
+    }
+}
+
+// spec: MEDULLA-IDENTITY-R760.29
+#[cfg(feature = "sparql-http")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_coordinated_rdf_write_is_held_to_the_same_rights() {
+    use medulla_server_api::api::dispatch_support::{
+        RDF_GRAPH_WRITE_EVENT, SPARQL_HTTP_UPDATE_EVENT,
+    };
+    for event in [SPARQL_HTTP_UPDATE_EVENT, RDF_GRAPH_WRITE_EVENT] {
+        let state = durable_state().await;
+        let send = |node| send_method(&state, context(WRITER, &["*"]), coordinated(event, node));
+        let is_stored = async |node: &str| stored(&state, &format!("<urn:kept:{node}>")).await;
+
+        hold_roles(&state, &[MEMBER, "editor"]).await;
+        assert_eq!(send("held").await.refusal_text(), None, "{event}");
+        assert!(is_stored("held").await, "{event}");
+
+        let refused = sent_and_waited(&state, coordinated(event, "lost"), &[MEMBER]).await;
+        let text = refused.refusal_text().unwrap_or_default();
+        assert!(
+            text.starts_with("WRITE_CONFLICT: the caller lost the role 'editor'"),
+            "{event}: {text}"
+        );
+        assert!(!is_stored("lost").await, "{event}");
+
+        hold_roles(&state, &[MEMBER]).await;
+        let refused = sent_and_waited(&state, coordinated(event, "gone"), &[]).await;
+        assert!(refused.refusal_text().is_some(), "{event}");
+        assert!(!is_stored("gone").await, "{event}");
+        let refused = send("never").await;
+        assert!(refused.refusal_text().is_some(), "{event}");
+        assert!(!is_stored("never").await, "{event}");
     }
 }

@@ -246,7 +246,7 @@ where
         };
         // The spawned task carries the engine clock of the pass, so a lease expires by the one
         // clock the pass reads (a test's offset or frozen clock holds in every target).
-        let work = medulla_kernel::kernel::dispatch_support::carry_engine_clock_future(run(item));
+        let work = medulla_server_api::request_scope::task(run(item));
         running.spawn(async move {
             let output = work.await;
             drop(permit);

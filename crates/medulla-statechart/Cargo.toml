@@ -46,6 +46,7 @@ name = "integration"
 path = "tests/integration.rs"
 
 [dev-dependencies]
+medulla-test-own-writes = { path = "../medulla-test-own-writes" }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 tempfile = "3"

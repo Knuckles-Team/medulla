@@ -65,6 +65,9 @@ impl Rows {
 /// What one request did so far.
 #[derive(Default)]
 struct Notes {
+    /// The scope only says whose work runs. What that work meets is noted nowhere: a loop that
+    /// lives as long as the engine would refuse every commit after its first damaged row.
+    only_names: bool,
     read: AtomicBool,
     committed: AtomicBool,
     rows: Arc<Rows>,
@@ -75,13 +78,22 @@ impl Notes {
     /// The notes of work that starts inside the current one: vectors of its own, the same rows
     /// and the same rights.
     fn inner() -> Arc<Self> {
-        let outer = current();
+        let outer = noting();
         Arc::new(Self {
             rows: outer
                 .as_ref()
                 .map(|outer| Arc::clone(&outer.rows))
                 .unwrap_or_default(),
-            rights: outer.map(|outer| outer.rights.clone()).unwrap_or_default(),
+            rights: rights_at_commit(),
+            ..Self::default()
+        })
+    }
+
+    /// The scope of the engine's own work, which only names it.
+    fn naming(rights: RightsAtCommit) -> Arc<Self> {
+        Arc::new(Self {
+            only_names: true,
+            rights,
             ..Self::default()
         })
     }
@@ -115,6 +127,11 @@ fn current() -> Option<Arc<Notes>> {
     SCOPE.with(|scope| scope.borrow().clone())
 }
 
+/// The running work, when what it meets is noted.
+fn noting() -> Option<Arc<Notes>> {
+    current().filter(|notes| !notes.only_names)
+}
+
 /// Count one graph whose vector store could not be read when it opened.
 pub fn count_one() {
     FOUND.fetch_add(1, Ordering::Relaxed);
@@ -127,7 +144,7 @@ pub fn count() -> u64 {
 
 /// Note that the running request read an unreadable store. Outside a scope there is no note.
 pub fn note() {
-    if let Some(notes) = current() {
+    if let Some(notes) = noting() {
         notes.read.store(true, Ordering::Release);
     }
 }
@@ -135,7 +152,7 @@ pub fn note() {
 /// Note that the running work met a stored row it can not read. False outside a scope: then
 /// nothing stops a commit of that work.
 pub fn note_row(fault: RowFault) -> bool {
-    let Some(notes) = current() else {
+    let Some(notes) = noting() else {
         return false;
     };
     notes.rows.fault.fetch_max(fault as u8, Ordering::AcqRel);
@@ -144,7 +161,7 @@ pub fn note_row(fault: RowFault) -> bool {
 
 /// Refuse a commit of the running work when it met a row it can not read.
 pub fn admit_rows() -> Result<(), String> {
-    let Some(notes) = current() else {
+    let Some(notes) = noting() else {
         return Ok(());
     };
     let Some(refusal) = notes.rows.refusal() else {
@@ -157,26 +174,51 @@ pub fn admit_rows() -> Result<(), String> {
 /// The refusal a commit of the running work got for its rows, if one did. A handler may have
 /// wrapped that error, so the request answers with this one.
 pub fn refused_for_rows() -> Option<&'static str> {
-    let rows = Arc::clone(&current()?.rows);
+    let rows = Arc::clone(&noting()?.rows);
     rows.refusal()
         .filter(|_| rows.refused.load(Ordering::Acquire))
 }
 
-/// The rights of the running request, for a commit another thread starts.
+type TaskName = fn() -> Option<String>;
+
+static ENGINE_TASKS: parking_lot::RwLock<Vec<TaskName>> = parking_lot::RwLock::new(Vec::new());
+
+/// Add a way to tell the name of the engine's own work that runs now: what starts such work lies
+/// above this crate, and knows the names.
+pub fn name_engine_tasks_by(name: TaskName) {
+    let mut names = ENGINE_TASKS.write();
+    if !names.iter().any(|known| std::ptr::fn_addr_eq(*known, name)) {
+        names.push(name);
+    }
+}
+
+/// Whose work runs now, for a commit another thread starts: the request, or the engine's own
+/// work by its name.
 pub fn rights_at_commit() -> RightsAtCommit {
-    current()
+    let rights = current()
         .map(|notes| notes.rights.clone())
+        .unwrap_or_default();
+    if !rights.is_unnamed() {
+        return rights;
+    }
+    let names = ENGINE_TASKS.read();
+    names
+        .iter()
+        .find_map(|name| name())
+        .map(|name| RightsAtCommit::engine(&name))
         .unwrap_or_default()
 }
 
 /// Refuse a commit of the running request when the caller lost a right the request was admitted
 /// on. A store asks this once the write is its turn, before the first row.
+#[track_caller]
 pub fn admit_rights() -> Result<(), String> {
     rights_at_commit().ask()
 }
 
 /// Ask the rights of the running request for the last time: the request ends them itself, and
 /// what it began must be able to finish.
+#[track_caller]
 pub fn settle_rights() -> Result<(), String> {
     rights_at_commit().settle()
 }
@@ -202,7 +244,7 @@ pub fn refused_for_rights() -> Option<String> {
 /// unreadable row.
 pub fn admit_commit() -> Result<(), String> {
     admit_rows()?;
-    let Some(notes) = current() else {
+    let Some(notes) = noting() else {
         return Ok(());
     };
     if notes.refuses() {
@@ -223,10 +265,35 @@ pub fn refuse_if_read<T>(work: impl FnOnce() -> T) -> Result<T, String> {
     Ok(output)
 }
 
+/// The scope of the caller, for work that runs elsewhere. The name of the engine's own work
+/// goes with it: the other thread does not see the task it came from.
+fn handed_over() -> Option<Arc<Notes>> {
+    let notes = current();
+    let named = notes
+        .as_ref()
+        .is_some_and(|notes| !notes.rights.is_unnamed());
+    if named || rights_at_commit().is_unnamed() {
+        return notes;
+    }
+    Some(Notes::naming(rights_at_commit()))
+}
+
 /// Carry the scope of the caller into `work`, which runs on another thread.
 pub fn carry<T>(work: impl FnOnce() -> T) -> impl FnOnce() -> T {
-    let notes = current();
+    let notes = handed_over();
     move || within(notes, work)
+}
+
+/// Run `work` of the front `name`, which knows its callers by one configured credential alone.
+pub fn as_front<T>(name: &str, work: impl FnOnce() -> T) -> T {
+    let rights = RightsAtCommit::front(name);
+    tracing::debug!(work = ?rights, "request of a front");
+    within(Some(Notes::naming(rights)), work)
+}
+
+/// Run `work` as the engine's own work `name`.
+pub fn as_engine<T>(name: &str, work: impl FnOnce() -> T) -> T {
+    within(Some(Notes::naming(RightsAtCommit::engine(name))), work)
 }
 
 /// A request in its scope. Each poll enters the scope on the thread that runs it, so requests
@@ -247,7 +314,11 @@ impl<F: Future> Watched<F> {
 
     /// Hold every commit of the request against `rights`.
     #[must_use]
-    pub fn on_rights(mut self, rights: Option<Arc<dyn CommitRights>>) -> Self {
+    pub fn on_rights(self, rights: Option<Arc<dyn CommitRights>>) -> Self {
+        self.on(RightsAtCommit::request(rights))
+    }
+
+    fn on(mut self, rights: RightsAtCommit) -> Self {
         let rows = self
             .notes
             .take()
@@ -255,17 +326,31 @@ impl<F: Future> Watched<F> {
             .unwrap_or_default();
         self.notes = Some(Arc::new(Notes {
             rows,
-            rights: rights.map(RightsAtCommit::held).unwrap_or_default(),
+            rights,
             ..Notes::default()
         }));
         self
+    }
+
+    /// Admit the request to read only: a commit of it is refused.
+    #[must_use]
+    pub fn on_reading(self) -> Self {
+        self.on(RightsAtCommit::reading())
+    }
+
+    /// Run `work`, the engine's own, under `name`.
+    pub fn engine(name: &str, work: F) -> Self {
+        Self {
+            request: Box::pin(work),
+            notes: Some(Notes::naming(RightsAtCommit::engine(name))),
+        }
     }
 
     /// Run `request`, which another task drives, in the scope of the caller.
     pub fn carried(request: F) -> Self {
         Self {
             request: Box::pin(request),
-            notes: current(),
+            notes: handed_over(),
         }
     }
 }
@@ -284,6 +369,7 @@ impl<F: Future> Future for Watched<F> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commit_rights::WORK_UNNAMED;
     use crate::semantic::SemanticStore;
 
     // spec: MEDULLA-DURABLE-KERNEL-R895.1
@@ -396,7 +482,52 @@ mod tests {
             .on_rights(Some(rights)),
         );
         assert_eq!(seen, (Ok(()), Ok(()), Ok(Ok(()))));
-        assert_eq!(admit_rights(), Ok(()), "no scope, no rights to ask for");
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.29
+    #[test]
+    fn a_commit_says_whose_work_it_is_and_unnamed_work_commits_nothing() {
+        let whose = || (admit_rights(), format!("{:?}", rights_at_commit()));
+        let named = |name: &str| (Ok(()), name.to_string());
+        assert_eq!(as_engine("sweep", whose), named("engine: sweep"));
+        let front = named("front S3, configured credential");
+        assert_eq!(as_front("S3", whose), front);
+        // The name goes along to a thread and to a task, and is not left behind.
+        let carried = as_front("S3", || carry(whose));
+        assert_eq!(std::thread::spawn(carried).join().unwrap(), front);
+        let carried = as_engine("sweep", || Watched::carried(async { whose() }));
+        assert_eq!(finished(carried), named("engine: sweep"));
+        let admitted = Watched::new(async { whose() }).on_rights(None);
+        assert_eq!(finished(admitted), named("request"));
+
+        // Work nobody named, on this thread or on one it was not carried to, and a request that
+        // was admitted to read. A test ends there; the shipped engine refuses.
+        let refused = |work: Box<dyn FnOnce() + Send>| {
+            let reason = std::thread::spawn(work).join().unwrap_err();
+            let reason = reason.downcast::<String>().unwrap();
+            assert!(reason.starts_with(WORK_UNNAMED), "{reason}");
+        };
+        refused(Box::new(|| drop(admit_rights())));
+        refused(Box::new(|| {
+            as_engine("sweep", || {
+                std::thread::scope(|scope| {
+                    let lost = scope.spawn(|| drop(admit_rights())).join();
+                    std::panic::resume_unwind(lost.unwrap_err());
+                })
+            })
+        }));
+        refused(Box::new(|| {
+            finished(Watched::new(async { drop(admit_rights()) }).on_reading());
+        }));
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R086.13
+    #[test]
+    fn work_that_only_has_a_name_goes_on_after_a_damaged_row() {
+        as_engine("sweep", || {
+            assert!(!note_row(RowFault::Damaged));
+            assert_eq!(admit_commit(), Ok(()));
+        });
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R086.13

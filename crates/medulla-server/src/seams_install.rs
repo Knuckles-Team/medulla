@@ -54,7 +54,7 @@ pub fn install_downtime_bodies(shared: &std::sync::Arc<tokio::sync::RwLock<Serve
         );
         // The planner's champion is durable: rebuild it from the pointer at startup.
         let restored = std::sync::Arc::clone(shared);
-        runtime.spawn(async move {
+        runtime.spawn(medulla_server_api::request_scope::engine_work("planner champion", async move {
             if let Err(error) = crate::planner_promotion::restore_champion(
                 &restored,
                 medulla_exec_incremental::learned_cost::PlanRecordStore::global(),
@@ -63,7 +63,7 @@ pub fn install_downtime_bodies(shared: &std::sync::Arc<tokio::sync::RwLock<Serve
             {
                 tracing::warn!(%error, "planner champion not restored; the built-in cost head stays in force");
             }
-        });
+        }));
         medulla_server_api::downtime::install_downtime_body(
             "plan_evolution",
             std::sync::Arc::new(crate::downtime_plan_evolution::PlanEvolutionBody::new(

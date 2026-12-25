@@ -641,6 +641,7 @@ impl Cmd {
     /// This command with the rights of the running request, when the request stores with it what
     /// its caller sent. The records of the engine about a request and a replicated apply go
     /// without.
+    #[track_caller]
     pub(super) fn held(self) -> Self {
         #[cfg(feature = "raft")]
         if medulla_kernel::kernel::dispatch_support::is_replicated_apply() {
@@ -670,8 +671,12 @@ impl Cmd {
             Self::PlanMatViewPut { .. } | Self::PlanMatViewDelete { .. } => true,
             _ => false,
         };
-        if rights.is_empty() || !sent_by_the_caller {
+        if !sent_by_the_caller || rights.is_settled() {
             return self;
+        }
+        // Asked here too, where a test shows the place that forgot to name its work.
+        if rights.is_barred() {
+            let _ = rights.ask();
         }
         Self::Held {
             rights,

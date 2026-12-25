@@ -334,6 +334,7 @@ impl EmbeddedEngine {
 
     /// Create a graph while the caller already holds `write_gate`.
     fn create_graph_inner(&self, name: &str, graph_type: GraphType) -> Result<(), String> {
+        self.named(|| {
         // Keep the registry write guard through durable registration. The write
         // gate serializes writers, but readers use the registry lock directly;
         // dropping this guard before the shard commit would expose a transient
@@ -367,6 +368,7 @@ impl EmbeddedEngine {
             }
         }
         Ok(())
+        })
     }
 
     /// Delete a named graph (cannot delete `__commons__`).
@@ -377,25 +379,27 @@ impl EmbeddedEngine {
     /// deleted incarnation's rows on the next `load_all` — the embedded analogue of
     /// the server's tenant-delete teardown.
     pub fn delete_graph(&self, name: &str) -> Result<(), String> {
-        let _write_gate = self.inner.write_gate.lock();
-        // Validate the live projection before touching durable rows. Once the
-        // graph is known, purge the authoritative shard first; only then remove
-        // the registry entry. A failed purge therefore leaves both projections
-        // intact and the same delete can be retried.
-        {
-            let registry = self.inner.registry.read();
-            if name == "__commons__" {
-                return Err("Cannot delete the __commons__ graph".to_string());
+        self.named(|| {
+            let _write_gate = self.inner.write_gate.lock();
+            // Validate the live projection before touching durable rows. Once the
+            // graph is known, purge the authoritative shard first; only then remove
+            // the registry entry. A failed purge therefore leaves both projections
+            // intact and the same delete can be retried.
+            {
+                let registry = self.inner.registry.read();
+                if name == "__commons__" {
+                    return Err("Cannot delete the __commons__ graph".to_string());
+                }
+                if !registry.exists(name) {
+                    return Err(format!("Graph '{name}' not found"));
+                }
             }
-            if !registry.exists(name) {
-                return Err(format!("Graph '{name}' not found"));
+            #[cfg(feature = "redb")]
+            if let Some(store) = &self.inner.store {
+                store.purge(&medulla_store::redb_store::sanitize(name))?;
             }
-        }
-        #[cfg(feature = "redb")]
-        if let Some(store) = &self.inner.store {
-            store.purge(&medulla_store::redb_store::sanitize(name))?;
-        }
-        self.inner.registry.write().delete_graph(name)
+            self.inner.registry.write().delete_graph(name)
+        })
     }
 
     /// List `(name, type)` for every registered graph.
@@ -435,52 +439,54 @@ impl EmbeddedEngine {
     /// The graph is auto-created if it does not exist (matching the firehose
     /// ingestion path), and the call returns only after the durable commit.
     fn apply_durable(&self, graph: &str, method: Method) -> Result<(), String> {
-        let _write_gate = self.inner.write_gate.lock();
+        self.named(|| {
+            let _write_gate = self.inner.write_gate.lock();
 
-        // `mutation_apply::apply` is deliberately a void replay applier and
-        // logs an AddEmbedding validation error rather than returning it. Do
-        // the exact backend validation on a detached store before graph
-        // creation, durable admission, and the serving watermark can change.
-        // This keeps the embedded API's historical error surface while making
-        // an invalid vector atomic in both durable and in-memory modes.
-        if let Method::AddEmbedding { embedding, .. } = &method {
-            let validation = match self.core(graph, false) {
-                Ok(core) => core.semantic_store.read().validate_embedding(embedding),
-                Err(_) => medulla_semantic_index::semantic::SemanticStore::new()
-                    .validate_embedding(embedding),
-            };
-            validation.map_err(|error| error.to_string())?;
-        }
-
-        let core = match self.core(graph, false) {
-            Ok(core) => core,
-            Err(_) => {
-                self.create_graph_inner(graph, GraphType::Global)?;
-                self.core(graph, false)?
+            // `mutation_apply::apply` is deliberately a void replay applier and
+            // logs an AddEmbedding validation error rather than returning it. Do
+            // the exact backend validation on a detached store before graph
+            // creation, durable admission, and the serving watermark can change.
+            // This keeps the embedded API's historical error surface while making
+            // an invalid vector atomic in both durable and in-memory modes.
+            if let Method::AddEmbedding { embedding, .. } = &method {
+                let validation = match self.core(graph, false) {
+                    Ok(core) => core.semantic_store.read().validate_embedding(embedding),
+                    Err(_) => medulla_semantic_index::semantic::SemanticStore::new()
+                        .validate_embedding(embedding),
+                };
+                validation.map_err(|error| error.to_string())?;
             }
-        };
-        // 0) Sealed records (EH-558) are create-only for generic writes in both the
-        // durable and the in-memory embedded modes.
-        medulla_row_guards::sealed_guard::refuse_generic_sealed_write(&method, core.as_ref())?;
-        // 1) Durable typed admission/commit. The shard's graph member resolves
-        // its authoritative Graph(version) while the kernel write is held.
-        #[cfg(feature = "redb")]
-        if let Some(store) = &self.inner.store {
-            store.commit(&medulla_store::redb_store::sanitize(graph), &method)?;
-        }
-        // 2) Publish only after the durable commit succeeds. This is the
-        // canonical durable Method → GraphCore applier used by WAL replay and
-        // the Raft state machine, so a failed admission never becomes visible.
-        medulla_server_api::mutation_apply::apply(&core, &method)
-            .map_err(|divergence| divergence.message())?;
-        // The replay applier deliberately only applies rows to a core; it does
-        // not advance the serving OCC clock. The embedded write gate owns the
-        // publication boundary, so advance that clock exactly once after the
-        // authoritative commit and projection apply. Keeping this watermark in
-        // step with the shard's Graph(version) is required for checkpoint
-        // images while retaining the durable stale-image refusal.
-        core.mark_dirty();
-        Ok(())
+
+            let core = match self.core(graph, false) {
+                Ok(core) => core,
+                Err(_) => {
+                    self.create_graph_inner(graph, GraphType::Global)?;
+                    self.core(graph, false)?
+                }
+            };
+            // 0) Sealed records (EH-558) are create-only for generic writes in both the
+            // durable and the in-memory embedded modes.
+            medulla_row_guards::sealed_guard::refuse_generic_sealed_write(&method, core.as_ref())?;
+            // 1) Durable typed admission/commit. The shard's graph member resolves
+            // its authoritative Graph(version) while the kernel write is held.
+            #[cfg(feature = "redb")]
+            if let Some(store) = &self.inner.store {
+                store.commit(&medulla_store::redb_store::sanitize(graph), &method)?;
+            }
+            // 2) Publish only after the durable commit succeeds. This is the
+            // canonical durable Method → GraphCore applier used by WAL replay and
+            // the Raft state machine, so a failed admission never becomes visible.
+            medulla_server_api::mutation_apply::apply(&core, &method)
+                .map_err(|divergence| divergence.message())?;
+            // The replay applier deliberately only applies rows to a core; it does
+            // not advance the serving OCC clock. The embedded write gate owns the
+            // publication boundary, so advance that clock exactly once after the
+            // authoritative commit and projection apply. Keeping this watermark in
+            // step with the shard's Graph(version) is required for checkpoint
+            // images while retaining the durable stale-image refusal.
+            core.mark_dirty();
+            Ok(())
+        })
     }
 
     /// Add (or overwrite) a node with MessagePack-encoded properties.
@@ -694,51 +700,59 @@ impl EmbeddedEngine {
         graph: &str,
         sql: &str,
     ) -> Result<medulla_sql_lang::sql::typed_result::TypedQueryResult, String> {
-        use medulla_sql_lang::sql::classify::StatementKind;
-        let store = &self.inner.tables;
-        match medulla_sql_lang::sql::classify::classify(sql)? {
-            // SELECT / WITH: the read path over the graph snapshot + the user tables.
-            // Auto-create the (possibly empty) graph so a table-only SELECT works
-            // without a pre-existing graph, matching the firehose write path.
-            StatementKind::Read => {
-                let snap = self.core(graph, true)?.analysis_snapshot();
-                medulla_sql::sql::exec_sql_typed_with_tables(&snap, store, sql)
-            }
-            StatementKind::CreateTable(plan) => {
-                let columns = medulla_sql::columns_from_defs(&plan.columns)?;
-                let schema = medulla_tables::schema::TableSchema::new(plan.name, columns);
-                store.create_table(&schema, plan.if_not_exists)?;
-                Ok(status_result("CREATE TABLE"))
-            }
-            StatementKind::DropTable(plan) => {
-                store.drop_table(&plan.name, plan.if_exists)?;
-                Ok(status_result("DROP TABLE"))
-            }
-            // CONCEPT:MEDULLA-KG.query.register-user-tables-alongside ADD COLUMN + CONCEPT:MEDULLA-KG.query.rename-table-moves-catalog the rest — one dispatch helper.
-            StatementKind::AlterTable(plan) => {
-                apply_alter_table(store, plan)?;
-                Ok(status_result("ALTER TABLE"))
-            }
-            StatementKind::InsertTable(ins) => {
-                let n = store.insert_rows(&ins.table, &ins.columns, &ins.rows)?;
-                Ok(count_result(n))
-            }
-            // CONCEPT:MEDULLA-KG.query.create-drop-function — CREATE/DROP FUNCTION over the durable function catalog; a
-            // later SELECT fn(args)/FROM fn(args) expands it on the read path above.
-            StatementKind::CreateFunction(plan) => {
-                store.create_function(&plan.func, plan.or_replace)?;
-                Ok(status_result("CREATE FUNCTION"))
-            }
-            StatementKind::DropFunction(plan) => {
-                store.drop_function(&plan.name, plan.if_exists)?;
-                Ok(status_result("DROP FUNCTION"))
-            }
-            other => Err(format!(
-                "embedded sql_exec supports user-table DDL/DML (CREATE/ALTER/DROP \
+        self.named(|| {
+            use medulla_sql_lang::sql::classify::StatementKind;
+            let store = &self.inner.tables;
+            match medulla_sql_lang::sql::classify::classify(sql)? {
+                // SELECT / WITH: the read path over the graph snapshot + the user tables.
+                // Auto-create the (possibly empty) graph so a table-only SELECT works
+                // without a pre-existing graph, matching the firehose write path.
+                StatementKind::Read => {
+                    let snap = self.core(graph, true)?.analysis_snapshot();
+                    medulla_sql::sql::exec_sql_typed_with_tables(&snap, store, sql)
+                }
+                StatementKind::CreateTable(plan) => {
+                    let columns = medulla_sql::columns_from_defs(&plan.columns)?;
+                    let schema = medulla_tables::schema::TableSchema::new(plan.name, columns);
+                    store.create_table(&schema, plan.if_not_exists)?;
+                    Ok(status_result("CREATE TABLE"))
+                }
+                StatementKind::DropTable(plan) => {
+                    store.drop_table(&plan.name, plan.if_exists)?;
+                    Ok(status_result("DROP TABLE"))
+                }
+                // CONCEPT:MEDULLA-KG.query.register-user-tables-alongside ADD COLUMN + CONCEPT:MEDULLA-KG.query.rename-table-moves-catalog the rest — one dispatch helper.
+                StatementKind::AlterTable(plan) => {
+                    apply_alter_table(store, plan)?;
+                    Ok(status_result("ALTER TABLE"))
+                }
+                StatementKind::InsertTable(ins) => {
+                    let n = store.insert_rows(&ins.table, &ins.columns, &ins.rows)?;
+                    Ok(count_result(n))
+                }
+                // CONCEPT:MEDULLA-KG.query.create-drop-function — CREATE/DROP FUNCTION over the durable function catalog; a
+                // later SELECT fn(args)/FROM fn(args) expands it on the read path above.
+                StatementKind::CreateFunction(plan) => {
+                    store.create_function(&plan.func, plan.or_replace)?;
+                    Ok(status_result("CREATE FUNCTION"))
+                }
+                StatementKind::DropFunction(plan) => {
+                    store.drop_function(&plan.name, plan.if_exists)?;
+                    Ok(status_result("DROP FUNCTION"))
+                }
+                other => Err(format!(
+                    "embedded sql_exec supports user-table DDL/DML (CREATE/ALTER/DROP \
                  TABLE, INSERT … VALUES) + SELECT; for node-graph mutations use the \
                  typed add_node/add_edge/remove_* methods (statement: {other:?})"
-            )),
-        }
+                )),
+            }
+        })
+    }
+
+    /// Run `work` under the name of the program that holds this engine: it is its own caller, and
+    /// no right of it is stored (MEDULLA-IDENTITY-R760.29).
+    fn named<T>(&self, work: impl FnOnce() -> T) -> T {
+        medulla_semantic_index::unreadable::as_engine("embedded engine", work)
     }
 
     // ── durability control ───────────────────────────────────────────────
@@ -747,6 +761,7 @@ impl EmbeddedEngine {
     /// redb in one durable transaction per the server's checkpoint discipline. A
     /// no-op for an in-memory engine. Returns the number of graphs written.
     pub fn checkpoint(&self) -> Result<usize, String> {
+        self.named(|| {
         let _write_gate = self.inner.write_gate.lock();
         #[cfg(feature = "redb")]
         if let Some(store) = &self.inner.store {
@@ -787,6 +802,7 @@ impl EmbeddedEngine {
             return Ok(count);
         }
         Ok(0)
+        })
     }
 
     /// Flush + checkpoint, then drop the durable handle. After `close` the engine is

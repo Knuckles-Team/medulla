@@ -84,6 +84,7 @@ test-support = ["medulla-server-api/test-support", "medulla-kernel/test-support"
 wasm-udf = ["dep:medulla-wasm", "dep:medulla-plan", "medulla-server-api/wasm-udf", "medulla-exec/wasm-udf", "medulla-plan?/wasm-udf", "medulla-protocol-types/wasm-udf", "medulla-types/wasm-udf", "medulla-query-types/wasm-udf", "medulla-wasm?/wasm-udf"]
 [dev-dependencies]
 medulla-semantic-index = { path = "../medulla-semantic-index" }
+medulla-test-own-writes = { path = "../medulla-test-own-writes" }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-query-types = { path = "../medulla-query-types", features = ["test-support"] }
