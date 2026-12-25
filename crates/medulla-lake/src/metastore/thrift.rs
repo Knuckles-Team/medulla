@@ -216,8 +216,8 @@ impl<'a> Reader<'a> {
 
 /// The metastore client of one registered catalog. `database_filter` bounds the databases a
 /// caller may name; the endpoint is never part of any refusal. `addresses` are the
-/// addresses the outbound gate admitted for the endpoint; no name is resolved here. `allowed_roots` are the folders
-/// whose files a location of the catalog may name (`foreign.metastore.allowed_roots`).
+/// addresses the outbound gate admitted for the endpoint; no name is resolved here.
+/// `allowed_roots` are the folders whose files a location of the catalog may name (`foreign.metastore.allowed_roots`).
 pub struct HmsClient {
     addresses: Vec<SocketAddr>,
     source_label: String,
@@ -225,6 +225,9 @@ pub struct HmsClient {
     timeout: Duration,
     allowed_roots: Vec<PathBuf>,
 }
+
+/// The data files of one location of the catalog.
+type FilesOf<'a> = dyn Fn(&str) -> Result<Vec<FileStats>, MetastoreError> + 'a;
 
 impl HmsClient {
     pub fn new(
@@ -392,7 +395,44 @@ impl HmsClient {
         }
     }
 
-    fn partition_info(&self, partition: &Value) -> Result<PartitionInfo, MetastoreError> {
+    /// The files of a location a query reads: one outside the allowed folders is refused.
+    fn files(&self, location: &str) -> Result<Vec<FileStats>, MetastoreError> {
+        list_files(location, &self.allowed_roots, &self.source_label)
+    }
+
+    /// A table as the catalog describes it, for its content hash. A location outside the allowed
+    /// folders counts by its name alone: no file of it is listed, and a query of it is refused.
+    pub fn described(&self, db: &str, name: &str) -> Result<MetastoreTable, MetastoreError> {
+        self.table_with(db, name, &|location| match self.files(location) {
+            Err(refusal) if refusal == outside_roots() => Ok(Vec::new()),
+            listed => listed,
+        })
+    }
+
+    fn table_with(
+        &self,
+        db: &str,
+        name: &str,
+        files: &FilesOf<'_>,
+    ) -> Result<MetastoreTable, MetastoreError> {
+        self.admit_database(db)?;
+        let table = self.table_value(db, name)?;
+        let partitions = if table.list(8).is_empty() {
+            vec![self.unpartitioned(&table, files)?]
+        } else {
+            self.partitions_call("get_partitions", db, name, None)?
+                .iter()
+                .map(|p| self.partition_info(p, files))
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        Ok(self.describe(&table, db, name, partitions))
+    }
+
+    fn partition_info(
+        &self,
+        partition: &Value,
+        files: &FilesOf<'_>,
+    ) -> Result<PartitionInfo, MetastoreError> {
         let location = partition.field(6).map(|sd| sd.text(2)).unwrap_or_default();
         Ok(PartitionInfo {
             values: partition
@@ -403,7 +443,7 @@ impl HmsClient {
                     _ => String::new(),
                 })
                 .collect(),
-            files: list_files(&location, &self.allowed_roots, &self.source_label)?,
+            files: files(&location)?,
             location,
         })
     }
@@ -523,18 +563,7 @@ impl MetastoreClient for HmsClient {
     }
 
     fn table(&self, db: &str, name: &str) -> Result<MetastoreTable, MetastoreError> {
-        self.admit_database(db)?;
-        let table = self.table_value(db, name)?;
-        let keys = table.list(8).len();
-        let partitions = if keys == 0 {
-            vec![self.unpartitioned(&table)?]
-        } else {
-            self.partitions_call("get_partitions", db, name, None)?
-                .iter()
-                .map(|p| self.partition_info(p))
-                .collect::<Result<Vec<_>, _>>()?
-        };
-        Ok(self.describe(&table, db, name, partitions))
+        self.table_with(db, name, &|location| self.files(location))
     }
 
     fn partitions_by_filter(
@@ -546,7 +575,9 @@ impl MetastoreClient for HmsClient {
         self.admit_database(db)?;
         let table = self.table_value(db, name)?;
         if table.list(8).is_empty() {
-            return Ok(vec![self.unpartitioned(&table)?]);
+            return Ok(vec![
+                self.unpartitioned(&table, &|location| self.files(location))?
+            ]);
         }
         let method = if filter.is_empty() {
             "get_partitions"
@@ -555,7 +586,7 @@ impl MetastoreClient for HmsClient {
         };
         self.partitions_call(method, db, name, (!filter.is_empty()).then_some(filter))?
             .iter()
-            .map(|p| self.partition_info(p))
+            .map(|p| self.partition_info(p, &|location| self.files(location)))
             .collect()
     }
 }
@@ -583,11 +614,15 @@ impl HmsClient {
     }
 
     /// An unpartitioned table is one partition without key values at the table location.
-    fn unpartitioned(&self, table: &Value) -> Result<PartitionInfo, MetastoreError> {
+    fn unpartitioned(
+        &self,
+        table: &Value,
+        files: &FilesOf<'_>,
+    ) -> Result<PartitionInfo, MetastoreError> {
         let location = table.field(7).map(|sd| sd.text(2)).unwrap_or_default();
         Ok(PartitionInfo {
             values: Vec::new(),
-            files: list_files(&location, &self.allowed_roots, &self.source_label)?,
+            files: files(&location)?,
             location,
         })
     }

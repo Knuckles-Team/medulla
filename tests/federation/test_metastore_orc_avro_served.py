@@ -18,9 +18,9 @@ import pytest
 from medulla.client import EngineResponseError, SyncMedullaClient
 
 try:
-    from conftest import request_context
+    from conftest import register_commons_agents, request_context
 except ImportError:  # pragma: no cover - rootdir import layout
-    from tests.conftest import request_context
+    from tests.conftest import register_commons_agents, request_context
 from .hms_recorded import AVRO_INPUT, HmsTable, RecordedMetastore
 
 pa = pytest.importorskip("pyarrow")
@@ -154,6 +154,7 @@ def _source(port: int) -> dict:
 
 
 def _other_principal(name: str) -> SyncMedullaClient:
+    register_commons_agents(name)
     return SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=request_context(principal=name, agent_id=name),
