@@ -50,6 +50,9 @@ pub mod rdf_body_bound;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod mutation_apply;
 
+/// The policy of the repository enrichment (MEDULLA-INCREMENTAL-VIEWS-R018.8).
+pub mod repository_enrichment;
+
 /// The read and claim audit sink (MEDULLA-IDENTITY-R610.5).
 pub mod read_audit;
 

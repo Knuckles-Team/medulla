@@ -370,6 +370,11 @@ pub struct ServerState {
     /// when the state is composed (MEDULLA-TYPED-PACKS-R015). A test sets this field instead
     /// of the process environment.
     pub connector_pack_importers: Option<String>,
+    /// The policy of the repository enrichment, `MEDULLA_REPOSITORY_ENRICHMENT_*` read once when
+    /// the state is composed (MEDULLA-INCREMENTAL-VIEWS-R018.8). A test sets this field instead
+    /// of the process environment.
+    pub repository_enrichment:
+        Result<Option<crate::repository_enrichment::RepositoryEnrichmentPolicy>, String>,
     /// Cap on a `GetEdges` full-graph dump (`MEDULLA_MAX_RESPONSE_EDGES`).
     pub max_response_edges: usize,
     /// Streamed content-addressed BLOB substrate (CONCEPT:MEDULLA-KG.storage.blob-namespace), feature `blob`.
@@ -733,6 +738,8 @@ impl ServerState {
             raft_node_configured: raft_node_configured_from_env(),
             sqlite_transfer_root: sqlite_transfer_root_from_env(),
             connector_pack_importers: connector_pack_importers_from_env(),
+            repository_enrichment:
+                crate::repository_enrichment::RepositoryEnrichmentPolicy::from_env(),
             max_response_edges: max_response_edges_from_env(),
             #[cfg(feature = "blob")]
             blob: None,
