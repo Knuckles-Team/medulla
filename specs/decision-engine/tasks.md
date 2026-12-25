@@ -736,7 +736,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T681 [US6] MEDULLA-DECISION-ENGINE-R035.751 Hot-path proof for the route pipeline
 - [x] T682 [US6] MEDULLA-DECISION-ENGINE-R046.750 Elastic topology admission against sandbox caps
 - [x] T683 [US6] MEDULLA-DECISION-ENGINE-R046.751 Topology admission hot path
-- [ ] T684 [US7] MEDULLA-DECISION-ENGINE-R134.751 Hot-path proof: tool relevance at the catalog cap
+- [ ] T684 [US7] MEDULLA-DECISION-ENGINE-R134.751 Hot-path proof: tool relevance over the tools of a whole installation
 - [ ] T685 [US8] MEDULLA-DECISION-ENGINE-R650.1 Model
 - [ ] T686 [US8] MEDULLA-DECISION-ENGINE-R650.2.1 Persist descriptors and derive reliability
 - [ ] T687 [US8] MEDULLA-DECISION-ENGINE-R650.2.2 Generate the power descriptor

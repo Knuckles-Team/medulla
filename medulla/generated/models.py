@@ -34394,8 +34394,10 @@ class ToolAssignmentRequest(BaseModel):
     context_budget_tokens: Annotated[int, Field(ge=0)]
     required_capabilities: BoundedVec_string_64 = Field(default_factory=list)
     schema_version: Annotated[int, Field(ge=0)]
+    servers: BoundedVec_string_1024 | None = Field(default=None)
     task_embedding: BoundedVec_int64_4096 | None = Field(default=None)
     task_text: str
+    tools: BoundedVec_string_4096 | None = Field(default=None)
     top_k: Annotated[int, Field(ge=0)]
 
 

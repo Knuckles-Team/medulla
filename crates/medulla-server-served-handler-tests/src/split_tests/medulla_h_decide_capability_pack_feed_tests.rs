@@ -561,6 +561,8 @@ async fn tool_ranking(served: &Served, task: &str) -> (Vec<String>, u64, String)
             top_k: 10,
             context_budget_tokens: 1000,
             required_capabilities: BoundedVec::default(),
+            servers: None,
+            tools: None,
         })),
     }])
     .unwrap();
