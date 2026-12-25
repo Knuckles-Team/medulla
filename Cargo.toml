@@ -1977,6 +1977,7 @@ medulla-server-router = { path = "crates/medulla-server-router" }
 medulla-workspace-hack = { version = "0.1", path = "crates/medulla-workspace-hack" }
 
 [dev-dependencies]
+medulla-test-own-writes = { path = "crates/medulla-test-own-writes" }
 medulla-core-exchange = { path = "crates/medulla-core-exchange" }
 medulla-h-graph-ops = { workspace = true }
 medulla-server-api-knob-config = { workspace = true }

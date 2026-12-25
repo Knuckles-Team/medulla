@@ -313,7 +313,7 @@ async fn a_registered_iceberg_source_is_refused_with_its_reason() {
     );
 
     let refused = register(&state, 1, "lake_facts", spec.clone()).await;
-    let text = refusal(&refused);
+    let text = refused.refusal_text().expect("a refusal");
     assert!(text.starts_with("CAPABILITY_UNSUPPORTED"), "{text}");
     assert!(text.contains("comes with the next version"), "{text}");
     let unknown = read(&state, 2, "lake_facts", &["id"], vec![]).await;

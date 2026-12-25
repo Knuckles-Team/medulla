@@ -5935,6 +5935,7 @@ dependencies = [
  "medulla-table-store",
  "medulla-tables",
  "medulla-tensor",
+ "medulla-test-own-writes",
  "medulla-text",
  "medulla-transaction",
  "medulla-transaction-occ",
