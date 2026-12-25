@@ -475,7 +475,8 @@ A restore brings back the graph versions of the backup. The numbering then passe
 read before the restore. After a restore, every client must read again before it sends a write that
 expects a version. Restart Arbora and all other clients of the store before they write.
 
-`medulla-server store-upgrade graph-copy` is not a backup. It copies the rows of one graph to an
+`medulla-server store-upgrade graph-copy` is not a backup. The published packages do not have it; it is in a
+build with the feature `graph-copy`. It copies the rows of one graph to an
 object root, and not its record of finished requests, its read-audit chain, the observer log, the
 cross-shard decisions or the other stores.
 
