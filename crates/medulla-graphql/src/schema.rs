@@ -10,7 +10,8 @@
 //!     OBJECT FIELD whose target is the connected node type (a `[Type]` traversal).
 //!
 //! A label, a property key or a relationship GraphQL has no name for (an IRI, a reserved type)
-//! is left out: the other types of the graph are served without it.
+//! is left out: the other types of the graph are served without it, and the answer names it
+//! ([`Schema::answer`]).
 //!
 //! The schema is descriptive (used for `to_sdl` introspection + validating a query's
 //! root type exists); the RESOLVER (`crate::resolver`) does the actual scan/traversal.
@@ -34,19 +35,41 @@ pub struct ObjectType {
 #[derive(Clone, Debug, Default)]
 pub struct Schema {
     pub types: BTreeMap<String, ObjectType>,
+    /// Labels, property keys and relationships of the graph that GraphQL has no name for.
+    pub left_out: BTreeSet<String>,
 }
+
+/// The most left out names one answer lists; it always carries their number.
+const NAMES_LISTED: usize = 100;
 
 impl Schema {
     /// Introspect `view` into a schema. O(nodes + edges) over the off-lock snapshot.
     pub fn from_view(view: &GraphView) -> Result<Self, String> {
-        let mut types: BTreeMap<String, ObjectType> = BTreeMap::new();
+        let mut schema = Schema::default();
         for (id, blob) in &view.node_properties {
-            register_node_type(&mut types, id, blob)?;
+            register_node_type(&mut schema, id, blob)?;
         }
         for ((source, target), blobs) in &view.edge_properties {
-            register_edge_fields(&mut types, view, source, target, blobs)?;
+            register_edge_fields(&mut schema, view, source, target, blobs)?;
         }
-        Ok(Schema { types })
+        Ok(schema)
+    }
+
+    /// The answer to a query on this schema: its `data` and, when names were left out, their
+    /// number and the first of them in `extensions`.
+    pub(crate) fn answer(&self, data: serde_json::Map<String, Value>) -> Value {
+        let mut answer = serde_json::Map::from_iter([("data".to_string(), Value::Object(data))]);
+        if !self.left_out.is_empty() {
+            let names: Vec<_> = self.left_out.iter().take(NAMES_LISTED).collect();
+            answer.insert(
+                "extensions".to_string(),
+                serde_json::json!({
+                    "leftOutNames": names,
+                    "leftOutCount": self.left_out.len(),
+                }),
+            );
+        }
+        Value::Object(answer)
     }
 
     /// Is `name` a root query type (a node label) the resolver can serve?
@@ -112,23 +135,22 @@ impl Schema {
 /// its label(s) as object type(s), and its non-label keys as scalar fields.
 /// Split out of `from_view` (extract-method) so each function stays within the
 /// per-function complexity cap; same validation, same order as before.
-fn register_node_type(
-    types: &mut BTreeMap<String, ObjectType>,
-    id: &str,
-    blob: &[u8],
-) -> Result<(), String> {
+fn register_node_type(schema: &mut Schema, id: &str, blob: &[u8]) -> Result<(), String> {
     let val = decode(blob).map_err(|error| format!("GraphQL schema: node `{id}` {error}"))?;
     let obj = val
         .as_object()
         .ok_or_else(|| format!("GraphQL schema: node `{id}` properties must be an object"))?;
     for label in node_labels(&val)? {
         if validate_type_name(&label).is_err() {
+            schema.left_out.insert(label);
             continue;
         }
-        let t = types.entry(label).or_default();
-        for (k, _) in obj {
-            if !is_label_key(k) && validate_field_name(k).is_ok() {
+        let t = schema.types.entry(label).or_default();
+        for k in obj.keys().filter(|k| !is_label_key(k)) {
+            if validate_field_name(k).is_ok() {
                 t.scalar_fields.insert(k.clone());
+            } else {
+                schema.left_out.insert(k.clone());
             }
         }
     }
@@ -139,7 +161,7 @@ fn register_node_type(
 /// relationship's blobs as an object field on every label the source node
 /// carries. Split out of `from_view` (extract-method).
 fn register_edge_fields(
-    types: &mut BTreeMap<String, ObjectType>,
+    schema: &mut Schema,
     view: &GraphView,
     source: &str,
     target: &str,
@@ -163,11 +185,12 @@ fn register_edge_fields(
             format!("GraphQL schema: edge `{source}` -> `{target}` has no relationship name")
         })?;
         if validate_field_name(rel).is_err() {
+            schema.left_out.insert(rel.to_string());
             continue;
         }
         for label in &src_labels {
             // A label without a GraphQL name has no type.
-            let Some(t) = types.get_mut(label) else {
+            let Some(t) = schema.types.get_mut(label) else {
                 continue;
             };
             if t.scalar_fields.contains(rel) {
@@ -321,6 +344,7 @@ mod tests {
         assert!(Schema::from_view(&malformed_core.analysis_snapshot()).is_err());
     }
 
+    // spec: MEDULLA-FEDERATED-QUERY-R706.17
     #[test]
     fn schema_leaves_out_reserved_and_invalid_names() {
         let core = GraphCore::new();
@@ -346,6 +370,18 @@ mod tests {
         let named = |name: &str| BTreeSet::from([name.to_string()]);
         assert_eq!(schema.types["Person"].scalar_fields, named("name"));
         assert_eq!(schema.types["Person"].edge_fields, named("ABOUT"));
+
+        // The caller is told which names are missing.
+        let answer = crate::execute(&core.analysis_snapshot(), "{ Person { name } }").unwrap();
+        assert_eq!(answer["data"]["Person"], json!([{"name": "p"}]));
+        let left_out = [
+            "Query",
+            "bad-name",
+            "https://example.org/core#Term",
+            "https://example.org/core#about",
+        ];
+        let told = json!({"leftOutNames": left_out, "leftOutCount": 4});
+        assert_eq!(answer["extensions"], told);
     }
 
     #[test]

@@ -101,11 +101,7 @@ pub fn execute_query(view: &GraphView, q: &Query) -> Result<Value, String> {
         // resolved Value directly rather than always wrapping in an array.
         data.insert(root.alias.clone(), resolve_root(view, root)?);
     }
-    Ok(Value::Object(
-        [("data".to_string(), Value::Object(data))]
-            .into_iter()
-            .collect(),
-    ))
+    Ok(schema.answer(data))
 }
 
 // ── fragments / variables / directives desugar (CONCEPT:MEDULLA-KG.query.fragments-variables-directives) ──────────────────
