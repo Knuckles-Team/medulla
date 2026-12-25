@@ -2,6 +2,7 @@
 //! the statement is spelled (MEDULLA-FEDERATED-QUERY-R706.13).
 #![cfg(feature = "sql")]
 
+use crate::as_request::AsRequest as _;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -455,7 +456,10 @@ fn edges_and_tables_keep_the_policies_too() {
         ],
     });
     let batch = commit_batch::batch(&store, "governed-people", "idem-governed-people");
-    store.commit_txn_batch(&txn, &batch, 1).unwrap();
+    store
+        .as_request()
+        .commit_txn_batch(&txn, &batch, 1)
+        .unwrap();
     let kept = read(
         &["region <> 'us'"],
         "SELECT id, ssn FROM PEOPLE WHERE code > 4 ORDER BY id DESC",

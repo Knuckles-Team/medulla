@@ -2,6 +2,8 @@
 //! so rustc and the linker run once instead of once per file (MEDULLA-CONTRACT-R074).
 
 // Helpers shared by several modules below: each file is declared once, here.
+#[path = "common/as_request.rs"]
+mod as_request;
 #[path = "common/cache_mutation.rs"]
 mod cache_mutation;
 #[path = "common/commit_batch.rs"]

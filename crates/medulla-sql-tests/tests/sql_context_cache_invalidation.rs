@@ -28,6 +28,7 @@
 
 #![cfg(feature = "sql")]
 
+use crate::as_request::AsRequest as _;
 use medulla_graph_core::graph::GraphCore;
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::IncarnationId;
@@ -139,6 +140,7 @@ fn commit(store: &TableStore, tenant: &str, graph: &str, seq: &mut u64, txn: Tab
         ))
         .expect("a fixture batch reseals its envelope over its final body");
     store
+        .as_request()
         .commit_txn_batch(&txn, &batch, 100 + *seq)
         .unwrap_or_else(|e| panic!("commit {batch_id} failed: {e}"));
 }

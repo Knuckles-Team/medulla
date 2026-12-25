@@ -14,6 +14,7 @@ pub(crate) fn reopen(path: &std::path::Path) -> TableStore {
     )
     .unwrap()
 }
+use crate::as_request::{served, AsRequest as _};
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use medulla_protocol_types::mutation_batch::MutationBatch;
@@ -928,6 +929,7 @@ fn a_batch_that_is_not_a_native_sql_catalog_mutation_is_refused_before_admission
         ))
         .expect("a re-scoped fixture batch reseals its envelope");
     let error = store
+        .as_request()
         .commit_txn_batch(&create_metrics_txn(), &graph_scoped, 101)
         .unwrap_err();
     assert!(error.contains("native"), "{error}");
@@ -948,6 +950,7 @@ fn a_batch_that_is_not_a_native_sql_catalog_mutation_is_refused_before_admission
     // `MutationBatch::validate_write_budget` refuses it first: a native
     // scope's domain must equal every operation's.
     let error = store
+        .as_request()
         .commit_txn_batch(&create_metrics_txn(), &wrong_domain, 102)
         .unwrap_err();
     assert!(
@@ -982,6 +985,7 @@ fn the_kernel_replay_rule_covers_the_complete_batch_identity() {
     let stored = sql_batch("complete-replay-identity");
     assert!(
         !store
+            .as_request()
             .commit_txn_batch(&create_metrics_txn(), &stored, 100)
             .unwrap()
             .replayed
@@ -992,6 +996,7 @@ fn the_kernel_replay_rule_covers_the_complete_batch_identity() {
     let retry = sql_batch("complete-replay-identity");
     assert!(
         store
+            .as_request()
             .commit_txn_batch(&create_metrics_txn(), &retry, 101)
             .unwrap()
             .replayed
@@ -1026,6 +1031,7 @@ fn the_kernel_replay_rule_covers_the_complete_batch_identity() {
         mutate(&mut changed);
         assert!(
             store
+                .as_request()
                 .commit_txn_batch(&create_metrics_txn(), &changed, 102)
                 .unwrap_or_else(|error| panic!("changing the {label} must replay: {error}"))
                 .replayed,
@@ -1069,6 +1075,7 @@ fn the_kernel_replay_rule_covers_the_complete_batch_identity() {
             &format!("principal:sha256:{}", "a".repeat(64)),
         );
         let error = store
+            .as_request()
             .commit_txn_batch(&create_metrics_txn(), &changed, 102)
             .unwrap_err();
         assert!(
@@ -1086,6 +1093,7 @@ fn the_kernel_replay_rule_covers_the_complete_batch_identity() {
         &format!("principal:sha256:{}", "b".repeat(64)),
     );
     let error = store
+        .as_request()
         .commit_txn_batch(&create_metrics_txn(), &changed, 102)
         .unwrap_err();
     assert!(
@@ -1105,6 +1113,7 @@ fn the_kernel_replay_rule_covers_the_complete_batch_identity() {
         },
     );
     assert!(store
+        .as_request()
         .commit_txn_batch(&create_metrics_txn(), &changed, 103)
         .is_err());
 }
@@ -1125,6 +1134,7 @@ fn every_admitted_sql_mutation_advances_its_scope_version_by_one() {
 
     let first = sql_batch("version-1");
     store
+        .as_request()
         .commit_txn_batch(&create_metrics_txn(), &first, 100)
         .unwrap();
     assert_eq!(scope(), 1);
@@ -1133,6 +1143,7 @@ fn every_admitted_sql_mutation_advances_its_scope_version_by_one() {
     let mut stale = sql_batch("version-2");
     assert_eq!(stale.version_expectation, VersionExpectation::Native(0));
     let error = store
+        .as_request()
         .commit_txn_batch(&insert_one_metric(), &stale, 101)
         .unwrap_err();
     assert!(error.contains("WRITE_CONFLICT"), "{error}");
@@ -1140,6 +1151,7 @@ fn every_admitted_sql_mutation_advances_its_scope_version_by_one() {
 
     stale.version_expectation = VersionExpectation::Native(1);
     store
+        .as_request()
         .commit_txn_batch(&insert_one_metric(), &stale, 102)
         .unwrap();
     assert_eq!(scope(), 2);
@@ -1165,6 +1177,7 @@ fn a_superseded_sql_coordinator_is_fenced_out() {
     fresh.placement_epoch = 2;
     fresh.fencing_token = Some(5);
     store
+        .as_request()
         .commit_txn_batch(&create_metrics_txn(), &fresh, 100)
         .unwrap();
 
@@ -1177,6 +1190,7 @@ fn a_superseded_sql_coordinator_is_fenced_out() {
         superseded.fencing_token = token;
         superseded.version_expectation = VersionExpectation::Native(1);
         let error = store
+            .as_request()
             .commit_txn_batch(&insert_one_metric(), &superseded, 101)
             .unwrap_err();
         assert!(error.contains("STALE_FENCE"), "{label}: {error}");
@@ -1187,6 +1201,7 @@ fn a_superseded_sql_coordinator_is_fenced_out() {
     newer.fencing_token = Some(1);
     newer.version_expectation = VersionExpectation::Native(1);
     store
+        .as_request()
         .commit_txn_batch(&insert_one_metric(), &newer, 102)
         .unwrap();
 }
@@ -1202,6 +1217,7 @@ fn a_committed_sql_batch_leaves_the_kernel_receipt_and_its_declared_outbox() {
     batch.version_expectation =
         VersionExpectation::Native(store.mutation_version("tenant-a", "graph-a").unwrap());
     let commit = store
+        .as_request()
         .commit_txn_batch(&insert_one_metric(), &batch, 100)
         .unwrap();
     assert!(!commit.replayed);
@@ -1258,9 +1274,15 @@ fn mutation_batch_crash_before_commit_recovers_neither_half() {
     ] {
         let (store, path) = TableStore::open_temp().unwrap();
         let batch = sql_batch(&format!("before-{point:?}"));
-        assert!(store
-            .commit_txn_batch_inner_for_test(&create_metrics_txn(), &batch, 101, Some(point), None)
-            .is_err());
+        let create = create_metrics_txn();
+        assert!(served(|| store.commit_txn_batch_inner_for_test(
+            &create,
+            &batch,
+            101,
+            Some(point),
+            None
+        ))
+        .is_err());
         drop(store);
         let reopened = reopen(&path);
         assert!(reopened.get_schema("metrics").unwrap().is_none());
@@ -1284,6 +1306,7 @@ fn mutation_batch_write_budgets_leave_no_sql_or_receipt_effects() {
     // complete encoded receipt necessarily exceeds the decoder ceiling.
     let result = vec![0; MAX_SQL_STORED_VALUE_BYTES];
     assert!(store
+        .as_request()
         .commit_txn_batch_result(&create_metrics_txn(), &oversized, result, 101)
         .is_err());
     assert!(store.get_schema("metrics").unwrap().is_none());
@@ -1300,6 +1323,7 @@ fn mutation_batch_write_budgets_leave_no_sql_or_receipt_effects() {
     let mut excessive_collection = sql_batch("excessive-collection");
     excessive_collection.outbox = vec![excessive_collection.outbox[0].clone(); 100_001];
     assert!(store
+        .as_request()
         .commit_txn_batch(&create_metrics_txn(), &excessive_collection, 102)
         .is_err());
     assert!(store.get_schema("metrics").unwrap().is_none());
@@ -1317,15 +1341,12 @@ fn mutation_batch_write_budgets_leave_no_sql_or_receipt_effects() {
 fn mutation_batch_after_commit_replays_without_sql_reexecution() {
     let (store, path) = TableStore::open_temp().unwrap();
     let batch = sql_batch("after-commit");
-    assert!(store
-        .commit_txn_batch_inner_for_test(
-            &create_metrics_txn(),
-            &batch,
-            101,
-            Some(SqlMutationCrashpoint::AfterCommitBeforeAck),
-            None,
-        )
-        .is_err());
+    let create = create_metrics_txn();
+    let crash = Some(SqlMutationCrashpoint::AfterCommitBeforeAck);
+    assert!(
+        served(|| store.commit_txn_batch_inner_for_test(&create, &batch, 101, crash, None))
+            .is_err()
+    );
     drop(store);
 
     let reopened = reopen(&path);
@@ -1351,6 +1372,7 @@ fn mutation_batch_after_commit_replays_without_sql_reexecution() {
     // The committed attempt nonce is consumed even when its acknowledgement
     // is lost. An exact retry is refused before owner rows can run.
     let consumed = reopened
+        .as_request()
         .commit_txn_batch(&create_metrics_txn(), &batch, 102)
         .unwrap_err();
     assert!(consumed.contains("REPLAY_NONCE_CONSUMED"), "{consumed}");
@@ -1360,6 +1382,7 @@ fn mutation_batch_after_commit_replays_without_sql_reexecution() {
     let mut replay_batch = sql_batch("after-commit");
     replay_batch.version_expectation = VersionExpectation::Native(1);
     let replay = reopened
+        .as_request()
         .commit_txn_batch(&create_metrics_txn(), &replay_batch, 103)
         .unwrap();
     assert!(replay.replayed);
@@ -1387,6 +1410,7 @@ fn mutation_batch_after_commit_replays_without_sql_reexecution() {
         ))
         .unwrap();
     let error = reopened
+        .as_request()
         .commit_txn_batch(&create_metrics_txn(), &conflict, 104)
         .unwrap_err();
     assert!(error.contains("IDEMPOTENCY_CONFLICT"));
@@ -1401,6 +1425,7 @@ fn replay_probe_finalizes_nonce_and_fresh_probe_rechecks_commit_races() {
     let (store, _path) = TableStore::open_temp().unwrap();
     let original = sql_batch("source-probe");
     store
+        .as_request()
         .commit_txn_batch(&create_metrics_txn(), &original, 101)
         .unwrap();
     let version = store.mutation_version("tenant-a", "graph-a").unwrap();
@@ -1425,22 +1450,21 @@ fn replay_probe_finalizes_nonce_and_fresh_probe_rechecks_commit_races() {
             .unwrap(),
         outbox
     );
-    let consumed = store
-        .probe_txn_batch_replay(&retry, |commit| Ok(commit.clone()))
-        .unwrap_err();
+    let probe = || store.probe_txn_batch_replay(&retry, |commit| Ok(commit.clone()));
+    let consumed = served(probe).unwrap_err();
     assert!(consumed.contains("REPLAY_NONCE_CONSUMED"), "{consumed}");
 
     let (racing_store, _path) = TableStore::open_temp().unwrap();
     let candidate = sql_batch("source-race");
-    assert!(racing_store
-        .probe_txn_batch_replay(&candidate, |commit| Ok(commit.clone()))
-        .unwrap()
-        .is_none());
+    let probe = || racing_store.probe_txn_batch_replay(&candidate, |commit| Ok(commit.clone()));
+    assert!(served(probe).unwrap().is_none());
     let winner = sql_batch("source-race");
     racing_store
+        .as_request()
         .commit_txn_batch(&create_metrics_txn(), &winner, 102)
         .unwrap();
     let reconciled = racing_store
+        .as_request()
         .commit_txn_batch(&create_metrics_txn(), &candidate, 103)
         .unwrap();
     assert!(reconciled.replayed);
@@ -1471,6 +1495,7 @@ fn catalog_fingerprint_changes_on_any_scope_commit_and_is_deterministic() {
     // A commit under "graph-a" (sql_batch's default scope) changes the fingerprint.
     let batch_a = sql_batch("fp-a");
     store
+        .as_request()
         .commit_txn_batch(&create_metrics_txn(), &batch_a, 101)
         .unwrap();
     let page_a = store.row_snapshot("metrics", None, None).unwrap();
@@ -1512,7 +1537,10 @@ fn catalog_fingerprint_changes_on_any_scope_commit_and_is_deterministic() {
         schema: TableSchema::new("other_table", vec![col("value", ColumnType::Text, false)]),
         if_not_exists: false,
     });
-    store.commit_txn_batch(&txn_b, &batch_b, 102).unwrap();
+    store
+        .as_request()
+        .commit_txn_batch(&txn_b, &batch_b, 102)
+        .unwrap();
     let page_b = store.row_snapshot("other_table", None, None).unwrap();
     assert_eq!(
         page_b.source_authority_digest,
@@ -1520,6 +1548,7 @@ fn catalog_fingerprint_changes_on_any_scope_commit_and_is_deterministic() {
     );
     assert_eq!(page_b.source_epoch, 2);
     let replay = store
+        .as_request()
         .commit_txn_batch(&create_metrics_txn(), &sql_batch("fp-a"), 103)
         .unwrap();
     assert!(replay.replayed);

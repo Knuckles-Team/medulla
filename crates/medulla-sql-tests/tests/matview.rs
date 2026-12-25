@@ -2,6 +2,7 @@
 //! store builders the wire commits.
 #![cfg(feature = "sql")]
 
+use crate::as_request::AsRequest as _;
 use medulla_graph_core::graph::GraphCore;
 use medulla_sql::sql::exec_sql_typed_with_tables;
 use medulla_sql_lang::sql::classify::{classify, StatementKind};
@@ -23,6 +24,7 @@ static COMMITS: AtomicU64 = AtomicU64::new(0);
 fn commit(store: &TableStore, txn: &TableTxn) {
     let n = COMMITS.fetch_add(1, Ordering::SeqCst) + 1;
     store
+        .as_request()
         .commit_txn_batch(
             txn,
             &commit_batch::batch(store, &format!("mv-{n}"), &format!("idem-mv-{n}")),

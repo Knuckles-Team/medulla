@@ -3,6 +3,7 @@
 //! view rows with the defining `SELECT` as an unordered multiset after every commit.
 #![cfg(feature = "sql")]
 
+use crate::as_request::AsRequest as _;
 use medulla_graph_core::graph::GraphCore;
 use medulla_sql::sql::exec_sql_typed_with_tables;
 use medulla_sql_lang::sql::matview_compile::compile_incremental_sql;
@@ -23,6 +24,7 @@ static COMMITS: AtomicU64 = AtomicU64::new(0);
 fn commit(store: &TableStore, txn: &TableTxn) {
     let n = COMMITS.fetch_add(1, Ordering::SeqCst) + 1;
     store
+        .as_request()
         .commit_txn_batch(
             txn,
             &commit_batch::batch(store, &format!("mvi-{n}"), &format!("idem-mvi-{n}")),

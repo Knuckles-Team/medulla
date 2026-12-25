@@ -47,6 +47,7 @@ path = "tests/integration.rs"
 
 [dev-dependencies]
 medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
+medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }

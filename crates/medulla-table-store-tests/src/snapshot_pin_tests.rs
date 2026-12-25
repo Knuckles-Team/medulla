@@ -1,6 +1,7 @@
 //! What a transaction pins at `BEGIN` while another commit is in progress, and after a reopen
 //! (MEDULLA-ENGINE-PARITY-R002.2).
 
+use crate::as_request::AsRequest as _;
 use crate::store_tests::{reopen, sql_batch_at};
 use medulla_result_types::row_predicate::{CmpOp, RowPredicate};
 use medulla_table_catalog::{TableTxn, TxnOp};
@@ -11,6 +12,7 @@ use std::sync::{Arc, Mutex};
 fn commit(store: &TableStore, id: &str, txn: &TableTxn) -> Result<(), String> {
     let version = store.mutation_version("tenant-a", "graph-a")?;
     store
+        .as_request()
         .commit_txn_batch(txn, &sql_batch_at(id, version), 100)
         .map(drop)
 }
