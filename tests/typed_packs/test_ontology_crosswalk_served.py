@@ -133,10 +133,7 @@ def test_core_metadata_crosswalks() -> None:
             assert report.declared == len(report.mapped) + len(report.unmapped)
             assert all(u.class_iri not in report.mapped for u in report.unmapped)
             assert all(u.reason == "no_declared_mapping" for u in report.unmapped)
-            classes = await reasoning.send_graph_schema_classes(
-                client, {"kind": "class", "cursor": None, "limit": 1000}
-            )
-            committed_classes = {term.iri for term in classes.terms}
+            committed_classes = await _committed_classes(client)
             for source, _, _ in GOLDEN:
                 assert source in committed_classes
         finally:
@@ -323,13 +320,8 @@ def test_crosswalk_evidence_matches_committed_records() -> None:
                 assert len(served.crosswalk_digest) == 64
                 assert served.source_id == f"pack:{connector}"
             # Independent readback of the committed classes the records name.
-            classes = await reasoning.send_graph_schema_classes(
-                client, {"kind": "class", "cursor": None, "limit": 1000}
-            )
-            assert classes.composed_digest == composed
-            assert {r["source_class_iri"] for r in records.values()} <= {
-                term.iri for term in classes.terms
-            }
+            named = {r["source_class_iri"] for r in records.values()}
+            assert named <= await _committed_classes(client, composed)
         finally:
             await client.close()
 
@@ -439,14 +431,17 @@ def _domain_entries(connector: str, fixture, revision: str, **override):
     ]
 
 
-async def _committed_classes(client) -> set[str]:
-    """Every committed class IRI, paged by cursor until exhausted."""
+async def _committed_classes(client, composed: str | None = None) -> set[str]:
+    """Every committed class IRI, paged by cursor until exhausted.
+
+    `composed` is the digest that each page has to name."""
     found: set[str] = set()
     cursor = None
     while True:
         page = await reasoning.send_graph_schema_classes(
             client, {"kind": "class", "cursor": cursor, "limit": 500}
         )
+        assert composed in (None, page.composed_digest)
         found.update(term.iri for term in page.terms)
         cursor = getattr(page, "next_cursor", None)
         if not cursor:
