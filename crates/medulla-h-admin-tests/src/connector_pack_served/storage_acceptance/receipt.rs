@@ -170,20 +170,20 @@ async fn committed_multi_intent_receipt_binds_all_effects_and_survives_replay() 
     let store = served.state.write().await.ensure_agent_library().unwrap();
     let (record, receipt) = evidence(&store, &imported.batch_id);
     let intents = &record.batch.outbox;
-    assert_eq!(intents.len(), 4, "server, two tools, and pack");
+    assert_eq!(intents.len(), 2, "the server and two tools, and the pack");
     let mut components = std::collections::BTreeSet::new();
-    for intent in &intents[..3] {
-        assert_eq!(intent.topic, "medulla.agent-component.revision.v1");
-        let event: medulla_agent_types::agent_component::AgentComponentOutboxEvent =
-            medulla_storage_recovery::codec::decode_ledger_record(&intent.payload).unwrap();
-        event.validate().unwrap();
-        assert!(components.insert(event.component.component_id));
+    assert_eq!(intents[0].topic, "medulla.agent-component.revision.v1");
+    let event: medulla_agent_types::agent_component::AgentComponentOutboxEvent =
+        medulla_storage_recovery::codec::decode_ledger_record(&intents[0].payload).unwrap();
+    event.validate().unwrap();
+    for revision in event.revisions {
+        assert!(components.insert(revision.component_id));
     }
     assert!(components.contains(&format!("mcp:{CONNECTOR}/tool/a")));
     assert!(components.contains(&format!("mcp:{CONNECTOR}/tool/b")));
-    assert_eq!(intents[3].topic, CONNECTOR_PACK_IMPORT_TOPIC);
+    assert_eq!(intents[1].topic, CONNECTOR_PACK_IMPORT_TOPIC);
     let pack_record: PackImportRecord =
-        medulla_storage_recovery::codec::decode_ledger_record(&intents[3].payload).unwrap();
+        medulla_storage_recovery::codec::decode_ledger_record(&intents[1].payload).unwrap();
     assert!(components.contains(&pack_record.server.component.component_id));
     assert_eq!(pack_record.record_id, imported.record_id);
     assert_eq!(pack_record.pack_digest, imported.pack_digest);

@@ -96,6 +96,16 @@ pub fn component_iri(tenant: &str, component_id: &str) -> String {
     )
 }
 
+/// Whether [`project_component`] ever projects a component of `kind`.
+pub fn projects(kind: AgentComponentKind) -> bool {
+    matches!(
+        kind,
+        AgentComponentKind::A2aAgentCard
+            | AgentComponentKind::GuardrailRule
+            | AgentComponentKind::ModelProfile
+    )
+}
+
 /// The triples of one published component revision (MEDULLA-ORCH-VOCAB-R003.6). Only a
 /// published component of a projected kind projects; every other kind and every revision that is
 /// retired or withdrawn projects nothing. For an A2A agent card, in this order: `a :A2AAgentCard`,

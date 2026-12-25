@@ -20,18 +20,18 @@ use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
+use medulla_types_contract::contract::Digest256;
 use redb::ReadableTable;
 
 use super::{ConnectorPackHeadRow, ConnectorPackMemberRow};
 use crate::connector_pack::undecodable::ConnectorPackUndecodableExt;
+use medulla_agent_types::agent_component::MAX_EVENT_REVISIONS;
 use medulla_persistence_records::agent_component::component_tables;
+use medulla_persistence_records::agent_component::events::revision_pages;
 use medulla_persistence_records::agent_component::ComponentLayer;
 use medulla_persistence_records::agent_library::validate_context;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::agent_revision::apply_revision_rows;
-use medulla_persistence_records::agent_revision::revision_key;
-use medulla_persistence_records::agent_revision::revision_operations;
-use medulla_persistence_records::agent_revision::revision_outbox_headers;
 use medulla_persistence_records::agent_revision::RevisionLayer;
 use medulla_persistence_records::agent_template::{template_tables, TemplateLayer};
 use medulla_persistence_records::connector_pack_rows::admitted::{
@@ -342,38 +342,48 @@ pub(super) fn import_event(record: &PackImportRecord) -> Result<MutationOutboxIn
     })
 }
 
-/// The component revisions a pack write commits, as operations plus one
-/// `medulla.agent-component.revision.v1` intent each -- exactly what a direct
-/// publish of each revision would have emitted.
+/// The component revisions a pack write commits: for each page of them one operation and one
+/// `medulla.agent-component.revision.v1` event that names them. Their number is not bounded.
 pub(super) fn component_effects(
     components: &[ConnectorPackComponentCommit],
     templates: &[ConnectorPackTemplateCommit],
     context: &medulla_agent_types::agent_library::AgentLibraryMutationContext,
 ) -> Result<PackWriteEffects, String> {
-    let mut operations = Vec::with_capacity(components.len() + 1);
-    let mut outbox = Vec::with_capacity(components.len() + 1);
-    for component in components {
-        operations.extend(revision_operations::<ComponentLayer>(
-            component.kind,
-            &component.entry,
-        ));
-        let event = ComponentLayer::encode_outbox_event(component.kind, &component.entry, context)?;
-        outbox.push(MutationOutboxIntent {
-            topic: ComponentLayer::TOPIC.to_string(),
-            key: revision_key(&ComponentLayer::revision_definition(&component.entry)),
-            payload: event,
-            headers: revision_outbox_headers::<ComponentLayer>(&component.entry),
-        });
+    let mut operations = Vec::new();
+    let mut outbox = Vec::new();
+    let revisions = components.iter().map(|one| (one.kind, &one.entry));
+    for page in revision_pages(revisions, context)? {
+        operations.push(page_operation("agent_component_page", page.digest));
+        outbox.push(page.intent);
     }
     // A template has no event of its own: the event of the pack's catalog covers it.
-    for template in templates {
-        operations.extend(revision_operations::<TemplateLayer>(
-            template.kind,
-            &template.entry,
-        ));
+    for page in templates.chunks(MAX_EVENT_REVISIONS) {
+        let mut fields = Vec::with_capacity(page.len() * 3);
+        for one in page {
+            let verb = TemplateLayer::verb(one.kind).as_str();
+            fields.push(verb.as_bytes().to_vec());
+            fields.push(one.entry.entry_revision.to_be_bytes().to_vec());
+            fields.push(one.entry.definition_digest.as_bytes().to_vec());
+        }
+        let fields: Vec<&[u8]> = fields.iter().map(Vec::as_slice).collect();
+        let digest = Digest256::framed(b"medulla/agent-template-page/v1", &fields)?;
+        operations.push(page_operation("agent_template_page", digest.to_hex()));
     }
     renumber(&mut operations)?;
     Ok(PackWriteEffects { operations, outbox })
+}
+
+fn page_operation(event_type: &str, digest: String) -> MutationOperation {
+    MutationOperation {
+        ordinal: 0,
+        surface: MutationSurface::Lifecycle,
+        domain: DurabilityDomain::ControlPlane,
+        method: Method::ApplyMutation {
+            event_type: event_type.to_string(),
+            query: digest,
+            idempotency_key: None,
+        },
+    }
 }
 
 /// Give every operation its batch ordinal.

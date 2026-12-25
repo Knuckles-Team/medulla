@@ -31,9 +31,30 @@ async fn snapshot(served: &Served) -> serde_json::Value {
         .connector_pack_refusal_snapshot(TENANT)
 }
 
+/// The revisions `events` name: component, revision and change, in their order.
+fn named(events: &[&MutationOutboxRecord]) -> Vec<(String, u64)> {
+    let mut named = Vec::new();
+    for row in events {
+        assert_eq!(row.intent.topic, "medulla.agent-component.revision.v1");
+        let event: AgentComponentOutboxEvent =
+            medulla_storage_recovery::codec::decode_ledger_record(&row.intent.payload).unwrap();
+        event.validate().unwrap();
+        assert_eq!(event.tenant_id, TENANT);
+        let (first, count) = (&event.revisions[0], event.revisions.len());
+        assert_eq!(
+            row.intent.key,
+            format!("{TENANT}:{}:{}", first.component_id, first.entry_revision)
+        );
+        assert_eq!(row.intent.headers["revisions"], count.to_string());
+        let revisions = event.revisions.into_iter();
+        named.extend(revisions.map(|one| (one.component_id, one.entry_revision)));
+    }
+    named
+}
+
 // spec: MEDULLA-DECISION-ENGINE-R073.1
 #[tokio::test]
-async fn multi_component_import_emits_one_durable_event_per_component() {
+async fn an_import_names_each_component_revision_in_one_durable_event() {
     let served = Served::new();
     bind(&served, CONNECTOR, ADMIN).await;
     let pack = build_pack(
@@ -47,27 +68,25 @@ async fn multi_component_import_emits_one_durable_event_per_component() {
         .iter()
         .filter(|row| row.batch_id == receipt.batch_id)
         .collect();
-    assert_eq!(rows.len(), 4, "server, two tools, and the pack import");
-    let mut component_ids = BTreeSet::new();
-    for (ordinal, row) in rows[..3].iter().enumerate() {
-        assert_eq!(row.ordinal, ordinal as u32);
-        assert_eq!(row.intent.topic, "medulla.agent-component.revision.v1");
-        let event: AgentComponentOutboxEvent =
-            medulla_storage_recovery::codec::decode_ledger_record(&row.intent.payload).unwrap();
-        event.validate().unwrap();
-        assert_eq!(event.component.tenant_id, TENANT);
-        assert_eq!(event.component.entry_revision, 1);
-        assert!(component_ids.insert(event.component.component_id.clone()));
-        assert_eq!(
-            row.intent.key,
-            format!("{TENANT}:{}:1", event.component.component_id)
-        );
-    }
+    assert_eq!(
+        rows.len(),
+        2,
+        "the server and two tools, and the pack import"
+    );
+    assert_eq!(rows[0].ordinal, 0);
+    let component_ids: BTreeSet<String> = named(&rows[..1])
+        .into_iter()
+        .map(|(id, revision)| {
+            assert_eq!(revision, 1);
+            id
+        })
+        .collect();
+    assert_eq!(component_ids.len(), 3);
     assert!(component_ids.contains(&format!("mcp:{CONNECTOR}/tool/a")));
     assert!(component_ids.contains(&format!("mcp:{CONNECTOR}/tool/b")));
-    assert_eq!(rows[3].ordinal, 3);
-    assert_eq!(rows[3].intent.topic, CONNECTOR_PACK_IMPORT_TOPIC);
-    assert_eq!(rows[3].intent.headers["record_id"], receipt.record_id);
+    assert_eq!(rows[1].ordinal, 1);
+    assert_eq!(rows[1].intent.topic, CONNECTOR_PACK_IMPORT_TOPIC);
+    assert_eq!(rows[1].intent.headers["record_id"], receipt.record_id);
     let repeated: PackImportResult = ok(
         "unchanged import",
         import(&served, &pack, Some(head_of(&receipt))).await,
