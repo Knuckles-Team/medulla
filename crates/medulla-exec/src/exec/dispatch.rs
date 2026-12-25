@@ -49,7 +49,27 @@ pub(crate) fn is_epistemic_op(op: &Op) -> bool {
 /// Grouped by theme into the tier functions below purely to keep each match's own arm
 /// count under the complexity cap — [`Op`] itself, and every arm's behavior, is
 /// unchanged; each tier is exactly the arms that theme always had.
+///
+/// Under a row filter a step that reads the graph answers the permitted rows alone, so no step, no
+/// budget and no reordering ever meets another one (MEDULLA-FEDERATED-QUERY-R706.13).
 pub fn apply(op: &Op, input: StageInput, ctx: &PlanCtx) -> Result<RowSet, String> {
+    let Some(permitted) = super::permitted::Permitted::of(ctx) else {
+        return apply_to(op, input, ctx);
+    };
+    let input = match (input, op) {
+        (StageInput::NoneYet, Op::Filter { .. } | Op::AsOf { .. }) => {
+            StageInput::Rows(permitted.rows(expand::scan_all(ctx.view)))
+        }
+        (input, _) => input,
+    };
+    let out = apply_to(op, input, ctx)?;
+    Ok(match medulla_exec_incremental::policy_mask::passes_on(op) {
+        true => out,
+        false => permitted.rows(out),
+    })
+}
+
+fn apply_to(op: &Op, input: StageInput, ctx: &PlanCtx) -> Result<RowSet, String> {
     match op {
         Op::Scan { .. }
         | Op::ScanAll {}

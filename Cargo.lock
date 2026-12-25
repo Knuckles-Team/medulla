@@ -6066,6 +6066,7 @@ dependencies = [
  "medulla-semantic-index",
  "medulla-shacl",
  "medulla-sql",
+ "medulla-sql-lang",
  "medulla-stream",
  "medulla-tensor",
  "medulla-text",

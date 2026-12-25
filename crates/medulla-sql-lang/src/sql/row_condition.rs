@@ -203,6 +203,10 @@ fn literal(expr: &Expr) -> Option<Value> {
             _ => None,
         },
         Expr::Nested(inner) => literal(inner),
+        // A text in double quotes beside a comparison is a value: a filter compares no two columns.
+        Expr::Identifier(name) if name.quote_style == Some('"') => {
+            Some(Value::String(name.value.clone()))
+        }
         _ => None,
     }
 }

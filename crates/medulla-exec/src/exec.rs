@@ -33,7 +33,6 @@ use medulla_exec_incremental::exec::reason;
 use medulla_exec_incremental::exec::referenced_properties;
 #[cfg(feature = "timeseries")]
 use medulla_exec_incremental::exec::skill_op;
-use medulla_exec_incremental::exec::sql_literal;
 #[cfg(feature = "text")]
 use medulla_exec_incremental::exec::topic;
 use medulla_exec_incremental::exec::vector_rank;
@@ -62,6 +61,7 @@ pub(crate) mod dispatch;
 mod decay_cluster;
 mod group;
 mod order;
+mod permitted;
 pub mod propagate;
 pub mod propagate_history;
 mod string_eq;
@@ -476,10 +476,7 @@ pub fn plan_optimize(plan: Plan, ctx: &PlanCtx) -> Plan {
     // cheaper-but-equivalent one (CONCEPT:MEDULLA-KG.query.xmodal-cost-optimizer). The runtime
     // kill-switch `MEDULLA_COST_OPT=0` short-circuits back to the Lane-0 identity
     // passthrough — byte-for-byte the pre-optimizer fold — leaving `execute` unchanged.
-    // A step placed before a row filter would meet the rows it hides, so a filtered plan runs in
-    // the order it was written (MEDULLA-FEDERATED-QUERY-R706.13).
-    let filtered = ctx.policies.is_some_and(|set| !set.row_filters.is_empty());
-    if crate::optimizer::enabled() && !filtered {
+    if crate::optimizer::may_reorder(ctx) {
         crate::optimizer::optimize(&plan, ctx)
     } else {
         plan
@@ -600,7 +597,7 @@ where
         ctx.budget.check_interactive(touched)?;
         Ok(out)
     };
-    if !crate::optimizer::enabled() {
+    if !crate::optimizer::may_reorder(ctx) {
         // The global cost-optimizer kill-switch also disables the runtime feedback
         // loop below — byte-for-byte the pre-optimizer left fold.
         let mut cur = StageInput::NoneYet;
@@ -1603,11 +1600,6 @@ fn filter_op(ctx: &PlanCtx, preds: &[Pred], input: StageInput) -> Result<RowSet,
         relational.push(p.clone());
     }
 
-    // MEDULLA-FEDERATED-QUERY-R706.13: a row filter of the graph is judged row by row. It reads
-    // the rows it hides, so it may neither fail on one nor tell of it.
-    if ctx.policies.is_some_and(|set| set.is_row_filter(preds)) {
-        return Ok(kept_by_policy(ctx.view, preds, input));
-    }
     // Predicate pushdown across the modality boundary: behind another stage the relational
     // scan reads the rows given instead of the whole graph; an empty set of them is no reason
     // to read it.
@@ -1623,7 +1615,8 @@ fn filter_op(ctx: &PlanCtx, preds: &[Pred], input: StageInput) -> Result<RowSet,
     // DataFusion entirely for this exact shape; every other predicate shape (including
     // an equality on a SAME-NAMED ordinary JSON property, which this must never
     // misfire on) still goes through the real SQL leg unchanged.
-    let passed = relational_ids(ctx.view, &relational, restrict.as_deref())?;
+    let passed = relational_ids(ctx.view, &relational, restrict.as_deref())
+        .map_err(|error| permitted::told(ctx, error))?;
     // Preserve the input's order (so a vector-first plan stays ranked); if there was no
     // input (Filter is the source), the SQL order is the order.
     let mut out = match input {
@@ -1658,35 +1651,6 @@ fn filter_op(ctx: &PlanCtx, preds: &[Pred], input: StageInput) -> Result<RowSet,
 }
 
 // ── the document/JSON leg — medulla-core::jsonpath over the GraphView blobs (MEDULLA-084) ──
-
-/// The rows every one of `preds` holds for, in their order.
-fn kept_by_policy(view: &GraphView, preds: &[Pred], input: StageInput) -> RowSet {
-    let keeps = |blob: &[u8]| {
-        medulla_types::msgpack::decode_property_object(blob)
-            .is_ok_and(|row| medulla_exec_incremental::pred_eval::all_hold(&row, preds))
-    };
-    match input {
-        StageInput::NoneYet => RowSet::from_ids(
-            view.node_properties
-                .iter()
-                .filter(|(_, blob)| keeps(blob.as_slice()))
-                .map(|(id, _)| id.clone()),
-        ),
-        StageInput::Rows(rows) => {
-            let kept: HashSet<&str> = rows
-                .rows()
-                .iter()
-                .map(|row| row.id.as_str())
-                .filter(|id| {
-                    view.node_properties
-                        .get(*id)
-                        .is_some_and(|blob| keeps(blob.as_slice()))
-                })
-                .collect();
-            rows.intersect_keep_order(&kept)
-        }
-    }
-}
 
 /// Is `pred` a JSONPath predicate (evaluated per-row by `medulla_graph_core::jsonpath`, NOT lowered
 /// to SQL)? (CONCEPT:MEDULLA-KG.compute.json-deep-indexing.)

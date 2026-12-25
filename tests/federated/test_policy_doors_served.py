@@ -1033,6 +1033,87 @@ def test_a_plan_tells_nothing_of_a_row_the_filter_hides(
             assert (f"{label}-39" in answer) is found, (prop, answer[:300])
 
 
+def _shape(doors: Doors, label: str) -> None:
+    """A shape that drops the drafts of this label from every result."""
+    shape = f"""
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix : <https://knuckles-team.github.io/ontology/core#> .
+:NoDraft a sh:NodeShape ;
+    sh:targetClass :{label} ;
+    sh:not [ sh:property [ sh:path :status ; sh:hasValue "draft" ] ] .
+"""
+    doors.system.nodes.add(
+        f"shape-{uuid.uuid4().hex[:8]}",
+        {
+            "type": "QueryPolicy",
+            "kind": "shape",
+            "shape_turtle": shape,
+            "effect": "filter",
+        },
+    )
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R706.13")
+def test_an_error_under_a_shape_quotes_no_value(doors: Doors) -> None:
+    """A shape judges the result, so a condition meets the row and quotes nothing."""
+    label, held = f"{doors.label}Zip", f"zip-{uuid.uuid4().hex}"
+    row = {"type": label, "zip": held, "_shared_scope": "org"}
+    doors.system.nodes.add(f"{label}-draft", row | {"status": "draft"})
+    asks: tuple[Callable[[], Any], ...] = (
+        lambda: _uql(doors, f"MATCH (:{label}) |> WHERE zip > 5"),
+        lambda: doors.native(
+            "UnifiedQuery",
+            plan={
+                "ops": [
+                    {"Scan": {"label": label}},
+                    {"Filter": {"preds": [{"GtNum": {"prop": "zip", "n": 5.0}}]}},
+                ]
+            },
+        ),
+    )
+    for ask in asks:
+        with pytest.raises(Exception, match=held):
+            ask()
+    _shape(doors, label)
+    assert f"{label}-draft" not in _text(_uql(doors, f"MATCH (:{label})"))
+    for ask in asks:
+        with pytest.raises(Exception, match="cannot be judged") as refused:
+            ask()
+        assert held not in str(refused.value)
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R022")
+def test_as_of_alone_keeps_the_rules_of_a_row(doors: Doors) -> None:
+    """It reads what `MATCH ()` reads, less the rows out of their time. Of a marked row
+    both tell the id and nothing it holds."""
+    label, now = doors.label, int(time.time() * 1000)
+    tag = f"tag.{uuid.uuid4().hex[:8]}"
+    doors.system.nodes.add(f"marking:{tag}", {"type": "Marking"})
+    for name, properties in {
+        "marked": {"_markings": [tag], "status": "draft"},
+        "ended": {"valid_from": 0, "valid_until": now - 60_000},
+        "coming": {"valid_from": now + 60_000},
+        "draft": {"status": "draft"},
+        "plain": {},
+    }.items():
+        row = {"type": label, "_shared_scope": "org"} | properties
+        doors.system.nodes.add(f"{label}-{name}", row)
+
+    def told() -> set[str]:
+        text = _text(_uql(doors, f"AS OF @{now}"))
+        names = ("marked", "ended", "coming", "draft", "plain")
+        return {name for name in names if f"{label}-{name}" in text}
+
+    assert told() == {"marked", "draft", "plain"}
+    drafts = _text(_uql(doors, "WHERE status = 'draft'"))
+    assert f"{label}-draft" in drafts and f"{label}-marked" not in drafts
+    _shape(doors, label)
+    assert told() == {"marked", "plain"}
+    BINDING["row_filter"](doors)
+    with pytest.raises(Exception, match=REFUSED):
+        told()
+
+
 def test_no_step_of_a_plan_meets_a_row_the_filter_hides(doors: Doors) -> None:
     """A step that fails on an empty input counts the rows that remain."""
     doors.system.nodes.add(
