@@ -364,7 +364,11 @@ impl RouterMergeEffects<'_> {
         if named.is_empty() {
             return refusal;
         }
-        let more = if named.len() > NAMED_DECISIONS { ", ..." } else { "" };
+        let more = if named.len() > NAMED_DECISIONS {
+            ", ..."
+        } else {
+            ""
+        };
         named.truncate(NAMED_DECISIONS);
         format!(
             "{refusal}. An administrator merges this branch, because it changes records of a \

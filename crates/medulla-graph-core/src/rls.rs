@@ -517,8 +517,12 @@ pub const ACCESS_KEYS: [&str; 5] = [
 
 /// Give `written` the access keys of the row `stored` that it replaces, for an operation of the
 /// engine that builds a stored record anew. A key it names itself stays as written.
-pub fn carry_access(stored: Option<&[u8]>, written: &mut serde_json::Map<String, serde_json::Value>) {
-    let Some(row) = stored.and_then(|row| medulla_types::msgpack::decode_property_object(row).ok()) else {
+pub fn carry_access(
+    stored: Option<&[u8]>,
+    written: &mut serde_json::Map<String, serde_json::Value>,
+) {
+    let Some(row) = stored.and_then(|row| medulla_types::msgpack::decode_property_object(row).ok())
+    else {
         return;
     };
     for key in ACCESS_KEYS {

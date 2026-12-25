@@ -17,6 +17,7 @@ use medulla_capabilities::rows::{method_rows, RowsOf};
 use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 use medulla_catalog_types::fleet_catalog::registry_record_fields;
 use medulla_graph_core::graph::{edge_endpoint_not_found, GraphCore, GraphSnapshot};
+use medulla_graph_core::rls::{carry_access, ACCESS_KEYS};
 use medulla_graph_core::rls::{
     markings_of_scopes, required_markings, source_access, RequiredMarkings, HELD_KEYS,
     MARKINGS_KEY, SOURCE_ACCESS_MARKINGS_KEY,
@@ -25,7 +26,6 @@ use medulla_graph_core::row_markings::{missing_markings, piece_of};
 use medulla_isolation::isolation::row_write::WriteShape;
 use medulla_isolation::isolation::steward_rows::{stewarded_assets, writes_only_approval_fields};
 use medulla_isolation::isolation::IsolationLayer;
-use medulla_graph_core::rls::{carry_access, ACCESS_KEYS};
 use medulla_kernel::graph_delta::GraphRowDelta;
 use medulla_kernel::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
 use medulla_protocol_types::protocol::Method;

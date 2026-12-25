@@ -456,11 +456,7 @@ fn changes_a_review(current: Option<&Row>, after: Option<&Row>) -> bool {
 }
 
 /// Whether a write makes a row one of `records` or changes a key that says what one decides.
-fn changes_a_record(
-    records: &[(&str, &str, &[&str])],
-    current: Option<&Row>,
-    now: &Row,
-) -> bool {
+fn changes_a_record(records: &[(&str, &str, &[&str])], current: Option<&Row>, now: &Row) -> bool {
     let differs = |key: &str| current.and_then(|row| row.get(key)) != now.get(key);
     records.iter().any(|(label, marker, keys)| {
         let is_one = |row: &Row| row.contains_key(*marker) && is_any(row, &[*label]);
@@ -520,7 +516,12 @@ const GIVEN_RECORDS: [(&str, &str, &[&str]); 5] = [
     (
         "GateDecision",
         "gateOutcome",
-        &["decisionRequest", "gateApprover", "gateSignedAt", "gateReason"],
+        &[
+            "decisionRequest",
+            "gateApprover",
+            "gateSignedAt",
+            "gateReason",
+        ],
     ),
     (
         "ActionRecord",
@@ -574,7 +575,9 @@ fn claims_an_approval(current: Option<&Row>, after: Option<&Row>) -> bool {
 /// Whether a write ends the legal hold of a row or removes a row that is under one
 /// (MEDULLA-IDENTITY-R760.32). The source that placed a hold may end it.
 fn lifts_a_legal_hold(current: Option<&Row>, after: Option<&Row>) -> bool {
-    let set = |value: Option<&serde_json::Value>| value.and_then(serde_json::Value::as_bool) == Some(true);
+    let set = |value: Option<&serde_json::Value>| {
+        value.and_then(serde_json::Value::as_bool) == Some(true)
+    };
     // The retention of memories reads the first place, the one of documents the second.
     let places = |row: Option<&Row>| {
         [
@@ -1532,7 +1535,11 @@ mod tests {
         admitted["state"] = "admitted".into();
         assert!(!writes("urn:proposal", &admitted, false));
         // The label alone names a row of another trade, and a note beside a record changes nothing.
-        assert!(writes("urn:new", &serde_json::json!({"type": "ActionRecord"}), false));
+        assert!(writes(
+            "urn:new",
+            &serde_json::json!({"type": "ActionRecord"}),
+            false
+        ));
         let mut noted = given[0].clone();
         noted["note"] = "read".into();
         assert!(writes("urn:proposal", &noted, false));
@@ -1544,7 +1551,10 @@ mod tests {
             serde_json::json!({"op": "add_node", "id": "urn:gate", "properties": given[3]}),
         ];
         let stored = |id: &str| rows.stored(id).unwrap();
-        assert_eq!(decisions_changed(&batch, stored), ["urn:proposal", "urn:gate"]);
+        assert_eq!(
+            decisions_changed(&batch, stored),
+            ["urn:proposal", "urn:gate"]
+        );
         // A person asks; the decision is not theirs to write.
         assert!(writes("urn:new", &request("pending"), false));
         assert!(!writes("urn:pending", &request("approved"), false));
@@ -1581,7 +1591,9 @@ mod tests {
         let rows = Rows(vec![
             (
                 "urn:memory",
-                blob(serde_json::json!({"type": "Memory", "_owner_id": "alice", "legal_hold": true})),
+                blob(
+                    serde_json::json!({"type": "Memory", "_owner_id": "alice", "legal_hold": true}),
+                ),
             ),
             (
                 "urn:document",
