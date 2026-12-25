@@ -553,8 +553,10 @@ Whether a step reads a source is decided by its place, never by the number of ro
 is why they are listed as source-capable above. Behind another step they only narrow what they are given:
 once a step leaves nothing, nothing but a new source makes rows (`MATCH (:Doc) |> LIMIT 0 |> WHERE
 year > 0` is empty), so two narrowers commute (`MEDULLA-KG.query.empty-set-commutativity`;
-`plan_proptest::an_empty_intermediate_stays_empty` and `filter_and_asof_commute`). Start pipelines with an explicit
-source.
+`plan_proptest::an_empty_intermediate_stays_empty` and `filter_and_asof_commute`).
+A pipeline may begin with any of them: `REASON <http://ex/Device> |> LIMIT 5`, `AS OF @1700000000 |>
+LIMIT 10`, `EVIDENCE FOR 'c1'`. Putting a `MATCH` of no rows in front to make them read the graph
+answers nothing.
 
 ## Bounds and read-only guarantee
 

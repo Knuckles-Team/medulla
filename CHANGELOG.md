@@ -79,8 +79,18 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
 - A query whose earlier step left no rows answers no rows. Before, a `WHERE`, `AS OF`, `REASON`, `FOREIGN
   SCAN ... JOIN` or belief step behind an empty one read the whole graph again: `MATCH (:Doc) |> LIMIT 0
   |> WHERE year > 0` answered every matching node, of any label. The same holds for incremental views. A
-  query that put a `MATCH` of no rows before `REASON` to read every inferred member starts with `REASON` now
-  (MEDULLA-FEDERATED-QUERY-R022).
+  query that put a `MATCH` of no rows in front to make the next step read the graph begins with that step now
+  (MEDULLA-FEDERATED-QUERY-R022):
+
+  | Before | Now |
+  |---|---|
+  | `MATCH (:NoSuchLabel) \|> REASON <http://ex/Device>` | `REASON <http://ex/Device>` |
+  | `MATCH (:NoSuchLabel) \|> AS OF @1700000000` | `AS OF @1700000000` |
+  | `MATCH (:NoSuchLabel) \|> WHERE year > 2020` | `WHERE year > 2020` |
+  | `MATCH (:NoSuchLabel) \|> EVIDENCE FOR 'c1'` | `EVIDENCE FOR 'c1'` |
+
+  The other belief steps and `FOREIGN SCAN 'x' JOIN` follow the same form. `WHERE` and `AS OF` as the only step
+  of a query are answered; they were refused with `QUERY_UNSCOPABLE`.
 - `System` and an administrator can import the image of a graph with rows of several owners again; each
   row keeps its owner (MEDULLA-IDENTITY-R760.6).
 - A deletion that is refused because the graph holds a governance record no longer takes the grants of

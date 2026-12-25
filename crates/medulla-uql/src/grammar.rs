@@ -349,7 +349,7 @@ pub const PRODUCTIONS: &[Production] = &[
        | \"CONDITIONAL\" ( \"BERNOULLI\" num num | \"GAUSSIAN\" num_list \"VARIANCE\" num ) \
        | \"SAMPLE\" \"SEED\" int )",
       "Probabilistic{query}", "MATCH (:Risk) |> PROB MARGINAL AT 0.5"),
-    p("belief_as_of", Stage, &["BELIEF"], Some(Epistemic), "\"BELIEF\" \"AS\" \"OF\" ts",
+    p("belief_as_of", SourceOrStage, &["BELIEF"], Some(Epistemic), "\"BELIEF\" \"AS\" \"OF\" ts",
       "BeliefAsOf{ts}", "MATCH (:Claim) |> BELIEF AS OF @1700000000"),
     p("source_reliability", Stage, &["SOURCE"], Some(Epistemic),
       "\"SOURCE\" \"RELIABILITY\" id", "SourceReliability{source_id}",
