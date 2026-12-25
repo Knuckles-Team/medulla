@@ -7,10 +7,10 @@
 use std::collections::BTreeSet;
 
 use medulla_source_types::delivery::{
-    AssignmentReport, AssignmentState, Delivery, DeliveryInput, DeliveryProposal, DeliveryQuestion,
-    DeliveryReportRefusal, DeliveryReportState, DeliveryReportWrite, DeliveryStage, FeedbackKind,
-    InputSource, ProposalState, ANSWER_INVALID, ANSWER_MAX_CHARS, DELIVERY_NO_QUESTION,
-    QUESTION_MAX_CHARS,
+    AssignmentEvent, AssignmentReport, AssignmentState, Delivery, DeliveryInput, DeliveryProposal,
+    DeliveryQuestion, DeliveryReportRefusal, DeliveryReportState, DeliveryReportWrite,
+    DeliveryStage, FeedbackKind, InputSource, ProposalState, ANSWER_INVALID, ANSWER_MAX_CHARS,
+    DELIVERY_NO_QUESTION, QUESTION_MAX_CHARS,
 };
 
 /// Apply one report to `delivery`. `known_verdicts` is the set of gate verdict IDs of the
@@ -57,8 +57,8 @@ pub fn record_report(
     let mut next = delivery.clone();
     let seq = next.next_seq();
     let assignment = &mut next.assignments[index];
-    if assignment.state.can_move_to(AssignmentState::Running) {
-        assignment.state = AssignmentState::Running;
+    if let Ok(running) = assignment.state.apply(AssignmentEvent::Start) {
+        assignment.state = running;
     }
     assignment.report = Some(AssignmentReport {
         state: write.state,

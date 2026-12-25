@@ -298,16 +298,10 @@ impl MethodHandler for PlaneHandler {
 /// layout past the query depth limit with every newly served RPC.
 pub fn dispatch_request_method<'a>(
     state: &'a Arc<RwLock<ServerState>>,
-    req: Judged,
-    verified_context: &'a VerifiedRequestContext,
+    req: Judged<'a>,
     authority: DispatchAuthority,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Response> + Send + 'a>> {
-    Box::pin(dispatch_request_method_inner(
-        state,
-        req,
-        verified_context,
-        authority,
-    ))
+    Box::pin(dispatch_request_method_inner(state, req, authority))
 }
 
 /// MEDULLA-FEDERATED-QUERY-R731: an `analytical` `UnifiedQuery` or `Sparql` is not run by its
@@ -383,10 +377,10 @@ fn analytical_query_job(
 
 async fn dispatch_request_method_inner(
     state: &Arc<RwLock<ServerState>>,
-    req: Judged,
-    verified_context: &VerifiedRequestContext,
+    req: Judged<'_>,
     authority: DispatchAuthority,
 ) -> Response {
+    let verified_context = req.caller();
     let (req, ask_again) = req.into_parts();
     let method = analytical_query_job(req.method, &req.graph, verified_context);
     // MEDULLA-UNIFIED-DATA-PLANE-R795.1: an `IcvConfigure` that names another graph is

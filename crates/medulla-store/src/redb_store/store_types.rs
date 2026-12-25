@@ -287,13 +287,33 @@ impl<'a> DurableCrypto<'a> {
         Cow::Borrowed(plaintext)
     }
 
-    /// [`Self::seal`] for the payload of one node row: a payload this store could not open again
-    /// is refused, because one such row makes the whole graph unreadable.
+    /// [`Self::seal`] for the payload of one node row that a write brings. Every write of every
+    /// caller passes here or through [`Self::seal_edge`], with or without sign-in, so the form of a
+    /// row is judged here: it is a property map (MEDULLA-UNIFIED-DATA-PLANE-R798.4).
+    #[inline]
+    pub fn seal_node<'b>(
+        &self,
+        node_id: &str,
+        plaintext: &'b [u8],
+    ) -> Result<Cow<'b, [u8]>, String> {
+        let sealed = self.seal_kept_node(node_id, plaintext)?;
+        #[cfg(feature = "security")]
+        if node_id.starts_with(medulla_kernel::crypto::SERVED_MODALITY_ROW_PREFIX) {
+            return Ok(sealed);
+        }
+        refuse_no_map(plaintext, || format!("node '{node_id}'"))?;
+        Ok(sealed)
+    }
+
+    /// [`Self::seal`] for the payload of one node row a store holds already, from a checkpoint or a
+    /// backup. An earlier release may have stored a row of another form, and the copy keeps it. A
+    /// payload this store could not open again is refused, because one such row makes the whole
+    /// graph unreadable.
     ///
     /// The sealed payload of a served media row is opened as [`Self::unseal_node`] describes. Such
     /// a row holds nothing else: another payload under its id is refused (MEDULLA-IDENTITY-R760.10).
     #[inline]
-    pub fn seal_node<'b>(
+    pub fn seal_kept_node<'b>(
         &self,
         node_id: &str,
         plaintext: &'b [u8],
@@ -319,6 +339,19 @@ impl<'a> DurableCrypto<'a> {
     /// [`Self::seal_node`] for the payload of one edge row.
     #[inline]
     pub fn seal_edge<'b>(
+        &self,
+        source_id: &str,
+        target_id: &str,
+        plaintext: &'b [u8],
+    ) -> Result<Cow<'b, [u8]>, String> {
+        let sealed = self.seal_kept_edge(source_id, target_id, plaintext)?;
+        refuse_no_map(plaintext, || format!("edge '{source_id}' -> '{target_id}'"))?;
+        Ok(sealed)
+    }
+
+    /// [`Self::seal_kept_node`] for the payload of one edge row.
+    #[inline]
+    pub fn seal_kept_edge<'b>(
         &self,
         source_id: &str,
         target_id: &str,
@@ -401,6 +434,17 @@ fn payload_refusal(row: &str, cause: UnsealFailure) -> String {
     format!("INVALID_ARGUMENT: the properties of {row} {reason}")
 }
 
+/// Refuse a payload that no reader of properties decodes.
+fn refuse_no_map(plaintext: &[u8], row: impl Fn() -> String) -> Result<(), String> {
+    match medulla_types::msgpack::decode_property_object(plaintext) {
+        Ok(_) => Ok(()),
+        Err(_) => Err(format!(
+            "INVALID_ARGUMENT: the properties of {} are not a property map",
+            row()
+        )),
+    }
+}
+
 /// Open a blob under an active cipher: framing first, then AEAD, then the
 /// plaintext bound.
 #[cfg(feature = "security")]
@@ -448,7 +492,7 @@ mod payload_tests {
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R798.2
     #[test]
-    fn a_store_seals_only_a_payload_it_opens_again() {
+    fn a_write_brings_property_maps_only() {
         let sealed = sealed_framing();
         let map = rmp_serde::to_vec_named(&serde_json::json!({"name": "a"})).unwrap();
         let media = format!("{SERVED_MODALITY_ROW_PREFIX}document_a");
@@ -477,10 +521,17 @@ mod payload_tests {
             let refused = store.seal_node(&media, &map).unwrap_err();
             assert!(refused.contains("reserved for media records"), "{refused}");
         }
-        let stored = keyed.seal_node("a", &sealed).unwrap();
-        assert_eq!(keyed.unseal_node("g", "a", &stored).unwrap(), sealed);
-        let stored = keyed.seal_edge("a", "b", &sealed).unwrap();
-        assert_eq!(keyed.unseal(&stored).unwrap(), sealed);
+        // The copy of a store keeps what it finds; a write brings property maps only.
+        for payload in [sealed.as_slice(), &[0], &[0x91, 1], &[], &[0x81, 1, 1]] {
+            let stored = keyed.seal_kept_node("a", payload).unwrap();
+            assert_eq!(keyed.unseal_node("g", "a", &stored).unwrap(), payload);
+            let stored = keyed.seal_kept_edge("a", "b", payload).unwrap();
+            assert_eq!(keyed.unseal(&stored).unwrap(), payload);
+            for store in [&plain, &keyed] {
+                assert_eq!(store.seal_node("a", payload).unwrap_err(), node);
+                assert_eq!(store.seal_edge("a", "b", payload).unwrap_err(), edge);
+            }
+        }
     }
 }
 

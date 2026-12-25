@@ -241,6 +241,23 @@ async def _arm(client, graph: str, schema: dict, delivery_id: str) -> dict:
     return payload["records"][0]
 
 
+async def _judge_head(client, graph: str, number: int, brought_by: str) -> None:
+    """A passing review and an owner approval of the new head by one source."""
+    judged = {
+        "proposal_id": "pr-1",
+        "head_commit": HEAD_NEW,
+        "recorded_at_ms": 7,
+        "_brought_in_by": brought_by,
+    }
+    review = {"type": "Review", "reviewer": "alice", "state": "approved"}
+    rows = [
+        _node(f"review:{number}", **review, **judged),
+        _node(f"approval:{number}", type="OwnerApproval", **judged),
+    ]
+    operations = msgpack.packb(rows, use_bin_type=True)
+    await client._send("BatchUpdate", {"operations_msgpack": operations}, graph)
+
+
 # spec: MEDULLA-SDLC-R019.15
 @pytest.mark.spec("MEDULLA-SDLC-R019.15")
 def test_slice_to_merged_proposal_through_feedback():
@@ -250,7 +267,12 @@ def test_slice_to_merged_proposal_through_feedback():
             "landing_policy:demo:main",
             type="LandingPolicy",
             policy_record=json.dumps(
-                {"repo": "demo", "branch": "main", "required_gates": ["unit"]},
+                {
+                    "repo": "demo",
+                    "branch": "main",
+                    "required_gates": ["unit"],
+                    "approval_source": "forge",
+                },
                 separators=(",", ":"),
             ),
         ),
@@ -264,6 +286,7 @@ def test_slice_to_merged_proposal_through_feedback():
             head_commit=HEAD_OLD,
             recorded_at_ms=1,
             state="approved",
+            _brought_in_by="forge",
         ),
     ]
 
@@ -313,34 +336,11 @@ def test_slice_to_merged_proposal_through_feedback():
         # The head moved since the last review: the verdict is disarm.
         record = await _arm(client, graph, pin, delivery_id)
         assert _chosen(record) == "verdict:disarm"
-        # A pass and an owner approval on the new head arm.
-        await client._send(
-            "BatchUpdate",
-            {
-                "operations_msgpack": msgpack.packb(
-                    [
-                        _node(
-                            "review:1",
-                            type="Review",
-                            proposal_id="pr-1",
-                            reviewer="alice",
-                            head_commit=HEAD_NEW,
-                            recorded_at_ms=7,
-                            state="approved",
-                        ),
-                        _node(
-                            "approval:1",
-                            type="OwnerApproval",
-                            proposal_id="pr-1",
-                            head_commit=HEAD_NEW,
-                            recorded_at_ms=8,
-                        ),
-                    ],
-                    use_bin_type=True,
-                )
-            },
-            graph,
-        )
+        # An approval counts only from the source the policy names.
+        await _judge_head(client, graph, 2, "mallory")
+        record = await _arm(client, graph, pin, delivery_id)
+        assert _chosen(record) == "verdict:disarm"
+        await _judge_head(client, graph, 1, "forge")
         armed = await _arm(client, graph, pin, delivery_id)
         assert _chosen(armed) == "verdict:arm"
         # The decision is a record of the log and replays from it.

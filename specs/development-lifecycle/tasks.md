@@ -157,6 +157,12 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [ ] T138 [US1] MEDULLA-SDLC-R030.5 TaskRowState/TaskState state machine: route 1 census findings through TaskState::apply
 - [ ] T151 [US1] MEDULLA-SDLC-R014.12.1 Row terms: `usesTerm` edges and glossary term nodes.
 - [ ] T141 MEDULLA-SDLC-R019.16 Typed merge-arming request
+- [ ] T3398 MEDULLA-SDLC-R019.18 Hold the lease of an assignment by an operation
+  - Files: `crates/medulla-sdlc/src/lifecycle/delivery/recovery.rs`, `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc/delivery.rs`, `tests/sdlc/test_assignment_lease_served.py` (new: `tests/sdlc/test_assignment_lease_served.py`).
+  - Outcome: a lease and an effect are written by one operation, and the lease moves by its machine
+  - Refusal triggers: ACCESS_DENIED, TRANSITION_REFUSED.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/sdlc/test_assignment_lease_served.py -q`.
 - [ ] T142 MEDULLA-SDLC-R019.17 Served answer to a delivery question
 - [ ] T143 [US1] MEDULLA-SDLC-R002.7 Deploy record write: one durable record per applied plan.
 - [ ] T144 [US1] MEDULLA-SDLC-R002.8 Deploy record reads: by plan digest and by cursor.

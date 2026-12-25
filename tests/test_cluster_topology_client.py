@@ -29,6 +29,7 @@ class _FakeClient(MedullaClient):
     def __init__(self, answer: dict[str, Any]) -> None:
         self._answer = answer
         self._auth_secret = "-".join(("topology", "test", "secret"))
+        self._auth_mode = "authenticated"
 
     async def _send(
         self,

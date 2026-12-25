@@ -5,3 +5,5 @@
 mod delivery_proposal_machine;
 #[path = "delivery_records.rs"]
 mod delivery_records;
+#[path = "project_and_proposal_machines.rs"]
+mod project_and_proposal_machines;

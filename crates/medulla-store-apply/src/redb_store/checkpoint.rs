@@ -197,7 +197,7 @@ fn apply_checkpoint_dump(
         &mut tables.ledger,
     )?;
     for (id, props) in &dump.nodes {
-        let blob = crypto.seal_node(id, props)?;
+        let blob = crypto.seal_kept_node(id, props)?;
         tables
             .nodes
             .insert((graph, id.as_str()), blob.as_ref())
@@ -205,7 +205,7 @@ fn apply_checkpoint_dump(
     }
     for (src, tgt, props) in &dump.edges {
         let ordinal = next_edge_ordinal(&tables.edges, graph, src, tgt)?;
-        let blob = crypto.seal_edge(src, tgt, props)?;
+        let blob = crypto.seal_kept_edge(src, tgt, props)?;
         tables
             .edges
             .insert((graph, src.as_str(), tgt.as_str(), ordinal), blob.as_ref())
@@ -451,7 +451,7 @@ pub fn restore_graph_rows(
                 &mut tables.ledger,
             )?;
             for (id, props) in nodes {
-                let blob = crypto.seal_node(id, props)?;
+                let blob = crypto.seal_kept_node(id, props)?;
                 tables
                     .nodes
                     .insert((graph, id.as_str()), blob.as_ref())
@@ -459,7 +459,7 @@ pub fn restore_graph_rows(
             }
             for (src, tgt, props) in edges {
                 let ordinal = next_edge_ordinal(&tables.edges, graph, src, tgt)?;
-                let blob = crypto.seal_edge(src, tgt, props)?;
+                let blob = crypto.seal_kept_edge(src, tgt, props)?;
                 tables
                     .edges
                     .insert((graph, src.as_str(), tgt.as_str(), ordinal), blob.as_ref())

@@ -205,7 +205,7 @@ async def test_mode_gates_proposals(start_medulla_server) -> None:
 
         # An evolving codebase takes the proposal the loop raised unprompted.
         approval = {
-            "approver": "owner",
+            "approver": TEST_AGENT_ID,
             "approved_at_ms": 1_700_000_000_000,
             "reason": "the owner promotes the project to evolving",
         }
@@ -500,7 +500,7 @@ async def test_goal_drives_typed_proposal_to_pull_request(start_medulla_server) 
         run = f"run-{suffix}"
         await add_node(loop, graph, run, {"kind": "run_trace"})
         approval = {
-            "approver": "owner",
+            "approver": TEST_AGENT_ID,
             "approved_at_ms": 1_700_000_000_000,
             "reason": "the owner promotes the project to evolving",
         }

@@ -11,7 +11,7 @@ import uuid
 
 import msgpack
 import pytest
-from conftest import request_context
+from conftest import TEST_AGENT_ID, request_context
 
 GRAPH = "__commons__"
 
@@ -69,7 +69,7 @@ async def test_evolving_needs_operator_approval_and_defaults_to_reference(
         assert await _stored_mode(client, receipt["node_id"]) == "development"
 
         approval = {
-            "approver": "operator",
+            "approver": TEST_AGENT_ID,
             "approved_at_ms": 1_700_000_000_000,
             "reason": "goals reviewed",
         }
@@ -98,7 +98,7 @@ async def test_project_mode_get_reads_the_typed_record(start_medulla_server) -> 
         assert absent["node_id"].startswith("projectmode:")
 
         approval = {
-            "approver": "operator",
+            "approver": TEST_AGENT_ID,
             "approved_at_ms": 1_700_000_000_000,
             "reason": "goals reviewed",
         }
@@ -110,8 +110,9 @@ async def test_project_mode_get_reads_the_typed_record(start_medulla_server) -> 
         )
         assert record["mode"] == "evolving"
         assert record["recorded"] is True
-        assert record["approver"] == "operator"
-        assert record["approved_at_ms"] == 1_700_000_000_000
+        # The approval is the one of the verified caller, at the clock of the engine.
+        assert record["approver"] == TEST_AGENT_ID
+        assert record["approved_at_ms"] > approval["approved_at_ms"]
 
         with pytest.raises(Exception, match="INVALID_ARGUMENT"):
             await client._send("ProjectModeGet", {"request": {"project": " "}}, GRAPH)

@@ -134,8 +134,10 @@ pub const COMPUTATIONS: [&str; 2] = ["compute:datascience", "compute:finance"];
 
 /// A request the door let in. Only [`Judged::of`] makes one, so a step that takes one comes after
 /// the door, and none that proposes, commits or answers takes less.
-pub struct Judged {
+/// It keeps the caller it was judged for, so no later step runs it for another.
+pub struct Judged<'a> {
     req: Request,
+    caller: &'a VerifiedRequestContext,
     again: Option<AskAgain>,
 }
 
@@ -145,17 +147,21 @@ pub struct AskAgain {
     method: Method,
 }
 
-impl Judged {
+impl<'a> Judged<'a> {
     /// Ask the door about `req`. A committed command (`replicated`) was judged by the replica that
     /// proposed it.
     pub async fn of(
         state: &Arc<RwLock<ServerState>>,
         req: Request,
-        verified: &VerifiedRequestContext,
+        caller: &'a VerifiedRequestContext,
         replicated: bool,
     ) -> Result<Self, Box<Response>> {
         if replicated {
-            return Ok(Self { req, again: None });
+            return Ok(Self {
+                req,
+                caller,
+                again: None,
+            });
         }
         let graph = match &req.method {
             Method::IcvConfigure {
@@ -165,10 +171,10 @@ impl Judged {
             _ => req.graph.clone(),
         };
         let writes = medulla_server_auth::access::requires_write(&req.method);
-        let mut door = ask(state, &graph, verified, &req.method).await;
+        let mut door = ask(state, &graph, caller, &req.method).await;
         if writes && door == Door::Unknown {
             medulla_server_api::api::reentry::ensure_graph_resident(state, &graph).await;
-            door = ask(state, &graph, verified, &req.method).await;
+            door = ask(state, &graph, caller, &req.method).await;
         }
         let again = match door {
             Door::Open => None,
@@ -181,7 +187,7 @@ impl Judged {
                 method: req.method.clone(),
             }),
         };
-        Ok(Self { req, again })
+        Ok(Self { req, caller, again })
     }
 
     /// The request.
@@ -189,10 +195,32 @@ impl Judged {
         &self.req
     }
 
-    /// The same request with the envelope its draft compiles to.
-    pub fn with_compiled_draft(mut self, envelope: Method) -> Self {
+    /// The caller the request was judged for.
+    pub fn caller(&self) -> &'a VerifiedRequestContext {
+        self.caller
+    }
+
+    /// The same request with the envelope its draft compiles to. No other method becomes one, and
+    /// a draft becomes nothing else: the door has judged what the request is.
+    pub fn with_compiled_draft(mut self, envelope: Method) -> Result<Self, Box<Response>> {
+        let compiles = matches!(
+            (&self.req.method, &envelope),
+            (
+                Method::ApplyChangeEnvelopeDraft { .. },
+                Method::ApplyChangeEnvelope { .. }
+            ) | (
+                Method::ApplyChangeEnvelopeDrafts { .. },
+                Method::ApplyChangeEnvelopes { .. }
+            )
+        );
+        if !compiles {
+            return Err(Box::new(Response::err(
+                self.req.id,
+                "INVALID_ARGUMENT: a draft compiles to its change envelope only",
+            )));
+        }
         self.req.method = envelope;
-        self
+        Ok(self)
     }
 
     /// The request, and what to ask before its answer leaves.

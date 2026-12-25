@@ -1010,29 +1010,48 @@ def _multi_graph_present(engine: ExactEngine, _state: State) -> bool:
     )
 
 
-def _work_item_setup(engine: ExactEngine, _state: State) -> None:
+def _work_item_setup(engine: ExactEngine, state: State) -> None:
     _setup_graph(engine, {})
-    _with_client(
-        engine,
-        GRAPH,
-        lambda client: client.nodes.add(
-            "certification-work-item",
-            {
-                "node_type": "WorkItem",
-                "tenant": TENANT,
-                "status": "ready",
-                "kind": "certification",
-                "payload_ref": "payload:sha256:" + ("0" * 64),
-                "created_at": 1.0,
-                "prio_bucket": 0,
-                "attempt": 0,
-                "max_attempts": 1,
-            },
-        ),
-    )
+    state["now_ms"] = now_ms = int(time.time() * 1000)
+    context = _context(TENANT)
+    request = {
+        "schema_version": "1",
+        "context": {
+            "schema_version": "2",
+            "request_id": "certification-submit",
+            "subject_id": context["principal"],
+            "tenant_id": TENANT,
+            "agent_id": AGENT_ID,
+            "scopes": [],
+            "audience": AUDIENCE,
+            "authentication_method": "local_process",
+            "policy_version": POLICY_VERSION,
+            "graph": GRAPH,
+            "placement_epoch": None,
+            "trace_id": "certification-submit",
+            "issued_at_ms": now_ms,
+            "expires_at_ms": now_ms + 60_000,
+        },
+        "work_item_id": "certification-work-item",
+        "idempotency_key": "certification-submit",
+        "command_digest": "0" * 64,
+        "kind": "failure_cluster",
+        "priority": 0,
+        "depends_on": [],
+        "input_ref": "input:certification",
+        "policy_digest": "policy:certification",
+        "catalog_digest": "catalog:certification",
+        "model_digest": "model:certification",
+        "max_attempts": 1,
+        "deadline_unix": None,
+        "metadata": {},
+        "provenance_refs": [],
+        "max_tenant_in_flight": 1,
+    }
+    _with_client(engine, GRAPH, lambda client: client.work_items.submit(request))
 
 
-def _work_item_mutation(engine: ExactEngine, _state: State) -> None:
+def _work_item_mutation(engine: ExactEngine, state: State) -> None:
     _with_client(
         engine,
         GRAPH,
@@ -1045,7 +1064,7 @@ def _work_item_mutation(engine: ExactEngine, _state: State) -> None:
                 "resource_class": None,
                 "fairness_group": None,
                 "worker_ref": "worker:certification",
-                "now_ms": 1000,
+                "now_ms": state["now_ms"] + 1,
                 "lease_ms": 10_000,
                 "max_tenant_in_flight": 1,
             }

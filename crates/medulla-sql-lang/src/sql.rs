@@ -28,6 +28,8 @@ pub mod pgvector_ddl;
 /// SQL back through the same read path. Pure Rust — no new deps (folds into `sql`).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod plpgsql;
+/// The condition of a row filter policy, judged one row at a time.
+pub mod row_condition;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod select_names;
 pub mod sequence_ddl;

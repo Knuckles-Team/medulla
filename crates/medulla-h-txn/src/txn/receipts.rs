@@ -947,18 +947,18 @@ pub(super) fn refuse_txn_rows(
     for method in every_write.flatten() {
         medulla_server_api_knob_config::media_rows::refuse_named_media_rows(method)?;
     }
-    let Some(agent) = caller.filter(|agent| !writes_as_system(s, agent)) else {
-        return Ok(());
-    };
-    let writer = medulla_server_api_knob_config::caller_rows::RowWriter {
-        isolation: &s.isolation,
-        agent,
-        principal: None,
-        tenant: &txn.tenant_scope,
-        // A buffered transaction carries no scope of its request, so it holds no marking and
-        // writes no marked row.
-        scopes: &[],
-    };
+    let judged = caller.filter(|agent| !writes_as_system(s, agent));
+    let writer = judged.map(
+        |agent| medulla_server_api_knob_config::caller_rows::RowWriter {
+            isolation: &s.isolation,
+            agent,
+            principal: None,
+            tenant: &txn.tenant_scope,
+            // A buffered transaction carries no scope of its request, so it holds no marking and
+            // writes no marked row.
+            scopes: &[],
+        },
+    );
     let extra = txn.extra_writes.iter();
     for (graph, methods) in own
         .into_iter()
@@ -968,13 +968,17 @@ pub(super) fn refuse_txn_rows(
         let Some(entry) = s.registry.loaded(graph)? else {
             continue;
         };
-        for method in methods {
-            writer.refuse_before_admission(
-                entry.core.as_ref(),
-                method,
-                medulla_server_api_knob_config::caller_rows::EngineRows::Nothing,
-            )?;
+        if let Some(writer) = &writer {
+            for method in methods {
+                writer.refuse_before_admission(
+                    entry.core.as_ref(),
+                    method,
+                    medulla_server_api_knob_config::caller_rows::EngineRows::Nothing,
+                )?;
+            }
         }
+        // Judged last and for every writer, so it tells nothing of a row the caller cannot see.
+        medulla_server_mutation::mutation::refuse_moved_states(&entry.core, methods)?;
     }
     Ok(())
 }

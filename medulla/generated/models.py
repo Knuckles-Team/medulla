@@ -19256,6 +19256,7 @@ class ProjectModeApproval(BaseModel):
 class LandingPolicy(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    approval_source: str | None = None
     branch: str
     repo: str
     required_gates: list[str]

@@ -8,6 +8,8 @@ hold back; every other door refuses with a code while a policy binds the person
 
 from __future__ import annotations
 
+import contextlib
+import dataclasses
 import hashlib
 import hmac
 import os
@@ -24,6 +26,7 @@ import pytest
 from conftest import (
     TEST_AGENT_ID,
     TEST_SIGNER_KEY,
+    TEST_TENANT,
     bootstrap_context,
     find_server_binary,
     register_commons_agents,
@@ -881,3 +884,118 @@ def test_a_program_learns_from_no_score_a_policy_holds_back(doors: Doors) -> Non
         assert f"{doors.label}-score" not in str(refused.value)
     finally:
         person.close()
+
+
+@pytest.mark.parametrize("policy", list(BINDING))
+def test_a_branch_keeps_the_policies_of_its_own_graph(
+    doors: Doors, policy: str
+) -> None:
+    """The rows of a branch are in a graph of their own, whose policies bind there."""
+    name = f"feature/{doors.label.lower()}"
+    branch = {"tenant": TEST_TENANT, "graph": doors.graph, "branch": name}
+    held = f"{doors.label}-held"
+
+    def write(client: SyncMedullaClient, method: str, node: str, row: Any) -> Any:
+        params = {"node_id": node}
+        if row is not None:
+            params["properties_msgpack"] = msgpack.packb(row, use_bin_type=True)
+        mutation = {"method": method, "params": params}
+        return client._send("BranchWrite", {**branch, "mutation": mutation})
+
+    doors.reader._send(
+        "CreateBranch", {"tenant": TEST_TENANT, "graph": doors.graph, "name": name}
+    )
+    row = {"email": doors.secret["us"], "region": "us", "_shared_scope": "org"}
+    told = write(doors.system, "AddNode", held, {"type": doors.label, **row})
+    target = told["target_graph"]
+    for action in ("Read", "Write"):
+        doors.system.rbac.add_grant(
+            f"graph-access:{doors.graph}", {"Graph": target}, action
+        )
+    write(doors.reader, "AddNode", "own", {"type": "Note"})
+    in_branch = doors.engine.client(target)
+    try:
+        version = told["commit"]["engine_version"]
+
+        def read(asked: Doors) -> Any:
+            at = {**branch, "engine_version": version}
+            return asked.reader._send("BranchReadAt", at)
+
+        def diff(asked: Doors) -> Any:
+            return asked.reader._send("BranchDiff", branch)
+
+        for ask in (read, diff):
+            assert held in _text(ask(doors))
+        BINDING[policy](dataclasses.replace(doors, system=in_branch))
+        for ask in (read, diff):
+            _refusal(doors, ask, REFUSED)
+        for method, node, new in (
+            ("RemoveNode", "own", None),
+            ("RemoveNode", held, None),
+            ("AddNode", held, {"type": doors.label, "email": "mine"}),
+        ):
+            _refusal(
+                doors,
+                lambda d, m=method, n=node, r=new: write(d.reader, m, n, r),
+                REFUSED,
+            )
+        kept = in_branch.nodes.properties(held)
+        assert kept["email"] == doors.secret["us"]
+        write(doors.system, "RemoveNode", "own", None)
+    finally:
+        in_branch.close()
+
+
+def test_a_statement_tells_nothing_of_a_row_the_filter_hides(doors: Doors) -> None:
+    """Not by an error, nor by the type or the name of a column."""
+    hidden = f"zip-{uuid.uuid4().hex}"
+    for at in range(40):
+        doors.system.nodes.add(
+            f"{doors.label}-zip-{at}",
+            {"type": "Z", "region": "eu", "zip": "5", "_shared_scope": "org"},
+        )
+    row = {"type": "Z", "region": "us", "zip": hidden, "hidden_key": "x"}
+    doors.system.nodes.add(f"{doors.label}-hidden", {**row, "_shared_scope": "org"})
+    # No index answers this filter, so the engine reads the hidden row too.
+    _policy(doors, "region", kind="row_filter", predicate="region <> 'us'")
+    told = []
+    for statement in (
+        "SELECT id, zip FROM nodes WHERE type = 'Z' AND zip = 5",
+        "SELECT id, zip FROM nodes WHERE zip = 5",
+        "SELECT id, zip FROM nodes WHERE zip < 6",
+    ):
+        with contextlib.suppress(Exception):
+            told.append(_text(doors.sql(statement)))
+            continue
+        with pytest.raises(Exception) as refused:
+            doors.sql(statement)
+        assert hidden not in str(refused.value), statement
+    assert len(told) == 3, told
+    errors = set()
+    for statement in (
+        "SELECT hidden_key FROM nodes",
+        "SELECT never_there FROM nodes",
+        "SELECT id FROM nodes WHERE note = 1",
+        "SELECT id FROM nodes WHERE id = 1",
+    ):
+        with pytest.raises(Exception) as refused:
+            doors.sql(statement)
+        errors.add(str(refused.value))
+    assert len(errors) == 1, errors
+    for held in (doors.label, "note-", "Valid", hidden):
+        assert held not in str(errors)
+
+
+def test_no_step_of_a_plan_meets_a_row_the_filter_hides(doors: Doors) -> None:
+    """A step that fails on an empty input counts the rows that remain."""
+    doors.system.nodes.add(
+        f"{doors.label}-alone",
+        {"type": f"{doors.label}Alone", "region": "us", "_shared_scope": "org"},
+    )
+    BINDING["row_filter"](doors)
+    for last in ("", " |> WHERE region = 'eu'"):
+        text = f"MATCH (:{doors.label}Alone) |> REQUIRE NONEMPTY 'NOTHING_HERE'{last}"
+        with pytest.raises(Exception, match="NOTHING_HERE"):
+            _uql(doors, text)
+        text = f"MATCH (:{doors.label}) |> REQUIRE NONEMPTY 'NOTHING_HERE'{last}"
+        assert f"{doors.label}-eu" in _text(_uql(doors, text))

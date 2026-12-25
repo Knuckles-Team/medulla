@@ -108,7 +108,7 @@ async def _scenario(graph: str) -> None:
             {
                 **lowered,
                 "approval": {
-                    "approver": "owner",
+                    "approver": TEST_AGENT_ID,
                     "approved_at_ms": 1,
                     "reason": "drop the gate",
                 },

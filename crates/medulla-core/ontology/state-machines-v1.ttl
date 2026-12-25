@@ -11424,3 +11424,258 @@
     :toState :MachineLifecycleMachine_Retired ;
     :guardedBy :MachineLifecycleMachine_Guard_RetireRequested ;
     :firedBy :MachineLifecycleMachine_Event_Retire .
+
+# spec: MEDULLA-SDLC-R017.6
+# The review of a stored proposal. The Rust edge table PROPOSAL_MACHINE is the
+# same table; the ontology test asserts equal edge sets.
+
+:ProposalState a owl:Class ;
+    rdfs:label "Proposal State"@en ;
+    rdfs:comment "A state of the Proposal machine."@en ;
+    rdfs:subClassOf :State .
+
+:ProposalTerminalState a owl:Class ;
+    rdfs:label "Proposal Terminal State"@en ;
+    rdfs:comment "A terminal state of the Proposal machine."@en ;
+    rdfs:subClassOf :TerminalState, :ProposalState .
+
+:ProposalTransition a owl:Class ;
+    rdfs:label "Proposal Transition"@en ;
+    rdfs:comment "A transition of the Proposal machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:ProposalEvent a owl:Class ;
+    rdfs:label "Proposal Event"@en ;
+    rdfs:comment "An event of the Proposal machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:ProposalGuard a owl:Class ;
+    rdfs:label "Proposal Guard"@en ;
+    rdfs:comment "A guard of the Proposal machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:ProposalMachine a :StateMachine ;
+    rdfs:label "Proposal machine"@en ;
+    :initialState :ProposalMachine_Open ;
+    :hasState :ProposalMachine_Open, :ProposalMachine_Approved, :ProposalMachine_Rejected, :ProposalMachine_Landed .
+
+:ProposalMachine_Open a :ProposalState ;
+    rdfs:label "Proposal Open"@en ;
+    :storedForm "proposed" .
+
+:ProposalMachine_Approved a :ProposalState ;
+    rdfs:label "Proposal Approved"@en ;
+    :storedForm "approved" .
+
+:ProposalMachine_Rejected a :ProposalTerminalState ;
+    rdfs:label "Proposal Rejected"@en ;
+    :storedForm "rejected" .
+
+:ProposalMachine_Landed a :ProposalTerminalState ;
+    rdfs:label "Proposal Landed"@en ;
+    :storedForm "landed" .
+
+:ProposalMachine_Event_Approve a :ProposalEvent ;
+    rdfs:label "Proposal Approve"@en .
+
+:ProposalMachine_Event_Reject a :ProposalEvent ;
+    rdfs:label "Proposal Reject"@en .
+
+:ProposalMachine_Event_Land a :ProposalEvent ;
+    rdfs:label "Proposal Land"@en .
+
+:ProposalMachine_PR01 a :ProposalTransition ;
+    rdfs:label "Proposal PR01"@en ;
+    :edgeId "PR01" ;
+    :fromState :ProposalMachine_Open ;
+    :toState :ProposalMachine_Approved ;
+    :firedBy :ProposalMachine_Event_Approve .
+
+:ProposalMachine_PR02 a :ProposalTransition ;
+    rdfs:label "Proposal PR02"@en ;
+    :edgeId "PR02" ;
+    :fromState :ProposalMachine_Open ;
+    :toState :ProposalMachine_Rejected ;
+    :firedBy :ProposalMachine_Event_Reject .
+
+:ProposalMachine_PR03 a :ProposalTransition ;
+    rdfs:label "Proposal PR03"@en ;
+    :edgeId "PR03" ;
+    :fromState :ProposalMachine_Approved ;
+    :toState :ProposalMachine_Landed ;
+    :firedBy :ProposalMachine_Event_Land .
+
+# spec: MEDULLA-SDLC-R012.8
+# The mode of a project. The Rust edge table PROJECT_MODE_MACHINE is the
+# same table; the ontology test asserts equal edge sets.
+
+:ProjectModeState a owl:Class ;
+    rdfs:label "Project Mode State"@en ;
+    rdfs:comment "A state of the Project Mode machine."@en ;
+    rdfs:subClassOf :State .
+
+:ProjectModeTerminalState a owl:Class ;
+    rdfs:label "Project Mode Terminal State"@en ;
+    rdfs:comment "A terminal state of the Project Mode machine."@en ;
+    rdfs:subClassOf :TerminalState, :ProjectModeState .
+
+:ProjectModeTransition a owl:Class ;
+    rdfs:label "Project Mode Transition"@en ;
+    rdfs:comment "A transition of the Project Mode machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:ProjectModeEvent a owl:Class ;
+    rdfs:label "Project Mode Event"@en ;
+    rdfs:comment "An event of the Project Mode machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:ProjectModeGuard a owl:Class ;
+    rdfs:label "Project Mode Guard"@en ;
+    rdfs:comment "A guard of the Project Mode machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:ProjectModeMachine a :StateMachine ;
+    rdfs:label "Project Mode machine"@en ;
+    :initialState :ProjectModeMachine_Reference ;
+    :hasState :ProjectModeMachine_Reference, :ProjectModeMachine_Development, :ProjectModeMachine_Evolving .
+
+:ProjectModeMachine_Reference a :ProjectModeState ;
+    rdfs:label "Project Mode Reference"@en ;
+    :storedForm "reference" .
+
+:ProjectModeMachine_Development a :ProjectModeState ;
+    rdfs:label "Project Mode Development"@en ;
+    :storedForm "development" .
+
+:ProjectModeMachine_Evolving a :ProjectModeState ;
+    rdfs:label "Project Mode Evolving"@en ;
+    :storedForm "evolving" .
+
+:ProjectModeMachine_Event_ToReference a :ProjectModeEvent ;
+    rdfs:label "Project Mode ToReference"@en .
+
+:ProjectModeMachine_Event_ToDevelopment a :ProjectModeEvent ;
+    rdfs:label "Project Mode ToDevelopment"@en .
+
+:ProjectModeMachine_Event_ToEvolving a :ProjectModeEvent ;
+    rdfs:label "Project Mode ToEvolving"@en .
+
+:ProjectModeMachine_Guard_Approved a :ProjectModeGuard ;
+    rdfs:label "Project Mode Approved"@en .
+
+:ProjectModeMachine_PM01 a :ProjectModeTransition ;
+    rdfs:label "Project Mode PM01"@en ;
+    :edgeId "PM01" ;
+    :fromState :ProjectModeMachine_Reference ;
+    :toState :ProjectModeMachine_Development ;
+    :firedBy :ProjectModeMachine_Event_ToDevelopment .
+
+:ProjectModeMachine_PM02 a :ProjectModeTransition ;
+    rdfs:label "Project Mode PM02"@en ;
+    :edgeId "PM02" ;
+    :fromState :ProjectModeMachine_Reference ;
+    :toState :ProjectModeMachine_Evolving ;
+    :guardedBy :ProjectModeMachine_Guard_Approved ;
+    :firedBy :ProjectModeMachine_Event_ToEvolving .
+
+:ProjectModeMachine_PM03 a :ProjectModeTransition ;
+    rdfs:label "Project Mode PM03"@en ;
+    :edgeId "PM03" ;
+    :fromState :ProjectModeMachine_Development ;
+    :toState :ProjectModeMachine_Reference ;
+    :firedBy :ProjectModeMachine_Event_ToReference .
+
+:ProjectModeMachine_PM04 a :ProjectModeTransition ;
+    rdfs:label "Project Mode PM04"@en ;
+    :edgeId "PM04" ;
+    :fromState :ProjectModeMachine_Development ;
+    :toState :ProjectModeMachine_Evolving ;
+    :guardedBy :ProjectModeMachine_Guard_Approved ;
+    :firedBy :ProjectModeMachine_Event_ToEvolving .
+
+:ProjectModeMachine_PM05 a :ProjectModeTransition ;
+    rdfs:label "Project Mode PM05"@en ;
+    :edgeId "PM05" ;
+    :fromState :ProjectModeMachine_Evolving ;
+    :toState :ProjectModeMachine_Reference ;
+    :firedBy :ProjectModeMachine_Event_ToReference .
+
+:ProjectModeMachine_PM06 a :ProjectModeTransition ;
+    rdfs:label "Project Mode PM06"@en ;
+    :edgeId "PM06" ;
+    :fromState :ProjectModeMachine_Evolving ;
+    :toState :ProjectModeMachine_Development ;
+    :firedBy :ProjectModeMachine_Event_ToDevelopment .
+
+# spec: MEDULLA-SDLC-R019.7
+# One run assigned to a delivery. The Rust edge table DELIVERY_ASSIGNMENT_MACHINE is the
+# same table; the ontology test asserts equal edge sets.
+
+:DeliveryAssignmentState a owl:Class ;
+    rdfs:label "Delivery Assignment State"@en ;
+    rdfs:comment "A state of the Delivery Assignment machine."@en ;
+    rdfs:subClassOf :State .
+
+:DeliveryAssignmentTerminalState a owl:Class ;
+    rdfs:label "Delivery Assignment Terminal State"@en ;
+    rdfs:comment "A terminal state of the Delivery Assignment machine."@en ;
+    rdfs:subClassOf :TerminalState, :DeliveryAssignmentState .
+
+:DeliveryAssignmentTransition a owl:Class ;
+    rdfs:label "Delivery Assignment Transition"@en ;
+    rdfs:comment "A transition of the Delivery Assignment machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:DeliveryAssignmentEvent a owl:Class ;
+    rdfs:label "Delivery Assignment Event"@en ;
+    rdfs:comment "An event of the Delivery Assignment machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:DeliveryAssignmentGuard a owl:Class ;
+    rdfs:label "Delivery Assignment Guard"@en ;
+    rdfs:comment "A guard of the Delivery Assignment machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:DeliveryAssignmentMachine a :StateMachine ;
+    rdfs:label "Delivery Assignment machine"@en ;
+    :initialState :DeliveryAssignmentMachine_Pending ;
+    :hasState :DeliveryAssignmentMachine_Pending, :DeliveryAssignmentMachine_Running, :DeliveryAssignmentMachine_Ended .
+
+:DeliveryAssignmentMachine_Pending a :DeliveryAssignmentState ;
+    rdfs:label "Delivery Assignment Pending"@en ;
+    :storedForm "pending" .
+
+:DeliveryAssignmentMachine_Running a :DeliveryAssignmentState ;
+    rdfs:label "Delivery Assignment Running"@en ;
+    :storedForm "running" .
+
+:DeliveryAssignmentMachine_Ended a :DeliveryAssignmentTerminalState ;
+    rdfs:label "Delivery Assignment Ended"@en ;
+    :storedForm "ended" .
+
+:DeliveryAssignmentMachine_Event_Start a :DeliveryAssignmentEvent ;
+    rdfs:label "Delivery Assignment Start"@en .
+
+:DeliveryAssignmentMachine_Event_End a :DeliveryAssignmentEvent ;
+    rdfs:label "Delivery Assignment End"@en .
+
+:DeliveryAssignmentMachine_DA01 a :DeliveryAssignmentTransition ;
+    rdfs:label "Delivery Assignment DA01"@en ;
+    :edgeId "DA01" ;
+    :fromState :DeliveryAssignmentMachine_Pending ;
+    :toState :DeliveryAssignmentMachine_Running ;
+    :firedBy :DeliveryAssignmentMachine_Event_Start .
+
+:DeliveryAssignmentMachine_DA02 a :DeliveryAssignmentTransition ;
+    rdfs:label "Delivery Assignment DA02"@en ;
+    :edgeId "DA02" ;
+    :fromState :DeliveryAssignmentMachine_Pending ;
+    :toState :DeliveryAssignmentMachine_Ended ;
+    :firedBy :DeliveryAssignmentMachine_Event_End .
+
+:DeliveryAssignmentMachine_DA03 a :DeliveryAssignmentTransition ;
+    rdfs:label "Delivery Assignment DA03"@en ;
+    :edgeId "DA03" ;
+    :fromState :DeliveryAssignmentMachine_Running ;
+    :toState :DeliveryAssignmentMachine_Ended ;
+    :firedBy :DeliveryAssignmentMachine_Event_End .

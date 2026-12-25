@@ -68,6 +68,7 @@ fn a_verdict_is_sealed_create_only_and_its_digest_must_match_the_tree() {
 #[test]
 fn a_failed_or_missing_required_verdict_blocks_the_landing() {
     let policy = LandingPolicy {
+        approval_source: None,
         repo: "demo".into(),
         branch: "main".into(),
         required_gates: vec!["fmt".into(), "test".into()],

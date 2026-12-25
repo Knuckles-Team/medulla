@@ -742,6 +742,7 @@ async fn a_merge_is_refused_while_its_landing_policy_can_not_be_read() {
     let state = seeded().await;
     let policy = |branch: &str| {
         let record = LandingPolicy {
+            approval_source: None,
             repo: GRAPH.into(),
             branch: branch.into(),
             required_gates: vec!["tests".into()],

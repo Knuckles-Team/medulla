@@ -6,6 +6,7 @@
 //! vocabulary they and the served methods share. Every closed set is a serde
 //! enum, so an unknown value is refused at decode.
 
+use crate::proposal_machine::ProposalEvent;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_types_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
@@ -612,6 +613,15 @@ pub struct ProjectModeApproval {
     pub reason: String,
 }
 
+impl ProjectModeApproval {
+    /// Whether the approval names its approver, a reason and a time.
+    pub fn is_complete(&self) -> bool {
+        !self.approver.trim().is_empty()
+            && !self.reason.trim().is_empty()
+            && self.approved_at_ms > 0
+    }
+}
+
 /// `ProjectModeSet` request: set the mode of one project.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
@@ -740,20 +750,16 @@ pub fn handle_project_mode_set(
             "a project mode names its project".to_owned(),
         ));
     }
-    if request.mode == ProjectMode::Evolving
-        && previous != ProjectMode::Evolving
-        && evolving_requires_approval
-    {
-        let approved = request.approval.as_ref().is_some_and(|approval| {
-            !approval.approver.trim().is_empty()
-                && !approval.reason.trim().is_empty()
-                && approval.approved_at_ms > 0
-        });
-        if !approved {
-            return Err(LifecycleRefusal::ModeApprovalRequired(
-                request.project.clone(),
-            ));
-        }
+    // The mode a project has already is no move.
+    if request.mode != previous {
+        let approved = !evolving_requires_approval
+            || request
+                .approval
+                .as_ref()
+                .is_some_and(ProjectModeApproval::is_complete);
+        previous
+            .apply(request.mode.event(), approved)
+            .map_err(|_| LifecycleRefusal::ModeApprovalRequired(request.project.clone()))?;
     }
     Ok(ProjectModeWrite {
         node_id: project_mode_node_id(&request.project),
@@ -1021,26 +1027,6 @@ impl ProposalState {
             Self::Landed => "landed",
         }
     }
-
-    /// The value of the `status` property of a stored `Proposal` node. An open
-    /// proposal is stored `proposed` (MEDULLA-SDLC-R017.3); the others keep their
-    /// wire name.
-    pub fn stored(self) -> &'static str {
-        match self {
-            Self::Open => "proposed",
-            other => other.name(),
-        }
-    }
-
-    /// Parse a stored `status` value; `None` for a value this record never wrote.
-    pub fn from_stored(stored: &str) -> Option<Self> {
-        match stored {
-            "proposed" => Some(Self::Open),
-            other => serde_json::from_value(serde_json::Value::String(other.to_owned()))
-                .ok()
-                .filter(|state| *state != Self::Open),
-        }
-    }
 }
 
 /// `ProposalList` request (MEDULLA-SDLC-R017.6): the proposals of one project,
@@ -1078,11 +1064,11 @@ pub enum ProposalDecision {
 }
 
 impl ProposalDecision {
-    /// The state this decision moves an open proposal to.
-    pub fn state(self) -> ProposalState {
+    /// The event this decision fires.
+    pub fn event(self) -> ProposalEvent {
         match self {
-            Self::Approve => ProposalState::Approved,
-            Self::Reject => ProposalState::Rejected,
+            Self::Approve => ProposalEvent::Approve,
+            Self::Reject => ProposalEvent::Reject,
         }
     }
 }
@@ -1270,10 +1256,9 @@ pub fn handle_proposal_decide(
             "a decision names its reviewer and a reason".to_owned(),
         ));
     }
-    if current != ProposalState::Open {
-        return Err(LifecycleRefusal::ProposalNotOpen(request.id.clone()));
-    }
-    Ok(request.decision.state())
+    current
+        .apply(request.decision.event())
+        .map_err(|_| LifecycleRefusal::ProposalNotOpen(request.id.clone()))
 }
 
 /// How a defect reached the engine.

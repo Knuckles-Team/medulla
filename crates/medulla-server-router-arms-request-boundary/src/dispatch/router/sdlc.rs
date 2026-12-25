@@ -48,14 +48,16 @@ use medulla_source_types::lifecycle::{
     pull_request_arguments, pull_request_outcome, release_node_id, resolve_source_connection,
     Defect, DefectFileOutcome, DefectWrite, Deployment, DeploymentInput, DeploymentReceipt,
     FileDefectRequest, GetDefectReceipt, GetDefectRequest, Goal, GoalReceipt, GoalWrite,
-    LifecycleRefusal, ProjectMode, ProjectModeGetRequest, ProjectModeReceipt, ProjectModeSet,
-    ProjectModeWrite, Proposal, ProposalDecideReceipt, ProposalDecideRequest, ProposalDecision,
-    ProposalEvidence, ProposalKind, ProposalListEntry, ProposalListRequest, ProposalReceipt,
-    ProposalState, ProposalWrite, PullRequestError, PullRequestTarget, Release, ReleaseReceipt,
-    SourceConnection, TransitionDefectRequest, DEFECT_TYPE, MAX_PROPOSAL_EVIDENCE,
+    LifecycleRefusal, ProjectMode, ProjectModeApproval, ProjectModeGetRequest, ProjectModeReceipt,
+    ProjectModeSet, ProjectModeWrite, Proposal, ProposalDecideReceipt, ProposalDecideRequest,
+    ProposalDecision, ProposalEvidence, ProposalKind, ProposalListEntry, ProposalListRequest,
+    ProposalReceipt, ProposalState, ProposalWrite, PullRequestError, PullRequestTarget, Release,
+    ReleaseReceipt, SourceConnection, TransitionDefectRequest, DEFECT_TYPE, MAX_PROPOSAL_EVIDENCE,
     OPEN_PULL_REQUEST_TOOL, REPOSITORY_NODE_TYPE,
 };
+use medulla_source_types::proposal_machine::PROPOSAL_MACHINE;
 use medulla_source_types::source_changeset::{commit_node_id, COMMIT_TYPE};
+use medulla_types_contract::transition_refused::MachineState;
 use medulla_work_types::step_verdict::VerificationVerdict;
 use medulla_work_types_orchestration::orchestration::visual_observation::{
     ObservationRefusal, VisualObservation, VisualObservationReceipt, VISUAL_OBSERVATION_NODE_TYPE,
@@ -962,18 +964,58 @@ fn defect_operations(write: &DefectWrite, target: &SdlcTarget<'_>) -> Result<Vec
     ])
 }
 
+/// The approval of a change as its verified caller gives it (MEDULLA-SDLC-R012.8). The body only
+/// states the reason: the approver is who sent the request, and the time is the clock of the
+/// engine. An approver of another name is refused, and so is a service or an agent that approves
+/// for itself. Without sign-in the local owner is the caller.
+async fn callers_approval(
+    state: &Arc<RwLock<ServerState>>,
+    target: &SdlcTarget<'_>,
+    given: Option<ProjectModeApproval>,
+) -> Result<Option<ProjectModeApproval>, String> {
+    let Some(given) = given else {
+        return Ok(None);
+    };
+    let (principal, agent) = (target.verified.principal(), target.verified.agent_id());
+    let (local, system) = {
+        let state = timed_read(state).await;
+        let local = state.local_anonymous;
+        let system = medulla_server_mutation::mutation::writer_is_system(
+            &state.isolation,
+            Some(agent),
+            local,
+        );
+        (local, system)
+    };
+    if !local && ![principal, agent].contains(&given.approver.as_str()) {
+        return Err("the approver of a change is the caller that sends it".to_string());
+    }
+    let machine = principal.starts_with("service:") || principal.starts_with("agent:");
+    if machine && !system {
+        return Err("a person approves the change, not a service or an agent".to_string());
+    }
+    Ok(Some(ProjectModeApproval {
+        approver: principal.to_owned(),
+        approved_at_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
+        reason: given.reason,
+    }))
+}
+
 /// `LandingPolicyPut` (MEDULLA-SCM-R008): the landing policy of one branch is a governed record.
 /// Decide in `handle_landing_policy_put` against the stored policy (a lowering needs an operator
 /// approval), then write the one `LandingPolicy` node in one gateway-routed batch.
 async fn landing_policy_put(
     state: &Arc<RwLock<ServerState>>,
     target: SdlcTarget<'_>,
-    request: LandingPolicyPutRequest,
+    mut request: LandingPolicyPutRequest,
 ) -> Response {
     let result = async {
         if target.verified.tenant().trim().is_empty() {
             return Err("TENANT_SCOPE_REQUIRED".to_string());
         }
+        request.approval = callers_approval(state, &target, request.approval)
+            .await
+            .map_err(|why| LifecycleRefusal::LandingPolicyApprovalRequired(why).to_string())?;
         let policy_id = medulla_source_types::gate_verdict::landing_policy_node_id(
             &request.policy.repo,
             &request.policy.branch,
@@ -1281,8 +1323,10 @@ async fn proposal_put(
             check_cited_tools(state, &target, &proposal).await?;
         }
         let write = handle_proposal_put(proposal, &resolved).map_err(|e| e.to_string())?;
-        let operations = proposal_operations(&write, &target)?;
-        commit(state, &target, operations).await?;
+        // A proposal brought again keeps its place in review: only a decision moves it.
+        let held = visible_node(state, &target, &write.node_id).await?;
+        let operations = proposal_operations(&write, held.is_none(), &target)?;
+        commit_landing(state, &target, operations).await?;
         Ok(ProposalReceipt {
             node_id: write.node_id,
             evidence: write.proposal.evidence.len() as u64,
@@ -1372,8 +1416,10 @@ async fn resolve_evidence(
 }
 
 /// The `Proposal` node, then one `evidences` edge from each distinct cited record to it.
+/// A `new` proposal starts in the first state of its machine.
 fn proposal_operations(
     write: &ProposalWrite,
+    new: bool,
     target: &SdlcTarget<'_>,
 ) -> Result<Vec<Value>, String> {
     let proposal = &write.proposal;
@@ -1386,7 +1432,9 @@ fn proposal_operations(
     properties.insert("target".into(), proposal.target.clone().into());
     properties.insert("statement".into(), proposal.statement.clone().into());
     properties.insert("origin".into(), proposal.origin.name().into());
-    properties.insert("status".into(), ProposalState::Open.stored().into());
+    if new {
+        properties.insert("status".into(), PROPOSAL_MACHINE.initial.stored().into());
+    }
     properties.insert("evidence".into(), evidence.into());
     if let Some(marker) = &proposal.marker {
         properties.insert("marker".into(), marker.clone().into());
@@ -1582,7 +1630,7 @@ async fn proposal_decide(
         let operations = bounded(vec![
             json!({"op": "upsert_node", "id": request.id, "properties": properties}),
         ])?;
-        commit(state, &target, operations).await?;
+        commit_landing(state, &target, operations).await?;
         let mut receipt = ProposalDecideReceipt {
             id: request.id.clone(),
             state: next,
@@ -1784,7 +1832,7 @@ async fn record_pull_request(
         caller: target.caller,
         verified: &derived,
     };
-    commit(state, &record_target, operations).await
+    commit_landing(state, &record_target, operations).await
 }
 
 /// `ProjectModeSet` (MEDULLA-SDLC-R012.8): read the project's stored mode (none
@@ -1793,13 +1841,16 @@ async fn record_pull_request(
 async fn project_mode_set(
     state: &Arc<RwLock<ServerState>>,
     target: SdlcTarget<'_>,
-    request: ProjectModeSet,
+    mut request: ProjectModeSet,
 ) -> Response {
     let result = async {
         let tenant = target.verified.tenant();
         if tenant.trim().is_empty() {
             return Err("TENANT_SCOPE_REQUIRED".to_string());
         }
+        request.approval = callers_approval(state, &target, request.approval)
+            .await
+            .map_err(|why| LifecycleRefusal::ModeApprovalRequired(why).to_string())?;
         let previous = stored_project_mode(state, &target, &request.project).await?;
         let write = handle_project_mode_set(
             request,
