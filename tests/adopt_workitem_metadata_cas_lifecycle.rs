@@ -17,9 +17,8 @@
 //! ONE coherent scenario, all under a single fixed `tenant`/`worker` identity
 //! per phase (the "one immutable tenant/control authority" constraint):
 //!
-//!  1. **Submit** -- `Method::AddNode` seeds a `ready` `WorkItem` row (the public
-//!     admission path every native WorkItem handler reads, exactly like
-//!     `resource_acceptance_test.rs`'s `seed_public_work_item_claim`).
+//!  1. **Submit** -- `Method::SubmitWorkItem` admits a `ready` work item: only the
+//!     operations on work items write one.
 //!  2. **Claim** -- `Method::ClaimWorkItem` by `worker-a` mints lease epoch 1 /
 //!     fencing token 1.
 //!  3. **Checkpoint / input / priority CAS** -- three `Method::CasWorkItemMetadata`
@@ -111,31 +110,6 @@ fn decode_raw<T: serde::de::DeserializeOwned>(response: &Response, label: &str) 
         medulla_types::msgpack::MsgpackLimits::new(64 * 1024, 10_000, 32),
     )
     .unwrap_or_else(|error| panic!("decode {label} result: {error:?}"))
-}
-
-fn add_work_item(now_ms: u64) -> Method {
-    let props = serde_json::json!({
-        "node_type": "WorkItem",
-        "tenant": TENANT,
-        "status": "ready",
-        "lease_owner": null,
-        "last_lease_owner": null,
-        "attempt": 0,
-        "lease_epoch": 0,
-        "fencing_token": 0,
-        "lease_expires_at": null,
-        "max_attempts": 5,
-        "created_at": now_ms as f64 / 1000.0,
-        "updated_at": now_ms as f64 / 1000.0,
-        "next_retry_at": 0.0,
-        "prio_bucket": 0,
-        "kind": "adopt-ne036-lifecycle",
-        "payload_ref": "adopt-ne036-payload",
-    });
-    Method::AddNode {
-        node_id: WORK_ITEM.to_string(),
-        properties_msgpack: rmp_serde::to_vec_named(&props).expect("encode WorkItem properties"),
-    }
 }
 
 fn claim_request(worker: &str, now_ms: u64, lease_ms: u64) -> Method {
@@ -245,8 +219,12 @@ async fn workitem_metadata_cas_full_lifecycle_survives_restart() {
         .as_millis() as u64;
 
     // ── 1. Submit ──────────────────────────────────────────────────────────
-    let add = test_support::dispatch(&state, req(1, add_work_item(epoch_ms + 1_000))).await;
-    assert_eq!(add.error, None, "AddNode failed: {add:?}");
+    let submit = test_support::submit_work_item(GRAPH, WORK_ITEM, 5);
+    let submitted = test_support::dispatch(&state, req(1, submit)).await;
+    assert_eq!(
+        submitted.error, None,
+        "SubmitWorkItem failed: {submitted:?}"
+    );
 
     let mut foreign_claim = claim_request(WORKER_A, epoch_ms + 1_000, 5_000);
     let Method::ClaimWorkItem { request } = &mut foreign_claim else {
