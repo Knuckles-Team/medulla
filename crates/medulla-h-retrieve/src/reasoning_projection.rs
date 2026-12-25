@@ -397,7 +397,7 @@ async fn process_graph(
         return false;
     }
     let leased = outcome.claims.len();
-    let done = process_leases(context, &graph_fname, core.clone(), outcome.claims).await;
+    let done = process_leases(context, graph, &graph_fname, core.clone(), outcome.claims).await;
     if done < leased {
         pause::after_stop(&graph_fname, (context.clock)());
     } else {
@@ -494,6 +494,7 @@ async fn initialize_index(
 #[cfg(feature = "redb")]
 async fn process_leases(
     context: &ProjectionContext,
+    graph: &str,
     graph_fname: &str,
     core: Arc<medulla_graph_core::graph::GraphCore>,
     leases: Vec<MutationOutboxLease>,
@@ -514,6 +515,9 @@ async fn process_leases(
     };
     let mut done = 0;
     for lease in leases {
+        if !publication::has_ended(context, graph, graph_fname, &core, &lease).await {
+            break;
+        }
         let Some(advanced) = process_lease(
             context,
             graph_fname,
@@ -1287,10 +1291,14 @@ fn current_time_ms() -> u64 {
 #[cfg(feature = "redb")]
 mod pause;
 #[cfg(feature = "redb")]
+mod publication;
+#[cfg(feature = "redb")]
 mod recovery;
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "redb")]
+    mod publication;
     #[cfg(feature = "redb")]
     mod sweep_clock;
 
@@ -2035,6 +2043,20 @@ mod tests {
         row: u64,
         batch_id: String,
     ) -> medulla_protocol_types::mutation_batch::MutationBatch {
+        let method = Method::AddNode {
+            node_id: format!("projection-budget-node-{row}"),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({})).unwrap(),
+        };
+        projection_batch_of(graph, row, batch_id, method)
+    }
+
+    #[cfg(feature = "redb")]
+    fn projection_batch_of(
+        graph: &str,
+        row: u64,
+        batch_id: String,
+        written: Method,
+    ) -> medulla_protocol_types::mutation_batch::MutationBatch {
         use std::collections::BTreeMap;
 
         use medulla_kernel::kernel::persistence::ENGINE_LEDGER_PRINCIPAL;
@@ -2078,10 +2100,7 @@ mod tests {
             ordinal: 0,
             surface: MutationSurface::Graph,
             domain: DurabilityDomain::GraphRows,
-            method: Method::AddNode {
-                node_id: format!("projection-budget-node-{row}"),
-                properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({})).unwrap(),
-            },
+            method: written,
         };
         let payload = medulla_kernel::projection_wakeup::projection_payload_for_operations(
             std::slice::from_ref(&operation),
