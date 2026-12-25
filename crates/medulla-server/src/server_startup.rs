@@ -19,6 +19,10 @@ use tracing::info;
 
 use medulla_direct_state::hold::EngineHold;
 use medulla_server_api::state::ServerState;
+#[cfg(any(
+    all(feature = "redb", feature = "object-store"),
+    all(feature = "streaming", feature = "cdc-kafka")
+))]
 use medulla_types_contract::engine_hold_machine::EngineWork;
 
 /// Service configuration read by the startup steps (the binary flattens this into its CLI).
