@@ -14,6 +14,7 @@ path = "src/lib.rs"
 [dependencies]
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
+medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-identity-types = { path = "../medulla-identity-types" }

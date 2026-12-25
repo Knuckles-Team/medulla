@@ -861,16 +861,14 @@ async fn review_description(
                 updates.insert(SOURCE_DESCRIPTION.into(), said.clone());
             }
         }
-        let described = write(
-            state,
-            target,
-            Method::CompareAndSetNodeFields {
-                node_id: subject.to_string(),
-                conditions_msgpack: encode(&Properties::new())?,
-                updates_msgpack: encode(&updates)?,
-            },
-        )
-        .await?;
+        let approved = Method::CompareAndSetNodeFields {
+            node_id: subject.to_string(),
+            conditions_msgpack: encode(&Properties::new())?,
+            updates_msgpack: encode(&updates)?,
+        };
+        let described =
+            with_marked_row_work(MarkedRowWork::ReviewRecord, write(state, target, approved))
+                .await?;
         if !took_effect(&described) {
             return Err(invalid(format!("target '{subject}' no longer exists")));
         }
