@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use medulla_storage::OwnerLayout;
 
 use medulla_persistence_shardops::durable_stores::{
-    bundled_store_authority, BackupScope, DURABLE_STORES, NESTED_STORES,
+    bundled_store_authority, store_files_below, BackupScope, DURABLE_STORES, NESTED_STORES,
+    SEMANTIC_INDEX_DIR,
 };
 
 #[cfg(feature = "query")]
@@ -27,10 +28,9 @@ fn served_authority(file_name: &str) -> Option<(&'static str, OwnerLayout)> {
     bundled_store_authority(file_name)
 }
 
-/// The directory and physical-identity prefix of the tenant semantic index
-/// owner files. Restated here: each file's identity
+/// The physical-identity prefix of the tenant semantic index owner files. Restated here: each
+/// file's identity
 /// is this prefix and its own file name, so it has no one static identity.
-pub(super) const SEMANTIC_INDEX_DIR: &str = "semantic-index";
 pub(super) const SEMANTIC_TENANT_PHYSICAL_PREFIX: &str = "eg-core:semantic-index:v3";
 
 /// One owner store file found under the data directory.
@@ -79,7 +79,7 @@ pub(super) fn discover_complete(data_dir: &Path, rebind: bool) -> Result<Vec<Sto
     let known: BTreeSet<PathBuf> = stores.iter().map(|store| store.path.clone()).collect();
     let semantic_index = data_dir.join(SEMANTIC_INDEX_DIR);
     let mut unknown = Vec::new();
-    for path in store_files_below(data_dir)?.difference(&known) {
+    for path in store_files_below(data_dir, None)?.difference(&known) {
         let store = StoreFile::new(data_dir, path.clone(), None);
         if !path.starts_with(&semantic_index) {
             unknown.push(store.name);
@@ -95,36 +95,6 @@ pub(super) fn discover_complete(data_dir: &Path, rebind: bool) -> Result<Vec<Sto
          directory if no service uses it",
         unknown.join(", ")
     ))
-}
-
-/// Every `*.redb` file under `data_dir` that a release may open.
-fn store_files_below(data_dir: &Path) -> Result<BTreeSet<PathBuf>, String> {
-    let mut found = BTreeSet::new();
-    let mut directories = vec![data_dir.to_path_buf()];
-    while let Some(directory) = directories.pop() {
-        let failed =
-            |error: std::io::Error| format!("read {} failed: {error}", directory.display());
-        for entry in std::fs::read_dir(&directory).map_err(failed)? {
-            let entry = entry.map_err(failed)?;
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            let kind = entry.file_type().map_err(failed)?;
-            // The staging directory of an upgrade begins with a dot.
-            if kind.is_dir() && !name.starts_with('.') {
-                directories.push(entry.path());
-            } else if kind.is_file() && name.ends_with(".redb") && !is_retired(&name) {
-                found.insert(entry.path());
-            }
-        }
-    }
-    Ok(found)
-}
-
-/// A file that no current release opens.
-fn is_retired(file_name: &str) -> bool {
-    DURABLE_STORES
-        .iter()
-        .any(|store| store.file_name == file_name && matches!(store.scope, BackupScope::Retired(_)))
 }
 
 /// The physical identity the server opens a store of `layout` under. An

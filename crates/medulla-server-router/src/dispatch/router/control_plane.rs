@@ -751,7 +751,7 @@ async fn dispatch_compute_and_media_methods_arm_0(
                         Ok(authority) => authority,
                         Err(denied) => return Response::err(req_id, denied),
                     };
-                    medulla_h_jobs::jobs::handle(
+                    let response = medulla_h_jobs::jobs::handle(
                         state,
                         req_id,
                         &carrier,
@@ -760,7 +760,9 @@ async fn dispatch_compute_and_media_methods_arm_0(
                         verified_context,
                         op,
                     )
-                    .await
+                    .await;
+                    let restored = state.read().await.hold.was_restored();
+                    medulla_h_jobs::jobs::name_lost_job(response, restored)
                 }
             })
             .await

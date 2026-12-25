@@ -621,7 +621,7 @@ async fn a_killed_restore_is_run_again() {
 // spec: MEDULLA-DURABLE-KERNEL-R862.13
 #[tokio::test(flavor = "multi_thread")]
 async fn a_restore_is_complete_only_after_its_last_step() {
-    use medulla_persistence_shardops::backup::{restore_bundle, restore_bundle_then};
+    use medulla_persistence_shardops::backup::{restore_bundle, restore_bundle_then, Asked};
     use medulla_persistence_shardops::restore_run::refuse_interrupted_restore;
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
@@ -638,7 +638,13 @@ async fn a_restore_is_complete_only_after_its_last_step() {
         assert!(second.contains("another restore"), "{second}");
     };
 
-    let refused = restore_bundle_then(&bundle, &restored, 2, None, Some("the command"), |_| {
+    let asked = || Asked {
+        target_shards: 2,
+        command: Some("the command"),
+        ..Asked::default()
+    };
+
+    let refused = restore_bundle_then(&bundle, &restored, asked(), |_| {
         open_and_close();
         Err::<(), _>("the last step failed".to_string())
     })
@@ -650,12 +656,11 @@ async fn a_restore_is_complete_only_after_its_last_step() {
         .collect();
     assert!(left.is_empty(), "{left:?}");
 
-    let (report, step) =
-        restore_bundle_then(&bundle, &restored, 2, None, Some("the command"), |_| {
-            open_and_close();
-            Ok("done")
-        })
-        .unwrap();
+    let (report, step) = restore_bundle_then(&bundle, &restored, asked(), |_| {
+        open_and_close();
+        Ok("done")
+    })
+    .unwrap();
     assert_eq!((report.migration.graphs, step), (1, "done"));
     refuse_interrupted_restore(&restored).expect("the restore is complete");
     let _ = std::fs::remove_dir_all(&root);

@@ -53,6 +53,43 @@ pub struct RecoveryStoreCounts {
     pub maintenance: u64,
 }
 
+/// What a backup bundle holds of one store (MEDULLA-DURABLE-KERNEL-R862.18).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum StoreState {
+    /// The bundle holds a copy of the store.
+    Contained,
+    /// The bundle holds no copy; the restored engine builds the content again.
+    Derived,
+    /// The content lies in an object store outside the engine, which the bundle names.
+    Foreign,
+    /// The engine had no such store when the backup started.
+    Empty,
+    /// The engine had the store and the bundle does not hold it.
+    Missing,
+}
+
+/// The state of one store in a bundle, with what a person has to know about it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct StoreEntry {
+    /// What the bundle holds of the store.
+    pub state: StoreState,
+    /// Why the bundle holds no copy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// The copied rows of a contained store.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rows: Option<u64>,
+    /// The place of a foreign store. It never holds a credential.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
+    /// The SHA-256 over the sorted content digests the engine refers to in a foreign store.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digest: Option<String>,
+}
+
 /// Result of `Method::Backup`: aggregate counts of the published bundle. It carries
 /// no local path and no raw label.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,6 +110,16 @@ pub struct BackupReceipt {
     /// Stores that this engine holds on disk and the bundle does NOT carry, as `file name ->
     /// why`. A restore of the bundle comes up without their rows.
     pub excluded_stores: BTreeMap<String, String>,
+    /// The state of every store, by its path in the data directory.
+    #[serde(default)]
+    pub stores: BTreeMap<String, StoreEntry>,
+    /// What a person has to know about the bundle, one sentence each: a store that is missing or
+    /// lies elsewhere, and references to files that the engine does not hold.
+    #[serde(default)]
+    pub notices: Vec<String>,
+    /// References of the records to files that the engine does not hold.
+    #[serde(default)]
+    pub dangling_references: u64,
     /// Admin coordinator batches carried.
     pub admin_batches: u64,
     /// Admin coordinator parents still prepared.
@@ -166,6 +213,15 @@ pub struct RestoreReceipt {
     pub prepared_parents: u64,
     /// Encrypted staged recovery plans carried.
     pub encrypted_recovery_plans: u64,
+    /// The state of every store in the bundle, by its path in the data directory.
+    #[serde(default)]
+    pub stores: BTreeMap<String, StoreEntry>,
+    /// What a person has to know about the restored engine, one sentence each.
+    #[serde(default)]
+    pub notices: Vec<String>,
+    /// References of the restored records to files that the bundle does not hold.
+    #[serde(default)]
+    pub dangling_references: u64,
 }
 
 /// Rows transferred for one SQLite user table.

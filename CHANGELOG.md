@@ -39,6 +39,15 @@ loopback address only.
 - **The data directory has a new file, `ENGINE_STATE.json`.** It says whether the engine serves, is held,
   was released or was retired. The first start writes it. A graph store of this release without the
   file is held, so copy the whole data directory (MEDULLA-DURABLE-KERNEL-R862.20).
+- **A backup holds more:** files, objects of the S3 service, time series, statecharts and the scheduler
+  policy. The manifest has format 6 and gives every store one state; an earlier bundle still restores
+  and says what it lacks. The manifest names the state of the bundle, and only a `sealed` one restores
+  (`BUNDLE_INCOMPLETE`). The analytics jobs are not in a bundle, and the answers say so
+  (MEDULLA-DURABLE-KERNEL-R862.17, MEDULLA-DURABLE-KERNEL-R862.18, MEDULLA-DURABLE-KERNEL-R862.23).
+- `Backup` and `Restore` answer with the new fields `stores`, `notices` and `dangling_references`. A
+  bundle whose records name files it lacks is refused; `allow_dangling` restores it and counts them
+  (MEDULLA-DURABLE-KERNEL-R862.19).
+- `BlobGc` is refused with `BACKUP_RUNNING` while a backup runs.
 - `store-upgrade rebind` holds a copied data directory. With `--retire-source` the source is retired,
   and the engine at the new place works at once (MEDULLA-DURABLE-KERNEL-R862.22).
 

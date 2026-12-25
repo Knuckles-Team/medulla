@@ -104,6 +104,11 @@ struct Args {
     /// `--to-seq`/`--to-time`).
     #[arg(long, value_name = "RFC3339")]
     to_time: Option<String>,
+
+    /// Restore a bundle whose records name files that it does not hold, and count these references.
+    /// Without it such a bundle is refused (MEDULLA-DURABLE-KERNEL-R862.19).
+    #[arg(long)]
+    allow_dangling: bool,
 }
 
 impl Args {
@@ -125,6 +130,9 @@ impl Args {
         }
         if let Some(time) = &self.to_time {
             words.push(format!("--to-time {}", quoted(time)));
+        }
+        if self.allow_dangling {
+            words.push("--allow-dangling".to_string());
         }
         words.join(" ")
     }
@@ -263,9 +271,15 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
     match backup::restore_bundle_then(
         Path::new(&args.bundle),
         Path::new(&args.persist_dir),
-        args.shards,
-        target,
-        Some(&command),
+        backup::Asked {
+            target_shards: args.shards,
+            target,
+            command: Some(&command),
+            dangling: match args.allow_dangling {
+                true => backup::DanglingReferences::Count,
+                false => backup::DanglingReferences::Refuse,
+            },
+        },
         replay,
     ) {
         Ok((r, replayed)) => {
@@ -290,6 +304,9 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
                 m.xshard_decisions,
             );
             println!("restore: {mig}");
+            for notice in r.notices() {
+                println!("restore NOTICE: {notice}");
+            }
             if let Some((segments, records)) = replayed {
                 println!("replay OK: segments={segments} records={records}");
             }

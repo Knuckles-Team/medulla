@@ -114,7 +114,7 @@ Every listener is opt-in (feature **and** address must be set). Full connect exa
 
 ## 4. Backup and restore (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore)
 
-The redb-authoritative store supports **online** consistent format-v4 backups without
+The redb-authoritative store supports **online** consistent backups without
 a global stop-the-world. Each attempt brackets the per-shard MVCC copies with
 cryptographic change tokens for the admin saga ledger and cross-shard
 prepare/decision state. A transition during the copy leaves the attempt unpublished
@@ -125,13 +125,28 @@ aggregate graph, receipt, encrypted recovery-plan and cross-shard-decision count
 exact portable-file digests. The manifest is file-synced and atomically published only
 after those stores validate.
 
-**Read the manifest's scope before trusting a restore.** `bundled_stores` lists every
-non-shard durable store the bundle carries, with its copied row count; `excluded_stores`
-names every durable store the bundle deliberately does NOT carry, with the reason. The
-notable exclusion is `blob.redb` — content-addressed blob bytes are unbounded in size
-and are not copied into a bundle, so a restore leaves blob references dangling until an
-operator copies `blob.redb` alongside the bundle. The answer of `Backup` carries the same
-names in `excluded_stores`, limited to the files this engine holds on disk. A bundle whose `bundled_stores` map is
+**Read the manifest's scope before trusting a restore.** `stores` gives every store one state:
+
+| State | Meaning |
+|---|---|
+| `contained` | The bundle holds a copy, with its row count. |
+| `derived` | Not in the bundle; the restored engine builds it again. |
+| `foreign` | The content lies in an object store outside the engine. The entry names the place and a digest over the files. Back that store up yourself. |
+| `empty` | The engine had no such store. |
+| `missing` | The engine had it and the bundle does not hold it: the analytics jobs (`jobs.redb`) and the store of the observability service. |
+
+The files (`blob.redb`), the objects of the S3 service, the time series, the statecharts and the
+scheduler policy are in the bundle. The answers of `Backup` and `Restore` and the output of the
+restore command repeat in sentences (`notices`) what the bundle does not hold. A store file that the
+engine does not know stops the backup. A file that is stored while the backup runs can be in the
+bundle without its record; the record is then not in the bundle either. While a backup runs, `BlobGc`
+is refused with `BACKUP_RUNNING`.
+
+The manifest also names the state of the bundle: `collecting`, `sealed` or `failed`. A restore opens a
+sealed bundle only (`BUNDLE_INCOMPLETE`); make the backup again otherwise.
+
+A bundle of an earlier version has no states and holds no files, series or statecharts. It still
+restores, and the output says what it lacks. A bundle whose `bundled_stores` map is
 **empty** was written before this scope was declared: restoring it brings back graph
 shards and coordinator receipts only, and the engine comes up with NO RBAC/identity
 state — no roles, no grants, no registered identities, and a `Consumed` bootstrap that
@@ -355,6 +370,9 @@ with those of the bundle, and prints how long the comparison took. A difference 
 with `MOVE_INCOMPLETE` and names the table and the graph. A graph with an explicit placement in
 `catalog.redb` lands on the shard where the engine will look for it. A store that was itself restored
 can be backed up and restored again.
+
+A record can name a file that the bundle does not hold. The restore then refuses the bundle; with
+`--allow-dangling` (over the wire `allow_dangling`) it goes on and counts these references.
 
 **After a restore the engine is held.** The engine the backup was made from can still run, so the
 restored one starts nothing by itself: no schedule fires, no outbox row is delivered, no worker gets

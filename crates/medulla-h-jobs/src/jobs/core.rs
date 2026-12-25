@@ -91,6 +91,7 @@ fn owns_task(authority: &CarrierAuthority, job: &AnalyticsJob) -> bool {
 }
 
 /// A job the caller does not own, and one of another graph, answers as an absent one.
+pub(super) const JOB_NOT_FOUND: &str = "JOB_NOT_FOUND";
 const JOB_ABSENT: &str = "JOB_NOT_FOUND: analytics job not found or not owned by caller";
 
 pub(super) fn owned_job(

@@ -2037,17 +2037,35 @@ class BacktestValidation(BaseModel):
     probability_backtest_overfit: float
 
 
+StoreState = Literal["contained", "derived", "foreign", "empty", "missing"]
+
+
+class StoreEntry(BaseModel):
+    """The state of one store in a bundle, and why it is not contained."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    digest: str | None = None
+    reason: str | None = None
+    reference: str | None = None
+    rows: Annotated[int, Field(ge=0)] | None = None
+    state: StoreState
+
+
 class BackupReceipt(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     admin_batches: Annotated[int, Field(ge=0)]
     bundled_stores: dict[str, Annotated[int, Field(ge=0)]]
+    dangling_references: Annotated[int, Field(ge=0)] = 0
     encrypted_recovery_plans: Annotated[int, Field(ge=0)]
     excluded_stores: dict[str, str]
     graph_scopes: Annotated[int, Field(ge=0)]
+    notices: list[str] = []
     prepared_parents: Annotated[int, Field(ge=0)]
     shard_counts: list[RecoveryStoreCounts]
     shards: Annotated[int, Field(ge=0)]
+    stores: dict[str, StoreEntry] = {}
     xshard_decisions: Annotated[int, Field(ge=0)]
     xshard_prepares: Annotated[int, Field(ge=0)]
 
@@ -23985,6 +24003,7 @@ class MethodReleaseHoldParams(BaseModel):
 class MethodRestoreParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    allow_dangling: bool = False
     source: str
     target_shards: Annotated[int, Field(ge=0)]
 
@@ -28604,16 +28623,19 @@ class RestoreReceipt(BaseModel):
     admin_batches: Annotated[int, Field(ge=0)]
     audit: Annotated[int, Field(ge=0)]
     auxiliary: Annotated[int, Field(ge=0)]
+    dangling_references: Annotated[int, Field(ge=0)] = 0
     edges: Annotated[int, Field(ge=0)]
     encrypted_recovery_plans: Annotated[int, Field(ge=0)]
     global_: Annotated[int, Field(ge=0)] = Field(..., alias="global")
     graphs: Annotated[int, Field(ge=0)]
     ledger: Annotated[int, Field(ge=0)]
     nodes: Annotated[int, Field(ge=0)]
+    notices: list[str] = []
     prepared_parents: Annotated[int, Field(ge=0)]
     restored_shards: Annotated[int, Field(ge=0)]
     semantic: Annotated[int, Field(ge=0)]
     stage_ref: str
+    stores: dict[str, StoreEntry] = {}
     xshard_decisions: Annotated[int, Field(ge=0)]
     xshard_prepares: Annotated[int, Field(ge=0)]
 
@@ -53903,6 +53925,8 @@ __all__ = [
     "ResourceTargetSnapshotKind",
     "HeldOutbox",
     "HoldReport",
+    "StoreEntry",
+    "StoreState",
     "RestoreReceipt",
     "RetireSealedRecordRequest",
     "RetrievalCandidateWire",

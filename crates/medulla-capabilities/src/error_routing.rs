@@ -329,6 +329,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-DURABLE-KERNEL-R862.10.1: no move while a backup runs.
     ("Reshard", &["BACKUP_RUNNING"]),
     ("RebalanceExecute", &["BACKUP_RUNNING"]),
+    // MEDULLA-DURABLE-KERNEL-R862.17: no file is deleted while a backup runs.
+    ("BlobGc", &["BACKUP_RUNNING"]),
     // MEDULLA-DURABLE-KERNEL-R862.21: a release that can not be audited does not happen.
     (
         "ReleaseHold",

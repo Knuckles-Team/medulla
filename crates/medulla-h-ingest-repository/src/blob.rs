@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
+use medulla_persistence::AsRedb;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::result_contract::storage as results;
@@ -174,7 +175,15 @@ pub async fn try_handle(
         }
 
         Method::BlobGc => {
-            handle_blob_gc(&cursors, req_id, authority, attempt_nonce, &original_method).await
+            handle_blob_gc(
+                state,
+                &cursors,
+                req_id,
+                authority,
+                attempt_nonce,
+                &original_method,
+            )
+            .await
         }
 
         Method::MediaPut { media_type, data } => {
@@ -700,6 +709,7 @@ async fn handle_media_tombstone(
 // Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
 #[allow(clippy::result_large_err)]
 async fn handle_blob_gc(
+    state: &Arc<RwLock<ServerState>>,
     cursors: &BlobCursors,
     req_id: u64,
     authority: &CarrierAuthority,
@@ -709,6 +719,14 @@ async fn handle_blob_gc(
     if let Err(error) = authority.require_admin("blob garbage collection") {
         return Ok(Response::err(req_id, error));
     }
+    let backend = state.read().await.persistence.clone();
+    let _deleting = match backend.as_ref().and_then(|backend| backend.as_redb()) {
+        Some(backend) => match backend.start_file_deletion() {
+            Ok(deleting) => Some(deleting),
+            Err(error) => return Ok(Response::err(req_id, error)),
+        },
+        None => None,
+    };
     let store = cursors.store.clone();
     let request = store::SweepRequest::new(store::GcOwnerScope::AllOwners, cursors.retention());
     let swept = commit_in_lane(
