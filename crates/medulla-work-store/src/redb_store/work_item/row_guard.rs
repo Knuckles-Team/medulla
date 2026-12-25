@@ -164,7 +164,7 @@ fn refuse_kept_id(
         own_metadata: &|_| false,
     };
     authority_guard::refuse_authority_forgery(&write, &NoRow, nobody)?;
-    state_guard::refuse_moved_state([&write], &NoRow, Default::default())
+    state_guard::refuse_moved_state([&write], &NoRow, Default::default()).map(drop)
 }
 
 struct RowGuard<'g, 't> {

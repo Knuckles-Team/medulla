@@ -924,7 +924,7 @@ pub struct StagedGraphCommitRequest<'a> {
     /// (MEDULLA-IDENTITY-R760.8). Every segment of a commit by any other writer is judged.
     pub governance_system: bool,
     /// The stored rows the segments are judged against.
-    pub base_rows: &'a (dyn medulla_row_guards::sealed_guard::StoredNodeRows + Send + Sync),
+    pub base_rows: &'a GraphCore,
 }
 
 /// Stored nodes read per page of the base read, and so the most base rows resident at once.
@@ -1216,12 +1216,12 @@ pub async fn commit_staged_graph_delta(
             request.base_rows,
             delta.operations(),
         )?;
-        crate::mutation::refuse_moved_states(&rows, delta.operations())?;
         medulla_row_guards::governance_guard::refuse_governance_segment(
             delta.operations(),
             &rows,
             request.governance_system,
         )?;
+        crate::mutation::refuse_moved_states(request.base_rows, &rows, delta.operations())?;
         if digest.bytes() > request.max_total_bytes {
             return Err(staged_refusal(
                 medulla_types_contract::contract::ServerErrorCode::StagedCommitTooLarge,

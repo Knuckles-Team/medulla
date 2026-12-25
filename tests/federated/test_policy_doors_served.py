@@ -12,6 +12,7 @@ import contextlib
 import dataclasses
 import hashlib
 import hmac
+import json
 import os
 import re
 import socket
@@ -37,6 +38,7 @@ from conftest import (
     strict_server_env,
     wait_for_server,
 )
+from identity._write_paths import RDF_TYPE, UPDATE, envelope
 from identity.row_sight_setup import _text
 from identity.test_write_statement_scope_wire_served import Bolt
 
@@ -1009,6 +1011,115 @@ def test_a_filter_that_cannot_work_is_refused_when_it_is_stored(doors: Doors) ->
         assert named in str(refused.value), refused.value
     # None of them was stored, so none of them binds.
     assert _text(doors.sql(_sql("id, note")(doors))) == before
+
+
+#: Each way a writer stores the properties of one node, by name.
+STORES: dict[str, Callable[[Doors, str, dict[str, Any]], object]] = {
+    "node": lambda d, n, row: d.system.nodes.add(n, row),
+    "batch": lambda d, n, row: d.system.lifecycle.batch_update(
+        [{"op": "upsert_node", "id": n, "properties": row}]
+    ),
+    "envelope": lambda d, n, row: d.system.changes.apply(
+        envelope(
+            d.graph,
+            ("AddNode", {"node_id": n, "properties_msgpack": msgpack.packb(row)}),
+        )
+    ),
+    "transaction": lambda d, n, row: _committed(
+        d, lambda txn: d.system.txn.add_node(txn, n, row)
+    ),
+    "cypher": lambda d, n, row: d.system.query.cypher_write(
+        "CREATE (n:QueryPolicy {"
+        + ", ".join(f"{key}: {json.dumps(value)}" for key, value in row.items())
+        + "})"
+    ),
+}
+#: Each way a writer changes some fields of a stored node.
+TURNS: dict[str, Callable[[Doors, str, dict[str, Any]], object]] = {
+    "node": lambda d, n, to: d.system.nodes.compare_and_set(n, {}, to),
+    "batch": STORES["batch"],
+    "envelope": lambda d, n, to: d.system.changes.apply(
+        envelope(d.graph, ("CompareAndSetNodeFields", _turn(n, to)))
+    ),
+    "transaction": lambda d, n, to: _committed(
+        d, lambda txn: d.system.txn.cas(txn, n, {}, to)
+    ),
+    "envelope-in-two": lambda d, n, to: d.system.changes.apply(
+        envelope(
+            d.graph,
+            ("CompareAndSetNodeFields", _turn(n, {"note": "first"})),
+            ("CompareAndSetNodeFields", _turn(n, to)),
+            ("CompareAndSetNodeFields", _turn(n, {"note": "last"})),
+        )
+    ),
+}
+
+
+def _turn(node: str, to: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "node_id": node,
+        "conditions_msgpack": msgpack.packb({}),
+        "updates_msgpack": msgpack.packb(to),
+    }
+
+
+def _committed(doors: Doors, stage: Callable[[Any], object]) -> object:
+    txn = doors.system.txn.begin(graph=doors.graph)
+    stage(txn)
+    return doors.system.txn.commit(txn)
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R706.13")
+@pytest.mark.parametrize("way", sorted(STORES))
+def test_every_way_to_store_a_filter_refuses_one_that_cannot_work(
+    doors: Doors, way: str
+) -> None:
+    before = _text(doors.sql(_sql("id, note", " ORDER BY id")(doors)))
+    row = {"type": "QueryPolicy", "kind": "row_filter", "tag": "t"}
+    node = f"policy-{uuid.uuid4().hex}"
+    with pytest.raises(Exception, match="POLICY_NAME_UNKNOWN") as refused:
+        STORES[way](doors, node, {**row, "predicate": "regoin IS NULL"})
+    assert "schema of the graph" in str(refused.value), refused.value
+    assert not doors.system.nodes.has(node)
+    assert _text(doors.sql(_sql("id, note", " ORDER BY id")(doors))) == before
+    STORES[way](doors, node, {**row, "predicate": "region = 'eu'"})
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R706.13")
+@pytest.mark.parametrize("way", sorted(TURNS))
+def test_a_mask_does_not_turn_into_a_filter_that_cannot_work(
+    doors: Doors, way: str
+) -> None:
+    node = f"policy-{uuid.uuid4().hex}"
+    row = {"type": "QueryPolicy", "kind": "mask", "tag": "t", "transform": "nullify"}
+    doors.system.nodes.add(node, {**row, "predicate": "regoin IS NULL"})
+    with pytest.raises(Exception, match="POLICY_NAME_UNKNOWN"):
+        TURNS[way](doors, node, {"kind": "row_filter"})
+    assert doors.system.nodes.properties(node)["kind"] == "mask"
+    TURNS[way](doors, node, {"kind": "row_filter", "predicate": "region = 'eu'"})
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R706.13")
+@pytest.mark.parametrize("way", ["sparql-insert", "rdf-staged"])
+def test_rdf_has_no_word_for_a_policy(doors: Doors, way: str) -> None:
+    before = _text(doors.sql(_sql("id, note", " ORDER BY id")(doors)))
+    word, node = "http://example.org/", f"urn:policy:{uuid.uuid4().hex}"
+    row = {"kind": "row_filter", "tag": "t", "predicate": "regoin IS NULL"}
+    triples = f"<{node}> <{RDF_TYPE}> <{word}QueryPolicy> .\n" + "".join(
+        f'<{node}> <{word}{key}> "{value}" .\n' for key, value in row.items()
+    )
+    if way == "rdf-staged":
+        doors.system.rdf.add_triples_chunked(
+            [triples.encode()],
+            graph=doors.graph,
+            media_type="application/n-triples",
+            mode="merge",
+        )
+    else:
+        doors.system.apply_mutation(UPDATE, f"INSERT DATA {{ {triples} }}")
+    stored = doors.system.nodes.properties(f"<{node}>")
+    assert stored["type"] != "QueryPolicy" and not row.keys() & stored.keys(), stored
+    assert _text(doors.sql(_sql("id, note", " ORDER BY id")(doors))) == before
 
 
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R706.5")
