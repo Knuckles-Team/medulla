@@ -29,7 +29,8 @@ fn remove(ntriples: &str) -> Method {
 fn term(label: &str) -> Method {
     add(format!(
         "<urn:term:{label}> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <{CAT}CatalogGlossaryTerm> .\n\
-         <urn:term:{label}> <http://www.w3.org/2004/02/skos/core#prefLabel> \"{label}\" ."
+         <urn:term:{label}> <http://www.w3.org/2004/02/skos/core#prefLabel> \"{label}\" .\n\
+         <urn:term:{label}> <{CAT}definesClass> <urn:class:{label}> ."
     ))
 }
 
@@ -68,10 +69,10 @@ async fn send(
     let response =
         dispatch_on_heap(state, request(id, "__commons__", Some("worker1"), method)).await;
     assert_ok(&response);
-    let Some(ResultPayload::Raw(bytes)) = response.result else {
+    let Some(ResultPayload::Json(answer)) = response.result else {
         panic!("a batch answers with its results: {response:?}");
     };
-    rmp_serde::from_slice::<ChangeEnvelopeBatch>(&bytes)
+    serde_json::from_value::<ChangeEnvelopeBatch>(answer)
         .unwrap()
         .results
 }
