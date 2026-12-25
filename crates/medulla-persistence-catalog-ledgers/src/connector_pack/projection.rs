@@ -5,6 +5,9 @@
 //! changes the retained record, receipt, and visibility pointer in one admitted
 //! owner transaction guarded by an exact-head CAS.
 
+use std::collections::HashMap;
+use std::sync::Mutex;
+
 use medulla_agent_types::{
     agent_library::AgentLibraryLifecycle, agent_library::AgentLibraryMutationContext,
 };
@@ -508,6 +511,41 @@ pub trait ConnectorPackProjectionRetryExt {
     ) -> Result<Vec<ResourceId>, String>;
 }
 
+/// One head as a sweep read it last, and when its next attempt is due.
+struct ReadHead {
+    stored: Vec<u8>,
+    next_attempt_ms: Option<u64>,
+}
+
+/// The heads the sweeps have read, by tenant and connector. A sweep looks at every head of its
+/// tenant, and hardly any has changed since the sweep before. The answer follows from the stored
+/// bytes alone, so it holds for these bytes in any store and is found anew for any others.
+#[derive(Default)]
+struct ReadHeads {
+    of_tenant: HashMap<String, HashMap<String, ReadHead>>,
+    #[cfg(test)]
+    decoded: usize,
+}
+
+static READ_HEADS: Mutex<Option<ReadHeads>> = Mutex::new(None);
+
+/// When the next attempt of the graph or the catalog of a stored head is due. A head that does not
+/// decode has none: an import replaces it, and it is not projected again.
+fn next_attempt_ms(stored: &[u8]) -> Option<u64> {
+    let head: ConnectorPackHeadRow =
+        medulla_persistence_records::connector_pack_rows::decode_stored(
+            stored,
+            "connector pack head",
+        )
+        .ok()?;
+    let of_catalog = head.catalog.as_ref().and_then(|state| state.retry());
+    let retries = head.graph_retry().into_iter().chain(of_catalog);
+    retries
+        .filter(|retry| !retry.is_terminal())
+        .map(|retry| retry.next_attempt_ms)
+        .min()
+}
+
 impl ConnectorPackProjectionRetryExt for AgentLibraryStore {
     fn connector_pack_projection_retry(
         &self,
@@ -538,20 +576,35 @@ impl ConnectorPackProjectionRetryExt for AgentLibraryStore {
     ) -> Result<Vec<ResourceId>, String> {
         let read = self.read()?;
         let heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
+        let mut read_heads = READ_HEADS
+            .lock()
+            .map_err(|_| "the read pack heads are poisoned".to_string())?;
+        let read_heads = read_heads.get_or_insert_default();
+        // Only what this sweep sees is kept, so a head that is gone leaves with it.
+        let mut before = read_heads.of_tenant.remove(tenant_id).unwrap_or_default();
+        let mut now = HashMap::with_capacity(before.len());
         let mut due = Vec::new();
-        for (connector, head) in super::undecodable::tenant_heads(&heads, tenant_id)? {
-            // A head that does not decode is replaced by an import, not projected again.
-            let Ok(head) = head else {
-                continue;
-            };
-            let of_catalog = head.catalog.as_ref().and_then(|state| state.retry());
-            let is_due = |retry: &PackProjectionRetry| {
-                !retry.is_terminal() && retry.next_attempt_ms <= now_ms
-            };
-            if head.graph_retry().into_iter().chain(of_catalog).any(is_due) {
-                due.push(connector);
+        super::undecodable::each_stored_head(&heads, tenant_id, |connector, stored| {
+            let known = before
+                .remove(connector)
+                .filter(|known| known.stored == stored);
+            let head = known.unwrap_or_else(|| {
+                #[cfg(test)]
+                {
+                    read_heads.decoded += 1;
+                }
+                ReadHead {
+                    stored: stored.to_vec(),
+                    next_attempt_ms: next_attempt_ms(stored),
+                }
+            });
+            if head.next_attempt_ms.is_some_and(|at| at <= now_ms) {
+                due.push(ResourceId::new(connector).map_err(|error| error.to_string())?);
             }
-        }
+            now.insert(connector.to_string(), head);
+            Ok(())
+        })?;
+        read_heads.of_tenant.insert(tenant_id.to_string(), now);
         Ok(due)
     }
 }
@@ -1108,7 +1161,17 @@ pub(super) mod tests {
         nonce: u8,
         outcome: ProjectionOutcome,
     ) -> Result<PackImportReceipt, String> {
-        let connector = ResourceId::new("demo").unwrap();
+        end_of(store, "demo", key, nonce, outcome)
+    }
+
+    fn end_of(
+        store: &AgentLibraryStore,
+        connector: &str,
+        key: &str,
+        nonce: u8,
+        outcome: ProjectionOutcome,
+    ) -> Result<PackImportReceipt, String> {
+        let connector = ResourceId::new(connector).unwrap();
         let plan = store.prepare_connector_pack_projection("tenant-a", &connector)?;
         let context = medulla_persistence_records::agent_fixtures::mutation_context(
             store,
@@ -1172,6 +1235,45 @@ pub(super) mod tests {
         assert!(due(u64::MAX).is_empty());
         end(&store, "three", 4, applied(3)).unwrap();
         assert_eq!(retry(), None);
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R096.5
+    /// A sweep decodes a head once for each time it was written, and finds the retries of a store
+    /// that another process wrote.
+    #[test]
+    fn a_sweep_decodes_only_the_heads_that_were_written_since_the_last_one() {
+        let (dir, store) = medulla_persistence_records::agent_fixtures::open_agent_store();
+        let connectors: Vec<_> = (0..110).map(|index| format!("demo-{index:03}")).collect();
+        for (nonce, connector) in (3..).zip(&connectors) {
+            commit_pack(&store, "tenant-a", connector, 1, None, nonce);
+        }
+        let decoded = || {
+            let read = READ_HEADS.lock().unwrap();
+            read.as_ref().map_or(0, |read| read.decoded)
+        };
+        let due = |store: &AgentLibraryStore, now| {
+            let due = store.due_connector_pack_retries("tenant-a", now).unwrap();
+            due.iter().map(|one| one.to_string()).collect::<Vec<_>>()
+        };
+        assert!(due(&store, u64::MAX).is_empty());
+        let first = decoded();
+        assert_eq!(first, 110);
+        for _ in 0..20 {
+            assert!(due(&store, u64::MAX).is_empty());
+        }
+        assert_eq!(decoded(), first, "no head was written");
+
+        end_of(&store, &connectors[42], "one", 2, failed("STORE_BUSY", 10)).unwrap();
+        assert!(due(&store, 14).is_empty());
+        assert_eq!(due(&store, 15), [connectors[42].clone()]);
+        assert_eq!(decoded(), first + 1, "one head was written");
+
+        // A start finds what is stored.
+        drop(store);
+        *READ_HEADS.lock().unwrap() = None;
+        let path = dir.path().to_string_lossy().to_string();
+        let store = AgentLibraryStore::open(&path).unwrap();
+        assert_eq!(due(&store, 15), [connectors[42].clone()]);
     }
 
     // spec: MEDULLA-TYPED-PACKS-R096.2

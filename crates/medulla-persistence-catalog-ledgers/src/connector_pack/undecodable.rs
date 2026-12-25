@@ -70,6 +70,21 @@ type StoredHead = (ResourceId, Result<ConnectorPackHeadRow, String>);
 /// (MEDULLA-TYPED-PACKS-R041.2).
 pub(super) fn tenant_heads(heads: &PackHeads, tenant: &str) -> Result<Vec<StoredHead>, String> {
     let mut found = Vec::new();
+    each_stored_head(heads, tenant, |connector, bytes| {
+        let head = decode_pack_row(bytes, "connector pack head", connector);
+        let connector = ResourceId::new(connector).map_err(|error| error.to_string())?;
+        found.push((connector, head));
+        Ok(())
+    })?;
+    Ok(found)
+}
+
+/// Visit the stored bytes of every pack head of `tenant`, in connector order.
+pub(super) fn each_stored_head(
+    heads: &PackHeads,
+    tenant: &str,
+    mut visit: impl FnMut(&str, &[u8]) -> Result<(), String>,
+) -> Result<(), String> {
     for row in heads
         .range((tenant, "")..)
         .map_err(|error| error.to_string())?
@@ -79,11 +94,9 @@ pub(super) fn tenant_heads(heads: &PackHeads, tenant: &str) -> Result<Vec<Stored
         if row_tenant != tenant {
             break;
         }
-        let head = decode_pack_row(value.value(), "connector pack head", connector);
-        let connector = ResourceId::new(connector).map_err(|error| error.to_string())?;
-        found.push((connector, head));
+        visit(connector, value.value())?;
     }
-    Ok(found)
+    Ok(())
 }
 
 /// Pack reads that choose how a stored row that no longer decodes is treated, over the Agent Library store.

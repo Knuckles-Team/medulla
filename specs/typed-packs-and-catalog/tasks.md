@@ -174,6 +174,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T142 [US3] MEDULLA-TYPED-PACKS-R096.1 A rejected projection never leaves a head dark without a state
 - [x] T329 [US3] MEDULLA-TYPED-PACKS-R096.2 Every import row resolves in its sweep; a failing pack retries from its own state
 - [ ] T418 [US3] MEDULLA-TYPED-PACKS-R096.4 Pack projections run in a rolling window
+- [ ] T3424 [US3] MEDULLA-TYPED-PACKS-R096.5 A sweep decodes a pack head once for each time it was written
 - [ ] T143 [US3] MEDULLA-TYPED-PACKS-R097.1 HR domain vocabulary as a typed domain pack
 - [ ] T144 [US3] MEDULLA-TYPED-PACKS-R097.2.1 Crosswalk coverage model
 - [ ] T145 [US3] MEDULLA-TYPED-PACKS-R097.2.2 Crosswalk coverage behaviour
