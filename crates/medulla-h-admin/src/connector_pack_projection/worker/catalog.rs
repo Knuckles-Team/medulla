@@ -5,10 +5,12 @@
 //! commits only the difference: new nodes arrive and outdated ones leave together. The write is
 //! a served change envelope of the agent that made the statement, so its rights, the guard and
 //! the audit judge it like any other. Connectors that are ready while another commit runs share
-//! the next one; when a shared commit is refused, each is written by itself.
+//! the next one; when one of them is refused, the others are written without it.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tokio::sync::{oneshot, RwLock};
@@ -46,6 +48,10 @@ use medulla_protocol_types::protocol::{Method, Request};
 use medulla_protocol_types_result_contract::change_envelope::{
     ContentVersion, ContentVersionPosition, MaterialOperation, PolicyRecord, PrivacyAttestation,
 };
+use medulla_protocol_types_result_contract::result_contract::transactions::{
+    ChangeEnvelopeBatch, ChangeEnvelopeOutcome,
+};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_rdf::oxrdf::Triple;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
@@ -62,6 +68,12 @@ struct Change {
     stated_by: String,
     added: Vec<Triple>,
     removed: Vec<Triple>,
+}
+
+impl Change {
+    fn size(&self) -> usize {
+        self.added.len() + self.removed.len()
+    }
 }
 
 /// Bring the catalog of `connector` in line with its current head. Answers whether it wrote.
@@ -171,9 +183,14 @@ pub(super) async fn fail(
 
 /// Another writer committed to the graph between the look at it and the write.
 fn overtaken(error: &str) -> bool {
-    ["VERSION_CONFLICT", "STALE_VERSION", "BUSY"]
-        .iter()
-        .any(|code| error.contains(code))
+    [
+        "VERSION_CONFLICT",
+        "STALE_VERSION",
+        "WRITE_CONFLICT",
+        "BUSY",
+    ]
+    .iter()
+    .any(|code| error.contains(code))
 }
 
 async fn blocking<T: Send + 'static>(
@@ -384,7 +401,7 @@ fn connector_part(triple: &Triple) -> bool {
         || predicate == format!("{CAT}lineageTo")
 }
 
-type Waiting = (Change, oneshot::Sender<Result<(), String>>);
+type Waiting = (Arc<Change>, oneshot::Sender<Result<(), String>>);
 
 /// Changes that wait for the running commit.
 fn waiting() -> &'static std::sync::Mutex<Vec<Waiting>> {
@@ -394,29 +411,22 @@ fn waiting() -> &'static std::sync::Mutex<Vec<Waiting>> {
 
 /// Write a change in one commit with those that wait beside it.
 async fn write_together(state: &Arc<RwLock<ServerState>>, change: Change) -> Result<(), String> {
-    static TURN: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+    static ONE: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
     let (answer, mut answered) = oneshot::channel();
     waiting()
         .lock_or_panic("waiting connector catalogs")
-        .push((change, answer));
-    let _turn = TURN.get_or_init(Default::default).lock().await;
+        .push((Arc::new(change), answer));
+    let _turn = ONE.get_or_init(Default::default).lock().await;
     if let Ok(answer) = answered.try_recv() {
         return answer;
     }
     let mine = std::mem::take(&mut *waiting().lock_or_panic("waiting connector catalogs"));
-    for group in groups(mine) {
-        let joined: Vec<&Change> = group.iter().map(|(change, _)| change).collect();
-        let result = commit(state, &joined).await;
-        let alone = result.is_err() && group.len() > 1;
-        for (change, answer) in group {
-            let result = if alone {
-                commit(state, &[&change]).await
-            } else {
-                result.clone()
-            };
-            // A caller that is gone reads the graph again when its event is delivered again.
-            let _ = answer.send(result);
-        }
+    for group in groups(mine, triples_of_a_turn()) {
+        write_group(
+            group,
+            |changes| async move { commit(state, &changes).await },
+        )
+        .await;
     }
     answered
         .await
@@ -424,17 +434,109 @@ async fn write_together(state: &Arc<RwLock<ServerState>>, change: Change) -> Res
         .and_then(|answer| answer)
 }
 
-/// Changes that can share a commit: one graph, one writer, and no more triples than one batch
-/// may carry.
-fn groups(waiting: Vec<Waiting>) -> Vec<Vec<Waiting>> {
+/// Write the changes of one group in one commit and answer each. A refused change is answered with
+/// its refusal and the others are written without it.
+async fn write_group<F>(mut group: Vec<Waiting>, commit: impl Fn(Vec<Arc<Change>>) -> F)
+where
+    F: std::future::Future<Output = Result<(), Refused>>,
+{
+    while !group.is_empty() {
+        let joined: Vec<Arc<Change>> = group.iter().map(|(change, _)| Arc::clone(change)).collect();
+        let began = Instant::now();
+        // A caller that is gone reads the graph again when its event is delivered again, so an
+        // answer nobody waits for is dropped.
+        match commit(joined).await {
+            Ok(()) => {
+                let written = group.iter().map(|(change, _)| change.size()).sum();
+                PACE.note(written, began.elapsed());
+                for (_, answer) in group.drain(..) {
+                    let _ = answer.send(Ok(()));
+                }
+            }
+            Err(Refused {
+                place: Some(place),
+                error,
+            }) if place < group.len() => {
+                let (_, answer) = group.remove(place);
+                let _ = answer.send(Err(error));
+            }
+            Err(refused) if group.len() == 1 => {
+                for (_, answer) in group.drain(..) {
+                    let _ = answer.send(Err(refused.error.clone()));
+                }
+            }
+            // Nobody says which change it was: each is written by itself.
+            Err(_) => {
+                for (change, answer) in group.drain(..) {
+                    let result = commit(vec![change]).await;
+                    let _ = answer.send(result.map_err(|refused| refused.error));
+                }
+            }
+        }
+    }
+}
+
+/// A refused commit, with the place of the change it is about when the refusal names one.
+struct Refused {
+    place: Option<usize>,
+    error: String,
+}
+
+impl From<String> for Refused {
+    fn from(error: String) -> Self {
+        Self { place: None, error }
+    }
+}
+
+/// How long the commits of catalogs took lately, in nanoseconds for each triple.
+struct Pace(AtomicU64);
+
+static PACE: Pace = Pace(AtomicU64::new(170_000));
+
+/// How long one commit may keep the other writers of its graph waiting, as planned.
+const TURN: Duration = Duration::from_secs(1);
+
+/// How many connectors one commit writes at most.
+const MAX_TOGETHER: usize = 16;
+
+impl Pace {
+    /// Take a commit of `triples` into account. A small one says little about a large one, because
+    /// a part of its time does not depend on its size.
+    fn note(&self, triples: usize, took: Duration) {
+        if triples < 500 {
+            return;
+        }
+        let now = took.as_nanos() / triples as u128;
+        let now = u64::try_from(now).unwrap_or(u64::MAX).max(1);
+        let held = self.0.load(Ordering::Relaxed);
+        self.0.store(held / 2 + now / 2, Ordering::Relaxed);
+    }
+
+    /// The triples a commit of the length `time` can write.
+    fn triples_in(&self, time: Duration) -> usize {
+        let pace = u128::from(self.0.load(Ordering::Relaxed).max(1));
+        usize::try_from(time.as_nanos() / pace).unwrap_or(usize::MAX)
+    }
+}
+
+/// The most triples one commit takes, so that another writer of the graph, who gets the lane
+/// between two commits, waits for one of them at most.
+fn triples_of_a_turn() -> usize {
     let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let bound = usize::try_from(knobs.catalog_onboard_batch_max_triples).unwrap_or(usize::MAX);
+    bound.min(PACE.triples_in(TURN))
+}
+
+/// Changes that can share a commit: one graph, one writer, no more connectors than one commit
+/// takes and no more than `bound` triples. A larger change has a commit of its own.
+fn groups(waiting: Vec<Waiting>, bound: usize) -> Vec<Vec<Waiting>> {
     let mut groups: Vec<(usize, Vec<Waiting>)> = Vec::new();
     for (change, answer) in waiting {
-        let size = change.added.len() + change.removed.len();
+        let size = change.size();
         let fits = |(held, group): &&mut (usize, Vec<Waiting>)| {
             let first = &group[0].0;
             held.saturating_add(size) <= bound
+                && group.len() < MAX_TOGETHER
                 && (&first.graph, &first.stated_by) == (&change.graph, &change.stated_by)
         };
         match groups.iter_mut().find(fits) {
@@ -448,63 +550,113 @@ fn groups(waiting: Vec<Waiting>) -> Vec<Vec<Waiting>> {
     groups.into_iter().map(|(_, group)| group).collect()
 }
 
-/// One served change envelope: the outdated triples leave and the new ones arrive.
-async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[&Change]) -> Result<(), String> {
+/// One commit with one served change envelope for each change: its outdated triples leave and its
+/// new ones arrive. The envelopes are evaluated side by side (MEDULLA-TYPED-PACKS-R106.13), and
+/// nothing is written when one is refused.
+async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[Arc<Change>]) -> Result<(), Refused> {
     let Some(first) = changes.first() else {
         return Ok(());
     };
-    let document = |part: fn(&Change) -> &Vec<Triple>| {
-        let triples: Vec<Triple> = changes.iter().flat_map(|c| part(c).clone()).collect();
-        medulla_rdf::mapping::to_ntriples(&triples)
-    };
-    let (removed, added) = (document(|c| &c.removed)?, document(|c| &c.added)?);
-    let mut methods = Vec::new();
-    if !removed.is_empty() {
-        methods.push(Method::RemoveTriples {
-            turtle: String::new(),
-            ntriples: removed.clone(),
-        });
-    }
-    if !added.is_empty() {
-        methods.push(Method::AddTriples {
-            turtle: String::new(),
-            ntriples: added.clone(),
-            nquads: String::new(),
-            trig: String::new(),
-            replace_named: false,
-        });
-    }
-    let digest = Digest256::framed(
-        b"eg/connector-catalog-write/v1",
-        &[first.graph.as_bytes(), removed.as_bytes(), added.as_bytes()],
-    )?
-    .to_hex();
     let context = writer(state, &first.stated_by).await?;
     // Each attempt is an envelope of its own: a refused one must not answer for the next.
     let attempt = context
         .attempt_nonce()
-        .ok_or("the writer of a catalog has no attempt identity")?;
+        .ok_or_else(|| "the writer of a catalog has no attempt identity".to_string())?
+        .to_hex();
+    let mut drafts = changes
+        .iter()
+        .enumerate()
+        .map(|(place, change)| draft(&context, change, &format!("{attempt}:{place}")))
+        .collect::<Result<Vec<_>, _>>()?;
+    let method = match drafts.pop() {
+        Some(draft) if drafts.is_empty() => Method::ApplyChangeEnvelopeDraft {
+            draft: Box::new(draft),
+        },
+        last => {
+            drafts.extend(last);
+            Method::ApplyChangeEnvelopeDrafts { drafts }
+        }
+    };
+    let batch = changes.len() > 1;
     let request = Request {
         id: 0,
         graph: first.graph.clone(),
         auth_token: String::new(),
         agent_id: Some(context.agent_id().to_string()),
-        method: Method::ApplyChangeEnvelopeDraft {
-            draft: Box::new(envelope(
-                &context,
-                &first.graph,
-                &digest,
-                &attempt.to_hex(),
-                methods,
-            )),
-        },
+        method,
         trace_id: None,
     };
     let response =
         medulla_server_api::api::reentry::dispatch_verified_request(state, request, context).await;
-    response
-        .refusal_text()
-        .map_or(Ok(()), |refusal| Err(refusal.to_string()))
+    if let Some(refusal) = response.refusal_text() {
+        return Err(refusal.to_string().into());
+    }
+    if batch {
+        written(response.result.as_ref())?;
+    }
+    Ok(())
+}
+
+/// Whether every envelope of a batch was written; otherwise the refusal of the one that stopped
+/// the others, with its place.
+fn written(result: Option<&ResultPayload>) -> Result<(), Refused> {
+    let Some(ResultPayload::Raw(bytes)) = result else {
+        let error = "INTERNAL: a batch of catalogs was answered without its results";
+        return Err(error.to_string().into());
+    };
+    let batch: ChangeEnvelopeBatch =
+        rmp_serde::from_slice(bytes).map_err(|error| format!("INTERNAL: {error}"))?;
+    let mut stopped = None;
+    for (place, result) in batch.results.into_iter().enumerate() {
+        let ChangeEnvelopeOutcome::Conflict(conflict) = result else {
+            continue;
+        };
+        let error = conflict.error;
+        if !error.starts_with("ABORTED_ATOMIC_GRAPH_BATCH") {
+            return Err(Refused {
+                place: Some(place),
+                error,
+            });
+        }
+        stopped = Some(Refused::from(error));
+    }
+    stopped.map_or(Ok(()), Err)
+}
+
+/// The envelope of one change.
+fn draft(
+    context: &VerifiedRequestContext,
+    change: &Change,
+    attempt: &str,
+) -> Result<ChangeEnvelopeDraft, String> {
+    let removed = medulla_rdf::mapping::to_ntriples(&change.removed)?;
+    let added = medulla_rdf::mapping::to_ntriples(&change.added)?;
+    let digest = Digest256::framed(
+        b"eg/connector-catalog-write/v1",
+        &[
+            change.graph.as_bytes(),
+            removed.as_bytes(),
+            added.as_bytes(),
+        ],
+    )?
+    .to_hex();
+    let mut methods = Vec::new();
+    if !removed.is_empty() {
+        methods.push(Method::RemoveTriples {
+            turtle: String::new(),
+            ntriples: removed,
+        });
+    }
+    if !added.is_empty() {
+        methods.push(Method::AddTriples {
+            turtle: String::new(),
+            ntriples: added,
+            nquads: String::new(),
+            trig: String::new(),
+            replace_named: false,
+        });
+    }
+    Ok(envelope(context, &change.graph, &digest, attempt, methods))
 }
 
 fn envelope(
@@ -605,4 +757,84 @@ async fn record(
     )?;
     let (store, connector) = (Arc::clone(store), connector.clone());
     blocking(move || store.end_catalog_work(context, &connector, work)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn waiting_of(graph: &str, size: usize) -> Waiting {
+        let triple = "<urn:a> <urn:p> <urn:b> .";
+        let one = medulla_rdf::mapping::parse_ntriples(triple).unwrap();
+        let change = Change {
+            graph: graph.to_string(),
+            stated_by: "host".to_string(),
+            added: vec![one[0].clone(); size],
+            removed: Vec::new(),
+        };
+        (Arc::new(change), oneshot::channel().0)
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.13
+    #[test]
+    fn a_commit_takes_no_more_than_its_turn() {
+        let sizes = |waiting: Vec<Waiting>, bound| -> Vec<usize> {
+            groups(waiting, bound).iter().map(Vec::len).collect()
+        };
+        let small = (0..40).map(|_| waiting_of("catalog", 1)).collect();
+        assert_eq!(sizes(small, 100), [16, 16, 8]);
+        let by_size = [60, 50, 40, 500].map(|size| waiting_of("catalog", size));
+        assert_eq!(sizes(by_size.into(), 100), [2, 1, 1]);
+        let apart = ["catalog", "other"].map(|graph| waiting_of(graph, 1));
+        assert_eq!(sizes(apart.into(), 100), [1, 1]);
+
+        // 1,000 triples in 100 ms are 10,000 in a second; the pace moves half of the way there.
+        let pace = Pace(AtomicU64::new(300_000));
+        pace.note(1_000, Duration::from_millis(100));
+        assert_eq!(pace.triples_in(TURN), 5_000);
+        pace.note(10, Duration::from_secs(9));
+        assert_eq!(pace.triples_in(TURN), 5_000);
+    }
+
+    /// A change of `size` triples is refused when its size is in `faulty`; the place of the refused
+    /// one is named when `named`.
+    async fn answers(sizes: &[usize], faulty: &[usize], named: bool) -> (Vec<bool>, Vec<usize>) {
+        let (mut group, mut answers) = (Vec::new(), Vec::new());
+        for size in sizes {
+            let (answer, answered) = oneshot::channel();
+            group.push((waiting_of("catalog", *size).0, answer));
+            answers.push(answered);
+        }
+        let commits = std::sync::Mutex::new(Vec::new());
+        write_group(group, |changes| {
+            let place = changes.iter().position(|one| faulty.contains(&one.size()));
+            commits.lock().unwrap().push(changes.len());
+            async move {
+                place.map_or(Ok(()), |place| {
+                    Err(Refused {
+                        place: named.then_some(place),
+                        error: "a fault".to_string(),
+                    })
+                })
+            }
+        })
+        .await;
+        let mut written = Vec::new();
+        for answered in answers {
+            written.push(answered.await.unwrap().is_ok());
+        }
+        (written, commits.into_inner().unwrap())
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.13
+    #[tokio::test]
+    async fn a_refused_catalog_takes_no_other_with_it() {
+        let one = answers(&[1, 2, 3], &[2], true).await;
+        assert_eq!(one, (vec![true, false, true], vec![3, 2]));
+        let two = answers(&[1, 2, 3], &[1, 3], true).await;
+        assert_eq!(two, (vec![false, true, false], vec![3, 2, 1]));
+        let unnamed = answers(&[1, 2, 3], &[2], false).await;
+        assert_eq!(unnamed, (vec![true, false, true], vec![3, 1, 1, 1]));
+        assert_eq!(answers(&[2], &[2], false).await, (vec![false], vec![1]));
+    }
 }

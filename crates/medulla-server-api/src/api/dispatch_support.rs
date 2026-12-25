@@ -1,5 +1,11 @@
 //! Helpers and types moved down from the server dispatch layer.
 
+/// How many threads one piece of work may use: the cores the engine may use on this host or in
+/// this container, less the reserve.
+pub fn reserved_cpus() -> usize {
+    medulla_resource::detect_capacity().reserved_cpus().max(1)
+}
+
 /// Run blocking store work off the async runtime; a task that panics or is
 /// cancelled answers `"<task> task failed: …"`, the work's own error otherwise.
 pub async fn blocking_task<T: Send + 'static>(
