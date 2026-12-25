@@ -30,7 +30,9 @@ use medulla_storage::{
     classify_owner_store_format, classify_recovered_owner_store_format, graph_shard_holds_nodes,
     InspectedStoreUpgrade, OfflineStoreUpgrade, OwnerLayout, OwnerStoreFormat, UnreadStore,
 };
-use medulla_storage_recovery::physical::format_mark::{STORE_FORMAT_TOO_NEW, STORE_FORMAT_TOO_OLD};
+use medulla_storage_recovery::physical::format_mark::{
+    STORE_FORMAT_DAMAGED, STORE_FORMAT_TOO_NEW, STORE_FORMAT_TOO_OLD,
+};
 use serde::{Deserialize, Serialize};
 
 use super::check::{
@@ -68,7 +70,8 @@ pub enum AutoMigrationError {
     Failed { file: String, detail: String },
     /// The check before the first write found problems in this store.
     Refused { file: String, detail: String },
-    /// A store file that opens as no store, before or after its recovery.
+    /// A store file that opens as no store, before or after its recovery, or whose format number is
+    /// damaged.
     Damaged { path: PathBuf, detail: String },
     /// The check before the first write found more than one problem.
     Several(Vec<AutoMigrationError>),
@@ -88,6 +91,9 @@ impl AutoMigrationError {
             Self::OtherFormat { .. } => STORE_FORMAT_TOO_OLD,
             Self::Failed { .. } => "STORE_AUTO_MIGRATE_FAILED",
             Self::Refused { .. } | Self::Several(_) => "STORE_UPGRADE_REFUSED",
+            Self::Damaged { detail, .. } if detail.starts_with(STORE_FORMAT_DAMAGED) => {
+                STORE_FORMAT_DAMAGED
+            }
             Self::Damaged { .. } => "STORE_RECOVERY_FAILED",
             Self::InvalidSwitch(_) => "STORE_AUTO_MIGRATE_INVALID_SWITCH",
         }
@@ -123,6 +129,11 @@ impl std::fmt::Display for AutoMigrationError {
                     .iter()
                     .try_for_each(|refusal| write!(formatter, "\n  {refusal}"))
             }
+            Self::Damaged { path, detail } if code == STORE_FORMAT_DAMAGED => write!(
+                formatter,
+                "{detail}. It is left as it is: {}",
+                path.display()
+            ),
             Self::Damaged { path, detail } => write!(
                 formatter,
                 "{code}: the store file {} can not be recovered: {detail}. It is left as it is \

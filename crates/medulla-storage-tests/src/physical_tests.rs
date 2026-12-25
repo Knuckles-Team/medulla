@@ -249,7 +249,9 @@ fn persisted_root_digest_tampering_is_rejected_on_read() {
         .insert("root", bytes.as_slice())
         .unwrap();
     wtx.commit().unwrap();
-    assert!(read_binding_error(&store, &identity).contains("digest mismatch"));
+    let refusal = read_binding_error(&store, &identity);
+    assert!(refusal.contains("STORE_FORMAT_DAMAGED"), "{refusal}");
+    assert!(refusal.contains("the root does not match its digest"));
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R086.9

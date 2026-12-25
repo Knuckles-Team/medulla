@@ -198,6 +198,7 @@ before any record, and before they recover, upgrade or create a file. What they 
 | --- | --- | --- |
 | `STORE_FORMAT_TOO_OLD` with a format number | An earlier release wrote the named stores. No store file was changed, and that release still opens them. | Take an empty directory, or start the earlier release. |
 | `STORE_FORMAT_TOO_NEW` with a format number | A later release wrote the named stores. No store file was changed. | Start the later release. |
+| `STORE_FORMAT_DAMAGED` | The two rows of a store that hold its format number can not be read or do not agree. It is damage, not another release. | Restore a backup. Do **not** start with an empty directory because of this code. |
 | `STORE_RECOVERY_FAILED`, `STORE_UPGRADE_REFUSED` or another code | The store has the format of this release, or names none, and is damaged or refused for the reason in the text. | Restore a backup. Do **not** start with an empty directory because of this code. |
 
 One store of another format refuses the whole directory, also when it lies in a subdirectory or beside

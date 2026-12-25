@@ -1,3 +1,4 @@
+use crate::physical::format_mark::{damaged_format, unopened};
 use crate::physical::incarnation::StoreIncarnation;
 use crate::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
 use redb::ReadOnlyDatabase;
@@ -41,6 +42,18 @@ impl ReadOnlyStore {
     }
 }
 
+/// The database that `open` opens, or why it does not open. The library ends with a panic on a file
+/// that is shorter than its own layout; here that is an answer like any other.
+pub fn opened<T>(open: impl FnOnce() -> T) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(open))
+        .map_err(|_| damaged_format("the file ends early"))
+}
+
+/// The database of the file at `path`, for reading only.
+pub fn open_database(path: &Path) -> Result<ReadOnlyDatabase, String> {
+    opened(|| ReadOnlyDatabase::open(path))?.map_err(|error| unopened(&error))
+}
+
 /// Open the exact physical database READ-ONLY, deriving its expected
 /// incarnation from the file's current physical identity but never writing
 /// to it. Use this to validate a backup bundle (via
@@ -54,7 +67,7 @@ pub fn open_read_only(
     private_integrity: Option<Arc<dyn PrivatePayloadIntegrity>>,
 ) -> Result<ReadOnlyStore, String> {
     let (incarnation, physical_path) = StoreIncarnation::derive(path)?;
-    let database = ReadOnlyDatabase::open(path).map_err(|error| error.to_string())?;
+    let database = open_database(path)?;
     Ok(ReadOnlyStore {
         database,
         incarnation,

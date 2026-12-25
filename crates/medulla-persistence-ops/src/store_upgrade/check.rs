@@ -13,9 +13,11 @@ use medulla_storage::{
     OfflineStoreUpgrade, OwnerLayout, OwnerStoreFormat,
 };
 
+use medulla_storage_recovery::physical::format_mark::{admit_format, stored_format, unopened};
+use medulla_storage_recovery::physical::read_only::opened;
+
 use super::auto_migrate::{refuse_emptied, AutoMigration, AutoMigrationError};
 use super::discover::StoreFile;
-use super::format_gate::admit_store;
 use super::owner_record::{self, OwnerRecords};
 use super::progress::told;
 use super::report::{Closed, StoreReport};
@@ -104,15 +106,21 @@ pub(super) fn classify_stores<'a>(
         if std::fs::metadata(&store.path).is_ok_and(|file| file.len() == 0) {
             return Format::Empty;
         }
-        if let Err(refusal) = admit_store(store, false) {
-            return Format::Other(refusal);
+        match stored_format(&store.path, false) {
+            Ok(number) => {
+                if let Err(refusal) = number.map_or(Ok(()), admit_format) {
+                    return Format::Other(refusal);
+                }
+            }
+            Err(damage) => return Format::Damaged(damage),
         }
         match classify_owner_store_format(&store.path) {
             Ok(format) => Format::Declared(format),
-            Err(reason) => match redb::ReadOnlyDatabase::open(&store.path) {
-                Ok(_) => Format::Undeclared(reason),
-                Err(redb::DatabaseError::RepairAborted) => Format::Unclean,
-                Err(damage) => Format::Damaged(damage.to_string()),
+            Err(reason) => match opened(|| redb::ReadOnlyDatabase::open(&store.path)) {
+                Ok(Ok(_)) => Format::Undeclared(reason),
+                Ok(Err(redb::DatabaseError::RepairAborted)) => Format::Unclean,
+                Ok(Err(damage)) => Format::Damaged(unopened(&damage)),
+                Err(damage) => Format::Damaged(damage),
             },
         }
     };
@@ -139,7 +147,7 @@ pub(super) enum Format {
     Unclean,
     /// The file opens but declares no owner manifest.
     Undeclared(String),
-    /// The file opens as no store.
+    /// The file opens as no store, or its format number is damaged.
     Damaged(String),
     Empty,
 }

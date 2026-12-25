@@ -442,19 +442,25 @@ pub struct RecoveredFormat {
 /// Its last commit is durable, so the recovery loses nothing and is the one its ordinary open
 /// starts with. The caller holds the lock of the data directory.
 pub fn classify_recovered_owner_store_format(path: &Path) -> Result<RecoveredFormat, UnreadStore> {
-    let recovered = match redb::ReadOnlyDatabase::open(path) {
+    use medulla_storage_recovery::physical::{format_mark::unopened, read_only::opened};
+    let looked = opened(|| redb::ReadOnlyDatabase::open(path)).map_err(UnreadStore::Damaged)?;
+    let recovered = match looked {
         Ok(_) => false,
         Err(redb::DatabaseError::RepairAborted) => {
-            redb::Database::builder()
-                .set_cache_size(RECOVERY_CACHE_BYTES)
-                .open(path)
-                .map_err(|error| UnreadStore::Damaged(error.to_string()))?;
+            let recovery = || {
+                redb::Database::builder()
+                    .set_cache_size(RECOVERY_CACHE_BYTES)
+                    .open(path)
+            };
+            opened(recovery)
+                .map_err(UnreadStore::Damaged)?
+                .map_err(|error| UnreadStore::Damaged(unopened(&error)))?;
             true
         }
         Err(_) if std::fs::metadata(path).is_ok_and(|file| file.len() == 0) => {
             return Err(UnreadStore::Empty)
         }
-        Err(error) => return Err(UnreadStore::Damaged(error.to_string())),
+        Err(error) => return Err(UnreadStore::Damaged(unopened(&error))),
     };
     classify_owner_store_format(path)
         .map(|format| RecoveredFormat { format, recovered })
@@ -465,7 +471,7 @@ pub fn classify_recovered_owner_store_format(path: &Path) -> Result<RecoveredFor
 pub fn graph_shard_holds_nodes(path: &Path) -> Result<bool, String> {
     use redb::{ReadableDatabase as _, ReadableTableMetadata as _};
 
-    let database = redb::ReadOnlyDatabase::open(path).map_err(|error| error.to_string())?;
+    let database = medulla_storage_recovery::physical::read_only::open_database(path)?;
     let read = database.begin_read().map_err(|error| error.to_string())?;
     let nodes = read
         .open_table(medulla_storage_recovery::shard_tables::NODES)

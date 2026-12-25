@@ -6,6 +6,7 @@ use medulla_storage_recovery::physical::incarnation::{
     require_persisted_root, StoreIncarnation, STORE_ROOT_KEY,
 };
 use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
+use medulla_storage_recovery::physical::read_only::opened;
 use medulla_storage_recovery::tables::{OWNER_MANIFEST, SCOPE_BINDINGS, STORE_ROOT};
 use redb::{ReadableDatabase, ReadableTable, WriteTransaction};
 use std::ops::Bound;
@@ -129,11 +130,8 @@ fn rebind_serving_scopes(wtx: &WriteTransaction, adopted: &StoreIncarnation) -> 
 /// Whether the store file at `path` was closed cleanly. A file that was not needs the recovery
 /// of a writable open first. It opens the file read-only and writes nothing.
 pub fn store_closed_cleanly(path: &Path) -> Result<bool, String> {
-    // The library ends with a panic on a file that is shorter than its own layout.
-    let opened = std::panic::catch_unwind(|| redb::ReadOnlyDatabase::open(path).map(drop))
-        .map_err(|_| "the file is cut off or damaged".to_string())?;
-    match opened {
-        Ok(()) => Ok(true),
+    match opened(|| redb::ReadOnlyDatabase::open(path))? {
+        Ok(_) => Ok(true),
         Err(redb::DatabaseError::RepairAborted) => Ok(false),
         Err(error) => Err(error.to_string()),
     }
@@ -160,7 +158,7 @@ pub fn store_open_skips_the_scan(path: &Path) -> bool {
 /// already rebound, answers `true`.
 pub fn store_root_is_current(path: &Path) -> Result<bool, String> {
     let (derived, _) = StoreIncarnation::derive(path)?;
-    let database = redb::ReadOnlyDatabase::open(path).map_err(|error| error.to_string())?;
+    let database = medulla_storage_recovery::physical::read_only::open_database(path)?;
     let rtx = database.begin_read().map_err(|error| error.to_string())?;
     let root = rtx
         .open_table(STORE_ROOT)
@@ -241,7 +239,7 @@ pub fn verify_copied_store(
         return Err("it was not closed cleanly".to_string());
     }
     super::copy_check::pages_match_their_checksums(path)?;
-    let database = redb::ReadOnlyDatabase::open(path).map_err(|error| error.to_string())?;
+    let database = medulla_storage_recovery::physical::read_only::open_database(path)?;
     let rtx = database.begin_read().map_err(|error| error.to_string())?;
     let root = require_persisted_root(
         &rtx.open_table(STORE_ROOT)
@@ -260,7 +258,9 @@ fn rebind(
     adopted: &StoreIncarnation,
     admit: impl FnOnce(&StoreIncarnation) -> Result<(), String>,
 ) -> Result<(), String> {
-    let database = redb::Database::open(path).map_err(|error| error.to_string())?;
+    let database =
+        medulla_storage_recovery::physical::read_only::opened(|| redb::Database::open(path))?
+            .map_err(|error| error.to_string())?;
     let mut wtx = database.begin_write().map_err(|error| error.to_string())?;
     wtx.set_durability(redb::Durability::Immediate)
         .map_err(|error| error.to_string())?;

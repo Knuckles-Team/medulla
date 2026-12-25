@@ -14,6 +14,8 @@ use medulla_store::redb_layout::shard_filename;
 use medulla_store::redb_store::shard::SHARD_PHYSICAL_STORE;
 use std::path::PathBuf;
 
+/// The first graph shard.
+const SHARD: &str = "graph-0.redb";
 /// The one file of the S3 index in a subdirectory.
 const NESTED: &str = "s3-index/kv.redb";
 
@@ -92,18 +94,18 @@ fn a_store_of_another_format_refuses_every_way_in_and_nothing_is_written() {
     let now = STORAGE_KERNEL_SCHEMA_VERSION;
     type Fill<'a> = &'a dyn Fn(&Path);
     let cases: [(&str, u16, Fill<'_>); 4] = [
-        ("shard_", now - 1, &|dir| drop(shard(dir, now - 1))),
+        (SHARD, now - 1, &|dir| drop(shard(dir, now - 1))),
         // A folder of this format with one earlier store in a subdirectory.
         (NESTED, now - 1, &|dir| {
             shard(dir, now);
             nested(dir, now - 1);
         }),
         // Beside a store that waits for a registered upgrade.
-        ("shard_", now - 1, &|dir| {
+        (SHARD, now - 1, &|dir| {
             shard(dir, now - 1);
             old_agent_library(dir);
         }),
-        ("shard_", now + 1, &|dir| drop(shard(dir, now + 1))),
+        (SHARD, now + 1, &|dir| drop(shard(dir, now + 1))),
     ];
     for (named, format, fill) in cases {
         let dir = data_dir();
@@ -133,7 +135,7 @@ fn a_store_of_an_earlier_format_that_was_not_closed_keeps_its_bytes() {
     let path = shard(dir.path(), STORAGE_KERNEL_SCHEMA_VERSION - 1);
     crash(&path);
     let before = contents(dir.path());
-    assert_eq!(stored_format(&path, false), None);
+    assert_eq!(stored_format(&path, false), Ok(None));
     for refusal in every_way_in(dir.path()) {
         let refusal = refusal.expect("the directory is refused");
         assert!(refusal.contains("STORE_FORMAT_TOO_OLD"), "{refusal}");
@@ -145,19 +147,37 @@ fn a_store_of_an_earlier_format_that_was_not_closed_keeps_its_bytes() {
 /// start with an empty directory because of it.
 #[test]
 fn a_damaged_store_of_this_format_is_not_called_old() {
-    for damage in [Damage::Manifest, Damage::RootNumber, Damage::CutOff] {
+    for damage in [
+        Damage::Manifest,
+        Damage::RootNumber,
+        Damage::ManifestNumber,
+        Damage::RootName,
+        Damage::CutOff,
+        Damage::CutShort,
+    ] {
         let dir = data_dir();
         let path = shard(dir.path(), STORAGE_KERNEL_SCHEMA_VERSION);
         damage.on(&path);
         assert_eq!(refuse_other_formats(dir.path()), Ok(()), "{damage:?}");
         let report = inspect(dir.path());
         assert_eq!(report.exit_code, EXIT_FAILED, "{damage:?}");
-        let shown = report.render();
-        assert!(!shown.contains("STORE_FORMAT_TOO"), "{damage:?}: {shown}");
-        assert!(
-            !shown.contains("empty data directory"),
-            "{damage:?}: {shown}"
-        );
+        let inspected = report.render();
+        let name = identity(SHARD_PHYSICAL_STORE);
+        let opened = StorageKernel::open_owner::<GraphShardOwner>(&path, name, None)
+            .map(drop)
+            .expect_err("the damaged store does not open");
+        let held = acquire(&dir.path().to_string_lossy()).unwrap();
+        let started = super::super::auto_migrate::migrate_on_open(dir.path(), &held).unwrap();
+        assert!(started.refused[0].blocks_startup, "{damage:?}");
+        let started = started.refused[0].error.to_string();
+        for shown in [&inspected, &opened, &started] {
+            assert!(!shown.contains("STORE_FORMAT_TOO"), "{damage:?}: {shown}");
+            assert!(!shown.contains("empty data"), "{damage:?}: {shown}");
+            assert!(
+                shown.contains("STORE_FORMAT_DAMAGED"),
+                "{damage:?}: {shown}"
+            );
+        }
     }
 }
 
@@ -167,8 +187,14 @@ enum Damage {
     Manifest,
     /// The number in the root changed and its digest did not.
     RootNumber,
+    /// The number in the manifest changed and the root did not.
+    ManifestNumber,
+    /// The root names another file and keeps its digest.
+    RootName,
     /// The file ends early.
     CutOff,
+    /// The file ends inside its header.
+    CutShort,
 }
 
 impl Damage {
@@ -176,16 +202,28 @@ impl Damage {
         match self {
             Self::Manifest => rewrite(path, OWNER_MANIFEST, |row| row.truncate(row.len() / 2)),
             Self::RootNumber => rewrite(path, STORE_ROOT, |row| {
-                let name = b"schema_version";
-                let at = row
-                    .windows(name.len())
-                    .position(|part| part == name)
-                    .unwrap();
-                row[at + name.len()] -= 1;
+                set_number(row, STORAGE_KERNEL_SCHEMA_VERSION - 1);
+            }),
+            Self::ManifestNumber => rewrite(path, OWNER_MANIFEST, |row| {
+                set_number(row, STORAGE_KERNEL_SCHEMA_VERSION - 1);
+            }),
+            Self::RootName => rewrite(path, STORE_ROOT, |row| {
+                let name = b"root_id";
+                let at = row.windows(name.len()).position(|part| part == name);
+                // The last letter of the name, which stands before the next key.
+                let next = b"identity_digest";
+                let end = row.windows(next.len()).position(|part| part == next);
+                assert!(at < end);
+                let last = end.unwrap() - 2;
+                row[last] = if row[last] == b'a' { b'b' } else { b'a' };
             }),
             Self::CutOff => {
                 let file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
                 file.set_len(file.metadata().unwrap().len() / 2).unwrap();
+            }
+            Self::CutShort => {
+                let file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+                file.set_len(100).unwrap();
             }
         }
     }

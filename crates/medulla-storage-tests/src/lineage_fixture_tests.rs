@@ -78,7 +78,7 @@ fn the_predecessor_file_builder_reproduces_the_recorded_files() {
         create_predecessor_owner_file(&path, recorded_identity(recorded), predecessor).unwrap();
         assert_eq!(
             RecordedLayout::read(&path),
-            RecordedLayout::parse(recorded),
+            RecordedLayout::of_this_format(recorded),
             "{}",
             predecessor.label
         );
