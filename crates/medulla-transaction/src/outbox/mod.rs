@@ -93,7 +93,7 @@ pub(crate) use rows::{decode_row, encode_row};
 pub use rows::{OutboxClaimCursor, OutboxConsumerState, OutboxDelivery, OutboxPosition};
 pub use status::{OutboxHead, OutboxStatus};
 
-pub(crate) use claim::{claim, expire, release};
+pub(crate) use claim::{claim, expire, release, release_all};
 pub(crate) use cursor::{ack, ack_all, ack_in_transaction, reject, reject_in, validate_in};
 pub(crate) use dead_letters::dead_letters;
 pub use dead_letters::OutboxDeadLetterPage;

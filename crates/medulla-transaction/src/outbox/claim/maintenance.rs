@@ -144,9 +144,26 @@ pub(crate) fn release<D: OwnerDomain>(
     owner: &OwnedStoreHandle<D>,
     lease: &MutationOutboxLease,
 ) -> Result<(), String> {
-    validate_consumer(&lease.consumer)?;
+    release_all(authority, owner, std::slice::from_ref(lease))
+}
+
+/// Release several held leases of one scope in one transaction: all of them or none.
+pub(crate) fn release_all<D: OwnerDomain>(
+    authority: &MutationOwnerAuthority,
+    owner: &OwnedStoreHandle<D>,
+    leases: &[MutationOutboxLease],
+) -> Result<(), String> {
+    if leases.is_empty() {
+        return Ok(());
+    }
+    for lease in leases {
+        validate_consumer(&lease.consumer)?;
+    }
     let write = AdmittedMutation::open(authority, owner)?;
-    match release_in(&write, owner.identity(), lease) {
+    let released = leases
+        .iter()
+        .try_for_each(|lease| release_in(&write, owner.identity(), lease));
+    match released {
         Ok(()) => write.commit(),
         Err(error) => {
             write.abort()?;

@@ -13,6 +13,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3312 [US4] MEDULLA-DURABLE-KERNEL-R004.4 The rows of one projection sweep are acknowledged in one transaction
 - [ ] T3313 [US4] MEDULLA-DURABLE-KERNEL-R004.5 A commit that adds outbox rows wakes the idle workers
 - [ ] T3314 [US4] MEDULLA-DURABLE-KERNEL-R004.6 A sweep over one tenant's stream uses its whole limit
+- [ ] T3421 [US4] MEDULLA-DURABLE-KERNEL-R004.7 A row that failed does not keep the rows behind it leased
 - [ ] T005 [US4] MEDULLA-DURABLE-KERNEL-R005 Outbox delivery state remains local to the owning node
 - [ ] T006 [US3] MEDULLA-DURABLE-KERNEL-R006.1 A clean reopen writes nothing, and a fresh shard is ready in one commit
 - [ ] T007 [US3] MEDULLA-DURABLE-KERNEL-R006.2 Startup open has a time budget that holds under host load, and each open is diagnosable

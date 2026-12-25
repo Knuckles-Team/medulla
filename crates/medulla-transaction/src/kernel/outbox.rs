@@ -128,6 +128,16 @@ impl MutationKernel {
         crate::outbox::release(&self.authority, owner, lease)
     }
 
+    /// Give several held leases of `owner`'s scope back in one transaction, as
+    /// [`Self::outbox_release`] does with one. All of them are released or none.
+    pub fn outbox_release_all<D: OwnerDomain>(
+        &self,
+        owner: &OwnedStoreHandle<D>,
+        leases: &[MutationOutboxLease],
+    ) -> Result<(), String> {
+        crate::outbox::release_all(&self.authority, owner, leases)
+    }
+
     /// Retire every expired lease of one consumer, returning how many. An
     /// expired lease is already re-claimable; this makes the queue's reported
     /// in-flight count agree with that.

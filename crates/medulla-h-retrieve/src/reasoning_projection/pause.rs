@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use super::CLAIM_LEASE_MS;
-use crate::reasoning_pause::{ReasoningPauseEvent, ReasoningPauseState};
+use medulla_types_contract::reasoning_pause_machine::{ReasoningPauseEvent, ReasoningPauseState};
 
 /// The longest wait.
 pub(super) const LONGEST_MS: u64 = 8 * CLAIM_LEASE_MS;

@@ -122,6 +122,36 @@ fn several_acknowledgements_share_one_transaction_and_land_together_or_not_at_al
     assert!(claim_two(&fixture, &owner, 9_000).unwrap().is_empty());
 }
 
+// spec: MEDULLA-DURABLE-KERNEL-R004.7
+/// Several leases are released in one transaction, and a stale one among them keeps all. The next
+/// claim returns the same rows in their order, and only its first row counts another attempt.
+#[test]
+fn several_leases_are_given_back_together_or_not_at_all() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("native.redb");
+    let (fixture, owner) = stream(&path, "incarnation:outbox:released", 4);
+    let leases = drain_claims(&fixture, &owner, CONSUMER, &mut budget(8, 10));
+    assert_eq!(leases.len(), 4);
+
+    let mut stale = leases.clone();
+    stale[2].lease_epoch += 1;
+    let refused = fixture.mutations.outbox_release_all(&owner, &stale);
+    assert!(refused.is_err());
+    assert!(claim_two(&fixture, &owner, 11).unwrap().is_empty());
+
+    let writes = write_transactions(&fixture, || {
+        fixture
+            .mutations
+            .outbox_release_all(&owner, &leases)
+            .unwrap();
+    });
+    assert_eq!(writes, 1);
+    let again = drain_claims(&fixture, &owner, CONSUMER, &mut budget(8, 11));
+    assert_eq!(batch_ids(&again), batch_ids(&leases));
+    let attempts: Vec<u32> = again.iter().map(|lease| lease.attempt).collect();
+    assert_eq!(attempts, [2, 0, 0, 0]);
+}
+
 /// Two workers share a stream and one dies with its leases. Every row is delivered once, each
 /// worker sees its rows in commit order, and the dead worker's lease acknowledges nothing.
 #[test]

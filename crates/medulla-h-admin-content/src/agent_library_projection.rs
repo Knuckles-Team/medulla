@@ -30,8 +30,9 @@
 //!   which the offset then skips.
 //! * Rows settle in claim order. A row the originator may not project (it holds no role in the
 //!   tenant), or whose commit is refused for good, is rejected once with its reason. A failure
-//!   that may pass later ends the sweep: the row is redelivered under the outbox's bounded
-//!   attempts, and no later row is tried before it.
+//!   that may pass later ends the sweep: the leases of the row and of all rows behind it are given
+//!   back, the row is redelivered after a pause under the outbox's bounded attempts, and no later
+//!   row is tried before it.
 //! * The worker reads only the deployment tenant's outbox, and a row whose
 //!   entry names another tenant is rejected unread as an invalid event.
 //!
@@ -44,6 +45,8 @@ use tokio::sync::RwLock;
 
 use medulla_server_api::state::ServerState;
 
+#[cfg(all(feature = "redb", feature = "rdf"))]
+mod follower;
 #[cfg(feature = "rdf")]
 pub mod map;
 #[cfg(feature = "rdf")]
@@ -294,7 +297,6 @@ pub fn draft_for_step(
 /// The sweep loop: claim, project, commit, acknowledge.
 #[cfg(all(feature = "redb", feature = "rdf"))]
 pub mod worker {
-    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -316,6 +318,7 @@ pub mod worker {
     use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome, OutboxRejectReason};
     use medulla_work_types::scheduler_config::{OrchestrationLimits, SchedulerConfig};
 
+    pub use super::follower::Follower;
     use super::{
         content_object_id, cursor_partition, draft_for_step, plan_component_step, plan_step,
         ProjectionStep, COMPONENT_CURSOR_SOURCE, CURSOR_SOURCE,
@@ -386,7 +389,7 @@ pub mod worker {
     /// How one claimed row that did not commit ends.
     #[derive(Debug, PartialEq, Eq)]
     pub(super) enum Settle {
-        /// The lease is left to expire, so the row is redelivered.
+        /// The lease is given back, and the row is redelivered after a pause.
         Retry(String),
         /// The row is resolved as not projectable.
         Reject(OutboxRejectReason, String),
@@ -441,7 +444,7 @@ pub mod worker {
     }
 
     async fn run_stream(state: Arc<RwLock<ServerState>>, stream: Stream) {
-        let subscribed = AtomicBool::new(false);
+        let follower = Follower::default();
         let mut turns = 0_u64;
         loop {
             turns += 1;
@@ -450,7 +453,7 @@ pub mod worker {
                 turns,
             );
             let arrivals = Arrivals::from_now(&state).await;
-            match sweep_stream(&state, &subscribed, stream).await {
+            match sweep_stream(&state, &follower, stream, now_ms()).await {
                 Ok(true) => {}
                 Ok(false) => arrivals.wait(IDLE).await,
                 Err(error) => {
@@ -465,28 +468,45 @@ pub mod worker {
         }
     }
 
+    fn now_ms() -> u64 {
+        medulla_kernel::kernel::dispatch_support::authoritative_now_ms()
+    }
+
     /// One sweep over the deployment tenant's entry stream, in claim order.
     /// Returns whether it settled any row, so an idle or failing worker backs off.
     pub async fn sweep(
         state: &Arc<RwLock<ServerState>>,
-        subscribed: &AtomicBool,
+        follower: &Follower,
     ) -> Result<bool, String> {
-        sweep_stream(state, subscribed, Stream::Entries).await
+        sweep_stream(state, follower, Stream::Entries, now_ms()).await
     }
 
     /// One sweep over the deployment tenant's component stream, in claim order.
     pub async fn sweep_components(
         state: &Arc<RwLock<ServerState>>,
-        subscribed: &AtomicBool,
+        follower: &Follower,
     ) -> Result<bool, String> {
-        sweep_stream(state, subscribed, Stream::Components).await
+        sweep_components_at(state, follower, now_ms()).await
+    }
+
+    /// [`sweep_components`] at the instant `now_ms`.
+    pub async fn sweep_components_at(
+        state: &Arc<RwLock<ServerState>>,
+        follower: &Follower,
+        now_ms: u64,
+    ) -> Result<bool, String> {
+        sweep_stream(state, follower, Stream::Components, now_ms).await
     }
 
     async fn sweep_stream(
         state: &Arc<RwLock<ServerState>>,
-        subscribed: &AtomicBool,
+        follower: &Follower,
         stream: Stream,
+        now_ms: u64,
     ) -> Result<bool, String> {
+        if follower.waits(now_ms) {
+            return Ok(false);
+        }
         let (anonymous, server) = {
             let state = state.read().await;
             (state.local_anonymous, state.context.clone())
@@ -499,16 +519,16 @@ pub mod worker {
             server.request_policy()?.expected_tenant.clone()
         };
         let store = medulla_persistence_records::agent_library::shared_agent_library(state).await?;
-        if !subscribed.load(Ordering::Acquire) {
+        if !follower.is_subscribed() {
             let (store, tenant) = (Arc::clone(&store), tenant.clone());
             medulla_server_api::api::dispatch_support::blocking_task(BLOCKING_TASK, move || {
                 store.outbox_subscribe(&tenant, stream.consumer(), stream.topic())
             })
             .await?;
-            subscribed.store(true, Ordering::Release);
+            follower.subscribed();
         }
-        let limit = projection_batch(state).await;
-        let outcome = claim(&store, &tenant, limit, stream).await?;
+        let limit = follower.page(projection_batch(state).await);
+        let outcome = claim(&store, &tenant, limit, stream, now_ms).await?;
         if !outcome.dead_lettered.is_empty() {
             medulla_kernel::metrics::process().outbox_dead_lettered(
                 stream.consumer(),
@@ -517,28 +537,63 @@ pub mod worker {
                 outcome.dead_lettered.len() as u64,
             );
         }
+        let resolved = !outcome.dead_lettered.is_empty();
+        let (settled, unsettled) = if starts_at_the_head(&outcome.claims) {
+            settle_page(state, &store, &tenant, outcome.claims, stream).await
+        } else {
+            (0, outcome.claims)
+        };
+        let progressed = resolved || settled > 0;
+        if !unsettled.is_empty() {
+            let released = release(&store, &tenant, unsettled).await;
+            follower.stop(now_ms, progressed, released, LEASE_MS);
+        } else if progressed {
+            follower.reach_end();
+        }
+        // Progress is a settled row. A sweep whose every claim failed reports none, so the
+        // worker takes its idle back-off instead of spinning on the failing row.
+        Ok(made_progress(settled))
+    }
+
+    /// Whether the claimed rows follow the settled part of the stream. They do not when an earlier
+    /// row is still leased, for example by a process that ended: the rows cannot be acknowledged
+    /// before that one, so they are not projected either. A claim counts an attempt of the first
+    /// unresolved row only, which tells it from the rows behind it.
+    fn starts_at_the_head(claims: &[MutationOutboxLease]) -> bool {
+        claims.first().is_none_or(|lease| lease.attempt > 0)
+    }
+
+    /// Project the claimed rows in their order and settle them. The stream is strictly ordered:
+    /// at the first row that can not be settled now the page ends. Returns how many rows settled
+    /// and the leases of all others, in their order.
+    async fn settle_page(
+        state: &Arc<RwLock<ServerState>>,
+        store: &Arc<AgentLibraryStore>,
+        tenant: &str,
+        claims: Vec<MutationOutboxLease>,
+        stream: Stream,
+    ) -> (usize, Vec<MutationOutboxLease>) {
         let mut settled = 0usize;
+        let mut waiting = claims.into_iter();
         // Rows whose projection is committed, or that project nothing, waiting for the one
         // transaction that acknowledges them. A crash before it redelivers them, and the stored
         // offset skips what is already in the graph.
         let mut projected = Vec::new();
-        for lease in outcome.claims {
-            let (reason, error) = match project(state, &store, &tenant, &lease, stream).await {
+        let mut stopped_at = None;
+        for lease in waiting.by_ref() {
+            let (reason, error) = match project(state, store, tenant, &lease, stream).await {
                 Ok(()) => {
                     projected.push(lease);
                     continue;
                 }
                 Err(Settle::Reject(reason, error)) => (reason, error),
-                // The stream is strictly ordered: a row behind an unresolved one cannot be
-                // acknowledged, so the sweep ends here. The lease expires, the row is
-                // redelivered under the outbox's bounded attempts, and the stored offset keeps
-                // the retry idempotent.
                 Err(Settle::Retry(error)) => {
                     tracing::warn!(
                         code = "AGENT_LIBRARY_PROJECTION_FAILED",
                         %error,
                         "agent library projection: one row failed and will be redelivered"
                     );
+                    stopped_at = Some(lease);
                     break;
                 }
             };
@@ -549,30 +604,58 @@ pub mod worker {
                 "agent library projection: one row was refused and is rejected"
             );
             let run = std::mem::take(&mut projected);
-            let (acknowledged, complete) = acknowledge(&store, &tenant, run, stream).await;
+            let (acknowledged, left) = acknowledge(store, tenant, run, stream).await;
             settled += acknowledged;
-            if !complete || !settle(&store, &tenant, lease, Some(reason), stream).await {
-                return Ok(made_progress(settled));
+            projected = left;
+            if !projected.is_empty()
+                || !settle(store, tenant, lease.clone(), Some(reason), stream).await
+            {
+                projected.push(lease);
+                projected.extend(waiting);
+                return (settled, projected);
             }
             settled += 1;
         }
-        settled += acknowledge(&store, &tenant, projected, stream).await.0;
-        // Progress is a settled row. A sweep whose every claim failed reports none, so the
-        // worker takes its idle back-off instead of spinning on the failing row.
-        Ok(made_progress(settled))
+        let (acknowledged, mut unsettled) = acknowledge(store, tenant, projected, stream).await;
+        unsettled.extend(stopped_at);
+        unsettled.extend(waiting);
+        (settled + acknowledged, unsettled)
+    }
+
+    /// Give the leases of the rows that did not settle back, so that the next claim gets them in
+    /// their order. Returns whether that is done; the leases expire otherwise.
+    async fn release(
+        store: &Arc<AgentLibraryStore>,
+        tenant: &str,
+        leases: Vec<MutationOutboxLease>,
+    ) -> bool {
+        let (store, tenant) = (Arc::clone(store), tenant.to_string());
+        let released =
+            medulla_server_api::api::dispatch_support::blocking_task(BLOCKING_TASK, move || {
+                store.outbox_release_all(&tenant, &leases)
+            })
+            .await;
+        if let Err(error) = &released {
+            tracing::warn!(
+                code = "AGENT_LIBRARY_PROJECTION_RELEASE_FAILED",
+                %error,
+                "agent library projection: the rows behind a failed one wait for their leases"
+            );
+        }
+        released.is_ok()
     }
 
     /// Acknowledge a run of projected rows, in their order and in one transaction. A run that is
     /// refused settles row by row up to the first refused one, which the rows behind it must wait
-    /// for. Returns how many rows settled and whether all did.
+    /// for. Returns how many rows settled and the leases of the others.
     async fn acknowledge(
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
         rows: Vec<MutationOutboxLease>,
         stream: Stream,
-    ) -> (usize, bool) {
+    ) -> (usize, Vec<MutationOutboxLease>) {
         if rows.is_empty() {
-            return (0, true);
+            return (0, rows);
         }
         let rows = Arc::new(rows);
         let (batch, target, scope) = (Arc::clone(&rows), Arc::clone(store), tenant.to_string());
@@ -587,14 +670,14 @@ pub mod worker {
             .await
             .is_ok();
         if together {
-            return (rows.len(), true);
+            return (rows.len(), Vec::new());
         }
         for (settled, lease) in rows.iter().enumerate() {
             if !settle(store, tenant, lease.clone(), None, stream).await {
-                return (settled, false);
+                return (settled, rows[settled..].to_vec());
             }
         }
-        (rows.len(), true)
+        (rows.len(), Vec::new())
     }
 
     /// Resolve one row, and say so when it could not be.
@@ -651,8 +734,8 @@ pub mod worker {
         tenant: &str,
         limit: u32,
         stream: Stream,
+        now_ms: u64,
     ) -> Result<OutboxClaimOutcome, String> {
-        let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
         let mut budget = OutboxClaimBudget::one_tenant(limit, LEASE_MS, now_ms)?;
         let (store, tenant) = (Arc::clone(store), tenant.to_string());
         medulla_server_api::api::dispatch_support::blocking_task(BLOCKING_TASK, move || {

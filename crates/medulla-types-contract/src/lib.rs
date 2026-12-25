@@ -37,6 +37,8 @@ pub mod paper_ingest;
 pub mod policy_source;
 #[allow(missing_docs)]
 pub mod readiness_report;
+/// How a projection worker waits after it had to stop.
+pub mod reasoning_pause_machine;
 #[allow(missing_docs)]
 pub mod refusal_code;
 #[allow(missing_docs)]

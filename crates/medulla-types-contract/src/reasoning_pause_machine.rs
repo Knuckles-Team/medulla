@@ -4,7 +4,7 @@
 //! A pause is ended by the clock. Whoever looks at the graph next fires the event, so a pause
 //! ends also when the worker that began it is gone.
 
-use medulla_types_contract::transition_refused::{
+use crate::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 

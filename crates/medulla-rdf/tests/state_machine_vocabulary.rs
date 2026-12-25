@@ -1899,7 +1899,7 @@ fn joined_import_machine_matches_edge_table() {
 // spec: MEDULLA-FEDERATED-QUERY-R004
 #[test]
 fn reasoning_pause_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_h_retrieve::reasoning_pause::REASONING_PAUSE_MACHINE);
+    sm::assert_matches(&medulla_types_contract::reasoning_pause_machine::REASONING_PAUSE_MACHINE);
     sm::assert_extends_core("ReasoningPause");
 }
 

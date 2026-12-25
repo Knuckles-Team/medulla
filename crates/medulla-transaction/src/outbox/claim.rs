@@ -44,7 +44,7 @@ mod maintenance;
 mod state;
 mod support;
 use maintenance::prune_resolved;
-pub(crate) use maintenance::{expire, release};
+pub(crate) use maintenance::{expire, release, release_all};
 use state::accrue;
 pub(crate) use state::{
     adjust_inflight, read_claim_cursor, read_claim_cursor_in_read,

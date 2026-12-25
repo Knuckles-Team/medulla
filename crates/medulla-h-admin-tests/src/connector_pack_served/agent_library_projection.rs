@@ -1,8 +1,6 @@
 //! The Agent Library projection on a secured engine: a member's rows settle, and a row of an
 //! originator without a role in the tenant ends as one rejection.
 
-use std::sync::atomic::AtomicBool;
-
 use medulla_agent_types::agent_component::{
     AgentComponentDraft, AgentComponentFacts, AgentComponentKind, AgentComponentOp,
     AgentComponentPublishRequest, ComponentDependency,
@@ -12,7 +10,7 @@ use medulla_agent_types::agent_library::{
     AgentLibraryRetireRequest, AgentLibraryWriteResult,
 };
 use medulla_h_admin_content::agent_library_projection::worker::{
-    sweep, sweep_components, COMPONENT_CONSUMER, CONSUMER,
+    sweep, sweep_components, Follower, COMPONENT_CONSUMER, CONSUMER,
 };
 use medulla_h_admin_content::agent_library_projection::{cursor_partition, CURSOR_SOURCE};
 use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
@@ -153,7 +151,7 @@ async fn retire(served: &Served, principal: &str, agent_id: &str, expected_revis
 }
 
 /// The triples of `graph` that name `needle`, and the graph version they were read at.
-async fn triples(served: &Served, graph: &str, needle: &str) -> (Vec<String>, u64) {
+pub(super) async fn triples(served: &Served, graph: &str, needle: &str) -> (Vec<String>, u64) {
     let state = served.state.read().await;
     let core = &state.registry.get(graph).expect("the graph exists").core;
     let mut held: Vec<String> = medulla_rdf::mapping::export_triples(core, graph)
@@ -166,7 +164,12 @@ async fn triples(served: &Served, graph: &str, needle: &str) -> (Vec<String>, u6
     (held, core.version())
 }
 
-async fn cursor(served: &Served, key: &str, source: &str, partition: &str) -> Option<ChangeCursor> {
+pub(super) async fn cursor(
+    served: &Served,
+    key: &str,
+    source: &str,
+    partition: &str,
+) -> Option<ChangeCursor> {
     let method = Method::GetChangeCursor {
         source: source.to_string(),
         partition: partition.to_string(),
@@ -205,7 +208,11 @@ async fn standing(served: &Served, key: &str) -> (u64, u64, u64) {
     consumer_standing(served, key, CONSUMER).await
 }
 
-async fn consumer_standing(served: &Served, key: &str, consumer: &str) -> (u64, u64, u64) {
+pub(super) async fn consumer_standing(
+    served: &Served,
+    key: &str,
+    consumer: &str,
+) -> (u64, u64, u64) {
     let op = MutationOutboxOp::Status {
         target: target(),
         consumer: consumer.to_string(),
@@ -222,12 +229,12 @@ async fn a_members_entry_projects_updates_retires_and_replays() {
     let served = Served::new();
     let _env = served.with_graph_persistence().await;
     register(&served, MEMBER, vec![member_role()]).await;
-    let subscribed = AtomicBool::new(false);
+    let follower = Follower::default();
     let agent = "projection-agent";
     let mut draft = entry(&served, agent, 50).await;
 
     let first = publish(&served, MEMBER, &draft, 0).await;
-    assert!(sweep(&served.state, &subscribed).await.unwrap());
+    assert!(sweep(&served.state, &follower).await.unwrap());
     let (published, _) = triples(&served, &tenant_graph(), agent).await;
     assert!(!published.is_empty(), "the entry's triples are committed");
     assert_eq!(
@@ -237,7 +244,7 @@ async fn a_members_entry_projects_updates_retires_and_replays() {
 
     draft.version = "1.1.0".to_string();
     let second = publish(&served, MEMBER, &draft, first.entry_revision).await;
-    assert!(sweep(&served.state, &subscribed).await.unwrap());
+    assert!(sweep(&served.state, &follower).await.unwrap());
     let (updated, _) = triples(&served, &tenant_graph(), agent).await;
     assert_eq!(updated, published, "an update replaces, it does not add");
     assert_eq!(
@@ -246,7 +253,7 @@ async fn a_members_entry_projects_updates_retires_and_replays() {
     );
 
     retire(&served, MEMBER, agent, second.entry_revision).await;
-    assert!(sweep(&served.state, &subscribed).await.unwrap());
+    assert!(sweep(&served.state, &follower).await.unwrap());
     let (retired, settled_version) = triples(&served, &tenant_graph(), agent).await;
     assert_eq!(retired, Vec::<String>::new());
     let last = projected_revision(&served, "cursor:3", agent).await;
@@ -261,7 +268,7 @@ async fn a_members_entry_projects_updates_retires_and_replays() {
     let rewound: OutboxRewindReceipt = ok("Rewind", outbox(&served, "rewind", rewind).await);
     assert!(rewound.completed);
     assert_eq!(standing(&served, "status:rewound").await, (3, 3, 0));
-    while sweep(&served.state, &subscribed).await.unwrap() {}
+    while sweep(&served.state, &follower).await.unwrap() {}
     assert_eq!(
         triples(&served, &tenant_graph(), agent).await,
         (Vec::new(), settled_version)
@@ -278,15 +285,15 @@ async fn an_originator_without_a_role_ends_as_one_rejected_row() {
     let _env = served.with_graph_persistence().await;
     register(&served, MEMBER, vec![member_role()]).await;
     register(&served, STRANGER, Vec::new()).await;
-    let subscribed = AtomicBool::new(false);
+    let follower = Follower::default();
     let refused_entry = entry(&served, "stranger-agent", 50).await;
     let member_entry = entry(&served, "member-agent", 60).await;
     publish(&served, STRANGER, &refused_entry, 0).await;
     let projected = publish(&served, MEMBER, &member_entry, 0).await;
 
     // One sweep resolves both rows: the refused one is not redelivered and holds nothing up.
-    assert!(sweep(&served.state, &subscribed).await.unwrap());
-    assert!(!sweep(&served.state, &subscribed).await.unwrap());
+    assert!(sweep(&served.state, &follower).await.unwrap());
+    assert!(!sweep(&served.state, &follower).await.unwrap());
     let (delivered, pending, dead_lettered) = standing(&served, "status:refused").await;
     assert_eq!((pending, dead_lettered), (0, 1), "delivered {delivered}");
     let letters = MutationOutboxOp::DeadLetters {
@@ -307,7 +314,7 @@ async fn an_originator_without_a_role_ends_as_one_rejected_row() {
     );
 }
 
-async fn publish_component(served: &Served, component: AgentComponentDraft) {
+pub(super) async fn publish_component(served: &Served, component: AgentComponentDraft) {
     let key = format!("publish:{}", component.component_id);
     let mut context = context(&key);
     context.principal = super::persistence_id(MEMBER);
@@ -392,8 +399,8 @@ async fn published_components_project_and_their_warnings_are_reported() {
         publish_component(&served, component).await;
     }
 
-    let subscribed = AtomicBool::new(false);
-    while sweep_components(&served.state, &subscribed).await.unwrap() {}
+    let follower = Follower::default();
+    while sweep_components(&served.state, &follower).await.unwrap() {}
     assert_eq!(
         consumer_standing(&served, "status:components", COMPONENT_CONSUMER).await,
         (3, 0, 0)
@@ -453,11 +460,11 @@ async fn a_projection_is_owned_by_its_member_and_read_by_the_tenant_only() {
     register(&served, MEMBER, vec![member_role()]).await;
     register(&served, SECOND_MEMBER, vec![member_role()]).await;
     register(&served, STRANGER, Vec::new()).await;
-    let subscribed = AtomicBool::new(false);
+    let follower = Follower::default();
     let agent = "owned-agent";
     let mut draft = entry(&served, agent, 50).await;
     let first = publish(&served, MEMBER, &draft, 0).await;
-    assert!(sweep(&served.state, &subscribed).await.unwrap());
+    assert!(sweep(&served.state, &follower).await.unwrap());
 
     let owner = serde_json::json!(MEMBER);
     assert_eq!(node(&served, agent).await.get("_owner_id"), Some(&owner));
@@ -471,7 +478,7 @@ async fn a_projection_is_owned_by_its_member_and_read_by_the_tenant_only() {
 
     draft.version = "1.1.0".to_string();
     let second = publish(&served, SECOND_MEMBER, &draft, first.entry_revision).await;
-    assert!(sweep(&served.state, &subscribed).await.unwrap());
+    assert!(sweep(&served.state, &follower).await.unwrap());
     assert_eq!(standing(&served, "status:owned").await, (2, 0, 0));
     assert_eq!(
         projected_revision(&served, "cursor:owned", agent).await,
@@ -507,7 +514,7 @@ fn rdf_draft(revision: u64, remove: &str, add: &str) -> ChangeEnvelopeDraft {
 }
 
 /// Revision `revision` of the feed with these operations, as an ordinary caller drafts it.
-fn draft_of(
+pub(super) fn draft_of(
     revision: u64,
     domain: medulla_mutation_types::mutation_scope::DurabilityDomain,
     methods: Vec<Method>,
@@ -573,7 +580,7 @@ fn draft_of(
     }
 }
 
-async fn apply(served: &Served, key: &str, draft: ChangeEnvelopeDraft) -> Response {
+pub(super) async fn apply(served: &Served, key: &str, draft: ChangeEnvelopeDraft) -> Response {
     let method = Method::ApplyChangeEnvelopeDraft {
         draft: Box::new(draft),
     };
