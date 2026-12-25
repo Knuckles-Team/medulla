@@ -868,6 +868,7 @@ pub fn judge(
                 breaks: breaks.clone(),
                 total_breaks: u64::try_from(total_breaks).unwrap_or(u64::MAX),
                 change_request: change_request.clone(),
+                waits_for: None,
             };
             store.hold_connector_pack_release(request.context.clone(), connector, head, pending)?;
             let summary = format!(

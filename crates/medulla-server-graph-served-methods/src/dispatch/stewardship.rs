@@ -21,8 +21,8 @@
 use std::sync::Arc;
 
 use medulla_core::stewardship::{
-    authorize_review, certify, governing, open_change_request, reviewers, transition,
-    ReviewRefusal, TargetScopes, CERTIFICATION_TTL_DAYS_DEFAULT,
+    authorize_apply, authorize_review, certify, governing, open_change_request, reviewers,
+    transition, ReviewRefusal, TargetScopes, CERTIFICATION_TTL_DAYS_DEFAULT,
 };
 use medulla_kernel::authority_guard::is_data_asset;
 use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
@@ -548,6 +548,16 @@ pub(super) struct StoredRequest {
     digest_before: String,
 }
 
+impl StoredRequest {
+    /// Who gave the last verdict, when it approved (or did not) as `approved` says.
+    fn last_verdict(&self, approved: bool) -> Option<String> {
+        let last = self.verdicts.last()?;
+        let agrees = last.get("approve").and_then(serde_json::Value::as_bool) == Some(approved);
+        let principal = last.get("principal").and_then(serde_json::Value::as_str);
+        principal.filter(|_| agrees).map(str::to_string)
+    }
+}
+
 /// The content digest of `asset` now; empty when the asset has none.
 async fn target_digest(
     state: &Arc<RwLock<ServerState>>,
@@ -584,6 +594,9 @@ pub(super) async fn stored_request(
     }
     let text = |key: &str| properties.get(key).and_then(serde_json::Value::as_str);
     let not_a_request = || invalid(format!("node '{id}' is not a change request"));
+    if text("type") != Some(CHANGE_REQUEST_LABEL) || text("request_id") != Some(id) {
+        return Err(not_a_request());
+    }
     let reviewers = properties
         .get("reviewers")
         .and_then(serde_json::Value::as_array)
@@ -648,24 +661,43 @@ async fn move_request(
     Ok(request)
 }
 
+/// What the caller asks of a stored request.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Approve,
+    Reject,
+    Apply,
+}
+
 /// Check the verified principal against a stored request: the role, self-approval and a target
-/// that moved since the request was opened (MEDULLA-TYPED-PACKS-R802.4).
+/// that moved since the request was opened (MEDULLA-TYPED-PACKS-R802.4). Applying judges the
+/// approval once more.
 async fn authorize(
     state: &Arc<RwLock<ServerState>>,
     target: &GraphTarget<'_>,
     stored: &StoredRequest,
-    approving: bool,
+    step: Step,
 ) -> Result<(), String> {
     let current = target_digest(state, target, &stored.request.target).await?;
-    authorize_review(
-        &stored.request,
-        &stored.opened_by,
-        target.verified.agent_id(),
-        approving,
-        &stored.digest_before,
-        &current,
-    )
-    .map_err(|refusal| match refusal {
+    let (request, opened_by) = (&stored.request, stored.opened_by.as_str());
+    let (principal, opened_at) = (target.verified.agent_id(), stored.digest_before.as_str());
+    let judged = if step == Step::Apply {
+        let approved_by = stored.last_verdict(true);
+        authorize_apply(
+            request,
+            opened_by,
+            approved_by.as_deref(),
+            principal,
+            opened_at,
+            &current,
+        )
+    } else {
+        let approving = step == Step::Approve;
+        authorize_review(
+            request, opened_by, principal, approving, opened_at, &current,
+        )
+    };
+    judged.map_err(|refusal| match refusal {
         ReviewRefusal::RoleMissing => role_missing(&refusal.to_string()),
         ReviewRefusal::SelfApproval => format!(
             "{}: {refusal}",
@@ -687,7 +719,8 @@ async fn review(
 ) -> Result<StewardshipReceipt, String> {
     let stored = stored_request(state, target, id).await?;
     let principal = target.verified.agent_id();
-    authorize(state, target, &stored, approve).await?;
+    let step = if approve { Step::Approve } else { Step::Reject };
+    authorize(state, target, &stored, step).await?;
     let mut verdicts = stored.verdicts.clone();
     let mut verdict = serde_json::json!({"principal": principal, "approve": approve});
     if let Some(reason) = reason {
@@ -716,7 +749,7 @@ async fn apply(
     id: &str,
 ) -> Result<StewardshipReceipt, String> {
     let stored = stored_request(state, target, id).await?;
-    authorize(state, target, &stored, false).await?;
+    authorize(state, target, &stored, Step::Apply).await?;
     let mut extra = Properties::new();
     extra.insert("digest_before".into(), stored.digest_before.clone().into());
     extra.insert(
@@ -742,18 +775,70 @@ async fn apply(
     receipt(state, target, id.to_string(), &scopes, Some(request), None).await
 }
 
-/// Change request `id` of the verified tenant as it is stored, and the reason of its last verdict.
+/// A stored change request and its last verdict.
+pub struct JudgedRequest {
+    /// The request as it is stored.
+    pub request: ChangeRequest,
+    /// Who opened it.
+    pub opened_by: String,
+    /// Who gave the last verdict, when it led to the state the request is in.
+    pub decided_by: Option<String>,
+    /// The reason of the last verdict.
+    pub reason: Option<String>,
+}
+
+/// Change request `id` of the verified tenant as it is stored.
 pub async fn change_request(
     state: &Arc<RwLock<ServerState>>,
     target: &GraphTarget<'_>,
     id: &str,
-) -> Result<(ChangeRequest, Option<String>), String> {
+) -> Result<JudgedRequest, String> {
     let stored = stored_request(state, target, id).await?;
     let reason = stored.verdicts.last().and_then(|verdict| {
         let reason = verdict.get("reason").and_then(|reason| reason.as_str());
         reason.map(str::to_string)
     });
-    Ok((stored.request, reason))
+    let approved = stored.request.state != ChangeRequestState::Rejected;
+    Ok(JudgedRequest {
+        decided_by: stored.last_verdict(approved),
+        opened_by: stored.opened_by,
+        request: stored.request,
+        reason,
+    })
+}
+
+/// Whether change request `id` is no longer stored in the graph of `target`, or that graph is
+/// gone. A request the caller may not read, and a graph that can not be read now, are not gone.
+pub async fn request_is_gone(
+    state: &Arc<RwLock<ServerState>>,
+    target: &GraphTarget<'_>,
+    id: &str,
+) -> bool {
+    // The read loads the graph first when it is not in memory.
+    if matches!(read_node(state, target, id).await, Ok(Some(_))) {
+        return false;
+    }
+    let registry = &state.read().await.registry;
+    match registry.loaded(target.graph) {
+        Ok(Some(entry)) => matches!(entry.core.get_node_properties_checked(id), Ok(None)),
+        Ok(None) => true,
+        Err(_) => false,
+    }
+}
+
+/// The reviewers the stored assignments name for `scopes` now.
+pub async fn current_reviewers(
+    state: &Arc<RwLock<ServerState>>,
+    target: &GraphTarget<'_>,
+    scopes: &StewardshipTarget,
+) -> Result<Vec<String>, String> {
+    let assignments = load_assignments(state, target).await?;
+    Ok(reviewers(&assignments, &TargetScopes::of_target(scopes)))
+}
+
+/// The id under which a change request of `tenant` for `asset` and `digest` is stored.
+pub fn change_request_id(tenant: &str, asset: &str, digest: &str) -> String {
+    request_id(tenant, asset, digest)
 }
 
 async fn certify_asset(

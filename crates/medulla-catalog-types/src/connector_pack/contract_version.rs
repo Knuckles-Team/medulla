@@ -221,10 +221,50 @@ pub struct PendingPackRelease {
     /// Every break the diff found.
     pub total_breaks: u64,
     pub change_request: ChangeRequest,
+    /// The stored change request that decides the release, once one was opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_for: Option<HoldRequest>,
     /// The held pack's contents, staged in the engine body store when the release is held,
     /// so activation installs the whole pack (MEDULLA-TYPED-PACKS-R107.6).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub staged: Option<StagedPack>,
+}
+
+/// The one stored change request a held release waits for (MEDULLA-TYPED-PACKS-R107.7). Its
+/// opener and its reviewers are kept as they were when it was bound to the release, so nobody
+/// changes them afterwards.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct HoldRequest {
+    /// The graph that holds the request.
+    pub graph: String,
+    pub request_id: String,
+    pub opened_by: String,
+    pub reviewers: Vec<String>,
+}
+
+impl HoldRequest {
+    /// The refusal of another change request for a release that waits for this one.
+    pub fn conflict(&self) -> String {
+        format!(
+            "CONFLICT: the held release waits for the change request '{}' in the graph '{}'",
+            self.request_id, self.graph
+        )
+    }
+}
+
+/// What the reviewers of a stored change request decided, as its row says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HoldDecision {
+    /// The request the decision was read from.
+    pub request: HoldRequest,
+    /// Whether it was approved; a rejection otherwise.
+    pub approved: bool,
+    /// Who gave the last verdict.
+    pub decided_by: String,
+    /// Who asks for the effect of the decision now.
+    pub principal: String,
 }
 
 fn held() -> ReleaseStatus {
@@ -276,6 +316,31 @@ pub struct StagedPack {
 }
 
 impl PendingPackRelease {
+    /// Refuse a decision that is not one on the request this release waits for: another graph or
+    /// request, another opener or other reviewers, a verdict of somebody who does not review it
+    /// or approves what it opened, or a caller who does not review it.
+    pub fn admit_decision(&self, decision: &HoldDecision) -> Result<(), String> {
+        let refused = |why: &str| Err(format!("ACCESS_DENIED: the held release {why}"));
+        let Some(bound) = &self.waits_for else {
+            return refused("waits for no stored change request; open one for it");
+        };
+        let request = &decision.request;
+        if (&bound.graph, &bound.request_id) != (&request.graph, &request.request_id) {
+            return refused("waits for another change request");
+        }
+        if (&bound.opened_by, &bound.reviewers) != (&request.opened_by, &request.reviewers) {
+            return refused("waits for a request with another opener or other reviewers");
+        }
+        let reviews = |who: &String| bound.reviewers.contains(who);
+        if !reviews(&decision.principal) || !reviews(&decision.decided_by) {
+            return refused("is decided by the reviewers of its change request");
+        }
+        if decision.approved && decision.decided_by == bound.opened_by {
+            return refused("is not approved by the opener of its change request");
+        }
+        Ok(())
+    }
+
     /// What readers see of it.
     pub fn view(&self) -> HeldPackRelease {
         HeldPackRelease {

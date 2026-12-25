@@ -706,6 +706,12 @@ async fn review_description(
     }
     if approve {
         require_review(subject, Some(&stored.request)).map_err(glossary_refusal)?;
+        // The reviewers approved this text, not another one for the same subject.
+        if stored.request.proposed_digest != proposal_digest(description) {
+            return Err(invalid(format!(
+                "proposal '{id}' has another text than its change request"
+            )));
+        }
     }
     let state_after = if approve {
         DescriptionState::Approved

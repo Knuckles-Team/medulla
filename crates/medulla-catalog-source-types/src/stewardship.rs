@@ -134,6 +134,10 @@ pub const DATA_ASSET_LABELS: [&str; 7] = [
 /// The node label (`type` property) of a stewardship assignment.
 pub const ASSIGNMENT_LABEL: &str = "cat:StewardshipAssignment";
 
+/// How the target of a change request starts that holds the release of a connector pack; the rest
+/// is the connector.
+pub const PACK_TARGET_PREFIX: &str = "pack:";
+
 impl StewardshipAssignment {
     pub fn validate(&self) -> Result<(), StewardshipFieldError> {
         text("scope", self.scope.id())?;
