@@ -251,6 +251,7 @@ class HeldPack(BaseModel):
     evidence_digest: Digest256 | None = None
     failed_attempt: str | None = None
     failed_detail: str | None = None
+    next_attempt_ms: int | None = None
     pack_digest: Digest256
     projection: PackProjectionState
     redacted: RedactedTexts = Field(default_factory=RedactedTexts)

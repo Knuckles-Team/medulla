@@ -113,6 +113,10 @@ pub struct HeldPack {
     /// What went wrong then, in words that name the place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed_detail: Option<String>,
+    /// When the next attempt is due, in milliseconds since the Unix epoch. Absent when nothing
+    /// failed and when no attempt is left.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_attempt_ms: Option<u64>,
     /// The texts of the written catalog that lack what the graph refuses to store.
     #[serde(default, skip_serializing_if = "RedactedTexts::is_empty")]
     pub redacted: RedactedTexts,

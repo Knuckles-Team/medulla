@@ -743,9 +743,7 @@ fn ontology_entry(schema: &str) -> Content {
 #[tokio::test]
 async fn a_failing_pack_never_delays_a_healthy_pack_and_ends_terminal() {
     use medulla_h_admin::admin::connector_pack::reproject::test_access::INJECT_BLOB_UNAVAILABLE;
-    use medulla_h_admin::connector_pack_projection::worker::test_access::{
-        retry_due, sweep_at, RetryAt,
-    };
+    use medulla_h_admin::connector_pack_projection::worker::test_access::{sweep_at, RetryAt};
     use medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs;
 
     let served = Served::new();
@@ -854,16 +852,9 @@ async fn a_failing_pack_never_delays_a_healthy_pack_and_ends_terminal() {
         .await
         .contains(&format!("mcp:{healthy}/tool/b")));
     assert!(
-        !retry_due(
-            &served.state,
-            &store,
-            TENANT,
-            RetryAt {
-                now_ms: due_ms + 1_000_000,
-                knobs
-            }
-        )
-        .await,
+        !sweep_at(&served.state, &subscribed, at(due_ms + 1_000_000))
+            .await
+            .unwrap(),
         "a terminal failure is never retried again"
     );
     let refused = store
@@ -881,6 +872,102 @@ async fn a_failing_pack_never_delays_a_healthy_pack_and_ends_terminal() {
         "injected blob failure",
     )
     .remove(failing);
+}
+
+// spec: MEDULLA-TYPED-PACKS-R096.4
+/// A projection that never ends holds up nobody: the other packs become visible beside it, its
+/// row settles once when its time is over, and nothing stays leased or pending. The pack retries
+/// from its own state, and the work that was given up settles nothing when it could go on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_projection_that_never_ends_is_given_up_and_settled_once() {
+    use medulla_h_admin::connector_pack_projection::worker::test_access::{sweep_within, RetryAt};
+    use medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs;
+
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let (stuck, others) = ("a-stuck-pack", ["b-other-pack", "c-other-pack"]);
+    for schema in std::iter::once(stuck).chain(others) {
+        bind(&served, schema, ADMIN).await;
+        let entries = [tool(schema, "b", "Tool b."), ontology_entry(schema)];
+        imported(&served, &build_pack(schema, &entries), None).await;
+    }
+    let connector = ResourceId::new(stuck).unwrap();
+    let graph =
+        medulla_catalog_types::connector_pack::ids::pack_projection_graph_name(TENANT, &connector)
+            .unwrap();
+    // Whoever writes the graph of the pack waits for this lane, and nobody ever gives it back.
+    let lane = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&graph).await;
+
+    let knobs = RetryKnobs {
+        max_attempts: 3,
+        backoff_ms: 10,
+    };
+    let at = move |now_ms: u64| RetryAt { now_ms, knobs };
+    let longest = std::time::Duration::from_secs(20);
+    let (state, subscribed) = (served.state.clone(), AtomicBool::new(false));
+    let sweeping = tokio::spawn(async move {
+        sweep_within(&state, &subscribed, at(1_000), longest)
+            .await
+            .unwrap();
+        subscribed
+    });
+    let shown = |ids: &[String], schema: &str| ids.contains(&format!("mcp:{schema}/tool/b"));
+    loop {
+        let ids = searchable_ids(&served).await;
+        if others.iter().all(|schema| shown(&ids, schema)) {
+            break;
+        }
+        assert!(!sweeping.is_finished(), "the others wait for the stuck one");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let subscribed = sweeping.await.unwrap();
+
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let retry = || store.connector_pack_projection_retry(TENANT, &connector);
+    let given_up = retry().unwrap().expect("the pack carries the failure");
+    assert_eq!((given_up.attempt, given_up.is_terminal()), (1, false));
+    assert_eq!(given_up.code, "PACK_PROJECTION_STORE_BUSY");
+    let overview = super::overview::page(&served, None, None).await;
+    let mut rows = overview.connectors.into_iter();
+    let row = rows.find(|row| row.connector == connector).unwrap();
+    let held = row.held.unwrap();
+    assert_eq!(held.failed_attempt.as_ref(), Some(&given_up.code));
+    assert_eq!(held.next_attempt_ms, Some(given_up.next_attempt_ms));
+    let settled = |key: &'static str| {
+        let served = &served;
+        async move {
+            let op = MutationOutboxOp::Status {
+                target: target(),
+                consumer: CONSUMER.to_string(),
+            };
+            let view: MutationOutboxStatusView = ok("Status", outbox(served, key, op).await);
+            assert_eq!(view.standing.pending, 0, "{view:?}");
+            assert!(view.head.is_none(), "{view:?}");
+            (view.standing.delivered, view.standing.dead_lettered)
+        }
+    };
+    let before = settled("outbox:given-up").await;
+
+    drop(lane);
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(
+        settled("outbox:gone-on").await,
+        before,
+        "nobody settles the row again"
+    );
+    assert!(!shown(&searchable_ids(&served).await, stuck));
+    assert_eq!(retry().unwrap().unwrap().attempt, 1);
+    // The retry that is due projects it.
+    assert!(sweep_within(
+        &served.state,
+        &subscribed,
+        at(given_up.next_attempt_ms),
+        longest
+    )
+    .await
+    .unwrap());
+    assert!(shown(&searchable_ids(&served).await, stuck));
+    assert_eq!(settled("outbox:projected").await, before);
 }
 
 /// Three ontology documents, each under the bound of one body and together over the bound of
