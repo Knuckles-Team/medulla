@@ -6607,6 +6607,7 @@ dependencies = [
  "medulla-decision-program-types",
  "medulla-decision-run-types",
  "medulla-decision-types",
+ "medulla-direct-state",
  "medulla-exec-incremental",
  "medulla-federation-engine",
  "medulla-graph-core",

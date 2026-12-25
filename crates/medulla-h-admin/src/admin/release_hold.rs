@@ -86,11 +86,21 @@ pub(super) async fn handle(
         Ok(_) => Vec::new(),
         Err(error) => return Response::err(call.req_id, error),
     };
+    let object_root_moved = match held.is_some() {
+        true => call.backend.object_root_moved(execute).await,
+        false => Ok(Vec::new()),
+    };
+    let object_root_moved = match object_root_moved {
+        Ok(moved) => moved,
+        Err(error) => return Response::err(call.req_id, error),
+    };
     let report = HoldReport {
         held: held.is_some(),
         released: false,
         since_ms: held.as_ref().map(|record| record.since_ms),
         reason: held.as_ref().map(|record| record.reason().to_string()),
+        rights_from_ms: held.as_ref().and_then(|record| record.content_from_ms),
+        object_root_moved,
         schedules_due: held.as_ref().map_or(0, |_| schedules_due),
         schedules_oldest_ms: schedules_oldest_ms.filter(|_| held.is_some()),
         outbox,
@@ -120,6 +130,19 @@ async fn execute_release(
     if !hold.was_released_by(&request) {
         if let Err(refused) = hold.check_release(report.drop_before_ms) {
             return Response::err(call.req_id, refused.to_string());
+        }
+        if let Some(first) = report.object_root_moved.first() {
+            return Response::err(
+                call.req_id,
+                format!(
+                    "{}: {first} ({} graphs in all). The engine that this store was copied from \
+                     still runs or ran on. Start with an empty data directory to take the content \
+                     of the object root, or configure another object root to keep the content of \
+                     this store",
+                    ServerErrorCode::ObjectPublishStale.as_str(),
+                    report.object_root_moved.len()
+                ),
+            );
         }
     }
     let saga = match call.begin_saga(DurabilityDomain::ControlPlane) {

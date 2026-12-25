@@ -8,6 +8,7 @@
 //! writes it before any store has the present layout; a store with the present layout and no
 //! record, or a record that can not be read, is held.
 
+use std::collections::BTreeMap;
 use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
@@ -100,6 +101,14 @@ pub struct EngineRecord {
     reason: Option<String>,
     /// Since when it has this origin, in Unix milliseconds.
     pub since_ms: u64,
+    /// When the backup was made that the content came from, in Unix milliseconds. Rights and
+    /// approvals are those of this time until somebody changes them here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_from_ms: Option<u64>,
+    /// The graphs whose bookkeeping went on here while the engine was held, with the graph version
+    /// the object root has of each. The first commit after the release begins their root anew.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    root_versions: BTreeMap<String, u64>,
     /// The outbox rows that stay left out.
     #[serde(default, skip_serializing_if = "LeftOut::is_nothing")]
     pub left_out: LeftOut,
@@ -119,6 +128,8 @@ impl EngineRecord {
             origin: StoreOrigin::Here,
             reason: None,
             since_ms,
+            content_from_ms: None,
+            root_versions: BTreeMap::new(),
             left_out: LeftOut::Nothing,
             released: None,
             moved_to: None,
@@ -225,11 +236,17 @@ pub fn write_first_record(
     write_record(data_dir, &record)
 }
 
-/// Hold the store that was made in `data_dir` from a bundle. The bundle is the whole content, so
-/// nothing of an earlier record stays.
-pub fn hold_restored(data_dir: &Path, reason: &str, now_ms: u64) -> Result<(), String> {
+/// Hold the store that was made in `data_dir` from a bundle of `content_from_ms`. The bundle is the
+/// whole content, so nothing of an earlier record stays.
+pub fn hold_restored(
+    data_dir: &Path,
+    reason: &str,
+    content_from_ms: u64,
+    now_ms: u64,
+) -> Result<(), String> {
     let held = EngineRecord {
         origin: StoreOrigin::Bundle,
+        content_from_ms: Some(content_from_ms),
         reason: Some(reason.to_string()),
         ..EngineRecord::first(now_ms)
     };
@@ -423,10 +440,61 @@ impl EngineHold {
             return Ok(());
         }
         Err(format!(
-            "{ENGINE_HELD}: this engine delivers and hands out nothing until an administrator \
-             releases it with {RELEASE_OPERATION}: {}",
+            "{ENGINE_HELD}: this engine delivers and hands out nothing, and writes nothing to an \
+             object store outside its data directory, until an administrator releases it with {RELEASE_OPERATION}: {}",
             self.record().reason()
         ))
+    }
+
+    /// The graph version the object root has of `graph`, when this store wrote bookkeeping of it
+    /// that the root does not have.
+    pub fn root_version(&self, graph: &str) -> Option<u64> {
+        let record = self.record.read().expect(POISONED);
+        record.root_versions.get(graph).copied()
+    }
+
+    /// Record durably that the root of `graph` stays at `version`, before the first bookkeeping
+    /// that a held engine writes past it.
+    pub fn keep_root_version(&self, graph: &str, version: u64) -> Result<(), String> {
+        self.change_root_versions(|versions| {
+            let absent = !versions.contains_key(graph);
+            if absent {
+                versions.insert(graph.to_string(), version);
+            }
+            absent
+        })
+    }
+
+    /// Record durably at which version this engine takes over the root of each graph that its store
+    /// is past. It replaces what [`Self::keep_root_version`] noted.
+    pub fn take_roots_over(&self, at: BTreeMap<String, u64>) -> Result<(), String> {
+        self.change_root_versions(|versions| {
+            let before = versions.clone();
+            versions.extend(at);
+            *versions != before
+        })
+    }
+
+    /// The root of `graph` has the content of this store again.
+    pub fn forget_root_version(&self, graph: &str) -> Result<(), String> {
+        self.change_root_versions(|versions| versions.remove(graph).is_some())
+    }
+
+    /// Write the record when `change` says that it changed the versions.
+    fn change_root_versions(
+        &self,
+        change: impl FnOnce(&mut BTreeMap<String, u64>) -> bool,
+    ) -> Result<(), String> {
+        let mut current = self.record.write().expect(POISONED);
+        let mut record = current.clone();
+        if !change(&mut record.root_versions) {
+            return Ok(());
+        }
+        if let Some(data_dir) = &self.data_dir {
+            write_record(data_dir, &record)?;
+        }
+        *current = record;
+        Ok(())
     }
 
     /// Outbox rows made before this time are not delivered.
@@ -453,9 +521,13 @@ impl EngineHold {
         released(self.record(), drop_before_ms)
     }
 
-    /// End the hold durably.
+    /// End the hold durably. The same request again finds it ended and changes nothing.
     pub fn release(&self, release: Release) -> Result<(), ReleaseRefused> {
         let mut current = self.record.write().expect(POISONED);
+        let ended_by = current.released.as_ref().map(|by| by.request.as_str());
+        if current.state != EngineHoldState::Held && ended_by == Some(release.request.as_str()) {
+            return Ok(());
+        }
         let mut record = released(current.clone(), release.drop_before_ms)?;
         record.released = Some(release);
         if let Some(data_dir) = &self.data_dir {

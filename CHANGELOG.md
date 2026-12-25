@@ -49,7 +49,8 @@ loopback address only.
   (MEDULLA-DURABLE-KERNEL-R862.19).
 - `BlobGc` is refused with `BACKUP_RUNNING` while a backup runs.
 - `store-upgrade rebind` holds a copied data directory. With `--retire-source` the source is retired,
-  and the engine at the new place works at once (MEDULLA-DURABLE-KERNEL-R862.22).
+  and the engine at the new place works at once. With `--snapshot` it also holds a snapshot of a volume,
+  whose files can look as if they were not copied (MEDULLA-DURABLE-KERNEL-R862.22).
 
 ---
 
@@ -80,6 +81,11 @@ loopback address only.
   its new owner, and a root never replaces a local graph of another owner (MEDULLA-IDENTITY-R765.9).
 - The server does not start with a tenant name that the engine keeps for itself, such as `__shard__`,
   and refuses it in a request (MEDULLA-IDENTITY-R777).
+- A held engine leaves a configured object root and a bucket with file content alone. Its release is
+  refused with `OBJECT_PUBLISH_STALE` when another engine wrote to the object root since the copy, and
+  the commits of two engines never mix there (MEDULLA-DURABLE-KERNEL-R862.26).
+- A commit to an object root lands again after one that stopped before its last step. Before, the graph
+  took no more writes (MEDULLA-OBJECT-STORAGE-BACKEND-R003).
 - A restored, copied or resharded graph can always be moved again. Before, the next move could be refused
   with `graft source carries a marker for a different authority or destination` when the file system
   gave its file the number of a removed one (MEDULLA-DURABLE-KERNEL-R862.4).

@@ -29,6 +29,7 @@ use medulla_server_blob::blob::media;
 use medulla_server_blob::blob::store;
 use medulla_server_blob::blob::BlobCursors;
 use medulla_types_contract::contract::Nonce;
+use medulla_types_contract::engine_hold_machine::EngineWork;
 
 /// The tenant's lane for blob writes: held from the version read of the batch until the
 /// commit returns.
@@ -719,7 +720,17 @@ async fn handle_blob_gc(
     if let Err(error) = authority.require_admin("blob garbage collection") {
         return Ok(Response::err(req_id, error));
     }
-    let backend = state.read().await.persistence.clone();
+    let (backend, hold) = {
+        let state = state.read().await;
+        (state.persistence.clone(), state.hold.clone())
+    };
+    // The engine that the store was copied from still names objects that this store does not
+    // (MEDULLA-DURABLE-KERNEL-R862.26).
+    if cursors.store.outside_place().is_some() {
+        if let Err(refusal) = hold.refuse(EngineWork::ObjectRoot) {
+            return Ok(Response::err(req_id, refusal));
+        }
+    }
     let _deleting = match backend.as_ref().and_then(|backend| backend.as_redb()) {
         Some(backend) => match backend.start_file_deletion() {
             Ok(deleting) => Some(deleting),

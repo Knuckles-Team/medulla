@@ -20,7 +20,7 @@ fn state_of(data_dir: &Path) -> EngineHoldState {
 #[test]
 fn a_hold_lasts_over_restarts_until_its_release() {
     let dir = tempfile::tempdir().unwrap();
-    hold_restored(dir.path(), "restored", 10).unwrap();
+    hold_restored(dir.path(), "restored", 1, 10).unwrap();
     for _restart in 0..2 {
         let engine = EngineHold::open(dir.path());
         let refusal = engine.refuse(EngineWork::HandOut).unwrap_err();
@@ -50,10 +50,18 @@ fn a_release_of_an_engine_that_is_not_held_is_refused() {
     let expected = "TRANSITION_REFUSED: EngineHoldMachine refused 'Release' from 'serving'";
     assert!(refused.starts_with(expected), "{refused}");
 
-    hold_restored(dir.path(), "restored", 10).unwrap();
+    hold_restored(dir.path(), "restored", 1, 10).unwrap();
     let engine = EngineHold::open(dir.path());
     engine.release(release(Some(15))).unwrap();
-    let refused = engine.release(release(Some(99))).unwrap_err().to_string();
+    // The same request again, after a stop before its answer was recorded, finds it done.
+    EngineHold::open(dir.path())
+        .release(release(Some(15)))
+        .unwrap();
+    let another = Release {
+        request: "request-2".to_string(),
+        ..release(Some(99))
+    };
+    let refused = engine.release(another).unwrap_err().to_string();
     assert!(refused.contains("from 'released'"), "{refused}");
     assert_eq!(engine.delivers_from_ms(), 15, "the first release stays");
 }
@@ -62,7 +70,7 @@ fn a_release_of_an_engine_that_is_not_held_is_refused() {
 #[test]
 fn what_a_release_left_out_stays_left_out_in_a_copy() {
     let dir = tempfile::tempdir().unwrap();
-    hold_restored(dir.path(), "restored", 10).unwrap();
+    hold_restored(dir.path(), "restored", 1, 10).unwrap();
     let engine = EngineHold::open(dir.path());
     engine.release(release(Some(15))).unwrap();
 
@@ -75,7 +83,7 @@ fn what_a_release_left_out_stays_left_out_in_a_copy() {
     assert!(copy.was_restored(), "the bundle held no jobs");
 
     // A second restore into the place starts from the bundle alone.
-    hold_restored(dir.path(), "restored again", 40).unwrap();
+    hold_restored(dir.path(), "restored again", 1, 40).unwrap();
     assert_eq!(EngineHold::open(dir.path()).delivers_from_ms(), 0);
 }
 
@@ -84,7 +92,7 @@ fn what_a_release_left_out_stays_left_out_in_a_copy() {
 fn a_record_that_is_lost_holds_and_its_release_names_the_time() {
     for damage in [None, Some(&b"{"[..]), Some(&b"{\"state\":\"serving\"}"[..])] {
         let dir = tempfile::tempdir().unwrap();
-        hold_restored(dir.path(), "restored", 10).unwrap();
+        hold_restored(dir.path(), "restored", 1, 10).unwrap();
         EngineHold::open(dir.path())
             .release(release(Some(15)))
             .unwrap();
@@ -173,7 +181,7 @@ fn a_move_ends_the_hold_only_when_its_source_is_retired_and_was_not_held() {
         (true, true, EngineHoldState::Held),
         (false, false, EngineHoldState::Held),
     ] {
-        hold_restored(dir.path(), "moved", 10).unwrap();
+        hold_restored(dir.path(), "moved", 1, 10).unwrap();
         arrive(dir.path(), retired, held).unwrap();
         assert_eq!(state_of(dir.path()), expected, "{retired} {held}");
     }

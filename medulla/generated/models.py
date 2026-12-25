@@ -28609,9 +28609,11 @@ class HoldReport(BaseModel):
     drop_before_ms: Annotated[int, Field(ge=0)] | None = None
     drop_before_required: bool = False
     held: bool
+    object_root_moved: list[str] = []
     outbox: list[HeldOutbox]
     reason: str | None = None
     released: bool
+    rights_from_ms: Annotated[int, Field(ge=0)] | None = None
     schedules_due: Annotated[int, Field(ge=0)]
     schedules_oldest_ms: Annotated[int, Field(ge=0)] | None = None
     since_ms: Annotated[int, Field(ge=0)] | None = None

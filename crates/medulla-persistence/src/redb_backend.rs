@@ -676,6 +676,9 @@ pub struct RedbBackend {
     /// rows). When NO catalog is attached (the default) the write path never touches this
     /// — MEDULLA-026 is byte-for-byte unchanged.
     routing_epoch: Arc<RwLock<()>>,
+    /// The object root every shard publishes to, when one is configured.
+    #[cfg(feature = "object-store")]
+    object_root: Option<Arc<crate::object_store_backend::ObjectRoot>>,
     /// Keeps a backup and an online move apart.
     move_or_backup: medulla_persistence_shardops::move_or_backup::MoveOrBackup,
     /// Local durable projection of cluster-wide/admin saga authority: in clustered

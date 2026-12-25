@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use tracing::info;
 
+use medulla_direct_state::hold::EngineHold;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::engine_hold_machine::EngineWork;
 
@@ -662,6 +663,9 @@ pub fn admission_limits(capacity: &medulla_resource::Capacity) -> AdmissionLimit
 
 type Persistence = Option<Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>;
 
+/// The durable store of the engine with the hold of its data directory.
+type HeldPersistence = (Persistence, Arc<EngineHold>);
+
 /// The served engine has one durability implementation: authoritative redb.
 /// Every acknowledged mutation crosses the commit barrier, and bounded writer
 /// queues apply backpressure rather than dropping work.
@@ -669,8 +673,10 @@ type Persistence = Option<Arc<dyn medulla_server_api::api::persistence::Persiste
 pub fn open_persistence(
     persist_dir: Option<&str>,
     capacity: &medulla_resource::Capacity,
-) -> Persistence {
-    let dir = persist_dir?;
+) -> HeldPersistence {
+    let Some(dir) = persist_dir else {
+        return (None, Arc::default());
+    };
     let automatic_writer_queue = capacity.writer_queue();
     let queue = bounded_env_override("MEDULLA_REDB_WRITER_QUEUE", automatic_writer_queue)
         .unwrap_or(automatic_writer_queue);
@@ -700,13 +706,15 @@ pub fn open_persistence(
             1,
         )
     });
+    // The open wrote the engine record, and the object root asks the hold.
+    let hold = EngineHold::open(std::path::Path::new(dir));
     #[cfg(feature = "object-store")]
     let backend = {
         let mut backend = backend;
-        attach_configured_object_store(&mut backend);
+        attach_configured_object_store(&mut backend, &hold);
         backend
     };
-    Some(Arc::new(backend))
+    (Some(Arc::new(backend)), hold)
 }
 
 /// Read `MEDULLA_STORAGE_BACKEND` at startup, open an `object_store` spec
@@ -714,11 +722,18 @@ pub fn open_persistence(
 /// the graphs the root holds into the local store, and make the local store
 /// publish every commit to the root before its ack (R002, R003). A spec that
 /// does not parse, admit or open, or a root that does not restore, refuses
-/// startup with its wire code.
+/// startup with its wire code. A held engine opens the root and leaves it as it is.
 #[cfg(all(feature = "redb", feature = "object-store"))]
-fn attach_configured_object_store(backend: &mut medulla_persistence::redb_backend::RedbBackend) {
-    match medulla_persistence::object_store_backend::attach_from_env(backend) {
+fn attach_configured_object_store(
+    backend: &mut medulla_persistence::redb_backend::RedbBackend,
+    hold: &Arc<EngineHold>,
+) {
+    match medulla_persistence::object_store_backend::attach_from_env(backend, Arc::clone(hold)) {
         Ok(None) => {}
+        Ok(Some(_)) if !hold.allows(EngineWork::ObjectRoot) => tracing::warn!(
+            "HELD: the object root is not read and not written, and a write to a graph is refused, \
+             until an administrator releases the engine"
+        ),
         Ok(Some(restored)) => info!(
             "Persistence: object-store backend attached, {restored} batches restored from the root"
         ),
@@ -788,14 +803,14 @@ fn refuse_upgradable_stores(dir: &str) {
 pub fn open_persistence(
     persist_dir: Option<&str>,
     _capacity: &medulla_resource::Capacity,
-) -> Persistence {
+) -> HeldPersistence {
     if persist_dir.is_some() {
         exit_with(
             "--persist-dir requires a redb-enabled build (the `redb` feature is not compiled in)",
             2,
         );
     }
-    None
+    (None, Arc::default())
 }
 
 /// Native time-series store (feature `tsdb`): a durable `series.redb` beside the
@@ -885,6 +900,8 @@ pub fn open_kv_store(persist_dir: Option<&str>) -> Option<Arc<medulla_server_blo
 /// Every durable store the served state owns, opened at boot.
 pub struct DurableStores {
     pub persistence: Persistence,
+    /// The hold of the data directory (MEDULLA-DURABLE-KERNEL-R862.20).
+    hold: Arc<EngineHold>,
     #[cfg(feature = "tsdb")]
     tsdb_store: Option<Arc<medulla_tsdb::store::SeriesStore>>,
     #[cfg(feature = "blob")]
@@ -899,8 +916,10 @@ pub fn open_durable_stores(
     persist_dir: Option<&str>,
     capacity: &medulla_resource::Capacity,
 ) -> DurableStores {
+    let (persistence, hold) = open_persistence(persist_dir, capacity);
     DurableStores {
-        persistence: open_persistence(persist_dir, capacity),
+        persistence,
+        hold,
         #[cfg(feature = "tsdb")]
         tsdb_store: open_tsdb_store(persist_dir),
         #[cfg(feature = "blob")]
@@ -960,8 +979,8 @@ pub fn compose_server_state(
         use medulla_server_lake::lake::LakeStateExt;
         state.set_lake(Arc::default());
     }
-    if let Some(dir) = persist_dir.as_deref() {
-        state.hold = medulla_direct_state::hold::EngineHold::open(std::path::Path::new(dir));
+    state.hold = stores.hold;
+    if persist_dir.is_some() {
         #[cfg(all(feature = "streaming", feature = "cdc-kafka"))]
         if let Some(hub) = state
             .cdc_hub()

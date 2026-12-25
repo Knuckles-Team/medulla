@@ -422,6 +422,8 @@ impl RedbBackend {
             shards,
             catalog: None,
             routing_epoch: Arc::new(RwLock::new(())),
+            #[cfg(feature = "object-store")]
+            object_root: None,
             move_or_backup: Default::default(),
             admin_mutations,
             node_info,
