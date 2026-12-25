@@ -136,6 +136,158 @@ fn committed_saga_fresh_replay_consumes_nonce_and_rejects_reuse() {
     assert!(consumed.contains("REPLAY_NONCE_CONSUMED"), "{consumed}");
 }
 
+type Saga = (MutationBatch, Vec<u8>);
+
+const SAGA_STORE: &str = "physical:test:ledger-only";
+
+/// The store at `path` as a process that starts finds it.
+fn saga_store(path: &Path) -> (Fixture, OwnedStoreHandle<LedgerOnlyOwner>) {
+    let open = if path.exists() {
+        Fixture::open::<LedgerOnlyOwner>
+    } else {
+        Fixture::create::<LedgerOnlyOwner>
+    };
+    let fixture = open(path, SAGA_STORE, Some(Arc::new(TestIntegrity)));
+    let owner = fixture.bind::<LedgerOnlyOwner>(
+        &verifier("tenant-a", OwnerLayout::LedgerOnly),
+        native_identity("tenant-a", "incarnation:saga-beside"),
+    );
+    (fixture, owner)
+}
+
+/// Begin `saga`: whether it is to be executed now, as opposed to resumed or answered.
+fn begin_saga(
+    (fixture, owner): &(Fixture, OwnedStoreHandle<LedgerOnlyOwner>),
+    (batch, sealed): &Saga,
+) -> Result<medulla_transaction::SagaBegin, String> {
+    fixture.mutations.saga_step(owner, batch, 2, Some(sealed))
+}
+
+fn end_saga(
+    (fixture, owner): &(Fixture, OwnedStoreHandle<LedgerOnlyOwner>),
+    (batch, _): &Saga,
+) -> Result<bool, String> {
+    let ended = fixture
+        .mutations
+        .saga_end(owner, batch, b"done".to_vec(), 3)?;
+    Ok(ended.1)
+}
+
+/// Every saga is committed once, and the version counts each of them.
+fn assert_all_ended(store: &(Fixture, OwnedStoreHandle<LedgerOnlyOwner>), sagas: &[Saga]) {
+    let read = store.0.kernel.read_scope(&store.1).unwrap();
+    assert_eq!(version(&read).unwrap(), sagas.len() as u64);
+    for (batch, _) in sagas {
+        let record = read_ledger(&read, &batch.batch_id).unwrap().unwrap();
+        assert_eq!(record.result_msgpack.as_deref(), Some(b"done".as_slice()));
+        assert_eq!(read_private_payload(&read, &batch.batch_id).unwrap(), None);
+    }
+}
+
+/// `count` sagas that all expect the version the empty scope has.
+fn sagas_of(store: &(Fixture, OwnedStoreHandle<LedgerOnlyOwner>), count: usize) -> Vec<Saga> {
+    (0..count)
+        .map(|number| recovery_batch(store.1.identity().clone(), &format!("saga-{number}")))
+        .collect()
+}
+
+use medulla_transaction::SagaBegin::{Committed, Execute, Resume};
+
+// spec: MEDULLA-DURABLE-KERNEL-R068.7
+/// One saga that ended after the caller of another read the version of the scope refuses
+/// neither the begin nor the end of the other.
+#[test]
+fn a_saga_begins_and_ends_beside_another_of_its_scope() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = saga_store(&dir.path().join("native.redb"));
+    let sagas = sagas_of(&store, 3);
+    assert!(matches!(begin_saga(&store, &sagas[0]), Ok(Execute)));
+    assert!(matches!(begin_saga(&store, &sagas[1]), Ok(Execute)));
+    assert_eq!(end_saga(&store, &sagas[0]), Ok(false));
+    assert!(matches!(begin_saga(&store, &sagas[2]), Ok(Execute)));
+    assert_eq!(end_saga(&store, &sagas[2]), Ok(false));
+    assert_eq!(end_saga(&store, &sagas[1]), Ok(false));
+    assert_all_ended(&store, &sagas);
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R068.7
+/// The process stops with two sagas begun and a third ended between them. The next one finds
+/// both with their sealed plans, and ends each once.
+#[test]
+fn a_restart_recovers_the_sagas_begun_around_one_that_ended() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("native.redb");
+    let store = saga_store(&path);
+    let sagas = sagas_of(&store, 3);
+    assert!(matches!(begin_saga(&store, &sagas[0]), Ok(Execute)));
+    assert!(matches!(begin_saga(&store, &sagas[1]), Ok(Execute)));
+    assert_eq!(end_saga(&store, &sagas[1]), Ok(false));
+    assert!(matches!(begin_saga(&store, &sagas[2]), Ok(Execute)));
+    drop(store);
+
+    let store = saga_store(&path);
+    for left in [&sagas[2], &sagas[0]] {
+        let read = store.0.kernel.read_scope(&store.1).unwrap();
+        let plan = read_private_payload(&read, &left.0.batch_id).unwrap();
+        assert_eq!(plan.as_ref(), Some(&left.1));
+        drop(read);
+        let again = (retry_of(&left.0), left.1.clone());
+        assert!(matches!(begin_saga(&store, &again), Ok(Resume(_))));
+        assert_eq!(end_saga(&store, left), Ok(false));
+    }
+    let ended = (retry_of(&sagas[1].0), sagas[1].1.clone());
+    assert!(matches!(begin_saga(&store, &ended), Ok(Committed(_))));
+    assert_all_ended(&store, &sagas);
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R068.7
+/// Sagas begun at the same moment by several threads all reach the ledger.
+#[test]
+fn sagas_begun_at_the_same_moment_all_end_in_the_ledger() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = saga_store(&dir.path().join("native.redb"));
+    let sagas = sagas_of(&store, 8);
+    let together = std::sync::Barrier::new(sagas.len());
+    std::thread::scope(|threads| {
+        for saga in &sagas {
+            threads.spawn(|| {
+                together.wait();
+                assert!(matches!(begin_saga(&store, saga), Ok(Execute)));
+                together.wait();
+                assert_eq!(end_saga(&store, saga), Ok(false));
+            });
+        }
+    });
+    assert_all_ended(&store, &sagas);
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R068.7
+/// The same saga begun twice is not executed twice, and a different operation under its key is
+/// refused, also when the version has moved since.
+#[test]
+fn a_saga_begun_twice_is_not_executed_twice() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = saga_store(&dir.path().join("native.redb"));
+    let sagas = sagas_of(&store, 2);
+    assert!(matches!(begin_saga(&store, &sagas[0]), Ok(Execute)));
+    assert!(matches!(begin_saga(&store, &sagas[1]), Ok(Execute)));
+    assert_eq!(end_saga(&store, &sagas[1]), Ok(false));
+
+    let again = (retry_of(&sagas[0].0), sagas[0].1.clone());
+    assert!(matches!(begin_saga(&store, &again), Ok(Resume(_))));
+    let mut other = sagas[0].clone();
+    other.0.operations[0].method = Method::ApplyMutation {
+        event_type: "transaction_recovery_plan".to_string(),
+        query: format!("sha256:{}", "c".repeat(64)),
+        idempotency_key: None,
+    };
+    other.0 = retry_of(&other.0);
+    let refused = begin_saga(&store, &other).err().unwrap();
+    assert!(refused.contains("IDEMPOTENCY_CONFLICT"), "{refused}");
+    assert_eq!(end_saga(&store, &sagas[0]), Ok(false));
+    assert_all_ended(&store, &sagas);
+}
+
 #[test]
 fn authenticated_binding_rejects_cross_tenant_and_different_actor() {
     let dir = tempfile::tempdir().unwrap();
