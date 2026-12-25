@@ -1581,3 +1581,4 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Condition: a stop of a real store takes more than 10 seconds.
   - Accept: `cargo nextest run -p medulla-storage-tests physical_tests`.
 - [ ] T3492 [US1] MEDULLA-DURABLE-KERNEL-R086.17 An engine with room keeps every graph in memory
+- [ ] T3497 [US1] MEDULLA-DURABLE-KERNEL-R086.18 Latency: the graphs of one request open side by side
