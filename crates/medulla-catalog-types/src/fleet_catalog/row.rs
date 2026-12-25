@@ -117,6 +117,12 @@ pub struct FleetSkillRow {
     /// The typed refusal that left `package` empty, naming the missing term
     /// (`RENDER_DANGLING_ONTOLOGY_REF`) or body (`RENDER_BODY_MISSING`).
     pub package_refusal: Option<String>,
+    /// The `domain` its `SKILL.md` declares (MEDULLA-TYPED-PACKS-R821).
+    #[serde(default)]
+    pub domain: Option<String>,
+    /// The `tags` its `SKILL.md` declares, in written order.
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 /// One row of any kind.

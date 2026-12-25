@@ -8,6 +8,7 @@
 
 use std::collections::BTreeSet;
 
+use medulla_agent_types::agent_template::{AgentTemplateMutationKind, TemplateOrigin};
 use medulla_agent_types::{
     agent_component::AgentComponentEntry, agent_component::AgentComponentMutationKind,
 };
@@ -24,7 +25,8 @@ use medulla_protocol_types::protocol::Method;
 use medulla_types_contract::contract::{Digest256, ResourceId};
 
 use super::commit::{
-    apply_catalog_rows, component_effects, ConnectorPackComponentCommit, PackCatalogRows,
+    apply_catalog_rows, component_effects, ConnectorPackComponentCommit,
+    ConnectorPackTemplateCommit, PackCatalogRows,
 };
 use super::{ConnectorPackBindingRow, ConnectorPackBodyHolderRow, ConnectorPackMemberRow};
 use crate::connector_pack::ConnectorPackCatalogExt;
@@ -171,7 +173,7 @@ impl ConnectorPackAdminExt for AgentLibraryStore {
             result_schema: CONNECTOR_PACK_RETIRE_RESULT_SCHEMA_ID,
             noun: "connector pack retirement",
         };
-        let mut effects = component_effects(&plan.components, &context)?;
+        let mut effects = component_effects(&plan.components, &plan.templates, &context)?;
         effects.outbox.extend(super::describe::catalog_event(
             self,
             &context.tenant_id,
@@ -195,6 +197,7 @@ impl ConnectorPackAdminExt for AgentLibraryStore {
                     context: &context,
                     connector: connector.as_str(),
                     components: &plan.components,
+                    templates: &plan.templates,
                     members: &plan.members,
                     holders: &plan.holders,
                 },
@@ -207,6 +210,7 @@ impl ConnectorPackAdminExt for AgentLibraryStore {
                 retired_pages: medulla_catalog_types::connector_pack::paginate(retired)?,
                 batch_id: staged.batch_id.clone(),
                 committed_version: staged.committed_version,
+                agents: None,
             })
         })
         .inspect(|_| super::withdrawn::changed(self))
@@ -277,17 +281,50 @@ fn plan_retirement(
             "UNKNOWN_PACK_ENTRY: every retired uri must name a member of the connector".to_string(),
         );
     }
+    plan.retire_templates(store, context, connector.as_str())?;
     Ok(plan)
 }
 
 #[derive(Default)]
 struct RetirePlan {
     components: Vec<ConnectorPackComponentCommit>,
+    templates: Vec<ConnectorPackTemplateCommit>,
     members: Vec<ConnectorPackMemberRow>,
     holders: Vec<ConnectorPackHolderCommit>,
 }
 
 impl RetirePlan {
+    /// The template of a retired prompt goes with it (MEDULLA-TYPED-PACKS-R106.14). One that is
+    /// withdrawn stays so: no pack may bring the prompt back, and only an import that has it
+    /// publishes the template again.
+    fn retire_templates(
+        &mut self,
+        store: &AgentLibraryStore,
+        context: &AgentLibraryMutationContext,
+        connector: &str,
+    ) -> Result<(), String> {
+        let gone: BTreeSet<&str> = self
+            .members
+            .iter()
+            .map(|member| member.component_id.as_str())
+            .collect();
+        let templates = store.templates_of_connector(&context.tenant_id, connector)?;
+        for template in templates.into_values() {
+            let of_the_pack = matches!(template.origin, TemplateOrigin::PackPrompt { .. });
+            if of_the_pack
+                && template.lifecycle == AgentLibraryLifecycle::Published
+                && gone.contains(template.base.system_prompt.component_id.as_str())
+            {
+                self.templates.push(ConnectorPackTemplateCommit {
+                    expected_revision: template.entry_revision,
+                    kind: AgentTemplateMutationKind::Retire,
+                    entry: template.retire(template.entry_revision + 1, context.created_at_ms)?,
+                });
+            }
+        }
+        Ok(())
+    }
+
     fn add(
         &mut self,
         member: ConnectorPackMemberRow,

@@ -36,6 +36,22 @@ pub(crate) fn retained_graph(
         })
 }
 
+/// Refuse a target an agent of which has a retired system prompt: it takes no new work.
+#[cfg(feature = "redb")]
+pub(crate) fn refuse_retired_prompt(
+    store: &AgentLibraryStore,
+    target: &RetainedTarget,
+) -> Result<(), String> {
+    match target {
+        RetainedTarget::Agent(agent) => {
+            store.refuse_retired_prompt(&agent.tenant_id, &agent.agent_id, &agent.system_prompt)
+        }
+        RetainedTarget::Graph(graph) => {
+            store.refuse_retired_prompts_of_graph(&graph.tenant_id, &graph.shape)
+        }
+    }
+}
+
 pub(crate) fn retained_agent(
     store: &AgentLibraryStore,
     tenant_id: &str,

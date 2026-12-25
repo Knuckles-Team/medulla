@@ -236,6 +236,8 @@ def _harness_tool_fact_fields(annotations: PackAnnotations) -> list[bytes]:
         fields += [b"schema_tokens", struct.pack(">I", annotations.schema_tokens)]
     if annotations.prompt_role is not None:
         fields += [b"prompt_role", annotations.prompt_role.value.encode("utf-8")]
+    if annotations.origin is not None:
+        fields += [b"origin", annotations.origin.value.encode("utf-8")]
     return fields
 
 

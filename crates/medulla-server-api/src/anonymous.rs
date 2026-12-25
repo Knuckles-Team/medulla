@@ -45,6 +45,14 @@ fn sandbox_name_valid(name: &str) -> bool {
         && !RESERVED_SANDBOX_NAMES.contains(&name)
 }
 
+/// A sandbox names no tenant by the internal form that the engine writes, and none that the engine
+/// keeps for itself.
+fn sandbox_tenant_valid(name: &str) -> bool {
+    sandbox_name_valid(name)
+        && !medulla_types::tenant_identity::is_internal_form(name)
+        && !medulla_types::tenant_identity::is_reserved(name)
+}
+
 /// The scopes of a sandbox principal: every user-class engine scope. Service-only, approver and
 /// admin scopes are never granted, and neither is the owner's wildcard.
 fn sandbox_scopes() -> Vec<String> {
@@ -117,7 +125,7 @@ pub fn request_authority(request: &Request) -> Result<VerifiedRequestContext, St
         );
     }
     if let Some(sandbox) = operation.sandbox {
-        if !sandbox_name_valid(&sandbox.principal) || !sandbox_name_valid(&sandbox.tenant) {
+        if !sandbox_name_valid(&sandbox.principal) || !sandbox_tenant_valid(&sandbox.tenant) {
             return Err(SANDBOX_REFUSAL.into());
         }
         return Ok(VerifiedRequestContext::sandbox_tenant(
@@ -243,6 +251,13 @@ mod tests {
         let other =
             request_authority(&request(&sandbox_token("sandbox:p1", "sandbox:t2"))).unwrap();
         assert_eq!(other.tenant(), "sandbox:t2");
+        // The engine writes the internal form of a tenant, and a sandbox can not name it.
+        let internal = medulla_types::tenant_identity::tenant_scope_of("sandbox:t1");
+        for refused in [internal.as_str(), "__engine__"] {
+            let token = sandbox_token("sandbox:p1", refused);
+            let refusal = request_authority(&request(&token)).unwrap_err();
+            assert_eq!(refusal, SANDBOX_REFUSAL, "{refused}");
+        }
         // A request without a sandbox admission is still the local owner.
         let owner = request_authority(&request("")).unwrap();
         assert!(!owner.is_sandbox_tenant());

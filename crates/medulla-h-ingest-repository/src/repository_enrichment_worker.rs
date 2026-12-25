@@ -67,6 +67,7 @@ mod worker {
     use super::*;
     use std::time::Duration;
 
+    use crate::repository_enrichment_retry::{Sweeps, TENANT_NOT_SERVED};
     use medulla_protocol_types::protocol::Method;
     use medulla_result_types::{
         epistemic_operations::RequestContext,
@@ -81,58 +82,20 @@ mod worker {
     use medulla_work_types_orchestration::native_control::SubmitWorkItemsRequest;
 
     const IDLE: Duration = Duration::from_millis(500);
-    const MAX_GRAPHS_PER_SWEEP: usize = 16;
     const SERVICE: &str = "repository-enrichment-v1";
     const SCOPES: &[&str] = &["work:submit", "repository:enrichment:submit"];
 
     pub async fn run(state: Arc<RwLock<ServerState>>) {
-        let mut next_graph = 0_usize;
+        let mut sweeps = Sweeps::new("REPOSITORY_ENRICHMENT_SWEEP_FAILED");
         loop {
-            match sweep(&state, &mut next_graph).await {
-                Ok(true) => {}
-                Ok(false) => tokio::time::sleep(IDLE).await,
-                Err(error) => {
-                    tracing::warn!(code = "REPOSITORY_ENRICHMENT_SWEEP_FAILED", %error,
-                        "repository enrichment consumer sweep failed");
-                    tokio::time::sleep(IDLE).await;
-                }
+            let visited = sweeps.sweep(&state, |graph| {
+                let state = Arc::clone(&state);
+                async move { sweep_graph(&state, &graph).await }
+            });
+            if !visited.await {
+                tokio::time::sleep(IDLE).await;
             }
         }
-    }
-
-    async fn sweep(
-        state: &Arc<RwLock<ServerState>>,
-        next_graph: &mut usize,
-    ) -> Result<bool, String> {
-        let mut graphs: Vec<String> = state
-            .read()
-            .await
-            .registry
-            .list()
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect();
-        if graphs.is_empty() {
-            *next_graph = 0;
-            return Ok(false);
-        }
-        graphs.sort_unstable();
-        let start = *next_graph % graphs.len();
-        let count = graphs.len().min(MAX_GRAPHS_PER_SWEEP);
-        *next_graph = (start + count) % graphs.len();
-        let mut progressed = false;
-        let mut first_error = None;
-        for offset in 0..count {
-            let graph = &graphs[(start + offset) % graphs.len()];
-            match sweep_graph(state, graph).await {
-                Ok(true) => progressed = true,
-                Ok(false) => {}
-                Err(error) => {
-                    first_error.get_or_insert(error);
-                }
-            }
-        }
-        first_error.map_or(Ok(progressed), Err)
     }
 
     pub(crate) async fn sweep_graph(
@@ -217,6 +180,7 @@ mod worker {
         Ok(matches!(
             outcome,
             medulla_server_api::api::reentry::DrainOutcome::Acknowledged { .. }
+                | medulla_server_api::api::reentry::DrainOutcome::Refused
         ))
     }
 
@@ -268,7 +232,10 @@ mod worker {
             )
         };
         if verified.tenant() != tenant {
-            return Err("ACCESS_DENIED: repository enrichment tenant mismatch".into());
+            // With sign-in the engine has one tenant. This work was committed before that.
+            return Err(format!(
+                "{TENANT_NOT_SERVED}: the source belongs to another tenant than the engine"
+            ));
         }
         let now = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
         let placement_epoch = 0;

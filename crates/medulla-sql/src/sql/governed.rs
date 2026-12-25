@@ -17,7 +17,7 @@ use datafusion::common::tree_node::TreeNodeRecursion;
 use datafusion::common::TableReference;
 use datafusion::datasource::MemTable;
 use datafusion::error::DataFusionError;
-use datafusion::execution::context::{SessionConfig, SessionContext};
+use datafusion::execution::context::SessionContext;
 use datafusion::logical_expr::LogicalPlan;
 use datafusion::sql::parser::Statement as SessionStatement;
 use futures_util::StreamExt;
@@ -57,8 +57,9 @@ pub fn exec_governed_read(
         .build()
         .map_err(|error| format!("runtime build: {error}"))?;
     runtime.block_on(async {
-        let ctx =
-            SessionContext::new_with_config(SessionConfig::new().with_information_schema(false));
+        let ctx = SessionContext::new_with_config(
+            super::exec::session_config().with_information_schema(false),
+        );
         let (schema, batches) = relation(&ctx, view, store, read, cancel).await?;
         let table = MemTable::try_new(schema, vec![batches]).map_err(failed)?;
         ctx.register_table(TableReference::bare(read.table.as_str()), Arc::new(table))

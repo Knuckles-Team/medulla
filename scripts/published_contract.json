@@ -243,6 +243,21 @@
         "answer ResourceReservationRecord.tombstone removed",
         "answer ResourceReservationResult.tombstone removed"
       ]
+    },
+    {
+      "call": "AgentTemplate",
+      "changes": [
+        "answer AgentLibraryEntryDraft as TemplateBase.instantiated_from removed",
+        "answer AgentLibraryEntryDraft as TemplateBase.model_identity removed",
+        "answer AgentLibraryEntryDraft as TemplateBase.model_profile removed",
+        "answer AgentLibraryEntryDraft as TemplateBase.policy_digest removed",
+        "request AgentLibraryEntryDraft as TemplateBase.instantiated_from removed",
+        "request AgentLibraryEntryDraft as TemplateBase.model required",
+        "request AgentLibraryEntryDraft as TemplateBase.model_identity removed",
+        "request AgentLibraryEntryDraft as TemplateBase.model_profile removed",
+        "request AgentLibraryEntryDraft as TemplateBase.policy required",
+        "request AgentLibraryEntryDraft as TemplateBase.policy_digest removed"
+      ]
     }
   ],
   "model_only": [

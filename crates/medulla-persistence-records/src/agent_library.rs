@@ -44,6 +44,7 @@ pub mod arrivals;
 mod batch;
 pub mod context;
 mod control_rows;
+pub mod framing;
 mod history;
 mod list;
 #[cfg(test)]

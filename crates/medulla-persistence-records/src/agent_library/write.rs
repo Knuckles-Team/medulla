@@ -10,6 +10,7 @@
 use super::batch::build_batch;
 use super::replay::{expected_headers_from_event, replayed_receipt, ExpectedAgentLibraryMutation};
 use super::*;
+use crate::agent_component::pins::SeenPins;
 use crate::agent_revision::apply_owner_rows;
 use crate::agent_revision::finish_committed_ledger;
 use crate::agent_revision::finish_replayed;
@@ -21,6 +22,19 @@ use crate::agent_revision::RevisionVerb;
 use crate::agent_revision::StagedBatch;
 
 type Write<'a> = medulla_transaction::AdmittedMutation<'a, medulla_storage::AgentLibraryOwner>;
+
+/// How a refused pin of an entry is named.
+const ENTRY: &str = "agent library entry";
+
+/// Every component an entry pins, also those its template was bound with.
+fn pinned(
+    entry: &AgentLibraryEntryDraft,
+) -> Vec<&medulla_agent_types::agent_component::ComponentDependency> {
+    let mut components = entry.dependencies();
+    let instance = entry.instantiated_from.iter();
+    components.extend(instance.flat_map(|instance| instance.bindings.values()));
+    components
+}
 
 /// How refusals shared with the other layers name this one.
 const LIBRARY_NOUN: &str = "agent library";
@@ -69,14 +83,15 @@ enum PreparedLibraryWrite {
 /// One publish or retire as the caller asked for it.
 #[derive(Clone, Copy)]
 enum LibraryRequest<'r> {
-    Publish(&'r AgentLibraryPublishRequest),
+    /// The pins of the entry were resolved before the write.
+    Publish(&'r AgentLibraryPublishRequest, &'r SeenPins),
     Retire(&'r AgentLibraryRetireRequest),
 }
 
 impl<'r> LibraryRequest<'r> {
     fn context(self) -> &'r AgentLibraryMutationContext {
         match self {
-            Self::Publish(request) => &request.context,
+            Self::Publish(request, _) => &request.context,
             Self::Retire(request) => &request.context,
         }
     }
@@ -84,7 +99,7 @@ impl<'r> LibraryRequest<'r> {
     /// What the caller believes its idempotency key commits.
     fn expected(self) -> ExpectedAgentLibraryMutation<'r> {
         match self {
-            Self::Publish(request) => ExpectedAgentLibraryMutation {
+            Self::Publish(request, _) => ExpectedAgentLibraryMutation {
                 kind: AgentLibraryMutationKind::Publish,
                 agent_id: &request.entry.agent_id,
                 draft: Some(&request.entry),
@@ -150,10 +165,10 @@ fn prepare_library_write(
         });
     }
     let (context, entry) = match request {
-        LibraryRequest::Publish(publish) => prepare_publish_entry(
+        LibraryRequest::Publish(publish, seen) => prepare_publish_entry(
             store,
             txn,
-            publish,
+            (publish, seen),
             expected_revision,
             next_revision,
             &replay_context,
@@ -219,7 +234,7 @@ fn write_library_entry(
 fn prepare_publish_entry(
     store: &AgentLibraryStore,
     txn: &medulla_transaction::AdmittedMutation<'_, medulla_storage::AgentLibraryOwner>,
-    request: &AgentLibraryPublishRequest,
+    (request, seen): (&AgentLibraryPublishRequest, &SeenPins),
     expected_revision: u64,
     next_revision: u64,
     replay_context: &AgentLibraryMutationContext,
@@ -227,8 +242,9 @@ fn prepare_publish_entry(
     store.admit_entry_references_in_write(
         txn,
         &request.context.tenant_id,
-        "agent library entry",
+        ENTRY,
         &request.entry,
+        seen,
     )?;
     let previous_updated_at_ms = if expected_revision == 0 {
         0
@@ -496,15 +512,15 @@ impl AgentLibraryStore {
         tenant_id: &str,
         subject: &str,
         entry: &AgentLibraryEntryDraft,
+        seen: &SeenPins,
     ) -> Result<(), String> {
-        let mut components = entry.dependencies();
-        components.extend(
-            entry
-                .instantiated_from
-                .iter()
-                .flat_map(|instance| instance.bindings.values()),
-        );
-        self.resolve_component_pins_in_write(write, tenant_id, subject, &components)?;
+        super::super::agent_component::pins::require_framing_prompt(
+            write,
+            tenant_id,
+            subject,
+            &entry.system_prompt,
+        )?;
+        self.resolve_component_pins_in_write(write, tenant_id, subject, &pinned(entry), seen)?;
         let templates: Vec<super::super::agent_pin_resolution::TemplatePin<'_>> = entry
             .instantiated_from
             .iter()
@@ -516,7 +532,8 @@ impl AgentLibraryStore {
             .collect();
         super::super::agent_pin_resolution::resolve_template_pins_in_write(
             write, tenant_id, subject, &templates,
-        )
+        )?;
+        super::super::agent_template::require_instance(write, tenant_id, entry)
     }
 
     /// Publish a new immutable Agent Library definition revision.
@@ -527,7 +544,9 @@ impl AgentLibraryStore {
         validate_context(self, &request.context)?;
         request.entry.validate()?;
         validate_context_matches_draft(&request.context, &request.entry)?;
-        write_library_entry(self, LibraryRequest::Publish(&request))
+        let pins = pinned(&request.entry);
+        let seen = SeenPins::of(self, &request.context.tenant_id, ENTRY, &pins)?;
+        write_library_entry(self, LibraryRequest::Publish(&request, &seen))
     }
 
     /// Retire the current definition with a durable tombstone revision.

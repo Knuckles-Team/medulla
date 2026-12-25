@@ -74,6 +74,20 @@ def test_an_unreadable_number_of_cores_refuses_startup(tmp_path):
 
 
 @pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R957")
+def test_an_offline_tool_follows_the_number_of_cores(tmp_path):
+    env = {**os.environ, "MEDULLA_MAX_PROCS": "all"}
+    proc = subprocess.run(
+        [SERVER_BIN, "restore", "--help"],
+        env=env,
+        capture_output=True,
+        timeout=server_timeout(),
+        check=False,
+    )
+    assert proc.returncode == 2, proc.stderr.decode()
+    assert "MEDULLA_MAX_PROCS must be a positive" in proc.stderr.decode()
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R957")
 def test_health_names_the_cores_and_where_they_come_from(tmp_path):
     with spawn_one_engine(tmp_path, {"MEDULLA_MAX_PROCS": "1"}) as engine:
         warmups = engine.client.health()["readiness"]["warmups"]

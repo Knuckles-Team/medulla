@@ -121,6 +121,8 @@ fn known(code: PackWarningCode) -> bool {
         | PackWarningCode::ProofDigestMismatch
         | PackWarningCode::ProofNotProven
         | PackWarningCode::ProverUnavailable
-        | PackWarningCode::ProverBudgetExceeded => false,
+        | PackWarningCode::ProverBudgetExceeded
+        | PackWarningCode::PromptNameMissing
+        | PackWarningCode::TemplateNotDerived => false,
     }
 }

@@ -132,6 +132,7 @@ async fn retire(
         connector,
         uri_pages,
     } = request;
+    let names_agents = verified.allows_method("agent:library-read", false);
     admin_write::<medulla_protocol_types::result_contract::storage::ConnectorPackRetire, _>(
         AdminWrite {
             state,
@@ -147,10 +148,49 @@ async fn retire(
                 medulla_catalog_types::connector_pack::flatten_pages(&uri_pages)
                     .cloned()
                     .collect();
-            store.retire_connector_pack_entries(context, &connector, uris.as_slice())
+            let tenant = context.tenant_id.clone();
+            let mut retired =
+                store.retire_connector_pack_entries(context, &connector, uris.as_slice())?;
+            if names_agents {
+                retired.agents = Some(framed_agents(store, &tenant, &retired)?);
+            }
+            Ok(retired)
         },
     )
     .await
+}
+
+/// The agents whose system prompt is among what was retired.
+#[cfg(feature = "redb")]
+fn framed_agents(
+    store: &AgentLibraryStore,
+    tenant: &str,
+    retired: &medulla_catalog_types::connector_pack::PackRetireResult,
+) -> Result<medulla_catalog_types::connector_pack::PackRetiredAgents, String> {
+    use medulla_agent_types::agent_component::AgentComponentKind;
+    use medulla_catalog_types::connector_pack::{PackRetiredAgent, PackRetiredAgents};
+    let prompts: std::collections::BTreeSet<&str> =
+        medulla_catalog_types::connector_pack::flatten_pages(&retired.retired_pages)
+            .filter(|pin| pin.kind == AgentComponentKind::McpPrompt)
+            .map(|pin| pin.component_id.as_str())
+            .collect();
+    if prompts.is_empty() {
+        return Ok(PackRetiredAgents {
+            count: 0,
+            first: Vec::new(),
+        });
+    }
+    let framed = store.agents_framed_by(tenant, &prompts)?;
+    let first = framed.first.into_iter();
+    Ok(PackRetiredAgents {
+        count: framed.count,
+        first: first
+            .map(|(agent_id, entry_revision)| PackRetiredAgent {
+                agent_id,
+                entry_revision,
+            })
+            .collect(),
+    })
 }
 
 #[cfg(not(feature = "redb"))]

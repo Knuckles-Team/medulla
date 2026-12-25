@@ -97,6 +97,33 @@ mod tests {
         assert!(scope.starts_with("carrier-tenant:"));
         assert_eq!(tenant_scope_of(&scope), scope);
         assert!(same_tenant("acme", &scope));
-        assert!(!same_tenant("acme", "other"));
+        for other in [
+            "other",
+            "Acme",
+            "ACME",
+            " acme",
+            "acme ",
+            "acme\0",
+            "",
+            "carrier-tenant:acme",
+            "acme:",
+            ":acme",
+            "verified",
+            "verified\0acme",
+            "carrier-tenant",
+        ] {
+            assert!(!same_tenant("acme", other), "{other:?}");
+            assert!(!same_tenant(&scope, other), "{other:?}");
+            assert!(!same_tenant(&tenant_scope_of(other), "acme"), "{other:?}");
+        }
+        // A scope is one only in the exact form the engine writes; anything else is an id.
+        for near in [
+            scope.to_uppercase(),
+            format!("{scope}0"),
+            format!(" {scope}"),
+        ] {
+            assert!(!same_tenant("acme", &near), "{near}");
+            assert!(!same_tenant(&scope, &near), "{near}");
+        }
     }
 }

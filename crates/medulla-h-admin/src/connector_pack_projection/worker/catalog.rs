@@ -7,7 +7,7 @@
 //! the audit judge it like any other. Connectors that are ready while another commit runs share
 //! the next one; when one of them is refused, the others are written without it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -17,8 +17,8 @@ use tokio::sync::{oneshot, RwLock};
 
 use medulla_agent_types::agent_component::AgentComponentEntry;
 use medulla_catalog::connector::{
-    connector_catalog, connector_node, owns_node, prompt_targets, ConnectorSurface, Member,
-    MemberKind, ToolAction, CP,
+    connector_catalog, connector_node, owns_node, prompt_targets, AssetKind, ConnectorSurface,
+    Member, MemberKind, Template, ToolAction, CP,
 };
 use medulla_catalog::emit::CAT;
 use medulla_catalog_types::connector_pack::describe::StatedEffect;
@@ -236,19 +236,29 @@ async fn desired(
             .filter_map(|tool| Some((tool.tool.as_str(), action(tool.effect?))))
             .collect();
         let mut members = Vec::new();
+        // The tools and skills of the pack by the component a template pins.
+        let mut names: BTreeMap<String, (AssetKind, String)> = BTreeMap::new();
         for (member, entry) in store.published_pack_assets(&tenant, connector)? {
             let targets = if member.kind == PackEntryKind::Prompt {
                 let manifest = &member.engine_manifest_digest;
                 let body = read(manifest, member.body_sha256, member.body_length)?;
                 let body: Value = serde_json::from_slice(&body).unwrap_or_default();
-                body.get("definition")
-                    .map(prompt_targets)
-                    .unwrap_or_default()
+                prompt_targets(body.get("definition").unwrap_or(&body))
             } else {
                 Vec::new()
             };
-            members.push(asset(&member, &entry, targets, &stricter)?);
+            let asset = asset(&member, &entry, targets, &stricter)?;
+            let kind = match asset.kind {
+                MemberKind::Tool(_) => Some(AssetKind::Tool),
+                MemberKind::Skill => Some(AssetKind::Skill),
+                MemberKind::Prompt(_) => None,
+            };
+            if let Some(kind) = kind {
+                names.insert(member.component_id, (kind, asset.name.clone()));
+            }
+            members.push(asset);
         }
+        let templates = templates(&store, &tenant, connector, &members, &names)?;
         let plan = store.prepare_connector_pack_projection(&tenant, connector)?;
         let (mut declaration, mut classes) = (Value::Null, BTreeMap::new());
         for body in &plan.bodies {
@@ -269,6 +279,7 @@ async fn desired(
             connector: connector.as_str(),
             pack_digest: &digest,
             members: &members,
+            templates: &templates,
             declaration: &declaration,
             classes: &classes,
             owner: statement.owner.as_deref(),
@@ -280,6 +291,53 @@ async fn desired(
         medulla_rdf::mapping::parse_ntriples(&medulla_catalog::emit::to_ntriples(&triples))
     })
     .await
+}
+
+/// The published templates of the pack whose prompt the head holds.
+fn templates(
+    store: &AgentLibraryStore,
+    tenant: &str,
+    connector: &ResourceId,
+    members: &[Member],
+    names: &BTreeMap<String, (AssetKind, String)>,
+) -> Result<Vec<Template>, String> {
+    use medulla_agent_types::agent_library::AgentLibraryLifecycle::Published;
+    use medulla_agent_types::agent_template::{TemplateBlock, TemplateOrigin};
+    let prompts: BTreeSet<&str> = members
+        .iter()
+        .filter(|member| matches!(member.kind, MemberKind::Prompt(_)))
+        .map(|member| member.name.as_str())
+        .collect();
+    let mut found = Vec::new();
+    for template in store
+        .templates_of_connector(tenant, connector.as_str())?
+        .into_values()
+    {
+        let TemplateOrigin::PackPrompt { prompt, .. } = template.origin else {
+            continue;
+        };
+        if template.lifecycle != Published || !prompts.contains(prompt.as_str()) {
+            continue;
+        }
+        let pins = template.base.tools.iter().chain(&template.base.skills);
+        found.push(Template {
+            digest: template
+                .definition_digest
+                .trim_start_matches("sha256:")
+                .to_string(),
+            describes: medulla_h_admin_content::agent_library_projection::map::template_iri(
+                tenant,
+                &template.template_id,
+            ),
+            goal: template.goal,
+            blocked: template.blocked.map(TemplateBlock::as_str),
+            uses: pins
+                .filter_map(|pin| names.get(&pin.component_id).cloned())
+                .collect(),
+            prompt,
+        });
+    }
+    Ok(found)
 }
 
 fn action(effect: StatedEffect) -> ToolAction {
@@ -421,25 +479,57 @@ async fn write_together(state: &Arc<RwLock<ServerState>>, change: Change) -> Res
         return answer;
     }
     let mine = std::mem::take(&mut *waiting().lock_or_panic("waiting connector catalogs"));
-    for group in groups(mine, triples_of_a_turn()) {
-        write_group(
-            group,
-            |changes| async move { commit(state, &changes).await },
-        )
-        .await;
-    }
+    let commit = |changes: Vec<Arc<Change>>| async move { commit(state, &changes).await };
+    write_all(mine, triples_of_a_turn(), commit).await;
     answered
         .await
         .map_err(|_| "PACK_PROJECTION_STORE_BUSY: the shared catalog commit was given up".into())
         .and_then(|answer| answer)
 }
 
-/// Write the changes of one group in one commit and answer each. A refused change is answered with
-/// its refusal and the others are written without it.
-async fn write_group<F>(mut group: Vec<Waiting>, commit: impl Fn(Vec<Arc<Change>>) -> F)
+/// Write the changes in groups and answer each. A refused one may name what a change behind it
+/// brings, such as a term of another connector, so it is tried again after each commit that wrote
+/// something. It is answered with its refusal when no commit follows any more.
+async fn write_all<F>(changes: Vec<Waiting>, bound: usize, commit: impl Fn(Vec<Arc<Change>>) -> F)
 where
     F: std::future::Future<Output = Result<(), Refused>>,
 {
+    let mut open: VecDeque<_> = groups(changes, bound).into();
+    let mut refused = Vec::new();
+    while let Some(group) = open.pop_front() {
+        let (wrote, more) = write_group(group, &commit).await;
+        refused.extend(more);
+        if wrote && !refused.is_empty() {
+            let again = refused.drain(..).map(|(change, _)| change).collect();
+            for group in groups(again, bound).into_iter().rev() {
+                open.push_front(group);
+            }
+        }
+    }
+    for ((_, answer), error) in refused {
+        let _ = answer.send(Err(error));
+    }
+}
+
+/// Write the changes of one group in one commit and answer each that is written. A refused change
+/// is given back with its refusal, and the others are written without it. The first value tells
+/// whether anything was written.
+async fn write_group<F>(
+    mut group: Vec<Waiting>,
+    commit: &impl Fn(Vec<Arc<Change>>) -> F,
+) -> (bool, Vec<(Waiting, String)>)
+where
+    F: std::future::Future<Output = Result<(), Refused>>,
+{
+    let (mut wrote, mut refused) = (false, Vec::new());
+    let mut refuse = |(change, answer): Waiting, error: String| {
+        if overtaken(&error) {
+            // Its caller has to look at the graph again first.
+            let _ = answer.send(Err(error));
+        } else {
+            refused.push(((change, answer), error));
+        }
+    };
     while !group.is_empty() {
         let joined: Vec<Arc<Change>> = group.iter().map(|(change, _)| Arc::clone(change)).collect();
         let began = Instant::now();
@@ -449,6 +539,7 @@ where
             Ok(()) => {
                 let written = group.iter().map(|(change, _)| change.size()).sum();
                 PACE.note(written, began.elapsed());
+                wrote = true;
                 for (_, answer) in group.drain(..) {
                     let _ = answer.send(Ok(()));
                 }
@@ -456,24 +547,27 @@ where
             Err(Refused {
                 place: Some(place),
                 error,
-            }) if place < group.len() => {
-                let (_, answer) = group.remove(place);
-                let _ = answer.send(Err(error));
-            }
-            Err(refused) if group.len() == 1 => {
-                for (_, answer) in group.drain(..) {
-                    let _ = answer.send(Err(refused.error.clone()));
+            }) if place < group.len() => refuse(group.remove(place), error),
+            Err(stopped) if group.len() == 1 => {
+                for one in group.drain(..) {
+                    refuse(one, stopped.error.clone());
                 }
             }
             // Nobody says which change it was: each is written by itself.
             Err(_) => {
                 for (change, answer) in group.drain(..) {
-                    let result = commit(vec![change]).await;
-                    let _ = answer.send(result.map_err(|refused| refused.error));
+                    match commit(vec![Arc::clone(&change)]).await {
+                        Ok(()) => {
+                            wrote = true;
+                            let _ = answer.send(Ok(()));
+                        }
+                        Err(stopped) => refuse((change, answer), stopped.error),
+                    }
                 }
             }
         }
     }
+    (wrote, refused)
 }
 
 /// A refused commit, with the place of the change it is about when the refusal names one.
@@ -796,19 +890,30 @@ mod tests {
         assert_eq!(pace.triples_in(TURN), 5_000);
     }
 
-    /// A change of `size` triples is refused when its size is in `faulty`; the place of the refused
-    /// one is named when `named`.
-    async fn answers(sizes: &[usize], faulty: &[usize], named: bool) -> (Vec<bool>, Vec<usize>) {
-        let (mut group, mut answers) = (Vec::new(), Vec::new());
+    /// A change is refused when `faulty` says so of its size and of the sizes written before it;
+    /// the place of the refused one is named when `named`. Gives which changes were written, and
+    /// how many each commit held.
+    async fn answers(
+        sizes: &[usize],
+        named: bool,
+        faulty: impl Fn(usize, &[usize]) -> bool,
+    ) -> (Vec<bool>, Vec<usize>) {
+        let (mut changes, mut answers) = (Vec::new(), Vec::new());
         for size in sizes {
             let (answer, answered) = oneshot::channel();
-            group.push((waiting_of("catalog", *size).0, answer));
+            changes.push((waiting_of("catalog", *size).0, answer));
             answers.push(answered);
         }
-        let commits = std::sync::Mutex::new(Vec::new());
-        write_group(group, |changes| {
-            let place = changes.iter().position(|one| faulty.contains(&one.size()));
-            commits.lock().unwrap().push(changes.len());
+        let commits = std::sync::Mutex::new((Vec::new(), Vec::new()));
+        write_all(changes, 100, |changes| {
+            let mut commits = commits.lock().unwrap();
+            commits.0.push(changes.len());
+            let place = changes
+                .iter()
+                .position(|one| faulty(one.size(), &commits.1));
+            if place.is_none() {
+                commits.1.extend(changes.iter().map(|one| one.size()));
+            }
             async move {
                 place.map_or(Ok(()), |place| {
                     Err(Refused {
@@ -823,18 +928,34 @@ mod tests {
         for answered in answers {
             written.push(answered.await.unwrap().is_ok());
         }
-        (written, commits.into_inner().unwrap())
+        (written, commits.into_inner().unwrap().0)
     }
 
     // spec: MEDULLA-TYPED-PACKS-R106.13
     #[tokio::test]
     async fn a_refused_catalog_takes_no_other_with_it() {
-        let one = answers(&[1, 2, 3], &[2], true).await;
-        assert_eq!(one, (vec![true, false, true], vec![3, 2]));
-        let two = answers(&[1, 2, 3], &[1, 3], true).await;
-        assert_eq!(two, (vec![false, true, false], vec![3, 2, 1]));
-        let unnamed = answers(&[1, 2, 3], &[2], false).await;
-        assert_eq!(unnamed, (vec![true, false, true], vec![3, 1, 1, 1]));
-        assert_eq!(answers(&[2], &[2], false).await, (vec![false], vec![1]));
+        let one = answers(&[1, 2, 3], true, |size, _| size == 2).await;
+        assert_eq!(one, (vec![true, false, true], vec![3, 2, 1]));
+        let two = answers(&[1, 2, 3], true, |size, _| size != 2).await;
+        assert_eq!(two, (vec![false, true, false], vec![3, 2, 1, 2, 1]));
+        let unnamed = answers(&[1, 2, 3], false, |size, _| size == 2).await;
+        assert_eq!(unnamed, (vec![true, false, true], vec![3, 1, 1, 1, 1]));
+        let alone = answers(&[2], false, |size, _| size == 2).await;
+        assert_eq!(alone, (vec![false], vec![1]));
+    }
+
+    /// The first catalog names a term that the second one brings.
+    // spec: MEDULLA-TYPED-PACKS-R106.13
+    #[tokio::test]
+    async fn a_catalog_is_tried_again_after_the_one_that_brings_what_it_names() {
+        let needs = |size: usize, written: &[usize]| size == 1 && !written.contains(&2);
+        let together = answers(&[1, 2, 3], true, needs).await;
+        assert_eq!(together, (vec![true; 3], vec![3, 2, 1]));
+        // The term comes with a later commit of the same turn.
+        let apart = answers(&[1, 99, 2], true, needs).await;
+        assert_eq!(apart, (vec![true; 3], vec![2, 1, 1, 1, 1]));
+        let chain = |size: usize, written: &[usize]| size > 1 && !written.contains(&(size - 1));
+        let (written, _) = answers(&[3, 2, 1], true, chain).await;
+        assert_eq!(written, [true; 3]);
     }
 }

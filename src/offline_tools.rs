@@ -52,6 +52,10 @@ pub(crate) fn run_if_requested() {
         return;
     }
     let name = name.to_owned();
+    if !name.starts_with("--") {
+        // A tool follows the setting for the cores as the engine does.
+        crate::cores_or_exit();
+    }
     // argv[0] of the tool is the subcommand name; clap prints the rest.
     match name.as_str() {
         #[cfg(feature = "redb")]

@@ -230,7 +230,7 @@ pub fn exec_sql_over_tables(
         known.contains(c)
     });
     rt.block_on(async move {
-        let config = SessionConfig::new().with_information_schema(true);
+        let config = session_config().with_information_schema(true);
         let ctx = SessionContext::new_with_config(config);
         for (name, schema, batches) in tables {
             // One partition; an empty `batches` registers a valid empty table so a
@@ -1006,6 +1006,13 @@ fn known_relation_columns(built: &BuiltCtx) -> HashSet<String> {
 /// `nodes` and `edges` are index-pushdown providers (CONCEPT:MEDULLA-KG.query.concept-12): `edges`'s schema is
 /// static (no scan needed to know it — see `EdgesTableProvider`'s own doc), so it
 /// is computed here with no row materialization at all.
+/// The settings every query starts from. DataFusion would split its work for the cores of the
+/// machine; it follows the setting for the cores of the engine (MEDULLA-DURABLE-KERNEL-R957).
+pub(crate) fn session_config() -> SessionConfig {
+    let cores = medulla_resource::detect_capacity().reserved_cpus();
+    SessionConfig::new().with_target_partitions(cores)
+}
+
 fn build_ctx(
     snap: Arc<GraphView>,
     nodes: (SchemaRef, arrow::record_batch::RecordBatch),
@@ -1037,7 +1044,7 @@ fn build_ctx_with(
     // synthesizes the whole `information_schema` (plus `pg_catalog`) itself in
     // `register_system_catalogs`, because native cannot be extended with the
     // `routines`/`key_column_usage`/`table_constraints` views psql/ORMs also probe.
-    let config = SessionConfig::new().with_information_schema(false);
+    let config = session_config().with_information_schema(false);
     let ctx = SessionContext::new_with_config(config);
 
     ctx.register_table("nodes", Arc::new(nodes_table))
@@ -1810,6 +1817,13 @@ mod sql_context_cache_unit_tests {
     use super::*;
     use medulla_table_catalog::ann_plan::AnnMethod;
     use medulla_table_catalog::ann_plan::VectorMetric;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R957
+    #[test]
+    fn a_query_splits_its_work_for_the_cores_of_the_engine() {
+        let cores = medulla_resource::detect_capacity().reserved_cpus();
+        assert_eq!(session_config().target_partitions(), cores);
+    }
 
     fn idx() -> AnnIndexPlan {
         AnnIndexPlan {

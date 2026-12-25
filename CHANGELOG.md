@@ -677,6 +677,9 @@ too: a program that reads one of the old names needs the 3.3.6 client.
 | Resource reservations (`ResourceReservationStatus`) | answer | `tombstone` | gone | Do not read it. |
 | `Backup` | answer | `aborted` | gone | Do not read it. |
 | `Identity` second factor | request | `enroll_totp`, `confirm_totp`, `verify_totp` | `enroll`, `confirm`, `verify` | Upgrade the client. |
+| `AgentTemplate` publish, retire, status, current, history, list | answer | the base of a template is an `AgentLibraryEntryDraft` | the base is a `TemplateBase`: `model` and `policy` in place of `model_profile`, `model_identity` and `policy_digest`, and no `instantiated_from` | Upgrade the client. |
+| `AgentTemplate` publish | request | the base of a template has `instantiated_from`, and always a model and a policy | no `instantiated_from`; `model` and `policy` say whether the template pins them or leaves them to the installation | Upgrade the client. |
+| `FleetCatalog` list | answer | a skill row has no `domain` and no `tags` | it has both | Upgrade the client. |
 | `AuditAppend` | request | any `status` text | `reserved`, `ok`, `error` or `denied` | Send one of the four. |
 | `ForeignSourceSpec` Cypher | request | backends `Neo4j`, `FalkorDb` | only `Age` (`FOREIGN_CYPHER_BACKEND_UNKNOWN`) | Use an `Age` source. |
 | `DataPrepDeclare` | answer | `content_digest` always | absent for a refused declaration (`refusal_code`, `refused`) | Read `refused` first. |

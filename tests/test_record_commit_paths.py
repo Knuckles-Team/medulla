@@ -135,7 +135,7 @@ PATHS: dict[str, tuple[dict[str, int], str]] = {
     ),
     "medulla-server/src/registry_reaper.rs": (
         {"commit_mutation_batch": 1},
-        "removes expired registrations",
+        f"removes expired registrations; {COMPILED}",
     ),
     INTERFACE: ({"record_durable": 1}, "a default without a caller in the server"),
     "medulla-persistence/src/object_store_backend/mod.rs": (

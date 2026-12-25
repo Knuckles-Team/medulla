@@ -14,7 +14,8 @@ use std::collections::BTreeSet;
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use redb::ReadableTable;
 
-use super::commit::ConnectorPackComponentCommit;
+use super::commit::{ConnectorPackComponentCommit, ConnectorPackTemplateCommit};
+use medulla_agent_types::agent_component::ComponentDependency;
 use medulla_persistence_records::connector_pack_rows::admitted::PackOwnerWrite;
 
 /// Resolve every pin of every revision this batch writes.
@@ -22,8 +23,9 @@ pub(super) fn resolve_pack_pins_in_write(
     write: &PackOwnerWrite<'_>,
     tenant_id: &str,
     components: &[ConnectorPackComponentCommit],
+    templates: &[ConnectorPackTemplateCommit],
 ) -> Result<(), String> {
-    let staged: BTreeSet<(&str, &str)> = components
+    let mut resolved: BTreeSet<(&str, &str)> = components
         .iter()
         .map(|component| {
             (
@@ -34,21 +36,34 @@ pub(super) fn resolve_pack_pins_in_write(
         .collect();
     let heads = write.open_table(medulla_storage::AGENT_COMPONENT_HEADS)?;
     let revisions = write.open_table(medulla_storage::AGENT_COMPONENT_REVISIONS)?;
-    for component in components {
-        if component.entry.lifecycle != AgentLibraryLifecycle::Published {
-            continue;
+    let published = |lifecycle| lifecycle == AgentLibraryLifecycle::Published;
+    let drafts: Vec<_> = components
+        .iter()
+        .filter(|component| published(component.entry.lifecycle))
+        .map(|component| component.entry.as_draft())
+        .collect();
+    let mut pinned: Vec<(&str, Vec<&ComponentDependency>)> = drafts
+        .iter()
+        .map(|draft| (draft.component_id.as_str(), draft.pinned_components()))
+        .collect();
+    for template in templates {
+        if published(template.entry.lifecycle) {
+            let pins = template.entry.base.dependencies();
+            pinned.push((template.entry.template_id.as_str(), pins));
         }
-        let draft = component.entry.as_draft();
-        for pin in draft.pinned_components() {
+    }
+    for (subject, pins) in pinned {
+        for pin in pins {
             let key = (pin.component_id.as_str(), pin.definition_digest.as_str());
-            if staged.contains(&key) {
+            // Each revision is read once, however many pin it.
+            if !resolved.insert(key) {
                 continue;
             }
             let head_revision = heads
                 .get((tenant_id, key.0))
                 .map_err(|error| error.to_string())?
                 .map(|value| value.value())
-                .ok_or_else(|| stale(&component.entry.component_id, key.0))?;
+                .ok_or_else(|| stale(subject, key.0))?;
             let head = revisions
                 .get((tenant_id, key.0, head_revision))
                 .map_err(|error| error.to_string())?
@@ -60,7 +75,7 @@ pub(super) fn resolve_pack_pins_in_write(
                 )?;
             if head.lifecycle != AgentLibraryLifecycle::Published || head.definition_digest != key.1
             {
-                return Err(stale(&component.entry.component_id, key.0));
+                return Err(stale(subject, key.0));
             }
         }
     }

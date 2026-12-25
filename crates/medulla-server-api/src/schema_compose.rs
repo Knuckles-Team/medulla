@@ -1163,7 +1163,8 @@ ex:parent a owl:ReflexiveProperty .
             .iter()
             .filter(|triple| triple.contains("#subClassOf> <"));
         let (machines, edges) = (machines.len(), edges.count());
-        assert_eq!(composed.ontology().len() - machines, 23_516);
+        // +10 (MEDULLA-TYPED-PACKS-R106.14): cat:usesAsset and cat:notStartable, five triples each.
+        assert_eq!(composed.ontology().len() - machines, 23_526);
 
         let ontology_subjects: BTreeSet<String> = composed
             .ontology()
@@ -1311,7 +1312,8 @@ ex:parent a owl:ReflexiveProperty .
         // 12 header triples of the two new modules and their 2 catalog imports.
         // +50 (MEDULLA-CQ-XSRC-R013): the peer key relationships (see the total pin).
         // Less the state machines, as in the total pin; their module header is among them.
-        assert_eq!(semantic_axioms - machines, 23_056);
+        // +10: the two properties of agent templates, as in the total pin.
+        assert_eq!(semantic_axioms - machines, 23_066);
 
         let count_type = |object: &str| {
             composed
