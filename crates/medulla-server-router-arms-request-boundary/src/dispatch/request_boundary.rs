@@ -401,6 +401,7 @@ pub async fn dispatch_preamble_checks<'a>(
         medulla_server_graph_served_methods::dispatch::change_envelope_draft::compile_change_envelope_drafts(
             state,
             judged,
+            state_machine_authorized,
         )
         .await?;
     let req = judged.request();

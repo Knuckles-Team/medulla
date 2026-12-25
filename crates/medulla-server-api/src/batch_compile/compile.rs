@@ -24,6 +24,7 @@ use medulla_server_api_knob_config::batch_compile::canonical::{
 };
 use medulla_server_api_knob_config::batch_compile::terminal_outcome::lower_terminal_outcome_extensions;
 
+mod engine_events;
 mod finish_helpers;
 mod graph_source_dirty;
 mod relower;
@@ -277,6 +278,7 @@ pub fn compile_methods_with_outbox(
     compile_methods_with_source_dirty(ctx, methods, additional_outbox, SourceDirtyBasis::Methods)
 }
 
+pub use engine_events::require_engine_events;
 pub use graph_source_dirty::{recorded_source_dirty_input, SourceDirtyBasis};
 pub use relower::{
     lowered_from, replace_methods, replace_with_committed, replace_with_rows,
@@ -740,11 +742,7 @@ fn finish_batch(
         )?
     };
     drop(identity_operations);
-    let mut scope_digest = Sha256::new();
-    scope_digest.update(ctx.tenant.as_bytes());
-    scope_digest.update([0]);
-    scope_digest.update(ctx.graph.as_bytes());
-    let scope_digest = hex::encode(scope_digest.finalize());
+    let scope_digest = finish_helpers::scope_digest(ctx.tenant, ctx.graph);
     let actor =
         principal_fingerprint(ctx.principal.ok_or_else(|| {
             "durable mutation authority requires a verified principal".to_string()

@@ -477,6 +477,11 @@ pub fn is_engine_event(topic: &str) -> bool {
         || topic == medulla_index_types::semantic_index::SEMANTIC_SOURCE_DIRTY_TOPIC
 }
 
+/// Whether an event of this topic is the engine's to write: no caller sends one.
+pub fn is_engine_topic(topic: &str) -> bool {
+    topic.starts_with("engine.") || is_engine_event(topic)
+}
+
 /// The seal over every outbox intent of a batch.
 pub fn outbox_digest(outbox: &[MutationOutboxIntent]) -> Result<Digest256, String> {
     digest_outbox(outbox.iter())
