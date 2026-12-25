@@ -22,7 +22,7 @@
 
 use super::audit::{append_audit_entry_with_line, fresh_attempt_id, verify_audit, AuditTailCache};
 use super::audit_status::{AuditStatus, AUDIT_FIELDS_INVALID};
-use super::shard::{Shard, ShardWrite};
+use super::shard::{DrainCommit, ScopeKind, Shard, ShardWrite};
 use super::{AUDIT, AUDIT_REQUESTS};
 use medulla_kernel::audit::Hash;
 use medulla_storage::ScopedOwnerTableMut;
@@ -77,11 +77,64 @@ pub fn audit_error_on_wire(error: String) -> String {
 /// own sequence and version. Graph creation refuses the
 /// [`medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX`] prefix, so no graph's
 /// durable key is this one.
-pub fn read_audit_chain_scope(tenant: &str, graph_fname: &str) -> String {
-    super::sanitize(&format!(
+pub fn read_audit_chain_scope(tenant: &str, graph_fname: &str) -> ReadAuditChain {
+    ReadAuditChain(super::sanitize(&format!(
         "{}{tenant}/{graph_fname}",
         medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX
-    ))
+    )))
+}
+
+/// The durable key of a read-audit chain. Only [`read_audit_chain_scope`] makes one: the key of a
+/// long name is a digest, so the key itself does not tell that it names a chain.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReadAuditChain(String);
+
+impl ReadAuditChain {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub fn into_key(self) -> String {
+        self.0
+    }
+}
+
+/// Where an audit event goes: to the chain of a graph, in the scope of that graph, or to a
+/// read-audit chain, which has a scope of its own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AuditScope {
+    key: String,
+    kind: ScopeKind,
+}
+
+impl AuditScope {
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+}
+
+impl From<&str> for AuditScope {
+    fn from(graph_fname: &str) -> Self {
+        Self {
+            key: graph_fname.to_string(),
+            kind: ScopeKind::Graph,
+        }
+    }
+}
+
+impl From<&String> for AuditScope {
+    fn from(graph_fname: &String) -> Self {
+        Self::from(graph_fname.as_str())
+    }
+}
+
+impl From<&ReadAuditChain> for AuditScope {
+    fn from(chain: &ReadAuditChain) -> Self {
+        Self {
+            key: chain.0.clone(),
+            kind: ScopeKind::Record,
+        }
+    }
 }
 
 /// The audit classes an operation may declare.
@@ -467,13 +520,15 @@ fn apply_event(
 pub fn operation_audit_append(
     shard: &Shard,
     tail: &mut AuditTailCache,
-    graph: &str,
+    scope: impl Into<AuditScope>,
     event: &OperationAuditEvent,
 ) -> Result<
     medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt,
     String,
 > {
     event.validate()?;
+    let AuditScope { key, kind } = scope.into();
+    let graph = key.as_str();
     let mut staged_tail = tail.clone();
     let members = shard.graph_members(&[graph])?;
     // Unique per ATTEMPT (see `fresh_attempt_id`): `admit_maintenance`
@@ -495,7 +550,7 @@ pub fn operation_audit_append(
             return Err(error);
         }
     };
-    shard.commit_drain(group, &batches, 0)?;
+    shard.commit_drain_with(group, &batches, 0, DrainCommit::of(kind))?;
     *tail = staged_tail;
     Ok(
         medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt {

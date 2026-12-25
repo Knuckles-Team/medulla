@@ -185,10 +185,10 @@ macro_rules! writer_command_arms {
             false
         }
         #[cfg(feature = "security")]
-        Cmd::AuditAppend { graph, event, reply } => {
+        Cmd::AuditAppend { scope, event, reply } => {
             flush(pending);
             let result = medulla_store::redb_store::operation_audit_append(
-                shard, &mut pending.audit_tail, &graph, &event,
+                shard, &mut pending.audit_tail, scope, &event,
             );
             let _ = reply.send(result);
             false

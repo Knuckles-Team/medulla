@@ -14,6 +14,18 @@ use tokio::sync::mpsc;
 /// One audit write: the future appends the line to the graph audit chain.
 pub type ReadAuditWrite = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
 
+/// Run one audit write. The read it belongs to was admitted already, so a line the store does not
+/// take is reported: in the log and as the entry `audit_chain` of the readiness report.
+async fn settle(write: ReadAuditWrite) {
+    if let Err(error) = write.await {
+        tracing::error!(%error, "read audit append failed");
+        medulla_types_contract::readiness_report::note_audit_unwritten(
+            &error,
+            medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
+        );
+    }
+}
+
 /// The bounded read-audit queue and its drain task.
 pub struct ReadAuditSink {
     queue: mpsc::Sender<ReadAuditWrite>,
@@ -25,9 +37,7 @@ impl ReadAuditSink {
         let (queue, mut inbox) = mpsc::channel::<ReadAuditWrite>(depth.max(1));
         tokio::spawn(async move {
             while let Some(write) = inbox.recv().await {
-                if let Err(error) = write.await {
-                    tracing::error!(%error, "read audit append failed");
-                }
+                settle(write).await;
             }
         });
         Self { queue }
@@ -61,9 +71,7 @@ impl ReadAuditSink {
                     };
                     runtime.block_on(async move {
                         while let Some(write) = inbox.recv().await {
-                            if let Err(error) = write.await {
-                                tracing::error!(%error, "read audit append failed");
-                            }
+                            settle(write).await;
                         }
                     });
                 });
@@ -97,5 +105,24 @@ mod tests {
         sink.enqueue(Box::pin(async { Ok(()) })).unwrap();
         let refused = sink.enqueue(Box::pin(async { Ok(()) })).unwrap_err();
         assert_eq!(refused.as_str(), "AUDIT_UNAVAILABLE");
+    }
+
+    // spec: MEDULLA-IDENTITY-R610.5
+    #[tokio::test]
+    async fn a_line_the_store_does_not_take_is_counted_in_the_readiness_report() {
+        use medulla_types_contract::readiness_report::unwritten_audits_entry;
+        assert_eq!(unwritten_audits_entry(), None);
+        settle(Box::pin(async { Ok(()) })).await;
+        assert_eq!(unwritten_audits_entry(), None);
+        for _ in 0..2 {
+            let refused = "OBJECT_GRAPH_IDENTITY_MISSING: graph secret-name".to_string();
+            settle(Box::pin(async { Err(refused) })).await;
+        }
+        let entry = unwritten_audits_entry().expect("the lines are listed");
+        assert_eq!(entry.state_text, "failed");
+        let reason = entry.reason.expect("a reason");
+        assert!(reason.contains("start: 2;"), "{reason}");
+        assert!(reason.contains("OBJECT_GRAPH_IDENTITY_MISSING"), "{reason}");
+        assert!(!reason.contains("secret-name"), "{reason}");
     }
 }

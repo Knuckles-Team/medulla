@@ -6050,6 +6050,38 @@ fn every_commit_path_publishes_at_the_chokepoint_and_a_lost_fence_rolls_back() {
     let _ = std::fs::remove_file(path);
 }
 
+/// One event of an observer log.
+fn observed() -> medulla_protocol_types_result_contract::result_contract::observer::ObserverDraft {
+    use medulla_protocol_types_result_contract::result_contract::observer::{
+        ObserverDraft, ObserverKind,
+    };
+    ObserverDraft {
+        kind: ObserverKind::Query,
+        subject: Some("urn:event:one".to_string()),
+        outcome: Some("ok".to_string()),
+        refusal: None,
+        attrs: Default::default(),
+    }
+}
+
+/// The reservation of an audited read of `tenant`.
+#[cfg(feature = "security")]
+fn read_reservation(tenant: &str) -> medulla_store::redb_store::OperationAuditEvent {
+    medulla_store::redb_store::OperationAuditEvent {
+        tenant: tenant.to_string(),
+        principal: "reader".to_string(),
+        op: "segment_read".to_string(),
+        surface: "read".to_string(),
+        params_sha256: "a".repeat(64),
+        status: medulla_store::redb_store::audit_machine::AUDIT_MACHINE.initial,
+        request_id: "read-1".to_string(),
+        audit_class: "event".to_string(),
+        subject_iri: None,
+        policy_iri: None,
+        evidence: Default::default(),
+    }
+}
+
 // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R003
 #[test]
 fn no_graph_version_bump_goes_unpublished() {
@@ -6122,28 +6154,48 @@ fn no_graph_version_bump_goes_unpublished() {
         version_before + 2
     );
 
-    // A read-audit chain and an observer log are not graphs: they commit and publish nothing. A
-    // graph without a catalog row is refused.
-    let chain = medulla_store::redb_store::read_audit_chain_scope("tenant", "graph-a");
-    for (scope, commits) in [
-        (chain.as_str(), true),
-        ("observer-log~3atenant", true),
-        ("graph-without-a-row", false),
-    ] {
+    // The scopes that are not graphs commit and publish nothing, also when their name is so long
+    // that the durable key is a digest. A graph without a catalog row is refused.
+    #[cfg(feature = "security")]
+    {
+        let tenant = "t".repeat(64);
+        for graph in ["graph-a".to_string(), "g".repeat(150)] {
+            let chain = medulla_store::redb_store::read_audit_chain_scope(&tenant, &graph);
+            assert_eq!(chain.as_str().starts_with("~h"), graph.len() == 150);
+            let line = medulla_store::redb_store::operation_audit_append(
+                &db,
+                &mut audit,
+                &chain,
+                &read_reservation(&tenant),
+            );
+            assert_eq!(line.unwrap().graph, chain.as_str());
+        }
+    }
+    for tenant in ["tenant".to_string(), "t".repeat(250)] {
+        let seq = medulla_store::redb_store::observer_log::append_committed(
+            &db,
+            &tenant,
+            &observed(),
+            1,
+            1_000,
+        );
+        assert_eq!(seq, Ok(1));
+    }
+    assert_eq!(publisher.seen.lock().unwrap().len(), 2);
+    for scope in ["graph-without-a-row", "read-audit~3atenant"] {
         let members = db.graph_members(&[scope]).unwrap();
         let (group, batches) = db.admit_maintenance(&members, "other-scope").unwrap();
         medulla_store::redb_store::shard::ShardWrite::open(&db, &group, &members, &batches)
             .unwrap()
             .finish()
             .unwrap();
-        let done = db.commit_drain_with(group, &batches, 2, DrainCommit::default());
-        assert_eq!(done.is_ok(), commits, "{scope}: {done:?}");
-        let refused = done.err().unwrap_or_default();
-        assert_eq!(
+        let refused = db
+            .commit_drain_with(group, &batches, 2, DrainCommit::default())
+            .unwrap_err();
+        assert!(
             refused.starts_with("OBJECT_GRAPH_IDENTITY_MISSING"),
-            !commits
+            "{refused}"
         );
-        assert_eq!(publisher.seen.lock().unwrap().len(), 2, "{scope}");
     }
 
     // A lost fence aborts a drain-class group as it aborts a caller batch.

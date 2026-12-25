@@ -125,6 +125,49 @@ pub fn ignored_settings_entry() -> Option<Warmup> {
     })
 }
 
+/// The name the report lists the audit lines that were not written under.
+pub const UNWRITTEN_AUDITS_NAME: &str = "audit_chain";
+
+/// How many audit lines were not written since the start, the time of the first and the refusal
+/// of the last.
+static UNWRITTEN_AUDITS: std::sync::Mutex<Option<(u64, u64, String)>> = std::sync::Mutex::new(None);
+
+const UNWRITTEN_AUDITS_POISONED: &str = "the count of unwritten audit lines is poisoned";
+
+/// Note an audit line that the store did not take, with its refusal and the time.
+pub fn note_audit_unwritten(refusal: &str, at_unix_ms: u64) {
+    let code = refusal.split(':').next().unwrap_or_default().to_string();
+    let mut noted = UNWRITTEN_AUDITS.lock().expect(UNWRITTEN_AUDITS_POISONED);
+    let (count, since) = noted
+        .as_ref()
+        .map_or((0, at_unix_ms), |(count, since, _)| (*count, *since));
+    *noted = Some((count + 1, since, code));
+}
+
+/// The failed entry that counts the audit lines that were not written, or `None`. A line that is
+/// missing stays missing, so the entry stays until the engine starts again. It does not make the
+/// engine not ready (MEDULLA-IDENTITY-R610.5).
+pub fn unwritten_audits_entry() -> Option<Warmup> {
+    let noted = UNWRITTEN_AUDITS
+        .lock()
+        .expect(UNWRITTEN_AUDITS_POISONED)
+        .clone();
+    noted.map(|(count, since_unix_ms, code)| Warmup {
+        name: UNWRITTEN_AUDITS_NAME.to_string(),
+        state_text: "failed".to_string(),
+        since_unix_ms,
+        took_ms: None,
+        waiting: 0,
+        waited_calls: 0,
+        waited_ms: 0,
+        gave_up: 0,
+        reason: Some(format!(
+            "audit lines that were not written since the start: {count}; the last refusal: \
+             {code}. The log names each one"
+        )),
+    })
+}
+
 /// The name the report lists the hold of a restored engine under.
 pub const ENGINE_HOLD_NAME: &str = "engine_hold";
 
