@@ -1038,19 +1038,19 @@ pub(super) fn refuse_governance_plan<'a>(
             match method {
                 // A coordinated update carries the whole image it planned.
                 Method::FromMsgpack { msgpack } => {
-                    medulla_kernel::governance_guard::refuse_governance_image(
+                    medulla_row_guards::governance_guard::refuse_governance_image(
                         entry.core.as_ref(),
                         msgpack,
                         false,
                     )?;
                 }
-                _ => medulla_kernel::governance_guard::refuse_governance_write(
+                _ => medulla_row_guards::governance_guard::refuse_governance_write(
                     method,
                     entry.core.as_ref(),
                     false,
                 )?,
             }
-            medulla_kernel::governance_guard::refuse_governance_clear(
+            medulla_row_guards::governance_guard::refuse_governance_clear(
                 method,
                 entry.core.as_ref(),
                 false,

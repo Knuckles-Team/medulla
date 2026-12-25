@@ -1,6 +1,6 @@
 //! medulla-kernel: the engine's small, server-independent building blocks
 //! (metrics, tracing export, encryption at rest, the audit chain, the write
-//! coalescer, sealed-row rules, row deltas, lock recovery, bounded joins and
+//! coalescer, row deltas, lock recovery, bounded joins and
 //! host autosizing). Split out of the `medulla-engine` facade so edits here do
 //! not recompile the server, and so the server compiles against a cached crate.
 //!
@@ -65,17 +65,9 @@ pub mod audit;
 #[cfg(any(feature = "security", feature = "raft", feature = "at-rest"))]
 pub mod crypto;
 
-// EH-558: sealed record rows are create-only for every generic writer, in every mode.
-pub mod authority_guard;
-pub mod governance_guard;
-#[cfg(any(feature = "server", feature = "redb"))]
-pub mod ingest_rows;
-pub mod sealed_guard;
-
 // MEDULLA-UNIFIED-DATA-PLANE-R030.4: only `ApproveEntityLink` writes an `owl:sameAs` edge.
 #[cfg(any(feature = "server", feature = "redb"))]
 pub mod same_as_guard;
-pub mod state_guard;
 
 // Per-graph write coalescer (CONCEPT:MEDULLA-KG.sharding.per-graph-write-coalescer): batches concurrent single-op
 // writes to one graph into a single topology-lock acquisition. Tokio-based (tokio is an

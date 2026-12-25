@@ -20,6 +20,7 @@ hex = "0.4"
 medulla-capabilities = { path = "../medulla-capabilities" }
 medulla-core = { path = "../medulla-core" }
 medulla-graphql = { path = "../medulla-graphql", optional = true }
+medulla-row-guards = { path = "../medulla-row-guards" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-modality = { path = "../medulla-modality", optional = true }
 medulla-program = { path = "../medulla-program", optional = true }

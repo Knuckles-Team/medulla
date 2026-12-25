@@ -38,6 +38,7 @@ medulla-h-query = { path = "../medulla-h-query", features = ["query"] }
 medulla-h-query-read = { path = "../medulla-h-query-read" }
 medulla-h-query-read-explain-handlers = { path = "../medulla-h-query-read-explain-handlers" }
 medulla-h-txn = { path = "../medulla-h-txn" }
+medulla-row-guards = { path = "../medulla-row-guards" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-modality = { path = "../medulla-modality", optional = true }
 medulla-mutation-types = { path = "../medulla-mutation-types" }

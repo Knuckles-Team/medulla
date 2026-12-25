@@ -140,7 +140,7 @@ fn refuse_foreign_owner(map: &Properties, node_id: &str, principal: &str) -> Res
         map.get(key).is_some_and(|value| {
             !value.is_null()
                 && !value.as_str().is_some_and(|owner| {
-                    medulla_kernel::authority_guard::names_agent(owner, principal)
+                    medulla_row_guards::authority_guard::names_agent(owner, principal)
                 })
         })
     };
@@ -158,7 +158,7 @@ fn refuse_foreign_owner(map: &Properties, node_id: &str, principal: &str) -> Res
 /// keeps the row's access.
 #[cfg(feature = "security")]
 pub fn row_owned_by(blob: &[u8], principal: &str) -> bool {
-    medulla_kernel::authority_guard::row_owned_by(blob, principal)
+    medulla_row_guards::authority_guard::row_owned_by(blob, principal)
 }
 
 /// Without the `security` feature no row carries an owner, so none is the writer's.
@@ -334,7 +334,7 @@ pub fn stamp_all(methods: Vec<Method>, writer: &NodeWriter<'_>) -> Vec<Method> {
 /// an owner or tenant keeps its own value unless the value is foreign: a foreign
 /// `_owner_id`, or a tenant other than the writer's by canonical identity, is
 /// refused — the staged twin of
-/// `medulla_kernel::authority_guard::refuse_forged_stamps`, which these surfaces
+/// `medulla_row_guards::authority_guard::refuse_forged_stamps`, which these surfaces
 /// never meet because they bypass the method guards. A created node that names
 /// neither gets the writer's stamps, under the writer's [`OwnerStamp`] rule. A
 /// write with no verified principal (an engine-internal one) passes through

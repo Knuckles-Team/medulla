@@ -69,7 +69,7 @@ pub(super) fn commit_prepare(
     // routed mutation whether or not a durable backend is attached; the durable row
     // applier judges it again inside the write transaction.
     if let Err(refused) =
-        medulla_kernel::sealed_guard::refuse_generic_sealed_write(method, ctx.core.as_ref())
+        medulla_row_guards::sealed_guard::refuse_generic_sealed_write(method, ctx.core.as_ref())
     {
         return Err(Box::new(Response::err(ctx.req_id, refused)));
     }

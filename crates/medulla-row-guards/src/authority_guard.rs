@@ -106,15 +106,6 @@ pub use medulla_graph_core::rls::{BROUGHT_IN_BY_KEY, ENGINE_RECORD_KEY};
 /// row whose content a worker supplies carries none of them (MEDULLA-IDENTITY-R763.2).
 pub fn row_rule_key(row: &serde_json::Map<String, serde_json::Value>) -> Option<&str> {
     use medulla_graph_core::rls;
-    #[cfg(feature = "security")]
-    const SHARING: &[&str] = &[
-        rls::RLS_OWNER_KEY,
-        rls::RLS_OWNER_ID_KEY,
-        rls::RLS_VISIBILITY_KEY,
-        rls::RLS_GRANTS_KEY,
-        rls::RLS_SHARED_SCOPE_KEY,
-    ];
-    #[cfg(not(feature = "security"))]
     const SHARING: &[&str] = &ACCESS_KEYS;
     const OTHERS: &[&str] = &[
         "owner",

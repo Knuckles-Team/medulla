@@ -73,7 +73,7 @@ Heavy commands run only through the validation wrapper; no hook is ever bypassed
 
 ## Production caller chain
 
-Served `Method::AppendSessionEvidence` → `dispatch_request_method_inner` (`crates/medulla-server-router/src/dispatch/router.rs:383`) → `try_handle_gateway` (`crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs:34`) → `session_evidence.rs` (new), the admission checks ahead of the write. The effect boundary is the sealed create-only guard (`refuse_generic_sealed_write`, `crates/medulla-kernel/src/sealed_guard.rs:68`) over the sealed class registry; the read-back is the existing query path (`Method::Uql`, `crates/medulla-h-query/src/query/dispatch.rs:416`).
+Served `Method::AppendSessionEvidence` → `dispatch_request_method_inner` (`crates/medulla-server-router/src/dispatch/router.rs:383`) → `try_handle_gateway` (`crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs:34`) → `session_evidence.rs` (new), the admission checks ahead of the write. The effect boundary is the sealed create-only guard (`refuse_generic_sealed_write`, `crates/medulla-row-guards/src/sealed_guard.rs:68`) over the sealed class registry; the read-back is the existing query path (`Method::Uql`, `crates/medulla-h-query/src/query/dispatch.rs:416`).
 
 ## Cross-repo seams
 

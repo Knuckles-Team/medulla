@@ -27,6 +27,7 @@ medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-core = { path = "../medulla-core" }
 medulla-epistemic = { path = "../medulla-epistemic", optional = true }
 medulla-graphql = { path = "../medulla-graphql", optional = true }
+medulla-row-guards = { path = "../medulla-row-guards" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-modality = { path = "../medulla-modality", optional = true }
 medulla-numeric = { path = "../medulla-numeric", optional = true }

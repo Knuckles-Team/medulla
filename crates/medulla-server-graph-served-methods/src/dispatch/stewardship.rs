@@ -24,7 +24,6 @@ use medulla_core::stewardship::{
     authorize_review, certify, governing, open_change_request, reviewers, transition,
     ReviewRefusal, TargetScopes, CERTIFICATION_TTL_DAYS_DEFAULT,
 };
-use medulla_kernel::authority_guard::is_data_asset;
 use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::result_contract::ingestion::{
@@ -32,6 +31,7 @@ use medulla_protocol_types_result_contract::result_contract::ingestion::{
     StewardshipOpenChangeRequest, StewardshipReview, StewardshipRevoke, StewardshipSetTrustFlag,
 };
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_row_guards::authority_guard::is_data_asset;
 use medulla_server_api::state::ServerState;
 use medulla_types::change_request_machine::ChangeRequestState;
 use medulla_types_contract::contract::ServerErrorCode;

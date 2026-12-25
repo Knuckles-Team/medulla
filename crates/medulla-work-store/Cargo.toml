@@ -21,6 +21,7 @@ medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 hex = "0.4"
+medulla-row-guards = { path = "../medulla-row-guards" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-storage = { path = "../medulla-storage" }
 medulla-transaction = { path = "../medulla-transaction" }

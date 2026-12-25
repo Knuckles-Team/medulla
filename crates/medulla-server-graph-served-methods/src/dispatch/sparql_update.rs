@@ -568,7 +568,7 @@ async fn refuse_planned_records(
         after.from_msgpack(&update.after_msgpack)?;
         let base = stored.snapshot();
         let delta = medulla_kernel::graph_delta::GraphRowDelta::between(&base, &after.snapshot())?;
-        medulla_kernel::governance_guard::refuse_governance_delta(
+        medulla_row_guards::governance_guard::refuse_governance_delta(
             &base,
             delta.operations(),
             system,

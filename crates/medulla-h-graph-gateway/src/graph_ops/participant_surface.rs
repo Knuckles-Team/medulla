@@ -37,7 +37,6 @@ use medulla_decision_statistical_types::claims::ObserverRef;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_h_graph_ops::graph_ops::assistant_profile::node_blob;
 use medulla_isolation::profile_access;
-use medulla_kernel::authority_guard::{ENGINE_RECORD_KEY, THREAD_ID_PREFIX};
 use medulla_kernel::kernel::dispatch_support::{
     authoritative_now_ms, with_marked_row_work, MarkedRowWork,
 };
@@ -45,6 +44,7 @@ use medulla_protocol_types_result_contract::result_contract::coordination::{
     ParticipantAddMember, ParticipantCompleteDerivation, ParticipantPut, ParticipantPutScope,
     ParticipantSetObservation,
 };
+use medulla_row_guards::authority_guard::{ENGINE_RECORD_KEY, THREAD_ID_PREFIX};
 use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
 use medulla_types::tenant_identity::same_tenant;
 use medulla_types_contract::contract::ResourceId;
@@ -253,7 +253,7 @@ pub fn adds_members(
     threads_of(core, session_id).iter().all(|(thread_id, _)| {
         let brought_in = core
             .get_node_properties(thread_id)
-            .and_then(|stored| medulla_kernel::ingest_rows::brought_in_by(&stored));
+            .and_then(|stored| medulla_row_guards::ingest_rows::brought_in_by(&stored));
         brought_in.as_deref() == Some(agent_id)
             || core
                 .get_successors(thread_id)

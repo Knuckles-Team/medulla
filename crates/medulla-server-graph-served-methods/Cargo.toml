@@ -24,6 +24,7 @@ medulla-core = { path = "../medulla-core" }
 medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
 medulla-h-query = { path = "../medulla-h-query", features = ["query"] }
 medulla-h-txn = { path = "../medulla-h-txn" }
+medulla-row-guards = { path = "../medulla-row-guards" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-persistence = { path = "../medulla-persistence" }
