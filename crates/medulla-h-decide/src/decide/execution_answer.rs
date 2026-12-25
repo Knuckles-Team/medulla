@@ -614,7 +614,9 @@ async fn union_visible_pack_views(
     if pack_names.is_empty() {
         return Ok(view);
     }
-    let packs = medulla_server_api::api::reentry::open_graphs(state, pack_names).await?;
+    let packs =
+        medulla_server_api::api::reentry::open_graphs_to_read(state, verified.tenant(), pack_names)
+            .await?;
     // The answer outlives the request, so no marked row enters it, for a holder either.
     let isolation = { state.read().await.isolation.clone() };
     let authority = medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(

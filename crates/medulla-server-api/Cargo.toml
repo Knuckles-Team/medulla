@@ -97,6 +97,7 @@ medulla-work-store = { path = "../medulla-work-store" }
 medulla-exec = { path = "../medulla-exec" }
 medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-resource = { path = "../medulla-resource" }
+futures-util = { version = "0.3", default-features = false }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }

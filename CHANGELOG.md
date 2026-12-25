@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Fixed (3.3.6): a read waits for every graph it names
+
+A union, a dataset or a question over the connectors refused `PARTIAL_MATERIALIZATION` when one of the other
+graphs had more than one page of rows. The read now waits for them as it waits for its own graph
+(MEDULLA-DURABLE-KERNEL-R086.18).
+
 ## Performance (3.3.6): an idle engine and a loading one do less
 
 The digest of a batch is computed once for its content (MEDULLA-DURABLE-KERNEL-R086.20).

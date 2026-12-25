@@ -285,10 +285,16 @@ pub(super) async fn handle_owl_reason_distributed(
     } = request;
     // Resolve and ACL-check every shard under the registry lock, then project each
     // core after releasing it. No graph in the union can become an RLS bypass.
-    let _open = match medulla_server_api::api::reentry::open_graphs(state, graphs.clone()).await {
-        Ok(open) => open,
-        Err(refusal) => return Response::err(req_id, refusal),
-    };
+    let tenant = read_authority
+        .carrier()
+        .map_or("", |carrier| carrier.log_owner().0);
+    let _open =
+        match medulla_server_api::api::reentry::open_graphs_to_read(state, tenant, graphs.clone())
+            .await
+        {
+            Ok(open) => open,
+            Err(refusal) => return Response::err(req_id, refusal),
+        };
     let cores = {
         let s = state.read().await;
         let mut cores = Vec::with_capacity(graphs.len());
