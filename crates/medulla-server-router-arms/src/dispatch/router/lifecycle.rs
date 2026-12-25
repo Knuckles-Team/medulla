@@ -272,13 +272,6 @@ async fn create_declared_graph(
             "ENGINE_UNAVAILABLE: graph creation requires durable persistence",
         );
     };
-    let incarnation_id = medulla_server_api::batch_compile::lifecycle_batch_id(
-        "create",
-        &tenant_scope,
-        &graph_name,
-        req_agent_id.as_deref(),
-        &idempotency_key,
-    );
     if already_exists {
         return reconcile_existing_graph_create(
             &backend,
@@ -321,16 +314,22 @@ async fn create_declared_graph(
     if let Some(owner) = graph_owner_tenant.as_deref() {
         lifecycle = lifecycle.with_graph_owner_tenant(owner);
     }
-    if let Err(e) = medulla_server_mutation::mutation_batch::commit_lifecycle(lifecycle).await {
-        return Response::err(
-            req_id,
-            medulla_protocol_types_result_contract::error_registry::classify_refusal(
-                "INTERNAL",
-                "durable graph registration failed: ",
-                &e,
-            ),
-        );
-    }
+    let committed = medulla_server_mutation::mutation_batch::commit_lifecycle(lifecycle)
+        .await
+        .and_then(|committed| committed.record.batch.created_incarnation());
+    let incarnation_id = match committed {
+        Ok(incarnation_id) => incarnation_id,
+        Err(e) => {
+            return Response::err(
+                req_id,
+                medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                    "INTERNAL",
+                    "durable graph registration failed: ",
+                    &e,
+                ),
+            );
+        }
+    };
     let graph_fname = medulla_kernel::persist::sanitize(&graph_name);
     // The creator is recorded before the committed version is read: the record is a durable
     // commit in the graph's scope, and the registry must publish the version that includes it.

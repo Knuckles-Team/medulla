@@ -743,6 +743,15 @@ pub trait PersistenceBackend: Send + Sync {
         Err("this persistence backend does not read graph catalog schema sources".to_string())
     }
 
+    /// Which graph of this name the durable catalog holds: a graph that is deleted and created
+    /// again has another incarnation. A store kept beside the graph (a derived image, a cached
+    /// tree) names the incarnation it was made for, and its reader compares, so nothing of a
+    /// deleted graph answers for a new one. `Ok(None)` when the catalog has no row for the graph,
+    /// or the backend keeps no catalog.
+    fn graph_incarnation(&self, _graph_fname: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
     /// SYNC read-through of a single node's stored properties (CONCEPT:MEDULLA-KG.storage.read-through-seam-exercised).
     /// The medulla-core read path (`GraphCore::get_node_properties`) is synchronous, so
     /// the read-through it consults on a RAM miss must be sync too. The redb backend

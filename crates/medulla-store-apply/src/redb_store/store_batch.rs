@@ -612,7 +612,7 @@ pub(crate) fn resolve_default_graph_meta_update(
             Some(encode_meta_record(
                 &catalog_display_name(mutation_batch_graph_name(batch)?),
                 GraphType::Global,
-                &batch.batch_id,
+                &batch.created_incarnation()?,
                 sources.map(std::sync::Arc::as_ref).unwrap_or(&defaults),
                 None,
                 None,
@@ -652,7 +652,7 @@ pub(crate) fn write_mutation_batch_graph_meta_row(
             let encoded = encode_meta_record(
                 &graph_name,
                 graph_type,
-                &batch.batch_id,
+                &batch.created_incarnation()?,
                 schema_sources_update.as_deref().unwrap_or(&defaults),
                 None,
                 owner,

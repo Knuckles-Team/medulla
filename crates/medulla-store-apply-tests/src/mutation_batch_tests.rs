@@ -3972,13 +3972,14 @@ fn lifecycle_adapter_commits_meta_and_delete_before_registry_publication() {
         .expect("lifecycle create fixture reseals its final body");
     commit_at(&db, &create, None).unwrap();
     let meta = read_all_graph_meta(&db).unwrap();
+    let created = create.created_incarnation().unwrap();
     assert!(meta
         .iter()
         .any(|(fname, name, graph_type, incarnation_id, _)| {
             fname == "graph-a"
                 && name == "graph-a"
                 && *graph_type == GraphType::Agent
-                && incarnation_id == "create-graph-a"
+                && *incarnation_id == created
         }));
 
     let mut delete = batch("delete-graph-a", "delete-key");
