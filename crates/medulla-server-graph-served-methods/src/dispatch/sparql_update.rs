@@ -465,10 +465,7 @@ async fn check_sparql_update_graph_access(
             entry.importing.as_deref(),
             AccessLevel::Write,
         ) {
-            return Err(Box::new(Response::err(
-                coord.req_id,
-                format!("SPARQL_UPDATE_FORBIDDEN: {error}"),
-            )));
+            return Err(Box::new(Response::err(coord.req_id, forbidden(error))));
         }
     }
     Ok(graphs
@@ -549,6 +546,28 @@ fn begin_sealed_sparql_saga(
     .map_err(|error| Box::new(Response::err(coord.req_id, error)))
 }
 
+/// Refuse a graph the update would make when its caller could not write it afterwards, with the
+/// answer of a graph that exists (MEDULLA-FEDERATED-QUERY-R749.4).
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+fn admit_planned_graph(
+    coord: &SparqlUpdateCoordination<'_>,
+    current: &medulla_server_api::state::ServerState,
+    update: &medulla_server_blob::sparql_http::PlannedGraphUpdate,
+) -> Result<(), String> {
+    medulla_server_auth::access::admit_graph_made_by_name(
+        current,
+        coord.verified_context,
+        &update.graph,
+        update.graph_type,
+    )
+    .map_err(forbidden)
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+fn forbidden(denied: String) -> String {
+    format!("SPARQL_UPDATE_FORBIDDEN: {denied}")
+}
+
 /// Refuse a plan that writes a governance record (MEDULLA-IDENTITY-R760.8), moves the state of
 /// a record past its machine (MEDULLA-IDENTITY-R760.24) or makes a graph under a kept name before the saga
 /// begins: nothing is written, so there is nothing to compensate and the refusal keeps its code.
@@ -572,6 +591,7 @@ async fn refuse_planned_records(
                 &update.graph,
                 update.graph_type,
             )?;
+            admit_planned_graph(coord, &current, update)?;
         }
         let stored = entry.as_ref().map_or(&absent, |entry| entry.core.as_ref());
         let after = medulla_graph_core::graph::GraphCore::new();
@@ -712,6 +732,16 @@ async fn create_missing_sparql_graphs(
     plan: &SparqlRecoveryPlan,
 ) -> Result<Vec<String>, Box<Response>> {
     let mut created = Vec::new();
+    {
+        // A plan that a crash left behind is resumed on the rights of now.
+        let current = timed_read(coord.state).await;
+        for update in plan.graphs.iter().filter(|update| !update.existed_before) {
+            if !current.registry.exists(&update.graph) {
+                admit_planned_graph(coord, &current, update)
+                    .map_err(|refusal| Box::new(Response::err(coord.req_id, refusal)))?;
+            }
+        }
+    }
     for update in plan.graphs.iter().filter(|update| !update.existed_before) {
         if timed_read(coord.state).await.registry.exists(&update.graph) {
             continue;
@@ -1068,8 +1098,10 @@ async fn take_back_written_graphs(
             request_sha256: String::new(),
         };
         let Some(version) = written else {
+            // The version is read first: a write after it keeps the graph.
+            let version = core.version();
             if !update.existed_before && unused(&core) {
-                delete_created_sparql_graphs(coord, &single).await?;
+                delete_created_sparql_graphs(coord, &single, Some(version)).await?;
             }
             continue;
         };
@@ -1083,7 +1115,9 @@ async fn take_back_written_graphs(
         if core.version() != version {
             kept.push(update.graph.clone());
         } else if !update.existed_before {
-            delete_created_sparql_graphs(coord, &single).await?;
+            if !delete_created_sparql_graphs(coord, &single, Some(version)).await? {
+                kept.push(update.graph.clone());
+            }
         } else if !apply_sparql_rollback(coord, &single, Some(version)).await? {
             kept.push(update.graph.clone());
         }
@@ -1131,7 +1165,7 @@ async fn compensate_sparql_update(
         .await;
     }
     apply_sparql_rollback(coord, plan, None).await?;
-    delete_created_sparql_graphs(coord, plan).await?;
+    delete_created_sparql_graphs(coord, plan, None).await?;
     Ok(Vec::new())
 }
 
@@ -1180,12 +1214,16 @@ async fn apply_sparql_rollback(
     Ok(true)
 }
 
-/// Drop every graph the plan created, in REVERSE plan order.
+/// Drop every graph the plan created, in REVERSE plan order. With `expected`, a graph that somebody
+/// has written since it stood at that version is kept and the answer is `false`; the deletion
+/// compares under the lock of the graph.
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 async fn delete_created_sparql_graphs(
     coord: &SparqlUpdateCoordination<'_>,
     plan: &SparqlRecoveryPlan,
-) -> Result<(), Box<Response>> {
+    expected: Option<u64>,
+) -> Result<bool, Box<Response>> {
+    let mut removed = true;
     for update in plan
         .graphs
         .iter()
@@ -1205,12 +1243,22 @@ async fn delete_created_sparql_graphs(
             },
             trace_id: None,
         };
-        let response = Box::pin(medulla_server_api::api::reentry::dispatch_verified_request(
+        let deletion = Box::pin(medulla_server_api::api::reentry::dispatch_verified_request(
             coord.state,
             request,
             VerifiedRequestContext::clone(coord.verified_context),
-        ))
-        .await;
+        ));
+        let response = match expected {
+            Some(version) => {
+                medulla_kernel::kernel::dispatch_support::deleting_at_version(version, deletion)
+                    .await
+            }
+            None => deletion.await,
+        };
+        if expected.is_some() && response.error.as_deref() == Some("WRITE_CONFLICT") {
+            removed = false;
+            continue;
+        }
         if let Some(error) = response.error {
             return Err(Box::new(Response::err(
                 coord.req_id,
@@ -1218,7 +1266,7 @@ async fn delete_created_sparql_graphs(
             )));
         }
     }
-    Ok(())
+    Ok(removed)
 }
 
 /// Close the compensation marker, then the parent saga, then clear both

@@ -4,8 +4,11 @@ use medulla_identity_core_types::acl::RbacAction;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
-use super::{holds_right_on_all_work_items, CONTROL_GRAPH};
+use medulla_isolation::isolation::AccessLevel;
+
+use super::{check_graph_access, holds_right_on_all_work_items, CONTROL_GRAPH};
 
 /// Refuse a new graph `name` of `graph_type` when the name is kept for somebody else than the
 /// caller of `context`.
@@ -31,6 +34,35 @@ pub fn admit_new_graph(
         "RESERVED_GRAPH_NAME: '{name}' holds the work items of every tenant; an identity with \
          Admin on it creates it with the graph type Global"
     ))
+}
+
+/// Refuse a graph that a request makes by naming it, when the caller of `context` could not write
+/// it once it is there (MEDULLA-FEDERATED-QUERY-R749.4). Every way that creates a graph for the
+/// rows it is about to write asks this before it creates the first one. The answer is the one of
+/// a graph that exists.
+pub fn admit_graph_made_by_name(
+    state: &ServerState,
+    context: &VerifiedRequestContext,
+    name: &str,
+    graph_type: GraphType,
+) -> Result<(), String> {
+    let caller = context.agent_id();
+    let tenant = CarrierAuthority::from_verified(context)?;
+    // The owner its creation records (MEDULLA-IDENTITY-R765.1).
+    let owner = match graph_type {
+        GraphType::Tenant => tenant.tenant_scope(),
+        _ => caller,
+    };
+    let write = AccessLevel::Write;
+    check_graph_access(
+        &state.isolation,
+        Some(caller),
+        name,
+        graph_type,
+        Some(owner),
+        None,
+        write,
+    )
 }
 
 #[cfg(all(test, feature = "security"))]

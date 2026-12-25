@@ -277,6 +277,49 @@ async fn a_graph_is_deleted_on_the_grant_that_ends_with_it_and_kept_when_that_is
     assert!(state.read().await.registry.get("own-two").is_some());
 }
 
+// spec: MEDULLA-FEDERATED-QUERY-R749.4
+#[tokio::test(flavor = "multi_thread")]
+async fn a_graph_that_was_written_after_its_clean_up_was_decided_is_kept() {
+    use medulla_kernel::kernel::dispatch_support::deleting_at_version;
+    const MADE: &str = "urn:kept:made";
+    let state = durable_state().await;
+    let created = Method::CreateGraph {
+        graph_name: MADE.to_string(),
+        graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+    };
+    let created = send_method(&state, context(WRITER, &["*"]), created).await;
+    assert_eq!(created.refusal_text(), None);
+    grant(&state, MADE).await;
+    let version = async || {
+        let state = state.read().await;
+        let entry = state.registry.get(MADE).expect("the graph");
+        entry.core.version()
+    };
+    let decided_at = version().await;
+    let operations = rmp_serde::to_vec_named(&serde_json::json!([
+        {"op": "add_node", "id": "theirs", "properties": {"type": "Note"}}
+    ]))
+    .expect("encode");
+    let write = Method::MultiGraphBatchUpdate {
+        batches_msgpack: rmp_serde::to_vec_named(&[(MADE, operations)]).expect("encode"),
+    };
+    let written = send_method(&state, context(WRITER, &["*"]), write).await;
+    assert_eq!(written.refusal_text(), None);
+    let delete = |at| {
+        let method = Method::DeleteGraph {
+            graph_name: MADE.to_string(),
+        };
+        deleting_at_version(at, send_method(&state, context(WRITER, &["*"]), method))
+    };
+    let kept = delete(decided_at).await;
+    let text = kept.refusal_text().unwrap_or_default();
+    assert!(text.starts_with("WRITE_CONFLICT: "), "{text}");
+    assert!(stored_in_graph(&state, MADE, "theirs").await);
+    let removed = delete(version().await).await;
+    assert_eq!(removed.refusal_text(), None);
+    assert!(!state.read().await.registry.exists(MADE));
+}
+
 // spec: MEDULLA-IDENTITY-R760.29
 #[cfg(feature = "rdf")]
 #[tokio::test(flavor = "multi_thread")]
@@ -319,6 +362,53 @@ async fn quads_that_waited_are_held_to_the_same_rights() {
         .core
         .node_count();
     assert_eq!(after, before);
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R749.4
+#[cfg(feature = "sparql-http")]
+#[tokio::test(flavor = "multi_thread")]
+async fn quads_into_a_new_graph_the_caller_cannot_write_make_no_graph() {
+    use medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT;
+    let quads = |graph: &str| Method::AddTriples {
+        turtle: String::new(),
+        ntriples: String::new(),
+        nquads: format!("<urn:kept:s> <urn:kept:p> <urn:kept:o> <{graph}> .\n"),
+        trig: String::new(),
+        replace_named: false,
+    };
+    let update = |graph: &str| Method::ApplyMutation {
+        event_type: SPARQL_HTTP_UPDATE_EVENT.to_string(),
+        query: format!(
+            "INSERT DATA {{ GRAPH <urn:kept:mine> {{ <urn:kept:s> <urn:kept:p> <urn:kept:o> }} \
+             GRAPH <{graph}> {{ <urn:kept:s> <urn:kept:p> <urn:kept:o> }} }}"
+        ),
+        idempotency_key: None,
+    };
+    let state = durable_state().await;
+    grant(&state, "urn:kept:mine").await;
+    let ways: [(&str, &dyn Fn(&str) -> Method); 2] =
+        [("urn:kept:quads", &quads), ("urn:kept:update", &update)];
+    for (graph, way) in ways {
+        // The same answer again: the first one left nothing behind.
+        for _ in 0..2 {
+            let refused = send_method(&state, context(WRITER, &["*"]), way(graph)).await;
+            let text = refused.refusal_text().unwrap_or_default();
+            assert!(
+                text.contains("SPARQL_UPDATE_FORBIDDEN: ACCESS_DENIED: "),
+                "{text}"
+            );
+            assert!(!text.contains("compensation"), "{text}");
+            let state = state.read().await;
+            assert!(!state.registry.exists(graph), "{graph} was made");
+            assert!(
+                !state.registry.exists("urn:kept:mine"),
+                "a graph beside it was made"
+            );
+        }
+        grant(&state, graph).await;
+        let written = send_method(&state, context(WRITER, &["*"]), way(graph)).await;
+        assert_eq!(written.refusal_text(), None, "{graph}");
+    }
 }
 
 /// The two writes a coordinator of their own answers, in a build with replication before the

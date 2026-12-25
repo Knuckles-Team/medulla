@@ -826,6 +826,19 @@ async fn delete_declared_graph(
         )
         .await;
     }
+    if let Some(decided_at) = medulla_kernel::kernel::dispatch_support::deleted_at_version() {
+        // The lane is held, so no write comes between this look and the purge.
+        let stands_at = match timed_read(state).await.registry.loaded(graph_name) {
+            Ok(entry) => entry.map(|entry| entry.core.version()),
+            Err(unreadable) => return Response::err(req_id, unreadable),
+        };
+        if stands_at != Some(decided_at) {
+            return Response::err(
+                req_id,
+                "WRITE_CONFLICT: the graph was written after its deletion was decided; it is kept",
+            );
+        }
+    }
     if !state_machine_authorized {
         if let Err(denied) = admit_delete(state, deleter, graph_name).await {
             return Response::err(req_id, denied);

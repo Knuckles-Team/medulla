@@ -229,6 +229,36 @@ async fn a_trust_flag_keeps_what_was_written_on_its_asset_while_it_waited() {
     assert_eq!(stored["flag"], serde_json::json!(["warning"]), "{stored}");
 }
 
+// spec: MEDULLA-FEDERATED-QUERY-R749.4
+#[tokio::test(flavor = "multi_thread")]
+async fn a_branch_the_caller_cannot_write_makes_no_graph() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = state();
+    let branch = BranchRef {
+        tenant: TENANT.to_string(),
+        graph: GRAPH.to_string(),
+        name: "feature/closed".to_string(),
+    };
+    let created = Method::CreateBranch {
+        tenant: branch.tenant.clone(),
+        graph: branch.graph.clone(),
+        name: branch.name.clone(),
+        base_engine_version: None,
+    };
+    done(&state, created).await;
+    let written = Method::BranchWrite {
+        tenant: branch.tenant.clone(),
+        graph: branch.graph.clone(),
+        branch: branch.name.clone(),
+        mutation: Box::new(node("n", serde_json::json!({"type": "Note"}))),
+    };
+    let refused = call(&state, written).await;
+    let text = refused.refusal_text().unwrap_or_default();
+    assert!(text.starts_with("ACCESS_DENIED: "), "{text}");
+    let target = branch_target_graph(&branch);
+    assert!(!state.read().await.registry.exists(&target), "{target}");
+}
+
 // spec: MEDULLA-DURABLE-KERNEL-R956
 #[tokio::test(flavor = "multi_thread")]
 async fn a_merge_into_main_sees_the_row_that_main_changed_while_it_waited() {
