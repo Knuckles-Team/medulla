@@ -71,6 +71,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T410 [US2] MEDULLA-TYPED-PACKS-R041.4 Damaged server registrations are counted and named
 - [ ] T411 [US2] MEDULLA-TYPED-PACKS-R041.5 A pack is checked before the lock of its tenant
 - [ ] T422 [US2] MEDULLA-TYPED-PACKS-R041.6 Imports of different connectors share a commit
+- [ ] T3441 [US2] MEDULLA-TYPED-PACKS-R041.8 An attestation holds the locks of an import, not the tenant alone
 - [ ] T063 [US2] MEDULLA-TYPED-PACKS-R042.1 Native capability annotation admission
 - [ ] T064 [US2] MEDULLA-TYPED-PACKS-R042.2 Served capability claim and refusal proof
 - [ ] T065 [US2] MEDULLA-TYPED-PACKS-R043 Modality annotations on pack entries
