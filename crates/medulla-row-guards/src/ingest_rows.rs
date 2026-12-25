@@ -109,8 +109,26 @@ fn is_stub(row: &Row) -> bool {
     row.get("stub").and_then(Value::as_bool) == Some(true)
 }
 
+/// The property that holds the description of a record that a review approved, and the one that
+/// holds what the source says beside it (MEDULLA-TYPED-PACKS-R801.7).
+pub const APPROVED_DESCRIPTION: &str = "approved_description";
+pub const SOURCE_DESCRIPTION: &str = "source_description";
+
+/// Keep the approved description of the stored row `before` in the `row` a source sends anew.
+/// The text of the source stands beside it.
+fn keep_approved_description(before: &Row, row: &mut Row) {
+    let Some(approved) = before.get(APPROVED_DESCRIPTION) else {
+        return;
+    };
+    if let Some(sent) = row.insert("description".into(), approved.clone()) {
+        row.insert(SOURCE_DESCRIPTION.into(), sent);
+    }
+    row.insert(APPROVED_DESCRIPTION.into(), approved.clone());
+}
+
 /// `methods` of an ingest by `agent`, with the name of who first brought each record in. A
-/// record that is replaced keeps its name and whom the administrator shared it with.
+/// record that is replaced keeps its name, whom the administrator shared it with, and the
+/// description a review approved.
 pub fn name_who_brought_in(
     rows: &dyn StoredNodeRows,
     agent: &str,
@@ -148,6 +166,7 @@ pub fn name_who_brought_in(
                     row.insert(key.into(), kept.clone());
                 }
             }
+            keep_approved_description(&before, &mut row);
         } else if named.is_some() {
             continue;
         }
@@ -222,6 +241,31 @@ mod tests {
         assert!(!sent(&rows, "paper:x", serde_json::json!({"stub": true}))
             .contains_key(BROUGHT_IN_BY_KEY));
         assert!(!sent(&rows, "fact_pair:x", serde_json::json!({})).contains_key(BROUGHT_IN_BY_KEY));
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R801.7
+    #[test]
+    fn a_record_sent_anew_keeps_its_approved_description() {
+        let rows = Rows(vec![
+            (
+                "source:1",
+                serde_json::json!({
+                    "description": "approved", APPROVED_DESCRIPTION: "approved",
+                    SOURCE_DESCRIPTION: "old", "name": "old"
+                }),
+            ),
+            ("source:2", serde_json::json!({"description": "old"})),
+        ]);
+        let anew = || serde_json::json!({"description": "new", "name": "new"});
+        let row = sent(&rows, "source:1", anew());
+        assert_eq!(row["description"], "approved");
+        assert_eq!(row[SOURCE_DESCRIPTION], "new");
+        assert_eq!(row["name"], "new");
+        // A source that says nothing leaves the approved text alone.
+        let row = sent(&rows, "source:1", serde_json::json!({"name": "new"}));
+        assert_eq!(row["description"], "approved");
+        assert!(!row.contains_key(SOURCE_DESCRIPTION));
+        assert_eq!(sent(&rows, "source:2", anew())["description"], "new");
     }
 
     // spec: MEDULLA-IDENTITY-R944
