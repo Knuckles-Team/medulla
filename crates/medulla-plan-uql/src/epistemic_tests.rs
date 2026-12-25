@@ -14,6 +14,7 @@ use serde_json::json;
 
 use medulla_exec::exec::PlanExt;
 use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::StageInput;
 use medulla_query_types::wire::{Op, Plan};
 
 fn blob(v: serde_json::Value) -> Vec<u8> {
@@ -131,6 +132,34 @@ fn supported_by_seeds_outgoing_support() {
         node_id: "claim1".into(),
     }]);
     assert_eq!(run(&plan, &ctx), vec!["derived1".to_string()]);
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R022
+/// Behind a step that left nothing, no belief operator reads the beliefs again.
+#[test]
+fn no_belief_operator_seeds_behind_an_empty_step() {
+    let (view, sem) = beliefs();
+    let ctx = PlanCtx::new(&view, &sem);
+    let node_id = || "claim1".to_string();
+    for op in [
+        Op::EvidenceFor {
+            claim_id: node_id(),
+        },
+        Op::Contradicts { node_id: node_id() },
+        Op::SupportedBy { node_id: node_id() },
+        Op::ExplainBelief { node_id: node_id() },
+        Op::BeliefAsOf { ts: 600.0 },
+    ] {
+        assert!(
+            !run(&Plan::new(vec![op.clone()]), &ctx).is_empty(),
+            "{op:?}"
+        );
+        let nothing = Op::Scan {
+            label: "NoSuchLabel".into(),
+        };
+        let behind = run(&Plan::new(vec![nothing, op.clone()]), &ctx);
+        assert!(behind.is_empty(), "{op:?}: {behind:?}");
+    }
 }
 
 /// THE COMPOSE PROOF: `[Scan, EvidenceFor, Rank]` composes in ONE plan — a label scan
@@ -297,7 +326,8 @@ fn evidence_for_runs_once_per_input_row() {
     let ctx = PlanCtx::new(&view, &sem);
     let input =
         medulla_exec_incremental::rowset::RowSet::from_ids(["c2".to_string(), "c1".to_string()]);
-    let out = medulla_exec::exec::apply(&Op::EvidenceForEach, input, &ctx).unwrap();
+    let out =
+        medulla_exec::exec::apply(&Op::EvidenceForEach, StageInput::Rows(input), &ctx).unwrap();
     assert_eq!(
         out.ids(),
         vec!["e2".to_string(), "e3".to_string(), "e1".to_string()]
@@ -305,7 +335,7 @@ fn evidence_for_runs_once_per_input_row() {
     // An empty input gives an empty output: there is no seed form.
     let empty = medulla_exec::exec::apply(
         &Op::EvidenceForEach,
-        medulla_exec_incremental::rowset::RowSet::new(),
+        StageInput::Rows(medulla_exec_incremental::rowset::RowSet::new()),
         &ctx,
     )
     .unwrap();
@@ -339,12 +369,13 @@ fn contradicts_runs_once_per_input_row() {
     let ctx = PlanCtx::new(&view, &sem);
     let input =
         medulla_exec_incremental::rowset::RowSet::from_ids(["c2".to_string(), "c1".to_string()]);
-    let out = medulla_exec::exec::apply(&Op::ContradictsEach, input, &ctx).unwrap();
+    let out =
+        medulla_exec::exec::apply(&Op::ContradictsEach, StageInput::Rows(input), &ctx).unwrap();
     assert_eq!(out.ids(), vec!["x2".to_string(), "x1".to_string()]);
     // An empty input gives an empty output: there is no seed form.
     let empty = medulla_exec::exec::apply(
         &Op::ContradictsEach,
-        medulla_exec_incremental::rowset::RowSet::new(),
+        StageInput::Rows(medulla_exec_incremental::rowset::RowSet::new()),
         &ctx,
     )
     .unwrap();

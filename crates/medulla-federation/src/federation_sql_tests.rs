@@ -17,7 +17,7 @@ use medulla_query_types::wire::ForeignSourceSpec;
 use crate::federation_opt::fuse_foreign;
 use medulla_exec::exec::apply;
 use medulla_exec_incremental::exec::PlanCtx;
-use medulla_exec_incremental::rowset::RowSet;
+use medulla_exec_incremental::rowset::{RowSet, StageInput};
 use medulla_query_types::wire::Op;
 
 /// The rows a `MockSql` would return — the SAME `(id, score?)` currency the real
@@ -45,7 +45,7 @@ fn sql_foreign_join_with_local_equals_manual_join() {
         &Op::Scan {
             label: "Doc".into(),
         },
-        RowSet::new(),
+        StageInput::NoneYet,
         &ctx,
     )
     .unwrap();
@@ -56,7 +56,7 @@ fn sql_foreign_join_with_local_equals_manual_join() {
                 n: 2023.0,
             }],
         },
-        local,
+        StageInput::Rows(local),
         &ctx,
     )
     .unwrap();
@@ -78,11 +78,11 @@ fn sql_foreign_join_with_local_equals_manual_join() {
         &Op::Rank {
             query: query.clone(),
         },
-        fused,
+        StageInput::Rows(fused),
         &ctx,
     )
     .unwrap();
-    let fused = apply(&Op::Limit { k: 10 }, fused, &ctx).unwrap();
+    let fused = apply(&Op::Limit { k: 10 }, StageInput::Rows(fused), &ctx).unwrap();
 
     // ── the manual join (the oracle) ──
     let local_filtered: HashSet<&str> = ["d1", "d2", "d4", "d5"].into_iter().collect();
@@ -120,7 +120,7 @@ fn sql_foreign_scan_as_a_pure_source_replaces_the_input() {
         &Op::Scan {
             label: "Doc".into(),
         },
-        RowSet::new(),
+        StageInput::NoneYet,
         &ctx,
     )
     .unwrap();

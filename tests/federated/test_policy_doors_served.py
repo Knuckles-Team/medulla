@@ -1008,6 +1008,55 @@ def test_no_step_of_a_plan_meets_a_row_the_filter_hides(doors: Doors) -> None:
         assert f"{doors.label}-eu" in _text(_uql(doors, text))
 
 
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R022")
+@pytest.mark.parametrize("bound", [False, True], ids=["no-policy", "row-filter"])
+def test_an_empty_step_makes_no_later_step_read_the_graph(
+    doors: Doors, bound: bool
+) -> None:
+    """A step behind another one narrows what it is given, also when that is nothing."""
+    label = doors.label
+    hidden = {"type": f"{label}Alone", "region": "us", "note": "kept"}
+    doors.system.nodes.add(f"{label}-alone", hidden | {"_shared_scope": "org"})
+    one, alone = f"MATCH (:{label})", f"MATCH (:{label}Alone)"
+    where, eu = "WHERE note IS NOT NULL", "WHERE region = 'eu'"
+    # What a cut left is filtered no more under a policy: such a plan refuses.
+    cuts = [
+        f"{one} |> LIMIT 0 |> {where}",
+        f"{one} |> SKIP 90000 |> {where}",
+        f"{one} |> LIMIT 0 |> {eu} |> {where}",
+        f"{one} |> LIMIT 0 |> {where} |> ORDER BY region |> LIMIT 5",
+        f"{one} |> LIMIT 0 |> AS OF @4000000000",
+    ]
+    empty = [
+        f"{alone} |> {eu} |> {where}",
+        f"MATCH (:{label}None) |> {where}",
+        f"{one} |> WHERE region = 'nowhere' |> {where}",
+        f"{one} |> WHERE region = 'nowhere' |> {where} |> ORDER BY region |> LIMIT 5",
+    ]
+    if bound:
+        BINDING["row_filter"](doors)
+        # The policy leaves nothing of this label.
+        empty += [f"{alone} |> {where}", f"{alone} |> {where} |> {where}"]
+        for text in cuts:
+            with pytest.raises(Exception, match=REFUSED):
+                _uql(doors, text)
+    else:
+        assert f"{label}-alone" in _text(_uql(doors, f"{alone} |> {where}"))
+        empty += cuts
+    for text in empty:
+        told = _text(_uql(doors, text))
+        assert f"{label}-" not in told, (text, told)
+        with pytest.raises(Exception, match="NOTHING_HERE"):
+            _uql(doors, f"{text} |> REQUIRE NONEMPTY 'NOTHING_HERE'")
+    scan, any_row = {"Scan": {"label": f"{label}Alone"}}, {"Filter": {"preds": []}}
+    of_eu = {"Filter": {"preds": [{"Eq": {"prop": "region", "value": "eu"}}]}}
+    told = _text(doors.native("UnifiedQuery", plan={"ops": [scan, of_eu, any_row]}))
+    assert f"{label}-" not in told, told
+    # The first step of a plan still reads the graph.
+    first = _text(doors.native("UnifiedQuery", plan={"ops": [any_row]}))
+    assert f"{label}-eu" in first and (f"{label}-us" in first) is not bound
+
+
 def test_no_later_scan_of_a_plan_lifts_the_row_filter(doors: Doors) -> None:
     """A scan drops the rows it is given and reads the graph again."""
     label = doors.label

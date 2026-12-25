@@ -744,9 +744,9 @@ impl SchemaContext {
                     }
                     _ => return Err(SchemaViolation::UnboundForeignSource),
                 }
-                // JOIN intersects incoming ids when nonempty, but reseeds from
-                // the foreign source when empty. Both paths later rematerialize
-                // properties from this same local snapshot.
+                // JOIN intersects the incoming ids, or reads the foreign source as the
+                // first stage. Both paths later rematerialize properties from this same
+                // local snapshot.
                 Ok((op.clone(), Scope::AnyLocal))
             }
             Op::Attribute {

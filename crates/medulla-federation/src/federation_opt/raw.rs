@@ -168,12 +168,11 @@ pub(crate) fn raw_scan(
         ]),
         &mut cost,
     )?;
-    let joined = join && !input.is_empty();
     let keep = input.id_set();
     let candidates: Vec<(String, Option<f32>)> = found
         .rows()
         .iter()
-        .filter(|row| !joined || keep.contains(row.id.as_str()))
+        .filter(|row| !join || keep.contains(row.id.as_str()))
         .map(|row| (row.id.clone(), row.score))
         .collect();
     let readable = if candidates.is_empty() {

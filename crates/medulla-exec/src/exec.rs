@@ -44,7 +44,7 @@ use medulla_exec_incremental::exec::Reranker;
 use medulla_exec_incremental::exec::TextEmbedder;
 #[cfg(feature = "timeseries")]
 use medulla_exec_incremental::exec::{tsdb_scan_op, CommittedSeries};
-use medulla_exec_incremental::rowset::RowSet;
+use medulla_exec_incremental::rowset::{RowSet, StageInput};
 use medulla_query_types::wire::TimeAxis;
 use medulla_query_types::wire::{Op, Plan, Pred};
 
@@ -549,19 +549,19 @@ fn step_at<F>(
     ops: &[Op],
     at: usize,
     op: &Op,
-    cur: RowSet,
+    cur: StageInput,
     ctx: &PlanCtx,
     step: &mut F,
 ) -> Result<RowSet, String>
 where
-    F: FnMut(&Op, RowSet, &PlanCtx) -> Result<RowSet, String>,
+    F: FnMut(&Op, StageInput, &PlanCtx) -> Result<RowSet, String>,
 {
     match vector_rank::rank_then_limit(ops, at) {
-        Some((query, k)) => vector_rank::rank_limit(ctx, query, cur, k),
+        Some((query, k)) => vector_rank::rank_limit(ctx, query, cur.into_rows(), k),
         None => match vector_rank::rank_embed_then_limit(ops, at) {
             Some((text, k)) => {
                 let query = embed_rank_query(ctx, text)?;
-                vector_rank::rank_limit(ctx, &query, cur, k)
+                vector_rank::rank_limit(ctx, &query, cur.into_rows(), k)
             }
             None => step(op, cur, ctx),
         },
@@ -586,12 +586,12 @@ pub(crate) fn run_with_adaptive_reopt<F>(
     mut step: F,
 ) -> Result<RowSet, String>
 where
-    F: FnMut(&Op, RowSet, &PlanCtx) -> Result<RowSet, String>,
+    F: FnMut(&Op, StageInput, &PlanCtx) -> Result<RowSet, String>,
 {
     // MEDULLA-FEDERATED-QUERY-R731: one meter over every executed stage's output rows; an
     // interactive run refuses the moment the sum passes its bound.
     let mut touched = 0_usize;
-    let mut step = move |op: &Op, cur: RowSet, ctx: &PlanCtx| -> Result<RowSet, String> {
+    let mut step = move |op: &Op, cur: StageInput, ctx: &PlanCtx| -> Result<RowSet, String> {
         let out = step(op, cur, ctx)?;
         touched = touched.saturating_add(out.len());
         ctx.budget.check_interactive(touched)?;
@@ -600,21 +600,21 @@ where
     if !crate::optimizer::enabled() {
         // The global cost-optimizer kill-switch also disables the runtime feedback
         // loop below — byte-for-byte the pre-optimizer left fold.
-        let mut cur = RowSet::new();
+        let mut cur = StageInput::NoneYet;
         for (at, op) in ops.iter().enumerate() {
             let started = std::time::Instant::now();
-            cur = step_at(ops, at, op, cur, ctx, &mut step)?;
+            cur = StageInput::Rows(step_at(ops, at, op, cur, ctx, &mut step)?);
             if let Some(recorder) = &ctx.op_costs {
                 recorder.record(op, 0.0, elapsed_us(started));
             }
         }
-        return Ok(cur);
+        return Ok(cur.into_rows());
     }
 
     use crate::cost::{Cardinality, ModalityCardinality, PlanStats};
 
     let card = ModalityCardinality::new(PlanStats::collect(ctx));
-    let mut cur = RowSet::new();
+    let mut cur = StageInput::NoneYet;
     let mut estimated_in = 0.0_f64;
     // The not-yet-executed op list — `reoptimize_remaining` may replace its TAIL
     // (everything after the op about to run) each iteration, so this can grow/shrink
@@ -626,11 +626,12 @@ where
         let op = remaining[i].clone();
         let estimated_out = card.rows_out(&op, estimated_in, ctx);
         let started = std::time::Instant::now();
-        cur = step_at(&remaining, i, &op, cur, ctx, &mut step)?;
+        let out = step_at(&remaining, i, &op, cur, ctx, &mut step)?;
         if let Some(recorder) = &ctx.op_costs {
             recorder.record(&op, estimated_out, elapsed_us(started));
         }
-        let actual_out = cur.len() as f64;
+        let actual_out = out.len() as f64;
+        cur = StageInput::Rows(out);
 
         // Learned-cost online training (CONCEPT:MEDULLA-KG.query.adaptive-reoptimization, W4.12
         // phase 2, opt-in): feed this op's real (static-estimate, actual) pair to the
@@ -680,7 +681,7 @@ where
         estimated_in = actual_out;
         i += 1;
     }
-    Ok(cur)
+    Ok(cur.into_rows())
 }
 
 /// Ergonomic `plan.execute(&ctx)` over the foreign [`Plan`] wire DTO (the orphan
@@ -813,14 +814,20 @@ fn rank_text(ctx: &PlanCtx, input: &RowSet, query: &str) -> RowSet {
 /// MORE branches out-ranks one strong in only one — the property that makes the fused
 /// query beat any single branch alone.
 #[cfg(feature = "text")]
-fn fuse_rrf(ctx: &PlanCtx, input: &RowSet, branches: &[Vec<Op>], k: f32) -> Result<RowSet, String> {
+fn fuse_rrf(
+    ctx: &PlanCtx,
+    input: &StageInput,
+    branches: &[Vec<Op>],
+    k: f32,
+) -> Result<RowSet, String> {
     let mut ranked: Vec<Vec<String>> = Vec::with_capacity(branches.len());
     let mut sets: Vec<RowSet> = Vec::with_capacity(branches.len());
     for branch in branches {
         let mut cur = input.clone();
         for op in branch {
-            cur = apply(op, cur, ctx)?;
+            cur = StageInput::Rows(apply(op, cur, ctx)?);
         }
+        let cur = cur.into_rows();
         ranked.push(cur.ids());
         sets.push(cur);
     }
@@ -888,15 +895,15 @@ fn carry_source_cells(fused: RowSet, sets: &[RowSet]) -> RowSet {
     fused.with_texts(texts).with_values(values)
 }
 
-/// SOURCE **or** FILTER (OWL, CONCEPT:MEDULLA-KG.query.native-time-series) — dispatches on whether `input` carries
-/// rows. With an EMPTY input it is a pure SOURCE (today's behavior, unchanged): every
-/// OWL-inferred, confidence-scored member of `target_class` seeds the RowSet. With a
-/// NON-EMPTY input it acts MID-PIPELINE as a confidence-preserving FILTER: keep only the
+/// SOURCE **or** FILTER (OWL, CONCEPT:MEDULLA-KG.query.native-time-series) — dispatches on the
+/// stage's place. As the FIRST stage it is a pure SOURCE: every
+/// OWL-inferred, confidence-scored member of `target_class` seeds the RowSet. Behind another
+/// stage it acts MID-PIPELINE as a confidence-preserving FILTER: keep only the
 /// incoming rows that are ALSO inferred members, preserving the incoming order/scores via
 /// [`RowSet::intersect_keep_order`] — the SAME idiom `as_of_filter` uses. That makes
 /// `Rank → Reason → Traverse` legal: reasoning narrows a vector-ranked candidate set in
 /// the middle of a plan, not only as a leaf source. The reasoner runs identically either
-/// way; only the compose step differs, so the empty-input path is byte-for-byte the old
+/// way; only the compose step differs, so the first stage is exactly
 /// `reason_source`.
 #[cfg(feature = "owl")]
 fn reason_op(
@@ -904,14 +911,14 @@ fn reason_op(
     // CONCEPT:MEDULLA-KG.query.reason-decay-in-plan — the ctx's `(now, half_life)` decay context, so
     // the inferred-membership scores are Ebbinghaus-decayed IN-PLAN. `None` ⇒ decay-neutral.
     decay: Option<(u64, f64)>,
-    input: RowSet,
+    input: StageInput,
     target_class: &str,
     ontology: &str,
 ) -> Result<RowSet, String> {
-    if input.is_empty() {
-        return reason_source(view, decay, target_class, ontology);
-    }
     let inferred = reason_source(view, decay, target_class, ontology)?;
+    let StageInput::Rows(input) = input else {
+        return Ok(inferred);
+    };
     let keep = inferred.id_set();
     Ok(input.intersect_keep_order(&keep))
 }
@@ -1017,22 +1024,22 @@ fn live_at(blob: &[u8], ts: u64, from_key: &str, until_key: &str) -> bool {
 
 /// Narrow `input` to rows live at `ts` on the `axis` timeline (CONCEPT:AU-KG.compute.kg-2).
 /// Order-preserving (a vector-`Rank`-then-`AS OF` plan stays ranked, via
-/// [`RowSet::intersect_keep_order`]). When `input` is empty the op acts as a source,
+/// [`RowSet::intersect_keep_order`]). As the first stage the op is a source,
 /// yielding every node live at `ts`.
-fn as_of_filter(view: &GraphView, input: RowSet, ts: f64, axis: TimeAxis) -> RowSet {
+fn as_of_filter(view: &GraphView, input: StageInput, ts: f64, axis: TimeAxis) -> RowSet {
     let ts = ts.max(0.0) as u64;
     let (from_key, until_key) = match axis {
         TimeAxis::Valid => ("valid_from", "valid_until"),
         TimeAxis::Transaction => ("tx_from", "tx_to"),
     };
-    if input.is_empty() {
+    let StageInput::Rows(input) = input else {
         let ids = view
             .node_properties
             .iter()
             .filter(|(_, blob)| live_at(blob.as_slice(), ts, from_key, until_key))
             .map(|(id, _)| id.clone());
         return RowSet::from_ids(ids);
-    }
+    };
     let kept: HashSet<&str> = input
         .rows()
         .iter()
@@ -1568,7 +1575,7 @@ fn sort_by_score_desc(mut scored: Vec<(String, f32)>) -> Vec<(String, f32)> {
 /// (NE-216) `Pred::Spatial*` variants can still be present on the wire (`medulla-types/geo` is
 /// requested unconditionally now — see `Cargo.toml`), so such a build errors explicitly on
 /// a spatial predicate instead of silently treating it as relational.
-fn filter_op(ctx: &PlanCtx, preds: &[Pred], input: RowSet) -> Result<RowSet, String> {
+fn filter_op(ctx: &PlanCtx, preds: &[Pred], input: StageInput) -> Result<RowSet, String> {
     // Partition per-row preds (spatial via medulla-geo, JSON via medulla-core::jsonpath —
     // CONCEPT:MEDULLA-KG.compute.json-deep-indexing) from relational preds lowered to SQL.
     // DataFusion has neither spatial nor JSONPath, so each is split out and applied
@@ -1593,13 +1600,12 @@ fn filter_op(ctx: &PlanCtx, preds: &[Pred], input: RowSet) -> Result<RowSet, Str
         relational.push(p.clone());
     }
 
-    // Predicate pushdown across the modality boundary: when the input is already a
-    // candidate set (from a prior TRAVERSE/RANK), restrict the relational scan to those
-    // ids (`id IN (...)`) instead of the whole graph.
-    let restrict: Option<Vec<String>> = if input.is_empty() {
-        None
-    } else {
-        Some(input.ids())
+    // Predicate pushdown across the modality boundary: behind another stage the relational
+    // scan is restricted to the ids given (`id IN (...)`) instead of the whole graph; an
+    // empty set of them is no reason to read it.
+    let restrict: Option<Vec<String>> = match &input {
+        StageInput::NoneYet => None,
+        StageInput::Rows(rows) => Some(rows.ids()),
     };
     // ID/POINT-LOOKUP FAST PATH (CONCEPT:MEDULLA-KG.query.point-lookup-fast-path, RANK-10
     // assimilation): a lone equality on the graph's own reserved `id` column is exactly
@@ -1612,11 +1618,12 @@ fn filter_op(ctx: &PlanCtx, preds: &[Pred], input: RowSet) -> Result<RowSet, Str
     let passed = relational_ids(ctx.view, &relational, restrict.as_deref())?;
     // Preserve the input's order (so a vector-first plan stays ranked); if there was no
     // input (Filter is the source), the SQL order is the order.
-    let mut out = if input.is_empty() {
-        RowSet::from_ids(passed)
-    } else {
-        let passed_set: HashSet<&str> = passed.iter().map(String::as_str).collect();
-        input.intersect_keep_order(&passed_set)
+    let mut out = match input {
+        StageInput::NoneYet => RowSet::from_ids(passed),
+        StageInput::Rows(rows) => {
+            let passed_set: HashSet<&str> = passed.iter().map(String::as_str).collect();
+            rows.intersect_keep_order(&passed_set)
+        }
     };
 
     // Apply each spatial predicate against the stored per-row geometry (order-preserving).
@@ -2175,15 +2182,15 @@ fn linked_ids(
 }
 
 /// SOURCE/FILTER shape shared by `EvidenceFor`/`Contradicts`/`SupportedBy`/`ExplainBelief`
-/// (CONCEPT:MEDULLA-KG.epistemic.epistemic-substrate): an empty `input` (leaf position) SEEDS the
-/// RowSet with `matches`; a non-empty `input` (mid-pipeline) narrows it to the rows that are
+/// (CONCEPT:MEDULLA-KG.epistemic.epistemic-substrate): the first stage SEEDS the
+/// RowSet with `matches`; behind another stage it narrows `input` to the rows that are
 /// ALSO in `matches`, preserving `input`'s order — the same seed-or-filter shape
 /// `as_of_filter` already uses.
 #[cfg(feature = "epistemic")]
-fn seed_or_filter(input: RowSet, matches: &HashSet<String>) -> RowSet {
-    if input.is_empty() {
+fn seed_or_filter(input: StageInput, matches: &HashSet<String>) -> RowSet {
+    let StageInput::Rows(input) = input else {
         return RowSet::from_ids(matches.iter().cloned());
-    }
+    };
     let keep: HashSet<&str> = matches.iter().map(|s| s.as_str()).collect();
     input.intersect_keep_order(&keep)
 }
@@ -2192,7 +2199,7 @@ fn seed_or_filter(input: RowSet, matches: &HashSet<String>) -> RowSet {
 #[cfg(feature = "epistemic")]
 fn linked_op(
     view: &GraphView,
-    input: RowSet,
+    input: StageInput,
     node_id: &str,
     kinds: &[medulla_epistemic::EdgeKind],
     direction: EdgeDir,
@@ -2205,7 +2212,7 @@ fn linked_op(
 /// `EvidenceFor { claim_id }` — the nodes with an INCOMING `Supports` edge into
 /// `claim_id` (CONCEPT:MEDULLA-KG.epistemic.epistemic-substrate).
 #[cfg(feature = "epistemic")]
-fn evidence_for_op(view: &GraphView, input: RowSet, claim_id: &str) -> RowSet {
+fn evidence_for_op(view: &GraphView, input: StageInput, claim_id: &str) -> RowSet {
     linked_op(
         view,
         input,
@@ -2270,7 +2277,7 @@ pub(crate) fn contradicts_each_op(view: &GraphView, input: RowSet) -> RowSet {
 /// into `node_id` (an attack is a stronger contradiction, so both count,
 /// CONCEPT:MEDULLA-KG.epistemic.epistemic-substrate).
 #[cfg(feature = "epistemic")]
-fn contradicts_op(view: &GraphView, input: RowSet, node_id: &str) -> RowSet {
+fn contradicts_op(view: &GraphView, input: StageInput, node_id: &str) -> RowSet {
     linked_op(
         view,
         input,
@@ -2286,7 +2293,7 @@ fn contradicts_op(view: &GraphView, input: RowSet, node_id: &str) -> RowSet {
 /// `SupportedBy { node_id }` — the nodes reached by an OUTGOING `Supports` edge FROM
 /// `node_id` (the mirror direction of `EvidenceFor`, CONCEPT:MEDULLA-KG.epistemic.epistemic-substrate).
 #[cfg(feature = "epistemic")]
-fn supported_by_op(view: &GraphView, input: RowSet, node_id: &str) -> RowSet {
+fn supported_by_op(view: &GraphView, input: StageInput, node_id: &str) -> RowSet {
     linked_op(
         view,
         input,
@@ -2303,7 +2310,7 @@ fn supported_by_op(view: &GraphView, input: RowSet, node_id: &str) -> RowSet {
 /// candidate set to reach a supporting/contradicting node not itself live at `ts`) and
 /// pinned via [`medulla_epistemic::BeliefGraph::pinned_at`] for provenance.
 #[cfg(feature = "epistemic")]
-fn belief_as_of_op(ctx: &PlanCtx, input: RowSet, ts: f64) -> RowSet {
+fn belief_as_of_op(ctx: &PlanCtx, input: StageInput, ts: f64) -> RowSet {
     let filtered = as_of_filter(ctx.view, input, ts, TimeAxis::Transaction);
     let bg = medulla_epistemic::BeliefGraph::from_graph_view(ctx.view)
         .pinned_at(medulla_epistemic::TimeAxis::Transaction, ts.max(0.0) as u64);
@@ -2384,16 +2391,16 @@ pub fn explain_belief_tree(ctx: &PlanCtx, node_id: &str) -> medulla_epistemic::J
 /// the queryable, composes-in-plan projection of it; [`explain_belief_tree`] above returns
 /// the verbatim tree for the standalone `Method::ExplainBelief` wire surface.
 #[cfg(feature = "epistemic")]
-fn explain_belief_op(ctx: &PlanCtx, input: RowSet, node_id: &str) -> RowSet {
+fn explain_belief_op(ctx: &PlanCtx, input: StageInput, node_id: &str) -> RowSet {
     let bg = medulla_epistemic::BeliefGraph::from_graph_view(ctx.view);
     let policy = belief_policy(ctx);
     let jg = medulla_epistemic::explain_belief(&bg, node_id, &policy);
     let mut flat: Vec<(String, f32)> = Vec::new();
     let mut seen = HashSet::new();
     flatten_proof(&jg.root, &mut flat, &mut seen);
-    if input.is_empty() {
+    let StageInput::Rows(input) = input else {
         return RowSet::from_scored(flat);
-    }
+    };
     let scores: std::collections::HashMap<&str, f32> =
         flat.iter().map(|(id, s)| (id.as_str(), *s)).collect();
     let scored = input

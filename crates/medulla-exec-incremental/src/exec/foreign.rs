@@ -8,7 +8,7 @@ use medulla_query_types::wire::{ForeignSourceSpec, KeptPlanReport};
 
 use super::PlanCtx;
 use crate::budget::FederationBudget;
-use crate::rowset::RowSet;
+use crate::rowset::{RowSet, StageInput};
 use medulla_query_types::wire::Op;
 
 /// One remote fragment of the current query, as the UQL stage report shows it.
@@ -36,11 +36,12 @@ pub trait ForeignExecutor: Sync {
         ops
     }
 
-    /// `Op::ForeignScan { source, join }`: a source read, or a foreign∩local join.
+    /// `Op::ForeignScan { source, join }`: a source read, or a foreign∩local join. A join as the
+    /// first stage reads the source; one behind an empty stage is empty.
     fn foreign_scan(
         &self,
         op: &Op,
-        input: RowSet,
+        input: StageInput,
         source: &ForeignSourceSpec,
         join: bool,
         ctx: &PlanCtx,

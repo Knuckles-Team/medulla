@@ -231,8 +231,7 @@ fn source_times_transform_matrix() {
 }
 
 /// Edge case — EMPTY source: every transform on an empty candidate set must still
-/// agree between the two executors (some ops re-seed as a SOURCE on empty input —
-/// exactly the MEDULLA-405 behavior the DAG optimizer must never perturb).
+/// agree between the two executors.
 #[test]
 fn empty_source_every_transform() {
     let (view, semantic) = build_docs();

@@ -29,14 +29,12 @@
 //!
 //! ## Why the reorders are answer-preserving (the MEDULLA-405 boundary)
 //!
-//! Op composition is NOT freely commutative: an intermediate EMPTY `RowSet` flips the FOLLOWING
-//! op (`AsOf` / `Filter` / `Reason` / `Rank`) into SOURCE mode and re-seeds the whole graph
-//! (MEDULLA-405, pinned by `plan_proptest::empty_intermediate_reseeds_source_breaks_commute`). So
-//! this engine only ever:
+//! An empty intermediate stays empty (`plan_proptest::an_empty_intermediate_stays_empty`), so
+//! narrowing ops commute. The guards below date from the time it did not; they hold rewrites
+//! back that would be right, and never let a wrong one through. This engine only ever:
 //!  * reorders an ADJACENT pair (adjacency is the structural proof the two operate over the
 //!    SAME id-set — a `Traverse`/`Scan` between them changes the seed, so they never cross it);
-//!  * reorders a NARROWER against a `Rank` only (NEVER narrower-vs-narrower — that is the exact
-//!    MEDULLA-405 witness, which must keep differing);
+//!  * reorders a NARROWER against a `Rank` only (never narrower-vs-narrower);
 //!  * requires the pair's input to come from a preceding SOURCE (index ≥ 1), and BOTH candidate
 //!    intermediates to stay ≥ 1 row (the proven non-empty regime), skipping the reorder
 //!    otherwise. In that regime a single-`Rank` commuting pair yields the identical result SET

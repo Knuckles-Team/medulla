@@ -10,8 +10,10 @@
 //!    a pure function of the snapshot — the read-side of snapshot isolation);
 //!  * **`LIMIT` after `RANK` is a stable prefix** — `[… Rank, Limit k]` is exactly the
 //!    first `k` rows of `[… Rank]`;
-//!  * **a safe `FILTER` / `AS OF` commutes past the other** — both are row-set
-//!    conjunctive filters, so `[Filter, AsOf]` and `[AsOf, Filter]` agree as sets.
+//!  * **`FILTER` and `AS OF` commute** — both only drop rows, so `[Filter, AsOf]` and
+//!    `[AsOf, Filter]` agree as sets;
+//!  * **an empty intermediate stays empty** — a random plan answers what a simple reference
+//!    answers, with and without a row filter.
 
 use crate::common;
 
@@ -155,15 +157,10 @@ proptest! {
         prop_assert_eq!(limited.ids(), expected, "LIMIT k must be the first k ranked rows");
     }
 
-    /// A safe `FILTER` and `AS OF` COMMUTE **in the non-emptying regime**: both are
-    /// conjunctive row-set filters, so applying them in either order yields the SAME set —
-    /// PROVIDED neither intermediate empties the candidate set (an empty intermediate flips
-    /// the following op into SOURCE mode and breaks the law; see MEDULLA-405 in
-    /// docs/north_star.md and `empty_intermediate_reseeds_source_breaks_commute` below).
-    /// The bounds keep `AS OF` in `[150,200)` (e1 & e2 both live) and the level threshold
-    /// below every Event's level, so BOTH orders keep `{e1,e2}` non-empty throughout.
+    /// `FILTER` and `AS OF` commute: both only drop rows, so either order yields the SAME
+    /// set, also when the first of them leaves nothing.
     #[test]
-    fn filter_and_asof_commute_in_nonempty_regime(ts in 150u64..200, level in 0i64..2) {
+    fn filter_and_asof_commute(ts in 0u64..400, level in 0i64..12) {
         let (view, semantic) = build_events();
         let ctx = PlanCtx::new(&view, &semantic);
         let filter = Op::Filter { preds: vec![Pred::GtNum { prop: "level".into(), n: level as f64 }] };
@@ -178,22 +175,21 @@ proptest! {
             &ctx,
         ).unwrap();
 
-        // Non-emptiness precondition of the law (also documents the regime).
-        prop_assume!(!fa.is_empty() && !af.is_empty());
-        prop_assert_eq!(ids_sorted(&fa), ids_sorted(&af), "FILTER and AS OF commute when non-empty");
+        prop_assert_eq!(ids_sorted(&fa), ids_sorted(&af), "FILTER and AS OF commute");
     }
 }
 
-/// The REAL seam the oracle surfaced (MEDULLA-405): op composition is NOT freely commutative,
-/// because an intermediate EMPTY RowSet flips the following `AsOf` into SOURCE mode. This
-/// pins the exact non-commuting witness so a future change either preserves the documented
-/// behavior or is forced to update this test + the north_star row. NOT a bug to paper
-/// over — a caveat the north_star tracks for any op-reordering optimizer.
+/// The filter keeps nothing, so nothing is left for `AS OF`, in either order: a stage behind
+/// another one narrows and never reads the graph again. The bare `AS OF` is the source.
+// spec: MEDULLA-FEDERATED-QUERY-R022
 #[test]
-fn empty_intermediate_reseeds_source_breaks_commute() {
+fn an_empty_intermediate_stays_empty() {
     let (view, semantic) = build_events();
     let ctx = PlanCtx::new(&view, &semantic);
-    // level > 9 removes ALL events (max level is 9) → the filter output is EMPTY.
+    let scan = || Op::Scan {
+        label: "Event".into(),
+    };
+    // level > 9 removes ALL events (max level is 9).
     let filter = Op::Filter {
         preds: vec![Pred::GtNum {
             prop: "level".into(),
@@ -204,47 +200,10 @@ fn empty_intermediate_reseeds_source_breaks_commute() {
         ts: 100.0,
         axis: Default::default(),
     };
-
-    // filter-first: the empty filter output makes AsOf a SOURCE → re-seeds every event
-    // live at ts=100 → {e1}.
-    let fa = execute(
-        &Plan::new(vec![
-            Op::Scan {
-                label: "Event".into(),
-            },
-            filter.clone(),
-            asof.clone(),
-        ]),
-        &ctx,
-    )
-    .unwrap();
-    // asof-first: AsOf narrows {e1,e2,e3}→{e1}; then the level>9 filter drops e1 → {}.
-    let af = execute(
-        &Plan::new(vec![
-            Op::Scan {
-                label: "Event".into(),
-            },
-            asof,
-            filter,
-        ]),
-        &ctx,
-    )
-    .unwrap();
-
-    assert_eq!(
-        ids_sorted(&fa),
-        vec!["e1".to_string()],
-        "empty filter → AsOf re-seeds as source"
-    );
-    assert!(
-        af.is_empty(),
-        "asof-first stays empty after the level>9 filter"
-    );
-    assert_ne!(
-        ids_sorted(&fa),
-        ids_sorted(&af),
-        "documented non-commutativity: an empty intermediate flips AsOf into source mode (MEDULLA-405)"
-    );
+    let run = |ops: Vec<Op>| execute(&Plan::new(ops), &ctx).unwrap();
+    assert_eq!(ids_sorted(&run(vec![asof.clone()])), ["e1"]);
+    assert!(run(vec![scan(), filter.clone(), asof.clone()]).is_empty());
+    assert!(run(vec![scan(), asof, filter]).is_empty());
 }
 
 // ── Lane B: serial ≡ parallel driver equivalence (CONCEPT:MEDULLA-KG.query.parallel-runtime) ──
@@ -297,5 +256,249 @@ proptest! {
             stable_rows(&parallel),
             "serial and parallel drivers must yield the byte-identical RowSet\n  UQL: {}", q
         );
+    }
+}
+
+// ── random plans against a simple reference: the rows a plan answers ─────────────────
+
+/// One node of the reference graph.
+struct Item {
+    id: &'static str,
+    label: &'static str,
+    region: &'static str,
+    year: i64,
+    from: u64,
+}
+
+const fn item(
+    id: &'static str,
+    label: &'static str,
+    region: &'static str,
+    year: i64,
+    from: u64,
+) -> Item {
+    Item {
+        id,
+        label,
+        region,
+        year,
+        from,
+    }
+}
+
+/// In id order, which is the order of a scan. `XAlone` holds only rows a region filter hides.
+const ITEMS: [Item; 7] = [
+    item("n0", "X", "eu", 6, 0),
+    item("n1", "X", "us", 2, 0),
+    item("n2", "X", "eu", 4, 50),
+    item("n3", "XAlone", "us", 5, 0),
+    item("n4", "XAlone", "us", 1, 50),
+    item("n5", "Y", "eu", 3, 50),
+    item("n6", "Y", "us", 0, 0),
+];
+
+fn build_items() -> (
+    medulla_graph_core::graph::GraphView,
+    medulla_semantic_index::semantic::SemanticStore,
+) {
+    let core = medulla_graph_core::graph::GraphCore::new();
+    for item in &ITEMS {
+        let row = serde_json::json!({
+            "type": item.label, "region": item.region, "year": item.year,
+            "valid_from": item.from,
+        });
+        core.add_node(item.id.into(), blob(row));
+    }
+    let semantic = medulla_semantic_index::semantic::SemanticStore::new();
+    (core.analysis_snapshot(), semantic)
+}
+
+fn by_year(descending: bool) -> Op {
+    Op::Order {
+        keys: vec![medulla_query_types::wire::OrderKey {
+            field: "year".into(),
+            descending,
+        }],
+    }
+}
+
+fn scan_step() -> impl Strategy<Value = Op> {
+    prop_oneof![
+        prop_oneof![Just("X"), Just("XAlone"), Just("Y"), Just("NoSuchLabel")].prop_map(|label| {
+            Op::Scan {
+                label: label.into(),
+            }
+        }),
+        Just(Op::ScanAll {}),
+    ]
+}
+
+fn narrowing_step() -> impl Strategy<Value = Op> {
+    prop_oneof![
+        (-1i64..8).prop_map(|n| Op::Filter {
+            preds: vec![Pred::GtNum {
+                prop: "year".into(),
+                n: n as f64,
+            }],
+        }),
+        prop_oneof![Just("eu"), Just("us"), Just("nowhere")].prop_map(|value| Op::Filter {
+            preds: vec![Pred::Eq {
+                prop: "region".into(),
+                value: value.into(),
+            }],
+        }),
+        (0u64..80).prop_map(|ts| Op::AsOf {
+            ts: ts as f64,
+            axis: Default::default(),
+        }),
+    ]
+}
+
+/// A plan of any first step and up to six more. A first step that is no scan reads the graph in
+/// no promised order, so an `ORDER BY` follows it.
+fn plan_strategy() -> impl Strategy<Value = Vec<Op>> {
+    let head = prop_oneof![
+        3 => scan_step().prop_map(|op| vec![op]),
+        1 => narrowing_step().prop_map(|op| vec![op, by_year(false)]),
+    ];
+    let step = prop_oneof![
+        1 => scan_step(),
+        4 => narrowing_step(),
+        1 => (0usize..4).prop_map(|k| Op::Limit { k }),
+        1 => (0u64..4).prop_map(|n| Op::Skip { n }),
+        1 => any::<bool>().prop_map(by_year),
+        1 => Just(Op::Project { channels: vec!["year".into()] }),
+    ];
+    (head, prop::collection::vec(step, 0..7)).prop_map(|(mut ops, more)| {
+        ops.extend(more);
+        ops
+    })
+}
+
+/// The ids `ops` answer over a graph that holds only the items `held` admits.
+fn reference(ops: &[Op], held: impl Fn(&Item) -> bool) -> Vec<String> {
+    let all = || -> Vec<&Item> { ITEMS.iter().filter(|item| held(item)).collect() };
+    let mut rows: Option<Vec<&Item>> = None;
+    for op in ops {
+        let given = rows.unwrap_or_else(all);
+        rows = Some(match op {
+            Op::Scan { label } => all().into_iter().filter(|i| i.label == label).collect(),
+            Op::ScanAll {} => all(),
+            Op::Filter { preds } => given
+                .into_iter()
+                .filter(|item| {
+                    preds.iter().all(|pred| match pred {
+                        Pred::GtNum { n, .. } => item.year as f64 > *n,
+                        Pred::Eq { value, .. } => item.region == value,
+                        other => panic!("no reference for {other:?}"),
+                    })
+                })
+                .collect(),
+            Op::AsOf { ts, .. } => given.into_iter().filter(|i| i.from as f64 <= *ts).collect(),
+            Op::Limit { k } => given.into_iter().take(*k).collect(),
+            Op::Skip { n } => given.into_iter().skip(*n as usize).collect(),
+            Op::Order { keys } => {
+                let mut sorted = given;
+                sorted.sort_by_key(|i| if keys[0].descending { -i.year } else { i.year });
+                sorted
+            }
+            Op::Project { .. } => given,
+            other => panic!("no reference for {other:?}"),
+        });
+    }
+    let rows = rows.unwrap_or_default();
+    rows.into_iter().map(|item| item.id.to_string()).collect()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    // spec: MEDULLA-FEDERATED-QUERY-R022, MEDULLA-FEDERATED-QUERY-R706.13
+    /// Every plan answers what the reference answers, in every executor: once a step leaves
+    /// nothing, only a new scan makes rows. Under a row filter the answer is the one of a graph
+    /// that holds the permitted rows alone.
+    #[test]
+    fn a_plan_answers_what_the_reference_answers(ops in plan_strategy()) {
+        use medulla_exec_incremental::policy_mask::{PolicySet, RowFilterPolicy};
+        let (view, semantic) = build_items();
+        let ctx = PlanCtx::new(&view, &semantic);
+        let want = reference(&ops, |_| true);
+        let plan = Plan::new(ops.clone());
+        prop_assert_eq!(&execute(&plan, &ctx).unwrap().ids(), &want);
+        let serial = medulla_exec::exec::SerialDriver;
+        let folded = medulla_exec::exec::Driver::run(&serial, &ops, &ctx).unwrap();
+        prop_assert_eq!(&folded.ids(), &want);
+        let dag = medulla_exec_incremental::dag::PlanDag::from(plan);
+        prop_assert_eq!(&medulla_exec::dag_exec::execute_dag(&dag, &ctx).unwrap().ids(), &want);
+
+        // `AS OF`, and a filter behind a cut of the rows, are refused under a policy, so the
+        // governed plan goes without them.
+        let mut cut = false;
+        let mut governed: Vec<Op> = Vec::new();
+        for op in ops {
+            cut |= matches!(op, Op::Limit { .. } | Op::Skip { .. } | Op::Order { .. });
+            if !matches!(op, Op::AsOf { .. }) && !(cut && matches!(op, Op::Filter { .. })) {
+                governed.push(op);
+            }
+        }
+        if matches!(governed.first(), None | Some(Op::Order { .. })) {
+            governed.insert(0, Op::ScanAll {});
+        }
+        let policies = PolicySet {
+            row_filters: vec![RowFilterPolicy {
+                tag: "region.eu".into(),
+                predicate: "region = 'eu'".into(),
+            }],
+            ..PolicySet::default()
+        };
+        let ctx = PlanCtx::new(&view, &semantic).with_policies(&policies);
+        let got = execute(&Plan::new(governed.clone()), &ctx).unwrap().ids();
+        prop_assert_eq!(got, reference(&governed, |item| item.region == "eu"));
+    }
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R022
+/// Every operator of the plan language behind a step that left nothing: only one that opens a
+/// source of its own may answer rows. An operator added later that does needs a reason here.
+#[test]
+fn only_a_source_makes_rows_behind_an_empty_step() {
+    use medulla_query_types::wire::{uql_sample_op, OpKind};
+    let (view, semantic) = build_items();
+    let ctx = PlanCtx::new(&view, &semantic);
+    let nothing = Op::Scan {
+        label: "NoSuchLabel".into(),
+    };
+    let mut made = Vec::new();
+    for kind in OpKind::all() {
+        let ops = vec![nothing.clone(), uql_sample_op(kind)];
+        if execute(&Plan::new(ops), &ctx).is_ok_and(|rows| !rows.is_empty()) {
+            made.push(kind.name());
+        }
+    }
+    assert_eq!(made, ["ScanAll"]);
+    // The operators that read the graph as the first step, each with an argument that finds rows.
+    let first_steps = [
+        Op::Filter { preds: Vec::new() },
+        Op::AsOf {
+            ts: 60.0,
+            axis: Default::default(),
+        },
+        Op::BeliefAsOf { ts: 60.0 },
+        Op::ExplainBelief {
+            node_id: "n0".into(),
+        },
+        Op::FuseRrf {
+            branches: vec![vec![Op::AsOf {
+                ts: 60.0,
+                axis: Default::default(),
+            }]],
+            k: 60.0,
+        },
+    ];
+    for op in first_steps {
+        let alone = execute(&Plan::new(vec![op.clone()]), &ctx).unwrap();
+        assert!(!alone.is_empty(), "{op:?}");
+        let behind = execute(&Plan::new(vec![nothing.clone(), op.clone()]), &ctx).unwrap();
+        assert!(behind.is_empty(), "{op:?}: {:?}", behind.ids());
     }
 }

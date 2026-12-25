@@ -11,7 +11,7 @@
 //! view can flip modes on a reseed / CDC-ring-lag fallback, and the differential oracle
 //! (`tests/incremental_execute_oracle.rs`) asserts `Circuit::current()` is row-equal to
 //! the REAL `medulla_plan::execute` recompute after every mutation. So this reproduces
-//! `exec.rs`'s semantics EXACTLY, including two that an idealized DBSP model would miss:
+//! `exec.rs`'s semantics EXACTLY:
 //!
 //! * **`Scan { label }`** — `label_matches` tests the `type`/`node_type`/`label` keys and
 //!   the `labels` array through `medulla_graph_core::graph::props_carry_label`, exactly like
@@ -19,15 +19,9 @@
 //! * **`Filter { preds }`** — the relational predicate algebra (`crate::pred_eval`), mirroring `exec::where_clause`.
 //! * **`AsOf { ts, axis }`** — `asof_holds` mirrors `exec::live_at` (u64 coercion, `from`
 //!   defaults 0, `until` open when absent, query instant `ts.max(0)`).
-//! * **The `exec` "empty input ⇒ act as source" pipeline rule.** `exec::filter_op` and
-//!   `exec::as_of_filter` treat an EMPTY input RowSet as "I am the source" and scan the
-//!   WHOLE graph for their own predicate (not a narrowing of the prior op). So
-//!   `Scan{Note} |> Filter{year<2003}` over a graph with NO `Note` nodes yields ALL
-//!   year<2003 nodes, not `∅`. A plain conjunction would diverge. The circuit reproduces
-//!   this with a per-stage membership map + the read-time recurrence
-//!   `R_i = if R_{i-1} == ∅ { M_i } else { R_{i-1} ∩ M_i }` where `M_i = {x : pred_i(x)}`
-//!   (`Scan` is the true source, `R_0 = M_0`). This is maintained in O(stages · |delta|)
-//!   per delta and evaluated in O(stages · view) at read.
+//! * **The result is the intersection of the stages**: a `Filter` or an `AsOf` narrows the rows
+//!   it is given and never reads the graph again, however few they are. One membership map per
+//!   stage is maintained in O(stages · |delta|) and evaluated in O(stages · view) at read.
 //! * **`WindowAgg { secs, agg }`** — a tumbling per-bucket accumulator reproducing
 //!   `exec::window_aggregate` (the `timeseries`-gated path): event time is `valid_from`
 //!   aligned to `(vf/width)*width` (`width = secs as i64`, exactly
@@ -35,9 +29,7 @@
 //!   `Rank` score, so `exec`'s `score`|`value` resolves to `value`), a row missing either
 //!   is dropped, buckets order ASCENDING by start. Only `count`/`sum`/`mean`|`avg` (pure-
 //!   subtraction) are supported. **Restricted to `Scan → WindowAgg` (no intervening
-//!   `Filter`/`AsOf`)**: the empty-input-source rule above would let a single delta that
-//!   empties an upstream stage flip the WHOLE aggregate (non-local, not O(Δ)), so a
-//!   `Filter`/`AsOf` before a `WindowAgg` falls back with a typed reason. **Gated on
+//!   `Filter`/`AsOf`)**: a `Filter`/`AsOf` before a `WindowAgg` falls back with a typed reason. **Gated on
 //!   `#[cfg(feature = "timeseries")]`: without it `exec` passes `WindowAgg` through, so
 //!   the circuit falls the plan back (its recompute passes it through to the same set).**
 //! * **`Limit { k }`** — truncates the maintained body at read: window plans in ascending
@@ -260,7 +252,7 @@ pub struct ApplyOutcome {
 enum Before {
     /// Window mode: the score of each touched bucket (`None` when absent).
     Buckets(Vec<(i64, Option<Option<f32>>)>),
-    /// Set mode with a non-empty shared prefix: whether each touched id was a member.
+    /// Set mode: whether each touched id was a member.
     Members(Vec<(String, bool)>),
     /// Anything else: the whole result.
     Full(Vec<(String, Option<f32>)>),
@@ -325,9 +317,8 @@ fn diff_results(
 /// `matview_operator_state` redb table — the analogue of turso's `dbsp_state` btree.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Circuit {
-    /// MEMBERSHIP mode: the ordered stages (Scan first, then Filter/AsOf). The read-time
-    /// recurrence over these reproduces `exec`'s pipeline (source-on-empty). Empty in
-    /// window mode.
+    /// MEMBERSHIP mode: the ordered stages (Scan first, then Filter/AsOf). The result
+    /// is their intersection. Empty in window mode.
     stages: Vec<Stage>,
     /// WINDOW mode: `Some` ⇒ aggregate the Scan set into tumbling buckets (no membership
     /// stages — a Filter/AsOf before the WindowAgg falls back).
@@ -387,8 +378,7 @@ impl Circuit {
     /// [`DeltaError`] returns `Err` and leaves the maintained state untouched.
     ///
     /// The output is found from the rows the delta names whenever the result is local to
-    /// them (no `Limit`, and every membership prefix non-empty so a stage never sources
-    /// its own predicate). Otherwise it is the difference of the full result before and
+    /// them (no `Limit`). Otherwise it is the difference of the full result before and
     /// after, which costs O(view); that is the same cost a read already pays.
     pub fn apply(&mut self, delta: &Delta) -> Result<ApplyOutcome, DeltaError> {
         let mut delta = delta.clone();
@@ -411,7 +401,7 @@ impl Circuit {
                     starts.iter().map(|s| self.bucket_score(*s)).collect();
                 Before::Buckets(starts.into_iter().zip(scores).collect())
             }
-            None if self.limit.is_none() && self.chain_nonempty() => {
+            None if self.limit.is_none() => {
                 let ids = touched_ids(delta);
                 let member: Vec<bool> = ids.iter().map(|id| self.in_result(id)).collect();
                 Before::Members(ids.into_iter().zip(member).collect())
@@ -429,21 +419,11 @@ impl Circuit {
                     push_change(&mut out, &start.to_string(), was, self.bucket_score(start));
                 }
             }
-            Before::Members(old) if self.chain_nonempty() => {
+            Before::Members(old) => {
                 for (id, was) in old {
                     let now = self.in_result(&id);
                     push_change(&mut out, &id, was.then_some(None), now.then_some(None));
                 }
-            }
-            Before::Members(old) => {
-                // The delta emptied the shared prefix, so the old result is exactly the
-                // touched ids that were members: no untouched id was in every stage.
-                let was: Vec<(String, Option<f32>)> = old
-                    .into_iter()
-                    .filter(|(_, member)| *member)
-                    .map(|(id, _)| (id, None))
-                    .collect();
-                diff_results(&mut out, was, self.current_scored());
             }
             Before::Full(old) => diff_results(&mut out, old, self.current_scored()),
         }
@@ -482,27 +462,9 @@ impl Circuit {
         Some(Some(agg as f32))
     }
 
-    /// Whether `id` is in the result, assuming the shared prefix is non-empty: it is in
-    /// every membership stage.
+    /// Whether `id` is in the result: it is in every membership stage.
     fn in_result(&self, id: &str) -> bool {
         self.stages.iter().all(|s| s.members.contains_key(id))
-    }
-
-    /// Whether every membership prefix before the last stage is non-empty, so the result
-    /// is the plain intersection of the stages. True for a single stage; otherwise true
-    /// when some id is in each of the first `n - 1` stages. Scans the smallest of them and
-    /// stops at the first common id.
-    fn chain_nonempty(&self) -> bool {
-        let Some(prefix) = self.stages.len().checked_sub(1).map(|n| &self.stages[..n]) else {
-            return true;
-        };
-        let Some(smallest) = prefix.iter().min_by_key(|s| s.members.len()) else {
-            return true;
-        };
-        smallest
-            .members
-            .keys()
-            .any(|id| prefix.iter().all(|s| s.members.contains_key(id)))
     }
 
     /// The full result as `(id, score)` pairs.
@@ -604,9 +566,7 @@ impl Circuit {
         }
     }
 
-    /// Evaluate `exec`'s membership pipeline over the per-stage id sets:
-    /// `R_0 = M_0` (Scan is the source); `R_i = if R_{i-1} == ∅ { M_i } else { R_{i-1} ∩
-    /// M_i }` (a Filter/AsOf with EMPTY input sources its own predicate over the graph).
+    /// Evaluate `exec`'s membership pipeline over the per-stage id sets: their intersection.
     /// Returns the final id set, sorted (the canonical serving order).
     fn recurrence<'a, I>(&self, stage_sets: I) -> Vec<String>
     where
@@ -616,7 +576,6 @@ impl Circuit {
         for m in stage_sets {
             r = Some(match r {
                 None => m,
-                Some(prev) if prev.is_empty() => m,
                 Some(prev) => prev.intersection(&m).copied().collect(),
             });
         }
@@ -853,7 +812,7 @@ mod tests {
     #[cfg(feature = "timeseries")]
     #[test]
     fn compile_rejects_window_over_filtered_set() {
-        // Filter before WindowAgg → fallback (exec's empty-input-source makes it non-local).
+        // Filter before WindowAgg → fallback.
         let e = Circuit::compile(&Plan::new(vec![
             Op::Scan { label: "M".into() },
             Op::Filter {
@@ -869,14 +828,10 @@ mod tests {
         ]))
         .unwrap_err();
         assert_eq!(e.index, 2);
-        // Pinned deliberately: the `\`-continued literal this reason is written as
-        // carried a stray space inside "empty-input- source" before the builder split;
-        // the text was corrected there, so it is asserted here rather than assumed.
         assert_eq!(
             e.reason,
             "WindowAgg over a Filter/AsOf-narrowed set is not incrementally maintainable \
-             in v1 (exec's empty-input-source rule makes it non-local); \
-             only Scan \u{2192} WindowAgg"
+             in v1; only Scan \u{2192} WindowAgg"
         );
     }
 
@@ -996,9 +951,7 @@ mod tests {
     }
 
     #[test]
-    fn empty_scan_makes_filter_source_all() {
-        // The exec empty-input-source quirk: Scan{Note} with NO Note nodes ⇒ Filter
-        // sources ALL year>2000 nodes. The recurrence reproduces it.
+    fn an_empty_scan_leaves_the_filter_nothing() {
         let plan = Plan::new(vec![
             Op::Scan {
                 label: "Note".into(),
@@ -1012,17 +965,15 @@ mod tests {
         ]);
         let mut c = Circuit::compile(&plan).unwrap();
         let mut model = node_map(&[]);
-        // No Note nodes at all — only Docs. year>2000 Docs are sourced by the Filter.
+        // No Note yet: a Doc with year>2000 is no row of this view.
         for (id, year) in [("a", 2005), ("b", 1990)] {
             let v = json!({"type": "Doc", "year": year});
             c.apply(&insert(id, v.clone())).expect("apply");
             model.insert(id.into(), props(v));
         }
         assert_eq!(c.current(), c.recompute(&model));
-        assert_eq!(c.current().ids(), vec!["a"]); // year>2000 sourced
+        assert!(c.current().is_empty());
 
-        // Add a Note (year 2001) → the Scan set is now NON-empty, so the Filter NARROWS to
-        // that Note only (the Docs drop out).
         let n = json!({"type": "Note", "year": 2001});
         c.apply(&insert("note", n.clone())).expect("apply");
         model.insert("note".into(), props(n));
@@ -1285,8 +1236,7 @@ mod tests {
 
     // spec: MEDULLA-INCREMENTAL-VIEWS-R010.1
     /// Verifies MEDULLA-INCREMENTAL-VIEWS-R010.1: the output of every `apply` is exactly
-    /// the change of the result, in the local regime and in the regime where a stage
-    /// sources its own predicate.
+    /// the change of the result, before the first row of the scan and after its last one too.
     #[test]
     fn output_delta_is_the_change_of_the_result() {
         use medulla_types::delta::ZRow;
@@ -1305,7 +1255,7 @@ mod tests {
         let doc = |year: i64| json!({"type": "Doc", "year": year});
         let other = |year: i64| json!({"type": "Other", "year": year});
         let steps: Vec<Delta> = vec![
-            // No Doc yet: the filter sources itself, so a non-Doc node is the result.
+            // No Doc yet: a node of another label is no row of the result.
             insert("x", other(2010)),
             insert("a", doc(2005)),
             insert("b", doc(1990)),
@@ -1319,7 +1269,7 @@ mod tests {
                 ZRow::retract("b", props(doc(1990))),
                 ZRow::insert("b", props(doc(2030))),
             ]),
-            // The last Doc leaves: the result jumps back to the sourced set.
+            // The last Doc leaves: the result is empty again.
             Delta::from(vec![ZRow::retract("a", props(doc(1980)))]),
             Delta::from(vec![ZRow::retract("b", props(doc(2030)))]),
             Delta::from(vec![ZRow::retract("c", props(doc(2020)))]),

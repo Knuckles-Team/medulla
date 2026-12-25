@@ -61,7 +61,9 @@ another case than the column is masked like `SELECT id, email`. A branch keeps t
 (MEDULLA-FEDERATED-QUERY-R706.3, MEDULLA-FEDERATED-QUERY-R706.13).
 
 The properties of a node and an edge are one map, for every writer: a write without sign-in that brought
-another form was stored and is refused now with `INVALID_ARGUMENT` (MEDULLA-UNIFIED-DATA-PLANE-R798.4).
+another form was stored and is refused now with `INVALID_ARGUMENT`. A caller of `nodes.add`,
+`nodes.create_if_absent` or `edges.add` that passed the properties as a JSON text passes a mapping instead
+(MEDULLA-UNIFIED-DATA-PLANE-R798.4).
 
 `KnowledgeStream` gives the result of a
 job to those who may read the job. A shared key-value entry needs the right to the graph it is shared
@@ -74,6 +76,11 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
 
 ## Fixed (3.3.6): refusals, deletes, imports and sources
 
+- A query whose earlier step left no rows answers no rows. Before, a `WHERE`, `AS OF`, `REASON`, `FOREIGN
+  SCAN ... JOIN` or belief step behind an empty one read the whole graph again: `MATCH (:Doc) |> LIMIT 0
+  |> WHERE year > 0` answered every matching node, of any label. The same holds for incremental views. A
+  query that put a `MATCH` of no rows before `REASON` to read every inferred member starts with `REASON` now
+  (MEDULLA-FEDERATED-QUERY-R022).
 - `System` and an administrator can import the image of a graph with rows of several owners again; each
   row keeps its owner (MEDULLA-IDENTITY-R760.6).
 - A deletion that is refused because the graph holds a governance record no longer takes the grants of

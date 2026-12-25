@@ -548,14 +548,12 @@ A transform at the head of a pipeline parses but warns
 
 ## Composition, sources & commutativity
 
-At runtime some operators re-seed when their input is empty (`WHERE`, `AS OF`, `REASON` and the
-epistemic stages act as sources on an empty RowSet); that is why they are listed as
-source-capable above. It is an executor property, not something to lean on: two narrowers do
-not commute when the first empties the set (`WHERE level > 9 |> AS OF @100` re-seeds;
-`AS OF @100 |> WHERE level > 9` stays empty), and the cost optimizer never reorders across that
-boundary (MEDULLA-405, `MEDULLA-KG.query.empty-set-commutativity`; the witnesses
-`plan_proptest::empty_intermediate_reseeds_source_breaks_commute` and
-`filter_and_asof_commute_in_nonempty_regime` are the spec). Start pipelines with an explicit
+Whether a step reads a source is decided by its place, never by the number of rows. `WHERE`, `AS OF`,
+`REASON`, `FOREIGN SCAN ... JOIN` and the epistemic stages read one as the first step of a pipeline; that
+is why they are listed as source-capable above. Behind another step they only narrow what they are given:
+once a step leaves nothing, nothing but a new source makes rows (`MATCH (:Doc) |> LIMIT 0 |> WHERE
+year > 0` is empty), so two narrowers commute (`MEDULLA-KG.query.empty-set-commutativity`;
+`plan_proptest::an_empty_intermediate_stays_empty` and `filter_and_asof_commute`). Start pipelines with an explicit
 source.
 
 ## Bounds and read-only guarantee

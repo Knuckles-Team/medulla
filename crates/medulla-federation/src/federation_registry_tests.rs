@@ -103,6 +103,31 @@ fn eg073_named_foreign_scan_materializes_registered_rows() {
     assert_eq!(out.rows()[0].score, Some(0.7), "scores are projected");
 }
 
+/// A foreign join reads its source as the first step; behind a step that left nothing it answers
+/// nothing.
+// spec: MEDULLA-FEDERATED-QUERY-R022
+#[test]
+fn a_foreign_join_behind_an_empty_step_stays_empty() {
+    let fx = medulla_exec::fixture::build();
+    let mut registry = ForeignSourceRegistry::new();
+    registry.register_table("peer-east", rows(&[("d2", None), ("d4", None)]));
+    let federated = crate::federation_opt::FederatedExec::with_registry(&registry);
+    let ctx = PlanCtx::new(&fx.view, &fx.semantic).with_foreign_executor(&federated);
+    let join = Op::ForeignScan {
+        source: Box::new(ForeignSourceSpec::Named {
+            name: "peer-east".into(),
+        }),
+        join: true,
+    };
+    let first = execute(&Plan::new(vec![join.clone()]), &ctx).unwrap();
+    assert_eq!(first.ids(), ["d2", "d4"]);
+    let nothing = Op::Scan {
+        label: "NoSuchLabel".into(),
+    };
+    let behind = execute(&Plan::new(vec![nothing, join]), &ctx).unwrap();
+    assert!(behind.is_empty(), "{:?}", behind.ids());
+}
+
 /// CONCEPT:MEDULLA-KG.query.closure-backed-source — a `Named` `Op::ForeignScan{join:true}` composes with the LOCAL graph:
 /// `Scan -> Filter(year>2023) -> ForeignScan{Named, join} -> Rank -> Limit` equals the
 /// MANUAL join (local-filtered ids ∩ registered foreign ids, vector-ranked, top-k).

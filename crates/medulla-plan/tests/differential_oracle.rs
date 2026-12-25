@@ -254,30 +254,14 @@ fn reason_rank_traverse_interchangeable() {
         },
         Op::Limit { k: 10 },
     ]);
-    let uql = "MATCH (:ScholarlyWork) \
-               |> REASON <http://example.org/ScholarlyWork> \
+    let uql = "REASON <http://example.org/ScholarlyWork> \
                |> RANK BY ~[1.0,0.0,0.0] \
                |> TRAVERSE -[:CITES]->{1,1} |> LIMIT 10";
-    // NB: the UQL MATCH label is inert here — REASON is a SOURCE op that REPLACES the
-    // input, so the leading Scan is overwritten by the reasoner's member set. To keep
-    // the plan ASTs identical we compare against a builder that OMITS the Scan (REASON
-    // is the true source), and prove the parsed UQL's REASON-onward tail matches.
-    let parsed = medulla_uql::parse(uql).unwrap();
-    // Drop the leading Scan the MATCH emits; REASON is the real source.
-    let tail: Vec<Op> = parsed.ops.iter().skip(1).cloned().collect();
-    assert_eq!(
-        tail, builder.ops,
-        "the REASON-onward pipeline must match the builder"
-    );
-
+    let from_builder = agree(uql, &builder, &view, &semantic);
+    // No node carries the label itself, so a REASON behind that scan is given nothing.
+    let behind = medulla_uql::parse(&format!("MATCH (:ScholarlyWork) |> {uql}")).unwrap();
     let ctx = PlanCtx::new(&view, &semantic);
-    let from_uql = execute(&parsed, &ctx).unwrap();
-    let from_builder = execute(&builder, &ctx).unwrap();
-    assert_eq!(
-        stable_rows(&from_uql),
-        stable_rows(&from_builder),
-        "REASON→RANK→TRAVERSE must execute identically whether the Scan precedes REASON or not"
-    );
+    assert!(execute(&behind, &ctx).unwrap().is_empty());
     // Concretely: inferred {p1,p2,p4}; ranked; CITES 1-hop reaches {c1,c2,c3}.
     let got = ids_sorted(&from_builder);
     assert_eq!(

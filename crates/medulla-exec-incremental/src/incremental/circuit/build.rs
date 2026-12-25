@@ -81,8 +81,7 @@ impl CircuitBuild {
         Ok(())
     }
 
-    /// At most one `WindowAgg`, and only directly after the `Scan`: a Filter/AsOf before it
-    /// would source-on-empty and make the aggregate non-local.
+    /// At most one `WindowAgg`, and only directly after the `Scan`.
     fn push_window_agg(&mut self, i: usize, secs: f64, agg: &str) -> Result<(), UnsupportedOp> {
         if self.window.is_some() {
             return Err(unsupported(i, "more than one WindowAgg is not supported"));
@@ -91,8 +90,7 @@ impl CircuitBuild {
             return Err(unsupported(
                 i,
                 "WindowAgg over a Filter/AsOf-narrowed set is not incrementally \
-                 maintainable in v1 (exec's empty-input-source rule makes it non-local); \
-                 only Scan → WindowAgg",
+                 maintainable in v1; only Scan → WindowAgg",
             ));
         }
         self.window = Some(compile_window_agg(i, self.label.clone(), secs, agg)?);
