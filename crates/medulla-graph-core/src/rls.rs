@@ -506,6 +506,28 @@ pub struct SourceAccess {
 /// the ingest writes it, and it opens the row to no reader (MEDULLA-IDENTITY-R944).
 pub const BROUGHT_IN_BY_KEY: &str = "_brought_in_by";
 
+/// The row keys whose change is a change of access: every key the row rule reads.
+pub const ACCESS_KEYS: [&str; 5] = [
+    "_owner_id",
+    "_owner",
+    "_shared_scope",
+    "_grants",
+    "_visibility",
+];
+
+/// Give `written` the access keys of the row `stored` that it replaces, for an operation of the
+/// engine that builds a stored record anew. A key it names itself stays as written.
+pub fn carry_access(stored: Option<&[u8]>, written: &mut serde_json::Map<String, serde_json::Value>) {
+    let Some(row) = stored.and_then(|row| medulla_types::msgpack::decode_property_object(row).ok()) else {
+        return;
+    };
+    for key in ACCESS_KEYS {
+        if let Some(value) = row.get(key) {
+            written.entry(key).or_insert_with(|| value.clone());
+        }
+    }
+}
+
 /// The property of a record the engine keeps for a conversation: a participant, the membership edge
 /// to it, a memory scope, an observation setting, a derivation checkpoint. Only the operation that
 /// keeps the record writes it, and a record without it counts for nothing

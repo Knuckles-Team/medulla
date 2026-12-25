@@ -7791,7 +7791,6 @@ dependencies = [
  "medulla-result-freshness",
  "medulla-result-types",
  "medulla-retrieval",
- "medulla-row-guards",
  "medulla-server-api",
  "medulla-server-api-knob-config",
  "medulla-server-auth",

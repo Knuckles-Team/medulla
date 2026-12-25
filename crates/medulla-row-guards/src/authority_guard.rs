@@ -28,21 +28,13 @@ use medulla_catalog_types::fleet_catalog::{
     registry_record_fields, REGISTRATION_ID_PREFIX, REGISTRATION_NODE_TYPE,
 };
 use medulla_graph_core::graph::{props_carry_label, NODE_LABEL_KEYS};
+use medulla_graph_core::rls::ACCESS_KEYS;
 
 use crate::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
 use crate::protocol::Method;
 use crate::sealed_guard::{
     created_row, decode_row, node_writes, row_after, NodeWrite, StoredNodeRows,
 };
-
-/// The row keys whose change is a change of access: every key the row rule reads.
-pub const ACCESS_KEYS: [&str; 5] = [
-    "_owner_id",
-    "_owner",
-    "_shared_scope",
-    "_grants",
-    "_visibility",
-];
 
 /// The keys that name the owner of a row, in the order the owner is read here. The row rule
 /// reads `_owner` first. Here `_owner_id` decides, because it was guarded in every release and
@@ -1006,19 +998,6 @@ pub fn keep_stored_access(
         }
     }
     changed
-}
-
-/// Give `written` the access keys of the row `stored` that it replaces, for an operation of the
-/// engine that builds a stored record anew. A key it names itself stays as written.
-pub fn carry_access(stored: Option<&[u8]>, written: &mut Row) {
-    let Some(row) = stored.and_then(decode_row) else {
-        return;
-    };
-    for key in ACCESS_KEYS {
-        if let Some(value) = row.get(key) {
-            written.entry(key).or_insert_with(|| value.clone());
-        }
-    }
 }
 
 fn owns(rows: &dyn StoredNodeRows, asset: &str, agent_id: &str) -> Result<bool, String> {
