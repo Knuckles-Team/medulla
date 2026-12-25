@@ -89,9 +89,9 @@ impl VerifiedRequestContext {
 
     /// The context of a sandbox-minted principal admitted into the named `tenant`
     /// (MEDULLA-IDENTITY-R003.9). Only the `--auth-mode none` decoder in
-    /// `anonymous.rs` calls this. The tenant is the verified tenant of every
-    /// handler, so the principal resolves to that tenant's session and no other; the
-    /// scopes are the caller's, never the owner's wildcard.
+    /// `anonymous.rs` and [`Self::without_sign_in`] call this. The tenant is the verified
+    /// tenant of every handler, so the principal resolves to that tenant's session and no
+    /// other; the scopes are the caller's, never the owner's wildcard.
     pub fn sandbox_tenant(
         principal: &str,
         tenant: &str,
@@ -118,6 +118,33 @@ impl VerifiedRequestContext {
         );
         context.origin = AuthorityOrigin::SandboxTenant;
         context
+    }
+
+    /// For whom the engine does the work a commit left behind, without sign-in: for `actor`, who
+    /// committed it in `tenant`. That is the owner of the engine, or a sandbox principal of a named
+    /// tenant, who holds `scopes` and no more. `actor` is an agent id, or the persistence id of one
+    /// of the `registered` agents; any other is refused. Every consumer that acts for the sender of
+    /// a commit asks here (MEDULLA-INCREMENTAL-VIEWS-R018.8).
+    pub fn without_sign_in(
+        actor: &str,
+        registered: &[String],
+        tenant: &str,
+        scopes: Vec<String>,
+        idempotency_key: String,
+    ) -> Result<Self, String> {
+        let owner = Self::anonymous_local(Some(idempotency_key.clone()));
+        if actor == owner.principal() || actor == owner.principal_persistence_id() {
+            return Ok(owner);
+        }
+        let principal =
+            Self::agent_id_for_persistence_id(actor, registered.iter().map(String::as_str))
+                .ok_or("ACCESS_DENIED: the sender of the commit is not a registered agent")?;
+        Ok(Self::sandbox_tenant(
+            &principal,
+            tenant,
+            scopes,
+            idempotency_key,
+        ))
     }
 
     /// Whether this context is a sandbox principal admitted into a named tenant.

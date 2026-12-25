@@ -413,9 +413,10 @@ async fn a_stream_of_imports_does_not_hold_up_a_write_that_needs_the_tenant_alon
     let streams: Vec<_> = (0..STREAMS)
         .map(|n| {
             let (taken, ends) = (Arc::clone(&taken), Arc::clone(&ends));
+            let name = format!("pack-{n}");
             tokio::spawn(async move {
                 while !ends.load(Ordering::SeqCst) {
-                    let held = import_lock(tenant, &format!("pack-{n}")).await.unwrap();
+                    let held = import_lock(tenant, [&name, &name]).await.unwrap();
                     taken.fetch_add(1, Ordering::SeqCst);
                     // The streams overlap, so at every moment some import holds the tenant.
                     tokio::time::sleep(Duration::from_millis(3 + n as u64)).await;
@@ -457,4 +458,38 @@ async fn a_waiting_large_import_leaves_room_for_other_tenants() {
     assert!(other.expect("another tenant has its place").is_ok());
     drop(waiting);
     assert!(import("tenant-large").await.is_ok());
+}
+
+/// Two packs that name each other's connector as their server, two that share one name, and a
+/// write that needs the tenant alone: whatever order they ask in, each gets its locks.
+// spec: MEDULLA-TYPED-PACKS-R041.8
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn locks_asked_for_in_any_order_never_wait_for_each_other() {
+    let tenant = "tenant-pack-order";
+    let mut writes = tokio::task::JoinSet::new();
+    for names in [["left", "right"], ["right", "left"], ["left", "left"]] {
+        for _ in 0..4 {
+            writes.spawn(async move {
+                for _ in 0..200 {
+                    let held = import_lock(tenant, names).await.unwrap();
+                    tokio::task::yield_now().await;
+                    drop(held);
+                }
+            });
+        }
+    }
+    writes.spawn(async move {
+        for _ in 0..200 {
+            drop(tenant_pack_lock(tenant).await.unwrap());
+            tokio::task::yield_now().await;
+        }
+    });
+    let all = async {
+        while let Some(ended) = writes.join_next().await {
+            ended.unwrap();
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(60), all)
+        .await
+        .expect("no write waits for ever");
 }

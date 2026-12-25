@@ -24,13 +24,11 @@ use medulla_server_api_knob_config::batch_compile::canonical::{
 };
 use medulla_server_api_knob_config::batch_compile::terminal_outcome::lower_terminal_outcome_extensions;
 
+mod engine_events;
 mod finish_helpers;
 mod graph_source_dirty;
 mod relower;
-use finish_helpers::{
-    compiled_outbox, compiled_scope_identity, finance_alert_intents, memory_event_intents,
-    memory_snapshot_intents, trust_flag_intents,
-};
+use finish_helpers::{compiled_outbox, compiled_scope_identity, events_of_writes};
 
 /// The scope's authoritative version, read without touching the serving projection.
 ///
@@ -277,6 +275,7 @@ pub fn compile_methods_with_outbox(
     compile_methods_with_source_dirty(ctx, methods, additional_outbox, SourceDirtyBasis::Methods)
 }
 
+pub use engine_events::require_engine_events;
 pub use graph_source_dirty::{recorded_source_dirty_input, SourceDirtyBasis};
 pub use relower::{
     lowered_from, replace_methods, replace_with_committed, replace_with_rows,
@@ -319,13 +318,10 @@ pub fn compile_methods_with_source_dirty(
         },
     );
     let (methods, mut terminal_outbox) = lower_terminal_outcome_extensions(ctx.batch_id, methods)?;
-    // MEDULLA-FINANCE-PRIMITIVES-R011.2.1: an alert's outbox fact is built here, from
-    // the very method that commits its event node, so both share one batch.
-    terminal_outbox.extend(finance_alert_intents(&methods)?);
-    terminal_outbox.extend(memory_snapshot_intents(&methods)?);
-    terminal_outbox.extend(trust_flag_intents(&methods)?);
-    // MEDULLA-DECISION-ENGINE-R073.6: a memory event node's outbox fact shares its batch.
-    terminal_outbox.extend(memory_event_intents(&methods)?);
+    // MEDULLA-FINANCE-PRIMITIVES-R011.2.1, MEDULLA-DECISION-ENGINE-R073.6: the outbox fact of an
+    // alert, a memory event or a flag is built here, from the very method that commits its
+    // node, so both share one batch.
+    terminal_outbox.extend(events_of_writes(&methods)?);
     terminal_outbox.extend(additional_outbox);
     #[cfg(feature = "epistemic-tms")]
     let reasoning_events =
@@ -740,11 +736,7 @@ fn finish_batch(
         )?
     };
     drop(identity_operations);
-    let mut scope_digest = Sha256::new();
-    scope_digest.update(ctx.tenant.as_bytes());
-    scope_digest.update([0]);
-    scope_digest.update(ctx.graph.as_bytes());
-    let scope_digest = hex::encode(scope_digest.finalize());
+    let scope_digest = finish_helpers::scope_digest(ctx.tenant, ctx.graph);
     let actor =
         principal_fingerprint(ctx.principal.ok_or_else(|| {
             "durable mutation authority requires a verified principal".to_string()
@@ -1258,6 +1250,10 @@ mod tests {
 
     /// Every way to compile a batch ends in `finish_batch`, whose first event is the wake-up. A
     /// batch without it would leave derived rows fresh for ever: no later event reads its rows.
+    ///
+    /// Two writes compile nothing here. A finished envelope of a caller is held to these events by
+    /// `require_engine_events`. `PersistenceBackend::record_durable` carries no event, and no
+    /// served path writes a graph row with it.
     // spec: MEDULLA-INCREMENTAL-VIEWS-R018
     #[test]
     fn every_way_to_compile_a_batch_wakes_the_projection() {

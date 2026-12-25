@@ -201,6 +201,34 @@ def test_archive_builder_emits_gap_free_digest_pinned_sections() -> None:
     assert cursor == len(built.data)
 
 
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R106.15")
+def test_archive_builder_stores_a_schema_its_body_holds_once() -> None:
+    held, other = b'{"type":"object"}', b'{"type":"string"}'
+    tool = ConnectorPackEntryContent(
+        kind=PackEntryKind.TOOL,
+        uri="tool://connector-a/told",
+        name="told",
+        media_type="application/json",
+        body=b'{"input_schema":' + held + b"}",
+        input_schema=held,
+        output_schema=other,
+    )
+    server = ConnectorPackEntryContent(
+        kind=PackEntryKind.MCP_SERVER,
+        uri="mcp-server://connector-a",
+        name="connector-a",
+        media_type="application/json",
+        body=b"{}",
+    )
+    built = ConnectorPackArchiveBuilder.build(server, [tool])
+    assert built.data == server.body + tool.body + other
+    entry = built.entries[0]
+    for section, value in ((entry.input_schema, held), (entry.output_schema, other)):
+        assert section is not None
+        assert built.data[section.offset : section.offset + section.length] == value
+        assert section.sha256 == hashlib.sha256(value).hexdigest()
+
+
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R023.2")
 def test_archive_builder_splits_a_section_only_over_its_bound() -> None:
     def built(body: bytes, schema: bytes) -> Any:

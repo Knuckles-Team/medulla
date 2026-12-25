@@ -44,6 +44,14 @@ impl DraftAuthority<'_> {
         key: &str,
         position: u64,
     ) -> Result<ChangeEnvelope, String> {
+        if draft
+            .mutation
+            .outbox
+            .iter()
+            .any(|event| medulla_protocol_types::mutation_batch::is_engine_topic(&event.topic))
+        {
+            return Err("INVALID_ARGUMENT: a draft carries no event of the engine".to_string());
+        }
         let methods = draft
             .mutation
             .ordered_operations()
@@ -159,15 +167,35 @@ async fn current_graph(
     Ok((core, version))
 }
 
+/// Hold the finished envelopes of a request to the events the engine gives their operations
+/// (MEDULLA-INCREMENTAL-VIEWS-R018.3).
+fn require_own_events(method: &Method) -> Result<(), String> {
+    use medulla_server_api::batch_compile::require_engine_events;
+    match method {
+        Method::ApplyChangeEnvelope { envelope } => require_engine_events(&envelope.mutation),
+        Method::ApplyChangeEnvelopes { envelopes } => envelopes
+            .iter()
+            .try_for_each(|envelope| require_engine_events(&envelope.mutation)),
+        _ => Ok(()),
+    }
+}
+
 /// Replace a draft method with the governed method its drafts compile to;
-/// every other method passes through unchanged.
+/// every other method passes through unchanged. An envelope that comes finished is held to the
+/// events the engine would have given it.
 pub async fn compile_change_envelope_drafts<'a>(
     state: &Arc<RwLock<ServerState>>,
     judged: Judged<'a>,
+    replicated: bool,
 ) -> Result<Judged<'a>, Box<Response>> {
     let verified = judged.caller();
     let req = judged.request();
     if !is_draft(&req.method) {
+        // The replica that proposed a committed command has held it to this rule.
+        if !replicated {
+            require_own_events(&req.method)
+                .map_err(|error| Box::new(Response::err(req.id, error)))?;
+        }
         return Ok(judged);
     }
     let (core, current_version) = current_graph(state, &req.graph)
@@ -303,6 +331,50 @@ pub mod tests {
             features: Vec::new(),
             blobs: Vec::new(),
         }
+    }
+
+    /// A draft brings no event on which the engine acts for the person the event names.
+    // spec: MEDULLA-INCREMENTAL-VIEWS-R018.8
+    #[test]
+    fn a_draft_with_a_topic_of_the_engine_is_refused() {
+        let verified = VerifiedRequestContext::verified_for_test_with_scopes(
+            "ingestor",
+            "tenant-a",
+            &["ingest:write"],
+        );
+        let authority = DraftAuthority {
+            req_id: 7,
+            batch: false,
+            current_version: 3,
+            graph: "graph-a",
+            principal: verified.principal_persistence_id(),
+            core: None,
+            system: false,
+            verified: &verified,
+            created_at_ms: 10,
+        };
+        let with = |topic: &str| {
+            let mut draft = draft();
+            let event = medulla_mutation_types::mutation_scope::MutationOutboxIntent {
+                topic: topic.into(),
+                key: "k".into(),
+                payload: vec![1],
+                headers: Default::default(),
+            };
+            draft.mutation.outbox.push(event);
+            authority.compile(draft, "key-a", 0)
+        };
+        for topic in [
+            "repository.enrich.code",
+            "finance.events.v1",
+            "catalog.trust_flag",
+            "memory_snapshot_synced",
+            "medulla.connector-pack.import.v1",
+        ] {
+            let refused = with(topic).expect_err(topic);
+            assert!(refused.contains("no event of the engine"), "{refused}");
+        }
+        with("a-topic-of-the-caller").expect("the caller's own topic");
     }
 
     /// A draft compiles under the verified context into an envelope that

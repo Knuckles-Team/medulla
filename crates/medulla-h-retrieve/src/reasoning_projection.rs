@@ -31,6 +31,8 @@ use image::{Image, ImageRef};
 // (`read_index`, `materialization_status`, `stale_materializations`,
 // `recompute_materialization`) serves from the on-disk projection and is not.
 
+#[cfg(feature = "redb")]
+use medulla_core::registry::GraphHandle;
 #[cfg(any(feature = "redb", test))]
 use medulla_epistemic::ProjectionPosition;
 #[cfg(feature = "redb")]
@@ -219,7 +221,7 @@ pub fn spawn(state: Arc<RwLock<ServerState>>) {
 struct ProjectionContext {
     persistence: Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
     persist_dir: Option<String>,
-    graphs: Vec<(String, Arc<medulla_graph_core::graph::GraphCore>)>,
+    graphs: Vec<GraphHandle>,
     /// The worker's wall clock, injected so a sweep's lease arithmetic is
     /// testable exactly. Production passes `current_time_ms`.
     clock: fn() -> u64,
@@ -258,7 +260,7 @@ async fn projection_context(state: &Arc<RwLock<ServerState>>) -> Option<Projecti
         .registry
         .all_entries()
         .into_iter()
-        .map(|entry| (entry.name.clone(), entry.core.clone()))
+        .filter_map(|entry| state.registry.handle(&entry.name))
         .collect();
     let persistence = persistence?;
     Some(ProjectionContext {
@@ -286,12 +288,12 @@ async fn process_graphs(context: &ProjectionContext) -> bool {
         return false;
     };
     let mut progressed = false;
-    for (graph, core) in &context.graphs {
+    for held in &context.graphs {
         // Reuse one budget for the whole sweep. All graph-shard scopes share
         // the reserved ledger tenant, so the budget never observes cross-tenant
         // contention here; its remaining count still bounds total work across
         // every graph without a per-graph reset that could exceed the sweep.
-        if process_graph(context, graph, core, &mut budget).await {
+        if process_graph(context, held, &mut budget).await {
             progressed = true;
         }
     }
@@ -344,10 +346,10 @@ async fn ensure_subscription(
 #[cfg(feature = "redb")]
 async fn process_graph(
     context: &ProjectionContext,
-    graph: &str,
-    core: &Arc<medulla_graph_core::graph::GraphCore>,
+    held: &GraphHandle,
     budget: &mut OutboxClaimBudget,
 ) -> bool {
+    let (graph, core) = (held.name.as_str(), &held.core);
     let graph_fname = medulla_kernel::persist::sanitize(graph);
     if pause::waits(&graph_fname, (context.clock)()) {
         return false;
@@ -363,6 +365,11 @@ async fn process_graph(
             return false;
         }
     };
+    // The graph was deleted since the sweep began, and another one may have its name: what this
+    // core holds is not derived for that one (MEDULLA-INCREMENTAL-VIEWS-R018.4).
+    if !held.is_stored_as(owner.incarnation.as_deref()) {
+        return false;
+    }
     if !initialize_index(owner.clone(), core.clone()).await {
         return false;
     }
@@ -485,7 +492,16 @@ async fn initialize_index(
                 return Ok(true);
             }
         }
-        match load_index(&owner) {
+        // An image ahead of its graph was made for another state of it, such as the one before a
+        // restore: it counts as none (MEDULLA-INCREMENTAL-VIEWS-R018.5).
+        let of_this_state = |index: &IncrementalReasoningIndex| {
+            let version = index
+                .position
+                .as_ref()
+                .map_or(0, |at| at.source_graph_version);
+            version <= core.version()
+        };
+        match load_index(&owner).map(|index| index.filter(of_this_state)) {
             Ok(Some(_)) => {
                 // The stamp was taken before the read: an image replaced since is read again.
                 if let (Some(path), Some(stamp)) = (path, stamp) {
@@ -799,7 +815,7 @@ fn snapshot_path(persist_dir: Option<&str>, graph_fname: &str) -> Option<PathBuf
     let digest = hex::encode(Sha256::digest(graph_fname.as_bytes()));
     Some(
         Path::new(root)
-            .join("reasoning-projections")
+            .join(medulla_direct_state::durable_directory::REASONING_IMAGES_DIR)
             .join(format!(
                 "v{}",
                 medulla_epistemic::REASONING_PROJECTION_VERSION
@@ -1297,6 +1313,8 @@ mod tests {
     mod publication;
     #[cfg(feature = "redb")]
     mod sweep_clock;
+    #[cfg(feature = "redb")]
+    mod whose_image;
 
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::{Condvar, Mutex as StdMutex};
@@ -1308,6 +1326,17 @@ mod tests {
     use medulla_server_api::api::persistence::PersistenceBackend;
 
     use super::*;
+
+    /// `core` as the graph the registry holds under `name`, before its first commit.
+    #[cfg(feature = "redb")]
+    fn held(name: &str, core: &Arc<medulla_graph_core::graph::GraphCore>) -> GraphHandle {
+        let mut registry = medulla_core::registry::GraphRegistry::new();
+        let kind = medulla_protocol_types_result_contract::support_04::GraphType::Agent;
+        registry.create_graph(name, kind, None).unwrap();
+        let mut held = registry.handle(name).unwrap();
+        held.core = core.clone();
+        held
+    }
 
     /// The image of a graph the catalog does not know, and any image as it lies on the disk.
     fn owner(root: Option<&str>, graph: &str) -> ImageOwner {
@@ -1502,7 +1531,10 @@ mod tests {
     async fn a_sweep_reads_an_unchanged_image_once() {
         let root = test_root();
         let root_str = root.to_string_lossy().to_string();
-        let core = Arc::new(medulla_graph_core::graph::GraphCore::new());
+        // The graph stands at the version the image was made for.
+        let empty = medulla_graph_core::graph::GraphCore::new().snapshot();
+        let core = medulla_graph_core::graph::GraphCore::from_snapshot(empty, 2).unwrap();
+        let core = Arc::new(core);
         let sweep = || initialize_index(owner(Some(&root_str), "graph"), core.clone());
         persist_index(Some(&root_str), "graph", &stale_index()).unwrap();
         assert!(sweep().await);
@@ -1911,14 +1943,14 @@ mod tests {
         let context = ProjectionContext {
             persistence,
             persist_dir: Some(root_str.clone()),
-            graphs: vec![(graph.clone(), core.clone())],
+            graphs: vec![held(&graph, &core)],
             clock: current_time_ms,
         };
         let mut budget =
             medulla_transaction::OutboxClaimBudget::new(CLAIM_SWEEP_LIMIT, CLAIM_LEASE_MS, 1)
                 .unwrap();
 
-        assert!(!process_graph(&context, &graph, &core, &mut budget).await);
+        assert!(!process_graph(&context, &held(&graph, &core), &mut budget).await);
         assert_eq!(backend.claim_calls.load(Ordering::Relaxed), 1);
         assert_eq!(backend.ack_calls.load(Ordering::Relaxed), 0);
         assert_eq!(
@@ -2039,7 +2071,7 @@ mod tests {
         let context = ProjectionContext {
             persistence,
             persist_dir: Some(root_str.clone()),
-            graphs: vec![(graph.clone(), core.clone())],
+            graphs: vec![held(&graph, &core)],
             clock: current_time_ms,
         };
         let mut budget =
@@ -2049,7 +2081,7 @@ mod tests {
         // process_graph reports no progress for this sweep -- the claim
         // yielded no leases to apply -- but it must still have triggered the
         // rebuild before returning.
-        assert!(!process_graph(&context, &graph, &core, &mut budget).await);
+        assert!(!process_graph(&context, &held(&graph, &core), &mut budget).await);
         assert_eq!(backend.claim_calls.load(Ordering::Relaxed), 1);
 
         let rebuilt = read_index(Some(&root_str), &graph).await.unwrap();
@@ -2220,12 +2252,19 @@ mod tests {
         let retired_context = ProjectionContext {
             persistence: persistence.clone(),
             persist_dir: Some(root_str.clone()),
-            graphs: vec![(graph.clone(), retired_core.clone())],
+            graphs: vec![held(&graph, &retired_core)],
             clock: current_time_ms,
         };
         let mut retired_budget =
             OutboxClaimBudget::new(CLAIM_SWEEP_LIMIT, CLAIM_LEASE_MS, current_time_ms()).unwrap();
-        assert!(process_graph(&retired_context, &graph, &retired_core, &mut retired_budget).await);
+        assert!(
+            process_graph(
+                &retired_context,
+                &held(&graph, &retired_core),
+                &mut retired_budget
+            )
+            .await
+        );
         let first_image = read_index(Some(&root_str), &graph).await.unwrap();
         assert_eq!(
             first_image.position.as_ref().unwrap().source_graph_version,
@@ -2233,7 +2272,14 @@ mod tests {
         );
         // Re-polling an acknowledged first commit cannot advance or replace
         // its durable projection image.
-        assert!(!process_graph(&retired_context, &graph, &retired_core, &mut retired_budget).await);
+        assert!(
+            !process_graph(
+                &retired_context,
+                &held(&graph, &retired_core),
+                &mut retired_budget
+            )
+            .await
+        );
         assert_eq!(
             read_index(Some(&root_str), &graph).await.unwrap(),
             first_image
@@ -2273,7 +2319,7 @@ mod tests {
         let recreated_context = ProjectionContext {
             persistence: persistence.clone(),
             persist_dir: Some(root_str.clone()),
-            graphs: vec![(graph.clone(), recreated_core.clone())],
+            graphs: vec![held(&graph, &recreated_core)],
             clock: current_time_ms,
         };
 
@@ -2285,8 +2331,7 @@ mod tests {
         assert!(
             !process_graph(
                 &recreated_context,
-                &graph,
-                &recreated_core,
+                &held(&graph, &recreated_core),
                 &mut recovery_budget
             )
             .await
@@ -2309,8 +2354,7 @@ mod tests {
         assert!(
             process_graph(
                 &recreated_context,
-                &graph,
-                &recreated_core,
+                &held(&graph, &recreated_core),
                 &mut recreated_budget
             )
             .await
@@ -2370,14 +2414,14 @@ mod tests {
             let context = ProjectionContext {
                 persistence: persistence.clone(),
                 persist_dir: Some(root_str.clone()),
-                graphs: vec![(graph.clone(), core.clone())],
+                graphs: vec![held(&graph, &core)],
                 clock: current_time_ms,
             };
             let mut budget =
                 OutboxClaimBudget::new(CLAIM_SWEEP_LIMIT, CLAIM_LEASE_MS, current_time_ms())
                     .unwrap();
             if at == 2 || followed {
-                process_graph(&context, &graph, &core, &mut budget).await;
+                process_graph(&context, &held(&graph, &core), &mut budget).await;
             } else {
                 assert!(initialize_index(served(), core).await);
             }
@@ -2410,7 +2454,7 @@ mod tests {
         let context = ProjectionContext {
             persistence: backend.clone(),
             persist_dir: Some(root_str.clone()),
-            graphs: vec![(graph.clone(), core.clone())],
+            graphs: vec![held(&graph, &core)],
             clock: || NOW_MS.load(Ordering::SeqCst),
         };
         let commit = |row: u64| {
@@ -2530,9 +2574,9 @@ mod tests {
         let graphs = graph_names
             .iter()
             .map(|graph| {
-                (
-                    graph.clone(),
-                    Arc::new(medulla_graph_core::graph::GraphCore::new()),
+                held(
+                    graph,
+                    &Arc::new(medulla_graph_core::graph::GraphCore::new()),
                 )
             })
             .collect();

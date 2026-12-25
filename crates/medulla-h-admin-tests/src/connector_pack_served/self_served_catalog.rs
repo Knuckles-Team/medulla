@@ -224,6 +224,164 @@ async fn a_fresh_store_issues_the_first_binding_and_reruns_are_unchanged() {
     assert_eq!(advanced.catalog_generation, 2);
 }
 
+/// An attestation goes on while the import of another connector holds its locks, and waits for
+/// one of the same connector or of a pack that names the same server.
+// spec: MEDULLA-TYPED-PACKS-R041.8
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_attestation_waits_only_for_imports_of_its_connector_and_server() {
+    use medulla_h_admin::admin::connector_pack::test_access::import_lock;
+    use std::time::Duration;
+
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let pack = ready(&served).await;
+    let mut seen = observe(&served, "observe:beside", &pack).await;
+    let mut round = 0;
+    loop {
+        round += 1;
+        assert!(round <= 5, "the import of another connector holds it up");
+        let held = import_lock(TENANT, ["another", "another"]).await.unwrap();
+        let key = format!("attest:beside:{round}");
+        let now = seen.clone();
+        let mut answer = std::pin::pin!(attest(&served, &key, &now));
+        let beside = tokio::time::timeout(Duration::from_secs(10), &mut answer).await;
+        // Another test of this process may wait for the tenant alone, and goes first.
+        let met = beside.is_ok();
+        drop(held);
+        let binding = match beside {
+            Ok(binding) => binding,
+            Err(_) => answer.await,
+        };
+        seen.expected_catalog_generation = Some(binding.catalog_generation);
+        if met {
+            break;
+        }
+    }
+    for names in [[CONNECTOR, "another"], ["another", CONNECTOR]] {
+        let held = import_lock(TENANT, names).await.unwrap();
+        let key = format!("attest:behind:{}", names[0]);
+        let mut answer = std::pin::pin!(attest(&served, &key, &seen));
+        let behind = tokio::time::timeout(Duration::from_millis(300), &mut answer).await;
+        assert!(behind.is_err(), "it waits for {names:?}");
+        drop(held);
+        answer.await;
+    }
+}
+
+/// Pinning the catalog of a mounted server waits for the imports of its connector too, and one
+/// who may not pin it is refused without waiting.
+// spec: MEDULLA-TYPED-PACKS-R041.8
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_mounted_server_is_pinned_behind_the_import_of_its_connector() {
+    use medulla_catalog_types::connector_pack::{
+        pack_component_id, McpCatalogReconcileRequest, PackEntryKind,
+    };
+    use medulla_h_admin::admin::connector_pack::test_access::import_lock;
+    use std::time::Duration;
+
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let pack = ready(&served).await;
+    let seen = observe(&served, "observe:mounted", &pack).await;
+    let reconcile = |scopes: &'static [&'static str], key: &'static str| {
+        let request = McpCatalogReconcileRequest {
+            context: context(key),
+            server_name: "mounted".to_string(),
+            component_id: pack_component_id(CONNECTOR, PackEntryKind::McpServer, CONNECTOR),
+            component_revision: 1,
+            component_digest: seen.server_entry_digest,
+            registry_revision: seen.registry_revision,
+            registry_digest: seen.registry_digest,
+            registration_config_digest: seen.registration_config_digest,
+            four_family_digest: seen.four_family_digest,
+            child_id: "child".to_string(),
+            discovery_tenant: TENANT.to_string(),
+            local_catalog_epoch: 1,
+            child_connection_generation: 1,
+            expected_catalog_generation: None,
+        };
+        let op = ConnectorPackOp::ReconcileCatalog {
+            request: Box::new(request),
+        };
+        let method = Method::ConnectorPack { op: Box::new(op) };
+        served.call_as(ADMIN, scopes, key, method)
+    };
+    let held = import_lock(TENANT, [CONNECTOR, "another"]).await.unwrap();
+    let mut answer = std::pin::pin!(reconcile(ATTESTER, "mounted:1"));
+    let behind = tokio::time::timeout(Duration::from_millis(300), &mut answer).await;
+    assert!(behind.is_err(), "it waits for the import");
+    let denied = tokio::time::timeout(Duration::from_secs(10), reconcile(&[], "mounted:2")).await;
+    refused("no role", denied.expect("a refusal waits for nothing"));
+    drop(held);
+    answer.await;
+}
+
+/// A server is pinned again while its pack and the pack of another connector are imported. The
+/// import of the pack lands under the binding it carries or is refused, never under one that was
+/// replaced before it committed; the other import lands.
+// spec: MEDULLA-TYPED-PACKS-R041.8
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_server_pinned_again_during_its_import_leaves_no_pack_under_an_old_binding() {
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let pack = ready(&served).await;
+    let mut seen = observe(&served, "observe:race", &pack).await;
+    let mut head = None;
+    for round in 0..6u8 {
+        let binding = attest(&served, &format!("attest:race:{round}"), &seen).await;
+        seen.expected_catalog_generation = Some(binding.catalog_generation);
+        seen.four_family_digest = Digest256::from_bytes([10 + round; 32]);
+        let other = format!("pack-beside-{round}");
+        bind(&served, &other, ADMIN).await;
+        let beside = build_pack(&other, &[tool(&other, "a", "Tool a.")]);
+        let mine = under(&pack, &binding);
+        let key = format!("attest:again:{round}");
+        let (answer, again, landed) = tokio::join!(
+            import(&served, &mine, head.clone()),
+            attest(&served, &key, &seen),
+            import(&served, &beside, None),
+        );
+        assert_eq!(again.catalog_generation, binding.catalog_generation + 1);
+        assert!(matches!(
+            ok("the other import", landed),
+            PackImportResult::Imported { .. }
+        ));
+        match ok("the import", answer) {
+            PackImportResult::Imported { receipt } => {
+                assert_eq!(receipt.catalog, binding);
+                head = Some(head_of(&receipt));
+            }
+            PackImportResult::Rejected { violations, .. } => assert_eq!(
+                violations.iter().map(|row| row.code).collect::<Vec<_>>(),
+                [PackViolationCode::MalformedIndex]
+            ),
+            other => panic!("the import lands or is refused, got {other:?}"),
+        }
+        // What is pinned now is what the next import must carry.
+        assert_eq!(
+            binding_status(&served, &format!("status:race:{round}")).await,
+            Some(again.clone())
+        );
+        rejected_as_malformed(
+            import(
+                &served,
+                &under(&pack, &binding_of(&binding, 9)),
+                head.clone(),
+            )
+            .await,
+        );
+        seen.expected_catalog_generation = Some(again.catalog_generation);
+        seen.four_family_digest = Digest256::from_bytes([40 + round; 32]);
+    }
+}
+
+/// `binding` with another snapshot, as nobody issued it.
+fn binding_of(binding: &McpCatalogSnapshotBinding, byte: u8) -> McpCatalogSnapshotBinding {
+    let mut forged = binding.clone();
+    forged.snapshot_digest = Digest256::from_bytes([byte; 32]);
+    forged
+}
+
 #[tokio::test]
 async fn an_import_must_carry_the_current_binding_and_the_pinned_server_entry() {
     let served = Served::new();

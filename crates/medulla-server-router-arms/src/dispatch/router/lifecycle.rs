@@ -71,6 +71,17 @@ async fn read_committed_graph_version(
     }
 }
 
+/// Whether the store holds no node of a graph that was just created and that nobody can write
+/// yet. Its memory image is then complete from the start, so a node it lacks is absent without a
+/// look at the store (MEDULLA-DURABLE-KERNEL-R086.16). A store that does not answer proves
+/// nothing, and every miss goes on to it.
+async fn store_holds_no_row(backend: &Arc<dyn PersistenceBackend>, graph_fname: &str) -> bool {
+    let (backend, fname) = (Arc::clone(backend), graph_fname.to_string());
+    tokio::task::spawn_blocking(move || backend.read_graph_material_page_blocking(&fname, None, 1))
+        .await
+        .is_ok_and(|page| matches!(page, Ok(Some(page)) if page.nodes.is_empty()))
+}
+
 /// The caller identity a graph lifecycle request commits under.
 pub struct GraphLifecycleRequest {
     req_id: u64,
@@ -377,6 +388,7 @@ async fn create_declared_graph(
         Ok(version) => version,
         Err(response) => return *response,
     };
+    let holds_no_row = store_holds_no_row(&backend, &graph_fname).await;
 
     let mut s = timed_write(state).await;
     // Bounded hot-context cache admission (CONCEPT:MEDULLA-KG.sharding.lazy-graph-catalog, DIST-P2-3): a
@@ -406,6 +418,11 @@ async fn create_declared_graph(
     ) {
         Ok(()) => {
             s.registry.set_importing(&graph_name, importing);
+            if holds_no_row {
+                if let Some(entry) = s.registry.get_in_any_phase(&graph_name) {
+                    entry.core.mark_bloom_complete();
+                }
+            }
             medulla_kernel::metrics::process().set_graph_size(&graph_name, 0, 0);
             // MEDULLA-IDENTITY-R765.4: graph creation provisions no grant.
             // The registry entry records the owning tenant (the owner decision

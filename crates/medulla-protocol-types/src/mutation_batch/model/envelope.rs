@@ -477,6 +477,38 @@ pub fn is_engine_event(topic: &str) -> bool {
         || topic == medulla_index_types::semantic_index::SEMANTIC_SOURCE_DIRTY_TOPIC
 }
 
+/// The topic of the work the engine leaves itself with a repository index.
+pub const REPOSITORY_ENRICH_CODE_TOPIC: &str = "repository.enrich.code";
+/// The topic of the notice that a memory snapshot was stored.
+pub const MEMORY_SNAPSHOT_TOPIC: &str = "memory_snapshot_synced";
+
+/// The topics outside `engine.` and `medulla.` that the engine alone writes, because a reader acts
+/// on such an event for the person it names (MEDULLA-INCREMENTAL-VIEWS-R018.8).
+const ENGINE_TOPICS: [&str; 11] = [
+    PROJECTION_TOPIC,
+    medulla_index_types::semantic_index::SEMANTIC_SOURCE_DIRTY_TOPIC,
+    REPOSITORY_ENRICH_CODE_TOPIC,
+    super::REPOSITORY_ENRICHMENT_PENDING_TOPIC,
+    MEMORY_SNAPSHOT_TOPIC,
+    medulla_decision_statistical_types::memory_events::TOPIC_DERIVATION_COMPLETED,
+    medulla_decision_statistical_types::memory_events::TOPIC_CLAIM_CHANGED,
+    medulla_decision_statistical_types::memory_events::TOPIC_CARD_UPDATED,
+    medulla_catalog_source_types::stewardship::TRUST_FLAG_TOPIC,
+    medulla_finance_types::finance_event_envelope::FINANCE_EVENTS_TOPIC,
+    medulla_work_types_orchestration::run_completion::RUN_COMPLETION_TOPIC,
+];
+
+/// Whether an event of this topic is the engine's to write: no caller sends one.
+pub fn is_engine_topic(topic: &str) -> bool {
+    topic.starts_with("engine.") || topic.starts_with("medulla.") || ENGINE_TOPICS.contains(&topic)
+}
+
+/// Whether this is one of the topics listed here, and not a name a caller made up under a reserved
+/// beginning. Only such a name is repeated in an answer.
+pub fn is_listed_engine_topic(topic: &str) -> bool {
+    ENGINE_TOPICS.contains(&topic)
+}
+
 /// The seal over every outbox intent of a batch.
 pub fn outbox_digest(outbox: &[MutationOutboxIntent]) -> Result<Digest256, String> {
     digest_outbox(outbox.iter())

@@ -62,11 +62,13 @@ async fn attest(
     let bootstrap = state.read().await.connector_pack_importers.clone();
     let authorization_scope_digest =
         verified.tenant_local_catalog_partition_digest(&request.server_name)?;
-    // The import that consumes this binding checks it under the same tenant
-    // pack lock, so no import interleaves with a re-pin. Then the registry
-    // lock, held until the authority rows commit, as on the mounted path.
-    let _pack_guard = super::tenant_pack_lock(verified.tenant()).await?;
-    let (_registry_guard, store, context) = admit_catalog_write(
+    // The import that consumes this binding checks it under the locks of the
+    // same connector and server, so no import interleaves with a re-pin; the
+    // packs of other connectors go on. Then the registry lock, held until the
+    // authority rows commit, as on the mounted path.
+    let names = [request.connector.as_str(), request.server_name.as_str()];
+    let pack_guard = super::import_lock(verified.tenant(), names).await?;
+    let (registry_guard, store, context) = admit_catalog_write(
         state,
         req_id,
         verified,
@@ -97,5 +99,12 @@ async fn attest(
             ),
         },
     );
-    store.reconcile_mcp_catalog_authority(context, component_id, candidate)
+    // The commit may wait for the writer of the library: not on a thread that serves others,
+    // and with its locks also when the request is given up.
+    tokio::task::spawn_blocking(move || {
+        let _held = (pack_guard, registry_guard);
+        store.reconcile_mcp_catalog_authority(context, component_id, candidate)
+    })
+    .await
+    .map_err(|error| format!("catalog attestation task failed: {error}"))?
 }

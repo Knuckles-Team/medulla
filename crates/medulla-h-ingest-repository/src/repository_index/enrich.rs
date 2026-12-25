@@ -46,7 +46,7 @@ const PATTERN_RUNG: ProvenanceRung = ProvenanceRung::SymbolResolution;
 /// The second envelope's id prefix: `repository-enrich:<index digest>`.
 pub const ENVELOPE_PREFIX: &str = "repository-enrich:";
 /// The outbox topic of the follow-on work item.
-pub const TOPIC: &str = "repository.enrich.code";
+pub const TOPIC: &str = medulla_protocol_types::mutation_batch::REPOSITORY_ENRICH_CODE_TOPIC;
 /// The durable consumer that claims the follow-on work item.
 pub const CONSUMER: &str = "repository-enrich-code-v1";
 /// The enrichment service's name: the acting host of the originator mints the
@@ -739,6 +739,27 @@ mod worker {
 
     use super::{decode_follow_on, run_after_commit, FollowOn, HistoryConfig, CONSUMER, TOPIC};
 
+    /// Why a claimed work item did not run.
+    #[derive(Debug)]
+    enum Stopped {
+        /// The item itself is refused, now and at every later claim.
+        Refused(String),
+        /// The state the item met may be another one at a later claim.
+        Later(String),
+    }
+
+    impl From<String> for Stopped {
+        fn from(error: String) -> Self {
+            Self::Later(error)
+        }
+    }
+
+    impl From<&str> for Stopped {
+        fn from(error: &str) -> Self {
+            Self::Later(error.to_string())
+        }
+    }
+
     const IDLE: Duration = Duration::from_millis(500);
     const LEASE_MS: u64 = 10 * 60 * 1_000;
     const MAX_GRAPHS_PER_SWEEP: usize = 16;
@@ -839,7 +860,11 @@ mod worker {
                     }
                     progressed = true;
                 }
-                Err(error) => {
+                Err(Stopped::Refused(error)) => {
+                    set_aside(persistence.as_ref(), &fname, &lease, &error).await?;
+                    progressed = true;
+                }
+                Err(Stopped::Later(error)) => {
                     // The item stays durable: release it for a later claim.
                     persistence.release_mutation_outbox(&fname, &lease).await?;
                     return Err(error);
@@ -847,6 +872,37 @@ mod worker {
             }
         }
         Ok(progressed)
+    }
+
+    /// End a refused work item, so that the items behind it run. It stays among the dead letters of
+    /// this consumer, from where an operator can deliver it again
+    /// (MEDULLA-INCREMENTAL-VIEWS-R018.8).
+    async fn set_aside(
+        persistence: &dyn PersistenceBackend,
+        fname: &str,
+        lease: &MutationOutboxLease,
+        error: &str,
+    ) -> Result<(), String> {
+        let code = error.split(':').next().unwrap_or_default();
+        let batch_id = &lease.record.batch_id;
+        tracing::warn!(
+            code,
+            batch_id,
+            "a repository enrichment is refused and set aside"
+        );
+        let write = medulla_transaction::OutboxWrite::Reject {
+            lease: Box::new(lease.clone()),
+            reason: medulla_transaction::OutboxRejectReason::DomainRefused,
+            now_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
+        };
+        persistence.write_mutation_outbox(fname, write).await?;
+        medulla_kernel::metrics::process().outbox_dead_lettered(
+            CONSUMER,
+            TOPIC,
+            "domain_refused",
+            1,
+        );
+        Ok(())
     }
 
     /// Run one claimed work item: read the committed index by digest, enrich
@@ -858,10 +914,12 @@ mod worker {
         lease: &MutationOutboxLease,
         timeout_ms: u64,
         history: HistoryConfig,
-    ) -> Result<(), String> {
-        let item = decode_follow_on(&lease.record.intent)?;
+    ) -> Result<(), Stopped> {
+        let item = decode_follow_on(&lease.record.intent).map_err(Stopped::Refused)?;
         if item.scope.graph != graph {
-            return Err("CONFLICT: repository enrichment work item names another graph".into());
+            return Err(Stopped::Refused(
+                "CONFLICT: repository enrichment work item names another graph".into(),
+            ));
         }
         let fname = medulla_kernel::persist::sanitize(graph);
         if persistence
@@ -874,8 +932,17 @@ mod worker {
         let index = persistence
             .read_change_envelope(&fname, &item.index_envelope_id())
             .await?
-            .ok_or("CONFLICT: repository enrichment index envelope is not committed")?
+            .ok_or_else(|| {
+                // An index and its work item are one commit.
+                Stopped::Refused(
+                    "REPOSITORY_ENRICH_NO_INDEX: the work item names an index that was not committed"
+                        .into(),
+                )
+            })?
             .envelope;
+        require_own_index(state, lease, &item, &index)
+            .await
+            .map_err(Stopped::Refused)?;
         let run_item = item.clone();
         let core = state
             .read()
@@ -907,7 +974,47 @@ mod worker {
         .map_err(|_| format!("UNAVAILABLE: repository enrichment exceeded {timeout_ms} ms"))?
         .map_err(|error| format!("repository enrichment run failed: {error}"))??;
         medulla_graph_core::unreadable::refuse_commit()?;
-        commit(state, graph, &item, write_set).await
+        Ok(commit(state, graph, &item, write_set).await?)
+    }
+
+    /// Refuse a work item that did not come with the index it names, or that names another
+    /// originator than the actor who committed that index: the enrichment is written as that person
+    /// (MEDULLA-INCREMENTAL-VIEWS-R018.8).
+    async fn require_own_index(
+        state: &Arc<RwLock<ServerState>>,
+        lease: &MutationOutboxLease,
+        item: &FollowOn,
+        index: &medulla_protocol_types::change_envelope::ChangeEnvelope,
+    ) -> Result<(), String> {
+        let verified = service_context(state, item).await?;
+        let originator = verified.principal_persistence_id();
+        refuse_foreign_item(&lease.record.batch_id, &originator, &index.mutation)?;
+        // The follow-on recorded the opaque tenant scope of the index commit, and the envelope is
+        // compiled under the tenant of the context.
+        let carrier =
+            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified)?;
+        if carrier.tenant_scope() == item.scope.tenant {
+            return Ok(());
+        }
+        Err(
+            "REPOSITORY_ENRICH_TENANT_MISMATCH: the follow-on work item belongs to another tenant"
+                .into(),
+        )
+    }
+
+    fn refuse_foreign_item(
+        batch_id: &str,
+        originator: &str,
+        index: &medulla_protocol_types::mutation_batch::MutationBatch,
+    ) -> Result<(), String> {
+        let actor = medulla_server_api::batch_compile::batch_actor(index);
+        if batch_id == index.batch_id && actor == Some(originator) {
+            return Ok(());
+        }
+        Err(
+            "REPOSITORY_ENRICH_FOREIGN_ORIGINATOR: the work item did not come with its index, or names another actor"
+                .into(),
+        )
     }
 
     async fn service_context(
@@ -920,7 +1027,15 @@ mod worker {
             state.local_anonymous
         };
         if anonymous {
-            return Ok(VerifiedRequestContext::anonymous_local(Some(key)));
+            // The enrichment needs no more scopes than under sign-in.
+            let needed = originator_context(item)?;
+            return VerifiedRequestContext::without_sign_in(
+                needed.principal(),
+                &[],
+                needed.tenant(),
+                needed.claims().scopes.clone(),
+                key,
+            );
         }
         // MEDULLA-PLACEMENT-R790.3, the Repository enrich index follow-on row:
         // the follow-on commits as the originator the index commit recorded on
@@ -973,18 +1088,6 @@ mod worker {
         write_set: crate::repository_index::IndexWriteSet,
     ) -> Result<(), String> {
         let verified = service_context(state, item).await?;
-        // The follow-on recorded the index commit's opaque carrier tenant
-        // scope; the envelope apply boundary binds an envelope to the verified
-        // caller's own tenant. The work item must belong to that tenant, and
-        // the envelope is compiled under it.
-        let carrier =
-            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified)?;
-        if carrier.tenant_scope() != item.scope.tenant {
-            return Err(
-                "REPOSITORY_ENRICH_TENANT_MISMATCH: the follow-on work item belongs to another tenant"
-                    .into(),
-            );
-        }
         // spec: MEDULLA-DURABLE-KERNEL-R031.4 (R031.2): stamp the envelope from
         // the authoritative scope version. A background committer's maintenance
         // commit can leave the serving projection behind, and an envelope stamped
@@ -1053,6 +1156,50 @@ mod worker {
         match response.refusal_text() {
             Some(refusal) => Err(refusal),
             None => Ok(()),
+        }
+    }
+
+    #[cfg(all(test, feature = "ast", feature = "jobs", feature = "security"))]
+    mod served;
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use medulla_server_api::batch_compile::{batch_actor, compile_methods, CompileBatch};
+
+        /// The enrichment runs as the actor who committed the index, and only for the work item
+        /// that came with that commit.
+        // spec: MEDULLA-INCREMENTAL-VIEWS-R018.8
+        #[test]
+        fn a_work_item_names_the_actor_of_its_own_index() {
+            let index = compile_methods(
+                CompileBatch {
+                    status_writer: medulla_types::edit_machine::StatusWriter::Caller,
+                    batch_id: "index",
+                    request_id: 1,
+                    attempt_nonce: None,
+                    principal: Some("agent:indexer"),
+                    tenant: "tenant-a",
+                    graph: "graph-a",
+                    placement_epoch: 0,
+                    idempotency_key: "index",
+                    expected_graph_version: Some(0),
+                    fencing_token: None,
+                    created_at_ms: 1,
+                    default_surface: medulla_mutation_types::mutation_scope::MutationSurface::Graph,
+                    authoritative_state: None,
+                },
+                vec![Method::RemoveNode {
+                    node_id: "n".into(),
+                }],
+            )
+            .unwrap();
+            let actor = batch_actor(&index).unwrap().to_string();
+            assert_eq!(refuse_foreign_item("index", &actor, &index), Ok(()));
+            for (batch, originator) in [("index", "somebody-else"), ("another", actor.as_str())] {
+                let refused = refuse_foreign_item(batch, originator, &index).unwrap_err();
+                assert!(refused.starts_with("REPOSITORY_ENRICH_FOREIGN_ORIGINATOR"));
+            }
         }
     }
 }

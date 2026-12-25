@@ -125,6 +125,33 @@ pub fn ignored_settings_entry() -> Option<Warmup> {
     })
 }
 
+/// The name the report lists the cores of the engine under.
+pub const CORES_NAME: &str = "cores";
+
+static CORES: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Note, once per process, how many cores the pools are sized for and where the number is from.
+pub fn note_cores(description: String) {
+    // The service decides it once at its start; a second note would say the same.
+    CORES.set(description).ok();
+}
+
+/// The entry that names the cores of the engine, or `None` in a process that is no service. It
+/// is ready from the start and holds nothing up (MEDULLA-DURABLE-KERNEL-R957).
+pub fn cores_entry() -> Option<Warmup> {
+    CORES.get().map(|description| Warmup {
+        name: CORES_NAME.to_string(),
+        state_text: "ready".to_string(),
+        since_unix_ms: 0,
+        took_ms: None,
+        waiting: 0,
+        waited_calls: 0,
+        waited_ms: 0,
+        gave_up: 0,
+        reason: Some(description.clone()),
+    })
+}
+
 /// The name the report lists the audit lines that were not written under.
 pub const UNWRITTEN_AUDITS_NAME: &str = "audit_chain";
 

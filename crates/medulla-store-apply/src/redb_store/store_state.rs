@@ -178,7 +178,10 @@ pub(crate) fn stage_rows_in(
         apply_change_envelope_commit_rows(write, graph_fname, change, committed_at_ms, crypto)?;
         if let Some(authority) = source_budget {
             if authority.source_envelope != change.envelope_id
-                || authority.tenant_id != change.mutation.identity.tenant().as_str()
+                || !medulla_types::tenant_identity::same_tenant(
+                    &authority.tenant_id,
+                    change.mutation.identity.tenant().as_str(),
+                )
                 || !change.mutation.outbox.iter().any(|intent| {
                     intent.topic == "repository.enrichment.pending"
                         && intent.key == authority.source_envelope

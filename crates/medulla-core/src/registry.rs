@@ -41,6 +41,7 @@ use dashmap::DashMap;
 use crate::materialization_machine::{MaterializationEvent, MaterializationFacts};
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphSnapshot;
+use medulla_protocol_types::mutation_batch::DURABLE_INCARNATION_PREFIX;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 
 /// Metadata for a registered graph.
@@ -109,6 +110,16 @@ pub struct GraphHandle {
 impl GraphHandle {
     pub fn is_cancelled(&self) -> bool {
         self.cancellation.load(Ordering::Acquire)
+    }
+
+    /// Whether this is the graph the durable catalog holds under its name, by the incarnation of
+    /// its row that was read after the handle was taken. A deletion cancels the handle before the
+    /// name is free again. The id is compared only when it came from a durable row: a graph that
+    /// was in memory before its first commit, as `__commons__` is, keeps its local one.
+    pub fn is_stored_as(&self, incarnation: Option<&str>) -> bool {
+        let durable = self.incarnation_id.starts_with(DURABLE_INCARNATION_PREFIX);
+        !self.is_cancelled()
+            && incarnation.is_none_or(|stored| !durable || stored == self.incarnation_id)
     }
 }
 

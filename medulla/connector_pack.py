@@ -542,16 +542,24 @@ class ConnectorPackArchiveBuilder:
         def materialize(content: ConnectorPackEntryContent) -> PackEntry:
             body = place(content.body, MAX_PACK_BODY_BYTES)
             assert body is not None
+
+            def schema(value: bytes | None) -> PackSection | None:
+                """The schema where the body already holds its bytes, else after it."""
+                at = content.body.find(value) if value else -1
+                if at < 0 or not isinstance(value, bytes):
+                    return place(value, MAX_PACK_SCHEMA_SECTION_BYTES)
+                return _pack_section(
+                    value, body.offset + at, MAX_PACK_SCHEMA_SECTION_BYTES
+                )
+
             return PackEntry(
                 kind=content.kind,
                 uri=content.uri,
                 name=content.name,
                 media_type=content.media_type,
                 body=body,
-                input_schema=place(content.input_schema, MAX_PACK_SCHEMA_SECTION_BYTES),
-                output_schema=place(
-                    content.output_schema, MAX_PACK_SCHEMA_SECTION_BYTES
-                ),
+                input_schema=schema(content.input_schema),
+                output_schema=schema(content.output_schema),
                 annotations=PackAnnotations.model_validate(content.annotations),
                 references=[PackRef.model_validate(ref) for ref in content.references],
             )

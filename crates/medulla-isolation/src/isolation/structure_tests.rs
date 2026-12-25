@@ -104,14 +104,22 @@ fn lease_decision_and_freshness_use_only_atomic_authority_snapshots() {
         .split_once("\n}")
         .expect("snapshot remains a named-field struct")
         .0;
+    assert!(snapshot.contains("revision: u64"));
+    assert!(snapshot.contains("image: Arc<AuthorityImage>"));
+    let image = include_str!("../rbac_persist/kept_image.rs")
+        .split_once("pub(super) struct AuthorityImage {")
+        .expect("the image is a named-field struct")
+        .1
+        .split_once("\n}")
+        .expect("the image has a bounded body")
+        .0;
     for field in [
-        "revision: u64",
         "policy_digest: String",
         "identity_digest: String",
         "policy: RbacPolicy",
         "identities: BTreeMap<String, AgentIdentity>",
     ] {
-        assert!(snapshot.contains(field), "missing atomic field: {field}");
+        assert!(image.contains(field), "missing atomic field: {field}");
     }
 
     let durable_snapshot = persist_source
