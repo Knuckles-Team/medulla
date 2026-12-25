@@ -815,6 +815,7 @@ pub(crate) async fn seed_server_only_import(
         .connector_pack_members(TENANT, &index.connector)
         .unwrap();
     for member in &mut members {
+        member.last_record_id = record_id.clone();
         if member.uri == index.server.uri {
             member.entry_digest =
                 medulla_catalog_types::connector_pack::digest::entry_digest(&index.server).unwrap();

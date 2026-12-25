@@ -4,6 +4,8 @@ use super::graph_pipeline::GraphOpRouting;
 use crate::dispatch::*;
 use medulla_protocol_types_result_contract::result_contract::transactions as txn_results;
 use medulla_server_api_knob_config::caller_rows::{ReplacedEnds, RowWriter};
+#[cfg(feature = "shacl")]
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 #[cfg(feature = "raft")]
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
@@ -1308,21 +1310,31 @@ async fn lower_rdf_envelopes(
     refuse_stale: bool,
     ahead: Option<medulla_h_sparql::rdf::Evaluated>,
 ) -> Result<LoweredEnvelopes, (usize, String)> {
-    let Some(write) = rdf_write(ctx) else {
+    if ctx.persistence.is_none() {
+        return Ok(LoweredEnvelopes::new());
+    }
+    let authority = present_authority(ctx).await.map_err(|error| (0, error))?;
+    let Some(write) = rdf_write(ctx, authority.as_ref()) else {
         return Ok(LoweredEnvelopes::new());
     };
     let version = ctx.core.version();
     medulla_h_sparql::rdf::lower_envelopes(write, envelopes, version, refuse_stale, ahead).await
 }
 
-/// Evaluate the RDF operations of `envelopes` before the graph lock is taken, so that other
-/// writers of the graph wait for the commit only (MEDULLA-TYPED-PACKS-R106.19).
+/// Evaluate the RDF operations of `envelopes` before the graph lock is taken, for a writer that
+/// asked for it (`before_the_lane`), so that other writers of the graph wait for the commit only
+/// (MEDULLA-TYPED-PACKS-R106.19).
 #[cfg(feature = "shacl")]
 async fn evaluate_rdf_envelopes(
     ctx: &GraphOpRouting<'_>,
     envelopes: &[medulla_protocol_types::change_envelope::ChangeEnvelope],
 ) -> Option<medulla_h_sparql::rdf::Evaluated> {
-    let write = rdf_write(ctx)?;
+    if !medulla_server_api_knob_config::routed_write_coalescer::is_before_the_lane() {
+        return None;
+    }
+    // The rights are read before the version, and the version before any row.
+    let authority = present_authority(ctx).await.ok()?;
+    let write = rdf_write(ctx, authority.as_ref())?;
     let version = {
         let _writer_done =
             medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name)
@@ -1332,15 +1344,30 @@ async fn evaluate_rdf_envelopes(
     medulla_h_sparql::rdf::evaluate_envelopes(write, envelopes, version).await
 }
 
+/// The authority of the caller by the policy as it stands now. It may have changed since the
+/// request was admitted, while the caller waited for the lock of the graph.
+#[cfg(feature = "shacl")]
+async fn present_authority(ctx: &GraphOpRouting<'_>) -> Result<Option<GraphReadAuthority>, String> {
+    let Some(admitted) = ctx.read_authority else {
+        return Ok(None);
+    };
+    let state = ctx.state.read().await;
+    if admitted.stands_in(&state.isolation) {
+        return Ok(Some(admitted.clone()));
+    }
+    GraphReadAuthority::from_verified(ctx.verified_context, &state.isolation).map(Some)
+}
+
 #[cfg(feature = "shacl")]
 fn rdf_write<'a>(
     ctx: &'a GraphOpRouting<'_>,
+    read_authority: Option<&'a GraphReadAuthority>,
 ) -> Option<medulla_h_sparql::rdf::EnvelopeRdfWrite<'a>> {
     Some(medulla_h_sparql::rdf::EnvelopeRdfWrite {
         state: ctx.state,
         graph: ctx.graph_name,
         core: ctx.core,
-        read_authority: ctx.read_authority.as_ref(),
+        read_authority,
         backend: ctx.persistence.as_ref()?.as_ref(),
     })
 }

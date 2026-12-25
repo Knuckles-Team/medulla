@@ -55,7 +55,7 @@ use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_rdf::oxrdf::Triple;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::routed_write_coalescer::with_graph_lane;
+use medulla_server_api_knob_config::routed_write_coalescer::{before_the_lane, with_graph_lane};
 use medulla_server_blob::blob::BlobStateExt;
 use medulla_types_contract::contract::{Digest256, ResourceId};
 
@@ -707,7 +707,7 @@ async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[Arc<Change>]) -> Re
     let response = if changes.iter().any(|change| change.overtaken >= RACES) {
         with_graph_lane(&first.graph, answer).await
     } else {
-        answer.await
+        before_the_lane(answer).await
     };
     if let Some(refusal) = response.refusal_text() {
         return Err(refusal.to_string().into());

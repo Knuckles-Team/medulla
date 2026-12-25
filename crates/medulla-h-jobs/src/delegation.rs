@@ -627,7 +627,7 @@ mod tests {
             RetainedTarget::Graph(Box::new(graph)),
         ];
         for target in &targets {
-            refuse_new_work(&store, target).unwrap();
+            refuse_new_work(&store, target, true).unwrap();
         }
         store
             .retire_component(AgentComponentRetireRequest {
@@ -643,7 +643,7 @@ mod tests {
             })
             .unwrap();
         for target in &targets {
-            let refused = refuse_new_work(&store, target).unwrap_err();
+            let refused = refuse_new_work(&store, target, true).unwrap_err();
             assert!(refused.starts_with("AGENT_PROMPT_RETIRED"), "{refused}");
         }
     }

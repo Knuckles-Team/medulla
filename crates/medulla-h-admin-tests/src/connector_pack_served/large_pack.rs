@@ -10,7 +10,7 @@ use medulla_catalog_types::connector_pack::{
 use medulla_h_admin::connector_pack_projection::worker::test_access::native_sweep;
 use medulla_persistence_catalog_ledgers::connector_pack::describe::ConnectorPackDescribeExt;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-use medulla_types_contract::contract::ResourceId;
+use medulla_types_contract::contract::{BoundedVec, ResourceId};
 
 use super::agent_library_projection::consumer_standing;
 use super::catalog::{describe, served, statement, stored, work, GRAPH};
@@ -161,4 +161,38 @@ async fn a_large_catalog_is_written_beside_a_steady_stream_of_other_writes() {
     })
     .await
     .expect("the catalog is written");
+}
+
+/// The largest pack that is taken comes close to the bounds of its index, its archive and its
+/// record at once. The record is stored twice, and all of it is one write of the store.
+// spec: MEDULLA-TYPED-PACKS-R106.16
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pack_just_below_all_its_bounds_is_one_write_of_the_store() {
+    use medulla_catalog_types::connector_pack::{
+        MAX_PACK_ARCHIVE_BYTES, MAX_PACK_INDEX_BYTES, MAX_PACK_RECORD_BYTES,
+    };
+    const MANY: usize = 24_000;
+    let (served, _guard) = served().await;
+    bind(&served, NAME, ADMIN).await;
+    let stem = "n".repeat(170);
+    let said = "s".repeat(1_080);
+    let all: Vec<Content> = (0..MANY)
+        .map(|at| {
+            let mut entry = tool(NAME, &format!("{stem}_{at:05}"), &said);
+            // The index holds what the pack says of a tool beside its body.
+            entry.annotations.required_scopes = BoundedVec::new(vec!["s".repeat(370)]).unwrap();
+            entry
+        })
+        .collect();
+    let pack = build_pack(NAME, &all);
+    let index = rmp_serde::to_vec_named(&pack.0).unwrap().len();
+    println!("index {index}, archive {}", pack.1.len());
+    imported(&served, &pack, None).await;
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let record = store.connector_pack_record_bytes(TENANT, NAME);
+    println!("record {record}");
+    assert!(index > MAX_PACK_INDEX_BYTES / 10 * 9, "{index}");
+    assert!(pack.1.len() as u64 > MAX_PACK_ARCHIVE_BYTES / 10 * 9);
+    assert!(record > MAX_PACK_RECORD_BYTES / 10 * 9, "{record}");
+    assert_eq!(members(&served).await.len(), MANY);
 }

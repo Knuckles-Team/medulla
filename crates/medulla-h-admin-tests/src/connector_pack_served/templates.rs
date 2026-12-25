@@ -307,7 +307,7 @@ async fn an_agent_is_made_of_the_template_of_a_pack() {
 
     // The prompt that goes for good takes its agents out of work, and the answer names them.
     let clerk = store.current(TENANT, "agent:clerk").unwrap().unwrap();
-    let framed = |agent: &AgentLibraryEntry| store.refuse_new_work(agent);
+    let framed = |agent: &AgentLibraryEntry| store.refuse_new_work(agent, true);
     framed(&clerk).unwrap();
     let key = "retire:clerk-agents";
     let request = ConnectorPackRetireRequest {
@@ -576,13 +576,15 @@ async fn nothing_starts_from_the_looser_revision_of_a_tightened_prompt() {
         let running = publish_agent(&served, &key("running"), running)
             .await
             .unwrap();
-        store.refuse_new_work(&running).unwrap();
+        store.refuse_new_work(&running, true).unwrap();
         let drafted = start(Some(1), "drafted").unwrap();
         let old = loose.definition_digest.as_str();
         let shape = publish_graph_of(&served, &key("early"), &id, old)
             .await
             .unwrap();
-        store.refuse_new_work_in_graph(TENANT, &shape).unwrap();
+        store
+            .refuse_new_work_in_graph(TENANT, &shape, true)
+            .unwrap();
 
         let second = next(&served, &with(Some(change)), &first).await;
         describe(
@@ -614,13 +616,17 @@ async fn nothing_starts_from_the_looser_revision_of_a_tightened_prompt() {
             let refused = refused.unwrap_err();
             assert!(refused.contains("TEMPLATE_NOT_STARTABLE"), "{refused}");
         }
-        let blocked = [
-            store.refuse_new_work(&running),
-            store.refuse_new_work_in_graph(TENANT, &shape),
-        ];
-        for blocked in blocked {
-            let blocked = blocked.unwrap_err();
-            assert!(blocked.starts_with("AGENT_LIMITS_TIGHTENED"), "{blocked}");
+        // Refused work says what the template asks for only to those who may read templates.
+        for names_it in [false, true] {
+            for blocked in [
+                store.refuse_new_work(&running, names_it),
+                store.refuse_new_work_in_graph(TENANT, &shape, names_it),
+            ] {
+                let blocked = blocked.unwrap_err();
+                assert!(blocked.starts_with("AGENT_LIMITS_TIGHTENED"), "{blocked}");
+                let named = blocked.contains("so it takes no new work (");
+                assert_eq!(named, names_it, "{blocked}");
+            }
         }
 
         // Whoever reads the agent is told, and hears what the template says only if they may
@@ -645,7 +651,7 @@ async fn nothing_starts_from_the_looser_revision_of_a_tightened_prompt() {
             let now = publish_agent(&served, &key("now-agent"), now)
                 .await
                 .unwrap();
-            store.refuse_new_work(&now).unwrap();
+            store.refuse_new_work(&now, true).unwrap();
             assert_eq!(stop_of(&served, &now.agent_id, &["*"]).await, None);
         }
     }
