@@ -19,7 +19,7 @@ use std::pin::Pin;
 
 use medulla_catalog_source_types::attached_catalog::AttachedCatalogGraph;
 use medulla_lake::metastore::scan::{list_all_tables, ScanLimits};
-use medulla_lake::metastore::MetastoreError;
+use medulla_lake::metastore::{MetastoreCatalogSpec, MetastoreError};
 use medulla_query_types::wire::ForeignSourceSpec;
 use medulla_types_contract::contract::ServerErrorCode;
 use sha2::{Digest, Sha256};
@@ -174,18 +174,23 @@ impl SourceDiscoverer for MetastoreDiscoverer {
             let ForeignSourceSpec::Metastore {
                 endpoint,
                 database_filter,
-                ..
+                auth_ref,
             } = spec
             else {
                 return Ok(hash_lines(&declared_shape(spec)));
             };
-            let client =
-                super::hive_sources::hms_client(name, endpoint, database_filter.clone(), allow)
-                    .map_err(|_| DiscoveryRefusal {
-                        code: ServerErrorCode::DiscoveryUnreachable,
-                        source: name.to_string(),
-                        detail: "metastore destination is not allowed".to_string(),
-                    })?;
+            let catalog = MetastoreCatalogSpec {
+                endpoint: endpoint.clone(),
+                database_filter: database_filter.clone(),
+                auth_ref: auth_ref.clone(),
+            };
+            let client = super::hive_sources::hms_client(name, &catalog, allow).map_err(|error| {
+                DiscoveryRefusal {
+                    code: ServerErrorCode::DiscoveryUnreachable,
+                    source: name.to_string(),
+                    detail: error.to_string(),
+                }
+            })?;
             let page =
                 medulla_server_api_knob_config::knob_config::knobs().metastore_list_page_size;
             let limits = ScanLimits::new(page, u64::MAX);

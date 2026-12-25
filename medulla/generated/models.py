@@ -36651,7 +36651,7 @@ class ForeignSourceSpecMetastoreBody(BaseModel):
 
     endpoint: str
     database_filter: str | None = None
-    auth_ref: str
+    auth_ref: str | None = None
 
 
 class ForeignSourceSpecMetastore(BaseModel):

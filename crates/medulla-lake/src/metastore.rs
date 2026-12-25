@@ -13,30 +13,23 @@ pub mod orc;
 pub mod scan;
 pub mod thrift;
 
-/// Secret-reference schemes an `auth_ref` may use; anything else is an inline secret.
-const AUTH_REF_SCHEMES: &[&str] = &["env://", "openbao://"];
-
-/// One registered metastore catalog. `auth_ref` is a secret reference, never a secret.
+/// One registered metastore catalog. The client reads without a login, so `auth_ref` names none.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MetastoreCatalogSpec {
     pub endpoint: String,
     pub database_filter: Option<String>,
-    pub auth_ref: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auth_ref: Option<String>,
 }
 
 impl MetastoreCatalogSpec {
-    /// Refuses an empty endpoint and an `auth_ref` that is not a secret reference.
+    /// Refuses an empty endpoint and a login, which the client would not use.
     pub fn validate(&self) -> Result<(), MetastoreError> {
-        let is_reference = AUTH_REF_SCHEMES.iter().any(|scheme| {
-            self.auth_ref
-                .strip_prefix(scheme)
-                .is_some_and(|r| !r.is_empty())
-        });
-        match (self.endpoint.trim().is_empty(), is_reference) {
+        match (self.endpoint.trim().is_empty(), &self.auth_ref) {
             (true, _) => Err(MetastoreError::SpecInvalid("endpoint is empty".into())),
-            (_, false) => Err(MetastoreError::SpecInvalid(
-                "auth_ref must be a secret reference, not an inline secret".into(),
+            (_, Some(_)) => Err(MetastoreError::SpecInvalid(
+                "a metastore is read without a login; leave auth_ref out".into(),
             )),
             _ => Ok(()),
         }

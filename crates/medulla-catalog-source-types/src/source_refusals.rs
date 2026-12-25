@@ -6,6 +6,7 @@
 //! address, a credential or the words of the remote server.
 
 use crate::remote_engine_ports::PORT_REFUSAL;
+use crate::source_credentials::CREDENTIAL_REFUSAL;
 pub use medulla_types_contract::readiness_report::{
     note_source_refused, refused_source_count, source_registered, source_removed,
 };
@@ -35,6 +36,13 @@ pub fn is_source_refusal(error: &str) -> bool {
 /// The fixed text of the refusal `error` carries, or `None` for any other error. Text that
 /// follows the code is not repeated, so a source cannot send its own words through.
 pub fn refusal_of_read(error: &str) -> Option<&'static str> {
+    // The code is shared with the port, so this refusal is known by its own words.
+    let credential = CREDENTIAL_REFUSAL.split_once(": ").map(|(_, reason)| reason);
+    if error.starts_with(OUTBOUND_TARGET_DENIED)
+        && credential.is_some_and(|reason| error.ends_with(reason))
+    {
+        return Some(CREDENTIAL_REFUSAL);
+    }
     READ_REFUSALS
         .iter()
         .find(|(code, _)| {

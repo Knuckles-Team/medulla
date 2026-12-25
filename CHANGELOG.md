@@ -958,6 +958,11 @@ under `warmups` as `foreign_sources`.
   `MEDULLA_FOREIGN_ENGINE_ALLOWED_PORTS`) to the ports of your engines, for example `7001,7002`.
   Without it every remote engine is refused with `OUTBOUND_TARGET_DENIED`. See
   [Ports of remote engines](docs/interfaces/connecting.md#remote-engine-ports).
+- **ClickHouse sources: the operator names the logins.** A source with an `auth_ref` works only when
+  `foreign.clickhouse.credentials` (environment: `MEDULLA_FOREIGN_CLICKHOUSE_CREDENTIALS`) names that
+  login for the tenant and the address of the source: `TENANT/NAME@host:port`. Without the entry it is
+  refused with `OUTBOUND_TARGET_DENIED`. See
+  [Credentials of ClickHouse sources](docs/interfaces/connecting.md#clickhouse-credentials).
 
 ---
 

@@ -149,18 +149,23 @@ pub struct ClickHouseResult {
 #[cfg(feature = "federation")]
 const MAX_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
 
-/// Resolve the credential a handle's secret reference names. Only `env://NAME` resolves in
-/// this build; the variable holds `user:password`.
+/// Read the credential a handle's secret reference names, when the operator gave it to the tenant
+/// of `allow` for this address (MEDULLA-FEDERATED-QUERY-R043.4). The variable holds
+/// `user:password`.
 #[cfg(feature = "federation")]
-fn credentials(handle: &ClickHouseConnection) -> Result<Option<(String, String)>, String> {
+fn credentials(
+    handle: &ClickHouseConnection,
+    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
+) -> Result<Option<(String, String)>, String> {
     let Some(reference) = handle.auth_ref.as_deref() else {
         return Ok(None);
     };
-    let Some(name) = reference.strip_prefix("env://").filter(|n| !n.is_empty()) else {
-        return Err(format!(
-            "{SOURCE_UNAVAILABLE}: the credential reference scheme is not resolvable here"
-        ));
-    };
+    let name = medulla_catalog_source_types::source_credentials::admit(
+        reference,
+        allow.tenant_scope(),
+        &handle.host,
+        handle.port,
+    )?;
     let value = std::env::var(name)
         .map_err(|_| format!("{SOURCE_UNAVAILABLE}: the credential reference is not set"))?;
     let (user, password) = value.split_once(':').unwrap_or((value.as_str(), ""));
@@ -186,7 +191,7 @@ pub fn query(
         medulla_federation_engine::federation_ssrf::OutboundAllowPolicy::PublicHttps,
     )
     .map_err(|error| format!("{SOURCE_UNAVAILABLE}: {error}"))?;
-    let credentials = credentials(handle)?;
+    let credentials = credentials(handle, allow)?;
     let timeout = std::time::Duration::from_secs(30);
     let builder = ureq::Agent::config_builder()
         .timeout_connect(Some(std::time::Duration::from_secs(10)))
