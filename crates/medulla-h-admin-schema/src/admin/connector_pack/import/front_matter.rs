@@ -104,9 +104,12 @@ pub(super) fn has_expansion_marker(front: &str) -> bool {
 
 /// The place of the `:` that ends a mapping key: the first one before white space or the line end.
 fn separator(node: &str) -> Option<usize> {
-    node.match_indices(':')
-        .map(|(at, _)| at)
-        .find(|at| node[at + 1..].chars().next().is_none_or(char::is_whitespace))
+    node.match_indices(':').map(|(at, _)| at).find(|at| {
+        node[at + 1..]
+            .chars()
+            .next()
+            .is_none_or(char::is_whitespace)
+    })
 }
 
 /// The skill types a `SKILL.md` may declare in its `skill_type` key.
