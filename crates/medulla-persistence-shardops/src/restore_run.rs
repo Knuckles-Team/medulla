@@ -19,7 +19,9 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::durable_stores::DURABLE_STORES;
 use medulla_core_lifecycle::content_upgrade::{fire, ContentUpgradeEvent};
-use medulla_direct_state::durable_directory::{lock_directory_exclusive, sync_directory};
+use medulla_direct_state::durable_directory::{
+    lock_directory_exclusive, sync_directory, REASONING_IMAGES_DIR,
+};
 use medulla_direct_state::hold::{hold_restored, ENGINE_RECORD_FILE};
 use medulla_types_contract::restore_run_machine::{
     RestoreRunEvent, RestoreRunState, RESTORE_RUN_MACHINE,
@@ -105,6 +107,15 @@ impl RestoreRun {
         crate::shard_migrate::refuse_existing_destination_shards(dir)?;
         if let Some(name) = files.iter().find(|name| dir.join(name).exists()) {
             return Err(format!("restore target already contains the store {name}"));
+        }
+        // What was derived from the graphs that lay here before says nothing about the restored
+        // ones, and a bundle does not hold it: the engine derives it again
+        // (MEDULLA-INCREMENTAL-VIEWS-R018.5).
+        match std::fs::remove_dir_all(dir.join(REASONING_IMAGES_DIR)) {
+            Err(error) if error.kind() != ErrorKind::NotFound => {
+                return Err(format!("remove the reasoning images: {error}"));
+            }
+            _ => {}
         }
         // An archive replay opens the stores, which creates the ones the bundle does not hold.
         for store in DURABLE_STORES {
@@ -316,6 +327,22 @@ mod tests {
         read_marker(&File::open(dir.join(RESTORE_MARKER)).unwrap())
             .unwrap()
             .1
+    }
+
+    // spec: MEDULLA-INCREMENTAL-VIEWS-R018.5
+    #[test]
+    fn a_restore_keeps_nothing_derived_from_the_graphs_before_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let images = dir.path().join(REASONING_IMAGES_DIR);
+        std::fs::create_dir_all(images.join("v6")).unwrap();
+        std::fs::write(images.join("v6/graph.msgpack"), b"an image").unwrap();
+        // A refused restore changes nothing.
+        std::fs::write(dir.path().join(STORE), b"a store in use").unwrap();
+        assert!(RestoreRun::begin(dir.path(), vec![STORE.to_string()], None).is_err());
+        assert!(images.join("v6/graph.msgpack").exists());
+        std::fs::remove_file(dir.path().join(STORE)).unwrap();
+        begin(dir.path()).finish("restored", 1).unwrap();
+        assert!(!images.exists());
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R862.25
