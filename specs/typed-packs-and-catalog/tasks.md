@@ -31,6 +31,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T025 [US1] MEDULLA-TYPED-PACKS-R004 Python ConnectorPackClient with a deterministic import key
 - [ ] T026 [US1] MEDULLA-TYPED-PACKS-R005 Acceptance suite for pack mutation, crash, authorization and tenancy
 - [ ] T027 [US1] MEDULLA-TYPED-PACKS-R006 Outbox-driven pack projection with a visibility readiness gate
+- [ ] T3465 [US1] MEDULLA-TYPED-PACKS-R006.1 A scan reads the head of a connector once
 - [ ] T028 [US1] MEDULLA-TYPED-PACKS-R007 Admin-controlled pack importer binding and entry retirement
 - [ ] T029 [US1] MEDULLA-TYPED-PACKS-R008 Blob content-addressed store garbage-collection hardening
 - [ ] T030 [US1] MEDULLA-TYPED-PACKS-R009 Projection readiness gates reader visibility
@@ -71,6 +72,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T410 [US2] MEDULLA-TYPED-PACKS-R041.4 Damaged server registrations are counted and named
 - [ ] T411 [US2] MEDULLA-TYPED-PACKS-R041.5 A pack is checked before the lock of its tenant
 - [ ] T422 [US2] MEDULLA-TYPED-PACKS-R041.6 Imports of different connectors share a commit
+- [ ] T3466 [US2] MEDULLA-TYPED-PACKS-R041.7 Waiting imports of a few tenants leave room for the others
 - [ ] T063 [US2] MEDULLA-TYPED-PACKS-R042.1 Native capability annotation admission
 - [ ] T064 [US2] MEDULLA-TYPED-PACKS-R042.2 Served capability claim and refusal proof
 - [ ] T065 [US2] MEDULLA-TYPED-PACKS-R043 Modality annotations on pack entries
@@ -173,6 +175,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [x] T141 [US3] MEDULLA-TYPED-PACKS-R094.8 Record the source-effect receipt on the component revision
 - [ ] T142 [US3] MEDULLA-TYPED-PACKS-R096.1 A rejected projection never leaves a head dark without a state
 - [x] T329 [US3] MEDULLA-TYPED-PACKS-R096.2 Every import row resolves in its sweep; a failing pack retries from its own state
+- [ ] T3469 [US3] MEDULLA-TYPED-PACKS-R096.3 A refused pack operation names its reason
 - [ ] T418 [US3] MEDULLA-TYPED-PACKS-R096.4 Pack projections run in a rolling window
 - [ ] T143 [US3] MEDULLA-TYPED-PACKS-R097.1 HR domain vocabulary as a typed domain pack
 - [ ] T144 [US3] MEDULLA-TYPED-PACKS-R097.2.1 Crosswalk coverage model
@@ -243,12 +246,18 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [x] T202 [US4] MEDULLA-TYPED-PACKS-R106.5 Evidence
 - [ ] T203 [US4] MEDULLA-TYPED-PACKS-R106.6 Hot-path proof
 - [x] T204 [US4] MEDULLA-TYPED-PACKS-R106.7 Competency queries
+- [ ] T3474 [US4] MEDULLA-TYPED-PACKS-R106.8 The engine derives the catalog of a connector from its pack
+- [ ] T3475 [US4] MEDULLA-TYPED-PACKS-R106.9 A withdrawn pack leaves the catalog reads at once
+- [ ] T3476 [US4] MEDULLA-TYPED-PACKS-R106.10 The host states what a pack cannot know
+- [ ] T3477 [US4] MEDULLA-TYPED-PACKS-R106.11 One read tells a host what the engine holds
+- [ ] T3478 [US4] MEDULLA-TYPED-PACKS-R106.12 The catalog of a tenant lies in one graph, and leaves it by tenant
 - [ ] T205 [US4] MEDULLA-TYPED-PACKS-R107.1 Model
 - [ ] T206 [US4] MEDULLA-TYPED-PACKS-R107.2 Behavior
 - [x] T207 [US4] MEDULLA-TYPED-PACKS-R107.3 Wiring
 - [ ] T208 [US4] MEDULLA-TYPED-PACKS-R107.4 Refusal
 - [x] T209 [US4] MEDULLA-TYPED-PACKS-R107.5 Release evidence on the import answer
 - [x] T210 [US4] MEDULLA-TYPED-PACKS-R107.6 Hot-path proof
+- [ ] T3479 [US4] MEDULLA-TYPED-PACKS-R107.7 A held release is decided by the one change request it waits for
 - [ ] T211 [US4] MEDULLA-TYPED-PACKS-R108.1 Model
 - [ ] T212 [US4] MEDULLA-TYPED-PACKS-R108.2 Behavior
 - [ ] T213 [US4] MEDULLA-TYPED-PACKS-R108.3 Wiring
@@ -325,6 +334,9 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T281 [US7] MEDULLA-TYPED-PACKS-R802.6 Hot-path proof
 - [ ] T282 [US7] MEDULLA-TYPED-PACKS-R802.7 Trust flags on assets
 - [x] T283 [US7] MEDULLA-TYPED-PACKS-R802.8 Critical data elements
+- [ ] T3471 [US7] MEDULLA-TYPED-PACKS-R802.9 Only a scope that holds the target names its reviewers
+- [ ] T3472 [US7] MEDULLA-TYPED-PACKS-R802.10 Who no longer governs a target no longer reviews it
+- [ ] T3473 [US7] MEDULLA-TYPED-PACKS-R802.11 Only who may write a target puts it into a domain
 - [ ] T284 [US7] MEDULLA-TYPED-PACKS-R803.1 BUILD: add `ChecksumAlgorithm`, `DetectorRule`, `SensitiveDetector.rule`, `Detection.sample_size`/`scanned_at_ms`, `InvalidDetector`, `SensitiveDetector::validate`, `DEFAULT_THRESHOLD` and `builtin_detectors()` to `crates/medulla-query-types/src/sensitive_detect.rs`; test `detector_rules_round_trip_and_validate`
 - [x] T285 [US7] MEDULLA-TYPED-PACKS-R803.2 Add `crates/medulla-core-lifecycle/src/sensitive_scan.rs` (`ScanLimits`, `DetectorResources`, `NoResources`, `ScanError`, `scan_values`, `passing`), the `regex` dependency and the `DETECTOR_RESOURCE_MISSING` / `SCAN_LIMITS_INVALID` codes; test `scan_values_counts_hits_without_values`
 - [ ] T286 [US7] MEDULLA-TYPED-PACKS-R803.3 Job wiring
@@ -415,6 +427,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T371 MEDULLA-TYPED-PACKS-R011.1 Agent Library list returns one cursor-paged page of the tenant's agents
 - [ ] T372 MEDULLA-TYPED-PACKS-R011.2 Agent Library kinds: get and a kind filter on list
 - [ ] T373 MEDULLA-TYPED-PACKS-R072.101 The engine holds the skill and tool enabled toggle
+- [ ] T3467 [US1] MEDULLA-TYPED-PACKS-R072.102 The server registry writes its own records after its own check
+- [ ] T3468 [US1] MEDULLA-TYPED-PACKS-R072.103 Only the server registry writes a registration
 - [ ] T374 MEDULLA-TYPED-PACKS-R650.8 Interface marker on the class rows of GraphSchemaClasses
 - [ ] T375 MEDULLA-TYPED-PACKS-R814.1 ConnectorPack catalog reconciliation receipt read
 - [ ] T376 MEDULLA-TYPED-PACKS-R105.1.1 An unparseable pack ontology refuses with ONTOLOGY_INVALID
@@ -434,6 +448,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Out of scope: writing or changing terms (MEDULLA-TYPED-PACKS-R801.3), search over terms (MEDULLA-TYPED-PACKS-R108.16), and rendering the page glossary (PIPE-PAGES-R072).
   - Docs: `specs/typed-packs-and-catalog/contracts/ontology-glossary-read.md` (names `Method::ReadGlossary`), `docs/capabilities.md` (one row for `ReadGlossary`).
   - Accept: `cargo test -p medulla-catalog-source-types glossary` and `cargo test -p medulla-capabilities` and `cargo bench -p medulla-server-graph-served-methods --bench glossary_read` and `python3 -m pytest tests/typed_packs/test_glossary_served.py -q -k read_glossary or undefined`.
+- [ ] T3470 [US7] MEDULLA-TYPED-PACKS-R801.9 An approved term changes only by a new review
 - [ ] T366 MEDULLA-TYPED-PACKS-R823 Schema members carry vocabulary only; instance data ships as the seed catalog (rollup).
 - [ ] T367 MEDULLA-TYPED-PACKS-R823.1 Model: what counts as a schema individual.
   - Files: new: `crates/medulla-h-admin-schema/src/admin/connector_pack/schema_individuals.rs`, `crates/medulla-h-admin-schema/src/admin/connector_pack.rs` (adds `#[cfg(feature = "rdf")] pub mod schema_individuals;` beside `pub mod seed;`).
