@@ -1404,6 +1404,20 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: n/a: the row states no refusal.
   - Release: 3.3.6.
   - Accept: `cargo test -p medulla-persistence-shardops a_finished_restore_asks_for_one_pass_over_its_content`.
+- [x] T3408 [US3] MEDULLA-DURABLE-KERNEL-R862.26 Keep a held engine away from object stores outside its directory
+  - Files: `crates/medulla-persistence/src/object_store_backend/shard_publisher.rs`, `crates/medulla-storage-recovery/src/object/commit.rs`, `crates/medulla-h-admin/src/admin/release_hold.rs`, `crates/medulla-h-ingest-repository/src/blob.rs`, new: `tests/test_object_storage_held.py`
+- [ ] T3409 [US1] MEDULLA-DURABLE-KERNEL-R955 Admit only administrators and the host service while the engine is held.
+  - Files: `crates/medulla-server-router/src/dispatch/router.rs`, `crates/medulla-types-contract/src/engine_hold_machine.rs`.
+  - Outcome: The test must restore a bundle with an account whose right was withdrawn and see its request refused.
+  - Refusal triggers: a request of any other account refuses with `ENGINE_HELD`.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_backup_complete_served.py -q`.
+- [ ] T3407 [US1] MEDULLA-DURABLE-KERNEL-R954 Compare a start mark outside the store with the engine record.
+  - Files: `crates/medulla-persistence-ops/src/store_upgrade/engine_record.rs`, `crates/medulla-direct-state/src/hold.rs`, new: `tests/test_snapshot_start_served.py`.
+  - Outcome: The test must start a second engine on a snapshot that keeps the file numbers and see it held, and restart the first one and see it serve.
+  - Refusal triggers: a method that hands out work refuses with `ENGINE_HELD` on the copy.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_snapshot_start_served.py -q`.
 - [ ] T3405 [US1] MEDULLA-DURABLE-KERNEL-R953 Open a graph when one of its schedules comes due.
   - Files: `crates/medulla-h-jobs/src/jobs/schedule_tick.rs`, new: `tests/test_schedule_cold_graph_served.py`.
   - Outcome: The test must restart an engine, open no graph, and see the schedule fire.

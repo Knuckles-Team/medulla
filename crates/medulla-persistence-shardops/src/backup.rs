@@ -550,9 +550,15 @@ fn portable_file_digests(
     }
     let mut digests = BTreeMap::new();
     for (name, path) in files {
-        let metadata = std::fs::symlink_metadata(&path)
-            .map_err(|_| "backup contains an unavailable portable file".to_string())?;
-        if metadata.file_type().is_symlink() || !metadata.is_file() {
+        // A file in a folder of the bundle is not in the bundle when that folder is a link.
+        let folders = Path::new(&name).ancestors().skip(1);
+        let mut folders = folders.filter(|folder| *folder != Path::new(""));
+        let unavailable = |_| "backup contains an unavailable portable file".to_string();
+        let inside = folders.try_fold(true, |inside, folder| {
+            std::fs::symlink_metadata(dir.join(folder)).map(|found| inside && found.is_dir())
+        });
+        let metadata = std::fs::symlink_metadata(&path).map_err(unavailable)?;
+        if !inside.map_err(unavailable)? || !metadata.is_file() {
             return Err("backup portable files must be regular files".to_string());
         }
         if digests.insert(name, file_sha256(&path)?).is_some() {
@@ -1024,9 +1030,19 @@ impl RestoreReport {
     /// What a person has to know about the restored engine, one sentence each.
     pub fn notices(&self) -> Vec<String> {
         let mut notices = store_notices(&self.manifest.stores);
+        notices.push(rights_notice(self.manifest.timestamp));
         notices.extend(self.references.notices());
         notices
     }
+}
+
+/// What a person has to check before the release: a restore brings withdrawn rights back.
+fn rights_notice(timestamp: u64) -> String {
+    format!(
+        "Rights and approvals are those of {}: whoever lost a right since has it again. Check them \
+         before you release the engine.",
+        rfc3339_from_timestamp(timestamp)
+    )
 }
 
 /// What a restore does with a bundle whose records name files that it does not hold
@@ -1371,7 +1387,10 @@ fn checked_restore<T>(
                  from can still run",
                 rfc3339_from_timestamp(restored.0.manifest.timestamp)
             );
-            run.finish(&reason).map(|()| restored).map_err(&in_folder)
+            let made_ms = restored.0.manifest.timestamp.saturating_mul(1_000);
+            run.finish(&reason, made_ms)
+                .map(|()| restored)
+                .map_err(&in_folder)
         }
         Err(error) => {
             run.undo();
@@ -1473,6 +1492,29 @@ mod tests {
                 .collect();
             assert_eq!(left, [MANIFEST_FILE]);
         }
+    }
+
+    /// A folder of a bundle that is a link leads out of the bundle, as a file that is one does.
+    // spec: MEDULLA-DURABLE-KERNEL-R862.1
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_folder_is_not_part_of_a_bundle() {
+        let (bundle, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let folder = bundle.path().join("s3-index");
+        std::fs::create_dir(&folder).unwrap();
+        for file in [
+            bundle.path().join(ADMIN_MUTATIONS_FILE),
+            folder.join("kv.redb"),
+            outside.path().join("kv.redb"),
+        ] {
+            std::fs::write(file, b"content").unwrap();
+        }
+        let stores = BTreeMap::from([("s3-index/kv.redb".to_string(), 1)]);
+        let digests = || portable_file_digests(bundle.path(), &[], &stores);
+        assert_eq!(digests().unwrap().len(), 2);
+        std::fs::remove_dir_all(&folder).unwrap();
+        std::os::unix::fs::symlink(outside.path(), &folder).unwrap();
+        assert!(digests().unwrap_err().contains("regular files"));
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R862.18

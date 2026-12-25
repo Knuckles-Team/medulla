@@ -11,14 +11,20 @@ use medulla_protocol_types_result_contract::support_04::GraphType;
 use tokio::sync::oneshot;
 
 #[cfg(feature = "object-store")]
-use crate::object_store_backend::ObjectStoreBackend;
+use crate::object_store_backend::{ObjectRoot, ObjectStoreBackend};
 
 impl RedbBackend {
     /// Attach the object-store backend whose root this store publishes to: every
     /// shard's commit chokepoint publishes through it. Set once at startup, after
-    /// the restore and before the backend is shared.
+    /// the restore and before the backend is shared. While `hold` holds the engine, nothing is
+    /// written to the root.
     #[cfg(feature = "object-store")]
-    pub fn attach_object_store(&mut self, backend: Arc<ObjectStoreBackend>) -> Result<(), String> {
+    pub fn attach_object_store(
+        &mut self,
+        backend: Arc<ObjectStoreBackend>,
+        hold: Arc<medulla_direct_state::hold::EngineHold>,
+    ) -> Result<(), String> {
+        let root = Arc::new(ObjectRoot::new(backend, hold)?);
         #[cfg(feature = "security")]
         let publishers = self
             .shards
@@ -26,7 +32,32 @@ impl RedbBackend {
             .map(|writer| (writer.shard.clone(), writer.cipher.clone()));
         #[cfg(not(feature = "security"))]
         let publishers = self.shards.iter().map(|writer| (writer.shard.clone(), ()));
-        crate::object_store_backend::attach_shard_publishers(backend, publishers)
+        crate::object_store_backend::attach_shard_publishers(&root, publishers)?;
+        self.object_root = Some(root);
+        Ok(())
+    }
+
+    /// What the configured object root has that this store does not, one sentence for each graph
+    /// (`MEDULLA-DURABLE-KERNEL-R862.26`). A held engine is released only when there is nothing:
+    /// then no other engine published since the store was copied, and with `take_over` the engine
+    /// record keeps the version of each root that this store is past, for the first commit after
+    /// the release.
+    pub async fn object_root_moved(&self, take_over: bool) -> Result<Vec<String>, String> {
+        #[cfg(feature = "object-store")]
+        if let Some(root) = self.object_root.clone() {
+            let read = Arc::clone(&root);
+            let heads = tokio::task::spawn_blocking(move || read.heads())
+                .await
+                .map_err(|error| format!("read the object root: {error}"))??;
+            let hold = root.hold();
+            let found = crate::object_store_backend::compare_with_root(self, hold, &heads).await?;
+            if take_over && found.moved.is_empty() {
+                hold.take_roots_over(found.behind)?;
+            }
+            return Ok(found.moved);
+        }
+        let _ = take_over;
+        Ok(Vec::new())
     }
 
     /// The id of the key that seals this store's values; `None` with at-rest

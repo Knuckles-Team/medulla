@@ -310,6 +310,7 @@ def test_everything_comes_back_and_nothing_starts_before_the_release(tmp_path):
 
     restored, said = _restored(tmp_path, binary, bundle, source.state)
     assert "restore NOTICE:" in said and "jobs" in said, said
+    assert "Rights and approvals are those of" in said, said
     ticks: dict[str, str] = {}
 
     async def reads_and_waits() -> None:
@@ -350,6 +351,8 @@ def test_everything_comes_back_and_nothing_starts_before_the_release(tmp_path):
             waits = await client.admin.release_hold()
             assert waits["held"] and not waits["released"], waits
             assert "restored from a backup" in waits["reason"], waits
+            made = json.loads((bundle / "MANIFEST.json").read_text())["timestamp"]
+            assert waits["rights_from_ms"] == made * 1000, waits
             assert waits["schedules_due"] == 1, waits
             (target,) = [row for row in waits["outbox"] if CONSUMER in row["consumer"]]
             assert target["rows"] == 2 and target["graph"] == GRAPH, target

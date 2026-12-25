@@ -153,6 +153,29 @@ state — no roles, no grants, no registered identities, and a `Consumed` bootst
 cannot be reopened. Treat such a bundle as a graph-only recovery point and re-establish
 identity out of band.
 
+**A bundle is as confidential as the store.** It holds the graphs, files and identity records of every
+tenant. Whoever can read it can read them all, so give it the protection, access rights and retention
+of the data directory. The manifest holds no secret. `MEDULLA_ENCRYPTION_KEY` does not change this: it
+seals the stored values of the graph shards only. The content of files, the objects of the S3 service,
+time series, statecharts, key-value entries and the identity records lie unencrypted in the data
+directory and in the bundle. Use an encrypted volume and an encrypted place for bundles if you need
+more.
+
+**A bundle decides who has which right.** Its digests find damage. They are not signed, so whoever can
+write a bundle can give any account any right in the engine that is restored from it. Take a bundle only
+from a place that only the backup may write to.
+
+**A snapshot of a volume is a copy too.** It can keep the identity of every file, and then nothing
+tells the engine that it is a copy: it would fire schedules and deliver events beside the first one.
+Run this on the snapshot before the first start:
+
+```bash
+medulla-server store-upgrade rebind <data-dir> --snapshot --confirm
+```
+
+The engine on it is then held until its release (below). It is not needed when the volume itself moves
+or the engine restarts. The engine does not recognise a snapshot without this command.
+
 Normal startup accepts only a contiguous canonical `graph-<n>.redb` set and fails on
 the retired unindexed `graph.redb`. With the engine stopped, convert that one-time
 persisted layout in place (leaving a timestamped backup) with:
@@ -378,7 +401,13 @@ A record can name a file that the bundle does not hold. The restore then refuses
 restored one starts nothing by itself: no schedule fires, no outbox row is delivered, no worker gets
 work, and such calls are refused with `ENGINE_HELD`. People can read and write; new events wait. A
 restart does not end the hold. `Health` and `/readyz` list it as `engine_hold` with the state `held`
-and the reason. An administrator with `admin:backup` ends it:
+and the reason.
+
+**Check the rights before the release.** Rights and approvals are those of the backup: an account that
+lost a right since, or was locked, has it again, and can already read and write while the engine is held.
+The answer of the restore says so, and `ReleaseHold` names the time as `rights_from_ms`. Withdraw these
+rights again before you let anybody else reach the engine. An administrator with `admin:backup` then ends
+the hold:
 
 ```jsonc
 // What waits: schedules with a passed time, and the outbox rows of each target.
@@ -392,13 +421,34 @@ read, the engine is held as well and the reason says so. Nobody knows then what 
 out, so the release must name `drop_before_ms` (`DROP_BEFORE_REQUIRED`). A release of an engine that is
 not held is refused with `TRANSITION_REFUSED`.
 
+A held engine still answers calls that take something away, such as `LPOP` of the Redis interface. Do not
+connect a worker that uses a list as its queue before the release.
+
+A held engine writes nothing outside its data directory. It does not read and does not write a
+configured object root (`MEDULLA_STORAGE_BACKEND`). A write to a graph is then refused with
+`ENGINE_HELD`, because every graph lives there. `BlobGc` is refused when the files lie in an object store.
+The release compares every graph with the object root. If the other engine wrote there since,
+`ReleaseHold` names the graphs in `object_root_moved` and refuses with `OBJECT_PUBLISH_STALE`. It also
+refuses if the engine of the backup had itself opened from the root and written nothing since. Configure
+the object root before the release: later it is not compared. There are two ways on:
+
+- to have the latest content, start an engine with an empty data directory on the object root;
+- to have the content of the backup, configure another, empty object root, start again and release.
+
+Two released engines must never use one bucket. On an object root only the commits of one of them land,
+and the other is refused with `OBJECT_PUBLISH_STALE` until it starts again. On a bucket with file content
+`BlobGc` of one deletes files that only the other still names. Give a copy that is to stay a bucket of its
+own.
+
 Stop the old engine first, or make sure that both may act. The times a schedule missed are recorded
 as missed and do not fire. Analytics jobs are not in a bundle: a job from before the backup answers
 `JOB_NOT_FOUND` and must be submitted again.
 
 A copied data directory is held in the same way after `store-upgrade rebind`. When the engine moves,
 add `--retire-source`: the command then needs a stopped engine on the source, no engine starts there
-afterwards (`STORE_RETIRED`), and the new one works at once.
+afterwards (`STORE_RETIRED`), and the new one works at once. The command finds a running engine by the
+lock on the source directory. On a shared network drive that lock may not reach another host, so stop the
+engine there yourself first.
 
 A restore brings back the graph versions of the backup. The numbering then passes versions that clients
 read before the restore. After a restore, every client must read again before it sends a write that
@@ -441,7 +491,7 @@ administration requires the normal durable admin policy.
 | Capability | Enable | Notes |
 |------------|--------|-------|
 | Row-Level Security (per-agent read/plan-path view filter) | always in served mode | strict/default-deny across every wire; no runtime toggle |
-| Encryption-at-rest (redb value blobs) | `security` + `MEDULLA_ENCRYPTION_KEY` | ChaCha20-Poly1305 (RustCrypto — no ring/openssl); rides the redb tier |
+| Encryption-at-rest (values of the graph shards; not files, series or other stores) | `security` + `MEDULLA_ENCRYPTION_KEY` | ChaCha20-Poly1305 (RustCrypto — no ring/openssl); rides the redb tier |
 | Hash-chained tamper-evident audit log | `security` | over the durable ledger (sha2/hmac) |
 
 ### What a deleted and a cleared graph leave behind

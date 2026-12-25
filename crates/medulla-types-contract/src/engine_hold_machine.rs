@@ -183,11 +183,14 @@ pub enum EngineWork {
     Archive,
     /// Export series into the lakehouse and report their lineage.
     LakeExport,
+    /// Publish, retire or delete anything in an object store outside the data directory, which the
+    /// engine that the store was copied from can still use.
+    ObjectRoot,
 }
 
 impl EngineWork {
     /// Every kind of work, in declaration order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Serve,
         Self::Schedules,
         Self::Jobs,
@@ -196,6 +199,7 @@ impl EngineWork {
         Self::DeliveryRecovery,
         Self::Archive,
         Self::LakeExport,
+        Self::ObjectRoot,
     ];
 }
 

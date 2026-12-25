@@ -7,21 +7,36 @@
 //! encoded, already-durable `BatchSegment` to [`ObjectPublisher::publish`]
 //! for steps 2–4, and acks the caller only after the `HEAD` conditional put
 //! (step 4, the fence) is confirmed by the store. A losing fence is
-//! `OBJECT_PUBLISH_STALE`: the node stops publishing, discards its local
-//! commit and re-fetches `HEAD`.
+//! `OBJECT_PUBLISH_STALE`: the node discards its local commit. The next commit
+//! of the graph publishes again if the root is still at the version of this
+//! store, and is refused with the same code if another engine moved it.
+//!
+//! A held engine (`MEDULLA-DURABLE-KERNEL-R862.26`) neither reads nor writes the
+//! root: the engine its store was copied from can still publish there.
 //!
 //! Open: a spec without a durability class refuses with
 //! `OBJECT_DURABILITY_UNDECLARED`, the typed form of
 //! [`medulla_storage_backend_spec::BackendSpecRefusal::MissingDurabilityClass`].
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 #[cfg(feature = "redb")]
+use medulla_direct_state::hold::EngineHold;
+#[cfg(feature = "redb")]
 use medulla_mutation_types::governance_record::RecordWrites;
+#[cfg(feature = "redb")]
+use medulla_protocol_types::mutation_batch::MutationBatchRecord;
 use medulla_storage_backend_spec::{BackendSpecRefusal, DurabilityClass, StorageBackendSpec};
+#[cfg(feature = "redb")]
+use medulla_storage_recovery::object::commit::{compare_root, RootComparison};
 use medulla_storage_recovery::object::commit::{CommitRefusal, GraphBootstrap, ObjectPublisher};
-use medulla_storage_recovery::object::fetch::{ObjectFetcher, ObjectHead, ObjectReadRefusal};
+use medulla_storage_recovery::object::fetch::{
+    ObjectFetcher, ObjectHead, ObjectReadRefusal, VersionManifest,
+};
+#[cfg(feature = "redb")]
+use medulla_types_contract::contract::ServerErrorCode;
+#[cfg(feature = "redb")]
+use medulla_types_contract::engine_hold_machine::EngineWork;
 #[cfg(feature = "redb")]
 use medulla_types_contract::object_root_machine::ObjectRootState;
 use object_store::ObjectStore;
@@ -33,7 +48,7 @@ pub use client::{
 #[cfg(feature = "redb")]
 mod shard_publisher;
 #[cfg(feature = "redb")]
-pub(crate) use shard_publisher::attach_shard_publishers;
+pub(crate) use shard_publisher::{attach_shard_publishers, ObjectRoot};
 
 /// The tenant the served engine files its graph versions under in the root:
 /// `<root>/engine/<graph>/`.
@@ -119,19 +134,25 @@ pub fn open_from_setting(
 /// root holds into `redb`, then make `redb` publish each commit to the root
 /// before its ack. Returns the number of batches restored; `Ok(None)` for the
 /// redb default. The restore client and the serving client are two clients,
-/// because the restore runs on its own runtime.
+/// because the restore runs on its own runtime. A held engine does not restore:
+/// the root can hold what another engine wrote since, and its own content must
+/// stay what the backup had (`MEDULLA-DURABLE-KERNEL-R862.26`).
 #[cfg(feature = "redb")]
 pub fn attach_from_env(
     redb: &mut crate::redb_backend::RedbBackend,
+    hold: Arc<EngineHold>,
 ) -> Result<Option<usize>, String> {
     let Some(restoring) = open_from_env()? else {
         return Ok(None);
     };
-    let restored = restoring.restore_blocking(redb)?;
+    let restored = match hold.allows(EngineWork::ObjectRoot) {
+        true => restoring.restore_blocking(redb, &hold)?,
+        false => 0,
+    };
     let publishing = open_from_env()?.ok_or_else(|| {
         format!("OBJECT_DURABILITY_UNDECLARED: {STORAGE_BACKEND_ENV} changed during startup")
     })?;
-    redb.attach_object_store(Arc::new(publishing))?;
+    redb.attach_object_store(Arc::new(publishing), hold)?;
     Ok(Some(restored))
 }
 
@@ -183,8 +204,6 @@ pub struct ObjectStoreBackend {
     publisher: ObjectPublisher,
     fetcher: ObjectFetcher,
     durability: DurabilityClass,
-    /// Set when step 4 lost the conditional put: this node stops publishing.
-    stopped: Arc<AtomicBool>,
 }
 
 impl ObjectStoreBackend {
@@ -210,7 +229,6 @@ impl ObjectStoreBackend {
             publisher: ObjectPublisher::new(store.clone(), root.clone()),
             fetcher: ObjectFetcher::new(store, root),
             durability,
-            stopped: Arc::new(AtomicBool::new(false)),
         })
     }
 
@@ -244,8 +262,13 @@ impl ObjectStoreBackend {
         {
             Err(CommitRefusal::HeadMissing) => {
                 self.publisher.bootstrap(tenant, graph, root).await?;
+                // The new root starts at the version of this store, whatever a former one had.
+                let root = GraphBootstrap {
+                    left_behind_at: None,
+                    ..root.clone()
+                };
                 self.publisher
-                    .publish(tenant, graph, batch_segment, graph_version, root)
+                    .publish(tenant, graph, batch_segment, graph_version, &root)
                     .await
             }
             other => other,
@@ -256,24 +279,20 @@ impl ObjectStoreBackend {
     /// commit, and return only after the `HEAD` fence. The entry carries the
     /// caller's batch and its material, which the restore re-commits through
     /// the local store by the path the original took. A lost fence is
-    /// `OBJECT_PUBLISH_STALE`: this node stops publishing, and every later
-    /// publish refuses with the same code until the node reopens from the root.
+    /// `OBJECT_PUBLISH_STALE`; so is a root that another engine moved, for every
+    /// commit of that graph until the node reopens from the root.
     /// `graph_snapshot` is the graph's row pages, read only when a root starts for a
     /// graph that already holds data. `seal_key_id` is the id of the key that
     /// seals this store's values (`None` with at-rest encryption off); the root's
-    /// first manifest records it.
+    /// first manifest records it. `left_behind_at` is the version of a root that
+    /// this store went past while it was held; the commit begins that root anew.
     pub async fn publish_commit(
         &self,
         commit: &medulla_store::redb_store::commit_publish::PublishedCommit<'_>,
         graph_snapshot: &(dyn Fn() -> Result<Vec<u8>, String> + Sync),
         seal_key_id: Option<String>,
+        left_behind_at: Option<u64>,
     ) -> Result<ObjectHead, String> {
-        if self.stopped.load(Ordering::SeqCst) {
-            return Err(format!(
-                "{}: this node stopped publishing after a lost HEAD fence",
-                CommitRefusal::PublishStale { version: 0 }.wire_code()
-            ));
-        }
         let segment = rmp_serde::to_vec_named(&vec![commit.entry])
             .map_err(|error| format!("OBJECT_HEAD_MISSING: batch segment encode: {error}"))?;
         // A graph that already holds data starts its root from its row pages; a graph
@@ -292,6 +311,7 @@ impl ObjectStoreBackend {
             incarnation_id: Some(commit.catalog.incarnation_id.clone()),
             event: commit.event,
             graph_version: commit.prior_graph_version,
+            left_behind_at,
             seal_key_id,
             snapshot: &snapshot,
         };
@@ -303,12 +323,44 @@ impl ObjectStoreBackend {
             &root,
         )
         .await
-        .map_err(|refusal| {
-            if matches!(refusal, CommitRefusal::PublishStale { .. }) {
-                self.stopped.store(true, Ordering::SeqCst);
-            }
-            format!("{}: {refusal:?}", refusal.wire_code())
+        .map_err(|refusal| match &refusal {
+            CommitRefusal::Diverged { detail } => format!("{}: {detail}", refusal.wire_code()),
+            _ => format!("{}: {refusal:?}", refusal.wire_code()),
         })
+    }
+
+    /// The head of every graph in the root with the last commit that it holds.
+    #[cfg(feature = "redb")]
+    pub async fn heads(&self) -> Result<Vec<RootHead>, String> {
+        let read = |refusal: ObjectReadRefusal| format!("{}: {refusal:?}", refusal.wire_code());
+        let graphs = self.fetcher.graphs(OBJECT_ROOT_TENANT).await;
+        let mut heads = Vec::new();
+        for graph in graphs.map_err(read)? {
+            let head = match self.fetcher.head(OBJECT_ROOT_TENANT, &graph).await {
+                Ok(head) => head,
+                // A bootstrap that never finished: the directory holds no version.
+                Err(ObjectReadRefusal::SegmentMissing { .. }) => continue,
+                Err(refusal) => return Err(read(refusal)),
+            };
+            let manifest = self
+                .fetcher
+                .manifest(OBJECT_ROOT_TENANT, &graph, head.version)
+                .await;
+            let manifest = manifest.map_err(read)?;
+            let last = match manifest.state {
+                ObjectRootState::Live => self
+                    .fetcher
+                    .last_batch(OBJECT_ROOT_TENANT, &graph, &manifest)
+                    .await
+                    .map_err(read)?,
+                ObjectRootState::Retired => Vec::new(),
+            };
+            heads.push(RootHead {
+                last_commit: last_commit(&last)?,
+                manifest,
+            });
+        }
+        Ok(heads)
     }
 
     /// Restore every graph the root holds into `redb` on a runtime of its own
@@ -317,6 +369,7 @@ impl ObjectStoreBackend {
     pub fn restore_blocking(
         &self,
         redb: &crate::redb_backend::RedbBackend,
+        hold: &EngineHold,
     ) -> Result<usize, String> {
         std::thread::scope(|scope| {
             scope
@@ -327,7 +380,7 @@ impl ObjectStoreBackend {
                         .map_err(|error| {
                             format!("OBJECT_SEGMENT_MISSING: restore runtime: {error}")
                         })?;
-                    runtime.block_on(self.restore_into(redb))
+                    runtime.block_on(self.restore_into(redb, hold))
                 })
                 .join()
                 .map_err(|_| "OBJECT_SEGMENT_MISSING: the restore thread panicked".to_string())?
@@ -357,6 +410,7 @@ impl ObjectStoreBackend {
     pub async fn restore_into(
         &self,
         redb: &crate::redb_backend::RedbBackend,
+        hold: &EngineHold,
     ) -> Result<usize, String> {
         use medulla_server_api::api::persistence::PersistenceBackend;
         use medulla_storage_recovery::object::rows::{decode_row_pages, is_row_page_segment};
@@ -382,6 +436,14 @@ impl ObjectStoreBackend {
                 Err(ObjectReadRefusal::SegmentMissing { .. }) => continue,
                 Err(refusal) => return Err(read(refusal)),
             };
+            let manifest = self
+                .fetcher
+                .manifest(OBJECT_ROOT_TENANT, &graph_fname, head.version)
+                .await
+                .map_err(read)?;
+            if left_behind(redb, hold, &manifest)? {
+                continue;
+            }
             let version = self
                 .fetcher
                 .materialize(OBJECT_ROOT_TENANT, &graph_fname, head.version)
@@ -641,6 +703,143 @@ impl ObjectStoreBackend {
         }
         Ok(())
     }
+}
+
+/// Whether the root `head` stays behind this store, which wrote bookkeeping past it while it was
+/// held (`MEDULLA-DURABLE-KERNEL-R862.26`). The next commit of the graph begins the root anew. If
+/// that happened already and its last step is missing, the root is read like any other.
+#[cfg(feature = "redb")]
+fn left_behind(
+    redb: &crate::redb_backend::RedbBackend,
+    hold: &EngineHold,
+    head: &VersionManifest,
+) -> Result<bool, String> {
+    let Some(at) = hold.root_version(&head.graph) else {
+        return Ok(false);
+    };
+    let incarnation = redb.graph_incarnation(&head.graph)?;
+    match compare_root(head, incarnation.as_deref(), at) {
+        RootComparison::Same => Ok(true),
+        RootComparison::Moved(_) if began_here(head, incarnation.as_deref(), at) => {
+            hold.forget_root_version(&head.graph)?;
+            Ok(false)
+        }
+        RootComparison::OfAnEarlierGraph => Ok(true),
+        RootComparison::Moved(detail) => Err(format!(
+            "{}: {detail}. {MOVED_ADVICE}",
+            ServerErrorCode::ObjectPublishStale.as_str()
+        )),
+    }
+}
+
+/// Whether the root was begun after the version `at`. Only a store that went past it does that:
+/// every other engine goes on with the root it has.
+#[cfg(feature = "redb")]
+fn began_here(head: &VersionManifest, incarnation: Option<&str>, at: u64) -> bool {
+    head.state == ObjectRootState::Live
+        && head.incarnation_id.as_deref() == incarnation
+        && head.began_at() > at
+}
+
+/// What a person can do when the root is not where this store left it.
+#[cfg(feature = "redb")]
+const MOVED_ADVICE: &str =
+    "The engine that this store was copied from still runs or ran on. Start \
+    with an empty data directory to take the content of the object root, or configure another \
+    object root to keep the content of this store";
+
+/// The head of a graph in the root.
+#[cfg(feature = "redb")]
+pub struct RootHead {
+    pub(crate) manifest: VersionManifest,
+    /// The last commit in the root; none in a root that `store-upgrade graph-copy` wrote.
+    last_commit: Option<MutationBatchRecord>,
+}
+
+/// The last commit in the bytes of a batch segment.
+#[cfg(feature = "redb")]
+fn last_commit(segment: &[u8]) -> Result<Option<MutationBatchRecord>, String> {
+    use medulla_storage_recovery::object::rows::is_row_page_segment;
+    use medulla_store::redb_store::commit_publish::BatchSegmentEntry;
+    if segment.is_empty() || is_row_page_segment(segment) {
+        return Ok(None);
+    }
+    let mut entries: Vec<BatchSegmentEntry> = rmp_serde::from_slice(segment).map_err(|error| {
+        format!("OBJECT_SEGMENT_MISSING: the last batch does not decode: {error}")
+    })?;
+    Ok(entries.pop().map(|entry| entry.record))
+}
+
+/// What the object root has that this store does not (`MEDULLA-DURABLE-KERNEL-R862.26`).
+#[cfg(feature = "redb")]
+#[derive(Default)]
+pub(crate) struct RootDifference {
+    /// One sentence for each graph; empty when the engine can take the root over.
+    pub(crate) moved: Vec<String>,
+    /// The version of the root of each graph that this store has all of and is past.
+    pub(crate) behind: std::collections::BTreeMap<String, u64>,
+}
+
+/// Compare the root with this store. The store has all of a graph's root when its own record of
+/// finished requests holds the last commit of the root. The graph version alone does not tell: a
+/// restore and a move between shard files count one more, as one commit of the other engine does.
+#[cfg(feature = "redb")]
+pub(crate) async fn compare_with_root(
+    redb: &crate::redb_backend::RedbBackend,
+    hold: &EngineHold,
+    heads: &[RootHead],
+) -> Result<RootDifference, String> {
+    use medulla_server_api::api::persistence::PersistenceBackend;
+    let mut found = RootDifference::default();
+    for RootHead {
+        manifest: head,
+        last_commit,
+    } in heads
+    {
+        let name = &head.graph_name;
+        let Some((_, _, local)) = redb.graph_identity(&head.graph)? else {
+            if head.state == ObjectRootState::Live {
+                found
+                    .moved
+                    .push(format!("graph {name} is only in the object root"));
+            }
+            continue;
+        };
+        let here = match last_commit {
+            Some(last) => {
+                let own = PersistenceBackend::read_mutation_batch(
+                    redb,
+                    &head.graph,
+                    &last.batch.batch_id,
+                )
+                .await?;
+                Some(own.is_some_and(|own| {
+                    own.committed_version == last.committed_version
+                        && own.committed_at_ms == last.committed_at_ms
+                }))
+            }
+            None => None,
+        };
+        let at = match here {
+            Some(_) => head.graph_version,
+            None => hold.root_version(&head.graph).unwrap_or(local),
+        };
+        let incarnation = redb.graph_incarnation(&head.graph)?;
+        match compare_root(head, incarnation.as_deref(), at) {
+            RootComparison::Moved(detail) => found.moved.push(detail),
+            RootComparison::OfAnEarlierGraph => {}
+            RootComparison::Same if here == Some(false) => found.moved.push(format!(
+                "graph {name} has a commit in the object root, at version {}, that is not in this \
+                 store",
+                head.graph_version
+            )),
+            RootComparison::Same if local != head.graph_version => {
+                found.behind.insert(head.graph.clone(), head.graph_version);
+            }
+            RootComparison::Same => {}
+        }
+    }
+    Ok(found)
 }
 
 #[cfg(test)]

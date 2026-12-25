@@ -69,6 +69,9 @@ const SHARED_SERVER_ERRORS: &[&str] = &[
     "SAGA_PREPARED_REQUIRES_RESOLUTION",
     // Any durable commit can lose the object-store root's `HEAD` fence (MEDULLA-OBJECT-STORAGE-BACKEND-R003).
     "OBJECT_PUBLISH_STALE",
+    // A held engine hands out no work and commits nothing to a graph on an object root
+    // (MEDULLA-DURABLE-KERNEL-R862.20, MEDULLA-DURABLE-KERNEL-R862.26).
+    "ENGINE_HELD",
     // So can a write over a graph with no catalog row to publish under.
     "OBJECT_GRAPH_IDENTITY_MISSING",
     // Any request can name an agent-run delegation in its signed envelope and meet the one
@@ -3283,10 +3286,6 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
             | "StoredQueryCall"
     ) {
         codes.insert("SERIES_CHUNK_UNREADABLE");
-    }
-    // MEDULLA-DURABLE-KERNEL-R862.20: a held engine hands out no work.
-    if medulla_protocol_types::protocol::method_hands_out_work(id) {
-        codes.insert("ENGINE_HELD");
     }
     // MEDULLA-DURABLE-KERNEL-R862.6: an online move never replaces another copy of the graph.
     if matches!(id, "Reshard" | "RebalanceExecute") {

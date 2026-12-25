@@ -161,6 +161,15 @@ pub struct HoldReport {
     /// Since when, in Unix milliseconds; absent when it was not held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since_ms: Option<u64>,
+    /// When the backup was made that the content came from, in Unix milliseconds: rights and
+    /// approvals are those of this time, also those that were withdrawn since. Absent for a copied
+    /// store, which has those of the time of the copy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rights_from_ms: Option<u64>,
+    /// What the configured object root has that this engine does not, one sentence for each graph.
+    /// The engine is not released while there is any.
+    #[serde(default)]
+    pub object_root_moved: Vec<String>,
     /// Schedules with a time that passed and that nobody acted on. A release records these times
     /// as missed and fires none of them.
     pub schedules_due: u64,

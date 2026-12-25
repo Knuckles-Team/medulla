@@ -134,6 +134,11 @@ fn is_live(state: &ObjectRootState) -> bool {
 }
 
 impl VersionManifest {
+    /// The graph version the root began at: every batch after it moved the version by one.
+    pub fn began_at(&self) -> u64 {
+        self.graph_version.saturating_sub(self.batches.len() as u64)
+    }
+
     /// Digest of the manifest body: a msgpack re-encode with `digest` blank.
     pub fn body_digest(&self) -> Result<String, String> {
         let mut body = self.clone();
@@ -255,6 +260,21 @@ impl ObjectFetcher {
         }
     }
 
+    /// The bytes of the last batch segment of a graph's `manifest`; empty when it has none.
+    pub async fn last_batch(
+        &self,
+        tenant: &str,
+        graph: &str,
+        manifest: &VersionManifest,
+    ) -> Result<Vec<u8>, ObjectReadRefusal> {
+        let Some(header) = manifest.batches.last() else {
+            return Ok(Vec::new());
+        };
+        self.verified_segment(tenant, graph, manifest.version, header)
+            .await
+            .map(|segment| segment.bytes)
+    }
+
     /// Fetch and verify one content-addressed segment.
     async fn verified_segment(
         &self,
@@ -323,16 +343,13 @@ impl ObjectFetcher {
         Ok(graphs)
     }
 
-    /// Read manifest `version` and fetch its snapshot and batch segments,
-    /// verifying each SHA-256. A read never writes to the root. A corrupted
-    /// segment refuses the read of this version only; earlier versions stay
-    /// readable.
-    pub async fn materialize(
+    /// Read and verify manifest `version`, without the segments it names.
+    pub async fn manifest(
         &self,
         tenant: &str,
         graph: &str,
         version: u64,
-    ) -> Result<MaterializedVersion, ObjectReadRefusal> {
+    ) -> Result<VersionManifest, ObjectReadRefusal> {
         let manifest_key = format!("manifests/{version:020}.json");
         let bytes = self
             .get(
@@ -365,6 +382,20 @@ impl ObjectFetcher {
                 key: manifest_key,
             });
         }
+        Ok(manifest)
+    }
+
+    /// Read manifest `version` and fetch its snapshot and batch segments,
+    /// verifying each SHA-256. A read never writes to the root. A corrupted
+    /// segment refuses the read of this version only; earlier versions stay
+    /// readable.
+    pub async fn materialize(
+        &self,
+        tenant: &str,
+        graph: &str,
+        version: u64,
+    ) -> Result<MaterializedVersion, ObjectReadRefusal> {
+        let manifest = self.manifest(tenant, graph, version).await?;
         let snapshot = self
             .verified_segment(tenant, graph, version, &manifest.snapshot)
             .await?;

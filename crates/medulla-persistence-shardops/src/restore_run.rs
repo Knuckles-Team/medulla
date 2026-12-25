@@ -123,7 +123,7 @@ impl RestoreRun {
         write_marker(&marker, &content, state)
             .map_err(|error| format!("mark the restore: {error}"))?;
         sync_directory(dir).map_err(|error| error.to_string())?;
-        hold_restored(dir, UNFINISHED, now_ms())?;
+        hold_restored(dir, UNFINISHED, 0, now_ms())?;
         Ok(Self {
             dir: dir.to_path_buf(),
             files: content.files,
@@ -153,11 +153,11 @@ impl RestoreRun {
     /// Every file is complete: hold the restored store, make the directory durable and take the
     /// marker away. The engine does not start on the directory before the marker is gone, so there
     /// is no moment at which it starts without the hold (`MEDULLA-DURABLE-KERNEL-R862.20`).
-    pub(crate) fn finish(mut self, reason: &str) -> Result<(), String> {
+    pub(crate) fn finish(mut self, reason: &str, content_from_ms: u64) -> Result<(), String> {
         let finished = |error: std::io::Error| format!("finish the restore: {error}");
         sync_directory(&self.dir).map_err(finished)?;
         self.advance(RestoreRunEvent::Install)?;
-        hold_restored(&self.dir, reason, now_ms())?;
+        hold_restored(&self.dir, reason, content_from_ms, now_ms())?;
         self.advance(RestoreRunEvent::Hold)?;
         remove_marker(&self.dir).map_err(finished)
     }
@@ -351,7 +351,7 @@ mod tests {
             assert!(!dir.path().join(STORE).exists(), "{state:?}");
             assert_eq!(marker_state(dir.path()), RestoreRunState::Begun);
             std::fs::write(dir.path().join(STORE), b"complete").unwrap();
-            again.finish("restored").unwrap();
+            again.finish("restored", 1).unwrap();
             assert_eq!(refuse_interrupted_restore(dir.path()), Ok(()));
             let held = EngineHold::open(dir.path()).held().unwrap();
             assert_eq!(held.reason(), "restored");

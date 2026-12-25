@@ -173,7 +173,7 @@ mod tests {
     async fn the_boot_pass_waits_for_the_release_of_a_held_engine() {
         use medulla_direct_state::hold::{hold_restored, EngineHold, Release};
         let dir = tempfile::tempdir().unwrap();
-        hold_restored(dir.path(), "restored", 1).unwrap();
+        hold_restored(dir.path(), "restored", 1, 1).unwrap();
         let hold = EngineHold::open(dir.path());
         let mut server = crate::seams_install::new_state_for_test(
             "delivery-recovery-test",
