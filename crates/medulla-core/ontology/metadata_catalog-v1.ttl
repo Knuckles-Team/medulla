@@ -67,6 +67,11 @@ cat:SkillAsset a owl:Class ;
     rdfs:comment "One skill document (SKILL.md). It is about a :Skill (cat:describesSkill), it is not the skill."@en ;
     rdfs:subClassOf cat:Asset, :Document .
 
+cat:ResourceAsset a owl:Class ;
+    rdfs:label "Resource Asset"@en ;
+    rdfs:comment "One resource a connector serves under a URI. A source of records with fields and a key is a cat:DataResource."@en ;
+    rdfs:subClassOf cat:Asset, :Document .
+
 cat:AgentAsset a owl:Class ;
     rdfs:label "Agent Asset"@en ;
     rdfs:comment "An Agent Library entry: an agent card or template describing a :Agent (cat:describesAgent)."@en ;

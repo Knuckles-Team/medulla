@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Added (3.3.6): the resources of a connector are assets of the catalog
+
+Each resource of a pack is a `cat:ResourceAsset` with its URI as its name, beside the tools, prompts and
+skills. `CatalogRead` takes the kind `ResourceAsset` (MEDULLA-TYPED-PACKS-R106.1,
+MEDULLA-TYPED-PACKS-R106.8).
+
 ## Added (3.3.6): the connector catalog answers SQL
 
 The relations `connectors`, `connector_tools`, `connector_prompts`, `connector_resources`,
