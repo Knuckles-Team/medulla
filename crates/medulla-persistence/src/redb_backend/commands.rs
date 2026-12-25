@@ -241,7 +241,7 @@ pub enum Cmd {
     },
     #[cfg(feature = "security")]
     AuditAppend {
-        graph: String,
+        scope: medulla_store::redb_store::AuditScope,
         event: medulla_store::redb_store::OperationAuditEvent,
         reply: std::sync::mpsc::SyncSender<
             Result<medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt, String>,

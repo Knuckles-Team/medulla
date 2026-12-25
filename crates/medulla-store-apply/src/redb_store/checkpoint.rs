@@ -15,7 +15,7 @@ use medulla_storage::ScopedOwnerTableMut;
 use super::*;
 use medulla_protocol_types::mutation_batch::{MutationBatch, VersionExpectation};
 use medulla_protocol_types::protocol::Method;
-use medulla_store::redb_store::shard::DrainCommit;
+use medulla_store::redb_store::shard::{DrainCommit, ScopeKind};
 use medulla_store::{redb_store::shard::Shard, redb_store::shard::ShardWrite};
 
 pub(crate) const CHECKPOINT_RESOURCE_REFUSAL: &str = "checkpoint resource domain validation failed";
@@ -481,6 +481,7 @@ pub fn restore_graph_rows(
             DrainCommit {
                 materials: BTreeMap::new(),
                 install_version: Some((graph.to_string(), graph_version)),
+                kind: ScopeKind::Graph,
             },
         ),
         (Err(error), _) | (Ok(()), Err(error)) => {

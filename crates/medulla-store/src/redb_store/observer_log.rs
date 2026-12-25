@@ -124,7 +124,7 @@ mod durable {
     use redb::TableDefinition;
 
     use super::kind_kept;
-    use crate::redb_store::shard::{Shard, ShardWrite};
+    use crate::redb_store::shard::{DrainCommit, ScopeKind, Shard, ShardWrite};
 
     /// The observer events, keyed `(observer scope, seq)`; the value is the MessagePack of the
     /// [`ObserverEvent`].
@@ -179,7 +179,7 @@ mod durable {
         })();
         match applied {
             Ok(seq) => {
-                shard.commit_drain(group, &batches, 0)?;
+                shard.commit_drain_with(group, &batches, 0, DrainCommit::of(ScopeKind::Record))?;
                 Ok(seq)
             }
             Err(error) => {
