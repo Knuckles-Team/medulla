@@ -36,35 +36,7 @@ pub struct WorkItemCommitScope<'crypto, 'outbox> {
     pub outbox_id: &'outbox str,
 }
 
-/// Refuse a per-graph scan asked about a graph other than the one its table is
-/// bound to.
-///
-/// `scope_rows` takes its bound from the capability rather than from a key, so
-/// the graph argument and the table's own scope can no longer disagree
-/// silently: before the cutover the scan's `range((graph, "")..)` start made
-/// the argument the bound, and a mismatch would now count -- or select from --
-/// another graph's WorkItems while reporting them as this graph's.
-fn permit_scoped_scan(scope_key: &str, graph: &str) -> Result<(), String> {
-    if scope_key != graph {
-        return Err(format!(
-            "WorkItem scan for '{graph}' was given a table bound to '{scope_key}'"
-        ));
-    }
-    Ok(())
-}
-
-/// Whether `node_id` names a served media record. Its payload is sealed by the media runtime, so
-/// it is no property map and no scan for WorkItems opens it.
-#[cfg(feature = "security")]
-pub(crate) fn is_media_row(node_id: &str) -> bool {
-    node_id.starts_with(medulla_kernel::crypto::SERVED_MODALITY_ROW_PREFIX)
-}
-
-/// Without the `security` feature there is no media runtime and no such row.
-#[cfg(not(feature = "security"))]
-pub(crate) fn is_media_row(_node_id: &str) -> bool {
-    false
-}
+pub(crate) use medulla_store::redb_store::open_items::is_media_row;
 
 /// The (graph, tenant, worker, lease) identity common to every fenced WorkItem
 /// row transition — `DeferWorkItem` and `RenewWorkItemLease` both validate a
@@ -119,3 +91,7 @@ pub use read::{
 pub use row_guard::refuse_generic_native_row_write;
 pub use sealed_record::apply_retire_sealed_record_row;
 pub use submit::*;
+
+#[cfg(test)]
+#[path = "work_item/tests/open_items.rs"]
+mod open_items_tests;

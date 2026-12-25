@@ -7,7 +7,6 @@
 //! the operator's (`UpdateCapacityCell`) and are written back unchanged, and a
 //! narrowed ceiling never touches a lease already held.
 
-use medulla_mutation_types::capacity_lease::CapacityCell;
 use medulla_mutation_types_harness_metrics::capacity_throttle::apply_error_budget;
 use medulla_work_types_orchestration::{
     native_control::CapacityThrottleRequest, native_control::CapacityThrottleResult,
@@ -16,7 +15,7 @@ use medulla_work_types_orchestration::{
 
 use super::{validate_cell_bounds, CELLS};
 use medulla_store::redb_store::shard::ShardWrite;
-use medulla_store::{redb_store::decode_durable, redb_store::DurableCrypto};
+use medulla_store::redb_store::DurableCrypto;
 
 pub fn throttle_cell(
     write: &ShardWrite<'_>,
@@ -29,7 +28,7 @@ pub fn throttle_cell(
     let mut cells = rows.open_scoped_table(CELLS)?;
     let mut cell = cells
         .get((graph, request.cell_id.as_str()))?
-        .map(|value| decode_durable::<CapacityCell>(&crypto.unseal(value.value())?))
+        .map(|value| super::cell_row(value.value(), crypto, graph, &request.cell_id))
         .transpose()?
         .ok_or_else(|| "INVALID_ARGUMENT: capacity cell was not found".to_string())?;
     let action = apply_error_budget(

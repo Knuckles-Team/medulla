@@ -218,8 +218,9 @@ pub use serialization::to_jsonld;
 #[cfg(feature = "rdf-xml")]
 pub use serialization::to_rdfxml;
 pub use serialization::{
-    expand_focus, expand_write_focus, export_focus_triples, export_triples, export_view_triples,
-    is_identity_stamp_key, is_rdf_term, to_nquads, to_ntriples, to_trig, to_turtle, Focus,
+    expand_focus, expand_shape_focus, expand_write_focus, export_focus_triples, export_triples,
+    export_view_triples, is_identity_stamp_key, is_rdf_term, to_nquads, to_ntriples, to_trig,
+    to_turtle, Focus, FocusWalk,
 };
 
 #[cfg(feature = "sparql")]

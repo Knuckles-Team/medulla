@@ -208,24 +208,25 @@ impl SecondaryIndex for GraphTextIndex {
         Ok(())
     }
 
-    /// OUT-OF-LOCK rebuild: re-index every live node from `core` (safe here — no
-    /// topology lock is held on the kill-switch / maintenance path). Drops the whole
-    /// index first so it reflects exactly the live set.
+    /// OUT-OF-LOCK rebuild from the live nodes of `core` (safe here — no topology lock is held
+    /// on the kill-switch / maintenance path). It leaves exactly the live set and writes only
+    /// the documents that differ, so a graph whose stored index is up to date is loaded without
+    /// a write (MEDULLA-ANN-INDEX-QUALITY-R009.1).
     fn full_rebuild(&self, core: &GraphCore) -> Result<(), IndexError> {
-        let mut ix = self.index.lock_recovering("text index");
-        ix.clear()
-            .map_err(|e| IndexError::Failed(format!("text rebuild reset: {e}")))?;
-        for id in core.node_ids() {
+        let wanted = core.node_ids().into_iter().map(|id| {
             let body = core
                 .get_node_properties(&id)
                 .as_deref()
                 .and_then(decode_props)
                 .and_then(|m| extract_text(&m))
                 .unwrap_or_default();
-            ix.upsert(&id, &body);
-        }
-        ix.commit()
-            .map_err(|e| IndexError::Failed(format!("text rebuild commit: {e}")))
+            (id, body)
+        });
+        self.index
+            .lock_recovering("text index")
+            .reconcile(wanted)
+            .map(|_| ())
+            .map_err(|e| IndexError::Failed(format!("text rebuild: {e}")))
     }
 }
 

@@ -195,6 +195,71 @@ def test_breaking_and_in_use_refuse() -> None:
     asyncio.run(exercise())
 
 
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R107.4")
+def test_a_rejected_release_is_not_held_again() -> None:
+    tag = uuid.uuid4().hex[:8]
+    connector = f"contract-reject-{tag}"
+    base = f"https://example.org/{connector}"
+
+    async def offer(classes: list[str], prior: dict | None = None) -> dict:
+        admin = await connect()
+        try:
+            return await import_entries(
+                admin,
+                connector,
+                [ontology_entry(connector, "vocabulary", _ontology(base, classes))],
+                expected_head=None if prior is None else _head(prior),
+            )
+        finally:
+            await admin.close()
+
+    async def held_releases() -> list[tuple[str, str | None]]:
+        admin = await connect()
+        try:
+            status = await ConnectorPackClient(admin).status(
+                tenant_id=TEST_TENANT, connector=connector, full=True
+            )
+            return [
+                (getattr(held.status, "value", held.status), held.reason)
+                for held in status.held_releases or []
+            ]
+        finally:
+            await admin.close()
+
+    first = asyncio.run(offer(["Ticket", "Incident", "Epic"]))["receipt"]
+    breaking = asyncio.run(offer(["Ticket", "Epic"], first))
+    assert violation_codes(breaking) == {"CONTRACT_BREAK_PENDING"}, breaking
+    assert asyncio.run(held_releases()) == [("pending", None)]
+
+    graph = f"pack-rejection-{tag}"
+    client = support.connect(graph)
+    try:
+        client.tenants.create(graph, graph_type="Global")
+        support.register_agents(graph, support.REVIEWER)
+        _reviewed_request(
+            graph,
+            f"pack:{connector}",
+            breaking["held"]["change_request"]["proposed_digest"],
+            {"approve": False, "reason": "incidents are still in use"},
+        )
+    finally:
+        try:
+            client.tenants.delete(graph)
+        finally:
+            client.close()
+
+    rejected = [("rejected", "incidents are still in use")]
+    assert asyncio.run(held_releases()) == rejected
+    again = asyncio.run(offer(["Ticket", "Epic"], first))
+    assert violation_codes(again) == {"CONTRACT_BREAK_REJECTED"}, again
+    assert "incidents are still in use" in str(again["violations"])
+    assert asyncio.run(held_releases()) == rejected
+    # Another release begins anew.
+    other = asyncio.run(offer(["Ticket"], first))
+    assert violation_codes(other) == {"CONTRACT_BREAK_PENDING"}, other
+    assert asyncio.run(held_releases()) == [*rejected, ("pending", None)]
+
+
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R107.5")
 def test_receipt_carries_digests_break_count_and_request() -> None:
     async def exercise() -> None:
@@ -295,6 +360,320 @@ def _typed_ontology(base: str, range_type: str) -> str:
     )
 
 
+def _reviewed_request(graph: str, target: str, digest: str, verdict: dict) -> str:
+    """Open the change request of a held release and have the reviewer judge it."""
+    reviewer = support.connect(agent_id=support.REVIEWER)
+    try:
+        # The assign and the request are opened by the registered non-System
+        # assigner (the approved_request pattern): a non-System create is
+        # owner-stamped (MEDULLA-IDENTITY-R760.6), so the reviewer can read
+        # the rows it reviews — a System write carries no owner and a hidden
+        # row answers as absent. System keeps the apply.
+        opener = support.assigner(graph)
+        try:
+            support.assign_stewards(
+                opener,
+                graph,
+                target,
+                support.principal(),
+                support.principal(support.REVIEWER),
+            )
+            request_id = support.open_request(opener, graph, target, digest)
+            support.stewardship(
+                reviewer, graph, {"op": "review", "request_id": request_id, **verdict}
+            )
+            return request_id
+        finally:
+            opener.close()
+    finally:
+        reviewer.close()
+
+
+async def _offer(
+    connector: str, base: str, classes: list[str], prior: dict | None = None
+) -> dict:
+    admin = await connect()
+    try:
+        return await import_entries(
+            admin,
+            connector,
+            [ontology_entry(connector, "vocabulary", _ontology(base, classes))],
+            expected_head=None if prior is None else _head(prior),
+        )
+    finally:
+        await admin.close()
+
+
+async def _held_statuses(connector: str) -> list[str]:
+    admin = await connect()
+    try:
+        status = await ConnectorPackClient(admin).status(
+            tenant_id=TEST_TENANT, connector=connector, full=True
+        )
+        return [
+            getattr(held.status, "value", held.status)
+            for held in status.held_releases or []
+        ]
+    finally:
+        await admin.close()
+
+
+@contextmanager
+def _held_release(label: str) -> Iterator[tuple[str, str, str]]:
+    """A breaking release that is held, and a graph in which a stranger may write."""
+    tag = uuid.uuid4().hex[:8]
+    connector = f"{label}-{tag}"
+    base = f"https://example.org/{connector}"
+    first = asyncio.run(_offer(connector, base, ["Ticket", "Epic"]))["receipt"]
+    held = asyncio.run(_offer(connector, base, ["Ticket"], first))
+    assert violation_codes(held) == {"CONTRACT_BREAK_PENDING"}, held
+    graph = f"{label}-graph-{tag}"
+    client = support.connect(graph)
+    try:
+        client.tenants.create(graph, graph_type="Global")
+        support.register_agents(graph, support.REVIEWER, support.STRANGER)
+        yield connector, held["held"]["change_request"]["proposed_digest"], graph
+    finally:
+        try:
+            client.tenants.delete(graph)
+        finally:
+            client.close()
+
+
+def _refusal_of(call) -> str:
+    """The refusal of `call`, or an empty text when it was served."""
+    try:
+        call()
+    except Exception as refused:
+        return str(refused)
+    return ""
+
+
+def _planted_request(
+    connector: str, digest: str, state: str
+) -> tuple[str, dict[str, object]]:
+    """The row of a change request that no stewardship operation wrote."""
+    target = f"pack:{connector}"
+    request_id = f"change_request:{TEST_TENANT}:{target}:{digest}"
+    stranger = support.principal(support.STRANGER)
+    return request_id, {
+        "type": "cat:CatalogChangeRequest",
+        "request_id": request_id,
+        "target": target,
+        "state": state,
+        "proposed_digest": digest,
+        "opened_by": "somebody-else",
+        "reviewers": [stranger],
+        "verdicts": [{"principal": stranger, "approve": state == "approved"}],
+        "digest_before": "",
+        "tenant_id": TEST_TENANT,
+    }
+
+
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R107.7")
+def test_a_planted_request_does_not_activate_a_held_release() -> None:
+    """An approved request that no review made decides nothing, though it is stored."""
+    with _held_release("contract-plant") as (connector, digest, graph):
+        before = asyncio.run(_active_head(connector))
+        request_id, row = _planted_request(connector, digest, "approved")
+        stranger = support.connect(graph, agent_id=support.STRANGER)
+        try:
+            _refusal_of(lambda: stranger.nodes.add(request_id, row))
+            apply = {"op": "apply", "request_id": request_id}
+            applied = _refusal_of(lambda: support.stewardship(stranger, graph, apply))
+        finally:
+            stranger.close()
+        assert asyncio.run(_active_head(connector)) == before
+        assert asyncio.run(_held_statuses(connector)) == ["pending"]
+        assert applied
+
+
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R107.7")
+def test_a_refused_review_does_not_end_a_hold() -> None:
+    """The review of a request that is already rejected is refused, and ends no hold for
+    somebody the hold does not name."""
+    with _held_release("contract-refuse") as (connector, digest, graph):
+        request_id, row = _planted_request(connector, digest, "rejected")
+        stranger = support.connect(graph, agent_id=support.STRANGER)
+        try:
+            _refusal_of(lambda: stranger.nodes.add(request_id, row))
+            verdict = {"op": "review", "request_id": request_id, "approve": False}
+            assert _refusal_of(lambda: support.stewardship(stranger, graph, verdict))
+        finally:
+            stranger.close()
+        assert asyncio.run(_held_statuses(connector)) == ["pending"]
+
+
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R107.7")
+def test_a_request_of_another_graph_does_not_decide_a_held_release() -> None:
+    """A stranger who governs a graph of its own opens, reviews and applies nothing
+    there that reaches the held release."""
+    with _held_release("contract-bind") as (connector, digest, graph):
+        target = f"pack:{connector}"
+        before = asyncio.run(_active_head(connector))
+        stranger = support.connect(graph, agent_id=support.STRANGER)
+        reviewer = support.connect(graph, agent_id=support.REVIEWER)
+        try:
+            # The stranger owns a row under the name of the pack. It governs that
+            # row, not the pack.
+            stranger.nodes.add(target, {"type": "Dataset", "name": "mine"})
+            assigned = _refusal_of(
+                lambda: support.assign_stewards(
+                    stranger, graph, target, support.principal(support.REVIEWER)
+                )
+            )
+            opened = _refusal_of(
+                lambda: support.open_request(stranger, graph, target, digest)
+            )
+            request_id = f"change_request:{TEST_TENANT}:{target}:{digest}"
+            for op in (
+                {"op": "review", "request_id": request_id, "approve": True},
+                {"op": "apply", "request_id": request_id},
+            ):
+                _refusal_of(lambda op=op: support.stewardship(reviewer, graph, op))
+        finally:
+            stranger.close()
+            reviewer.close()
+        assert asyncio.run(_active_head(connector)) == before
+        assert asyncio.run(_held_statuses(connector)) == ["pending"]
+        assert "ACCESS_DENIED" in assigned, assigned
+        assert "ACCESS_DENIED" in opened or "STEWARD_ROLE_MISSING" in opened, opened
+
+
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R107.7")
+def test_a_held_release_waits_for_one_request() -> None:
+    """The first request opened for a held release is the one that decides it, until
+    the graph that holds it is gone."""
+    with _held_release("contract-one") as (connector, digest, graph):
+        target = f"pack:{connector}"
+        before = asyncio.run(_active_head(connector))
+        first_graph = f"{graph}-first"
+        client = support.connect(first_graph)
+        reviewer = support.connect(graph, agent_id=support.REVIEWER)
+
+        def open_in(where: str) -> str:
+            opener = support.assigner(where)
+            try:
+                support.assign_stewards(
+                    opener,
+                    where,
+                    target,
+                    support.principal(),
+                    support.principal(support.REVIEWER),
+                )
+                return support.open_request(opener, where, target, digest)
+            finally:
+                opener.close()
+
+        try:
+            client.tenants.create(first_graph, graph_type="Global")
+            support.register_agents(first_graph, support.REVIEWER)
+            first = open_in(first_graph)
+            assert open_in(first_graph) == first
+            support.register_agents(graph, support.REVIEWER)
+            refused = _refusal_of(lambda: open_in(graph))
+            assert "CONFLICT" in refused and first_graph in refused, refused
+            client.tenants.delete(first_graph)
+            second = open_in(graph)
+            for op in (
+                {"op": "review", "request_id": second, "approve": True},
+                {"op": "apply", "request_id": second},
+            ):
+                assert asyncio.run(_active_head(connector)) == before
+                support.stewardship(reviewer, graph, op)
+            assert asyncio.run(_active_head(connector)) != before
+        finally:
+            client.close()
+            reviewer.close()
+
+
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R107.7")
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.9")
+def test_only_the_stewards_of_a_pack_review_its_release() -> None:
+    """The steward of another asset, scheme or domain is no reviewer of a pack, and the
+    steward whose role was revoked decides nothing."""
+    with _held_release("contract-scope") as (connector, digest, graph):
+        target = f"pack:{connector}"
+        before = asyncio.run(_active_head(connector))
+        steward = support.principal(support.REVIEWER)
+        opener = support.assigner(graph)
+        reviewer = support.connect(graph, agent_id=support.REVIEWER)
+        try:
+            reviewer.nodes.add("mine", {"type": "Dataset"})
+            for kind in ("asset", "concept_scheme", "domain"):
+                assignment = {
+                    "scope": {"kind": kind, "id": "mine"},
+                    "role": "steward",
+                    "principal": steward,
+                }
+                support.stewardship(
+                    opener, graph, {"op": "assign", "assignment": assignment}
+                )
+                request = {
+                    "op": "open_change_request",
+                    "target": target,
+                    "proposed_digest": digest,
+                    "scopes": {kind: "mine"},
+                }
+                refused = _refusal_of(
+                    lambda op=request: support.stewardship(opener, graph, op)
+                )
+                assert "does not hold the target" in refused, refused
+            support.assign_stewards(opener, graph, target, steward, "somebody-else")
+            request_id = support.open_request(opener, graph, target, digest)
+            role = {
+                "scope": {"kind": "asset", "id": target},
+                "role": "steward",
+                "principal": steward,
+            }
+            support.stewardship(opener, graph, {"op": "revoke", "assignment": role})
+            verdict = {"op": "review", "request_id": request_id, "approve": True}
+            refused = _refusal_of(lambda: support.stewardship(reviewer, graph, verdict))
+            assert "STEWARD_ROLE_MISSING" in refused, refused
+        finally:
+            opener.close()
+            reviewer.close()
+        assert asyncio.run(_active_head(connector)) == before
+        assert asyncio.run(_held_statuses(connector)) == ["pending"]
+
+
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R107.7")
+def test_a_row_named_like_the_pack_does_not_block_its_release() -> None:
+    """Whoever may write in the graph of the request can make a row of the pack's name.
+    Its digest says nothing about the release."""
+    with _held_release("contract-row") as (connector, digest, graph):
+        target = f"pack:{connector}"
+        before = asyncio.run(_active_head(connector))
+        opener = support.assigner(graph)
+        reviewer = support.connect(graph, agent_id=support.REVIEWER)
+        stranger = support.connect(graph, agent_id=support.STRANGER)
+        try:
+            support.assign_stewards(
+                opener, graph, target, support.principal(support.REVIEWER)
+            )
+            request_id = support.open_request(opener, graph, target, digest)
+            for op, content in (
+                ({"op": "review", "request_id": request_id, "approve": True}, "one"),
+                ({"op": "apply", "request_id": request_id}, "two"),
+            ):
+                stranger.nodes.add(
+                    target, {"type": "Dataset", "content_digest": content}
+                )
+                support.stewardship(reviewer, graph, op)
+        finally:
+            for client in (opener, reviewer, stranger):
+                client.close()
+        assert asyncio.run(_active_head(connector)) != before
+
+
+async def _active_head(connector: str) -> tuple[int, str]:
+    admin = await connect()
+    try:
+        return await _status_head(admin, connector)
+    finally:
+        await admin.close()
+
+
 # proves R107.6: Hot-path proof
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R107.6")
 def test_breaking_release_waits_for_approval_then_serves() -> None:
@@ -347,37 +726,12 @@ def test_breaking_release_waits_for_approval_then_serves() -> None:
     try:
         client.tenants.create(graph, graph_type="Global")
         support.register_agents(graph, support.REVIEWER)
-        reviewer = support.connect(agent_id=support.REVIEWER)
-        try:
-            # The assign and the request are opened by the registered non-System
-            # assigner (the approved_request pattern): a non-System create is
-            # owner-stamped (MEDULLA-IDENTITY-R760.6), so the reviewer can read
-            # the rows it reviews — a System write carries no owner and a hidden
-            # row answers as absent. System keeps the apply.
-            opener = support.assigner(graph)
-            try:
-                support.assign_stewards(
-                    opener,
-                    graph,
-                    target,
-                    support.principal(),
-                    support.principal(support.REVIEWER),
-                )
-                request_id = support.open_request(
-                    opener,
-                    graph,
-                    target,
-                    held["held"]["change_request"]["proposed_digest"],
-                )
-                support.stewardship(
-                    reviewer,
-                    graph,
-                    {"op": "review", "request_id": request_id, "approve": True},
-                )
-            finally:
-                opener.close()
-        finally:
-            reviewer.close()
+        request_id = _reviewed_request(
+            graph,
+            target,
+            held["held"]["change_request"]["proposed_digest"],
+            {"approve": True},
+        )
         applied = support.stewardship(
             client, graph, {"op": "apply", "request_id": request_id}
         )

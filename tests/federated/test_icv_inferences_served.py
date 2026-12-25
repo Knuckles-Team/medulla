@@ -7,13 +7,17 @@ policy does not ask for inferences and commits once it does.
 
 from __future__ import annotations
 
+import os
 import time
+from collections.abc import Iterator
 
 import pytest
+from conftest import register_commons_agents, request_context
 
-from medulla.client import EngineResponseError
+from medulla.client import EngineResponseError, SyncMedullaClient
 
 EX = "http://example.test/"
+WRITER = "agent-inference-writer"
 #: The N-Triples form of the Turtle ``a`` keyword: the write body below is sent
 #: as N-Triples, where ``a`` is not a predicate IRI (MEDULLA-UNIFIED-DATA-
 #: PLANE-R796.2's write is asserted, not parsed as Turtle).
@@ -25,6 +29,15 @@ ex:OwnerShape a sh:NodeShape ;
     sh:targetSubjectsOf ex:owns ;
     sh:property [ sh:path ex:owns ; sh:class ex:Animal ] .
 """
+
+
+@pytest.fixture(autouse=True)
+def _no_inferences_afterwards(clean_graph) -> Iterator[None]:
+    """The tests share one graph, and a policy outlives the rows `clear` removes."""
+    yield
+    clean_graph.rdf.icv_configure(SHAPES)
+
+
 TBOX = f"<{EX}Dog> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <{EX}Animal> ."
 WRITE = f"<{EX}a> <{EX}owns> <{EX}rex> .\n<{EX}rex> {RDF_TYPE} <{EX}Dog> ."
 
@@ -113,3 +126,44 @@ def test_stale_entailments_are_not_used_by_the_served_write_path(clean_graph) ->
     assert _status_after(client, entailments, "Fresh").outcome == "Fresh"
     rdf.add_triples(ntriples=WRITE)
     assert f"<{EX}rex>" in rdf.get_rdf()
+
+
+@pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R796")
+@pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R796.3")
+def test_a_stored_derived_type_counts_once_the_projection_has_caught_up(
+    clean_graph,
+) -> None:
+    """Verifies MEDULLA-UNIFIED-DATA-PLANE-R796.3: right after a commit the projection
+    may be behind, and a write that needs a stored derived type is refused with that
+    reason; repeated, it commits. A write whose types follow from the graph never waits.
+    The rows its caller may not read change nothing about that."""
+    assert clean_graph.rdf.icv_configure(SHAPES, inferences=True)
+    for number in range(3):
+        clean_graph.nodes.add(f"unowned-{number}", {"type": "Dataset"})
+    register_commons_agents(WRITER)
+    writer = SyncMedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(agent_id=WRITER),
+    )
+    try:
+        _write_beside_the_projection(writer)
+    finally:
+        writer.close()
+
+
+def _write_beside_the_projection(client: SyncMedullaClient) -> None:
+    rdf = client.rdf
+    client.nodes.add(f"<{EX}rex>", {"inferred_types": [f"{EX}Animal"]})
+    for number in range(4):
+        own = f"<{EX}own{number}> <{EX}owns> <{EX}pet{number}> ."
+        typed = f"<{EX}pet{number}> {RDF_TYPE} <{EX}Animal> ."
+        rdf.add_triples(ntriples=f"{own}\n{typed}")
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                rdf.add_triples(ntriples=f"<{EX}b{number}> <{EX}owns> <{EX}rex> .")
+                break
+            except EngineResponseError as refusal:
+                assert refusal.code == "ENTAILMENTS_BEHIND", refusal
+                assert time.monotonic() < deadline, refusal
+            time.sleep(0.05)

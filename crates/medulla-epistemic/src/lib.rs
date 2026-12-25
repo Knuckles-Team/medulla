@@ -127,9 +127,9 @@ pub use tms::{
 // straight into the same index. See `recompute` module docs.
 #[cfg(feature = "epistemic-tms")]
 pub use incremental::{
-    projection_identity, IncrementalDelta, IncrementalReasoningEvent, IncrementalReasoningIndex,
-    ProjectedMaterialization, ProjectionInvalidationKind, ProjectionPosition,
-    ReasoningProjectionWakeup, WakeupEventSource, MAX_INLINE_WAKEUP_EVENTS,
+    projection_identity, ChangedRow, CommittedSource, IncrementalDelta, IncrementalReasoningEvent,
+    IncrementalReasoningIndex, ProjectedMaterialization, ProjectionInvalidationKind,
+    ProjectionPosition, ReasoningProjectionWakeup, WakeupEventSource, MAX_INLINE_WAKEUP_EVENTS,
     REASONING_PROJECTION_VERSION,
 };
 #[cfg(feature = "epistemic-tms")]

@@ -74,6 +74,40 @@ async fn a_consistent_ontology_is_imported() {
     }
 }
 
+/// The import judges the triples of a document, so an approval is refused however it is written
+/// and nothing of the pack is stored; an explicit `false` is no approval.
+// spec: MEDULLA-SRC-AUTH-R003.2
+#[tokio::test]
+async fn a_pack_that_states_an_approval_in_another_spelling_is_refused() {
+    const VG: &str = "https://knuckles-team.github.io/ontology/virtual-graph#";
+    let forms = [
+        ("true", true),
+        ("# a comment\n true", true),
+        (
+            "\"t\\u0072ue\"^^<http://www.w3.org/2001/XMLSchema#boolean>",
+            true,
+        ),
+        ("\"1\"^^<http://www.w3.org/2001/XMLSchema#boolean>", true),
+        ("false", false),
+    ];
+    for (n, (value, claims)) in forms.into_iter().enumerate() {
+        let connector = format!("approval-{n}");
+        let body = format!(
+            "{}@prefix q: <{VG}> .\n<https://example.org/m> a q:VirtualMapping ; q:approved {value} .\n",
+            disjoint_classes(false)
+        );
+        let result = import_ontology(&connector, body).await;
+        let refused = matches!(result, PackImportResult::Rejected { .. });
+        assert_eq!(refused, claims, "{value}: {result:?}");
+        if claims {
+            assert!(
+                format!("{result:?}").contains("APPROVAL_CLAIM_REFUSED"),
+                "{result:?}"
+            );
+        }
+    }
+}
+
 /// `length` chained subclass axioms: about `length²/2` derivation steps, far
 /// more than a test waits for, well inside the G14 budget.
 fn subclass_chain(length: usize) -> String {

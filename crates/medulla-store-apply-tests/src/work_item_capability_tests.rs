@@ -179,6 +179,14 @@ fn mint(
     item: &str,
     authority: &AuthenticatedAuthority,
 ) -> WorkItemClaimCapabilityResult {
+    try_mint(shard, item, authority).expect("native mint result")
+}
+
+fn try_mint(
+    shard: &Shard,
+    item: &str,
+    authority: &AuthenticatedAuthority,
+) -> Result<WorkItemClaimCapabilityResult, String> {
     let op_id = attempt("capability-mint");
     let members = shard.graph_members(&["graph-a"]).expect("bind graph-a");
     let (group, batches) = shard
@@ -194,8 +202,7 @@ fn mint(
         },
         authority,
         DurableCrypto::none(),
-    )
-    .expect("native mint result");
+    );
     write.finish().expect("finish capability mint");
     shard
         .commit_drain(group, &batches, authority.now_ms)
@@ -766,6 +773,42 @@ fn expired_private_rows_are_pruned_with_a_bounded_scan_before_new_mint() {
         WorkItemClaimCapabilityDecision::Unauthorized
     );
 
+    drop(shard);
+    let _ = std::fs::remove_file(path);
+}
+
+/// A damaged private row stops the mint, because the retention pass can not tell its age. The
+/// refusal gives its graph and its id.
+// spec: MEDULLA-PLACEMENT-R786.13
+#[test]
+fn a_damaged_private_row_is_named_by_the_mint() {
+    let path = temp_path("damaged");
+    let shard = open(&path);
+    seed_work_item(&shard, "wi-named");
+    for (table, id, noun) in [
+        (INVOCATIONS, "session-old", "WorkItem claim invocation"),
+        (CAPABILITIES, "digest-old", "WorkItem claim capability"),
+    ] {
+        let members = shard.graph_members(&["graph-a"]).unwrap();
+        let op_id = attempt("damage");
+        let admitted = shard.admit_maintenance(&members, &op_id);
+        let (group, batches) = admitted.unwrap();
+        let write = ShardWrite::open(&shard, &group, &members, &batches).unwrap();
+        {
+            let rows = write.graph("graph-a").unwrap();
+            let mut rows = rows.open_scoped_table(table).unwrap();
+            rows.insert(("graph-a", id), &[0x91, 0x00][..]).unwrap();
+        }
+        write.finish().unwrap();
+        shard.commit_drain(group, &batches, 10_000).unwrap();
+        assert_eq!(
+            try_mint(&shard, "wi-named", &authority(10_000)).unwrap_err(),
+            format!(
+                "STORED_ROW_UNREADABLE: the stored row of {noun} '{id}' in graph 'graph-a' can \
+                 not be read"
+            )
+        );
+    }
     drop(shard);
     let _ = std::fs::remove_file(path);
 }

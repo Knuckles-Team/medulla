@@ -218,3 +218,64 @@ def test_background_lease_cannot_spend_reserved_floor(tmp_path):
             ok(_mutate(rpc, sock, "RenewCapacity", short["leases"][0], now_ms=0))
         )
         assert expired["decision"] == "expired"
+
+
+@pytest.mark.spec("MEDULLA-PLACEMENT-R786.13")
+def test_the_bound_on_open_leases_reaches_the_caller_with_its_numbers(tmp_path):
+    """4,096 open leases, 16 cells at a time; the next one is refused by name."""
+    from test_native_no_auth_served import ok, rpc, server
+
+    cells = [f"cell:bound:{number}" for number in range(16)]
+
+    def acquire(sock, key, wanted):
+        demands = [
+            {"cell_id": cell, "resource_class": "worker", "amount": 1}
+            for cell in wanted
+        ]
+        request = {
+            "schema_version": "1",
+            "tenant_ref": TENANT,
+            "work_item_id": f"wi-{key}",
+            "owner_digest": OWNER,
+            "idempotency_key": key,
+            "priority": "interactive",
+            "demands": demands,
+            "lease_id": None,
+            "ttl_ms": TTL_MS,
+            "now_ms": NOW_MS,
+            "cost_budget_micros": None,
+            "token_budget": None,
+        }
+        return rpc(sock, "AcquireCapacity", {"request": request}, key=key)
+
+    with server(tmp_path) as sock:
+        for cell in cells:
+            row = {
+                "cell_id": cell,
+                "resource_class": "worker",
+                "capacity": 1_000,
+                "reserved_floor": 0,
+                "epoch": 1,
+                "policy_digest": "sha256:bound",
+                "updated_at_ms": NOW_MS,
+            }
+            request = {
+                "schema_version": "1",
+                "cell": row,
+                "expected_epoch": None,
+                "now_ms": NOW_MS,
+            }
+            ok(rpc(sock, "UpdateCapacityCell", {"request": request}, key=cell))
+        for number in range(256):
+            held = _value(ok(acquire(sock, f"bound-{number}", cells)))
+            assert held["decision"] == "accepted"
+        refused = acquire(sock, "bound-last", cells[:1])
+        assert refused["error"] == "CAPACITY_LEASES_FULL", refused
+        assert refused["error_detail"] == "native capacity commit failed: " + (
+            "the graph has no room for 1 more open capacity leases (limit 4096); "
+            "repeat the request when a lease is released or expires"
+        )
+        # A lease that is given back makes room.
+        released = _value(ok(_mutate(rpc, sock, "ReleaseCapacity", held["leases"][0])))
+        assert released["decision"] == "released"
+        ok(acquire(sock, "bound-after", cells[:1]))

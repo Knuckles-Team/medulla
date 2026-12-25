@@ -3,7 +3,7 @@ use super::{
     DurableLaneHold, COUNTERS, HOLDS, INVOCATIONS, LANE_INDEX, POLICIES, PRESSURE_INDEX,
     REPOSITORY_BRANCH_INDEX, TENANT_INDEX, WORKTREE_INDEX, WORK_ITEM_INDEX,
 };
-use medulla_resource_store::redb_store::resource::resource_decode;
+use medulla_resource_store::redb_store::resource::resource_decode_row;
 use medulla_result_types::epistemic_operations::DevelopmentLaneHoldState;
 use medulla_storage::{OwnerRowScope, OwnerRowScopeStart, ScopedOwnerTable, ScopedOwnerTableMut};
 use medulla_store::redb_store::shard::Shard;
@@ -190,8 +190,9 @@ pub fn require_drained_holds(
     holds: &ScopedOwnerTableMut<(&str, &str), &[u8]>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
-    holds.visit_scope_rows(&mut |_: (&str, &str), value: &[u8]| {
-        let row: DurableLaneHold = resource_decode(value, crypto)?;
+    holds.visit_scope_rows(&mut |(graph, id): (&str, &str), value: &[u8]| {
+        let row: DurableLaneHold =
+            resource_decode_row(value, crypto, "development lane hold", graph, id)?;
         durable_hold_bounds(&row)?;
         if matches!(
             row.hold.state,

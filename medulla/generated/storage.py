@@ -51,8 +51,12 @@ from .concept_lineage import (
 from .connector_pack import (
     ConformanceEvidence,
     ConnectorPackConformanceEvidenceRequest,
+    ConnectorPackDescribeRequest,
+    ConnectorPackDescribeResult,
     ConnectorPackImportRequest,
     ConnectorPackOp,
+    ConnectorPackOverview,
+    ConnectorPackOverviewRequest,
     ConnectorPackStatus,
     ConnectorPackStatusRequest,
     McpCatalogAuthorityStatusRequest,
@@ -1275,6 +1279,61 @@ async def send_connector_pack_attest_self_served_catalog(
         idempotency_key=idempotency_key,
     )
     return McpCatalogSnapshotBinding.model_validate(payload)
+
+
+async def send_connector_pack_describe(
+    client: Any,
+    request: ConnectorPackDescribeRequest,
+    graph: str | None = None,
+    *,
+    idempotency_key: str | None = None,
+) -> ConnectorPackDescribeResult:
+    """Send typed ConnectorPack.describe.
+
+    Routed through the existing ConnectorPack method.
+    """
+    request = ConnectorPackDescribeRequest.model_validate(request)
+    params = {
+        "op": {
+            "op": "describe",
+            "request": request.model_dump(
+                mode="json", exclude_unset=True, exclude_none=True
+            ),
+        },
+    }
+    payload = await client._send(
+        "ConnectorPack",
+        params,
+        graph,
+        idempotency_key=idempotency_key,
+    )
+    return ConnectorPackDescribeResult.model_validate(payload)
+
+
+async def send_connector_pack_overview(
+    client: Any,
+    request: ConnectorPackOverviewRequest,
+    graph: str | None = None,
+) -> ConnectorPackOverview:
+    """Send typed ConnectorPack.overview.
+
+    Routed through the existing ConnectorPack method.
+    """
+    request = ConnectorPackOverviewRequest.model_validate(request)
+    params = {
+        "op": {
+            "op": "overview",
+            "request": request.model_dump(
+                mode="json", exclude_unset=True, exclude_none=True
+            ),
+        },
+    }
+    payload = await client._send(
+        "ConnectorPack",
+        params,
+        graph,
+    )
+    return ConnectorPackOverview.model_validate(payload)
 
 
 async def send_connector_pack_catalog_authority_status(

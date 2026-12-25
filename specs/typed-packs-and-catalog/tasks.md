@@ -70,6 +70,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T318 [US2] MEDULLA-TYPED-PACKS-R041.2 An import replaces undecodable stored pack rows, audited
 - [ ] T410 [US2] MEDULLA-TYPED-PACKS-R041.4 Damaged server registrations are counted and named
 - [ ] T411 [US2] MEDULLA-TYPED-PACKS-R041.5 A pack is checked before the lock of its tenant
+- [ ] T422 [US2] MEDULLA-TYPED-PACKS-R041.6 Imports of different connectors share a commit
 - [ ] T063 [US2] MEDULLA-TYPED-PACKS-R042.1 Native capability annotation admission
 - [ ] T064 [US2] MEDULLA-TYPED-PACKS-R042.2 Served capability claim and refusal proof
 - [ ] T065 [US2] MEDULLA-TYPED-PACKS-R043 Modality annotations on pack entries
@@ -110,6 +111,9 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Accept: `cargo test -p medulla-server-ops a_read_gateway_call_does_not_wait_for_the_graph_write_lock` and `cargo test -p medulla-server-api schema_compose::compiled_tests`.
 - [ ] T379 [US2] MEDULLA-TYPED-PACKS-R051.2 A native RDF write is checked against the neighbourhood its policy reaches
 - [ ] T417 [US2] MEDULLA-TYPED-PACKS-R051.3 The core ontology is composed once, and a document is composed on it
+- [ ] T419 [US2] MEDULLA-TYPED-PACKS-R051.4 The documents of a schema source are hashed once in a process
+- [ ] T420 [US2] MEDULLA-TYPED-PACKS-R051.5 A stored graph row, snapshot or schema change holds its own schema sources and not the core catalog
+- [ ] T421 [US2] MEDULLA-TYPED-PACKS-R051.6 A shape reads only what its own results depend on after a write
 - [ ] T086 [US2] MEDULLA-TYPED-PACKS-R052 No pack-specific stand-in for pending schema authority
 - [ ] T087 [US2] MEDULLA-TYPED-PACKS-R053 Visible-staleness snapshot for non-pack schema attach
 - [ ] T088 [US2] MEDULLA-TYPED-PACKS-R054 One topic per Agent Library outbox consumer

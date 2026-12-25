@@ -53,7 +53,12 @@ impl MaterialClass {
     }
 }
 
-const HOST_PATH_PREFIXES: &[&str] = &["/home/", "/users/", "/mnt/", "/root/"];
+const HOST_PATH_PREFIXES: &[&str] = &["/home/", USERS_PREFIX, "/mnt/", "/root/"];
+
+/// The one host-path prefix that is also a common collection name of a web interface.
+const USERS_PREFIX: &str = "/users/";
+
+const HTTP_METHODS: &[&str] = &["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
 
 /// Separators around an e-mail-shaped token in code text.
 fn is_token_boundary(ch: char) -> bool {
@@ -80,14 +85,82 @@ fn has_email(value: &str) -> bool {
 
 /// A host-path prefix that starts a path rather than continuing a relative one:
 /// `/home/` at the start or after a separator is a host path; `app/home/` is not.
-fn has_host_path_anywhere(lower: &str) -> bool {
+fn has_host_path_anywhere(value: &str, lower: &str) -> bool {
     HOST_PATH_PREFIXES.iter().any(|prefix| {
         lower.match_indices(prefix).any(|(at, _)| {
-            lower[..at].chars().next_back().is_none_or(|ch| {
+            let starts_path = lower[..at].chars().next_back().is_none_or(|ch| {
                 !(ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-' | '/'))
-            })
+            });
+            starts_path && !(*prefix == USERS_PREFIX && is_users_route(value, at))
         })
     })
+}
+
+/// Whether the `/users/` at byte `at` belongs to an interface route, where `users` is a
+/// collection and the text names no home directory. Three shapes are decisive:
+/// the path continues a route template (`/orgs/{orgId}/users/…`), the next segment is a
+/// template or is empty (`/users/{id}`, `/users/:id`, `/users/<id>`, `/users/-/x`, `/users/`),
+/// or an upper-case HTTP method stands directly before it (`GET /users/sample`).
+fn is_users_route(value: &str, at: usize) -> bool {
+    let (before, rest) = (&value[..at], &value[at + USERS_PREFIX.len()..]);
+    let segment = rest
+        .split(|ch: char| ch == '/' || is_token_boundary_in_path(ch))
+        .next()
+        .unwrap_or_default();
+    ends_with_template(before)
+        || segment == "-"
+        || segment.is_empty() && !names_a_quoted_segment(rest)
+        || is_template_segment(rest)
+        || before.strip_suffix(' ').is_some_and(|line| {
+            HTTP_METHODS.contains(
+                &line
+                    .rsplit(|ch: char| !ch.is_alphanumeric())
+                    .next()
+                    .unwrap_or_default(),
+            )
+        })
+}
+
+/// `/users/"name"/…`: a boundary character with a name right behind it.
+fn names_a_quoted_segment(rest: &str) -> bool {
+    let mut chars = rest.chars();
+    chars.next().is_some_and(|ch| !ch.is_whitespace())
+        && chars.next().is_some_and(char::is_alphanumeric)
+}
+
+/// A character that ends a path segment in running text.
+fn is_token_boundary_in_path(ch: char) -> bool {
+    is_token_boundary(ch) || matches!(ch, '|' | '\\')
+}
+
+/// `…/{name}`: a closed template right before the prefix. `${NAME}` is a shell variable, so what
+/// follows it is a real path.
+fn ends_with_template(before: &str) -> bool {
+    before.strip_suffix('}').is_some_and(|open| {
+        open.rsplit_once('{')
+            .is_some_and(|(head, name)| is_template_name(name) && head.ends_with('/'))
+    })
+}
+
+/// `{name}`, `<name>` or `:name` at the start of `rest`.
+fn is_template_segment(rest: &str) -> bool {
+    let closed = |open: char, close: char| {
+        rest.strip_prefix(open)
+            .and_then(|tail| tail.split_once(close))
+            .is_some_and(|(name, _)| is_template_name(name))
+    };
+    closed('{', '}')
+        || closed('<', '>')
+        || rest
+            .strip_prefix(':')
+            .is_some_and(|tail| tail.starts_with(|ch: char| ch.is_ascii_alphabetic()))
+}
+
+fn is_template_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
 }
 
 /// `C:\Users\…` / `C:\Documents and Settings\…` — a Windows profile path.
@@ -106,7 +179,7 @@ pub(super) fn validate_attested_text(value: &str) -> Result<(), String> {
     let lower = value.to_ascii_lowercase();
     let shape = if lower.contains("file://") {
         "a local file URI"
-    } else if has_host_path_anywhere(&lower) || has_windows_profile_path(&lower) {
+    } else if has_host_path_anywhere(value, &lower) || has_windows_profile_path(&lower) {
         "a host path"
     } else if has_email(value) {
         "an e-mail address"
@@ -118,9 +191,9 @@ pub(super) fn validate_attested_text(value: &str) -> Result<(), String> {
 
 pub(super) fn validate_repository_text(value: &str) -> Result<(), String> {
     let lower = value.to_ascii_lowercase();
-    let host_path = HOST_PATH_PREFIXES
-        .iter()
-        .any(|prefix| lower.starts_with(prefix));
+    let host_path = HOST_PATH_PREFIXES.iter().any(|prefix| {
+        lower.starts_with(prefix) && !(*prefix == USERS_PREFIX && is_users_route(value, 0))
+    });
     if host_path || lower.contains("file://") || has_email(value) {
         return Err(host_identity_refusal("host identity", "repository content"));
     }
@@ -193,6 +266,52 @@ mod tests {
         ] {
             assert!(rule(value).is_err(), "{value} carries host identity");
         }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R043.7
+    #[test]
+    fn an_interface_route_is_not_a_home_directory() {
+        let attested = MaterialClass::Attested.value_rule();
+        for value in [
+            "/users/{id}",
+            "Path: /users/{account_id}/manage/email\nMethod: PUT",
+            "GET /scim/directory/{directoryId}/Users/{userId}",
+            "/v1/orgs/{org_id}/users/invite",
+            "read first (GET /users/:id); then",
+            "GET /users/-/email/confirm/",
+            "POST /users/",
+            "DELETE /users/<user_name>/",
+            "| Call GET /users/sample |",
+        ] {
+            assert!(attested(value).is_ok(), "{value} is a route");
+        }
+        assert!(MaterialClass::RepositorySnapshot.value_rule()("/users/{id}").is_ok());
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R043.7
+    #[test]
+    fn a_home_directory_beside_a_route_shape_is_still_refused() {
+        let attested = MaterialClass::Attested.value_rule();
+        for value in [
+            "/Users/bob",
+            "/users/bob/{project}",
+            "${PREFIX}/Users/bob/x",
+            "{prefix}/Users/bob/x",
+            "/users/{id} and /Users/bob/x",
+            "/Users/{bob,alice}/x",
+            "/Users/\"bob\"/x",
+            "copy to /Users/bob",
+            "Get /Users/bob/notes",
+            "TARGET /Users/bob",
+            "GET /home/bob",
+            "/home/{user}/x",
+            "/orgs/{id}/home/bob",
+            "/mnt/{volume}",
+            "/root/x",
+        ] {
+            assert!(attested(value).is_err(), "{value} carries a host path");
+        }
+        assert!(MaterialClass::RepositorySnapshot.value_rule()("/Users/bob").is_err());
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R043.8

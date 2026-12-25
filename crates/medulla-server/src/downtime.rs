@@ -1,9 +1,13 @@
 //! The downtime scheduler tick (MEDULLA-DURABLE-KERNEL-R101.3).
 //!
 //! `server_startup::downtime_tick` calls [`run_tick`] every `downtime.tick_secs`
-//! seconds. One tick reads the `dw:JobType` instances of the commons graph with a
-//! SPARQL `SELECT`, evaluates each precondition with `medulla_rdf::sparql::execute`
-//! (a precondition holds when it answers `QueryOutcome::Boolean(true)`), asks
+//! seconds. One tick finds the `dw:JobType` instances of the commons graph by their
+//! label and reads them, with the nodes they point to, by a SPARQL `SELECT`. A graph
+//! without one costs a tick a single lookup. The tick evaluates each precondition with
+//! `medulla_rdf::sparql::execute` (a precondition holds when it answers
+//! `QueryOutcome::Boolean(true)`). Only that reads the whole graph, so it happens in an
+//! open window only, and a precondition that did not hold is asked again after
+//! [`LEASE_TTL_MS`]. The tick asks
 //! `medulla_jobs::downtime::select_for_window` which types fit the open window,
 //! takes one `BackgroundIngestion` capacity lease per chosen type through
 //! `AcquireCapacity`, and only then submits the type's job through the jobs seam.
@@ -15,11 +19,13 @@
 //! provision; a tick against an unprovisioned or full cell leases nothing and so
 //! submits nothing.
 
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
+use medulla_graph_core::graph::GraphView;
 use medulla_jobs::downtime::{
     select_for_window, DowntimeJobType, DowntimeTypeRefusal, DowntimeWindow, ForegroundActivity,
     PreconditionEval, WindowContext, WindowKind,
@@ -45,6 +51,8 @@ const COMMONS: &str = "__commons__";
 /// The downtime vocabulary namespace; also the projection base, so node types and
 /// property names read as `dw:` terms.
 const DW: &str = "https://knuckles-team.github.io/ontology/downtime-work#";
+/// The local name of the class of a job type.
+const JOB_TYPE: &str = "JobType";
 /// The capacity cell of the CPU budget, in milliseconds.
 pub const CPU_CELL: &str = "downtime:cpu";
 /// The capacity cell of the memory budget, in bytes.
@@ -70,6 +78,8 @@ SELECT ?t ?query WHERE { ?t dw:hasPrecondition ?p . ?p dw:query ?query }";
 pub struct TickMemory {
     last_run: BTreeMap<String, i64>,
     leased_until: BTreeMap<String, i64>,
+    /// Until when a precondition that did not hold is taken as still not holding.
+    refused_until: BTreeMap<String, i64>,
     intents_registered: bool,
 }
 
@@ -233,17 +243,38 @@ fn declared_windows(type_rows: &[Row]) -> BTreeMap<String, DowntimeWindow> {
     windows
 }
 
-struct ViewEval<'a> {
-    dataset: &'a Dataset<'a>,
+/// Asks the preconditions of the whole commons graph, which is copied for the first one asked.
+struct GraphEval<'a> {
+    core: &'a medulla_graph_core::graph::GraphCore,
     projection: &'a Projection,
+    /// The refusals of earlier ticks that still stand.
+    refused: &'a BTreeMap<String, i64>,
+    now_ms: i64,
+    view: OnceCell<GraphView>,
+    newly_refused: RefCell<BTreeSet<String>>,
 }
 
-impl PreconditionEval for ViewEval<'_> {
+impl PreconditionEval for GraphEval<'_> {
     fn holds(&self, precondition: &str) -> bool {
-        matches!(
-            medulla_rdf::sparql::execute(self.dataset, precondition, self.projection, None),
+        if self
+            .refused
+            .get(precondition)
+            .is_some_and(|until| *until > self.now_ms)
+        {
+            return false;
+        }
+        let view = self.view.get_or_init(|| self.core.analysis_snapshot());
+        let dataset = Dataset::new(view, Vec::new());
+        let holds = matches!(
+            medulla_rdf::sparql::execute(&dataset, precondition, self.projection, None),
             Ok(QueryOutcome::Boolean(true))
-        )
+        );
+        if !holds {
+            self.newly_refused
+                .borrow_mut()
+                .insert(precondition.to_string());
+        }
+        holds
     }
 }
 
@@ -666,15 +697,39 @@ impl TickEffects for StateEffects {
     }
 }
 
+/// The job types of the graph and the nodes they point to: budgets and preconditions. The
+/// types are found by the label index, under the local name or the whole class IRI.
+fn job_type_view(core: &medulla_graph_core::graph::GraphCore) -> Option<GraphView> {
+    let labels = [JOB_TYPE.to_string(), format!("{DW}{JOB_TYPE}")];
+    let mut ids: Vec<String> = labels
+        .iter()
+        .flat_map(|label| core.get_nodes_by_label(label, 0))
+        .map(|(id, _)| id)
+        .collect();
+    if ids.is_empty() {
+        return None;
+    }
+    let targets: Vec<String> = ids
+        .iter()
+        .flat_map(|id| core.get_successors(id).unwrap_or_default())
+        .collect();
+    ids.extend(targets);
+    Some(core.get_subgraph(&ids))
+}
+
 /// Everything one tick reads from the commons graph, planned synchronously so no
 /// graph view is held across an await.
 fn plan_from_graph(
     core: &medulla_graph_core::graph::GraphCore,
-    memory: &TickMemory,
+    memory: &mut TickMemory,
     is_registered: &dyn Fn(&str) -> bool,
+    served: &ServedActivity,
+    knobs: TickKnobs,
     now_ms: i64,
 ) -> Result<(TickPlan, BTreeMap<String, DowntimeJobType>), String> {
-    let view = core.analysis_snapshot();
+    let Some(view) = job_type_view(core) else {
+        return Ok(Default::default());
+    };
     let dataset = Dataset::new(&view, Vec::new());
     let projection = Projection::from_wire(DW, "");
     let table = |query: &str| -> Result<Vec<Row>, String> {
@@ -687,18 +742,29 @@ fn plan_from_graph(
     let precondition_rows = table(PRECONDITIONS_QUERY)?;
     let parsed = types_from_rows(&type_rows, &precondition_rows);
     let (types, budget_required) = split_refused(&parsed, is_registered);
-    let eval = ViewEval {
-        dataset: &dataset,
+    let eval = GraphEval {
+        core,
         projection: &projection,
+        refused: &memory.refused_until,
+        now_ms,
+        view: OnceCell::new(),
+        newly_refused: RefCell::default(),
     };
     let mut plan = plan_tick(
-        &FOREGROUND_ACTIVITY,
+        served,
         &types,
         &declared_windows(&type_rows),
         memory,
         &eval,
-        TickKnobs::installed(),
+        knobs,
         now_ms,
+    );
+    let newly_refused = eval.newly_refused.into_inner();
+    memory.refused_until.retain(|_, until| *until > now_ms);
+    memory.refused_until.extend(
+        newly_refused
+            .into_iter()
+            .map(|precondition| (precondition, now_ms + LEASE_TTL_MS as i64)),
     );
     plan.budget_required = budget_required;
     let catalog = parsed
@@ -746,7 +812,15 @@ pub async fn run_tick(state: &Arc<RwLock<ServerState>>, now_ms: i64) -> usize {
         jobs.intent_registered(&persist_dir, intent)
             .unwrap_or(false)
     };
-    let (plan, catalog) = match plan_from_graph(&core, &memory, &is_registered, now_ms) {
+    let planned = plan_from_graph(
+        &core,
+        &mut memory,
+        &is_registered,
+        &FOREGROUND_ACTIVITY,
+        TickKnobs::installed(),
+        now_ms,
+    );
+    let (plan, catalog) = match planned {
         Ok(planned) => planned,
         Err(error) => {
             tracing::warn!(%error, "downtime tick could not read the job types");
@@ -849,6 +923,81 @@ mod tests {
                     .push(format!("submit:{}", request.iri));
                 Ok(format!("job-{}", request.intent))
             })
+        }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R101.3
+    /// A tick reads the job types and what they point to. The whole graph is read for a
+    /// precondition only, in an open window, and once in the time of a lease when it fails.
+    #[test]
+    fn a_tick_reads_the_job_types_and_not_the_graph() {
+        let core = medulla_graph_core::graph::GraphCore::new();
+        let node = |id: &str, properties: serde_json::Value| {
+            core.add_node(id.into(), rmp_serde::to_vec_named(&properties).unwrap());
+            core.mark_dirty();
+        };
+        let served = ServedActivity::new();
+        let mut memory = TickMemory::default();
+        let mut tick = |now_ms: i64| {
+            let copies = core.whole_copies();
+            let (plan, _) =
+                plan_from_graph(&core, &mut memory, &|_| true, &served, knobs(), now_ms).unwrap();
+            let selected: Vec<String> = plan.selected.into_iter().map(|job| job.iri).collect();
+            (
+                selected,
+                plan.skipped_precondition,
+                core.whole_copies() - copies,
+            )
+        };
+        let iri = |id: &str| format!("<{DW}{id}>");
+        node("fact", serde_json::json!({"type": "Fact"}));
+        assert_eq!(tick(1_000_000), (vec![], vec![], 0), "no job type");
+
+        let class = format!("{DW}{JOB_TYPE}");
+        for (id, class) in [("free", JOB_TYPE), ("bound", class.as_str())] {
+            let budget = format!("{id}-budget");
+            node(
+                id,
+                serde_json::json!({
+                    "type": class, "intent": "test", "priority": 1, "windowKind": "idle",
+                }),
+            );
+            node(
+                &budget,
+                serde_json::json!({"type": "Budget", "cpuMs": 1, "memoryBytes": 1}),
+            );
+            let edge = rmp_serde::to_vec_named(&serde_json::json!({"relationship": "hasBudget"}));
+            core.add_edge(id.into(), budget, edge.unwrap()).unwrap();
+        }
+        let (mut selected, skipped, copies) = tick(1_000_000);
+        selected.sort();
+        assert_eq!(selected.len(), 2, "{selected:?}");
+        assert!(selected[0].contains("bound") && selected[1].contains("free"));
+        assert_eq!((skipped, copies), (vec![], 0), "no precondition");
+
+        node(
+            "check",
+            serde_json::json!({
+                "type": "Precondition", "query": format!("ASK {{ ?s a {} }}", iri("Never")),
+            }),
+        );
+        let edge = rmp_serde::to_vec_named(&serde_json::json!({"relationship": "hasPrecondition"}));
+        core.add_edge("bound".into(), "check".into(), edge.unwrap())
+            .unwrap();
+        // Nothing was served since the epoch, so the window is closed for its first ten seconds.
+        assert_eq!(tick(5_000), (vec![], vec![], 0), "closed window");
+        for (now_ms, expected) in [
+            (1_000_000, 1),
+            (1_001_000, 0),
+            (1_059_000, 0),
+            (1_060_000, 1),
+        ] {
+            let (selected, skipped, copies) = tick(now_ms);
+            assert_eq!(
+                (selected.len(), skipped.len(), copies),
+                (1, 1, expected),
+                "{now_ms}"
+            );
         }
     }
 

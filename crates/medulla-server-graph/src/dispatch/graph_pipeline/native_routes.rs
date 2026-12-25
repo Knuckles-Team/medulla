@@ -1122,7 +1122,12 @@ async fn route_source_ingestion_request(
         )
         .await
         {
-            Ok(medulla_server_api::icv_guard::EntailmentFreshness::Fresh) => (
+            // The maintainer above has just derived those of the batch: the projection that follows
+            // the commit changes nothing about them.
+            Ok(
+                medulla_server_api::icv_guard::EntailmentFreshness::Fresh
+                | medulla_server_api::icv_guard::EntailmentFreshness::Behind,
+            ) => (
                 medulla_server_api::icv_guard::stored_entailment_count(
                     ctx.core,
                     prepared.entailment_focus(),

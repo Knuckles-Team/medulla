@@ -54,7 +54,7 @@ use medulla_server_graph::dispatch::graph_client::{
 use medulla_server_graph_request_boundary::dispatch::shared::typed_response;
 
 /// The class of a concept scheme node.
-const SCHEME_CLASS: &str = "http://www.w3.org/2004/02/skos/core#ConceptScheme";
+pub(super) const SCHEME_CLASS: &str = "http://www.w3.org/2004/02/skos/core#ConceptScheme";
 /// The property holding the serialized term.
 const RECORD_PROPERTY: &str = "record";
 /// Node label of one status move of a term: the supersession chain a term's history reads from.
@@ -706,6 +706,12 @@ async fn review_description(
     }
     if approve {
         require_review(subject, Some(&stored.request)).map_err(glossary_refusal)?;
+        // The reviewers approved this text, not another one for the same subject.
+        if stored.request.proposed_digest != proposal_digest(description) {
+            return Err(invalid(format!(
+                "proposal '{id}' has another text than its change request"
+            )));
+        }
     }
     let state_after = if approve {
         DescriptionState::Approved

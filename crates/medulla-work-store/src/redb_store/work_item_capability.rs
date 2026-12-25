@@ -826,7 +826,13 @@ pub fn mint_claim_capability(
     // mint/replay request.
     record_private_work_item_body_read();
     if let Some(stored) = invocations.get((graph, authority.session.as_str()))? {
-        let invocation: InvocationRecord = decode_private(stored.value(), crypto)?;
+        let invocation: InvocationRecord = decode_private_row(
+            stored.value(),
+            crypto,
+            INVOCATION_NOUN,
+            graph,
+            &authority.session,
+        )?;
         if invocation.request_digest != request_digest {
             return Ok(refusal_result(Refusal::InputConflict));
         }
@@ -835,7 +841,13 @@ pub fn mint_claim_capability(
         else {
             return Ok(refusal_result(Refusal::Stale));
         };
-        let record: CapabilityRecord = decode_private(capability.value(), crypto)?;
+        let record: CapabilityRecord = decode_private_row(
+            capability.value(),
+            crypto,
+            CAPABILITY_NOUN,
+            graph,
+            &invocation.capability_digest,
+        )?;
         if !record_matches_live(&record, graph, &request.work_item_id, authority, &live) {
             return Ok(refusal_result(
                 if record.expires_at_ms <= authority.now_ms {
@@ -1020,6 +1032,11 @@ fn encode_private<T: Serialize>(value: &T, crypto: DurableCrypto<'_>) -> Result<
     Ok(crypto.seal(&plain).into_owned())
 }
 
+/// How a refusal names the two private rows of a capability. The digest is no secret: the
+/// capability itself is never named.
+const CAPABILITY_NOUN: &str = "WorkItem claim capability";
+const INVOCATION_NOUN: &str = "WorkItem claim invocation";
+
 fn decode_private<T: serde::de::DeserializeOwned>(
     stored: &[u8],
     crypto: DurableCrypto<'_>,
@@ -1029,6 +1046,18 @@ fn decode_private<T: serde::de::DeserializeOwned>(
     }
     let plain = crypto.unseal(stored)?;
     decode_durable(&plain).map_err(|_| "capability record is invalid".to_string())
+}
+
+/// [`decode_private`] of a row that is refused by its name.
+fn decode_private_row<T: serde::de::DeserializeOwned>(
+    stored: &[u8],
+    crypto: DurableCrypto<'_>,
+    noun: &str,
+    graph: &str,
+    id: &str,
+) -> Result<T, String> {
+    decode_private(stored, crypto)
+        .map_err(|_| medulla_store::redb_store::unreadable_row(noun, graph, id))
 }
 
 pub mod authority;
@@ -1049,8 +1078,13 @@ fn prune_expired(
         if capability_scanned > MAX_CAPABILITY_ROWS {
             return Err("native capability retention bound exceeded".to_string());
         }
-        let record = decode_private::<CapabilityRecord>(value.value(), crypto)
-            .map_err(|_| "native capability record is invalid".to_string())?;
+        let record = decode_private_row::<CapabilityRecord>(
+            value.value(),
+            crypto,
+            CAPABILITY_NOUN,
+            row_graph,
+            digest,
+        )?;
         if record.expires_at_ms <= now_ms {
             capability_keys.push((row_graph.to_string(), digest.to_string()));
         }
@@ -1067,8 +1101,13 @@ fn prune_expired(
         if invocation_scanned > MAX_INVOCATION_ROWS {
             return Err("native capability invocation retention bound exceeded".to_string());
         }
-        let record = decode_private::<InvocationRecord>(value.value(), crypto)
-            .map_err(|_| "native capability invocation is invalid".to_string())?;
+        let record = decode_private_row::<InvocationRecord>(
+            value.value(),
+            crypto,
+            INVOCATION_NOUN,
+            row_graph,
+            session,
+        )?;
         if record.expires_at_ms <= now_ms {
             invocation_keys.push((row_graph.to_string(), session.to_string()));
         }

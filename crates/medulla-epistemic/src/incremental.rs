@@ -99,6 +99,8 @@ mod relations;
 mod validation;
 mod wakeup;
 
+pub use wakeup::{ChangedRow, CommittedSource};
+
 pub use events::{
     IncrementalReasoningEvent, ReasoningProjectionWakeup, WakeupEventSource,
     MAX_INLINE_WAKEUP_EVENTS,
@@ -335,7 +337,11 @@ mod tests {
                 source_graph_version: ordinal.into(),
             };
             index
-                .apply_wakeup(position, &wakeup, &core.analysis_snapshot())
+                .apply_wakeup(
+                    position,
+                    &wakeup,
+                    &CommittedSource::new(&|| core.analysis_snapshot()),
+                )
                 .unwrap();
             (
                 index.materialization_deps.clone(),
@@ -390,7 +396,7 @@ mod tests {
                     source_graph_version: 1,
                 },
                 &wakeup,
-                &view,
+                &CommittedSource::new(&|| view.clone()),
             )
             .unwrap();
         assert_eq!(
@@ -463,7 +469,7 @@ mod tests {
                     source_graph_version: 3,
                 },
                 &wakeup,
-                &view,
+                &CommittedSource::new(&|| view.clone()),
             )
             .unwrap();
 

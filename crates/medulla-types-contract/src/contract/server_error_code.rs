@@ -33,6 +33,9 @@ closed_error_codes! {
         PartialMaterialization => "PARTIAL_MATERIALIZATION",
         /// The stored rows of a graph could not be loaded (MEDULLA-DURABLE-KERNEL-R862.14).
         GraphUnreadable => "GRAPH_UNREADABLE",
+        /// One stored row that a write needs can not be read; the text names it
+        /// (MEDULLA-DURABLE-KERNEL-R028.2.3).
+        StoredRowUnreadable => "STORED_ROW_UNREADABLE",
         /// MEDULLA-INCREMENTAL-VIEWS-R016.1: a fenced recompute whose expected source graph
         /// version no longer matches the durable projection watermark (or the authoritative
         /// graph version); a late recompute is refused rather than overwriting a newer
@@ -168,6 +171,9 @@ closed_error_codes! {
         BoundaryMappingUnknown => "BOUNDARY_MAPPING_UNKNOWN",
         BusSessionForeign => "BUS_SESSION_FOREIGN",
         Cancelled => "CANCELLED",
+        /// A graph holds as many open capacity leases as it may. The request is retryable: a release
+        /// or an expiry makes room (MEDULLA-PLACEMENT-R786.13).
+        CapacityLeasesFull => "CAPACITY_LEASES_FULL",
         CapacityUnavailable => "CAPACITY_UNAVAILABLE",
         /// MEDULLA-PLACEMENT-R004.4: a job whose required heavy capability no host declares.
         NoCapableHost => "NO_CAPABLE_HOST",
@@ -217,6 +223,8 @@ closed_error_codes! {
         ConceptPathStaleRevision => "CONCEPT_PATH_STALE_REVISION",
         /// A release breaks the active contract and waits behind a change request (MEDULLA-TYPED-PACKS-R107.4).
         ContractBreakPending => "CONTRACT_BREAK_PENDING",
+        /// The change request of this breaking release was rejected, so it is not held again (MEDULLA-TYPED-PACKS-R107.4).
+        ContractBreakRejected => "CONTRACT_BREAK_REJECTED",
         CopyCapabilityMissing => "COPY_CAPABILITY_MISSING",
         CopyRowCapExceeded => "COPY_ROW_CAP_EXCEEDED",
         CrosswalkCategoryConflict => "CROSSWALK_CATEGORY_CONFLICT",
@@ -959,6 +967,9 @@ closed_error_codes! {
         ScopeExceedsPolicy => "SCOPE_EXCEEDS_POLICY",
         ScopePolicyUnreadable => "SCOPE_POLICY_UNREADABLE",
         ShaclViolation => "SHACL_VIOLATION",
+        /// A write needs a stored derived fact while the reasoning projection is behind the graph.
+        /// It wrote nothing and is retryable (MEDULLA-UNIFIED-DATA-PLANE-R796.3).
+        EntailmentsBehind => "ENTAILMENTS_BEHIND",
         ShapeFatalFinding => "SHAPE_FATAL_FINDING",
         ShapeUnknown => "SHAPE_UNKNOWN",
         SeedBulkData => "SEED_BULK_DATA",

@@ -42,8 +42,6 @@ pub use internal::{
 pub use lifecycle::{
     commit_lifecycle, lifecycle_identity_matches, lifecycle_was_committed, LifecycleCommitRequest,
 };
-#[cfg(test)]
-pub(crate) use work_item::changed_work_item_ids;
 pub use work_item::{commit_work_item, WorkItemCommitRequest};
 
 #[cfg(test)]

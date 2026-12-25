@@ -133,6 +133,8 @@ pub struct CheckedPack {
     conformance: Option<medulla_catalog_types::connector_pack::skill_graph::ConformanceReport>,
     /// The violations of the skill graphs, reported after those of the seed entries.
     graph_violations: Vec<PackViolation>,
+    /// The schema the seed parts are judged against, when the pack has some.
+    seed_schema: Option<Result<super::seed_entries::SeedSchema, String>>,
 }
 
 /// Run the checks of [`CheckedPack`].
@@ -144,6 +146,7 @@ pub fn check_pack(request: &ConnectorPackImportRequest, archive: &[u8]) -> Check
         proof_justifications: Vec::new(),
         conformance: None,
         graph_violations: Vec::new(),
+        seed_schema: None,
     };
     let all = pack_entries(request);
     checked.shape_digest = validate_index(
@@ -175,6 +178,7 @@ pub fn check_pack(request: &ConnectorPackImportRequest, archive: &[u8]) -> Check
     if let Err(layer_violation) = super::skill_graph::bind_layers(archive, &all) {
         checked.graph_violations.push(layer_violation);
     }
+    checked.seed_schema = super::seed_entries::seed_schema(request, archive, &all);
     checked
 }
 
@@ -197,6 +201,7 @@ pub fn prepare(
         proof_justifications,
         conformance,
         graph_violations,
+        seed_schema,
     } = checked;
     if !violations.is_empty() {
         return rejected(request, violations);
@@ -208,6 +213,7 @@ pub fn prepare(
         &all,
         &prior,
         blob,
+        seed_schema,
         &mut violations,
     );
     if !violations.is_empty() {

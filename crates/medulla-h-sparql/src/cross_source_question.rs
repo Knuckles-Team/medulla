@@ -24,8 +24,8 @@ use medulla_source_types::cross_source_report::{
 };
 use medulla_source_types_machine::supply_chain_report::SourceUsed;
 use medulla_virtual_graph::source_selection::{
-    connected_sources_from_turtle, fixture_from_schema_sources, select_sources_with,
-    CoverageFixture, CoverageResult, Premise, SelectionQuery,
+    connected_sources, fixture_from_schema_sources, select_sources_with, CoverageFixture,
+    CoverageResult, Premise, SelectionQuery,
 };
 use medulla_virtual_graph::supply_chain_impact::abstentions_from;
 
@@ -121,13 +121,7 @@ pub fn answer(
     items: Vec<CrossSourceItem>,
 ) -> Result<CrossSourceReport, String> {
     let mut fixture = fixture_from_schema_sources(sources)?;
-    let documents: Vec<&str> = sources
-        .core
-        .values()
-        .chain(sources.dynamic.values())
-        .filter_map(|source| source.ontology_ttl.as_deref())
-        .collect();
-    let connected = connected_sources_from_turtle(&documents)?;
+    let connected = connected_sources(sources)?;
     let authority_sources: BTreeSet<String> =
         fixture.rows().map(|row| row.source.clone()).collect();
     for source in authority_sources.difference(&connected) {

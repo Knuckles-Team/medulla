@@ -262,6 +262,7 @@ fn stewardship_ops() -> Vec<(
             StewardshipOp::Review {
                 request_id: request_id.clone(),
                 approve: true,
+                reason: None,
             },
         ),
         ("Stewardship.apply", StewardshipOp::Apply { request_id }),

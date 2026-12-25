@@ -10,7 +10,7 @@ use super::{DurableLaneHold, DurableLanePolicy, MAX_COUNT, MAX_DISK_BYTES, MAX_T
 use medulla_protocol_types::protocol::{
     DevelopmentLaneWorkItemKind, DEVELOPMENT_LANE_CLEANUP_KIND, DEVELOPMENT_LANE_LIFECYCLE_KIND,
 };
-use medulla_resource_store::redb_store::resource::resource_decode;
+use medulla_resource_store::redb_store::resource::resource_decode_row;
 use medulla_result_types::epistemic_operations::DevelopmentLaneHold;
 use medulla_result_types::epistemic_operations::DevelopmentLaneHoldHostTargetKind;
 use medulla_result_types::epistemic_operations::DevelopmentLaneIntent;
@@ -191,7 +191,8 @@ pub fn index_hold_id(
     let Some(row) = holds.get((graph, hold_id))? else {
         return Err("development lane index points to a missing hold".to_string());
     };
-    let decoded: DurableLaneHold = resource_decode(row.value(), crypto)?;
+    let decoded: DurableLaneHold =
+        resource_decode_row(row.value(), crypto, "development lane hold", graph, hold_id)?;
     durable_hold_bounds(&decoded)?;
     Ok(hold_id.to_string())
 }

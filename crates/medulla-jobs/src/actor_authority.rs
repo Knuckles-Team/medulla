@@ -62,6 +62,10 @@ pub const REPOSITORY_ENRICH_SCOPES: &[&str] =
 /// read and write on the `pack__<connector>` graph the pack projects to.
 pub const CONNECTOR_PACK_PROJECTION_SCOPES: &[&str] = &["kg:read", "kg:write"];
 
+/// The scope the catalog of a connector pack is written with, as the agent that described the
+/// pack: the scope of the served change envelope it goes through, and nothing else.
+pub const CONNECTOR_CATALOG_SCOPES: &[&str] = &["ingest:write"];
+
 /// The scopes the native-component projection needs: it writes the tenant's `component__<digest>`
 /// graph through the same gateway commit as the connector-pack projection, so it holds the same
 /// read and write set, as the principal that published the component revision.

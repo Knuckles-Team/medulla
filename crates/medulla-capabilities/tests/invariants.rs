@@ -441,6 +441,7 @@ fn contract_wave_op_policies_follow_their_ops() {
         "ConnectorPack.catalog_request_owner_principal",
         "ConnectorPack.catalog_reconciliation_receipt",
         "ConnectorPack.conformance_evidence",
+        "ConnectorPack.overview",
         "DecisionFit.status",
         "DecisionEval.status",
         "DecisionLog.get",

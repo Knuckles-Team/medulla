@@ -1846,3 +1846,59 @@ fn observe_machines_match_edge_tables() {
     }
     assert!(!MACHINES.contains("owl:imports"));
 }
+
+// spec: MEDULLA-DURABLE-KERNEL-R028.2.3
+// spec: MEDULLA-PLACEMENT-R786.13
+#[test]
+fn open_entries_machine_matches_edge_table() {
+    sm::assert_matches(&medulla_mutation_types::open_entries::OPEN_ENTRIES_MACHINE);
+    sm::assert_extends_core("OpenEntries");
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R070.7
+#[test]
+fn content_upgrade_machine_matches_edge_table() {
+    sm::assert_matches(&medulla_core_lifecycle::content_upgrade::CONTENT_UPGRADE_MACHINE);
+    sm::assert_extends_core("ContentUpgrade");
+}
+
+// spec: MEDULLA-SRC-AUTH-R003.8
+#[test]
+fn source_approval_machine_matches_edge_table() {
+    sm::assert_matches(&medulla_graph_schema_sources::approvals::SOURCE_APPROVAL_MACHINE);
+    sm::assert_extends_core("SourceApproval");
+}
+
+// spec: MEDULLA-TYPED-PACKS-R106.10
+#[test]
+fn pack_catalog_machine_matches_edge_table() {
+    sm::assert_matches(
+        &medulla_catalog_types::connector_pack::catalog_machine::PACK_CATALOG_MACHINE,
+    );
+    sm::assert_extends_core("PackCatalog");
+}
+
+// spec: MEDULLA-TYPED-PACKS-R107.2
+#[test]
+fn pack_release_machine_matches_edge_table() {
+    sm::assert_matches(
+        &medulla_catalog_types::connector_pack::release_machine::PACK_RELEASE_MACHINE,
+    );
+    sm::assert_extends_core("PackRelease");
+}
+
+// spec: MEDULLA-TYPED-PACKS-R041.6
+#[test]
+fn joined_import_machine_matches_edge_table() {
+    sm::assert_matches(
+        &medulla_catalog_types::connector_pack::joined_import::JOINED_IMPORT_MACHINE,
+    );
+    sm::assert_extends_core("JoinedImport");
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R004
+#[test]
+fn reasoning_pause_machine_matches_edge_table() {
+    sm::assert_matches(&medulla_h_retrieve::reasoning_pause::REASONING_PAUSE_MACHINE);
+    sm::assert_extends_core("ReasoningPause");
+}

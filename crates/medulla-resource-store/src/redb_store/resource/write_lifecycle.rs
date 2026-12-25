@@ -162,7 +162,13 @@ pub fn resource_release_exclusivity_and_disk(
     let Some(policy_bytes) = existing_policy else {
         return Ok(());
     };
-    let mut policy: DurableResourceDiskPolicy = resource_decode(&policy_bytes, crypto)?;
+    let mut policy: DurableResourceDiskPolicy = resource_decode_row(
+        &policy_bytes,
+        crypto,
+        "resource disk policy",
+        graph,
+        &disk_key,
+    )?;
     if policy.low_watermark_mib != request.disk_low_watermark_mib
         || policy.high_watermark_mib != request.disk_high_watermark_mib
     {

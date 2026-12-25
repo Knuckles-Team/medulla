@@ -104,7 +104,13 @@ pub fn resolve_resource_reservation_status_row(
     let Some(row) = reservations.get((graph, reservation_id))? else {
         return Ok(ResourceReservationStatusRowOutcome::Orphan);
     };
-    let stored: DurableResourceReservation = resource_decode(row.value(), crypto)?;
+    let stored: DurableResourceReservation = resource_decode_row(
+        row.value(),
+        crypto,
+        "resource reservation",
+        graph,
+        reservation_id,
+    )?;
     let record = &stored.record;
     if record.tenant_ref != request.tenant_ref {
         return Ok(ResourceReservationStatusRowOutcome::Orphan);
@@ -264,23 +270,38 @@ pub fn resource_reservation_status_host(
     };
     hosts
         .get((graph, host_ref))?
-        .map(|row| resource_decode::<DurableResourceHost>(row.value(), crypto))
+        .map(|row| {
+            resource_decode_row::<DurableResourceHost>(
+                row.value(),
+                crypto,
+                "resource host",
+                graph,
+                host_ref,
+            )
+        })
         .transpose()
 }
 
 pub fn decode_resource_disk_policy_row(
-    policy_key: &str,
+    graph: &str,
+    row_key: &str,
     prefix: &str,
     value_bytes: &[u8],
     crypto: DurableCrypto<'_>,
 ) -> Result<(String, DurableResourceDiskPolicy), String> {
-    let policy_key = policy_key
+    let policy_key = row_key
         .strip_prefix(prefix)
         .ok_or_else(|| "resource disk-policy key escaped host scope".to_string())?;
     resource_text(policy_key, "resource disk_policy_key")?;
     Ok((
         policy_key.to_string(),
-        resource_decode::<DurableResourceDiskPolicy>(value_bytes, crypto)?,
+        resource_decode_row::<DurableResourceDiskPolicy>(
+            value_bytes,
+            crypto,
+            "resource disk policy",
+            graph,
+            row_key,
+        )?,
     ))
 }
 
@@ -325,6 +346,7 @@ pub fn resource_reservation_status_host_policies(
             break;
         }
         rows.push(decode_resource_disk_policy_row(
+            graph,
             policy_key,
             &prefix,
             value.value(),
@@ -349,7 +371,15 @@ pub fn resource_reservation_status_fairness_debt(
             graph,
             resource_fairness_scope_key(&request.tenant_ref, group).as_str(),
         ))?
-        .map(|row| resource_decode::<DurableResourceFairness>(row.value(), crypto))
+        .map(|row| {
+            resource_decode_row::<DurableResourceFairness>(
+                row.value(),
+                crypto,
+                "resource fairness",
+                graph,
+                group,
+            )
+        })
         .transpose()?;
     Ok(row.map_or(0, |row| row.debt))
 }

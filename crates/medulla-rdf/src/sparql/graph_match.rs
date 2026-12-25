@@ -5,16 +5,7 @@ use super::*;
 pub(super) fn eval_bgp(ctx: &Ctx, patterns: &[TriplePattern]) -> Vec<Solution> {
     let mut acc: Vec<Solution> = vec![Solution::new()];
     for tp in patterns {
-        let matches = match_triple_pattern(ctx, tp);
-        let mut next = Vec::new();
-        for base in &acc {
-            for m in &matches {
-                if let Some(merged) = merge(base, m) {
-                    next.push(merged);
-                }
-            }
-        }
-        acc = next;
+        acc = hash_join(&acc, &match_triple_pattern(ctx, tp));
         if acc.is_empty() {
             break;
         }
@@ -476,28 +467,78 @@ pub(super) fn bind_object_literal(pat: &TermPattern, lit: &Binding, sol: &mut So
 
 /// Merge two solutions if they agree on every shared variable.
 pub(super) fn merge(a: &Solution, b: &Solution) -> Option<Solution> {
+    if b.iter()
+        .any(|(k, v)| a.get(k).is_some_and(|held| held != v))
+    {
+        return None;
+    }
     let mut out = a.clone();
     for (k, v) in b {
-        match out.get(k) {
-            Some(existing) if existing != v => return None,
-            _ => {
-                out.insert(k.clone(), v.clone());
-            }
+        if !out.contains_key(k) {
+            out.insert(k.clone(), v.clone());
         }
     }
     Some(out)
 }
 
-pub(super) fn hash_join(l: &[Solution], r: &[Solution]) -> Vec<Solution> {
-    let mut out = Vec::new();
-    for a in l {
-        for b in r {
-            if let Some(m) = merge(a, b) {
-                out.push(m);
+/// The solutions of the right side by what they bind to the variables that every solution of
+/// both sides binds. Solutions that differ there cannot merge, so a left solution is compared
+/// with its candidates only, and they come in the order of the right side. Without such a
+/// variable every right solution is a candidate.
+struct Candidates<'s> {
+    shared: Vec<&'s str>,
+    right: &'s [Solution],
+    by_value: std::collections::HashMap<Vec<&'s Binding>, Vec<&'s Solution>>,
+}
+
+impl<'s> Candidates<'s> {
+    fn of(left: &[Solution], right: &'s [Solution]) -> Self {
+        let shared: Vec<&str> = match (left.first(), right.first()) {
+            (Some(_), Some(first)) => first
+                .keys()
+                .filter(|name| left.iter().chain(right).all(|s| s.contains_key(*name)))
+                .map(String::as_str)
+                .collect(),
+            _ => Vec::new(),
+        };
+        let mut by_value = std::collections::HashMap::<_, Vec<_>>::new();
+        if !shared.is_empty() {
+            for solution in right {
+                let values = shared
+                    .iter()
+                    .filter_map(|name| solution.get(*name))
+                    .collect();
+                by_value.entry(values).or_default().push(solution);
             }
         }
+        Self {
+            shared,
+            right,
+            by_value,
+        }
     }
-    out
+
+    fn merged<'a>(&'a self, left: &'a Solution) -> impl Iterator<Item = Solution> + 'a {
+        let (every, some) = if self.shared.is_empty() {
+            (self.right, None)
+        } else {
+            let values: Vec<_> = self
+                .shared
+                .iter()
+                .filter_map(|name| left.get(*name))
+                .collect();
+            (&[][..], self.by_value.get(&values))
+        };
+        every
+            .iter()
+            .chain(some.into_iter().flatten().copied())
+            .filter_map(move |right| merge(left, right))
+    }
+}
+
+pub(super) fn hash_join(l: &[Solution], r: &[Solution]) -> Vec<Solution> {
+    let candidates = Candidates::of(l, r);
+    l.iter().flat_map(|a| candidates.merged(a)).collect()
 }
 
 pub(super) fn left_join(
@@ -507,14 +548,13 @@ pub(super) fn left_join(
     filter: Option<&Expression>,
 ) -> Vec<Solution> {
     let mut out = Vec::new();
+    let candidates = Candidates::of(l, r);
     for a in l {
         let mut matched = false;
-        for b in r {
-            if let Some(m) = merge(a, b) {
-                if filter.map(|e| eval_filter(ctx, e, &m)).unwrap_or(true) {
-                    out.push(m);
-                    matched = true;
-                }
+        for m in candidates.merged(a) {
+            if filter.map(|e| eval_filter(ctx, e, &m)).unwrap_or(true) {
+                out.push(m);
+                matched = true;
             }
         }
         if !matched {
@@ -525,3 +565,53 @@ pub(super) fn left_join(
 }
 
 // ── FILTER — a small expression evaluator (the increment's subset) ──────────────
+
+#[cfg(test)]
+mod join_tests {
+    use super::*;
+
+    /// Solutions over four variables, each bound or not, with few values, so that every kind of
+    /// overlap occurs.
+    fn solutions(seed: &mut u64, always: &[&str], count: usize) -> Vec<Solution> {
+        let mut next = |below: u64| {
+            *seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (*seed >> 33) % below
+        };
+        (0..count)
+            .map(|_| {
+                let mut solution = Solution::new();
+                for name in ["a", "b", "c", "d"] {
+                    if always.contains(&name) || next(3) == 0 {
+                        solution.insert(name.to_string(), Binding::integer(next(4) as i64));
+                    }
+                }
+                solution
+            })
+            .collect()
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R055
+    #[test]
+    fn a_join_by_shared_values_gives_the_pairs_of_the_nested_loop_in_their_order() {
+        let mut seed = 7;
+        let sides: [(&[&str], &[&str]); 5] = [
+            (&["a"], &["a"]),
+            (&["a", "b"], &["b", "a"]),
+            (&["a"], &["b"]),
+            (&[], &["a"]),
+            (&[], &[]),
+        ];
+        for round in 0..200 {
+            let (left, right) = sides[round % sides.len()];
+            let l = solutions(&mut seed, left, round % 9);
+            let r = solutions(&mut seed, right, (round / 3) % 11);
+            let nested: Vec<Solution> = l
+                .iter()
+                .flat_map(|a| r.iter().filter_map(move |b| merge(a, b)))
+                .collect();
+            assert_eq!(hash_join(&l, &r), nested, "round {round}");
+        }
+    }
+}

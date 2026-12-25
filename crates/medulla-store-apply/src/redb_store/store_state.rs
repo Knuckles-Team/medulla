@@ -619,7 +619,16 @@ fn apply_snapshot_graph_rows(
         .graph(graph_fname)?
         .open_scoped_table(LEDGER)
         .map_err(|e| e.to_string())?;
-    clear_graph_rows(graph_fname, &mut nodes, &mut edges, &mut ledger)?;
+    let mut transitions = write
+        .graph(graph_fname)?
+        .open_scoped_table(WORK_ITEM_TRANSITIONS)?;
+    clear_graph_rows(
+        graph_fname,
+        &mut nodes,
+        &mut transitions,
+        &mut edges,
+        &mut ledger,
+    )?;
     for (node_id, properties) in &snapshot.nodes {
         insert_snapshot_node(
             &mut nodes,

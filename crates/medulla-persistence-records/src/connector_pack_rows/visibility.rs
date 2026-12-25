@@ -246,8 +246,10 @@ pub mod tests {
             },
             conformance_evidence: None,
             projection_retry: None,
+            catalog: None,
             release: None,
             pending_release: None,
+            ended_releases: Vec::new(),
         })
         .unwrap()
     }

@@ -49,8 +49,13 @@ fn collect_checkpoint_active_reservations(
         if scanned > MAX_RESOURCE_CLEAR_SCAN {
             return Err(checkpoint_resource_refusal());
         }
-        let stored: DurableResourceReservation =
-            resource_decode(value.value(), crypto).map_err(|_| checkpoint_resource_refusal())?;
+        let stored: DurableResourceReservation = resource_decode_row(
+            value.value(),
+            crypto,
+            "resource reservation",
+            graph,
+            reservation_id,
+        )?;
         if stored.record.reservation_id != reservation_id {
             return Err(checkpoint_resource_refusal());
         }
@@ -193,6 +198,7 @@ fn apply_checkpoint_dump(
     clear_graph_rows(
         graph,
         &mut tables.nodes,
+        &mut tables.work_item_transitions,
         &mut tables.edges,
         &mut tables.ledger,
     )?;
@@ -447,6 +453,7 @@ pub fn restore_graph_rows(
             clear_graph_rows(
                 graph,
                 &mut tables.nodes,
+                &mut tables.work_item_transitions,
                 &mut tables.edges,
                 &mut tables.ledger,
             )?;

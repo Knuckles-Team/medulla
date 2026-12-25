@@ -36,6 +36,13 @@ use medulla_server_auth::auth::dispatch_test_on_heap;
 mod admin;
 #[cfg(all(feature = "jobs", feature = "security", feature = "shacl"))]
 mod agent_library_projection;
+#[cfg(all(
+    feature = "jobs",
+    feature = "owl",
+    feature = "shacl",
+    feature = "sparql"
+))]
+mod catalog;
 mod check_before_lock;
 mod concept_lineage;
 mod content_model;
@@ -51,6 +58,13 @@ mod open_metadata_sync;
 mod orphan_policy;
 #[cfg(feature = "shacl")]
 mod outbox;
+#[cfg(all(
+    feature = "jobs",
+    feature = "owl",
+    feature = "shacl",
+    feature = "sparql"
+))]
+mod overview;
 #[cfg(all(feature = "owl", feature = "shacl"))]
 mod pack_source;
 mod previous_release;

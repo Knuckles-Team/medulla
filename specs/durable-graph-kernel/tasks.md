@@ -111,6 +111,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3186 [US1] MEDULLA-DURABLE-KERNEL-R064.4 A write that names its row is staged on that row, not on a copy of the graph
 - [ ] T3310 [US1] MEDULLA-DURABLE-KERNEL-R064.5 A write that needs the whole graph copies it from memory, not from the store
 - [ ] T3315 [US1] MEDULLA-DURABLE-KERNEL-R064.6 A row written while the label index is built is in the index
+- [ ] T3350 [US1] MEDULLA-DURABLE-KERNEL-R064.7 The rows of a committed change envelope are published row by row, not with a copy of the graph
 - [ ] T092 [US1] MEDULLA-DURABLE-KERNEL-R065.1 The transaction coordinator lane is disjoint from graph lanes
 - [ ] T093 [US1] MEDULLA-DURABLE-KERNEL-R066 Published contract metadata matches BlobRef/BlobUnref idempotent behavior
 - [ ] T094 [US5] MEDULLA-DURABLE-KERNEL-R067 Trace capture isolates each test's events from concurrent noise

@@ -88,6 +88,117 @@ impl AgentLibraryStore {
         validate_context(self, context)?;
         let owner = self.scope_handle(&context.tenant_id)?;
         let txn = self.mutations.open_write(&owner)?;
+        let (txn, admitted) = within_write(txn, |txn| {
+            self.admit_pack_write(txn, &owner, context, &identity, effects, apply)
+        })?;
+        match admitted {
+            Admitted::Staged { batch, result } => {
+                self.commit_batch(txn, &batch)?;
+                Ok(result)
+            }
+            Admitted::Recorded(recorded) => finish_replayed(
+                &self.mutations,
+                txn,
+                &recorded.operation,
+                &recorded.nonce,
+                recorded.result,
+                recorded.receipt,
+            ),
+        }
+    }
+
+    /// Commit pack writes of one tenant, in their order, with one durable commit.
+    ///
+    /// Each write is admitted, staged and finished exactly as [`Self::commit_pack_write`] does
+    /// it, one after the other in one write transaction, and nothing is answered before that
+    /// transaction is durable. A crash leaves all of them or none, so never a part of one. When
+    /// one of them is refused, repeats a recorded result, or the transaction does not commit,
+    /// nothing of the joint attempt stays and each is committed by itself, in the same order.
+    /// One write therefore never takes another with it, and each answer is the one it would get
+    /// alone (MEDULLA-TYPED-PACKS-R041.6).
+    pub(crate) fn commit_pack_writes<R>(
+        &self,
+        writes: &[Box<dyn PackWriteJob<R>>],
+    ) -> Vec<Result<R, String>>
+    where
+        R: Serialize + DeserializeOwned,
+    {
+        if writes.len() > 1 {
+            // Why the joint attempt was given up is the answer of the write it stopped at.
+            if let Ok(results) = self.commit_pack_writes_together(writes) {
+                return results.into_iter().map(Ok).collect();
+            }
+        }
+        writes
+            .iter()
+            .map(|write| {
+                self.commit_pack_write(
+                    write.context(),
+                    write.identity(),
+                    write.effects()?,
+                    |rows, staged| write.apply(rows, staged),
+                )
+            })
+            .collect()
+    }
+
+    pub(super) fn commit_pack_writes_together<R>(
+        &self,
+        writes: &[Box<dyn PackWriteJob<R>>],
+    ) -> Result<Vec<R>, String>
+    where
+        R: Serialize + DeserializeOwned,
+    {
+        let tenant = &writes
+            .first()
+            .ok_or_else(|| "no pack write to commit".to_string())?
+            .context()
+            .tenant_id;
+        let owner = self.scope_handle(tenant)?;
+        let txn = self.mutations.open_write(&owner)?;
+        let (txn, (last, results)) = within_write(txn, |txn| {
+            let mut results = Vec::with_capacity(writes.len());
+            let mut last = None;
+            for write in writes {
+                if write.context().tenant_id != *tenant {
+                    return Err("joined pack writes name two tenants".to_string());
+                }
+                validate_context(self, write.context())?;
+                let admitted = self.admit_pack_write(
+                    txn,
+                    &owner,
+                    write.context(),
+                    &write.identity(),
+                    write.effects()?,
+                    |rows, staged| write.apply(rows, staged),
+                )?;
+                let Admitted::Staged { batch, result } = admitted else {
+                    return Err("a joined pack write was recorded before".to_string());
+                };
+                results.push(result);
+                last = Some(batch);
+            }
+            let last = last.ok_or_else(|| "no pack write was staged".to_string())?;
+            Ok((last, results))
+        })?;
+        self.commit_batch(txn, &last)?;
+        Ok(results)
+    }
+
+    /// Admit one pack write inside the open write: the result its identity recorded, or its
+    /// rows and its ledger half staged. The caller ends the write.
+    fn admit_pack_write<R>(
+        &self,
+        txn: &medulla_transaction::AdmittedMutation<'_, medulla_storage::AgentLibraryOwner>,
+        owner: &medulla_storage::OwnedStoreHandle<medulla_storage::AgentLibraryOwner>,
+        context: &AgentLibraryMutationContext,
+        identity: &PackWriteIdentity<'_>,
+        effects: PackWriteEffects,
+        apply: impl FnOnce(&PackOwnerWrite<'_>, &PackWriteStaged) -> Result<R, String>,
+    ) -> Result<Admitted<R>, String>
+    where
+        R: Serialize + DeserializeOwned,
+    {
         // The replay identity is minted from the SAME policy-admitted context
         // the batch envelope carries: an N-operation pack batch has its own
         // effective policy digest, and an identity minted from the
@@ -96,10 +207,10 @@ impl AgentLibraryStore {
             &admitted_context(context, identity.purpose)?,
             &effects.operations,
         )?;
-        let nonce = resolve_nonce_first(&self.mutations, &txn, &replay_context)?;
+        let nonce = resolve_nonce_first(&self.mutations, txn, &replay_context)?;
         let operation = bind_batch_method(
             agent_library_operation_identity(
-                &owner,
+                owner,
                 &replay_context,
                 identity.kind,
                 identity.subject,
@@ -108,22 +219,24 @@ impl AgentLibraryStore {
             )?,
             &effects.operations,
         )?;
-        let replay = self.mutations.resolve_replay(&txn, &operation, &nonce)?;
+        let replay = self.mutations.resolve_replay(txn, &operation, &nonce)?;
         if let Some(receipt) = recorded_receipt(replay, identity.noun)? {
             let result = decode_recorded::<R>(&receipt, identity.result_schema, identity.noun)?;
-            return finish_replayed(&self.mutations, txn, &operation, &nonce, result, receipt);
+            return Ok(Admitted::Recorded(Box::new(Recorded {
+                operation,
+                nonce,
+                result,
+                receipt,
+            })));
         }
         let admission = PackAdmission {
-            owner: &owner,
+            owner,
             context: &replay_context,
             operation: &operation,
             nonce: &nonce,
         };
-        let (txn, committed) = within_write(txn, |txn| {
-            self.stage_pack_write(txn, &admission, &identity, effects, apply)
-        })?;
-        self.commit_batch(txn, &committed.0)?;
-        Ok(committed.1)
+        let (batch, result) = self.stage_pack_write(txn, &admission, identity, effects, apply)?;
+        Ok(Admitted::Staged { batch, result })
     }
 
     /// Stage the batch, apply its owner rows and finish its ledger half
@@ -191,6 +304,38 @@ impl AgentLibraryStore {
         )?;
         Ok((staged.batch, result))
     }
+}
+
+/// One pack write that can be committed together with others. Its parts are asked for again when
+/// the joint commit is given up, so they answer the same each time.
+pub trait PackWriteJob<R>: Send {
+    /// The mutation context the write is admitted with.
+    fn context(&self) -> &AgentLibraryMutationContext;
+    /// Who the write is, for replay.
+    fn identity(&self) -> PackWriteIdentity<'_>;
+    /// The kernel-visible effects of the write.
+    fn effects(&self) -> Result<PackWriteEffects, String>;
+    /// Write the owner rows and give the typed result.
+    fn apply(&self, rows: &PackOwnerWrite<'_>, staged: &PackWriteStaged) -> Result<R, String>;
+}
+
+/// What the admission of one pack write came to inside its open write.
+enum Admitted<R> {
+    /// Its rows and its ledger half are staged.
+    Staged {
+        batch: medulla_protocol_types::mutation_batch::MutationBatch,
+        result: R,
+    },
+    /// Its identity was committed before.
+    Recorded(Box<Recorded<R>>),
+}
+
+/// The recorded result of a pack write and what consumes the nonce of its repeat.
+struct Recorded<R> {
+    operation: medulla_identity_core_types_relations::authority::OperationReplayIdentity,
+    nonce: medulla_identity_core_types_relations::authority::NonceReplayKey,
+    result: R,
+    receipt: MutationReceipt,
 }
 
 /// The replay admission one pack write was granted before it staged.

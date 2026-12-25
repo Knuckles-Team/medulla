@@ -20,7 +20,7 @@ use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
 use medulla_source_types_machine::supply_chain_report::{ImpactKind, ImpactRow};
 use medulla_virtual_graph::source_selection::{
-    connected_sources_from_turtle, fixture_from_schema_sources, CoverageFixture,
+    connected_sources, fixture_from_schema_sources, CoverageFixture,
 };
 use medulla_virtual_graph::supply_chain_impact::supply_chain_impact;
 use tokio::sync::RwLock;
@@ -274,13 +274,7 @@ pub async fn handle(
     let sources = core.schema_sources();
     let parsed = compute_off_lock(req_id, move || {
         let fixture = fixture_from_schema_sources(&sources)?;
-        let documents: Vec<&str> = sources
-            .core
-            .values()
-            .chain(sources.dynamic.values())
-            .filter_map(|source| source.ontology_ttl.as_deref())
-            .collect();
-        let approved = connected_sources_from_turtle(&documents)?;
+        let approved = connected_sources(&sources)?;
         Ok::<_, String>((fixture, approved))
     })
     .await;

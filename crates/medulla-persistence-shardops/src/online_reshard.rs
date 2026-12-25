@@ -121,6 +121,7 @@ use medulla_store::redb_store::RESOURCE_RESERVATION_ATTEMPTS;
 use medulla_store::redb_store::RESOURCE_RESERVATION_TENANT_INDEX;
 use medulla_store::redb_store::SEMANTIC;
 use medulla_store::redb_store::WORK_ITEM_COMMAND_SEQUENCE;
+use medulla_store::redb_store::WORK_ITEM_TRANSITIONS;
 use medulla_store_apply::redb_store::dump::decode_graph_meta_identity;
 use medulla_store_apply::redb_store::store_cleanup::clear_change_material_rows_in_wtx;
 use medulla_store_apply::redb_store::store_cleanup::clear_graph_rows;
@@ -1468,7 +1469,8 @@ fn clear_graph_scope(write: &impl OwnerPayloadWrite, graph: &str) -> Result<(), 
         let mut nodes = write.open_scoped_table(NODES)?;
         let mut edges = write.open_scoped_table(EDGES)?;
         let mut ledger = write.open_scoped_table(LEDGER)?;
-        clear_graph_rows(graph, &mut nodes, &mut edges, &mut ledger)?;
+        let mut transitions = write.open_scoped_table(WORK_ITEM_TRANSITIONS)?;
+        clear_graph_rows(graph, &mut nodes, &mut transitions, &mut edges, &mut ledger)?;
     }
     write.open_scoped_table(SEMANTIC)?.remove(graph)?;
     #[cfg(feature = "security")]
@@ -1601,6 +1603,9 @@ fn apply_graph_delta(
     // must not leave an old capability valid against copied WorkItem rows.
     medulla_work_store::redb_store::work_item_capability::clear_graph_rows_in_payload(write)?;
     {
+        // The copied rows do not name their open WorkItems; the next admission reads them once.
+        let mut transitions = write.open_scoped_table(WORK_ITEM_TRANSITIONS)?;
+        medulla_store::redb_store::open_items::invalidate(&mut transitions, graph)?;
         let mut nodes = write.open_scoped_table(NODES)?;
         for (id, blob) in &delta.upsert_nodes {
             nodes.insert((graph, id.as_str()), blob.as_slice())?;

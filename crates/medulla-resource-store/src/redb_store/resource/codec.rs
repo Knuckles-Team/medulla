@@ -16,6 +16,17 @@ pub fn resource_decode<T: serde::de::DeserializeOwned>(
     decode_durable(&bytes)
 }
 
+/// [`resource_decode`] of a row that is refused by its name.
+pub fn resource_decode_row<T: serde::de::DeserializeOwned>(
+    stored: &[u8],
+    crypto: DurableCrypto<'_>,
+    noun: &str,
+    graph: &str,
+    id: &str,
+) -> Result<T, String> {
+    medulla_store::redb_store::decode_stored_row(stored, crypto, noun, graph, id)
+}
+
 pub fn resource_put_host(
     hosts: &mut medulla_storage::ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
     graph: &str,
@@ -51,7 +62,7 @@ pub fn resource_load_fairness(
     let key = resource_fairness_scope_key(tenant, group);
     fairness
         .get((graph, key.as_str()))?
-        .map(|row| resource_decode(row.value(), crypto))
+        .map(|row| resource_decode_row(row.value(), crypto, "resource fairness", graph, &key))
         .transpose()
         .map(|value| value.unwrap_or_default())
 }
@@ -78,7 +89,7 @@ pub fn resource_load_host(
 ) -> Result<Option<DurableResourceHost>, String> {
     hosts
         .get((graph, host_ref))?
-        .map(|row| resource_decode(row.value(), crypto))
+        .map(|row| resource_decode_row(row.value(), crypto, "resource host", graph, host_ref))
         .transpose()
 }
 
@@ -90,7 +101,10 @@ pub fn resource_load_reservation(
 ) -> Result<Option<DurableResourceReservation>, String> {
     reservations
         .get((graph, reservation_id))?
-        .map(|row| resource_decode(row.value(), crypto))
+        .map(|row| {
+            let noun = "resource reservation";
+            resource_decode_row(row.value(), crypto, noun, graph, reservation_id)
+        })
         .transpose()
 }
 

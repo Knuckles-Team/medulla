@@ -106,19 +106,19 @@ pub struct CheckedArchive {
 
 /// Validate, copy bodies and commit one import (EH-536).
 ///
-/// The whole pipeline runs on ONE blocking thread that owns the tenant's pack
-/// lock, so the lock is held exactly as long as the work runs -- never released
-/// by a dropped future while a commit is still in progress -- and it runs
-/// interruptibly: a cancelled request stops at its next reasoning step or stage
-/// boundary, and dropping `tenant_pack_guard` then frees the tenant for the next
-/// pack operation.
+/// The whole pipeline runs on ONE blocking thread that owns `pack_guard`, the
+/// locks of the connector and of the tenant, so they are held exactly as long as
+/// the work runs -- never released by a dropped future while a commit is still in
+/// progress -- and it runs interruptibly: a cancelled request stops at its next
+/// reasoning step or stage boundary, and dropping the guard then frees them for
+/// the next pack operation.
 pub async fn validate_and_commit(
     store: Arc<AgentLibraryStore>,
     blob: Arc<BlobCursors>,
     verified: &VerifiedRequestContext,
     request: ConnectorPackImportRequest,
     archive: CheckedArchive,
-    tenant_pack_guard: tokio::sync::OwnedMutexGuard<()>,
+    pack_guard: impl Send + 'static,
     usage: Arc<dyn ClassUsage>,
 ) -> Result<PackImportResult, String> {
     let cancel = medulla_server_api::request_scope::current();
@@ -127,7 +127,7 @@ pub async fn validate_and_commit(
     // (MEDULLA-TYPED-PACKS-R074.2).
     let importer = verified.agent_id().to_string();
     tokio::task::spawn_blocking(move || {
-        let _held = tenant_pack_guard;
+        let _held = pack_guard;
         let CheckedArchive { archive, checked } = archive;
         let source = ImportSource {
             request,

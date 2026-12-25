@@ -69,7 +69,7 @@ pub(super) async fn reject_invalid(
     rebuild(context.persist_dir.clone(), graph_fname, core).await;
 }
 
-async fn rebuild(
+pub(super) async fn rebuild(
     persist_dir: Option<String>,
     graph_fname: &str,
     core: Arc<medulla_graph_core::graph::GraphCore>,

@@ -5022,9 +5022,11 @@ dependencies = [
  "medulla-identity-core-types",
  "medulla-identity-core-types-relations",
  "medulla-source-types",
+ "medulla-types-contract",
  "medulla-work-types",
  "medulla-work-types-orchestration",
  "medulla-workspace-hack",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
@@ -5287,6 +5289,7 @@ dependencies = [
  "rmp-serde",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing",
 ]
 
@@ -6403,6 +6406,9 @@ dependencies = [
  "medulla-types",
  "medulla-types-contract",
  "medulla-workspace-hack",
+ "oxrdf",
+ "oxttl",
+ "rmp-serde",
  "serde",
 ]
 
@@ -6435,6 +6441,7 @@ version = "0.1.0"
 dependencies = [
  "criterion",
  "medulla-agent-types",
+ "medulla-catalog",
  "medulla-catalog-source-types",
  "medulla-catalog-types",
  "medulla-graph-core",
@@ -6496,6 +6503,7 @@ dependencies = [
  "medulla-catalog-types",
  "medulla-compute-assemble",
  "medulla-core",
+ "medulla-core-lifecycle",
  "medulla-decision-policy-types",
  "medulla-decision-statistical-types",
  "medulla-decision-types",
@@ -8324,6 +8332,7 @@ dependencies = [
  "hex",
  "hmac 0.12.1",
  "medulla-agent-types",
+ "medulla-catalog",
  "medulla-catalog-source-types",
  "medulla-catalog-types",
  "medulla-core",
@@ -9384,6 +9393,7 @@ dependencies = [
  "medulla-decision-statistical-types",
  "medulla-decision-types",
  "medulla-identity-core-types",
+ "medulla-kernel",
  "medulla-mutation-types",
  "medulla-persistence-records",
  "medulla-protocol-types",
@@ -10446,6 +10456,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
+ "tracing",
 ]
 
 [[package]]
@@ -12176,6 +12187,7 @@ dependencies = [
  "hex",
  "medulla-catalog-types",
  "medulla-core",
+ "medulla-core-lifecycle",
  "medulla-decision-policy-types",
  "medulla-decision-statistical-types",
  "medulla-decision-types",
@@ -13080,6 +13092,7 @@ dependencies = [
  "medulla-modality",
  "medulla-workspace-hack",
  "serde",
+ "sha2 0.10.9",
  "tantivy",
  "tempfile",
 ]
@@ -13230,6 +13243,7 @@ version = "0.1.0"
 dependencies = [
  "hex",
  "medulla-workspace-hack",
+ "ring",
  "rmp-serde",
  "schemars 1.2.3",
  "serde",
