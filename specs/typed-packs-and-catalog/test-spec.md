@@ -507,7 +507,7 @@ requires an error response with no result. Canonical artifact freshness passes. 
 - `MEDULLA-TYPED-PACKS-R802.9`: `tests/typed_packs/test_stewardship_served.py::test_only_a_scope_that_holds_the_target_names_reviewers`.
 - `MEDULLA-TYPED-PACKS-R802.10`: `crates/medulla-server-api-knob-config-tests/src/caller_rows_tests.rs::a_change_request_changes_through_a_review_alone`, `tests/typed_packs/test_stewardship_served.py::test_who_no_longer_governs_a_target_decides_nothing`.
 - `MEDULLA-TYPED-PACKS-R802.11`: `crates/medulla-row-guards/src/domain_guard.rs::every_way_to_a_domain_names_the_asset`, `crates/medulla-server-api-knob-config-tests/src/caller_rows_tests.rs::only_the_owner_of_a_row_puts_it_into_a_domain`, `tests/typed_packs/test_stewardship_served.py::test_only_the_owner_of_a_row_puts_it_into_a_domain`.
-- `MEDULLA-TYPED-PACKS-R802.12`: `crates/medulla-server-api-knob-config-tests/src/caller_rows_tests.rs::a_record_of_a_decision_is_written_by_its_operation_alone`, `tests/typed_packs/test_stewardship_served.py::test_a_plain_write_makes_no_decision`.
+- `MEDULLA-TYPED-PACKS-R802.12`: `crates/medulla-server-api-knob-config-tests/src/caller_rows_tests.rs::a_record_of_a_decision_is_written_by_its_operation_alone`, `tests/typed_packs/test_stewardship_served.py::test_a_plain_write_makes_no_decision`, `::test_a_plain_write_makes_no_connection_to_a_source`.
 
 - `MEDULLA-TYPED-PACKS-R108`: See each child.
 - `MEDULLA-TYPED-PACKS-R108.1`: `crates/medulla-rdf/tests/metadata_catalog_classes.rs::six_families_validate_and_share_one_parent_asset_class`.

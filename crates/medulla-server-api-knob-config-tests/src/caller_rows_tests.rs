@@ -672,6 +672,10 @@ mod tests {
              ("approver", json!("alice")), review),
             ("ProgramRevision", json!({"held_out": {}, "program_ref": "p"}),
              ("content_digest", json!("d")), review),
+            ("SourceConnection", json!({"connection_id": "c", "provider": "p"}),
+             ("credential_ref", json!("env://X")), review),
+            ("SourceMapping", json!({"connection_id": "c", "mapping": "{}"}),
+             ("state", json!("approved")), review),
             ("Release", json!({"release_seal": "s"}), ("version", json!("2")), landing),
             ("DeployRecord", json!({"deploy_seal": "s"}), ("target", json!("t")), landing),
         ];
