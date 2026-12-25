@@ -643,3 +643,64 @@ async fn index_follows_library_generation_and_hides_invisible_tools() {
         "no rebuild at an unchanged generation"
     );
 }
+
+/// A question that names no set is about the whole tenant, which only the System identity may ask.
+// spec: MEDULLA-DECISION-ENGINE-R134.110.8
+#[tokio::test]
+async fn only_the_system_identity_asks_without_a_tool_set() {
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+    for (role, answered) in [(AgentRole::System, true), (AgentRole::Agent, false)] {
+        let mut isolation = ServerState::test_isolation("root");
+        isolation.register_agent(AgentIdentity {
+            agent_id: "decider".to_string(),
+            role,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        });
+        let h = Harness::with_isolation(isolation).await;
+        publish_catalog(&h, TENANT);
+        let ask = |servers: Option<Vec<String>>| {
+            let mut param = assignment("", 10, u32::MAX, &[], None);
+            if let TypedValue::ToolAssignment(asked) = &mut param.value {
+                asked.servers = servers.map(|names| BoundedVec::new(names).unwrap());
+            }
+            relevance_request(&h, TENANT, DecisionPolicyRef::Default, param)
+        };
+        let whole = decide(&h, ask(None)).await;
+        assert_eq!(whole.is_ok(), answered, "{whole:?}");
+        if let Err(refused) = whole {
+            assert!(refused.contains("TOOL_SET_REQUIRED"), "{refused}");
+        }
+        assert!(decide(&h, ask(Some(Vec::new()))).await.is_ok());
+    }
+}
+
+/// An instance without sign-in admits a program of its own name into a tenant. That program is not
+/// the owner of the instance, so it names its tools as everybody else does.
+// spec: MEDULLA-DECISION-ENGINE-R134.110.8
+#[tokio::test]
+async fn a_named_program_of_an_instance_without_sign_in_names_its_tools() {
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+    let mut isolation = ServerState::test_isolation("anonymous");
+    isolation.register_agent(AgentIdentity {
+        agent_id: "outside".to_string(),
+        role: AgentRole::Agent,
+        teams: Vec::new(),
+        roles: Vec::new(),
+    });
+    let h = Harness::with_isolation(isolation).await;
+    h.state.write().await.local_anonymous = true;
+    publish_catalog(&h, TENANT);
+    let param = assignment("", 10, u32::MAX, &[], None);
+    let asked = relevance_request(&h, TENANT, DecisionPolicyRef::Default, param);
+    let program =
+        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::sandbox_tenant(
+            "outside",
+            TENANT,
+            vec!["kg:read".to_string()],
+            "outside:1".to_string(),
+        );
+    let answer = medulla_h_decide::decide::statistical::handle_decide(&h.state, 1, &program, asked);
+    let refused = decode::<DecisionBatch>(answer.await).unwrap_err();
+    assert!(refused.contains("TOOL_SET_REQUIRED"), "{refused}");
+}

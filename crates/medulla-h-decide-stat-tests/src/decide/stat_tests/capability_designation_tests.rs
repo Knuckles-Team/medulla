@@ -131,6 +131,8 @@ fn designation_request_on(
             value: TypedValue::CapabilityDesignation(Box::new(DesignationAsk {
                 question,
                 graph: graph.to_string(),
+                servers: None,
+                tools: None,
             })),
         }])
         .unwrap(),
@@ -199,10 +201,16 @@ fn fixture_rows() -> Vec<(CapabilityRecord, Vec<f32>)> {
     ]
 }
 
+/// A harness whose caller is the System identity, which may ask about every tool of the tenant.
+async fn as_system() -> Harness {
+    let isolation = medulla_server_api::state::ServerState::test_isolation("decider");
+    Harness::with_isolation(isolation).await
+}
+
 // spec: MEDULLA-DECISION-ENGINE-R172.7
 #[tokio::test]
 async fn decide_routes_capability_designation() {
-    let h = Harness::new().await;
+    let h = as_system().await;
     let pin = schema_pin(&h);
     seed(&h, fixture_rows()).await;
 
@@ -376,7 +384,7 @@ fn epoch_of(index: &medulla_decision_memory::memory::capability_index::Capabilit
 // spec: MEDULLA-DECISION-ENGINE-R172.8
 #[tokio::test]
 async fn capability_designation_refusals() {
-    let h = Harness::new().await;
+    let h = as_system().await;
     let pin = schema_pin(&h);
     seed(&h, fixture_rows()).await;
     let index = shared_capability_index(&*h.state.read().await);
@@ -1257,7 +1265,7 @@ async fn designated(h: &Harness, version: &str) -> Vec<String> {
 // spec: MEDULLA-DECISION-ENGINE-R172.7.2
 #[tokio::test]
 async fn committed_library_write_is_visible_to_next_question() {
-    let h = Harness::new().await;
+    let h = as_system().await;
     // The commons graph's active generation is the embedding space of the feed.
     // The server state already provisions the commons graph, so its store
     // declares the space in place rather than creating the graph again.

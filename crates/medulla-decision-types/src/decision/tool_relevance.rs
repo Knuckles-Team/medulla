@@ -30,10 +30,9 @@ pub const MAX_TOOL_CAPABILITIES: usize = 64;
 pub const MAX_TASK_EMBEDDING: usize = 4096;
 /// Most capabilities one request may require.
 pub const MAX_REQUIRED_CAPABILITIES: usize = 64;
-/// Most servers one request may name.
-pub const MAX_ASKED_SERVERS: usize = 1024;
-/// Most single tools one request may name beside its servers.
-pub const MAX_ASKED_TOOLS: usize = 4096;
+pub use medulla_decision_statistical_types::decision::tool_set::{
+    ToolSet, MAX_ASKED_SERVERS, MAX_ASKED_TOOLS, TOOL_SET_REQUIRED,
+};
 
 /// Refusal: `top_k` outside `1..=50`.
 pub const TOP_K_OUT_OF_RANGE: RefusalCode = RefusalCode::new("TOP_K_OUT_OF_RANGE");
@@ -69,6 +68,7 @@ pub const REFUSALS: &[RefusalCode] = &[
     EMPTY_CATALOG,
     BUDGET_BELOW_MINIMUM,
     UNKNOWN_ROLE,
+    TOOL_SET_REQUIRED,
 ];
 
 /// The `tool_relevance.*` knobs: the reciprocal-rank-fusion constant, in rank
@@ -240,8 +240,9 @@ pub struct ToolAssignmentRequest {
     #[serde(default)]
     pub required_capabilities: BoundedVec<String, MAX_REQUIRED_CAPABILITIES>,
     /// The servers whose tools the asker may see for this task. Absent together with `tools`
-    /// asks the whole catalog; an empty list asks nothing. A tool that neither list names takes
-    /// no part, so it moves no score and takes no place.
+    /// asks the whole catalog, which only the System identity may (`TOOL_SET_REQUIRED`); an empty
+    /// list asks nothing. A tool that neither list names takes no part, so it moves no score and
+    /// takes no place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub servers: Option<BoundedVec<String, MAX_ASKED_SERVERS>>,
     /// Single tools, by id, that take part beside the tools of `servers`: the part of a server
@@ -333,6 +334,11 @@ impl std::fmt::Display for ToolRelevanceError {
 impl std::error::Error for ToolRelevanceError {}
 
 impl ToolAssignmentRequest {
+    /// The tools the question may see.
+    pub fn tool_set(&self) -> ToolSet {
+        ToolSet::of(&self.servers, &self.tools)
+    }
+
     /// Decode a wire value. A `top_k` outside `1..=50` is `TOP_K_OUT_OF_RANGE`,
     /// whatever else is wrong with the request.
     pub fn from_value(value: serde_json::Value) -> Result<Self, ToolRelevanceError> {

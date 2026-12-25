@@ -102,6 +102,7 @@ pub mod statistical;
 pub mod task_plan;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod thought_search;
+pub mod tool_set;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod trajectory_verdict;
 pub mod verifier_case_machine;

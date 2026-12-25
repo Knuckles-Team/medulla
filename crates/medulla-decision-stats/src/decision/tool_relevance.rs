@@ -15,7 +15,7 @@ use medulla_decision_types::decision::statistical::tool_subset::{
 };
 use medulla_decision_types::decision::tool_relevance::{
     AssignedTool, ToolAssignmentRequest, ToolEntry, ToolRanking, ToolRankingKnobs,
-    ToolRelevanceError, ToolRelevanceRefusal, MAX_REQUIRED_CAPABILITIES,
+    ToolRelevanceError, ToolRelevanceRefusal, ToolSet, MAX_REQUIRED_CAPABILITIES,
 };
 use medulla_types_contract::contract::BoundedVec;
 use std::collections::BTreeMap;
@@ -82,30 +82,24 @@ pub struct UnpricedTool {
     pub connector: String,
 }
 
-/// Which tools a question may see: what its role allows, of the servers and single tools it names.
+/// Which tools a question may see: what its role allows, of the set it names.
 struct Asked {
     allowed: Option<BTreeSet<String>>,
-    servers: Option<BTreeSet<String>>,
-    single: Option<BTreeSet<String>>,
+    set: ToolSet,
 }
 
 impl Asked {
     fn new(request: &ToolAssignmentRequest, allowlist: Option<&[String]>) -> Self {
-        let names = |list: &[String]| -> BTreeSet<String> { list.iter().cloned().collect() };
         Self {
-            allowed: allowlist.map(names),
-            servers: request.servers.as_ref().map(|list| names(list.as_slice())),
-            single: request.tools.as_ref().map(|list| names(list.as_slice())),
+            allowed: allowlist.map(|list| list.iter().cloned().collect()),
+            set: request.tool_set(),
         }
     }
 
     fn sees(&self, tool_id: &str, connector: &str) -> bool {
-        let names = |set: &Option<BTreeSet<String>>, name: &str| {
-            set.as_ref().is_some_and(|set| set.contains(name))
-        };
-        let all = self.servers.is_none() && self.single.is_none();
-        (self.allowed.is_none() || names(&self.allowed, tool_id))
-            && (all || names(&self.servers, connector) || names(&self.single, tool_id))
+        let allowed = self.allowed.as_ref();
+        allowed.is_none_or(|allowed| allowed.contains(tool_id))
+            && self.set.holds(tool_id, connector)
     }
 }
 

@@ -2,10 +2,14 @@
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types_contract::refusal_code::RefusalCode;
 
 use medulla_decision_statistical_types::decision::promotion_tier::TieredSkill;
 use medulla_decision_statistical_types::decision::record::premise::PremiseRef;
+use medulla_decision_statistical_types::decision::tool_set::{
+    ToolSet, MAX_ASKED_SERVERS, MAX_ASKED_TOOLS,
+};
 
 /// The graph a load-set question reads capability classes from when it names none.
 pub const DEFAULT_LOAD_SET_GRAPH: &str = "__commons__";
@@ -67,6 +71,20 @@ pub struct LoadSetQuestion {
     /// always-on capability refuses `ALWAYS_ON_TOOL_REMOVED` (MEDULLA-DECISION-ENGINE-R715.1).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub removed_capabilities: Vec<String>,
+    /// The servers whose tools take part, and single tools beside them, by id. Absent together
+    /// they ask the whole tenant, which only the System identity may (`TOOL_SET_REQUIRED`); an
+    /// empty list names no tool. The answer, its reasons and its premises name no tool outside.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub servers: Option<BoundedVec<String, MAX_ASKED_SERVERS>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<BoundedVec<String, MAX_ASKED_TOOLS>>,
+}
+
+impl LoadSetQuestion {
+    /// The tools the question may see.
+    pub fn tool_set(&self) -> ToolSet {
+        ToolSet::of(&self.servers, &self.tools)
+    }
 }
 
 /// Equality compares the embedding bitwise, so it is a total equivalence
@@ -87,6 +105,8 @@ impl PartialEq for LoadSetQuestion {
             && self.embedding_version == other.embedding_version
             && self.persona == other.persona
             && self.removed_capabilities == other.removed_capabilities
+            && self.servers == other.servers
+            && self.tools == other.tools
     }
 }
 
