@@ -1478,6 +1478,30 @@ fn vf2_match_reads_no_condition_from_the_stamp_of_a_row() {
     assert_eq!(matches[0]["p"], "a");
 }
 
+/// An edge without a time of its own holds from the time it was written: no condition either. A
+/// time the writer named is one.
+#[test]
+fn vf2_match_reads_a_condition_from_the_time_an_edge_names_only() {
+    let graph = |from: &str, to: &str, tx: u64, valid: u64| {
+        let core = GraphCore::new();
+        core.add_node(from.into(), props(serde_json::json!({})));
+        core.add_node(to.into(), props(serde_json::json!({})));
+        let edge = props(serde_json::json!({"tx_from": tx, "valid_from": valid}));
+        core.add_edge(from.into(), to.into(), edge).unwrap();
+        core
+    };
+    let host = graph("a", "b", 1, 1);
+    let found = |tx: u64, valid: u64| {
+        let pattern = graph("p", "q", tx, valid);
+        host.vf2_subgraph_match(&pattern.analysis_snapshot(), 0, 0)
+            .0
+            .len()
+    };
+    assert_eq!(found(2, 2), 1);
+    assert_eq!(found(2, 1), 1);
+    assert_eq!(found(2, 7), 0);
+}
+
 /// CONCEPT:MEDULLA-KG.mining.gspan-frequent-subgraph — `max_results` stops the backtracking search the moment it
 /// has collected enough matches, reporting `truncated: true` for the
 /// caller-visible partial result.
