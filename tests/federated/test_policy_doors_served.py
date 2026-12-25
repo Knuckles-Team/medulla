@@ -994,6 +994,45 @@ def test_a_statement_tells_nothing_of_a_row_the_filter_hides(doors: Doors) -> No
         assert held not in str(errors)
 
 
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R706.13")
+@pytest.mark.parametrize("more", [0, 1200], ids=["few-rows", "over-a-thousand"])
+def test_a_plan_tells_nothing_of_a_row_the_filter_hides(
+    doors: Doors, more: int
+) -> None:
+    """Not by a row, nor by an error, nor by the type of a column only it widens."""
+    label, hidden = f"{doors.label}Zip", f"zip-{uuid.uuid4().hex}"
+    row = {"type": label, "region": "eu", "zip": "7", "size": 7, "_shared_scope": "org"}
+    told = {"region": "us", "zip": hidden, "size": hidden, "hidden_key": hidden}
+    rows = [(f"{label}-{at}", row) for at in range(40 + more)]
+    for name, properties in [*rows, (f"{label}-hidden", row | told)]:
+        doors.system.nodes.add(name, properties)
+
+    def asks(prop: str) -> list[Callable[[], Any]]:
+        above = {"Filter": {"preds": [{"GtNum": {"prop": prop, "n": 5.0}}]}}
+        of_label = {"Filter": {"preds": [{"Eq": {"prop": "type", "value": label}}]}}
+        scan = {"Scan": {"label": label}}
+        plans = ([scan, above], [above], [of_label, above], [above, of_label, above])
+        return [
+            lambda: _uql(doors, f"MATCH (:{label}) |> WHERE {prop} > 5"),
+            lambda: _uql(doors, f"MATCH (:{label}) WHERE {prop} > 5"),
+            lambda: _uql(doors, f"WHERE {prop} > 5 |> LIMIT 5000"),
+            *(
+                lambda ops=ops: doors.native("UnifiedQuery", plan={"ops": ops})
+                for ops in plans
+            ),
+        ]
+
+    # Without the policy the text of that row refuses the comparison, and says so.
+    with pytest.raises(Exception, match=hidden):
+        asks("zip")[0]()
+    BINDING["row_filter"](doors)
+    for prop, found in (("zip", True), ("size", True), ("hidden_key", False)):
+        for ask in asks(prop):
+            answer = _text(ask())
+            assert hidden not in answer and f"{label}-hidden" not in answer
+            assert (f"{label}-39" in answer) is found, (prop, answer[:300])
+
+
 def test_no_step_of_a_plan_meets_a_row_the_filter_hides(doors: Doors) -> None:
     """A step that fails on an empty input counts the rows that remain."""
     doors.system.nodes.add(

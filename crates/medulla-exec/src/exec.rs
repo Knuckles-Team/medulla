@@ -476,7 +476,10 @@ pub fn plan_optimize(plan: Plan, ctx: &PlanCtx) -> Plan {
     // cheaper-but-equivalent one (CONCEPT:MEDULLA-KG.query.xmodal-cost-optimizer). The runtime
     // kill-switch `MEDULLA_COST_OPT=0` short-circuits back to the Lane-0 identity
     // passthrough — byte-for-byte the pre-optimizer fold — leaving `execute` unchanged.
-    if crate::optimizer::enabled() {
+    // A step placed before a row filter would meet the rows it hides, so a filtered plan runs in
+    // the order it was written (MEDULLA-FEDERATED-QUERY-R706.13).
+    let filtered = ctx.policies.is_some_and(|set| !set.row_filters.is_empty());
+    if crate::optimizer::enabled() && !filtered {
         crate::optimizer::optimize(&plan, ctx)
     } else {
         plan
@@ -1600,9 +1603,14 @@ fn filter_op(ctx: &PlanCtx, preds: &[Pred], input: StageInput) -> Result<RowSet,
         relational.push(p.clone());
     }
 
+    // MEDULLA-FEDERATED-QUERY-R706.13: a row filter of the graph is judged row by row. It reads
+    // the rows it hides, so it may neither fail on one nor tell of it.
+    if ctx.policies.is_some_and(|set| set.is_row_filter(preds)) {
+        return Ok(kept_by_policy(ctx.view, preds, input));
+    }
     // Predicate pushdown across the modality boundary: behind another stage the relational
-    // scan is restricted to the ids given (`id IN (...)`) instead of the whole graph; an
-    // empty set of them is no reason to read it.
+    // scan reads the rows given instead of the whole graph; an empty set of them is no reason
+    // to read it.
     let restrict: Option<Vec<String>> = match &input {
         StageInput::NoneYet => None,
         StageInput::Rows(rows) => Some(rows.ids()),
@@ -1650,6 +1658,35 @@ fn filter_op(ctx: &PlanCtx, preds: &[Pred], input: StageInput) -> Result<RowSet,
 }
 
 // ── the document/JSON leg — medulla-core::jsonpath over the GraphView blobs (MEDULLA-084) ──
+
+/// The rows every one of `preds` holds for, in their order.
+fn kept_by_policy(view: &GraphView, preds: &[Pred], input: StageInput) -> RowSet {
+    let keeps = |blob: &[u8]| {
+        medulla_types::msgpack::decode_property_object(blob)
+            .is_ok_and(|row| medulla_exec_incremental::pred_eval::all_hold(&row, preds))
+    };
+    match input {
+        StageInput::NoneYet => RowSet::from_ids(
+            view.node_properties
+                .iter()
+                .filter(|(_, blob)| keeps(blob.as_slice()))
+                .map(|(id, _)| id.clone()),
+        ),
+        StageInput::Rows(rows) => {
+            let kept: HashSet<&str> = rows
+                .rows()
+                .iter()
+                .map(|row| row.id.as_str())
+                .filter(|id| {
+                    view.node_properties
+                        .get(*id)
+                        .is_some_and(|blob| keeps(blob.as_slice()))
+                })
+                .collect();
+            rows.intersect_keep_order(&kept)
+        }
+    }
+}
 
 /// Is `pred` a JSONPath predicate (evaluated per-row by `medulla_graph_core::jsonpath`, NOT lowered
 /// to SQL)? (CONCEPT:MEDULLA-KG.compute.json-deep-indexing.)
@@ -2601,12 +2638,6 @@ fn cep_pattern_from_spec(p: &medulla_query_types::wire::CepNodeSpec) -> medulla_
 
 // ── the relational FILTER leg — real DataFusion via medulla-query ────────────────────
 
-/// The largest candidate set the SQL leg receives as an `id IN (…)` list. Planning a
-/// literal list costs time linear in its length on every query, and the list never
-/// changes the answer: `filter_op` intersects the SQL ids with its non-empty input
-/// anyway. Above this size the list is dropped and the intersection does the work.
-const SQL_IN_LIST_MAX: usize = 1_024;
-
 /// The relational leg's matching ids (EH-565): the `id =` point lookup, then the
 /// candidate-restricted string-equality scan, else DataFusion. Predicates are
 /// validated exactly as the SQL leg validates them, so a malformed predicate errs the
@@ -2625,11 +2656,7 @@ fn relational_ids(
     let scanned = restrict.and_then(|ids| string_eq::string_eq_ids(view, relational, ids));
     match scanned {
         Some(ids) => Ok(ids),
-        None => sql_filter_ids(
-            view,
-            relational,
-            restrict.filter(|ids| ids.len() <= SQL_IN_LIST_MAX),
-        ),
+        None => sql_filter_ids(view, relational, restrict),
     }
 }
 
@@ -2655,10 +2682,8 @@ fn point_lookup_ids(view: &GraphView, id: &str, restrict_to: Option<&[String]>) 
 /// Run the FILTER leg through real DataFusion (`medulla_sql::sql::exec_sql`) over the
 /// schema-on-read `nodes` provider, returning the matching node ids in scan order.
 ///
-/// `restrict_to`: when `Some`, an `id IN (...)` is appended — the
-/// predicate-pushdown-across-the-modality-boundary primitive used when a prior
-/// TRAVERSE/RANK already narrowed the candidate set (filter only those, not the
-/// whole graph).
+/// `restrict_to`: when `Some`, the table holds these nodes alone, whatever their number. A node
+/// the stage was not given has no part in the answer, in the types of the columns or in an error.
 fn sql_filter_ids(
     view: &GraphView,
     preds: &[Pred],
@@ -2669,21 +2694,10 @@ fn sql_filter_ids(
     // predicate would refuse to plan (`Schema error: No field named <prop>`)
     // instead of producing the vacuous empty result — and SQL's three-valued
     // logic says a predicate over no rows keeps no rows.
-    if view.node_properties.is_empty() {
+    if view.node_properties.is_empty() || restrict_to.is_some_and(<[String]>::is_empty) {
         return Ok(Vec::new());
     }
-    let mut sql = format!("SELECT id FROM nodes WHERE {}", where_clause(preds)?);
-    if let Some(ids) = restrict_to {
-        if ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let in_list = ids
-            .iter()
-            .map(|id| sql_literal(id))
-            .collect::<Result<Vec<_>, _>>()?
-            .join(",");
-        sql.push_str(&format!(" AND id IN ({in_list})"));
-    }
+    let sql = format!("SELECT id FROM nodes WHERE {}", where_clause(preds)?);
 
     // `exec_sql` builds its own current-thread runtime to drive DataFusion's async
     // collect (safe to call inside spawn_blocking, exactly as the Sql handler does).
@@ -2694,6 +2708,7 @@ fn sql_filter_ids(
         &sql,
         &medulla_sql::sql::CancellationToken::new(),
         &referenced_properties(preds),
+        restrict_to,
     )?;
     // `result.rows[i]` is a MessagePack-encoded `Vec<serde_json::Value>` aligned to
     // `result.columns` (here a single `id` column). Decode the id cell of each row.

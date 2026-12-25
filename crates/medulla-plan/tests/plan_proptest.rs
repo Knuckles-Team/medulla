@@ -268,6 +268,8 @@ struct Item {
     region: &'static str,
     year: i64,
     from: u64,
+    /// A text that is a number in every row but one of each region.
+    zip: &'static str,
 }
 
 const fn item(
@@ -276,6 +278,7 @@ const fn item(
     region: &'static str,
     year: i64,
     from: u64,
+    zip: &'static str,
 ) -> Item {
     Item {
         id,
@@ -283,30 +286,41 @@ const fn item(
         region,
         year,
         from,
+        zip,
     }
 }
 
 /// In id order, which is the order of a scan. `XAlone` holds only rows a region filter hides.
 const ITEMS: [Item; 7] = [
-    item("n0", "X", "eu", 6, 0),
-    item("n1", "X", "us", 2, 0),
-    item("n2", "X", "eu", 4, 50),
-    item("n3", "XAlone", "us", 5, 0),
-    item("n4", "XAlone", "us", 1, 50),
-    item("n5", "Y", "eu", 3, 50),
-    item("n6", "Y", "us", 0, 0),
+    item("n0", "X", "eu", 6, 0, "5"),
+    item("n1", "X", "us", 2, 0, "hidden"),
+    item("n2", "X", "eu", 4, 50, "7"),
+    item("n3", "XAlone", "us", 5, 0, "8"),
+    item("n4", "XAlone", "us", 1, 50, "hidden"),
+    item("n5", "Y", "eu", 3, 50, "open"),
+    item("n6", "Y", "us", 0, 0, "9"),
 ];
 
-fn build_items() -> (
+fn build_items(
+    held: impl Fn(&Item) -> bool,
+) -> (
     medulla_graph_core::graph::GraphView,
     medulla_semantic_index::semantic::SemanticStore,
 ) {
     let core = medulla_graph_core::graph::GraphCore::new();
-    for item in &ITEMS {
+    for item in ITEMS.iter().filter(|item| held(item)) {
         let row = serde_json::json!({
             "type": item.label, "region": item.region, "year": item.year,
-            "valid_from": item.from,
+            "valid_from": item.from, "zip": item.zip,
         });
+        let mut row = row;
+        if item.region == "us" {
+            // A column no permitted row has, and one whose type only a hidden row widens.
+            row["hidden_only"] = "hidden".into();
+            row["level"] = "hidden".into();
+        } else {
+            row["level"] = item.year.into();
+        }
         core.add_node(item.id.into(), blob(row));
     }
     let semantic = medulla_semantic_index::semantic::SemanticStore::new();
@@ -347,6 +361,16 @@ fn narrowing_step() -> impl Strategy<Value = Op> {
                 value: value.into(),
             }],
         }),
+        (
+            prop_oneof![Just("zip"), Just("level"), Just("hidden_only")],
+            0i64..8
+        )
+            .prop_map(|(prop, n)| Op::Filter {
+                preds: vec![Pred::GtNum {
+                    prop: prop.into(),
+                    n: n as f64,
+                }],
+            }),
         (0u64..80).prop_map(|ts| Op::AsOf {
             ts: ts as f64,
             axis: Default::default(),
@@ -420,16 +444,22 @@ proptest! {
     #[test]
     fn a_plan_answers_what_the_reference_answers(ops in plan_strategy()) {
         use medulla_exec_incremental::policy_mask::{PolicySet, RowFilterPolicy};
-        let (view, semantic) = build_items();
+        let (view, semantic) = build_items(|_| true);
         let ctx = PlanCtx::new(&view, &semantic);
-        let want = reference(&ops, |_| true);
-        let plan = Plan::new(ops.clone());
-        prop_assert_eq!(&execute(&plan, &ctx).unwrap().ids(), &want);
-        let serial = medulla_exec::exec::SerialDriver;
-        let folded = medulla_exec::exec::Driver::run(&serial, &ops, &ctx).unwrap();
-        prop_assert_eq!(&folded.ids(), &want);
-        let dag = medulla_exec_incremental::dag::PlanDag::from(plan);
-        prop_assert_eq!(&medulla_exec::dag_exec::execute_dag(&dag, &ctx).unwrap().ids(), &want);
+        // A condition that compares a text with a number may refuse, which the reference does not.
+        let refusable = ops.iter().any(|op| matches!(op, Op::Filter { preds } if preds.iter()
+            .any(|p| matches!(p, Pred::GtNum { prop, .. } if prop != "year"))));
+        if !refusable {
+            let want = reference(&ops, |_| true);
+            let plan = Plan::new(ops.clone());
+            prop_assert_eq!(&execute(&plan, &ctx).unwrap().ids(), &want);
+            let serial = medulla_exec::exec::SerialDriver;
+            let folded = medulla_exec::exec::Driver::run(&serial, &ops, &ctx).unwrap();
+            prop_assert_eq!(&folded.ids(), &want);
+            let dag = medulla_exec_incremental::dag::PlanDag::from(plan);
+            let by_dag = medulla_exec::dag_exec::execute_dag(&dag, &ctx).unwrap();
+            prop_assert_eq!(&by_dag.ids(), &want);
+        }
 
         // `AS OF`, and a filter behind a cut of the rows, are refused under a policy, so the
         // governed plan goes without them.
@@ -452,9 +482,46 @@ proptest! {
             ..PolicySet::default()
         };
         let ctx = PlanCtx::new(&view, &semantic).with_policies(&policies);
-        let got = execute(&Plan::new(governed.clone()), &ctx).unwrap().ids();
-        prop_assert_eq!(got, reference(&governed, |item| item.region == "eu"));
+        let plan = Plan::new(governed.clone());
+        let got = execute(&plan, &ctx).map(|rows| rows.ids());
+        if !refusable {
+            prop_assert_eq!(&got, &Ok(reference(&governed, |item| item.region == "eu")));
+        }
+        // Rows and refusals are the ones of a graph that never held the hidden rows.
+        let (view, semantic) = build_items(|item| item.region == "eu");
+        let alone = execute(&plan, &PlanCtx::new(&view, &semantic)).map(|rows| rows.ids());
+        prop_assert_eq!(got, alone);
     }
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R706.13
+/// A condition meets the rows its step was given, above any number of them: a text that is no
+/// number refuses the comparison only where it stands in one of those rows.
+#[test]
+fn a_condition_meets_only_the_rows_it_is_given() {
+    let core = medulla_graph_core::graph::GraphCore::new();
+    for at in 0..3_000 {
+        let row = serde_json::json!({ "type": "Open", "zip": "7", "at": at });
+        core.add_node(format!("open{at}"), blob(row));
+    }
+    let row = serde_json::json!({ "type": "Other", "zip": "told-by-no-error" });
+    core.add_node("other".into(), blob(row));
+    let semantic = medulla_semantic_index::semantic::SemanticStore::new();
+    let view = core.analysis_snapshot();
+    let ctx = PlanCtx::new(&view, &semantic);
+    let above = Op::Filter {
+        preds: vec![Pred::GtNum {
+            prop: "zip".into(),
+            n: 5.0,
+        }],
+    };
+    let scan = |label: &str| Op::Scan {
+        label: label.into(),
+    };
+    let open = execute(&Plan::new(vec![scan("Open"), above.clone()]), &ctx).unwrap();
+    assert_eq!(open.len(), 3_000);
+    let refused = execute(&Plan::new(vec![scan("Other"), above]), &ctx).unwrap_err();
+    assert!(refused.contains("told-by-no-error"), "{refused}");
 }
 
 // spec: MEDULLA-FEDERATED-QUERY-R022
@@ -463,7 +530,7 @@ proptest! {
 #[test]
 fn only_a_source_makes_rows_behind_an_empty_step() {
     use medulla_query_types::wire::{uql_sample_op, OpKind};
-    let (view, semantic) = build_items();
+    let (view, semantic) = build_items(|_| true);
     let ctx = PlanCtx::new(&view, &semantic);
     let nothing = Op::Scan {
         label: "NoSuchLabel".into(),

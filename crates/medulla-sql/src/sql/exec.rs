@@ -169,14 +169,20 @@ pub fn exec_sql(
 
 /// As [`exec_sql`], with an all-null `nodes` column for each name in `absent_properties` that
 /// no node holds: a predicate over a property nothing carries answers from SQL's
-/// three-valued logic (no rows for a comparison) instead of refusing to plan.
+/// three-valued logic (no rows for a comparison) instead of refusing to plan. `among` names the
+/// only nodes the table holds.
 pub fn exec_sql_with_absent_properties(
     view: &GraphView,
     sql: &str,
     cancel: &CancellationToken,
     absent_properties: &[String],
+    among: Option<&[String]>,
 ) -> Result<QueryResult, String> {
-    let nodes = super::providers::with_null_columns(infer_nodes(view)?, absent_properties)?;
+    let nodes = match among {
+        Some(ids) => super::providers::infer_named_nodes(view, ids)?,
+        None => infer_nodes(view)?,
+    };
+    let nodes = super::providers::with_null_columns(nodes, absent_properties)?;
     run(
         view,
         nodes,

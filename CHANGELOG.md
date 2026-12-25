@@ -76,6 +76,9 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
 
 ## Fixed (3.3.6): refusals, deletes, imports and sources
 
+- A condition of a UQL text or a plan meets only the rows its step was given. Before, `WHERE zip > 5` behind a
+  `MATCH` was tried on every node of the graph: a text that is no number in a node of another label refused
+  the query, with that text in the message (MEDULLA-FEDERATED-QUERY-R706.13).
 - A query whose earlier step left no rows answers no rows. Before, a `WHERE`, `AS OF`, `REASON`, `FOREIGN
   SCAN ... JOIN` or belief step behind an empty one read the whole graph again: `MATCH (:Doc) |> LIMIT 0
   |> WHERE year > 0` answered every matching node, of any label. The same holds for incremental views. A
