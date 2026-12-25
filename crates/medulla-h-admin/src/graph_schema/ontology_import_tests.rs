@@ -85,7 +85,7 @@ fn composed_classes(core: &GraphCore) -> Vec<String> {
     let composed =
         medulla_server_api::schema_compose::validate_and_compose(&core.schema_sources()).unwrap();
     composed
-        .ontology
+        .ontology()
         .iter()
         .map(|triple| triple.subject.to_string())
         .filter(|subject| subject.contains("example.org/onto#"))

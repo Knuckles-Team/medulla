@@ -6,7 +6,7 @@ use std::sync::{Arc, Barrier};
 use std::time::Duration;
 
 use super::super::{compose_validated_sources, ComposedSchema};
-use super::CompiledCache;
+use super::{CompiledCache, Weight, WHOLE};
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_schema_sources::GraphSchemaSource;
 use medulla_graph_schema_sources::GraphSchemaSources;
@@ -51,7 +51,7 @@ fn compose_in(
 ) -> Arc<ComposedSchema> {
     sources.validate().unwrap();
     cache
-        .get_or_compile(sources.composed_digest(), || {
+        .get_or_compile(sources.composition_digest(), || {
             compose_validated_sources(sources)
         })
         .unwrap()
@@ -59,7 +59,7 @@ fn compose_in(
 
 fn declares(composed: &ComposedSchema, class: &str) -> bool {
     composed
-        .ontology
+        .ontology()
         .iter()
         .any(|triple| triple.subject.to_string() == format!("<http://example/eh382/{class}>"))
 }
@@ -96,7 +96,7 @@ fn two_graphs_composing_the_same_schema_share_one_entry() {
 // spec: MEDULLA-TYPED-PACKS-R057, MEDULLA-UNIFIED-DATA-PLANE-R035
 #[test]
 fn attach_detach_and_replace_each_change_the_identity() {
-    let cache = CompiledCache::new(4);
+    let cache = CompiledCache::new(super::COMPILED_SCHEMA_CAPACITY);
     let only_a = with_sources(&[("a", ONTOLOGY_A)]);
     let a_entry = compose_in(&cache, &only_a);
 
@@ -134,9 +134,55 @@ fn a_changed_core_catalog_changes_the_identity_and_is_refused() {
     let document = format!("{}\n", core.ontology_ttl.as_deref().unwrap());
     core.ontology_sha256 = Some(Digest256::sha256(document.as_bytes()));
     core.ontology_ttl = Some(Arc::from(document));
-    assert_ne!(sources.composed_digest(), upgraded.composed_digest());
+    assert_ne!(sources.composition_digest(), upgraded.composition_digest());
     // A catalog that is not this binary's is refused before the cache is consulted.
     assert!(super::super::validate_and_compose(&upgraded).is_err());
+}
+
+/// The import of a pack and its projection attach the same documents under different records.
+// spec: MEDULLA-TYPED-PACKS-R051.1
+#[test]
+fn a_pack_is_composed_once_whatever_record_attaches_it() {
+    let pack = |record: &str, ontology: &str, connector: &str| {
+        let origin = SchemaSourceOrigin::Pack {
+            connector: connector.to_string(),
+            record_id: record.to_string(),
+            tenant: Some("tenant".to_string()),
+        };
+        let source = GraphSchemaSource::new(origin, None, Some(Arc::from(ontology)), 0).unwrap();
+        let mut sources = GraphSchemaSources::default();
+        sources
+            .attach_dynamic(format!("pack:{connector}"), source)
+            .unwrap();
+        sources
+    };
+    let cache = CompiledCache::new(4);
+    let (imported, projected) = (
+        pack("import:1", ONTOLOGY_A, "one"),
+        pack("record-1", ONTOLOGY_A, "one"),
+    );
+    // Provenance still tells the two apart; only the composition is shared.
+    assert_ne!(imported.composed_digest(), projected.composed_digest());
+    let first = compose_in(&cache, &imported);
+    assert!(Arc::ptr_eq(&first, &compose_in(&cache, &projected)));
+    assert_eq!(cache.compile_count(), 1);
+
+    // Another document, another pack, or a source beside it is another composition.
+    compose_in(&cache, &pack("record-1", ONTOLOGY_B, "one"));
+    compose_in(&cache, &pack("record-1", ONTOLOGY_A, "two"));
+    let mut beside = projected.clone();
+    let other = admin("beside", ONTOLOGY_B);
+    beside
+        .attach_dynamic("admin:beside".to_string(), other)
+        .unwrap();
+    compose_in(&cache, &beside);
+    assert_eq!(cache.compile_count(), 4);
+
+    // A source that claims to be of the core never shares the verdict of one that does not.
+    let mut forged = projected.clone();
+    let core = forged.core.values().next().unwrap().origin.clone();
+    forged.dynamic.values_mut().next().unwrap().origin = core;
+    assert_ne!(forged.composition_digest(), projected.composition_digest());
 }
 
 #[test]
@@ -177,6 +223,66 @@ fn a_failed_compile_is_not_cached() {
     assert_eq!(cache.len(), 0);
     assert_eq!(*cache.get_or_compile(key(1), || Ok(3)).unwrap(), 3);
     assert_eq!(cache.compile_count(), 2);
+}
+
+impl Weight for u8 {
+    fn weight(&self) -> usize {
+        1
+    }
+}
+
+impl Weight for u64 {
+    fn weight(&self) -> usize {
+        1
+    }
+}
+
+impl Weight for std::sync::atomic::AtomicUsize {
+    fn weight(&self) -> usize {
+        self.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+/// An entry that grew while it was held makes room by itself or by others, oldest first.
+// spec: MEDULLA-TYPED-PACKS-R051.1
+#[test]
+fn the_cache_is_bounded_by_what_its_entries_weigh_now() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let cache = CompiledCache::<AtomicUsize>::new(4);
+    let hold = |byte: u8| {
+        cache
+            .get_or_compile(key(byte), || Ok(AtomicUsize::new(1)))
+            .unwrap()
+    };
+    let grows = hold(1);
+    (2..=4).for_each(|byte| drop(hold(byte)));
+    assert_eq!(cache.len(), 4);
+    grows.store(4, Ordering::Relaxed);
+    hold(5);
+    assert_eq!(cache.len(), 4, "the grown one made room for the new one");
+    hold(1);
+    assert_eq!(cache.compile_count(), 6);
+}
+
+/// Every pack of a full load stays composed between its import and its projection, and reading
+/// the vocabulary of one makes it no larger.
+// spec: MEDULLA-TYPED-PACKS-R051.1
+#[test]
+fn a_composition_on_the_kept_core_is_small_until_its_triples_are_joined() {
+    let cache = CompiledCache::new(4);
+    let composed = compose_in(&cache, &with_sources(&[("one", ONTOLOGY_A)]));
+    let walked: Vec<String> = composed.triples().map(ToString::to_string).collect();
+    assert_eq!(composed.weight(), 1);
+    let joined: Vec<String> = composed
+        .ontology()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(walked, joined);
+    assert!(walked.is_sorted());
+    assert_eq!(composed.weight(), WHOLE);
+    let again: Vec<String> = composed.triples().map(ToString::to_string).collect();
+    assert_eq!(again, joined);
 }
 
 #[test]

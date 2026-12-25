@@ -23,6 +23,7 @@ pub fn compiled_batch_operation() -> crate::mutation_batch::CompiledOperation {
         canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
             [2_u8; 32],
         ),
+        outbox_digest: medulla_types_contract::contract::Digest256::from_bytes([2_u8; 32]),
     }
 }
 

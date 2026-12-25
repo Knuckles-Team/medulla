@@ -717,14 +717,8 @@ fn finish_batch(
     // every backend) carries no cfg of its own. The pure encoder is available
     // in both redb-only and server-only builds, without importing either
     // feature-gated module into the other.
-    // The projection payload is folded into the SAME `canonical_payload_digest`
-    // as the operations themselves (`digest_outbox` hashes `intent.payload`
-    // verbatim), so it has to be derived from the same identity-normalized
-    // operations, or the batch identity varies per attempt through the outbox
-    // half even while the operations half is stable. That is not hypothetical:
-    // it is what still refused a legitimate `ReserveWorkItemResources` retry
-    // after `digest_operations` alone was normalized. One rule, one helper --
-    // `medulla_protocol_types::mutation_batch::identity_normalized_operations`.
+    // The payload is derived from the identity-normalized operations, so it holds nothing that
+    // changes with an attempt.
     let identity_operations =
         medulla_protocol_types::mutation_batch::identity_normalized_operations(&operations)?;
     let summary =
@@ -1011,6 +1005,7 @@ pub fn recorded_state_operation(
 
 #[cfg(test)]
 mod tests {
+    use super::finish_helpers::PROJECTION_TOPIC;
     use super::*;
 
     // spec: MEDULLA-IDENTITY-R777
@@ -1261,8 +1256,92 @@ mod tests {
         );
     }
 
+    /// Every way to compile a batch ends in `finish_batch`, whose first event is the wake-up. A
+    /// batch without it would leave derived rows fresh for ever: no later event reads its rows.
+    // spec: MEDULLA-INCREMENTAL-VIEWS-R018
     #[test]
-    fn terminal_run_event_replaces_generic_projection_intent() {
+    fn every_way_to_compile_a_batch_wakes_the_projection() {
+        let opaque = |domain| {
+            let surface = MutationSurface::Transaction;
+            compile_opaque_method(source_context(), &source_method(), surface, domain, "write")
+        };
+        let digest = "a".repeat(64);
+        let batches = [
+            (
+                "methods",
+                compile_methods(source_context(), vec![source_method()]),
+            ),
+            (
+                "whole graph",
+                compile_methods(source_context(), vec![Method::ClearGraph]),
+            ),
+            (
+                "own events",
+                compile_methods_with_outbox(
+                    source_context(),
+                    vec![source_method()],
+                    vec![enrichment_intent()],
+                ),
+            ),
+            ("opaque graph", opaque(DurabilityDomain::GraphRows)),
+            ("opaque store", opaque(DurabilityDomain::KvStore)),
+            (
+                "opaque digest",
+                compile_opaque_digest(
+                    source_context(),
+                    &digest,
+                    MutationSurface::Transaction,
+                    DurabilityDomain::GraphRows,
+                    "opaque_write",
+                ),
+            ),
+            (
+                "crossmodal",
+                compile_crossmodal(source_context(), b"payload", 1, 1, 0, 0),
+            ),
+        ];
+        for (way, batch) in batches {
+            let batch = batch.unwrap_or_else(|error| panic!("{way}: {error}"));
+            assert_eq!(batch.outbox[0].topic, PROJECTION_TOPIC, "{way}");
+            assert!(!batch.outbox[0].payload.is_empty(), "{way}");
+        }
+    }
+
+    /// What the engine adds to a batch is sealed, and says nothing about which request it is; what
+    /// the caller asked for does.
+    // spec: MEDULLA-DURABLE-KERNEL-R909.1
+    #[test]
+    fn a_request_is_identified_by_what_its_caller_sent() {
+        let identity = |batch: &MutationBatch| {
+            batch.validate().unwrap();
+            let envelope = batch.envelope.operation().unwrap();
+            envelope.operation_identity().unwrap()
+        };
+        let schema = medulla_types_contract::contract::Digest256::from_bytes([1; 32]);
+        let send = |outbox| {
+            compile_methods_with_outbox(source_context(), vec![source_method()], outbox).unwrap()
+        };
+        let mut today = send(vec![enrichment_intent()]);
+        today.reseal_envelope(schema).unwrap();
+        let mut tomorrow = today.clone();
+        tomorrow.outbox[0].payload.push(0);
+        assert!(tomorrow.validate().is_err(), "the seal covers the event");
+        tomorrow.reseal_envelope(schema).unwrap();
+        assert_eq!(identity(&today), identity(&tomorrow));
+        let mut without = send(Vec::new());
+        without.reseal_envelope(schema).unwrap();
+        assert_ne!(identity(&today), identity(&without));
+
+        let mut posing = enrichment_intent();
+        posing.topic = PROJECTION_TOPIC.to_string();
+        let refused =
+            compile_methods_with_outbox(source_context(), vec![source_method()], vec![posing]);
+        assert!(refused.unwrap_err().starts_with("INVALID_ARGUMENT"));
+    }
+
+    // spec: MEDULLA-INCREMENTAL-VIEWS-R018
+    #[test]
+    fn a_batch_that_ends_a_run_wakes_the_projection_beside_its_run_event() {
         let operation = MutationOperation {
             ordinal: 0,
             surface: MutationSurface::Transaction,
@@ -1306,18 +1385,15 @@ mod tests {
         )
         .expect("terminal outbox should produce a valid batch");
 
-        assert_eq!(batch.outbox.len(), 1);
-        assert_eq!(
-            batch.outbox[0].topic,
-            medulla_result_types::outcome_bundle::RUN_EVENT_OUTBOX_TOPIC
-        );
-        let expected_actor = principal_fingerprint("agent:terminal-test").unwrap();
-        assert_eq!(batch.outbox[0].headers.get("actor"), Some(&expected_actor));
-        let expected_scope = hex::encode(Sha256::digest(b"tenant-a\0graph-a"));
-        assert_eq!(
-            batch.outbox[0].headers.get("scope_sha256"),
-            Some(&expected_scope)
-        );
+        let topics: Vec<&str> = batch.outbox.iter().map(|i| i.topic.as_str()).collect();
+        let run_event = medulla_result_types::outcome_bundle::RUN_EVENT_OUTBOX_TOPIC;
+        assert_eq!(topics, ["engine.projection.rebuild", run_event]);
+        let actor = principal_fingerprint("agent:terminal-test").unwrap();
+        let scope = hex::encode(Sha256::digest(b"tenant-a\0graph-a"));
+        for intent in &batch.outbox {
+            assert_eq!(intent.headers.get("actor"), Some(&actor));
+            assert_eq!(intent.headers.get("scope_sha256"), Some(&scope));
+        }
     }
 }
 

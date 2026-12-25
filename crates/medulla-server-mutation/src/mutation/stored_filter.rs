@@ -97,7 +97,7 @@ fn declared(core: &GraphCore) -> BTreeSet<String> {
         let term = term.trim_start_matches('<').trim_end_matches('>');
         term.rsplit(['#', '/']).next().map(str::to_owned)
     };
-    let ontology = schema.ontology.iter().filter_map(|triple| {
+    let ontology = schema.ontology().iter().filter_map(|triple| {
         let states_a_property = match local(triple.predicate.to_string())?.as_str() {
             "domain" | "range" | "subPropertyOf" => true,
             "type" => local(triple.object.to_string())?.ends_with("Property"),

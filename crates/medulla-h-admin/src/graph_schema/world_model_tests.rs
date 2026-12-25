@@ -118,18 +118,18 @@ fn world_model_modules_are_core_modules_within_the_catalog_bound() {
 fn full_corpus_stays_within_the_recorded_reasoning_budgets() {
     let composed = validate_and_compose(&GraphSchemaSources::default()).unwrap();
     let started = Instant::now();
-    let terminology = medulla_reasoner::tableau::reason_dl_terminology(&composed.ontology);
+    let terminology = medulla_reasoner::tableau::reason_dl_terminology(composed.ontology());
     let terminology_elapsed = started.elapsed();
     assert!(terminology.consistent);
     let started = Instant::now();
     let budget = medulla_reasoner::owl::DerivationBudget::new(CORPUS_ABOX_STEPS);
-    let abox = medulla_reasoner::tableau::abox_consistency_within(&composed.ontology, budget);
+    let abox = medulla_reasoner::tableau::abox_consistency_within(composed.ontology(), budget);
     let abox_elapsed = started.elapsed();
     assert_eq!(abox, Ok(true));
     eprintln!(
         "world-model corpus: {} triples; terminology {terminology_elapsed:?}; \
          full ABox {abox_elapsed:?} within {CORPUS_ABOX_STEPS} steps",
-        composed.ontology.len()
+        composed.ontology().len()
     );
 }
 
@@ -137,7 +137,7 @@ fn full_corpus_stays_within_the_recorded_reasoning_budgets() {
 fn world_model_classes_sit_under_the_bfo_categories() {
     let composed = validate_and_compose(&GraphSchemaSources::default()).unwrap();
     let classification =
-        medulla_reasoner::owl::Reasoner::from_triples(&composed.ontology).classify();
+        medulla_reasoner::owl::Reasoner::from_triples(composed.ontology()).classify();
     let bfo = |id: &str| format!("<http://purl.obolibrary.org/obo/BFO_{id}>");
     let placed = [
         ("Organism", "0000030"),

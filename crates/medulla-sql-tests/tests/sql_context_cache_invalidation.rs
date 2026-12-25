@@ -882,6 +882,7 @@ fn fixture_envelope(
             canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
             ),
+            outbox_digest: medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]),
         },
     )
     .unwrap()

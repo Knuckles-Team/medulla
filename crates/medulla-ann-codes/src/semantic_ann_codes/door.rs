@@ -320,6 +320,7 @@ impl ServingDoor {
             method_schema_id: old_operation.method_schema_id.clone(),
             method_schema_digest: old_operation.method_schema_digest,
             canonical_payload_digest: old_operation.canonical_payload_digest,
+            outbox_digest: old_operation.outbox_digest,
         };
         let mut replay_batch = record.batch.clone();
         replay_batch.envelope = MutationEnvelope::for_scope(

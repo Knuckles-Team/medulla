@@ -15,8 +15,9 @@ const REQUESTS: &str = include_str!("../../../tests/fixtures/previous_release/re
 
 /// The requests of the previous release this engine refuses, with the field its refusal is
 /// about. The release notes name each of them.
-const REFUSED: [(&str, &str); 5] = [
+const REFUSED: [(&str, &str); 6] = [
     ("AnalyticsJob", "stage"),
+    ("ApplyChangeEnvelope", "outbox_digest"),
     ("ConnectorPack", "uris"),
     ("DecisionLog", "decision"),
     ("EncodeDocument", "space"),

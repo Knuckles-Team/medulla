@@ -93,7 +93,9 @@ mod compose {
     const OWL_CLASS: &str = "http://www.w3.org/2002/07/owl#Class";
     const RDFS_SUBCLASS_OF: &str = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
 
-    fn hierarchy(triples: &[Triple]) -> (BTreeSet<String>, BTreeMap<String, BTreeSet<String>>) {
+    fn hierarchy<'a>(
+        triples: impl Iterator<Item = &'a Triple>,
+    ) -> (BTreeSet<String>, BTreeMap<String, BTreeSet<String>>) {
         let mut classes = BTreeSet::new();
         let mut parents: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for triple in triples {
@@ -187,9 +189,9 @@ mod compose {
         let revision = core_sources.composed_digest().to_hex();
         let composed_revision = sources.composed_digest().to_hex();
         let core = medulla_server_api::schema_compose::validate_and_compose(core_sources)?;
-        let (core_classes, _) = hierarchy(&core.ontology);
+        let (core_classes, _) = hierarchy(core.triples());
         let composed = medulla_server_api::schema_compose::validate_and_compose(sources)?;
-        let (classes, parents) = hierarchy(&composed.ontology);
+        let (classes, parents) = hierarchy(composed.triples());
         let categories = classes
             .iter()
             .map(|class| (class.clone(), upper_category(class, &parents).to_string()))

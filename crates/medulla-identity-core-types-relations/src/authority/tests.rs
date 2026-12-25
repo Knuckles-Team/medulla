@@ -221,6 +221,20 @@ fn changing_payload_method_scope_or_policy_conflicts() {
     }
 }
 
+/// Another version of the server has another method catalog and may describe the request anew.
+// spec: MEDULLA-DURABLE-KERNEL-R909
+#[test]
+fn a_repeat_after_an_upgrade_is_the_same_request() {
+    let base = operation(&context(3, "request:1", 100), digest(9));
+    let upgraded = OperationReplayIdentity {
+        catalog_digest: digest(8),
+        method_schema_digest: digest(7),
+        ..base.clone()
+    };
+    assert_ne!(base, upgraded);
+    assert_eq!(base.digest().unwrap(), upgraded.digest().unwrap());
+}
+
 #[test]
 fn scope_tenant_target_and_operation_purpose_are_exact() {
     let mut value = context(3, "request:1", 100);

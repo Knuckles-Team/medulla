@@ -475,6 +475,30 @@ fn event_for_method(method: &Method) -> IncrementalReasoningEvent {
 mod tests {
     use super::*;
 
+    /// Whatever replaces or empties a graph names no row, so everything derived becomes stale.
+    // spec: MEDULLA-INCREMENTAL-VIEWS-R018
+    #[test]
+    fn an_operation_on_a_whole_graph_makes_everything_stale() {
+        let image = vec![0x80];
+        for method in [
+            Method::ClearGraph,
+            Method::FromMsgpack {
+                msgpack: image.clone(),
+            },
+            Method::Reconcile {
+                graph_name: "g".to_string(),
+                msgpack: image,
+            },
+        ] {
+            let event = event_for_method(&method);
+            assert_eq!(
+                event,
+                IncrementalReasoningEvent::InvalidateAll,
+                "{method:?}"
+            );
+        }
+    }
+
     fn repository_methods(count: usize) -> Vec<Method> {
         (0..count)
             .map(|index| Method::AddNode {

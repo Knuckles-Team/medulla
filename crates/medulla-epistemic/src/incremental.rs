@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 /// Current durable schema for the compact reasoning projection snapshot.
-pub const REASONING_PROJECTION_VERSION: u16 = 5;
+pub const REASONING_PROJECTION_VERSION: u16 = 6;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

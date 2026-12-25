@@ -184,6 +184,122 @@ async fn create_lifecycle_replay_keeps_one_stable_receipt() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// The next version of a server has another method catalog, describes the request anew and may add
+/// another event. The repeat of a request that was applied still answers its first commit.
+// spec: MEDULLA-DURABLE-KERNEL-R909
+#[cfg(feature = "redb")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_changed_method_catalog_refuses_no_repeat() {
+    use medulla_server_api::batch_compile::{compile_methods, CompileBatch};
+    use medulla_types_contract::contract::Digest256;
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let dir = medulla_kernel::kernel::persistence::temp_dir("medulla-replay", "catalog");
+    let graph = "catalog-moved";
+    let compile = |attempt: u8, text: &str| {
+        let node = serde_json::json!({"type": "Doc", "text": text});
+        let context = CompileBatch {
+            status_writer: medulla_types::edit_machine::StatusWriter::Caller,
+            batch_id: "write:1",
+            request_id: u64::from(attempt),
+            attempt_nonce: Some(Nonce::from_bytes([attempt; 32])),
+            principal: Some("principal:lifecycle-test"),
+            tenant: TENANT,
+            graph,
+            placement_epoch: 0,
+            idempotency_key: "write:1",
+            expected_graph_version: Some(0),
+            fencing_token: None,
+            created_at_ms: 1,
+            default_surface: medulla_mutation_types::mutation_scope::MutationSurface::Graph,
+            authoritative_state: None,
+        };
+        let write = Method::AddNode {
+            node_id: "doc:1".to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&node).unwrap(),
+        };
+        compile_methods(context, vec![write]).unwrap()
+    };
+    let upgraded = |attempt, text: &str| {
+        let mut batch = compile(attempt, text);
+        let later = ("later".to_string(), "1".to_string());
+        batch.outbox[0].headers.extend([later]);
+        batch
+            .reseal_envelope(Digest256::from_bytes([8; 32]))
+            .unwrap();
+        let medulla_protocol_types::mutation_batch::MutationEnvelope::Operation(envelope) =
+            &mut batch.envelope
+        else {
+            panic!("a caller's batch");
+        };
+        envelope.authority.catalog_digest = Digest256::from_bytes([9; 32]);
+        envelope.authority.context_digest = envelope.authority.recompute_context_digest().unwrap();
+        batch
+    };
+    let persistence = open_backend(&dir);
+    let commit = async |batch| {
+        persistence
+            .commit_mutation_batch(graph, &batch, Some(b"\xc0"), 1)
+            .await
+    };
+    assert!(!commit(compile(1, "one")).await.unwrap().replayed);
+    assert!(commit(upgraded(2, "one")).await.unwrap().replayed);
+    let refused = commit(upgraded(3, "two")).await.unwrap_err();
+    assert!(refused.contains("IDEMPOTENCY_CONFLICT"), "{refused}");
+    persistence.shutdown();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A repeat answers the graph that is there. After a deletion the same key creates another graph,
+/// so nothing that names the first incarnation belongs to it.
+// spec: MEDULLA-INCREMENTAL-VIEWS-R018.2
+#[cfg(feature = "redb")]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_key_of_the_first_creation_gives_another_incarnation_after_a_deletion() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let dir = medulla_kernel::kernel::persistence::temp_dir("medulla-incarnation", "same-key");
+    let graph = "made-again";
+    let result = ResultPayload::Json(serde_json::json!({"graph": graph}));
+    let persistence = open_backend(&dir);
+    let step = async |action, key, attempt: u8, method| {
+        let origin = medulla_server_mutation::mutation_batch::CommitOrigin {
+            request_id: u64::from(attempt),
+            principal: Some("principal:lifecycle-test"),
+        };
+        let request =
+            LifecycleCommitRequest::new(&persistence, action, origin, key, graph, method, &result)
+                .with_attempt_nonce(Some(Nonce::from_bytes([attempt; 32])))
+                .with_tenant_scope(TENANT);
+        let committed = commit_lifecycle(request).await.expect("lifecycle commit");
+        let stored = persistence.graph_incarnation(graph).expect("the catalog");
+        if action == "create" {
+            let created = committed.record.batch.created_incarnation().unwrap();
+            assert_eq!(
+                stored.as_ref(),
+                Some(&created),
+                "the registry reads this one"
+            );
+        }
+        (committed.replayed, stored)
+    };
+    let create = || Method::CreateGraph {
+        graph_name: graph.to_string(),
+        graph_type: GraphType::Global,
+    };
+    let delete = Method::DeleteGraph {
+        graph_name: graph.to_string(),
+    };
+    let (_, first) = step("create", "one-key", 1, create()).await;
+    assert_eq!(
+        step("create", "one-key", 2, create()).await,
+        (true, first.clone())
+    );
+    assert_eq!(step("delete", "end", 3, delete).await, (false, None));
+    let (replayed, second) = step("create", "one-key", 4, create()).await;
+    assert!(!replayed && second.is_some() && second != first);
+    persistence.shutdown();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[cfg(feature = "redb")]
 #[tokio::test(flavor = "multi_thread")]
 async fn delete_lifecycle_replay_keeps_one_stable_receipt() {

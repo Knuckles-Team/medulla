@@ -46,9 +46,9 @@ pub struct ComposedSchema {
     /// The composed SHACL shapes, parsed once for every write they check
     /// (MEDULLA-DURABLE-KERNEL-R064).
     policy: Arc<medulla_shacl::CompiledPolicy>,
-    /// The composed ontology triples.
-    pub ontology: Vec<Triple>,
-    /// Whether the full-ABox tableau already accepted `ontology`.
+    /// The composed ontology triples; those on the kept core are joined when they are first read.
+    ontology: OnceLock<Vec<Triple>>,
+    /// Whether the full-ABox tableau already accepted the ontology.
     pub(crate) abox_consistent: parking_lot::Mutex<bool>,
     /// The kept core and what the attached sources add to it, when it was composed so.
     entering: Option<kept_core::Entering>,
@@ -58,6 +58,22 @@ impl ComposedSchema {
     /// The composed SHACL shapes graph.
     pub fn shapes(&self) -> &Graph {
         self.policy.graph()
+    }
+
+    /// The composed ontology triples, in order. The first call copies the core's: a caller that
+    /// walks them once takes [`Self::triples`].
+    pub fn ontology(&self) -> &[Triple] {
+        let entering = self.entering.iter();
+        self.ontology
+            .get_or_init(|| entering.flat_map(|e| e.triples()).cloned().collect())
+    }
+
+    /// The composed ontology triples, in order, without a copy.
+    pub fn triples(&self) -> impl Iterator<Item = &Triple> {
+        let joined = self.ontology.get();
+        let entering = self.entering.iter().filter(move |_| joined.is_none());
+        let joined = joined.into_iter().flatten();
+        joined.chain(entering.flat_map(|e| e.triples()))
     }
 
     /// The composed SHACL shapes as the write guard holds them.
@@ -103,7 +119,7 @@ pub fn compose_installed(sources: &Arc<GraphSchemaSources>) -> Result<Arc<Compos
 }
 
 /// The validated composition of `sources`, compiled at most once per content
-/// identity (`composed_digest`, see [`compiled`]) and shared by every graph
+/// identity (`composition_digest`, see [`compiled`]) and shared by every graph
 /// that composes the same schema.
 pub fn validate_and_compose(sources: &GraphSchemaSources) -> Result<Arc<ComposedSchema>, String> {
     sources.validate()?;
@@ -118,7 +134,7 @@ fn compose_checked(sources: &GraphSchemaSources) -> Result<Arc<ComposedSchema>, 
             .get_or_init(|| compose_validated_sources(sources).map(Arc::new))
             .clone();
     }
-    compiled::compiled_schemas().get_or_compile(sources.composed_digest(), || {
+    compiled::compiled_schemas().get_or_compile(sources.composition_digest(), || {
         compose_validated_sources(sources)
     })
 }
@@ -165,7 +181,7 @@ pub(super) fn compose_validated_sources(
 fn compose_whole(sources: &GraphSchemaSources) -> Result<ComposedSchema, String> {
     let shapes = compose_documents(sources.shapes(), true)?;
     let ontology = compose_documents(sources.ontologies(), false)?;
-    validate_named_shape_ownership(&shapes)?;
+    validate_named_shape_ownership(shapes.iter())?;
     validate_core_declaration_ownership(sources)?;
     let ontology: Vec<Triple> = ontology.into_iter().map(|part| part.triple).collect();
     medulla_reasoner::owl::validate_supported_profile(&ontology)?;
@@ -198,7 +214,7 @@ fn compose_whole(sources: &GraphSchemaSources) -> Result<ComposedSchema, String>
     note_wide_shapes(sources, &wide_shapes(&policy));
     Ok(ComposedSchema {
         policy: Arc::new(policy),
-        ontology,
+        ontology: OnceLock::from(ontology),
         abox_consistent: parking_lot::Mutex::new(false),
         entering: None,
     })
@@ -459,10 +475,12 @@ fn scoped(node: BlankNode, scope: &str) -> Result<BlankNode, String> {
         .map_err(|error| format!("schema blank-node scoping failed: {error}"))
 }
 
-fn validate_named_shape_ownership(shapes: &[Composed]) -> Result<(), String> {
+fn validate_named_shape_ownership<'a>(
+    shapes: impl Iterator<Item = &'a Composed> + Clone,
+) -> Result<(), String> {
     let mut roots: BTreeMap<String, (String, BTreeSet<String>)> = BTreeMap::new();
     let shape_subjects: BTreeSet<String> = shapes
-        .iter()
+        .clone()
         .filter(|part| is_shape_owning_triple(&part.triple))
         .filter_map(|part| match &part.triple.subject {
             NamedOrBlankNode::NamedNode(node) => Some(node.as_str().to_string()),
@@ -821,12 +839,12 @@ ex:Shape a sh:NodeShape ; sh:targetClass ex:Thing ;
             .unwrap();
 
         let composed = validate_and_compose(&sources).unwrap();
-        assert!(composed.ontology.iter().any(|triple| {
+        assert!(composed.ontology().iter().any(|triple| {
             triple.predicate.as_str() == OWL_IMPORTS
                 && matches!(&triple.subject, NamedOrBlankNode::NamedNode(node) if node.as_str() == "https://example.org/connector")
                 && matches!(&triple.object, Term::NamedNode(node) if node.as_str() == "https://knuckles-team.github.io/ontology/core")
         }));
-        assert!(composed.ontology.iter().any(|triple| {
+        assert!(composed.ontology().iter().any(|triple| {
             triple.predicate.as_str() == RDF_TYPE
                 && matches!(&triple.subject, NamedOrBlankNode::NamedNode(node) if node.as_str() == "https://example.org/connector#Ticket")
                 && matches!(&triple.object, Term::NamedNode(node) if node.as_str() == "http://www.w3.org/2002/07/owl#Class")
@@ -865,7 +883,7 @@ ex:parent a owl:ReflexiveProperty .
 
         let composed = validate_and_compose(&GraphSchemaSources::default()).unwrap();
         let has_type = |subject: &str, object: &str| {
-            composed.ontology.iter().any(|triple| {
+            composed.ontology().iter().any(|triple| {
                 triple.predicate.as_str() == RDF_TYPE
                     && matches!(&triple.subject, NamedOrBlankNode::NamedNode(node) if node.as_str() == subject)
                     && matches!(&triple.object, Term::NamedNode(node) if node.as_str() == object)
@@ -874,12 +892,12 @@ ex:parent a owl:ReflexiveProperty .
 
         assert!(has_type(SUPPLIER, OWL_CLASS));
         assert!(has_type(USES_COMPONENT, OWL_OBJECT_PROPERTY));
-        assert!(composed.ontology.iter().any(|triple| {
+        assert!(composed.ontology().iter().any(|triple| {
             triple.predicate.as_str() == OWL_IMPORTS
                 && matches!(&triple.subject, NamedOrBlankNode::NamedNode(node) if node.as_str() == CATALOG)
                 && matches!(&triple.object, Term::NamedNode(node) if node.as_str() == SUPPLY_ONTOLOGY)
         }));
-        assert!(composed.ontology.iter().any(|triple| {
+        assert!(composed.ontology().iter().any(|triple| {
             triple.predicate.as_str() == OWL_PROPERTY_CHAIN
                 && matches!(&triple.subject, NamedOrBlankNode::NamedNode(node) if node.as_str() == USES_COMPONENT)
         }));
@@ -1135,16 +1153,20 @@ ex:parent a owl:ReflexiveProperty .
             .filter(|triple| triple.subject.is_named_node())
             .map(ToString::to_string)
             .collect();
-        let held: BTreeSet<String> = composed.ontology.iter().map(ToString::to_string).collect();
+        let held: BTreeSet<String> = composed
+            .ontology()
+            .iter()
+            .map(ToString::to_string)
+            .collect();
         assert!(machines.is_subset(&held), "a machine is not in the core");
         let edges = machines
             .iter()
             .filter(|triple| triple.contains("#subClassOf> <"));
         let (machines, edges) = (machines.len(), edges.count());
-        assert_eq!(composed.ontology.len() - machines, 23_516);
+        assert_eq!(composed.ontology().len() - machines, 23_516);
 
         let ontology_subjects: BTreeSet<String> = composed
-            .ontology
+            .ontology()
             .iter()
             .filter(|triple| {
                 triple.predicate.as_str() == RDF_TYPE
@@ -1153,12 +1175,12 @@ ex:parent a owl:ReflexiveProperty .
             .map(|triple| triple.subject.to_string())
             .collect();
         let imports = composed
-            .ontology
+            .ontology()
             .iter()
             .filter(|triple| triple.predicate.as_str() == OWL_IMPORTS)
             .count();
         let semantic_axioms = composed
-            .ontology
+            .ontology()
             .iter()
             .filter(|triple| {
                 triple.predicate.as_str() != OWL_IMPORTS
@@ -1293,7 +1315,7 @@ ex:parent a owl:ReflexiveProperty .
 
         let count_type = |object: &str| {
             composed
-                .ontology
+                .ontology()
                 .iter()
                 .filter(|triple| {
                     triple.predicate.as_str() == RDF_TYPE
@@ -1303,7 +1325,7 @@ ex:parent a owl:ReflexiveProperty .
         };
         let count_predicate = |predicate: &str| {
             composed
-                .ontology
+                .ontology()
                 .iter()
                 .filter(|triple| triple.predicate.as_str() == predicate)
                 .count()
@@ -1341,7 +1363,7 @@ ex:parent a owl:ReflexiveProperty .
         );
         assert_eq!(
             composed
-                .ontology
+                .ontology()
                 .iter()
                 .filter(|triple| {
                     triple.predicate.as_str() == "http://www.w3.org/2000/01/rdf-schema#subClassOf"
@@ -1432,7 +1454,7 @@ ex:parent a owl:ReflexiveProperty .
     fn shipped_core_corpus_is_coherent_under_the_el_rl_reasoner() {
         let composed = validate_and_compose(&GraphSchemaSources::default()).unwrap();
         let classification =
-            medulla_reasoner::owl::Reasoner::from_triples(&composed.ontology).classify();
+            medulla_reasoner::owl::Reasoner::from_triples(composed.ontology()).classify();
         assert!(
             classification.unsatisfiable.is_empty(),
             "unsatisfiable named classes: {:?}",
