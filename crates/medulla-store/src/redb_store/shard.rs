@@ -64,6 +64,7 @@ use medulla_transaction::{
 };
 #[cfg(feature = "server")]
 use medulla_transaction::{GraftDestination, GraftedScope};
+use medulla_types_contract::object_root_machine::ObjectRootEvent;
 
 pub mod batch;
 pub use batch::bind_caller_batch;
@@ -72,6 +73,7 @@ use batch::drain_batch;
 use super::commit_publish::{
     BatchSegmentEntry, CommitMaterial, CommitPublication, CommitPublisher, PublishedCommit,
 };
+use super::store_read::GraphMetaRecord;
 use super::CommitPhaseTimer;
 
 /// Physical store identity of every graph shard file.
@@ -622,6 +624,7 @@ impl Shard {
         let DrainCommit {
             mut materials,
             install_version,
+            kind,
         } = drain;
         let ledger_finish = CommitPhaseTimer::start("ledger_finish");
         let installed_member = match &install_version {
@@ -656,14 +659,27 @@ impl Shard {
                 receipts.push((index, receipt));
             }
         }
-        if let Some(publisher) = self.commit_publisher.get() {
+        let publisher = match kind {
+            ScopeKind::Graph => self.commit_publisher.get(),
+            ScopeKind::Record => None,
+        };
+        if let Some(publisher) = publisher {
             for (index, receipt) in &receipts {
                 let batch = &batches[*index];
                 let published = self.graph_of_scope(batch).and_then(|graph| {
                     let material = materials
                         .remove(&graph)
                         .unwrap_or(CommitMaterial::VersionBump);
-                    self.publish_before_commit(publisher.as_ref(), &graph, batch, material, receipt)
+                    let catalog =
+                        crate::redb_store::store_read::read_graph_meta_record(self, &graph)?;
+                    self.publish_before_commit(
+                        publisher.as_ref(),
+                        &graph,
+                        batch,
+                        material,
+                        receipt,
+                        catalog,
+                    )
                 });
                 if let Err(error) = published {
                     self.mutations.abort_group(group)?;
@@ -1038,6 +1054,12 @@ impl Shard {
                 replayed: true,
             });
         }
+        let staged_catalog = match (self.commit_publisher.get(), &publication) {
+            (Some(_), Some(publication)) => {
+                Self::staged_catalog_record(&group, publication.graph_fname)?
+            }
+            _ => None,
+        };
         self.finish_member(&group, batches, 0, None, committed_at_ms)?;
         let record =
             self.finish_member(&group, batches, MEMBER, result_msgpack, committed_at_ms)?;
@@ -1053,6 +1075,7 @@ impl Shard {
                 publication.caller_batch,
                 publication.material,
                 &record,
+                staged_catalog,
             ) {
                 self.mutations.abort_group(group)?;
                 return Err(error);
@@ -1066,9 +1089,24 @@ impl Shard {
         })
     }
 
+    /// The graph's catalog row as the open group leaves it; `None` when the group
+    /// deletes the graph.
+    fn staged_catalog_record(
+        group: &AdmittedGroup<'_, GraphShardOwner>,
+        graph: &str,
+    ) -> Result<Option<GraphMetaRecord>, String> {
+        group
+            .control()
+            .open_read_table(crate::redb_store::GRAPH_META)?
+            .get(graph)?
+            .map(|row| crate::redb_store::store_read::decode_meta_record(graph, row.value()))
+            .transpose()
+    }
+
     /// Hand one fresh commit to the publisher. The entry is the caller's batch
     /// (the replay re-commits it, so it must not be the shard-bound copy) with
-    /// the receipt's committed version.
+    /// the receipt's committed version. `staged` is the graph's catalog row as the
+    /// commit leaves it; a commit that leaves none deletes the graph.
     fn publish_before_commit(
         &self,
         publisher: &dyn CommitPublisher,
@@ -1076,15 +1114,24 @@ impl Shard {
         caller_batch: &MutationBatch,
         material: CommitMaterial,
         receipt: &MutationBatchRecord,
+        staged: Option<GraphMetaRecord>,
     ) -> Result<(), String> {
-        let catalog = crate::redb_store::store_read::read_graph_meta_record(self, graph)?
-            .ok_or_else(|| {
-                format!(
-                    "{}: graph {graph} has no durable identity row to publish under",
-                    medulla_types_contract::contract::ServerErrorCode::ObjectGraphIdentityMissing
-                        .as_str()
-                )
-            })?;
+        let event = if staged.is_some() {
+            ObjectRootEvent::Commit
+        } else {
+            ObjectRootEvent::Retire
+        };
+        let catalog = match staged {
+            Some(record) => Some(record),
+            None => crate::redb_store::store_read::read_graph_meta_record(self, graph)?,
+        }
+        .ok_or_else(|| {
+            format!(
+                "{}: graph {graph} has no durable identity row to publish under",
+                medulla_types_contract::contract::ServerErrorCode::ObjectGraphIdentityMissing
+                    .as_str()
+            )
+        })?;
         let prior_graph_version =
             crate::redb_store::store_read::read_mutation_graph_version(self, graph)?;
         let entry = BatchSegmentEntry {
@@ -1100,9 +1147,8 @@ impl Shard {
         };
         publisher.publish(&PublishedCommit {
             graph_fname: graph,
-            graph_name: &catalog.name,
-            graph_type: catalog.graph_type,
-            owner: catalog.owner.as_deref(),
+            catalog: &catalog,
+            event,
             graph_version: receipt.committed_version.target().filter(|_| {
                 matches!(
                     receipt.committed_version,
@@ -1393,6 +1439,30 @@ pub struct DrainCommit {
     /// A restore install: after the member for this graph is finished, its
     /// authoritative graph version is raised to this value.
     pub install_version: Option<(String, u64)>,
+    /// What the members of the group are.
+    pub kind: ScopeKind,
+}
+
+impl DrainCommit {
+    /// A commit of rows that need no material, for members of `kind`.
+    pub fn of(kind: ScopeKind) -> Self {
+        Self {
+            kind,
+            ..Self::default()
+        }
+    }
+}
+
+/// What a scope of a shard file is. The writer states it: the durable key of a long name is a
+/// digest and does not tell.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScopeKind {
+    /// A graph. With an object store configured, each of its commits is published to its root.
+    #[default]
+    Graph,
+    /// A read-audit chain or an observer log. It has no catalog row and no root, and is committed
+    /// in this store only.
+    Record,
 }
 
 /// The owner-row writes of one admitted scope group, addressable by graph.

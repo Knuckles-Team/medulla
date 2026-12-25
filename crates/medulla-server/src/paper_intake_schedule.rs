@@ -47,6 +47,7 @@ pub fn paper_intake_record(tenant: &str, owner: &str, interval_s: u64) -> Schedu
         },
         task_kind: PAPER_INTAKE_TASK_KIND.to_string(),
         state: ScheduleState::default(),
+        before_wait: None,
         resumed_ms: 0,
         budget: ScheduleBudget {
             max_run_s: knobs.jobs_schedule_budget_run_s,

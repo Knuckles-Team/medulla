@@ -1098,9 +1098,19 @@ impl RequestContextPolicy {
                 .filter(|v| !v.is_empty())
                 .ok_or_else(|| format!("secure request context requires {name}"))
         };
+        let expected_tenant = configured("MEDULLA_TENANT")?;
+        // MEDULLA-IDENTITY-R777: such a tenant would bear a name the engine keeps for itself.
+        if medulla_types::tenant_identity::is_reserved(&expected_tenant)
+            || medulla_types::tenant_identity::is_internal_form(&expected_tenant)
+        {
+            return Err(format!(
+                "secure request context refuses MEDULLA_TENANT={expected_tenant}: the engine \
+                 keeps this name for itself; choose another tenant name"
+            ));
+        }
         Ok(RequestContextPolicy {
             expected_audience: configured("MEDULLA_AUDIENCE")?,
-            expected_tenant: configured("MEDULLA_TENANT")?,
+            expected_tenant,
             expected_policy_version: configured("MEDULLA_POLICY_VERSION")?,
         })
     }
@@ -1112,6 +1122,31 @@ impl RequestContextPolicy {
             expected_audience: "medulla-test".to_string(),
             expected_tenant: "tenant-shared".to_string(),
             expected_policy_version: "policy-test".to_string(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod request_policy_tests {
+    use super::RequestContextPolicy;
+
+    // spec: MEDULLA-IDENTITY-R777
+    #[test]
+    fn the_configured_tenant_is_no_name_of_the_engine() {
+        let configured = |tenant: &str| {
+            let tenant = tenant.to_string();
+            RequestContextPolicy::from_lookup(&move |name| {
+                Some(match name {
+                    "MEDULLA_TENANT" => tenant.clone(),
+                    other => other.to_lowercase(),
+                })
+            })
+        };
+        assert_eq!(configured("acme").unwrap().expected_tenant, "acme");
+        let internal = medulla_types::tenant_identity::tenant_scope_of("acme");
+        for refused in ["__shard__", "__shard_control__", "__engine__", &internal] {
+            let refusal = configured(refused).unwrap_err();
+            assert!(refusal.contains("MEDULLA_TENANT"), "{refusal}");
         }
     }
 }

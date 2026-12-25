@@ -436,6 +436,7 @@ fn native_catalog_is_complete_unique_and_has_domain_representatives() {
         Method::Restore {
             source: "backup".to_string(),
             target_shards: 1,
+            allow_dangling: false,
         },
         NativeMutationDomain::ClusterAdmin,
     );

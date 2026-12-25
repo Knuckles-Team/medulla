@@ -191,6 +191,25 @@ macro_rules! __eg_method_chunk_3 {
         /// Required current target layout. Setting this to a different value from the
         /// bundle proves restore-time migration rather than silently preserving K.
         target_shards: usize,
+        /// Restore a bundle whose records name files that it does not hold, and count these
+        /// references in the answer. Without it such a bundle is refused
+        /// (MEDULLA-DURABLE-KERNEL-R862.19).
+        #[serde(default)]
+        allow_dangling: bool,
+    },
+
+    /// Release the hold of an engine on a restored store (MEDULLA-DURABLE-KERNEL-R862.21).
+    /// Until then it fires no schedule, delivers no outbox row and hands out no work. Without
+    /// `execute` the call changes nothing and answers what a release would start: the schedules
+    /// that came due, and the waiting outbox rows by target.
+    ReleaseHold {
+        #[serde(default)]
+        execute: bool,
+        /// Do not deliver outbox rows made before this time, in Unix milliseconds. Without it
+        /// every waiting row is delivered. It is required when the record of an earlier release
+        /// is lost; 0 then delivers every waiting row.
+        #[serde(default)]
+        drop_before_ms: Option<u64>,
     },
 
 

@@ -15,10 +15,11 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
+#[cfg(feature = "redb")]
+use medulla_persistence_shardops::backup::DanglingReferences;
 use medulla_persistence_shardops::rebalance::plan_rebalance;
 use medulla_persistence_shardops::rebalance::shard_loads_from_catalog;
 use medulla_persistence_shardops::rebalance::shard_loads_from_graph_loads;
-#[cfg(feature = "redb")]
 use medulla_persistence_shardops::refused_check::{Refusal, RefusedCheck};
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
@@ -46,6 +47,10 @@ use {
     medulla_h_admin_content::admin::saga::reshard_report,
 };
 
+/// The number of schedules with a time that passed and that nobody acted on, and the oldest of
+/// these times in Unix milliseconds. The caller counts them: the schedules belong to the jobs.
+pub type PassedSchedules = (u64, Option<u64>);
+
 /// Route an M3 admin method (CONCEPT:MEDULLA-KG.backend.m3-admin-dispatch). `Ok(resp)` = handled; `Err(method)` = not an
 /// admin method (unreachable — the dispatch arm only routes admin variants here).
 // Exists in every build: the three substrate-free reads below are part of the
@@ -61,6 +66,7 @@ pub async fn try_handle(
     req_id: u64,
     caller: Option<&str>,
     attempt_nonce: Option<Nonce>,
+    passed_schedules: PassedSchedules,
     method: Method,
 ) -> Result<Response, Method> {
     // The served contract read needs no durable substrates (MEDULLA-CONTRACT-R054):
@@ -140,12 +146,24 @@ pub async fn try_handle(
                 max_moves,
             } => handle_rebalance_execute(state, call, tolerance, max_moves).await,
             Method::Backup { destination, label } => {
-                handle_backup(state, req_id, backend, destination, label).await
+                handle_backup(state, req_id, destination, label).await
             }
             Method::Restore {
                 source,
                 target_shards,
-            } => handle_restore(call, source, target_shards).await,
+                allow_dangling,
+            } => handle_restore(call, source, target_shards, allow_dangling).await,
+            Method::ReleaseHold {
+                execute,
+                drop_before_ms,
+            } => Ok(super::release_hold::handle(
+                state,
+                call,
+                passed_schedules,
+                execute,
+                drop_before_ms,
+            )
+            .await),
             other => Err(other),
         }
     }
@@ -254,10 +272,10 @@ async fn handle_rebalance_plan(
 /// for which method, against which durable backend, under which retry nonce.
 #[cfg(feature = "redb")]
 #[derive(Clone, Copy)]
-struct AdminSagaCall<'a> {
-    req_id: u64,
+pub(super) struct AdminSagaCall<'a> {
+    pub(super) req_id: u64,
     caller: Option<&'a str>,
-    backend: &'a medulla_persistence::redb_backend::RedbBackend,
+    pub(super) backend: &'a medulla_persistence::redb_backend::RedbBackend,
     original_method: &'a Method,
     attempt_nonce: Option<Nonce>,
 }
@@ -267,7 +285,7 @@ impl AdminSagaCall<'_> {
     /// Begin this call's admin saga in `domain`. `Err` is already the finished
     /// response: the begin failure, or the durable answer of an earlier attempt
     /// that this one replays.
-    fn begin_saga(
+    pub(super) fn begin_saga(
         &self,
         domain: DurabilityDomain,
     ) -> Result<medulla_server_ops::api::admin::saga::AdminSaga, Box<Response>> {
@@ -336,7 +354,6 @@ async fn handle_rebalance_execute(
 async fn handle_backup(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
-    backend: &medulla_persistence::redb_backend::RedbBackend,
     destination: String,
     label: Option<String>,
 ) -> Result<Response, Method> {
@@ -403,65 +420,98 @@ async fn handle_backup(
             None => Vec::new(),
         }
     };
-    let mut extra_stores: Vec<&dyn medulla_server_api::api::persistence::BundledStoreSource> =
-        Vec::new();
-    #[cfg(feature = "security")]
-    if let Some(rbac_store) = rbac_store.as_ref() {
-        extra_stores.push(rbac_store);
-    }
-    #[cfg(feature = "kv")]
-    if let Some(kv_store) = kv_store.as_deref() {
-        extra_stores.push(kv_store);
-    }
-    #[cfg(feature = "redb")]
-    if let Some(agent_library) = agent_library.as_deref() {
-        extra_stores.push(agent_library);
-    }
-    #[cfg(feature = "redb")]
-    if let Some(branch_registry) = branch_registry.as_deref() {
-        extra_stores.push(branch_registry);
-    }
-    #[cfg(feature = "query")]
-    for catalog in &sql_catalogs {
-        extra_stores.push(catalog);
-    }
-    match backend.backup_checked(
-        &stage,
-        medulla_version::VERSION,
-        ts,
-        label.as_deref().unwrap_or(""),
-        &extra_stores,
-    ) {
-        Ok(r) => {
-            if let Err(error) = publish_backup_stage(&stage, &destination).await {
-                let refusal = RefusedCheck::BundleFolder.refusal()(error);
-                return Ok(refuse_backup(req_id, &stage, refusal));
-            }
-            let receipt = medulla_protocol_types_result_contract::storage_wire::BackupReceipt {
-                shards: r.shards,
-                graph_scopes: r.graph_scopes(),
-                shard_counts: r.shard_counts,
-                xshard_prepares: r.xshard_prepares,
-                xshard_decisions: r.xshard_decisions,
-                bundled_stores: r.bundled_stores,
-                excluded_stores: backend
-                    .persist_dir()
-                    .map(|dir| {
-                        medulla_persistence_shardops::durable_stores::excluded_stores_present(&dir)
-                    })
-                    .unwrap_or_default(),
-                admin_batches: r.admin_mutations.batches,
-                prepared_parents: r.admin_mutations.prepared,
-                encrypted_recovery_plans: r.admin_mutations.encrypted_private_payloads,
-            };
-            Ok(Response::ok(
-                req_id,
-                ResultPayload::of::<medulla_protocol_types::result_contract::storage::Backup>(
-                    receipt,
-                ),
-            ))
+    #[cfg(feature = "blob")]
+    let files_outside = {
+        use medulla_server_blob::blob::BlobStateExt as _;
+        let guard = state.read().await;
+        guard
+            .blob_cursors()
+            .and_then(|cursors| cursors.store.outside_place())
+    };
+    #[cfg(not(feature = "blob"))]
+    let files_outside: Option<String> = None;
+    let Some(persistence) = state.read().await.persistence.clone() else {
+        return Ok(Response::err(
+            req_id,
+            "ENGINE_UNAVAILABLE: no durable store",
+        ));
+    };
+    // The copy takes as long as the disk needs, so it runs outside the threads that answer
+    // requests. It publishes the bundle itself: a caller that goes away leaves a whole bundle.
+    let staged = stage.clone();
+    let copied = ::tokio::task::spawn_blocking(move || {
+        let backend = persistence
+            .as_redb()
+            .ok_or_else(|| others("the engine has no durable store".to_string()))?;
+        let mut extra_stores: Vec<&dyn medulla_server_api::api::persistence::BundledStoreSource> =
+            Vec::new();
+        #[cfg(feature = "security")]
+        if let Some(rbac_store) = rbac_store.as_ref() {
+            extra_stores.push(rbac_store);
         }
-        Err(refusal) => Ok(refuse_backup(req_id, &stage, refusal)),
+        #[cfg(feature = "kv")]
+        if let Some(kv_store) = kv_store.as_deref() {
+            extra_stores.push(kv_store);
+        }
+        #[cfg(feature = "redb")]
+        if let Some(agent_library) = agent_library.as_deref() {
+            extra_stores.push(agent_library);
+        }
+        #[cfg(feature = "redb")]
+        if let Some(branch_registry) = branch_registry.as_deref() {
+            extra_stores.push(branch_registry);
+        }
+        #[cfg(feature = "query")]
+        for catalog in &sql_catalogs {
+            extra_stores.push(catalog);
+        }
+        let report = backend.backup_checked(
+            &staged,
+            medulla_version::VERSION,
+            ts,
+            label.as_deref().unwrap_or(""),
+            &extra_stores,
+            files_outside.as_deref(),
+        )?;
+        std::fs::rename(&staged, &destination)
+            .map_err(|error| RefusedCheck::BundleFolder.refusal()(error.to_string()))?;
+        Ok(report)
+    })
+    .await;
+    match copied {
+        Ok(Ok(report)) => Ok(Response::ok(
+            req_id,
+            ResultPayload::of::<medulla_protocol_types::result_contract::storage::Backup>(
+                backup_receipt(report),
+            ),
+        )),
+        Ok(Err(refusal)) => Ok(refuse_backup(req_id, &stage, refusal)),
+        Err(error) => {
+            let refusal = RefusedCheck::OtherStores.refusal()(error.to_string());
+            Ok(refuse_backup(req_id, &stage, refusal))
+        }
+    }
+}
+
+/// The answer of a backup.
+#[cfg(feature = "redb")]
+fn backup_receipt(
+    report: medulla_persistence_shardops::backup::BackupReport,
+) -> medulla_protocol_types_result_contract::storage_wire::BackupReceipt {
+    medulla_protocol_types_result_contract::storage_wire::BackupReceipt {
+        shards: report.shards,
+        graph_scopes: report.graph_scopes(),
+        notices: report.notices(),
+        dangling_references: report.references.dangling,
+        excluded_stores: medulla_persistence_shardops::backup::left_out(&report.stores),
+        stores: report.stores,
+        shard_counts: report.shard_counts,
+        xshard_prepares: report.xshard_prepares,
+        xshard_decisions: report.xshard_decisions,
+        bundled_stores: report.bundled_stores,
+        admin_batches: report.admin_mutations.batches,
+        prepared_parents: report.admin_mutations.prepared,
+        encrypted_recovery_plans: report.admin_mutations.encrypted_private_payloads,
     }
 }
 
@@ -484,42 +534,13 @@ fn refuse_backup(req_id: u64, stage: &std::path::Path, refusal: Refusal) -> Resp
 }
 
 #[cfg(feature = "redb")]
-async fn publish_backup_stage(
-    stage: &std::path::Path,
-    destination: &std::path::Path,
-) -> Result<(), String> {
-    let publication_stage = stage.to_path_buf();
-    let publication_destination = destination.to_path_buf();
-    match ::tokio::task::spawn_blocking(move || {
-        std::fs::rename(&publication_stage, publication_destination).map_err(|error| {
-            cleanup_backup_stage(&publication_stage);
-            error.to_string()
-        })
-    })
-    .await
-    {
-        Ok(result) => result,
-        Err(error) => {
-            let cleanup_stage = stage.to_path_buf();
-            match ::tokio::task::spawn_blocking(move || {
-                cleanup_backup_stage(&cleanup_stage);
-            })
-            .await
-            {
-                Ok(()) | Err(_) => {}
-            }
-            Err(error.to_string())
-        }
-    }
-}
-
-#[cfg(feature = "redb")]
 // Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
 #[allow(clippy::result_large_err)]
 async fn handle_restore(
     call: AdminSagaCall<'_>,
     source: String,
     target_shards: usize,
+    allow_dangling: bool,
 ) -> Result<Response, Method> {
     let AdminSagaCall {
         req_id, backend, ..
@@ -579,11 +600,22 @@ async fn handle_restore(
     if let Err(error) = create_private_directory(&stage) {
         return Ok(Response::err(req_id, error));
     }
-    match medulla_persistence_shardops::backup::restore_bundle_checked(
-        &source,
-        &stage,
-        target_shards,
-    ) {
+    let dangling = match allow_dangling {
+        true => DanglingReferences::Count,
+        false => DanglingReferences::Refuse,
+    };
+    let target = stage.clone();
+    let restored = ::tokio::task::spawn_blocking(move || {
+        medulla_persistence_shardops::backup::restore_bundle_checked(
+            &source,
+            &target,
+            target_shards,
+            dangling,
+        )
+    })
+    .await
+    .unwrap_or_else(|error| Err(RefusedCheck::GraphStores.refusal()(error.to_string())));
+    match restored {
         Ok(r) => {
             // The receipt is portable and contains no local username or
             // filesystem reference. The deterministic stage token is
@@ -604,6 +636,9 @@ async fn handle_restore(
                 admin_batches: r.admin_mutations.batches,
                 prepared_parents: r.admin_mutations.prepared,
                 encrypted_recovery_plans: r.admin_mutations.encrypted_private_payloads,
+                notices: r.notices(),
+                dangling_references: r.references.dangling,
+                stores: r.manifest.stores,
             };
             let committed = ResultPayload::of::<
                 medulla_protocol_types::result_contract::storage::Restore,

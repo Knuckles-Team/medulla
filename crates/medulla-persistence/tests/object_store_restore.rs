@@ -55,7 +55,7 @@ async fn restore_materializes_head_into_an_empty_local_store() {
         .await
         .unwrap();
     source
-        .attach_object_store(Arc::new(object_backend(store.clone())))
+        .attach_object_store(Arc::new(object_backend(store.clone())), Arc::default())
         .unwrap();
     commit_range(&source, 0..3).await;
     drop(source);
@@ -63,7 +63,7 @@ async fn restore_materializes_head_into_an_empty_local_store() {
     // An empty local store restores the head: every published entry applies.
     let fresh = local(dir.path(), "fresh");
     let applied = object_backend(store.clone())
-        .restore_into(&fresh)
+        .restore_into(&fresh, &medulla_direct_state::hold::EngineHold::default())
         .await
         .unwrap();
     assert_eq!(applied, 3);
@@ -103,7 +103,7 @@ async fn restore_materializes_head_into_an_empty_local_store() {
         .unwrap();
     let other = local(dir.path(), "corrupt");
     let error = object_backend(store.clone())
-        .restore_into(&other)
+        .restore_into(&other, &medulla_direct_state::hold::EngineHold::default())
         .await
         .unwrap_err();
     assert!(

@@ -27,7 +27,7 @@ pub struct ReadScope {
 #[cfg(all(feature = "security", feature = "redb"))]
 pub struct PendingReadAudit {
     outcome: medulla_store::redb_store::OperationAuditEvent,
-    chain: String,
+    chain: medulla_store::redb_store::ReadAuditChain,
     persistence: Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
 }
 
@@ -235,7 +235,7 @@ impl ReadScope {
 #[cfg(all(feature = "security", feature = "redb"))]
 fn enqueue_append(
     persistence: Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
-    chain: String,
+    chain: medulla_store::redb_store::ReadAuditChain,
     event: medulla_store::redb_store::OperationAuditEvent,
 ) -> Result<(), ServerErrorCode> {
     medulla_server_api::read_audit::ReadAuditSink::global().enqueue(Box::pin(async move {

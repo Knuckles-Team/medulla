@@ -41,6 +41,8 @@ use std::sync::Arc;
 pub struct S3ChunkStore {
     store: Arc<dyn ObjectStore>,
     prefix: String,
+    /// The bucket and prefix, as a backup names them.
+    place: String,
     /// Sidecar: manifests + refcounts (and the dedup presence check is an S3 HEAD).
     sidecar: RedbChunkStore,
     rt: ObjectRuntime,
@@ -81,11 +83,12 @@ impl S3ChunkStore {
         let limit = call_limit(&client, &retry)?;
         let store = client
             .with_retry(retry)
-            .with_bucket_name(bucket)
+            .with_bucket_name(&bucket)
             .build()
             .map_err(|e| e.to_string())?;
         Ok(Self {
             store: Arc::new(store),
+            place: format!("s3://{bucket}/{prefix}"),
             prefix,
             sidecar: RedbChunkStore::open_external_chunk_sidecar(persist_dir)?,
             rt: ObjectRuntime::start(limit)?,
@@ -116,6 +119,10 @@ impl S3ChunkStore {
 }
 
 impl ChunkStore for S3ChunkStore {
+    fn outside_place(&self) -> Option<String> {
+        Some(self.place.clone())
+    }
+
     fn put_chunk(&self, bytes: &[u8]) -> Result<(String, bool), String> {
         if bytes.len() > super::store::MAX_BLOB_CHUNK_BYTES {
             return Err("blob chunk exceeds resource limits".to_string());
@@ -325,6 +332,7 @@ mod tests {
         let store = S3ChunkStore {
             store: std::sync::Arc::new(object_store::memory::InMemory::new()),
             prefix: "cas/chunks".into(),
+            place: "memory".into(),
             sidecar: RedbChunkStore::open_external_chunk_sidecar(persist).expect("sidecar"),
             rt: ObjectRuntime::start(std::time::Duration::from_secs(60)).expect("runtime"),
         };

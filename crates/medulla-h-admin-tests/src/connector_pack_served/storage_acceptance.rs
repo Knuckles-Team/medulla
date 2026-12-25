@@ -352,16 +352,73 @@ async fn orphan_grace_fault() {
     assert_eq!(content.body, kept.body, "a held body survives restart");
 }
 
-/// A chunk store that serves a flipped byte from `get_chunk` once armed; every
-/// other call is the inner store's.
+/// A chunk store that serves a flipped byte from `get_chunk` once armed, and that
+/// can say that its content lies outside; every other call is the inner store's.
 #[cfg(feature = "blob")]
 struct CorruptingStore {
     inner: std::sync::Arc<dyn medulla_server_blob::blob::store::ChunkStore>,
     armed: std::sync::atomic::AtomicBool,
+    outside: bool,
+}
+
+/// A held engine deletes no file in an object store outside its data directory: the engine that
+/// its store was copied from can still name it. It deletes its own files.
+// spec: MEDULLA-DURABLE-KERNEL-R862.26
+#[cfg(feature = "blob")]
+#[tokio::test]
+async fn a_held_engine_deletes_no_file_in_an_object_store() {
+    use medulla_server_blob::blob::BlobStateExt as _;
+    let served = Served::new();
+    let dir = tempfile::tempdir().unwrap();
+    medulla_direct_state::hold::hold_restored(dir.path(), "restored", 1, 2).unwrap();
+    let held = medulla_direct_state::hold::EngineHold::open(dir.path());
+    let inner = {
+        let state = served.state.read().await;
+        state.blob_cursors().unwrap().store.clone()
+    };
+    for (outside, hold, refused) in [
+        (true, held.clone(), true),
+        (false, held, false),
+        (true, std::sync::Arc::default(), false),
+    ] {
+        {
+            let mut state = served.state.write().await;
+            state.hold = hold;
+            let store = std::sync::Arc::new(CorruptingStore {
+                inner: inner.clone(),
+                armed: std::sync::atomic::AtomicBool::new(false),
+                outside,
+            });
+            state.set_blob_cursors(Some(std::sync::Arc::new(
+                medulla_server_blob::blob::BlobCursors::new(store),
+            )));
+        }
+        let method = medulla_protocol_types::protocol::Method::BlobGc;
+        let answer = served
+            .call_verified_as_tenant(TENANT, &["blob:admin", "kg:admin"], method)
+            .await;
+        let said = (answer.error.as_deref(), answer.error_detail);
+        let expected = refused.then_some("ENGINE_HELD");
+        assert_eq!(said.0, expected, "{said:?}");
+    }
 }
 
 #[cfg(feature = "blob")]
 impl medulla_server_blob::blob::store::ChunkStore for CorruptingStore {
+    fn outside_place(&self) -> Option<String> {
+        self.outside.then(|| "s3://bucket/cas".to_string())
+    }
+    fn mutation_version(&self, tenant: &str, graph: &str) -> Result<u64, String> {
+        self.inner.mutation_version(tenant, graph)
+    }
+    fn sweep_batch(
+        &self,
+        request: &medulla_server_blob::blob::store::SweepRequest,
+        batch: &medulla_protocol_types::mutation_batch::MutationBatch,
+        committed_at_ms: u64,
+    ) -> Result<medulla_server_blob::blob::SweepStats, String> {
+        self.inner.sweep_batch(request, batch, committed_at_ms)
+    }
     fn put_chunk(&self, bytes: &[u8]) -> Result<(String, bool), String> {
         self.inner.put_chunk(bytes)
     }
@@ -469,6 +526,7 @@ async fn verified_body_read() {
     let corrupting = std::sync::Arc::new(CorruptingStore {
         inner,
         armed: std::sync::atomic::AtomicBool::new(true),
+        outside: false,
     });
     served
         .state

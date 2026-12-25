@@ -398,9 +398,12 @@ pub struct ScheduleRecord {
     pub tenant: String,
     pub spec: ScheduleSpec,
     pub task_kind: String,
-    /// The pause machine state (`ScheduleMachine`); written only by the pause and resume ops.
+    /// The machine state (`ScheduleMachine`); written only by [`Self::transition`].
     #[serde(default)]
     pub state: ScheduleState,
+    /// The state the schedule had before it waited for its owner; none in every other state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_wait: Option<ScheduleState>,
     /// The instant of the last resume; windows before it came due while paused.
     #[serde(default)]
     pub resumed_ms: u64,
@@ -425,7 +428,13 @@ impl ScheduleRecord {
     /// `event` through `ScheduleState::apply`. An illegal event changes nothing and returns
     /// the typed refusal.
     pub fn transition(&mut self, event: ScheduleEvent) -> Result<(), TransitionRefused> {
-        let next = self.state.apply(event)?;
+        let next = self.state.apply(event, self.before_wait)?;
+        self.before_wait = match (event, next) {
+            (ScheduleEvent::OwnerLost, _) => Some(self.state),
+            (ScheduleEvent::Pause, ScheduleState::AwaitingOwner) => Some(ScheduleState::Paused),
+            (_, ScheduleState::AwaitingOwner) => self.before_wait,
+            _ => None,
+        };
         self.state = next;
         Ok(())
     }
@@ -619,6 +628,7 @@ mod tests {
             },
             task_kind: "association.refresh".into(),
             state: ScheduleState::Enabled,
+            before_wait: None,
             resumed_ms: 0,
             budget: ScheduleBudget {
                 max_run_s: 3_600,

@@ -27,11 +27,13 @@ pub enum RefusedCheck {
     OpenTransactions,
     /// No graph moves between shards.
     MovingGraph,
+    /// The files that the records of the bundle name.
+    References,
 }
 
 impl RefusedCheck {
     /// Every check.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::BundleFolder,
         Self::Manifest,
         Self::DataKey,
@@ -42,6 +44,7 @@ impl RefusedCheck {
         Self::OtherStores,
         Self::OpenTransactions,
         Self::MovingGraph,
+        Self::References,
     ];
 
     /// The sentence for the caller. It names no path, no content and no tenant.
@@ -67,8 +70,9 @@ impl RefusedCheck {
             }
             Self::GraphStores => "the files with the graphs could not be copied and checked",
             Self::OtherStores => {
-                "one of the files besides the graphs (identities, key-value data, SQL tables, \
-                 catalogs, administration) could not be copied and checked"
+                "one of the stores besides the graphs (identities, key-value data, SQL tables, \
+                 catalogs, administration, files, time series, statecharts) could not be copied \
+                 and checked, or this version does not know it"
             }
             Self::OpenTransactions => {
                 "administration records or transactions over several shards changed during the \
@@ -76,6 +80,10 @@ impl RefusedCheck {
             }
             Self::MovingGraph => {
                 "a graph is being moved between shards; repeat the backup after the move"
+            }
+            Self::References => {
+                "the records of the bundle name files that it does not hold; repeat the restore \
+                 with dangling references allowed to go on without these files"
             }
         }
     }

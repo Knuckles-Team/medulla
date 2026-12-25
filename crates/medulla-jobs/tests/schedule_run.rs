@@ -23,6 +23,7 @@ fn record() -> ScheduleRecord {
         spec: ScheduleSpec::OneShot { at_ms: 1 },
         task_kind: "association.refresh".into(),
         state: ScheduleState::Enabled,
+        before_wait: None,
         resumed_ms: 0,
         budget: BUDGET,
         exclusion_group: None,
@@ -106,24 +107,50 @@ fn spent_run_seconds_or_tokens_skip_until_the_period_rolls() {
 
 // spec: MEDULLA-PLACEMENT-R751.756
 #[test]
-fn pause_machine_has_two_legal_edges_and_refuses_every_other_pair() {
-    assert_eq!(
-        ScheduleState::Enabled.apply(ScheduleEvent::Pause).unwrap(),
-        ScheduleState::Paused
-    );
-    assert_eq!(
-        ScheduleState::Paused.apply(ScheduleEvent::Resume).unwrap(),
-        ScheduleState::Enabled
-    );
-    for (state, event) in [
-        (ScheduleState::Paused, ScheduleEvent::Pause),
-        (ScheduleState::Enabled, ScheduleEvent::Resume),
-    ] {
-        let refused = state.apply(event).unwrap_err();
+fn pause_and_resume_are_legal_from_the_other_state_only() {
+    use ScheduleEvent::{Pause, Resume};
+    use ScheduleState::{Enabled, Paused};
+    assert_eq!(Enabled.apply(Pause, None).unwrap(), Paused);
+    assert_eq!(Paused.apply(Resume, None).unwrap(), Enabled);
+    for (state, event) in [(Paused, Pause), (Enabled, Resume)] {
+        let refused = state.apply(event, None).unwrap_err();
         assert_eq!(refused.machine, SCHEDULE_MACHINE.name);
         assert_eq!(refused.reason, TransitionRefusalReason::IllegalTransition);
-        assert_eq!(ScheduleState::target(event), state);
     }
+}
+
+// spec: MEDULLA-PLACEMENT-R751.756
+// spec: MEDULLA-IDENTITY-R761.1.3
+#[test]
+fn a_schedule_goes_back_to_the_state_it_had_before_it_waited_for_its_owner() {
+    use ScheduleEvent::{OwnerLost, OwnerRecorded, Pause, Resume};
+    use ScheduleState::{AwaitingOwner, Enabled, Paused};
+    for (events, after) in [
+        (&[OwnerLost, OwnerRecorded][..], Enabled),
+        (&[Pause, OwnerLost, OwnerRecorded], Paused),
+        (&[OwnerLost, Pause, OwnerRecorded], Paused),
+        (&[OwnerLost, Pause, Pause, OwnerRecorded, Resume], Enabled),
+    ] {
+        let mut record = record();
+        for event in events {
+            record.transition(*event).unwrap();
+        }
+        assert_eq!((record.state, record.before_wait), (after, None));
+    }
+    let mut waiting = record();
+    waiting.transition(OwnerLost).unwrap();
+    for refused in [Resume, OwnerLost] {
+        assert!(waiting.transition(refused).is_err());
+    }
+    let body = serde_json::to_string(&waiting).unwrap();
+    assert!(body.contains("\"state\":\"awaiting_owner\""), "{body}");
+    let stored: ScheduleRecord = serde_json::from_str(&body).unwrap();
+    assert_eq!(stored, waiting);
+    // A record that lost the state before it waited does not begin to fire.
+    waiting.before_wait = None;
+    waiting.transition(OwnerRecorded).unwrap();
+    assert_eq!(waiting.state, Paused);
+    assert_eq!(AwaitingOwner.apply(OwnerRecorded, None).unwrap(), Paused);
 }
 
 // spec: MEDULLA-PLACEMENT-R751.756

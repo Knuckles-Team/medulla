@@ -33,6 +33,7 @@ mod auto_migrate;
 mod catalog_rebuild;
 mod check;
 mod discover;
+mod engine_record;
 #[cfg(feature = "graph-copy")]
 pub mod graph_copy;
 /// MEDULLA-IDENTITY-R765.6: the one content upgrade step that records the
@@ -49,6 +50,8 @@ pub use auto_migrate::{
 };
 
 pub use catalog_rebuild::{catalog_rebuild, CatalogRebuildOptions};
+
+pub use engine_record::admit_engine;
 
 pub use owner_record::{record_tenant_graph_owners, OwnerRecords};
 
@@ -211,8 +214,13 @@ fn apply_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Strin
     // The same single-writer lock the engine holds for its whole lifetime: a
     // running engine makes this fail, and no engine can start during the run.
     let _lease = medulla_core_lifecycle::persist_lock::acquire(&data_dir.to_string_lossy())?;
-    let staging = Staging::new(&data_dir, options);
-    let stores = discover_complete(&data_dir, false)?;
+    apply_locked(&data_dir, options)
+}
+
+/// [`apply`] for the holder of the lock of `data_dir`.
+fn apply_locked(data_dir: &Path, options: &ApplyOptions) -> Result<Report, String> {
+    let staging = Staging::new(data_dir, options);
+    let stores = discover_complete(data_dir, false)?;
     let mut checks = auto_migrate::AutoMigration::default();
     let checked = check_stores(
         &stores,
@@ -236,8 +244,10 @@ fn apply_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Strin
             .refused
             .iter()
             .map(|refused| refused.error.to_string());
-        return Ok(Report::unchanged(&data_dir, reports, problems.collect()));
+        return Ok(Report::unchanged(data_dir, reports, problems.collect()));
     }
+    // Before a graph store gets the layout that shows there is a record.
+    engine_record::ensure_record(data_dir, || Ok(engine_record::evidence_of(&checked)))?;
     let mut reports = Vec::with_capacity(stores.len());
     for (store, finding) in checked {
         let report = match finding {
@@ -261,7 +271,7 @@ fn apply_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Strin
         }
     }
     let not_processed = stores.len() - reports.len();
-    Ok(Report::finished("apply", &data_dir, reports, not_processed))
+    Ok(Report::finished("apply", data_dir, reports, not_processed))
 }
 
 /// The canonical data directory. Canonical because the staging root below it

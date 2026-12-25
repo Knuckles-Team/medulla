@@ -86,7 +86,8 @@ pub async fn try_handle(
         | Method::RebalancePlan { .. }
         | Method::RebalanceExecute { .. }
         | Method::Backup { .. }
-        | Method::Restore { .. } => Ok(Response::err(
+        | Method::Restore { .. }
+        | Method::ReleaseHold { .. } => Ok(Response::err(
             req_id,
             "ENGINE_UNAVAILABLE: M3 resharding admin is not available in this build (requires the `redb` feature)",
         )),

@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+pub mod backup_bundle_machine;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod bookmark_query;
 #[allow(missing_docs)]
@@ -17,6 +18,7 @@ pub mod contract_catalog;
 pub mod corpus_retrieval;
 #[allow(missing_docs)]
 pub mod dashboard;
+pub mod engine_hold_machine;
 #[allow(missing_docs)]
 pub mod finance_accounting;
 #[allow(missing_docs)]
@@ -28,6 +30,7 @@ pub mod media_tag;
 #[cfg(feature = "modality-serving")]
 #[allow(missing_docs)]
 pub mod modality;
+pub mod object_root_machine;
 #[allow(missing_docs)]
 pub mod paper_ingest;
 #[allow(missing_docs)]
@@ -38,6 +41,7 @@ pub mod readiness_report;
 pub mod refusal_code;
 #[allow(missing_docs)]
 pub mod regime_forecast;
+pub mod restore_run_machine;
 #[allow(missing_docs)]
 pub mod run_metrics;
 #[allow(missing_docs)]

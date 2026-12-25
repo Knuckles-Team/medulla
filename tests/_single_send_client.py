@@ -5,7 +5,7 @@ usage: python _single_send_client.py <settings as JSON> <action>...
 An action is ``rows:<n>``, ``add:<id>``, ``count`` or ``evict``. The output is one JSON
 list with an entry for each action: how often it was sent, and its value or refusal. The
 file imports only ``medulla`` and the standard library, so it also runs with the client
-of an earlier release.
+of an earlier release. Only ``evict`` is asked again.
 """
 
 from __future__ import annotations
@@ -36,7 +36,14 @@ async def _act(client: Any, action: str) -> Any:
     if name == "count":
         return await client.nodes.count()
     if name == "evict":
-        return await client.lifecycle.evict_lru(1)
+        # A graph that a worker of the engine uses at this moment stays in memory, and
+        # the answer is 0. So the client asks until nobody uses it.
+        for _again in range(200):
+            left = await client.lifecycle.evict_lru(1)
+            if left:
+                return left
+            await asyncio.sleep(0.05)
+        return 0
     raise ValueError(action)
 
 

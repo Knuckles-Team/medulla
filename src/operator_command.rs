@@ -142,6 +142,16 @@ pub(super) enum StoreUpgradeVerb {
         /// closed cleanly, and all its pages and rows are checked first.
         #[arg(long, value_name = "SOURCE_DATA_DIR")]
         copied_from: Option<PathBuf>,
+        /// The engine moves here: no engine starts on the source any more, and the engine here
+        /// works at once. Without it the source can still run, so the engine here fires no
+        /// schedule, delivers no event and hands out no work until an administrator releases it.
+        #[arg(long, requires = "copied_from")]
+        retire_source: bool,
+        /// The data directory lies on a snapshot of a volume. Its files can keep their identity, so
+        /// nothing else says that it is a copy. The engine here is held until an administrator
+        /// releases it.
+        #[arg(long, conflicts_with = "retire_source")]
+        snapshot: bool,
         /// Required: confirm that the copied store roots may be rewritten.
         #[arg(long)]
         confirm: bool,
@@ -249,11 +259,15 @@ impl OperatorCommand {
             StoreUpgradeVerb::Rebind {
                 data_dir,
                 copied_from,
+                retire_source,
+                snapshot,
                 confirm,
             } => store_upgrade::rebind(
                 &data_dir,
                 &RebindOptions {
                     copied_from,
+                    retire_source,
+                    snapshot,
                     confirm,
                 },
             ),

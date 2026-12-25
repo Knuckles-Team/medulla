@@ -39,6 +39,7 @@ pub async fn dispatch_cluster_admin_methods(
         // "not available" error from the handler.
         | Method::Backup { .. }
         | Method::Restore { .. }
+        | Method::ReleaseHold { .. }
         // MEDULLA-CONTRACT-R054, MEDULLA-OBSERVE-R006.1, MEDULLA-OBSERVE-R010.1: the served contract
         // read, the runtime introspection and the on-demand profile answer through the same admin seam.
         | Method::DescribeContract { .. }
@@ -114,6 +115,7 @@ async fn dispatch_cluster_admin_methods_arm_0(ctx: DispatchCtx<'_>, method: Meth
         // "not available" error from the handler.
         | Method::Backup { .. }
         | Method::Restore { .. }
+        | Method::ReleaseHold { .. }
         // MEDULLA-CONTRACT-R054: the served contract read answers through the
         // same admin seam; it needs no durable substrates.
         | Method::DescribeContract { .. }
@@ -126,11 +128,24 @@ async fn dispatch_cluster_admin_methods_arm_0(ctx: DispatchCtx<'_>, method: Meth
     let req_id = req.id;
     let req_agent_id = req.agent_id.clone();
     {
+            #[cfg(feature = "jobs")]
+            let passed_schedules = match &method {
+                Method::ReleaseHold { .. } => {
+                    match medulla_h_jobs::jobs::passed_schedules(state).await {
+                        Ok(passed) => passed,
+                        Err(error) => return Response::err(req_id, error),
+                    }
+                }
+                _ => Default::default(),
+            };
+            #[cfg(not(feature = "jobs"))]
+            let passed_schedules = Default::default();
             match medulla_h_admin::admin::try_handle(
                 state,
                 req_id,
                 req_agent_id.as_deref(),
                 verified_context.attempt_nonce(),
+                passed_schedules,
                 method,
             )
             .await
@@ -736,7 +751,7 @@ async fn dispatch_compute_and_media_methods_arm_0(
                         Ok(authority) => authority,
                         Err(denied) => return Response::err(req_id, denied),
                     };
-                    medulla_h_jobs::jobs::handle(
+                    let response = medulla_h_jobs::jobs::handle(
                         state,
                         req_id,
                         &carrier,
@@ -745,7 +760,9 @@ async fn dispatch_compute_and_media_methods_arm_0(
                         verified_context,
                         op,
                     )
-                    .await
+                    .await;
+                    let restored = state.read().await.hold.was_restored();
+                    medulla_h_jobs::jobs::name_lost_job(response, restored)
                 }
             })
             .await

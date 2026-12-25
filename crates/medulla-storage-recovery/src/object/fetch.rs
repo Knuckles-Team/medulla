@@ -12,6 +12,7 @@
 //! one `object_store` trait that the S3 clients already use.
 
 use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_types_contract::object_root_machine::ObjectRootState;
 use object_store::path::Path as ObjPath;
 use object_store::{ObjectStore, ObjectStoreExt};
 use serde::{Deserialize, Serialize};
@@ -75,6 +76,16 @@ pub struct SegmentHeader {
     pub sha256: String,
 }
 
+impl SegmentHeader {
+    /// The implicit empty segment: no object holds it.
+    pub fn empty() -> Self {
+        Self {
+            key: EMPTY_SEGMENT_SHA256.to_string(),
+            sha256: EMPTY_SEGMENT_SHA256.to_string(),
+        }
+    }
+}
+
 /// An immutable manifest of one graph version.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VersionManifest {
@@ -92,6 +103,15 @@ pub struct VersionManifest {
     /// Absent for a graph type without an owner.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
+    /// The incarnation the graph's catalog row records: a graph that is deleted
+    /// and created again under one name is another incarnation, with a root of
+    /// its own. Absent in a root written before it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub incarnation_id: Option<String>,
+    /// The state of the root at this version. A retired root holds no data. A live one is written
+    /// without the field, so the digest of a root from before the field stays the same.
+    #[serde(default, skip_serializing_if = "is_live")]
+    pub state: ObjectRootState,
     /// The graph's authoritative version at this manifest's version. A local
     /// store whose graph version is past the head's is ahead of the root.
     pub graph_version: u64,
@@ -109,7 +129,16 @@ pub struct VersionManifest {
     pub digest: String,
 }
 
+fn is_live(state: &ObjectRootState) -> bool {
+    *state == ObjectRootState::Live
+}
+
 impl VersionManifest {
+    /// The graph version the root began at: every batch after it moved the version by one.
+    pub fn began_at(&self) -> u64 {
+        self.graph_version.saturating_sub(self.batches.len() as u64)
+    }
+
     /// Digest of the manifest body: a msgpack re-encode with `digest` blank.
     pub fn body_digest(&self) -> Result<String, String> {
         let mut body = self.clone();
@@ -146,6 +175,8 @@ pub struct MaterializedVersion {
     pub graph_name: String,
     pub graph_type: GraphType,
     pub owner: Option<String>,
+    pub incarnation_id: Option<String>,
+    pub state: ObjectRootState,
     pub graph_version: u64,
     pub seal_key_id: Option<String>,
     pub snapshot: SegmentRef,
@@ -229,6 +260,21 @@ impl ObjectFetcher {
         }
     }
 
+    /// The bytes of the last batch segment of a graph's `manifest`; empty when it has none.
+    pub async fn last_batch(
+        &self,
+        tenant: &str,
+        graph: &str,
+        manifest: &VersionManifest,
+    ) -> Result<Vec<u8>, ObjectReadRefusal> {
+        let Some(header) = manifest.batches.last() else {
+            return Ok(Vec::new());
+        };
+        self.verified_segment(tenant, graph, manifest.version, header)
+            .await
+            .map(|segment| segment.bytes)
+    }
+
     /// Fetch and verify one content-addressed segment.
     async fn verified_segment(
         &self,
@@ -297,16 +343,13 @@ impl ObjectFetcher {
         Ok(graphs)
     }
 
-    /// Read manifest `version` and fetch its snapshot and batch segments,
-    /// verifying each SHA-256. A read never writes to the root. A corrupted
-    /// segment refuses the read of this version only; earlier versions stay
-    /// readable.
-    pub async fn materialize(
+    /// Read and verify manifest `version`, without the segments it names.
+    pub async fn manifest(
         &self,
         tenant: &str,
         graph: &str,
         version: u64,
-    ) -> Result<MaterializedVersion, ObjectReadRefusal> {
+    ) -> Result<VersionManifest, ObjectReadRefusal> {
         let manifest_key = format!("manifests/{version:020}.json");
         let bytes = self
             .get(
@@ -339,6 +382,20 @@ impl ObjectFetcher {
                 key: manifest_key,
             });
         }
+        Ok(manifest)
+    }
+
+    /// Read manifest `version` and fetch its snapshot and batch segments,
+    /// verifying each SHA-256. A read never writes to the root. A corrupted
+    /// segment refuses the read of this version only; earlier versions stay
+    /// readable.
+    pub async fn materialize(
+        &self,
+        tenant: &str,
+        graph: &str,
+        version: u64,
+    ) -> Result<MaterializedVersion, ObjectReadRefusal> {
+        let manifest = self.manifest(tenant, graph, version).await?;
         let snapshot = self
             .verified_segment(tenant, graph, version, &manifest.snapshot)
             .await?;
@@ -356,6 +413,8 @@ impl ObjectFetcher {
             graph_name: manifest.graph_name,
             graph_type: manifest.graph_type,
             owner: manifest.owner,
+            incarnation_id: manifest.incarnation_id,
+            state: manifest.state,
             graph_version: manifest.graph_version,
             seal_key_id: manifest.seal_key_id,
             snapshot,

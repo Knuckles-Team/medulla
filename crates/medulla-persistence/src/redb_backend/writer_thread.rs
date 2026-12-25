@@ -7,7 +7,7 @@ use tokio::sync::oneshot;
 use medulla_protocol_types::protocol::Method;
 use medulla_store::redb_store::shard::Shard;
 use medulla_store::redb_store::shard::ShardWrite;
-use medulla_store::redb_store::store_read::write_graph_meta;
+use medulla_store::redb_store::store_read::{adopt_graph_meta, write_graph_meta};
 use medulla_store::redb_store::RAFT_LOG;
 use medulla_store_apply::redb_store::control::clear_xshard_decision;
 use medulla_store_apply::redb_store::control::clear_xshard_prepare;
@@ -398,8 +398,17 @@ fn in_write<T>(
     label: &str,
     rows: impl FnOnce(&ShardWrite<'_>) -> Result<T, String>,
 ) -> Result<T, String> {
-    let op_id = shard_write_attempt_id(label);
-    let (group, batches) = shard.admit_maintenance(members, &op_id)?;
+    in_named_write(shard, members, &shard_write_attempt_id(label), rows)
+}
+
+/// One maintenance write under the id `op_id`, which no other write of these members may have.
+fn in_named_write<T>(
+    shard: &Shard,
+    members: &[ShardMember],
+    op_id: &str,
+    rows: impl FnOnce(&ShardWrite<'_>) -> Result<T, String>,
+) -> Result<T, String> {
+    let (group, batches) = shard.admit_maintenance(members, op_id)?;
     let applied = (|| {
         let write = ShardWrite::open(shard, &group, members, &batches)?;
         let value = rows(&write)?;

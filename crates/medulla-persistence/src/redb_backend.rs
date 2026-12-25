@@ -66,7 +66,7 @@ use medulla_persistence_shardops::shard_layout::{shard_index, RAFT_META};
 use medulla_persistence_shardops::shard_layout::{ENCRYPTION_CANARY, ENCRYPTION_KEY_BINDING_KEY};
 use medulla_store::redb_store::shard::Shard;
 
-pub use backend_effect_audit::EffectAudit;
+pub use backend_effect_audit::{AdminAudit, EffectAudit};
 
 #[cfg(all(any(test, feature = "test-support"), feature = "security"))]
 pub mod audit_append_tests;
@@ -676,6 +676,9 @@ pub struct RedbBackend {
     /// rows). When NO catalog is attached (the default) the write path never touches this
     /// — MEDULLA-026 is byte-for-byte unchanged.
     routing_epoch: Arc<RwLock<()>>,
+    /// The object root every shard publishes to, when one is configured.
+    #[cfg(feature = "object-store")]
+    object_root: Option<Arc<crate::object_store_backend::ObjectRoot>>,
     /// Keeps a backup and an online move apart.
     move_or_backup: medulla_persistence_shardops::move_or_backup::MoveOrBackup,
     /// Local durable projection of cluster-wide/admin saga authority: in clustered

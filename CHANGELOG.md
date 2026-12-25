@@ -74,6 +74,30 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
 
 ---
 
+## Added (3.3.6): a backup holds the files, and a restored engine waits for its release
+
+- **After a restore the engine is held.** It fires no schedule, delivers no outbox row and hands out no
+  work (`ENGINE_HELD`) until an administrator releases it with the new operation `ReleaseHold`; reads
+  and writes work. Without `execute` the operation says what waits. `Health` and `/readyz` list the hold
+  as `engine_hold` (MEDULLA-DURABLE-KERNEL-R862.20, MEDULLA-DURABLE-KERNEL-R862.21).
+- **The data directory has a new file, `ENGINE_STATE.json`.** It says whether the engine serves, is held,
+  was released or was retired. The first start writes it. A graph store of this release without the
+  file is held, so copy the whole data directory (MEDULLA-DURABLE-KERNEL-R862.20).
+- **A backup holds more:** files, objects of the S3 service, time series, statecharts and the scheduler
+  policy. The manifest has format 6 and gives every store one state; an earlier bundle still restores
+  and says what it lacks. The manifest names the state of the bundle, and only a `sealed` one restores
+  (`BUNDLE_INCOMPLETE`). The analytics jobs are not in a bundle, and the answers say so
+  (MEDULLA-DURABLE-KERNEL-R862.17, MEDULLA-DURABLE-KERNEL-R862.18, MEDULLA-DURABLE-KERNEL-R862.23).
+- `Backup` and `Restore` answer with the new fields `stores`, `notices` and `dangling_references`. A
+  bundle whose records name files it lacks is refused; `allow_dangling` restores it and counts them
+  (MEDULLA-DURABLE-KERNEL-R862.19).
+- `BlobGc` is refused with `BACKUP_RUNNING` while a backup runs.
+- `store-upgrade rebind` holds a copied data directory. With `--retire-source` the source is retired,
+  and the engine at the new place works at once. With `--snapshot` it also holds a snapshot of a volume,
+  whose files can look as if they were not copied (MEDULLA-DURABLE-KERNEL-R862.22).
+
+---
+
 ## Fixed (3.3.6): refusals, deletes, imports and sources
 
 - A row filter of a `QueryPolicy` is part of the source of a UQL pipeline or a plan, and is read as the same
@@ -119,6 +143,20 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
 - The lease under which a schedule fired is stored with its tick (MEDULLA-PLACEMENT-R751.753).
 - A tenant graph names the same owner after a restore from an object-store root, after a snapshot of the
   cluster and after a member loads it again (MEDULLA-IDENTITY-R765.9).
+- A graph that was deleted and created again by another tenant is restored from an object-store root for
+  its new owner, and a root never replaces a local graph of another owner (MEDULLA-IDENTITY-R765.9).
+- The server does not start with a tenant name that the engine keeps for itself, such as `__shard__`,
+  and refuses it in a request (MEDULLA-IDENTITY-R777).
+- A held engine leaves a configured object root and a bucket with file content alone. Its release is
+  refused with `OBJECT_PUBLISH_STALE` when another engine wrote to the object root since the copy, and
+  the commits of two engines never mix there (MEDULLA-DURABLE-KERNEL-R862.26).
+- A commit to an object root lands again after one that stopped before its last step. Before, the graph
+  took no more writes (MEDULLA-OBJECT-STORAGE-BACKEND-R003).
+- A restored, copied or resharded graph can always be moved again. Before, the next move could be refused
+  with `graft source carries a marker for a different authority or destination` when the file system
+  gave its file the number of a removed one (MEDULLA-DURABLE-KERNEL-R862.4).
+- Schedules and queued jobs from before a start go on by themselves; no job request is needed first
+  (MEDULLA-DURABLE-KERNEL-R862.24).
 - A one-shot schedule whose time is over is refused with `INVALID_SCHEDULE`, and one whose time passes
   while it is stored fires once (MEDULLA-PLACEMENT-R751.754, MEDULLA-PLACEMENT-R751.757).
 - `ClusterMembers` answers on a single engine with `--auth-mode none` (MEDULLA-IDENTITY-R003.10).
@@ -1121,7 +1159,7 @@ or make the schedule anew.
 **Schedules of an earlier release wait for their owner.** 3.3.5 did not store which agent a
 schedule runs as, so 3.3.6 runs none of them before its owner confirms it:
 
-- `ScheduleGet` and `ScheduleList` show such a schedule as `paused`, `ScheduleTicks` shows its
+- `ScheduleGet` and `ScheduleList` show the new state `awaiting_owner` for it, `ScheduleTicks` shows its
   windows as `refused` with `SCHEDULE_NO_ORIGINATOR`, and the engine logs the number for each graph
   once after it starts.
 - One `ScheduleResume` with the name of the schedule confirms it and changes nothing else. The owner

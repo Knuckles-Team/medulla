@@ -1133,7 +1133,14 @@ ex:parent a owl:ReflexiveProperty .
         // +67 JoinedImport (R041.6), +101 ReasoningPause (MEDULLA-FEDERATED-QUERY-R004), +24 the
         // edges P09 to P12 of PackProjection (R096.2) and +10 the event Supersede with its edge
         // and the guard class of PackRelease (R107.2).
-        assert_eq!(composed.ontology.len(), 33_678);
+        // +114 (MEDULLA-DURABLE-KERNEL-R862.20): the :EngineHoldMachine block in
+        // state-machines-v1.ttl, by an RDF parse of that file, as for the next four.
+        // +98 (MEDULLA-DURABLE-KERNEL-R862.1): the :RestoreRunMachine block.
+        // +72 (MEDULLA-DURABLE-KERNEL-R862.18): the :BackupBundleMachine block.
+        // +73 (MEDULLA-OBJECT-STORAGE-BACKEND-R002): the :ObjectRootMachine block.
+        // +41 (MEDULLA-IDENTITY-R761.1.3): the state, events, guard and edges of
+        // :ScheduleMachine_AwaitingOwner.
+        assert_eq!(composed.ontology.len(), 34_076);
 
         let ontology_subjects: BTreeSet<String> = composed
             .ontology
@@ -1281,7 +1288,8 @@ ex:parent a owl:ReflexiveProperty .
         // 12 header triples of the two new modules and their 2 catalog imports.
         // +50 (MEDULLA-CQ-XSRC-R013): the peer key relationships (see the total pin).
         // +865: the state machines of the pin above, +204 and +661.
-        assert_eq!(semantic_axioms, 33_218);
+        // +398: the state machine blocks of the total pin, which add no header and no import.
+        assert_eq!(semantic_axioms, 33_616);
 
         let count_type = |object: &str| {
             composed
@@ -1411,7 +1419,9 @@ ex:parent a owl:ReflexiveProperty .
             // +37: six named subclass axioms for each of the six new state machines and the guard
             // class of PackRelease (see the total pin).
             // +18: six for each of the three machines of the total pin's +204.
-            1910
+            // +24 (MEDULLA-ORCH-VOCAB-R811.1): six class edges for each of the four machines
+            // of a backup bundle, a restore, a held engine and an object root.
+            1934
         );
     }
 

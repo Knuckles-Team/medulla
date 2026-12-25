@@ -817,6 +817,18 @@ pub fn open_physical_with(
     layout: OwnerLayout,
     options: StoreOpenOptions,
 ) -> Result<PhysicalStore, String> {
+    crate::physical::open_stores::wait_for_copy(path);
+    open_physical_now(path, physical_identity, private_integrity, layout, options)
+}
+
+/// [`open_physical_with`] for the holder of the file, which does not wait for a backup of it.
+pub(crate) fn open_physical_now(
+    path: &Path,
+    physical_identity: PhysicalStoreIdentity,
+    private_integrity: Option<Arc<dyn PrivatePayloadIntegrity>>,
+    layout: OwnerLayout,
+    options: StoreOpenOptions,
+) -> Result<PhysicalStore, String> {
     physical_identity.validate()?;
     // A declared predecessor is refused by name on a read-only open, before
     // redb's writable open could repair (and so rewrite) the file.

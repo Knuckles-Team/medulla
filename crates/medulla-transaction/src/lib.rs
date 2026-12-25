@@ -69,8 +69,8 @@ pub use participant::{
     MAX_COORDINATOR_ID_BYTES, MAX_ENCODED_RECORD_KEY_BYTES,
 };
 pub use read::{
-    read_batches, read_class, read_fences, read_ledger, read_outbox, read_private_payload,
-    read_replay_operation, version, OutboxCursor,
+    read_batches, read_batches_under, read_class, read_fences, read_ledger, read_outbox,
+    read_private_payload, read_replay_operation, version, OutboxCursor,
 };
 pub use replay::ReplayResolution;
 

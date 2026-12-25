@@ -72,6 +72,9 @@ struct GraphFeed {
     /// so a cursor minted before a `ClearGraph` or a restart is provably stale
     /// (MEDULLA-DURABLE-KERNEL-R043.100.3).
     incarnation: u64,
+    /// The first event that waits for the external sink of a held engine.
+    #[cfg(feature = "cdc-kafka")]
+    waits_from: Option<u64>,
 }
 
 impl GraphFeed {
@@ -86,6 +89,8 @@ impl GraphFeed {
             notify: Arc::new(Notify::new()),
             cap,
             incarnation: rand::random(),
+            #[cfg(feature = "cdc-kafka")]
+            waits_from: None,
         }
     }
 }
@@ -203,6 +208,10 @@ pub struct CdcHub {
     /// requires.
     #[cfg(feature = "cdc-kafka")]
     sink: OnceLock<Arc<dyn ExternalCdcSink>>,
+    /// The external sink gets nothing until [`Self::release_sink`]. Read and written under the
+    /// lock of the feeds.
+    #[cfg(feature = "cdc-kafka")]
+    sink_waits: std::sync::atomic::AtomicBool,
     /// The opt-in standing impact watches (EH-526, `MEDULLA_IMPACT_ON_WRITE`),
     /// installed once at startup only when armed. Unset ⇒ one `OnceLock::get()`.
     #[cfg(all(feature = "mining", feature = "query"))]
@@ -234,6 +243,8 @@ impl CdcHub {
             reasoning_cascade: OnceLock::new(),
             #[cfg(feature = "cdc-kafka")]
             sink: OnceLock::new(),
+            #[cfg(feature = "cdc-kafka")]
+            sink_waits: std::sync::atomic::AtomicBool::new(false),
             #[cfg(all(feature = "mining", feature = "query"))]
             impact_watch: std::sync::OnceLock::new(),
         }
@@ -245,6 +256,40 @@ impl CdcHub {
     #[cfg(feature = "cdc-kafka")]
     pub fn install_sink(&self, sink: Arc<dyn ExternalCdcSink>) {
         let _ = self.sink.set(sink);
+    }
+
+    /// Keep every event from the external sink: the engine is held
+    /// (MEDULLA-DURABLE-KERNEL-R862.20). The events wait in the feeds.
+    #[cfg(feature = "cdc-kafka")]
+    pub fn hold_sink(&self) {
+        let _feeds = self.feeds.lock();
+        self.sink_waits
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Send the events that waited since [`Self::hold_sink`] in their order, without those from
+    /// before `from_ms`, and every later one. Answers how many events the bounded feeds no longer
+    /// held; a reader of the stream sees the gap in `seq`.
+    #[cfg(feature = "cdc-kafka")]
+    pub fn release_sink(&self, from_ms: u64) -> u64 {
+        let mut feeds = self.feeds.lock();
+        self.sink_waits
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        let Some(sink) = self.sink.get() else {
+            return 0;
+        };
+        let mut gone = 0;
+        for feed in feeds.values_mut() {
+            let Some(first) = feed.waits_from.take() else {
+                continue;
+            };
+            gone += feed.oldest_seq.saturating_sub(first);
+            feed.ring
+                .iter()
+                .filter(|event| event.seq >= first && event.committed_at_ms >= from_ms)
+                .for_each(|event| sink.emit(&outward(event)));
+        }
+        gone
     }
 
     /// Flush the installed sink (if any), blocking up to `timeout_ms` for
@@ -472,7 +517,11 @@ impl CdcHub {
             // the same footing as `maintain`/`fire_triggers`/`cep` above.
             #[cfg(feature = "cdc-kafka")]
             if let Some(sink) = self.sink.get() {
-                sink.emit(&outward(&event));
+                if self.sink_waits.load(std::sync::atomic::Ordering::Relaxed) {
+                    feed.waits_from.get_or_insert(seq);
+                } else {
+                    sink.emit(&outward(&event));
+                }
             }
             let notify = feed.notify.clone();
             #[cfg(feature = "matview")]
@@ -1139,6 +1188,47 @@ mod tests {
 
     fn props(v: serde_json::Value) -> Vec<u8> {
         rmp_serde::to_vec_named(&v).unwrap()
+    }
+
+    #[cfg(feature = "cdc-kafka")]
+    #[derive(Default)]
+    struct Kept(Mutex<Vec<(u64, u64)>>);
+
+    #[cfg(feature = "cdc-kafka")]
+    impl ExternalCdcSink for Kept {
+        fn emit(&self, event: &CdcEvent) {
+            self.0.lock().push((event.seq, event.committed_at_ms));
+        }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R862.20
+    /// A held engine sends nothing to the external sink. Its release sends what waited, once and in
+    /// order, without what is older than the time the person named.
+    #[cfg(feature = "cdc-kafka")]
+    #[test]
+    fn the_external_sink_waits_until_the_release() {
+        let add = |hub: &CdcHub, id: &str| {
+            let after = Some(props(serde_json::json!({})));
+            hub.emit("g", CdcKind::AddNode, id.into(), String::new(), None, after)
+        };
+        for (drop_all, ring, gone) in [(false, 16, 0), (true, 16, 0), (false, 2, 1)] {
+            let mut hub = CdcHub::new();
+            hub.cap = ring;
+            let sink = Arc::new(Kept::default());
+            hub.install_sink(sink.clone());
+            hub.hold_sink();
+            let waited: Vec<u64> = ["a", "b", "c"].iter().map(|id| add(&hub, id)).collect();
+            assert!(sink.0.lock().is_empty(), "the engine is held");
+
+            let from_ms = if drop_all { u64::MAX } else { 0 };
+            assert_eq!(hub.release_sink(from_ms), gone);
+            let later = add(&hub, "d");
+            assert_eq!(hub.release_sink(0), 0, "nothing waits any more");
+            let sent: Vec<u64> = sink.0.lock().iter().map(|(seq, _)| *seq).collect();
+            let kept = if drop_all { 3 } else { gone as usize };
+            let expected: Vec<u64> = waited[kept..].iter().copied().chain([later]).collect();
+            assert_eq!(sent, expected);
+        }
     }
 
     /// R015.1: the row changes of one commit land on the table graph's feed in

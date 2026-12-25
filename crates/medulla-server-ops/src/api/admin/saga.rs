@@ -106,6 +106,7 @@ pub enum AdminSagaResultContract {
     ShardReshardReport,
     RebalanceExecution,
     RestoreReceipt,
+    HoldReport,
     MultiGraphBatchReport,
     ChannelCreated,
     ChannelDeparture,
@@ -184,6 +185,7 @@ impl AdminSagaResultContract {
             Method::Reshard { .. } => Some(Self::ShardReshardReport),
             Method::RebalanceExecute { .. } => Some(Self::RebalanceExecution),
             Method::Restore { .. } => Some(Self::RestoreReceipt),
+            Method::ReleaseHold { .. } => Some(Self::HoldReport),
             Method::MultiGraphBatchUpdate { .. } => Some(Self::MultiGraphBatchReport),
             Method::CatalogAssign { .. }
             | Method::CatalogReassign { .. }
@@ -298,6 +300,9 @@ impl AdminSagaResultContract {
             Self::RestoreReceipt => {
                 validate_admin_json::<medulla_protocol_types_result_contract::storage_wire::RestoreReceipt>(result)
             }
+            Self::HoldReport => {
+                validate_admin_json::<medulla_protocol_types_result_contract::storage_wire::HoldReport>(result)
+            }
             Self::MultiGraphBatchReport => validate_admin_json::<
                 medulla_protocol_types_result_contract::result_contract::transactions::MultiGraphBatchReport,
             >(result),
@@ -322,6 +327,7 @@ impl AdminSagaResultContract {
             Self::ShardReshardReport => "shard-reshard-report-v1",
             Self::RebalanceExecution => "rebalance-execution-v1",
             Self::RestoreReceipt => "restore-receipt-v1",
+            Self::HoldReport => "hold-report-v1",
             Self::MultiGraphBatchReport => "multi-graph-batch-report-v1",
             Self::ChannelCreated => "channel-created-v1",
             Self::ChannelDeparture => "channel-departure-v1",
@@ -356,6 +362,7 @@ impl AdminSagaResultContract {
             "shard-reshard-report-v1" => Some(Self::ShardReshardReport),
             "rebalance-execution-v1" => Some(Self::RebalanceExecution),
             "restore-receipt-v1" => Some(Self::RestoreReceipt),
+            "hold-report-v1" => Some(Self::HoldReport),
             "multi-graph-batch-report-v1" => Some(Self::MultiGraphBatchReport),
             "channel-created-v1" => Some(Self::ChannelCreated),
             "channel-departure-v1" => Some(Self::ChannelDeparture),

@@ -455,7 +455,14 @@ async fn a_backup_and_an_online_move_refuse_each_other() {
     let now = backend.catalog().unwrap().resolve_shard("alpha", 2);
     let target = 1 - now as u32;
     let back_up = |name: &str| {
-        backend.backup_checked(&root.join(name), "test-engine", 1_700_000_000, "", &[])
+        backend.backup_checked(
+            &root.join(name),
+            "test-engine",
+            1_700_000_000,
+            "",
+            &[],
+            None,
+        )
     };
 
     let moving = backend.move_or_backup().start_move().unwrap();

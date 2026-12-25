@@ -188,6 +188,9 @@ impl EmbeddedEngine {
                     persist_lock = medulla_core_lifecycle::persist_lock::open_persist_mode(
                         medulla_core_lifecycle::persist_lock::PersistMode::Durable(dir.clone()),
                     )?;
+                    if let Some(lock) = &persist_lock {
+                        medulla_persistence_ops::store_upgrade::admit_engine(dir, lock)?;
+                    }
                     let store = EmbeddedRedbStore::open(dir)?;
                     // Replay the durable store into the fresh registry (the SAME
                     // reconstruction the server's redb load_all does).

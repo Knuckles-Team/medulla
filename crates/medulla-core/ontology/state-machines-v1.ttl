@@ -3628,13 +3628,14 @@
 
 :ScheduleGuard a owl:Class ;
     rdfs:label "Schedule Guard"@en ;
-    rdfs:comment "A guard of the Schedule machine; the machine has none."@en ;
+    rdfs:comment "A guard of the Schedule machine."@en ;
     rdfs:subClassOf :TransitionGuard .
 
 :ScheduleMachine a :StateMachine ;
     rdfs:label "Schedule machine"@en ;
     :initialState :ScheduleMachine_Enabled ;
-    :hasState :ScheduleMachine_Enabled, :ScheduleMachine_Paused .
+    :hasState :ScheduleMachine_Enabled, :ScheduleMachine_Paused,
+        :ScheduleMachine_AwaitingOwner .
 
 :ScheduleMachine_Enabled a :ScheduleState ;
     rdfs:label "Schedule Enabled"@en ;
@@ -3644,11 +3645,24 @@
     rdfs:label "Schedule Paused"@en ;
     :storedForm "paused" .
 
+:ScheduleMachine_AwaitingOwner a :ScheduleState ;
+    rdfs:label "Schedule AwaitingOwner"@en ;
+    :storedForm "awaiting_owner" .
+
 :ScheduleMachine_Event_Pause a :ScheduleEvent ;
     rdfs:label "Schedule Pause"@en .
 
 :ScheduleMachine_Event_Resume a :ScheduleEvent ;
     rdfs:label "Schedule Resume"@en .
+
+:ScheduleMachine_Event_OwnerLost a :ScheduleEvent ;
+    rdfs:label "Schedule OwnerLost"@en .
+
+:ScheduleMachine_Event_OwnerRecorded a :ScheduleEvent ;
+    rdfs:label "Schedule OwnerRecorded"@en .
+
+:ScheduleMachine_Guard_WasEnabled a :ScheduleGuard ;
+    rdfs:label "Schedule WasEnabled"@en .
 
 :ScheduleMachine_S01 a :ScheduleTransition ;
     rdfs:label "Schedule S01"@en ;
@@ -3663,6 +3677,42 @@
     :fromState :ScheduleMachine_Paused ;
     :toState :ScheduleMachine_Enabled ;
     :firedBy :ScheduleMachine_Event_Resume .
+
+:ScheduleMachine_S03 a :ScheduleTransition ;
+    rdfs:label "Schedule S03"@en ;
+    :edgeId "S03" ;
+    :fromState :ScheduleMachine_Enabled ;
+    :toState :ScheduleMachine_AwaitingOwner ;
+    :firedBy :ScheduleMachine_Event_OwnerLost .
+
+:ScheduleMachine_S04 a :ScheduleTransition ;
+    rdfs:label "Schedule S04"@en ;
+    :edgeId "S04" ;
+    :fromState :ScheduleMachine_Paused ;
+    :toState :ScheduleMachine_AwaitingOwner ;
+    :firedBy :ScheduleMachine_Event_OwnerLost .
+
+:ScheduleMachine_S05 a :ScheduleTransition ;
+    rdfs:label "Schedule S05"@en ;
+    :edgeId "S05" ;
+    :fromState :ScheduleMachine_AwaitingOwner ;
+    :toState :ScheduleMachine_Enabled ;
+    :firedBy :ScheduleMachine_Event_OwnerRecorded ;
+    :guardedBy :ScheduleMachine_Guard_WasEnabled .
+
+:ScheduleMachine_S06 a :ScheduleTransition ;
+    rdfs:label "Schedule S06"@en ;
+    :edgeId "S06" ;
+    :fromState :ScheduleMachine_AwaitingOwner ;
+    :toState :ScheduleMachine_Paused ;
+    :firedBy :ScheduleMachine_Event_OwnerRecorded .
+
+:ScheduleMachine_S07 a :ScheduleTransition ;
+    rdfs:label "Schedule S07"@en ;
+    :edgeId "S07" ;
+    :fromState :ScheduleMachine_AwaitingOwner ;
+    :toState :ScheduleMachine_AwaitingOwner ;
+    :firedBy :ScheduleMachine_Event_Pause .
 
 
 # spec: MEDULLA-CQ-ORCH-R811.2
@@ -12462,3 +12512,443 @@
     :fromState :ReasoningPauseMachine_Retrying ;
     :toState :ReasoningPauseMachine_Following ;
     :firedBy :ReasoningPauseMachine_Event_ReachEnd .
+
+# spec: MEDULLA-DURABLE-KERNEL-R862.20
+# The engine hold machine. The Rust edge table ENGINE_HOLD_MACHINE is the same table; the
+# ontology test asserts equal edge sets.
+
+:EngineHoldState a owl:Class ;
+    rdfs:label "Engine hold State"@en ;
+    rdfs:comment "A state of the engine hold machine."@en ;
+    rdfs:subClassOf :State .
+
+:EngineHoldTerminalState a owl:Class ;
+    rdfs:label "Engine hold Terminal State"@en ;
+    rdfs:comment "A terminal state of the engine hold machine; the machine has none."@en ;
+    rdfs:subClassOf :TerminalState, :EngineHoldState .
+
+:EngineHoldTransition a owl:Class ;
+    rdfs:label "Engine hold Transition"@en ;
+    rdfs:comment "A transition of the engine hold machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:EngineHoldEvent a owl:Class ;
+    rdfs:label "Engine hold Event"@en ;
+    rdfs:comment "An event of the engine hold machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:EngineHoldGuard a owl:Class ;
+    rdfs:label "Engine hold Guard"@en ;
+    rdfs:comment "A guard of the engine hold machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:EngineHoldMachine a :StateMachine ;
+    rdfs:label "Engine hold machine"@en ;
+    :initialState :EngineHoldMachine_Serving ;
+    :hasState :EngineHoldMachine_Serving, :EngineHoldMachine_Held, :EngineHoldMachine_Released, :EngineHoldMachine_Retired .
+
+:EngineHoldMachine_Serving a :EngineHoldState ;
+    rdfs:label "Engine hold Serving"@en ;
+    rdfs:comment "The engine runs on the directory it was started on."@en ;
+    :storedForm "serving" .
+
+:EngineHoldMachine_Held a :EngineHoldState ;
+    rdfs:label "Engine hold Held"@en ;
+    rdfs:comment "The store was restored or copied, so another engine can still run on the same data."@en ;
+    :storedForm "held" .
+
+:EngineHoldMachine_Released a :EngineHoldState ;
+    rdfs:label "Engine hold Released"@en ;
+    rdfs:comment "A person ended the hold."@en ;
+    :storedForm "released" .
+
+:EngineHoldMachine_Retired a :EngineHoldState ;
+    rdfs:label "Engine hold Retired"@en ;
+    rdfs:comment "The engine was moved to another directory, and none starts here."@en ;
+    :storedForm "retired" .
+
+:EngineHoldMachine_Event_Duplicate a :EngineHoldEvent ;
+    rdfs:label "Engine hold Duplicate"@en ;
+    rdfs:comment "The store was made from a bundle or from another data directory."@en .
+
+:EngineHoldMachine_Event_Release a :EngineHoldEvent ;
+    rdfs:label "Engine hold Release"@en ;
+    rdfs:comment "An administrator ends the hold."@en .
+
+:EngineHoldMachine_Event_Arrive a :EngineHoldEvent ;
+    rdfs:label "Engine hold Arrive"@en ;
+    rdfs:comment "A move into the directory is complete."@en .
+
+:EngineHoldMachine_Event_Retire a :EngineHoldEvent ;
+    rdfs:label "Engine hold Retire"@en ;
+    rdfs:comment "The engine is moved to another directory."@en .
+
+:EngineHoldMachine_Guard_SourceRetired a :EngineHoldGuard ;
+    rdfs:label "Engine hold SourceRetired"@en ;
+    rdfs:comment "No engine can run on the source any more, and the source was not held."@en .
+
+:EngineHoldMachine_H01 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H01"@en ;
+    :edgeId "H01" ;
+    :fromState :EngineHoldMachine_Serving ;
+    :toState :EngineHoldMachine_Held ;
+    :firedBy :EngineHoldMachine_Event_Duplicate .
+
+:EngineHoldMachine_H02 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H02"@en ;
+    :edgeId "H02" ;
+    :fromState :EngineHoldMachine_Released ;
+    :toState :EngineHoldMachine_Held ;
+    :firedBy :EngineHoldMachine_Event_Duplicate .
+
+:EngineHoldMachine_H03 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H03"@en ;
+    :edgeId "H03" ;
+    :fromState :EngineHoldMachine_Retired ;
+    :toState :EngineHoldMachine_Held ;
+    :firedBy :EngineHoldMachine_Event_Duplicate .
+
+:EngineHoldMachine_H04 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H04"@en ;
+    :edgeId "H04" ;
+    :fromState :EngineHoldMachine_Held ;
+    :toState :EngineHoldMachine_Held ;
+    :firedBy :EngineHoldMachine_Event_Duplicate .
+
+:EngineHoldMachine_H05 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H05"@en ;
+    :edgeId "H05" ;
+    :fromState :EngineHoldMachine_Held ;
+    :toState :EngineHoldMachine_Released ;
+    :firedBy :EngineHoldMachine_Event_Release .
+
+:EngineHoldMachine_H06 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H06"@en ;
+    :edgeId "H06" ;
+    :fromState :EngineHoldMachine_Held ;
+    :toState :EngineHoldMachine_Serving ;
+    :guardedBy :EngineHoldMachine_Guard_SourceRetired ;
+    :firedBy :EngineHoldMachine_Event_Arrive .
+
+:EngineHoldMachine_H07 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H07"@en ;
+    :edgeId "H07" ;
+    :fromState :EngineHoldMachine_Serving ;
+    :toState :EngineHoldMachine_Retired ;
+    :firedBy :EngineHoldMachine_Event_Retire .
+
+:EngineHoldMachine_H08 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H08"@en ;
+    :edgeId "H08" ;
+    :fromState :EngineHoldMachine_Released ;
+    :toState :EngineHoldMachine_Retired ;
+    :firedBy :EngineHoldMachine_Event_Retire .
+
+:EngineHoldMachine_H09 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H09"@en ;
+    :edgeId "H09" ;
+    :fromState :EngineHoldMachine_Held ;
+    :toState :EngineHoldMachine_Retired ;
+    :firedBy :EngineHoldMachine_Event_Retire .
+
+
+# spec: MEDULLA-DURABLE-KERNEL-R862.1
+# The restore run machine. The Rust edge table RESTORE_RUN_MACHINE is the same table; the
+# ontology test asserts equal edge sets.
+
+:RestoreRunState a owl:Class ;
+    rdfs:label "Restore run State"@en ;
+    rdfs:comment "A state of the restore run machine."@en ;
+    rdfs:subClassOf :State .
+
+:RestoreRunTerminalState a owl:Class ;
+    rdfs:label "Restore run Terminal State"@en ;
+    rdfs:comment "A terminal state of the restore run machine."@en ;
+    rdfs:subClassOf :TerminalState, :RestoreRunState .
+
+:RestoreRunTransition a owl:Class ;
+    rdfs:label "Restore run Transition"@en ;
+    rdfs:comment "A transition of the restore run machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:RestoreRunEvent a owl:Class ;
+    rdfs:label "Restore run Event"@en ;
+    rdfs:comment "An event of the restore run machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:RestoreRunGuard a owl:Class ;
+    rdfs:label "Restore run Guard"@en ;
+    rdfs:comment "A guard of the restore run machine; the machine has none."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:RestoreRunMachine a :StateMachine ;
+    rdfs:label "Restore run machine"@en ;
+    :initialState :RestoreRunMachine_Begun ;
+    :hasState :RestoreRunMachine_Begun, :RestoreRunMachine_Installed, :RestoreRunMachine_Undoing, :RestoreRunMachine_Held .
+
+:RestoreRunMachine_Begun a :RestoreRunState ;
+    rdfs:label "Restore run Begun"@en ;
+    rdfs:comment "The run creates the store files; some can be missing."@en ;
+    :storedForm "begun" .
+
+:RestoreRunMachine_Installed a :RestoreRunState ;
+    rdfs:label "Restore run Installed"@en ;
+    rdfs:comment "Every store file is complete and durable; the hold is not confirmed yet."@en ;
+    :storedForm "installed" .
+
+:RestoreRunMachine_Undoing a :RestoreRunState ;
+    rdfs:label "Restore run Undoing"@en ;
+    rdfs:comment "The run was refused, and its files are being removed."@en ;
+    :storedForm "undoing" .
+
+:RestoreRunMachine_Held a :RestoreRunTerminalState ;
+    rdfs:label "Restore run Held"@en ;
+    rdfs:comment "The restored engine is held; only the marker file is left to remove."@en ;
+    :storedForm "held" .
+
+:RestoreRunMachine_Event_Install a :RestoreRunEvent ;
+    rdfs:label "Restore run Install"@en ;
+    rdfs:comment "The last store file, and the replay of the archive, is complete."@en .
+
+:RestoreRunMachine_Event_Hold a :RestoreRunEvent ;
+    rdfs:label "Restore run Hold"@en ;
+    rdfs:comment "The engine record says that the engine is held."@en .
+
+:RestoreRunMachine_Event_Undo a :RestoreRunEvent ;
+    rdfs:label "Restore run Undo"@en ;
+    rdfs:comment "The run is refused."@en .
+
+:RestoreRunMachine_Event_Restart a :RestoreRunEvent ;
+    rdfs:label "Restore run Restart"@en ;
+    rdfs:comment "A later run takes the directory over from a run that was killed."@en .
+
+:RestoreRunMachine_Q01 a :RestoreRunTransition ;
+    rdfs:label "Restore run Q01"@en ;
+    :edgeId "Q01" ;
+    :fromState :RestoreRunMachine_Begun ;
+    :toState :RestoreRunMachine_Installed ;
+    :firedBy :RestoreRunMachine_Event_Install .
+
+:RestoreRunMachine_Q02 a :RestoreRunTransition ;
+    rdfs:label "Restore run Q02"@en ;
+    :edgeId "Q02" ;
+    :fromState :RestoreRunMachine_Installed ;
+    :toState :RestoreRunMachine_Held ;
+    :firedBy :RestoreRunMachine_Event_Hold .
+
+:RestoreRunMachine_Q03 a :RestoreRunTransition ;
+    rdfs:label "Restore run Q03"@en ;
+    :edgeId "Q03" ;
+    :fromState :RestoreRunMachine_Begun ;
+    :toState :RestoreRunMachine_Undoing ;
+    :firedBy :RestoreRunMachine_Event_Undo .
+
+:RestoreRunMachine_Q04 a :RestoreRunTransition ;
+    rdfs:label "Restore run Q04"@en ;
+    :edgeId "Q04" ;
+    :fromState :RestoreRunMachine_Installed ;
+    :toState :RestoreRunMachine_Undoing ;
+    :firedBy :RestoreRunMachine_Event_Undo .
+
+:RestoreRunMachine_Q05 a :RestoreRunTransition ;
+    rdfs:label "Restore run Q05"@en ;
+    :edgeId "Q05" ;
+    :fromState :RestoreRunMachine_Begun ;
+    :toState :RestoreRunMachine_Begun ;
+    :firedBy :RestoreRunMachine_Event_Restart .
+
+:RestoreRunMachine_Q06 a :RestoreRunTransition ;
+    rdfs:label "Restore run Q06"@en ;
+    :edgeId "Q06" ;
+    :fromState :RestoreRunMachine_Installed ;
+    :toState :RestoreRunMachine_Begun ;
+    :firedBy :RestoreRunMachine_Event_Restart .
+
+:RestoreRunMachine_Q07 a :RestoreRunTransition ;
+    rdfs:label "Restore run Q07"@en ;
+    :edgeId "Q07" ;
+    :fromState :RestoreRunMachine_Undoing ;
+    :toState :RestoreRunMachine_Begun ;
+    :firedBy :RestoreRunMachine_Event_Restart .
+
+
+# spec: MEDULLA-DURABLE-KERNEL-R862.18
+# The backup bundle machine. The Rust edge table BACKUP_BUNDLE_MACHINE is the same table; the
+# ontology test asserts equal edge sets.
+
+:BackupBundleState a owl:Class ;
+    rdfs:label "Backup bundle State"@en ;
+    rdfs:comment "A state of the backup bundle machine."@en ;
+    rdfs:subClassOf :State .
+
+:BackupBundleTerminalState a owl:Class ;
+    rdfs:label "Backup bundle Terminal State"@en ;
+    rdfs:comment "A terminal state of the backup bundle machine."@en ;
+    rdfs:subClassOf :TerminalState, :BackupBundleState .
+
+:BackupBundleTransition a owl:Class ;
+    rdfs:label "Backup bundle Transition"@en ;
+    rdfs:comment "A transition of the backup bundle machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:BackupBundleEvent a owl:Class ;
+    rdfs:label "Backup bundle Event"@en ;
+    rdfs:comment "An event of the backup bundle machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:BackupBundleGuard a owl:Class ;
+    rdfs:label "Backup bundle Guard"@en ;
+    rdfs:comment "A guard of the backup bundle machine; the machine has none."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:BackupBundleMachine a :StateMachine ;
+    rdfs:label "Backup bundle machine"@en ;
+    :initialState :BackupBundleMachine_Collecting ;
+    :hasState :BackupBundleMachine_Collecting, :BackupBundleMachine_Sealed, :BackupBundleMachine_Failed .
+
+:BackupBundleMachine_Collecting a :BackupBundleState ;
+    rdfs:label "Backup bundle Collecting"@en ;
+    rdfs:comment "The stores are being copied; the bundle is incomplete."@en ;
+    :storedForm "collecting" .
+
+:BackupBundleMachine_Sealed a :BackupBundleTerminalState ;
+    rdfs:label "Backup bundle Sealed"@en ;
+    rdfs:comment "Every store is copied, checked and named with its digest."@en ;
+    :storedForm "sealed" .
+
+:BackupBundleMachine_Failed a :BackupBundleState ;
+    rdfs:label "Backup bundle Failed"@en ;
+    rdfs:comment "The backup was refused; the bundle stays incomplete."@en ;
+    :storedForm "failed" .
+
+:BackupBundleMachine_Event_Seal a :BackupBundleEvent ;
+    rdfs:label "Backup bundle Seal"@en ;
+    rdfs:comment "The last check of the bundle passed."@en .
+
+:BackupBundleMachine_Event_Fail a :BackupBundleEvent ;
+    rdfs:label "Backup bundle Fail"@en ;
+    rdfs:comment "A store can not be copied, or a check failed."@en .
+
+:BackupBundleMachine_Event_Restart a :BackupBundleEvent ;
+    rdfs:label "Backup bundle Restart"@en ;
+    rdfs:comment "The same backup is asked for again."@en .
+
+:BackupBundleMachine_B01 a :BackupBundleTransition ;
+    rdfs:label "Backup bundle B01"@en ;
+    :edgeId "B01" ;
+    :fromState :BackupBundleMachine_Collecting ;
+    :toState :BackupBundleMachine_Sealed ;
+    :firedBy :BackupBundleMachine_Event_Seal .
+
+:BackupBundleMachine_B02 a :BackupBundleTransition ;
+    rdfs:label "Backup bundle B02"@en ;
+    :edgeId "B02" ;
+    :fromState :BackupBundleMachine_Collecting ;
+    :toState :BackupBundleMachine_Failed ;
+    :firedBy :BackupBundleMachine_Event_Fail .
+
+:BackupBundleMachine_B03 a :BackupBundleTransition ;
+    rdfs:label "Backup bundle B03"@en ;
+    :edgeId "B03" ;
+    :fromState :BackupBundleMachine_Collecting ;
+    :toState :BackupBundleMachine_Collecting ;
+    :firedBy :BackupBundleMachine_Event_Restart .
+
+:BackupBundleMachine_B04 a :BackupBundleTransition ;
+    rdfs:label "Backup bundle B04"@en ;
+    :edgeId "B04" ;
+    :fromState :BackupBundleMachine_Failed ;
+    :toState :BackupBundleMachine_Collecting ;
+    :firedBy :BackupBundleMachine_Event_Restart .
+
+
+# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002
+# The object root machine. The Rust edge table OBJECT_ROOT_MACHINE is the same table; the
+# ontology test asserts equal edge sets.
+
+:ObjectRootState a owl:Class ;
+    rdfs:label "Object root State"@en ;
+    rdfs:comment "A state of the object root machine."@en ;
+    rdfs:subClassOf :State .
+
+:ObjectRootTerminalState a owl:Class ;
+    rdfs:label "Object root Terminal State"@en ;
+    rdfs:comment "A terminal state of the object root machine; the machine has none."@en ;
+    rdfs:subClassOf :TerminalState, :ObjectRootState .
+
+:ObjectRootTransition a owl:Class ;
+    rdfs:label "Object root Transition"@en ;
+    rdfs:comment "A transition of the object root machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:ObjectRootEvent a owl:Class ;
+    rdfs:label "Object root Event"@en ;
+    rdfs:comment "An event of the object root machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:ObjectRootGuard a owl:Class ;
+    rdfs:label "Object root Guard"@en ;
+    rdfs:comment "A guard of the object root machine; the machine has none."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:ObjectRootMachine a :StateMachine ;
+    rdfs:label "Object root machine"@en ;
+    :initialState :ObjectRootMachine_Live ;
+    :hasState :ObjectRootMachine_Live, :ObjectRootMachine_Retired .
+
+:ObjectRootMachine_Live a :ObjectRootState ;
+    rdfs:label "Object root Live"@en ;
+    rdfs:comment "The versions belong to the graph that has the name."@en ;
+    :storedForm "live" .
+
+:ObjectRootMachine_Retired a :ObjectRootState ;
+    rdfs:label "Object root Retired"@en ;
+    rdfs:comment "The graph was deleted; a graph that is created under the name begins anew."@en ;
+    :storedForm "retired" .
+
+:ObjectRootMachine_Event_Begin a :ObjectRootEvent ;
+    rdfs:label "Object root Begin"@en ;
+    rdfs:comment "A graph is created under the name."@en .
+
+:ObjectRootMachine_Event_Commit a :ObjectRootEvent ;
+    rdfs:label "Object root Commit"@en ;
+    rdfs:comment "A version is published."@en .
+
+:ObjectRootMachine_Event_Retire a :ObjectRootEvent ;
+    rdfs:label "Object root Retire"@en ;
+    rdfs:comment "The graph is deleted."@en .
+
+:ObjectRootMachine_J01 a :ObjectRootTransition ;
+    rdfs:label "Object root J01"@en ;
+    :edgeId "J01" ;
+    :fromState :ObjectRootMachine_Live ;
+    :toState :ObjectRootMachine_Live ;
+    :firedBy :ObjectRootMachine_Event_Begin .
+
+:ObjectRootMachine_J02 a :ObjectRootTransition ;
+    rdfs:label "Object root J02"@en ;
+    :edgeId "J02" ;
+    :fromState :ObjectRootMachine_Live ;
+    :toState :ObjectRootMachine_Live ;
+    :firedBy :ObjectRootMachine_Event_Commit .
+
+:ObjectRootMachine_J03 a :ObjectRootTransition ;
+    rdfs:label "Object root J03"@en ;
+    :edgeId "J03" ;
+    :fromState :ObjectRootMachine_Live ;
+    :toState :ObjectRootMachine_Retired ;
+    :firedBy :ObjectRootMachine_Event_Retire .
+
+:ObjectRootMachine_J04 a :ObjectRootTransition ;
+    rdfs:label "Object root J04"@en ;
+    :edgeId "J04" ;
+    :fromState :ObjectRootMachine_Retired ;
+    :toState :ObjectRootMachine_Live ;
+    :firedBy :ObjectRootMachine_Event_Begin .
+
+:ObjectRootMachine_J05 a :ObjectRootTransition ;
+    rdfs:label "Object root J05"@en ;
+    :edgeId "J05" ;
+    :fromState :ObjectRootMachine_Retired ;
+    :toState :ObjectRootMachine_Retired ;
+    :firedBy :ObjectRootMachine_Event_Retire .

@@ -125,6 +125,81 @@ pub fn ignored_settings_entry() -> Option<Warmup> {
     })
 }
 
+/// The name the report lists the audit lines that were not written under.
+pub const UNWRITTEN_AUDITS_NAME: &str = "audit_chain";
+
+/// How many audit lines were not written since the start, the time of the first and the refusal
+/// of the last.
+static UNWRITTEN_AUDITS: std::sync::Mutex<Option<(u64, u64, String)>> = std::sync::Mutex::new(None);
+
+const UNWRITTEN_AUDITS_POISONED: &str = "the count of unwritten audit lines is poisoned";
+
+/// Note an audit line that the store did not take, with its refusal and the time.
+pub fn note_audit_unwritten(refusal: &str, at_unix_ms: u64) {
+    let code = refusal.split(':').next().unwrap_or_default().to_string();
+    let mut noted = UNWRITTEN_AUDITS.lock().expect(UNWRITTEN_AUDITS_POISONED);
+    let (count, since) = noted
+        .as_ref()
+        .map_or((0, at_unix_ms), |(count, since, _)| (*count, *since));
+    *noted = Some((count + 1, since, code));
+}
+
+/// The failed entry that counts the audit lines that were not written, or `None`. A line that is
+/// missing stays missing, so the entry stays until the engine starts again. It does not make the
+/// engine not ready (MEDULLA-IDENTITY-R610.5).
+pub fn unwritten_audits_entry() -> Option<Warmup> {
+    let noted = UNWRITTEN_AUDITS
+        .lock()
+        .expect(UNWRITTEN_AUDITS_POISONED)
+        .clone();
+    noted.map(|(count, since_unix_ms, code)| Warmup {
+        name: UNWRITTEN_AUDITS_NAME.to_string(),
+        state_text: "failed".to_string(),
+        since_unix_ms,
+        took_ms: None,
+        waiting: 0,
+        waited_calls: 0,
+        waited_ms: 0,
+        gave_up: 0,
+        reason: Some(format!(
+            "audit lines that were not written since the start: {count}; the last refusal: \
+             {code}. The log names each one"
+        )),
+    })
+}
+
+/// The name the report lists the hold of a restored engine under.
+pub const ENGINE_HOLD_NAME: &str = "engine_hold";
+
+/// The state text of a held engine.
+pub const HELD_STATE: &str = "held";
+
+static ENGINE_HOLD: std::sync::RwLock<Option<(String, u64)>> = std::sync::RwLock::new(None);
+
+const ENGINE_HOLD_POISONED: &str = "the noted hold of the engine is poisoned";
+
+/// Note the reason of the hold and its start in Unix milliseconds, or that the engine is not held.
+pub fn note_engine_hold(hold: Option<(String, u64)>) {
+    *ENGINE_HOLD.write().expect(ENGINE_HOLD_POISONED) = hold;
+}
+
+/// The entry that says the engine is held and why, or `None`. A held engine answers reads and
+/// writes, so the entry does not make it not ready (MEDULLA-DURABLE-KERNEL-R862.20).
+pub fn engine_hold_entry() -> Option<Warmup> {
+    let hold = ENGINE_HOLD.read().expect(ENGINE_HOLD_POISONED).clone();
+    hold.map(|(reason, since_unix_ms)| Warmup {
+        name: ENGINE_HOLD_NAME.to_string(),
+        state_text: HELD_STATE.to_string(),
+        since_unix_ms,
+        took_ms: None,
+        waiting: 0,
+        waited_calls: 0,
+        waited_ms: 0,
+        gave_up: 0,
+        reason: Some(reason),
+    })
+}
+
 /// The most blockers one report lists.
 pub const MAX_HEALTH_BLOCKERS: usize = 100;
 
@@ -199,7 +274,7 @@ pub struct Warmup {
     /// What is being warmed, for example `owl_core`.
     pub name: String,
     /// The stored text of the component's own typed fill state: `idle`, `filling`, `ready` or
-    /// `failed`. The wire key stays `state` (MEDULLA-CONTRACT-R063): this report renders the
+    /// `failed`; `held` for the hold of a restored engine. The wire key stays `state` (MEDULLA-CONTRACT-R063): this report renders the
     /// text of a state that lives above this crate, so the field is named for the text.
     #[serde(rename = "state")]
     pub state_text: String,
