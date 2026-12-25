@@ -172,7 +172,8 @@ fn a_ledger_walked_side_by_side_counts_every_row_and_refuses_each_fault() {
                 key: at.to_string(),
                 payload: vec![1],
                 headers: Default::default(),
-            }];
+            }]
+            .into();
             one.reseal_envelope(Digest256::from_bytes([1_u8; 32]))
                 .unwrap();
             apply_batch(&fixture, &owner, &one);

@@ -104,7 +104,7 @@ pub(super) fn instance_batch(
         version_expectation: VersionExpectation::Native(expected_version),
         fencing_token: None,
         authoritative_state: None,
-        operations: vec![operation.clone()],
+        operations: vec![operation.clone()].into(),
         outbox: vec![MutationOutboxIntent {
             topic: "engine.statechart-instance.transitioned".to_string(),
             key: batch_id,
@@ -112,7 +112,8 @@ pub(super) fn instance_batch(
             // The server-hashed owner of the instance. The actor is already an
             // opaque scope; never emit a raw label.
             headers: std::collections::BTreeMap::from([("actor".to_string(), actor_digest)]),
-        }],
+        }]
+        .into(),
         created_at_ms: instance.updated_at_ms.max(0) as u64,
     };
     // Intents the caller asks to commit with this transition (MEDULLA-DECISION-ENGINE-R073.6):
@@ -214,13 +215,14 @@ pub(super) fn definition_batch(
         version_expectation: VersionExpectation::Native(expected_version),
         fencing_token: None,
         authoritative_state: None,
-        operations: vec![operation.clone()],
+        operations: vec![operation.clone()].into(),
         outbox: vec![MutationOutboxIntent {
             topic: "engine.statechart-definition.stored".to_string(),
             key: batch_id,
             payload: rmp_serde::to_vec_named(&operation).map_err(codec_err)?,
             headers: std::collections::BTreeMap::new(),
-        }],
+        }]
+        .into(),
         created_at_ms: 0,
     };
     batch
@@ -293,13 +295,14 @@ pub(super) fn creation_batch(
         version_expectation: VersionExpectation::Native(expected_version),
         fencing_token: None,
         authoritative_state: None,
-        operations: vec![operation.clone()],
+        operations: vec![operation.clone()].into(),
         outbox: vec![MutationOutboxIntent {
             topic: "engine.statechart-instance.instantiated".to_string(),
             key: batch_id,
             payload: rmp_serde::to_vec_named(&operation).map_err(codec_err)?,
             headers: std::collections::BTreeMap::from([("actor".to_string(), actor_digest)]),
-        }],
+        }]
+        .into(),
         created_at_ms: instance.updated_at_ms.max(0) as u64,
     };
     batch

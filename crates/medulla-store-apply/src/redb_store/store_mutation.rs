@@ -981,13 +981,15 @@ mod outbox_reactivation_tests {
                     node_id: node.into(),
                     properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({})).unwrap(),
                 },
-            }],
+            }]
+            .into(),
             outbox: vec![MutationOutboxIntent {
                 topic: TOPIC.into(),
                 key: id.into(),
                 payload: vec![1],
                 headers: Default::default(),
-            }],
+            }]
+            .into(),
             created_at_ms: 1,
         };
         batch

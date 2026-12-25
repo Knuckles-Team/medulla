@@ -68,8 +68,9 @@ fn batch() -> MutationBatch {
             method: Method::RemoveNode {
                 node_id: "n".into(),
             },
-        }],
-        outbox: Vec::new(),
+        }]
+        .into(),
+        outbox: Default::default(),
         created_at_ms: 10,
     };
     // Mint the envelope over the FINAL body, exactly as the compile path
@@ -440,8 +441,9 @@ fn stored_query_call_batch() -> MutationBatch {
                 version: None,
                 args: BTreeMap::new(),
             },
-        }],
-        outbox: Vec::new(),
+        }]
+        .into(),
+        outbox: Default::default(),
         created_at_ms: 10,
     };
     batch

@@ -368,7 +368,8 @@ fn terminal_extension_batch(
             retryable,
             now_ms: 1_000,
         },
-    }];
+    }]
+    .into();
     let bundle = &extension.outcome_bundle;
     let completeness = serde_json::to_value(bundle.completeness)
         .unwrap()
@@ -515,7 +516,8 @@ fn seed_and_claim_terminal_work_item(
         surface: MutationSurface::Transaction,
         domain: DurabilityDomain::GraphRows,
         method: delegated_work_item_method(work_item_id, 3),
-    }];
+    }]
+    .into();
     seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -650,7 +652,7 @@ fn mutation_batch_write_budgets_leave_no_graph_or_receipt_effects() {
     {
         let db = open(&collection_path);
         let mut mutation = batch("batch-excessive-collection", "idem-excessive-collection");
-        mutation.outbox = vec![mutation.outbox[0].clone(); 100_001];
+        mutation.outbox = vec![mutation.outbox[0].clone(); 100_001].into();
         mutation
             .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
@@ -1062,7 +1064,8 @@ fn public_batch_reopens_and_replays_edges_vectors_and_tombstones_once() {
         surface: MutationSurface::Graph,
         domain: DurabilityDomain::GraphRows,
         method: public_batch_method(operations),
-    }];
+    }]
+    .into();
     initial
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
@@ -1130,7 +1133,8 @@ fn public_batch_reopens_and_replays_edges_vectors_and_tombstones_once() {
         method: public_batch_method(serde_json::json!([
             {"op": "remove_node", "id": "a"}
         ])),
-    }];
+    }]
+    .into();
     removal
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
@@ -1597,7 +1601,8 @@ fn public_batch_upsert_node_merges_durable_fields_across_reopen() {
                 "nested": {"left": 1, "right": 2}
             }
         }])),
-    }];
+    }]
+    .into();
     seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -1620,7 +1625,8 @@ fn public_batch_upsert_node_merges_durable_fields_across_reopen() {
             },
             {"op": "upsert_node", "id": "created", "properties": {"created": true}}
         ])),
-    }];
+    }]
+    .into();
     upsert
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
@@ -1681,7 +1687,8 @@ fn malformed_or_state_invalid_public_batch_rolls_back_all_rows() {
             surface: MutationSurface::Graph,
             domain: DurabilityDomain::GraphRows,
             method,
-        }];
+        }]
+        .into();
         mutation
             .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
@@ -1724,7 +1731,8 @@ fn commit_work_item_result_co_commits_provenance_add_node_operations() {
         surface: MutationSurface::Transaction,
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("work-bundle-1", 3),
-    }];
+    }]
+    .into();
     seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -1785,7 +1793,8 @@ fn commit_work_item_result_co_commits_provenance_add_node_operations() {
             domain: DurabilityDomain::GraphSnapshot,
             method: node("outcome:bundle-1", 22),
         },
-    ];
+    ]
+    .into();
     terminal.outbox[0].key = terminal.batch_id.clone();
     terminal
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
@@ -1836,7 +1845,8 @@ fn commit_work_item_result_batch_rejects_a_disallowed_accompanying_method() {
         surface: MutationSurface::Transaction,
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("work-disallowed-1", 3),
-    }];
+    }]
+    .into();
     seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -1895,7 +1905,8 @@ fn commit_work_item_result_batch_rejects_a_disallowed_accompanying_method() {
                 node_id: "work-disallowed-1".into(),
             },
         },
-    ];
+    ]
+    .into();
     terminal.outbox[0].key = terminal.batch_id.clone();
     terminal
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
@@ -1941,7 +1952,8 @@ fn commit_work_item_result_batch_rejects_more_than_one_terminal_operation() {
             domain: DurabilityDomain::GraphRows,
             method: ready_work_item_method("work-double-2", 3),
         },
-    ];
+    ]
+    .into();
     seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -2023,7 +2035,8 @@ fn commit_work_item_result_batch_rejects_more_than_one_terminal_operation() {
                 now_ms: 1_000,
             },
         },
-    ];
+    ]
+    .into();
     terminal.outbox[0].key = terminal.batch_id.clone();
     terminal
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
@@ -2067,7 +2080,8 @@ fn generic_work_item_claim_enforces_tenant_in_flight_limit() {
             domain: DurabilityDomain::GraphRows,
             method: ready_work_item_method("ready", 3),
         },
-    ];
+    ]
+    .into();
     seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -2109,7 +2123,7 @@ fn generic_work_item_claim_enforces_tenant_in_flight_limit() {
                 max_tenant_in_flight: 1,
             },
         },
-    }];
+    }].into();
     claim
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
@@ -2162,7 +2176,8 @@ fn exact_work_item_claim_cannot_bypass_tenant_in_flight_limit() {
             domain: DurabilityDomain::GraphRows,
             method: ready_work_item_method("ready", 3),
         },
-    ];
+    ]
+    .into();
     seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -2206,7 +2221,8 @@ fn exact_work_item_claim_cannot_bypass_tenant_in_flight_limit() {
                 max_tenant_in_flight: 1,
             },
         },
-    }];
+    }]
+    .into();
     claim
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
@@ -2250,7 +2266,8 @@ fn expired_exhausted_work_item_is_terminalized_without_an_over_ceiling_claim() {
         surface: MutationSurface::Transaction,
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("exhausted", 3),
-    }];
+    }]
+    .into();
     seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -2351,7 +2368,8 @@ fn generic_claim_reaps_exhausted_lease_then_claims_a_different_ready_item() {
             domain: DurabilityDomain::GraphRows,
             method: ready_work_item_method("runnable", 3),
         },
-    ];
+    ]
+    .into();
     seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -2465,7 +2483,8 @@ fn renew_lease_on_a_missing_work_item_still_carries_changed_work_item_ids() {
             now_ms: 1_000,
             lease_ms: 10_000,
         },
-    }];
+    }]
+    .into();
     renew
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
@@ -2517,7 +2536,8 @@ fn renew_lease_that_is_fenced_still_carries_changed_work_item_ids() {
         surface: MutationSurface::Transaction,
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("leased", 3),
-    }];
+    }]
+    .into();
     seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -2554,7 +2574,8 @@ fn renew_lease_that_is_fenced_still_carries_changed_work_item_ids() {
             now_ms: 1_000,
             lease_ms: 10_000,
         },
-    }];
+    }]
+    .into();
     renew
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
@@ -2600,7 +2621,8 @@ fn last_permitted_reclaim_survives_restart_but_the_next_reclaim_dead_letters() {
             surface: MutationSurface::Transaction,
             domain: DurabilityDomain::GraphRows,
             method: ready_work_item_method("boundary", 3),
-        }];
+        }]
+        .into();
         seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
@@ -2701,7 +2723,8 @@ fn cas_work_item_metadata_deterministic_conflict_never_silently_overwrites() {
         surface: MutationSurface::Transaction,
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("cas-a", 3),
-    }];
+    }]
+    .into();
     seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -2755,7 +2778,8 @@ fn cas_work_item_metadata_deterministic_conflict_never_silently_overwrites() {
                     now_ms: 1_000,
                 },
             },
-        }];
+        }]
+        .into();
         op.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
@@ -2844,7 +2868,8 @@ fn cas_work_item_metadata_real_concurrent_race_has_exactly_one_winner() {
         surface: MutationSurface::Transaction,
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("cas-race", 3),
-    }];
+    }]
+    .into();
     seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -2905,7 +2930,8 @@ fn cas_work_item_metadata_real_concurrent_race_has_exactly_one_winner() {
                     now_ms: 1_000,
                 },
             },
-        }];
+        }]
+        .into();
         op.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
@@ -3026,7 +3052,8 @@ fn cas_work_item_metadata_missing_row_is_not_found() {
                 now_ms: 1_000,
             },
         },
-    }];
+    }]
+    .into();
     op.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -3077,7 +3104,8 @@ fn cas_work_item_metadata_applied_write_survives_restart() {
             surface: MutationSurface::Transaction,
             domain: DurabilityDomain::GraphRows,
             method: ready_work_item_method("cas-restart", 3),
-        }];
+        }]
+        .into();
         seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
@@ -3127,7 +3155,8 @@ fn cas_work_item_metadata_applied_write_survives_restart() {
                     now_ms: 1_000,
                 },
             },
-        }];
+        }]
+        .into();
         apply
             .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
@@ -3177,7 +3206,8 @@ fn work_item_status_commits_atomically_across_kill9() {
                 }))
                 .unwrap(),
             },
-        }];
+        }]
+        .into();
         seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
@@ -3208,7 +3238,8 @@ fn work_item_status_commits_atomically_across_kill9() {
                     max_tenant_in_flight: 64,
                 },
             },
-        }];
+        }]
+        .into();
         claim
             .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
@@ -3292,7 +3323,8 @@ fn crossmodal_batch_recovers_rows_status_vector_and_outbox_together() {
                 .to_string(),
             idempotency_key: None,
         },
-    }];
+    }]
+    .into();
     mutation
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
@@ -3552,7 +3584,8 @@ fn staged_state_commit_replaces_rows_and_replays_without_reexecution() {
             query: "sha256:opaque".to_string(),
             idempotency_key: None,
         },
-    }];
+    }]
+    .into();
     mutation.authoritative_state = Some(
         medulla_protocol_types::mutation_batch::MutationStateDescriptor {
             algorithm: "sha256".to_string(),
@@ -3744,7 +3777,8 @@ fn staged_row_delta_updates_only_affected_durable_rows() {
             query: "sha256-row-delta-schema-sources:opaque".to_string(),
             idempotency_key: None,
         },
-    }];
+    }]
+    .into();
     mutation.authoritative_state = Some(
         medulla_protocol_types::mutation_batch::MutationStateDescriptor {
             algorithm: medulla_kernel::graph_delta::ROW_DELTA_ALGORITHM.to_string(),
@@ -3851,7 +3885,8 @@ fn failed_row_delta_commit_does_not_publish_schema_sources() {
             inferences: false,
             shapes: "sha256:policy-receipt".to_string(),
         },
-    }];
+    }]
+    .into();
     mutation.authoritative_state = Some(
         medulla_protocol_types::mutation_batch::MutationStateDescriptor {
             algorithm: medulla_kernel::graph_delta::ROW_DELTA_ALGORITHM.to_string(),
@@ -3961,7 +3996,8 @@ fn lifecycle_adapter_commits_meta_and_delete_before_registry_publication() {
             graph_name: "graph-a".to_string(),
             graph_type: GraphType::Agent,
         },
-    }];
+    }]
+    .into();
     create
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
@@ -3988,7 +4024,8 @@ fn lifecycle_adapter_commits_meta_and_delete_before_registry_publication() {
         method: Method::DeleteGraph {
             graph_name: "graph-a".to_string(),
         },
-    }];
+    }]
+    .into();
     delete
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
@@ -4044,7 +4081,8 @@ fn delete_graph_purges_prior_incarnation_mutation_authority() {
             graph_name: "graph-a".to_string(),
             graph_type: GraphType::Agent,
         },
-    }];
+    }]
+    .into();
     create
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
@@ -4085,7 +4123,8 @@ fn delete_graph_purges_prior_incarnation_mutation_authority() {
         method: Method::DeleteGraph {
             graph_name: "graph-a".to_string(),
         },
-    }];
+    }]
+    .into();
     delete
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
@@ -4133,7 +4172,8 @@ fn delete_graph_purges_prior_incarnation_mutation_authority() {
             graph_name: "graph-a".to_string(),
             graph_type: GraphType::Agent,
         },
-    }];
+    }]
+    .into();
     recreate
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
@@ -4179,7 +4219,8 @@ fn purge_graph_rows_removes_all_lifecycle_owned_mutation_state() {
             graph_name: "graph-a".to_string(),
             graph_type: GraphType::Agent,
         },
-    }];
+    }]
+    .into();
     create
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
@@ -5008,7 +5049,8 @@ fn defer_work_item_returns_leased_item_to_ready_with_bumped_epoch() {
         surface: MutationSurface::Graph,
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("work-defer", 3),
-    }];
+    }]
+    .into();
     seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -5052,7 +5094,8 @@ fn defer_work_item_returns_leased_item_to_ready_with_bumped_epoch() {
             reason_ref: Some("reason:sha256:one".into()),
             now_ms: 1_000,
         },
-    }];
+    }]
+    .into();
     defer
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
@@ -5101,7 +5144,8 @@ fn cancel_work_item_marks_ready_item_cancelled_and_replay_is_a_noop() {
         surface: MutationSurface::Graph,
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("work-cancel", 3),
-    }];
+    }]
+    .into();
     seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -5132,7 +5176,8 @@ fn cancel_work_item_marks_ready_item_cancelled_and_replay_is_a_noop() {
             now_ms: 1_000,
             canceller: None,
         },
-    }];
+    }]
+    .into();
     cancel
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
@@ -5217,7 +5262,8 @@ fn terminal_extension_commits_rows_outbox_and_replays_after_reopen() {
         surface: MutationSurface::Transaction,
         domain: DurabilityDomain::GraphRows,
         method: delegated_work_item_method("work-extension-success", 3),
-    }];
+    }]
+    .into();
     seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -5633,7 +5679,8 @@ fn prepare_negative_terminal_case(
                 surface: MutationSurface::Transaction,
                 domain: DurabilityDomain::GraphRows,
                 method: delegated_work_item_method("work-extension-fenced", 3),
-            }];
+            }]
+            .into();
             seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
             ))
@@ -5680,7 +5727,8 @@ fn prepare_negative_terminal_case(
                 surface: MutationSurface::Transaction,
                 domain: DurabilityDomain::GraphRows,
                 method: delegated_work_item_method("work-extension-noop", 3),
-            }];
+            }]
+            .into();
             seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
             ))
@@ -5701,7 +5749,8 @@ fn prepare_negative_terminal_case(
                     now_ms: 1_000,
                     canceller: None,
                 },
-            }];
+            }]
+            .into();
             cancel
                 .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
                     [1_u8; 32],
@@ -5727,7 +5776,8 @@ fn prepare_negative_terminal_case(
                 surface: MutationSurface::Transaction,
                 domain: DurabilityDomain::GraphRows,
                 method: delegated_work_item_method("work-extension-retry", 3),
-            }];
+            }]
+            .into();
             seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
             ))
@@ -5845,7 +5895,8 @@ fn terminal_extension_rejects_preexisting_receipt_ids_atomically() {
                     .clone(),
             },
         },
-    ];
+    ]
+    .into();
     seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -5984,7 +6035,8 @@ fn every_commit_path_publishes_at_the_chokepoint_and_a_lost_fence_rolls_back() {
                 query: "sha256:opaque".to_string(),
                 idempotency_key: None,
             },
-        }];
+        }]
+        .into();
         mutation.authoritative_state = Some(
             medulla_protocol_types::mutation_batch::MutationStateDescriptor {
                 algorithm: "sha256".to_string(),

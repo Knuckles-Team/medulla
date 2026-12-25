@@ -242,8 +242,8 @@ async fn committed_multi_intent_receipt_binds_all_effects_and_survives_replay() 
                 noun: "connector pack",
             },
             PackWriteEffects {
-                operations: record.batch.operations.clone(),
-                outbox: intents.clone(),
+                operations: record.batch.operations.clone().into(),
+                outbox: intents.clone().into(),
             },
             |_, _| panic!("replay must not apply owner rows"),
         )

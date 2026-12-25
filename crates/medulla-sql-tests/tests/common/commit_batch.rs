@@ -54,13 +54,15 @@ pub fn batch(store: &TableStore, batch_id: &str, idempotency_key: &str) -> Mutat
                     .to_string(),
                 idempotency_key: None,
             },
-        }],
+        }]
+        .into(),
         outbox: vec![MutationOutboxIntent {
             topic: "engine.projection.rebuild".to_string(),
             key: batch_id.to_string(),
             payload: vec![1],
             headers: Default::default(),
-        }],
+        }]
+        .into(),
         created_at_ms: 100,
     };
     batch

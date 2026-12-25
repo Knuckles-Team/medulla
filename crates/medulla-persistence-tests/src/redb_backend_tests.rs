@@ -132,13 +132,15 @@ fn caller_outbox_batch(graph: &str, batch_id: &str) -> MutationBatch {
                 node_id: "backend-outbox-node".to_string(),
                 properties_msgpack: props(serde_json::json!({"source": "backend"})),
             },
-        }],
+        }]
+        .into(),
         outbox: vec![MutationOutboxIntent {
             topic: "projection.backend".to_string(),
             key: batch_id.to_string(),
             payload: rmp_serde::to_vec_named(&serde_json::json!({"event": "backend"})).unwrap(),
             headers: std::collections::BTreeMap::from([(MUTATION_ACTOR_HEADER.to_string(), actor)]),
-        }],
+        }]
+        .into(),
         created_at_ms: 10,
     };
     let schema_digest = batch
