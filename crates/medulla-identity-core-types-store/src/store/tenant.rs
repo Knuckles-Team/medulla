@@ -38,9 +38,39 @@ impl IdentityStore {
         principal: &str,
         graph: &str,
     ) -> Result<(), IdentityRefusal> {
-        let role_id = format!("graph-sha256:{:x}", Sha256::digest(graph.as_bytes()));
         let grants = read_write_grants(ResourceSelector::Graph(graph.to_string()));
-        self.bind_graph_role(principal, role_id, grants)
+        self.bind_graph_role(principal, exact_role_id(graph), grants)
+    }
+
+    /// Bind an active managed principal to the role that reads exactly `resource`, the reserved
+    /// name of one foreign source (MEDULLA-UNIFIED-DATA-PLANE-R765). Returns whether the
+    /// principal did not hold it before.
+    pub fn bind_exact_read(
+        &mut self,
+        principal: &str,
+        resource: &str,
+    ) -> Result<bool, IdentityRefusal> {
+        let role_id = exact_role_id(resource);
+        let held = self
+            .users
+            .get(principal)
+            .is_some_and(|user| user.roles.contains(&role_id));
+        let grant = RoleGraphGrant {
+            resource: ResourceSelector::Graph(resource.to_string()),
+            action: RbacAction::Read,
+            effect: GrantEffect::Allow,
+        };
+        self.bind_graph_role(principal, role_id, vec![grant])?;
+        Ok(!held)
+    }
+
+    /// Take the role of [`Self::bind_exact_read`] from `principal`, active or not. Returns
+    /// whether the principal held it.
+    pub fn unbind_exact_read(&mut self, principal: &str, resource: &str) -> bool {
+        let role_id = exact_role_id(resource);
+        self.users
+            .get_mut(principal)
+            .is_some_and(|user| user.roles.remove(&role_id))
     }
 
     /// Bind `principal` to `role_id` holding exactly `grants`. An existing
@@ -85,6 +115,16 @@ impl IdentityStore {
             .insert(role_id);
         Ok(())
     }
+}
+
+/// The id of the engine's role for exactly one resource; `end_graph_access` removes it by its
+/// prefix.
+fn exact_role_id(resource: &str) -> String {
+    format!(
+        "{}{:x}",
+        super::graph_end::EXACT_GRAPH_ROLE_PREFIX,
+        Sha256::digest(resource.as_bytes())
+    )
 }
 
 pub(super) fn read_write_grants(resource: ResourceSelector) -> Vec<RoleGraphGrant> {

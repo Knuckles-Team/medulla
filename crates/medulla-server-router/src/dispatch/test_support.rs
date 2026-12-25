@@ -130,7 +130,7 @@ pub fn durable_provisioned_state(principals: &[&str]) -> Arc<RwLock<ServerState>
 
 /// Bootstrap the System identity on `layer` and register `principals` as ordinary agents
 /// holding a role that reads and writes the shared graph.
-fn provisioned_layer(
+pub fn provisioned_layer(
     mut layer: medulla_isolation::isolation::IsolationLayer,
     principals: &[&str],
 ) -> medulla_isolation::isolation::IsolationLayer {

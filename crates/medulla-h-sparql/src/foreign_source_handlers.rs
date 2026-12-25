@@ -163,6 +163,18 @@ fn source_not_found(req_id: u64, name: &str) -> Response {
     )
 }
 
+/// Who changes the shares of a source, for the audit entry.
+fn share_actor<'a>(
+    owner: &'a medulla_server_api_knob_config::carrier::CarrierAuthority,
+    target: &ContractWriteTarget<'_>,
+) -> medulla_server_ops::api::query_txn::foreign_share::ShareActor<'a> {
+    medulla_server_ops::api::query_txn::foreign_share::ShareActor {
+        principal: owner.agent_id(),
+        now_ms: target.clock.now_ms(),
+        tenant: Some(target.verified_context.tenant().to_string()),
+    }
+}
+
 /// The checks a share or unshare passes before it changes anything: the source is visible to
 /// the caller (`SOURCE_NOT_FOUND`), the caller owns it (`SOURCE_OWNER_REQUIRED`) and the
 /// grantee list is within bounds.
@@ -172,19 +184,19 @@ fn check_share_request(
     owner: &medulla_server_api_knob_config::carrier::CarrierAuthority,
     name: &str,
     grantees: &[String],
-) -> Result<(), String> {
+) -> Result<String, String> {
     use {
         medulla_source_types::foreign_source_catalog::MAX_SHARE_GRANTEES,
         medulla_source_types::foreign_source_catalog::SOURCE_NOT_FOUND,
         medulla_source_types::foreign_source_catalog::SOURCE_OWNER_REQUIRED,
     };
-    if catalog.owns_source(owner, name) {
+    if let Some(registered_by) = catalog.registered_by(owner, name) {
         if grantees.is_empty() || grantees.len() > MAX_SHARE_GRANTEES {
             return Err(format!(
                 "INVALID_ARGUMENT: a share names 1 to {MAX_SHARE_GRANTEES} principals"
             ));
         }
-        return Ok(());
+        return Ok(registered_by);
     }
     // A source the caller can address only through a share is visible, not owned.
     Err(
@@ -253,6 +265,22 @@ pub async fn try_handle(
             // EH-378: provision the source's share role (assigned to nobody) under the
             // same write lock as the registration, so a registered source always has one.
             let mut s = call.state.write().await;
+            // Another agent of the same principal takes the name over: the earlier agent's source
+            // is gone, so its shares end here as in a detach.
+            if let Some(earlier) = s
+                .foreign_sources()
+                .registered_by(&owner, &name)
+                .filter(|earlier| earlier != owner.agent_id())
+            {
+                if let Err(error) = medulla_server_ops::api::query_txn::foreign_share::end_shares(
+                    &mut s.isolation,
+                    &earlier,
+                    &name,
+                    share_actor(&owner, target),
+                ) {
+                    return Ok(Response::err(req_id, error));
+                }
+            }
             if let Err(error) =
                 medulla_server_ops::api::query_txn::foreign_share::provision_share_role(
                     &mut s.isolation,
@@ -371,16 +399,22 @@ pub async fn try_handle(
                 Err(refusal) => return Ok(*refusal),
             };
             let mut s = call.state.write().await;
-            if let Err(error) =
-                check_share_request(&s.foreign_sources(), &s.isolation, &owner, &name, &grantees)
-            {
-                return Ok(Response::err(req_id, error));
-            }
-            if let Err(error) = medulla_server_ops::api::query_txn::foreign_share::share_source(
-                &mut s.isolation,
-                owner.agent_id(),
+            let registered_by = match check_share_request(
+                &s.foreign_sources(),
+                &s.isolation,
+                &owner,
                 &name,
                 &grantees,
+            ) {
+                Ok(registered_by) => registered_by,
+                Err(error) => return Ok(Response::err(req_id, error)),
+            };
+            if let Err(error) = medulla_server_ops::api::query_txn::foreign_share::share_source(
+                &mut s.isolation,
+                &registered_by,
+                &name,
+                &grantees,
+                share_actor(&owner, target),
             ) {
                 return Ok(Response::err(req_id, error));
             }
@@ -397,16 +431,22 @@ pub async fn try_handle(
                 Err(refusal) => return Ok(*refusal),
             };
             let mut s = call.state.write().await;
-            if let Err(error) =
-                check_share_request(&s.foreign_sources(), &s.isolation, &owner, &name, &grantees)
-            {
-                return Ok(Response::err(req_id, error));
-            }
-            if let Err(error) = medulla_server_ops::api::query_txn::foreign_share::unshare_source(
-                &mut s.isolation,
-                owner.agent_id(),
+            let registered_by = match check_share_request(
+                &s.foreign_sources(),
+                &s.isolation,
+                &owner,
                 &name,
                 &grantees,
+            ) {
+                Ok(registered_by) => registered_by,
+                Err(error) => return Ok(Response::err(req_id, error)),
+            };
+            if let Err(error) = medulla_server_ops::api::query_txn::foreign_share::unshare_source(
+                &mut s.isolation,
+                &registered_by,
+                &name,
+                &grantees,
+                share_actor(&owner, target),
             ) {
                 return Ok(Response::err(req_id, error));
             }
@@ -424,8 +464,23 @@ pub async fn try_handle(
                 Ok(owner) => owner,
                 Err(refusal) => return Ok(*refusal),
             };
-            let s = call.state.read().await;
-            s.foreign_sources().detach(&owner, &name);
+            let mut s = call.state.write().await;
+            // MEDULLA-UNIFIED-DATA-PLANE-R769: the shares end first, durably and under the lock
+            // of the removal, so no source of this name is ever seen by an earlier grantee. The
+            // catalog is empty after a restart; the shares under the caller's own name end then.
+            let catalog = s.foreign_sources();
+            let registered_by = catalog
+                .registered_by(&owner, &name)
+                .unwrap_or_else(|| owner.agent_id().to_string());
+            if let Err(error) = medulla_server_ops::api::query_txn::foreign_share::end_shares(
+                &mut s.isolation,
+                &registered_by,
+                &name,
+                share_actor(&owner, target),
+            ) {
+                return Ok(Response::err(req_id, error));
+            }
+            catalog.detach(&owner, &name);
             drop(s);
             Ok(Response::ok(
                 req_id,

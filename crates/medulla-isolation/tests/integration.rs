@@ -5,3 +5,6 @@
 mod marking_propagation;
 #[path = "scope_bound.rs"]
 mod scope_bound;
+#[cfg(feature = "security")]
+#[path = "source_share.rs"]
+mod source_share;

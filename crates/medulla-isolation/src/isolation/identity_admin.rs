@@ -53,7 +53,14 @@ impl IsolationLayer {
         let _ = self.try_register_agent(identity);
     }
 
+    /// Register or replace an identity the identity store does not own. The identity of a managed
+    /// principal is rebuilt from the store at each of its operations, so a role written here
+    /// would be lost: it is refused (`IDENTITY_STORE_MANAGED`), and its rights go to the store.
     pub fn try_register_agent(&mut self, identity: AgentIdentity) -> Result<(), String> {
+        #[cfg(feature = "security")]
+        if self.rbac.identity_store().manages(&identity.agent_id) {
+            return Err(super::STORE_MANAGED.to_string());
+        }
         let agent_id = identity.agent_id.clone();
         let previous = self.agents.insert(agent_id.clone(), identity);
         #[cfg(feature = "security")]

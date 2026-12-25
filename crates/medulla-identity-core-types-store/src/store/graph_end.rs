@@ -7,7 +7,7 @@ use medulla_identity_core_types::identity::policy_bundle::PolicyBundleScope;
 use super::IdentityStore;
 
 /// The prefix of the role the engine issues for one exact graph.
-const EXACT_GRAPH_ROLE_PREFIX: &str = "graph-sha256:";
+pub(super) const EXACT_GRAPH_ROLE_PREFIX: &str = "graph-sha256:";
 
 impl IdentityStore {
     /// Remove every stored right that names `graph`: role grants, the engine's exact-graph

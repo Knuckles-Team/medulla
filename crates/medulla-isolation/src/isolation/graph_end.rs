@@ -21,29 +21,51 @@ impl IsolationLayer {
         if ENGINE_GRAPHS.contains(&graph) {
             return Ok(0);
         }
+        self.end_exact_access(graph, None, &format!("graph:{graph} access removed"), actor)
+    }
+
+    /// Remove every standing right that names exactly `resource`, and `role` with every binding
+    /// of it, in one durable write whose audit entry names `target`.
+    pub(super) fn end_exact_access(
+        &mut self,
+        resource: &str,
+        role: Option<&str>,
+        target: &str,
+        actor: AuditActor<'_>,
+    ) -> Result<usize, String> {
         let previous = self.rbac.clone();
         let previous_agents = self.agents.clone();
         let named: Vec<_> = self
             .rbac
             .grants()
             .iter()
-            .filter(|grant| matches!(&grant.resource, ResourceSelector::Graph(g) if g == graph))
+            .filter(|grant| matches!(&grant.resource, ResourceSelector::Graph(g) if g == resource))
             .cloned()
             .collect();
         let mut changed = named.len();
         for grant in &named {
             self.rbac.remove_grant(grant);
         }
-        changed += self.rbac.identity_store_mut().end_graph_access(graph);
-        changed += self.rbac.elevations_mut().revoke_graph(graph, actor.now_ms);
+        if let Some(role) = role {
+            self.rbac.remove_role(role);
+            for identity in self.agents.values_mut() {
+                let held = identity.roles.len();
+                identity.roles.retain(|name| name != role);
+                changed += held - identity.roles.len();
+            }
+        }
+        changed += self.rbac.identity_store_mut().end_graph_access(resource);
+        changed += self
+            .rbac
+            .elevations_mut()
+            .revoke_graph(resource, actor.now_ms);
         if changed == 0 {
             return Ok(0);
         }
         self.project_identity_store();
         // The first-setup state stays as it is: a removal gives nobody anything, and deleting
         // a graph must not close the setup of an engine that has not had one.
-        let target = format!("graph:{graph} access removed");
-        let written = self.audited(actor, IdentityEvent::RbacPolicyChanged, &target, |layer| {
+        let written = self.audited(actor, IdentityEvent::RbacPolicyChanged, target, |layer| {
             layer.persist_state()
         });
         if let Err(error) = written {

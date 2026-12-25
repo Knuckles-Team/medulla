@@ -6,13 +6,13 @@
 //! grant mechanism, the same pattern ConnectorPack uses for `pack-projection:<graph>`:
 //!
 //! * registration provisions ONE engine-owned role per source,
-//!   `foreign-source-use:<owner agent>/<name>`, holding exactly one grant — `Read` on the
-//!   reserved resource `foreign-source:<owner agent>/<name>`. The role is assigned to
+//!   `foreign-source-use:<owner agent>|<name>`, holding exactly one grant — `Read` on the
+//!   reserved resource `foreign-source:<owner agent>|<name>`. The role is assigned to
 //!   nobody; the registering principal needs no grant (ownership is its use right).
-//! * an administrator shares the source by assigning that role to another principal
-//!   with the existing identity/role administration, and revokes it by removing the role
-//!   (or the grant). The registry is rebuilt per request, so a revocation takes effect on
-//!   the next query.
+//! * the owner shares the source with a principal: one the identity store owns gets a store
+//!   role with the same exact grant, any other the role above. A withdrawal takes it back. The
+//!   registry is rebuilt per request, so a withdrawal takes effect on the next query.
+//! * a source that is removed takes its shares with it.
 //! * a grantee addresses a shared source by its qualified name `<owner agent>/<name>`, so
 //!   two owners' same-named sources never collide and a grantee's own plain names are
 //!   never shadowed.
@@ -29,6 +29,18 @@ pub fn shared_name(owner_agent: &str, name: &str) -> String {
     format!("{owner_agent}/{name}")
 }
 
+/// The owner and the name as one key that no other pair has: the bar stands between the two and
+/// nowhere else. A key holds no slash, which every grant of an earlier version has between owner
+/// and name, so such a grant names no source.
+fn source_key(owner_agent: &str, name: &str) -> String {
+    let part = |text: &str| {
+        text.replace('%', "%25")
+            .replace('|', "%7C")
+            .replace('/', "%2F")
+    };
+    format!("{}|{}", part(owner_agent), part(name))
+}
+
 /// The reserved RBAC resource a share grant names. Its prefix is reserved in graph-name
 /// validation (`registry::validate_graph_name`), so no graph can ever carry this name
 /// and a graph grant can never convey use of a source.
@@ -36,13 +48,13 @@ pub fn share_resource(owner_agent: &str, name: &str) -> String {
     format!(
         "{}{}",
         medulla_core::registry::FOREIGN_SOURCE_RESOURCE_PREFIX,
-        shared_name(owner_agent, name)
+        source_key(owner_agent, name)
     )
 }
 
 /// The engine-provisioned role that conveys use of `owner_agent`'s source `name`.
 pub fn share_role(owner_agent: &str, name: &str) -> String {
-    format!("foreign-source-use:{}", shared_name(owner_agent, name))
+    format!("foreign-source-use:{}", source_key(owner_agent, name))
 }
 
 #[cfg(feature = "security")]
@@ -94,32 +106,85 @@ pub fn provision_share_role(
     Ok(())
 }
 
-/// Share `owner_agent`'s source `name` with each grantee by assigning the source's share
-/// role (MEDULLA-UNIFIED-DATA-PLANE-R765). Idempotent. An unknown grantee refuses the whole
-/// share before any role is assigned.
+/// Who changes the shares of a source, for the audit entry.
+#[derive(Debug, Clone)]
+pub struct ShareActor<'a> {
+    pub principal: &'a str,
+    pub now_ms: u64,
+    pub tenant: Option<String>,
+}
+
+#[cfg(feature = "security")]
+impl<'a> ShareActor<'a> {
+    fn audited(self) -> medulla_isolation::isolation::AuditActor<'a> {
+        medulla_isolation::isolation::AuditActor {
+            principal: self.principal,
+            now_ms: self.now_ms,
+            tenant: self.tenant,
+        }
+    }
+}
+
+/// The one place that names a source for the policy: its audit name, its role, its resource.
+#[cfg(feature = "security")]
+fn with_shared<T>(
+    owner_agent: &str,
+    name: &str,
+    change: impl FnOnce(medulla_isolation::isolation::source_share::SharedSource<'_>) -> T,
+) -> T {
+    change(medulla_isolation::isolation::source_share::SharedSource {
+        name: &shared_name(owner_agent, name),
+        role: &share_role(owner_agent, name),
+        resource: &share_resource(owner_agent, name),
+    })
+}
+
+/// Share `owner_agent`'s source `name` with each grantee (MEDULLA-UNIFIED-DATA-PLANE-R765), in
+/// one durable write. Idempotent. A grantee that is not registered refuses the whole share.
 #[cfg(feature = "security")]
 pub fn share_source(
     isolation: &mut IsolationLayer,
     owner_agent: &str,
     name: &str,
     grantees: &[String],
+    actor: ShareActor<'_>,
 ) -> Result<(), String> {
     provision_share_role(isolation, owner_agent, name)?;
-    let role = share_role(owner_agent, name);
-    let mut updated = Vec::new();
-    for grantee in grantees {
-        let mut identity = isolation.get_identity(grantee).ok_or_else(|| {
-            format!("INVALID_ARGUMENT: grantee {grantee} is not a registered principal")
-        })?;
-        if !identity.roles.contains(&role) {
-            identity.roles.push(role.clone());
-            updated.push(identity);
-        }
-    }
-    for identity in updated {
-        isolation.try_register_agent(identity)?;
-    }
-    Ok(())
+    with_shared(owner_agent, name, |source| {
+        isolation.try_share_source(source, grantees, actor.audited())
+    })
+}
+
+/// Withdraw `owner_agent`'s source `name` from each grantee (MEDULLA-UNIFIED-DATA-PLANE-R765),
+/// in one durable write. The next read of the source by that grantee refuses as an unregistered
+/// name.
+#[cfg(feature = "security")]
+pub fn unshare_source(
+    isolation: &mut IsolationLayer,
+    owner_agent: &str,
+    name: &str,
+    grantees: &[String],
+    actor: ShareActor<'_>,
+) -> Result<(), String> {
+    with_shared(owner_agent, name, |source| {
+        isolation.try_unshare_source(source, grantees, actor.audited())
+    })
+}
+
+/// End every share of `owner_agent`'s source `name`, which is removed
+/// (MEDULLA-UNIFIED-DATA-PLANE-R769): a later source of that name starts without grantees.
+#[cfg(feature = "security")]
+pub fn end_shares(
+    isolation: &mut IsolationLayer,
+    owner_agent: &str,
+    name: &str,
+    actor: ShareActor<'_>,
+) -> Result<(), String> {
+    with_shared(owner_agent, name, |source| {
+        isolation
+            .try_end_source_shares(source, actor.audited())
+            .map(|_| ())
+    })
 }
 
 #[cfg(not(feature = "security"))]
@@ -128,30 +193,8 @@ pub fn share_source(
     _owner_agent: &str,
     _name: &str,
     _grantees: &[String],
+    _actor: ShareActor<'_>,
 ) -> Result<(), String> {
-    Ok(())
-}
-
-/// Withdraw the share role of `owner_agent`'s source `name` from each grantee
-/// (MEDULLA-UNIFIED-DATA-PLANE-R765). The next read of the source by that grantee refuses
-/// as an unregistered name.
-#[cfg(feature = "security")]
-pub fn unshare_source(
-    isolation: &mut IsolationLayer,
-    owner_agent: &str,
-    name: &str,
-    grantees: &[String],
-) -> Result<(), String> {
-    let role = share_role(owner_agent, name);
-    for grantee in grantees {
-        let Some(mut identity) = isolation.get_identity(grantee) else {
-            continue;
-        };
-        if identity.roles.contains(&role) {
-            identity.roles.retain(|held| held != &role);
-            isolation.try_register_agent(identity)?;
-        }
-    }
     Ok(())
 }
 
@@ -161,12 +204,24 @@ pub fn unshare_source(
     _owner_agent: &str,
     _name: &str,
     _grantees: &[String],
+    _actor: ShareActor<'_>,
+) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(feature = "security"))]
+pub fn end_shares(
+    _isolation: &mut IsolationLayer,
+    _owner_agent: &str,
+    _name: &str,
+    _actor: ShareActor<'_>,
 ) -> Result<(), String> {
     Ok(())
 }
 
 /// May `caller_agent` use the shared source behind `resource`? Only an exact `Read`
-/// allow grant on `resource`, held through the caller's (expanded) roles, counts, and
+/// allow grant on `resource`, held through the caller's (expanded) roles, counts, whether the
+/// role is the policy's or one of the identity store, and
 /// the RBAC evaluator must still allow it (a same-specificity deny wins).
 #[cfg(feature = "security")]
 pub fn may_use_shared(isolation: &IsolationLayer, caller_agent: &str, resource: &str) -> bool {
@@ -243,6 +298,81 @@ mod tests {
         let scoped = catalog.registry_for(&carrier(agent), isolation);
         let found = scoped.registry().get(name).is_some();
         (found, scoped.cache_salt().to_string())
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R765
+    #[test]
+    fn every_owner_and_name_has_a_grant_of_its_own() {
+        let texts = [
+            "",
+            "a",
+            "b",
+            "a/b",
+            "/",
+            "a/",
+            "/a",
+            "a|b",
+            "|",
+            "a|",
+            "|a",
+            "%",
+            "a%2Fb",
+            "a%7Cb",
+            "%2F",
+            "%7C",
+            "%252F",
+            "a%252Fb",
+            "usr:person-1",
+            "a b",
+            "A",
+            "\u{e4}",
+        ];
+        let pairs = || {
+            texts
+                .iter()
+                .flat_map(|owner| texts.map(|name| (*owner, name)))
+        };
+        let resources: std::collections::BTreeSet<_> = pairs()
+            .map(|(owner, name)| share_resource(owner, name))
+            .collect();
+        let roles: std::collections::BTreeSet<_> = pairs()
+            .map(|(owner, name)| share_role(owner, name))
+            .collect();
+        assert_eq!(resources.len(), texts.len() * texts.len());
+        assert_eq!(roles.len(), resources.len());
+        for (owner, name) in pairs() {
+            let earlier = format!("foreign-source:{owner}/{name}");
+            assert!(!resources.contains(&earlier), "{earlier}");
+        }
+    }
+
+    /// A role and a grant as an earlier version stored them give no use of any source.
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R765
+    #[test]
+    fn a_grant_under_the_earlier_name_gives_nothing() {
+        let mut isolation = IsolationLayer::new();
+        let role = "foreign-source-use:agent-a/src".to_string();
+        isolation
+            .try_add_role(medulla_identity_core_types::acl::Role::new(role.clone()))
+            .unwrap();
+        isolation
+            .try_add_grant(medulla_identity_core_types::acl::Grant {
+                role: role.clone(),
+                resource: medulla_identity_core_types::acl::ResourceSelector::Graph(
+                    "foreign-source:agent-a/src".to_string(),
+                ),
+                action: medulla_identity_core_types::acl::RbacAction::Read,
+                effect: medulla_identity_core_types::acl::GrantEffect::Allow,
+            })
+            .unwrap();
+        set_roles(&mut isolation, "agent-b", vec![role]);
+        for (owner, name) in [("agent-a", "src"), ("agent", "a/src"), ("agent-a/src", "")] {
+            let resource = share_resource(owner, name);
+            assert!(
+                !may_use_shared(&isolation, "agent-b", &resource),
+                "{resource}"
+            );
+        }
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R014

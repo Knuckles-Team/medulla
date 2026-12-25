@@ -316,10 +316,11 @@ wire-protocol UQL paths, and `NlQuery` — builds its registry from the caller's
 (`crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs`). A name another principal registered resolves exactly like an
 unregistered name, so neither the credential nor the existence of the name crosses principals.
 Two principals may register the same name independently; neither can overwrite the other's
-source. Sharing is explicit: registration provisions a `foreign-source-use:<owner agent>/<name>`
+source. Sharing is explicit: registration provisions a `foreign-source-use:<owner agent>|<name>`
 role (assigned to nobody) whose single grant is `Read` on the reserved RBAC resource
-`foreign-source:<owner agent>/<name>`; an administrator assigns that role to share the source,
-and the grantee addresses it as `<owner agent>/<name>` until the role is removed. Only that exact
+`foreign-source:<owner agent>|<name>`; the owner shares and withdraws the source with
+`ShareForeignSource` and `UnshareForeignSource`, a removed source takes its shares with it, and a
+grantee addresses it as `<owner agent>/<name>`. Only that exact
 grant counts (a wildcard reader grant never conveys a credential), and the `foreign-source:`
 prefix is reserved in graph-name validation (`CreateGraph` refuses it with
 `RESERVED_GRAPH_NAME`), so no graph grant can collide with it. Registrations are held in memory

@@ -614,7 +614,13 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     ("ProbeForeignSource", &["SOURCE_NOT_FOUND"]),
     (
         "ShareForeignSource",
-        &["SOURCE_NOT_FOUND", "SOURCE_OWNER_REQUIRED"],
+        &[
+            "SOURCE_NOT_FOUND",
+            "SOURCE_OWNER_REQUIRED",
+            // A grantee of the identity store holds the right as one of its roles.
+            "IDENTITY_FULL",
+            "IDENTITY_COLLISION",
+        ],
     ),
     (
         "UnshareForeignSource",

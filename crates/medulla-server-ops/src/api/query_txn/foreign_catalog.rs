@@ -25,7 +25,7 @@
 //!   builds its registry through [`ForeignSourceCatalog::resolve_for_plan`].
 //!
 //! Sharing is explicit (EH-378, `medulla_server::foreign_share`): an administrator assigns the
-//! engine-provisioned `foreign-source-use:<owner agent>/<name>` role, and the grantee then
+//! engine-provisioned `foreign-source-use:<owner agent>|<name>` role, and the grantee then
 //! addresses the source as `<owner agent>/<name>`. Without that exact grant, a plain or
 //! qualified name another owner registered resolves exactly like an entirely unknown name,
 //! preserving the centralized authorization contract's no-existence-leak rule. If the caller
@@ -467,6 +467,17 @@ impl ForeignSourceCatalog {
         if let Some(displaced) = displaced {
             count_source(&displaced.spec, false);
         }
+    }
+
+    /// The agent that registered `owner`'s source `name`: its shares are named after that agent,
+    /// also when another agent of the same principal changes them.
+    pub fn registered_by(&self, owner: &CarrierAuthority, name: &str) -> Option<String> {
+        self.entries
+            .get(&CatalogKey {
+                owner_scope: owner.owner_scope().to_string(),
+                name: name.to_string(),
+            })
+            .map(|entry| entry.value().owner_agent.clone())
     }
 
     /// Remove `owner`'s own entry `name` and nothing else (MEDULLA-UNIFIED-DATA-PLANE-R769).
@@ -932,11 +943,6 @@ impl ForeignSourceCatalog {
         self.visible_sources(caller, isolation)
             .into_iter()
             .find(|view| view.name == name)
-    }
-
-    /// The owner of `name`, when `caller` registered it: only the owner shares or unshares.
-    pub fn owns_source(&self, caller: &CarrierAuthority, name: &str) -> bool {
-        self.has_source(caller.owner_scope(), name)
     }
 
     /// Whether `owner_scope` registered a source of any kind under `name`

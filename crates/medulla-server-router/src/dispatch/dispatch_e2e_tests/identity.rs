@@ -41,6 +41,8 @@ mod resolution_context;
 mod resource_access;
 mod revocation;
 mod share_grant;
+#[cfg(feature = "federation")]
+mod source_shares;
 mod stale_verdict;
 mod workstream;
 

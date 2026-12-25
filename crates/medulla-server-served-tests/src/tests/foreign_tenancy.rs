@@ -556,7 +556,7 @@ async fn shared_source_needs_an_explicit_grant() {
 }
 
 /// EH-378 namespace isolation: the RBAC model has no typed resource kinds, so the share
-/// resource `foreign-source:<agent>/<name>` would collide with a graph of that exact
+/// resource `foreign-source:<agent>|<name>` would collide with a graph of that exact
 /// name (a grant on that graph would convey use of the source). `CreateGraph` must
 /// refuse the reserved prefix with a typed error, before any durable commit, even for a
 /// System caller.

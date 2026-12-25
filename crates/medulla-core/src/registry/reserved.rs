@@ -2,7 +2,7 @@
 //!
 //! The RBAC model has no typed resource kinds: a grant's `ResourceSelector::Graph(name)`
 //! is a bare string, and non-graph resources reuse it under a reserved prefix. The
-//! server's foreign-source sharing names `foreign-source:<owner agent>/<name>`. If a
+//! server's foreign-source sharing names `foreign-source:<owner agent>|<name>`. If a
 //! graph could carry such a name, a grant written for that graph would also convey use
 //! of a registered (credential-bearing) foreign source, and vice versa. So every graph
 //! creation refuses a reserved prefix with a typed `RESERVED_GRAPH_NAME` error, at the
@@ -11,7 +11,7 @@
 use medulla_identity_core_types_relations::tenancy::names_tenant;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 
-/// The RBAC resource namespace of a shared foreign source (`foreign-source:<agent>/<name>`).
+/// The RBAC resource namespace of a shared foreign source (`foreign-source:<agent>|<name>`).
 pub const FOREIGN_SOURCE_RESOURCE_PREFIX: &str = "foreign-source:";
 
 /// Name prefixes that belong to non-graph RBAC resources and are never graph names.
