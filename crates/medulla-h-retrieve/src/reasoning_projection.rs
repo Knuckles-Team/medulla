@@ -492,7 +492,16 @@ async fn initialize_index(
                 return Ok(true);
             }
         }
-        match load_index(&owner) {
+        // An image ahead of its graph was made for another state of it, such as the one before a
+        // restore: it counts as none (MEDULLA-INCREMENTAL-VIEWS-R018.5).
+        let of_this_state = |index: &IncrementalReasoningIndex| {
+            let version = index
+                .position
+                .as_ref()
+                .map_or(0, |at| at.source_graph_version);
+            version <= core.version()
+        };
+        match load_index(&owner).map(|index| index.filter(of_this_state)) {
             Ok(Some(_)) => {
                 // The stamp was taken before the read: an image replaced since is read again.
                 if let (Some(path), Some(stamp)) = (path, stamp) {
@@ -806,7 +815,7 @@ fn snapshot_path(persist_dir: Option<&str>, graph_fname: &str) -> Option<PathBuf
     let digest = hex::encode(Sha256::digest(graph_fname.as_bytes()));
     Some(
         Path::new(root)
-            .join("reasoning-projections")
+            .join(medulla_direct_state::durable_directory::REASONING_IMAGES_DIR)
             .join(format!(
                 "v{}",
                 medulla_epistemic::REASONING_PROJECTION_VERSION
@@ -1522,7 +1531,10 @@ mod tests {
     async fn a_sweep_reads_an_unchanged_image_once() {
         let root = test_root();
         let root_str = root.to_string_lossy().to_string();
-        let core = Arc::new(medulla_graph_core::graph::GraphCore::new());
+        // The graph stands at the version the image was made for.
+        let empty = medulla_graph_core::graph::GraphCore::new().snapshot();
+        let core = medulla_graph_core::graph::GraphCore::from_snapshot(empty, 2).unwrap();
+        let core = Arc::new(core);
         let sweep = || initialize_index(owner(Some(&root_str), "graph"), core.clone());
         persist_index(Some(&root_str), "graph", &stale_index()).unwrap();
         assert!(sweep().await);

@@ -13,6 +13,10 @@ use std::path::Path;
 #[cfg(windows)]
 const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
 
+/// The directory, inside the data directory, of what is derived from the graphs beside their
+/// stores: images the engine makes again from a graph when they are gone.
+pub const REASONING_IMAGES_DIR: &str = "reasoning-projections";
+
 /// Flush a directory's entries to stable storage (the durability step of a rename).
 ///
 /// Unix: `open` the directory and `fsync` it. Windows: open it with backup semantics and write

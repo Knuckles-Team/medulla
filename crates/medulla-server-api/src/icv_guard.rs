@@ -227,7 +227,8 @@ pub struct CoreIcvGuard<'a> {
 pub enum EntailmentFreshness {
     /// The entailments match the graph (the materialization status is `Fresh`).
     Fresh,
-    /// The status describes an earlier version of the graph.
+    /// The status describes another version of the graph: an earlier one, or, after a commit in
+    /// between or a restore, a later one.
     Behind,
     /// The materialization status is `Stale`.
     Stale,
@@ -430,7 +431,8 @@ impl CoreIcvGuard<'_> {
 /// A policy that does not ask for inferences never reads them, so no status is read. A policy
 /// that does reads the materialization status through the installed entailment authority,
 /// and a build with none installed, or a failed read, refuses the write. The version of the graph
-/// is read first, so a commit in between can only make the status newer than what it is held to.
+/// is read first, so a commit in between can only make the status newer than what it is held to;
+/// such a status vouches for nothing either (MEDULLA-INCREMENTAL-VIEWS-R018.5).
 pub async fn resolve_entailments(
     state: &Arc<tokio::sync::RwLock<crate::state::ServerState>>,
     core: &GraphCore,
@@ -458,7 +460,7 @@ pub async fn resolve_entailments(
         .await?;
     Ok(if status.stale {
         EntailmentFreshness::Stale
-    } else if status.graph_version < version {
+    } else if status.graph_version != version {
         EntailmentFreshness::Behind
     } else {
         EntailmentFreshness::Fresh
@@ -2459,6 +2461,7 @@ ex:OwnerShape a sh:NodeShape ;
             (false, version, EntailmentFreshness::Fresh),
             (false, version - 1, EntailmentFreshness::Behind),
             (false, 0, EntailmentFreshness::Behind),
+            (false, version + 1, EntailmentFreshness::Behind),
             (true, version - 1, EntailmentFreshness::Stale),
         ] {
             let state = crate::state::ServerState::new_for_test("entailments", Default::default());
