@@ -952,30 +952,22 @@ fn policy_revision() -> String {
 /// become a `MutationScopeIdentity`. `redb_store::reject_reserved_graph` guards
 /// the durable chokepoints below for the graph half; nothing below this point
 /// ever sees the tenant, which is why the tenant half can only be caught here.
-#[cfg(feature = "redb")]
 fn reject_reserved_shard_identifiers(tenant: &str, graph: &str) -> Result<(), String> {
-    if tenant == medulla_storage::GRAPH_SHARD_TENANT {
+    use medulla_types::tenant_identity::{
+        tenant_scope_of, GRAPH_SHARD_CONTROL_GRAPH, GRAPH_SHARD_TENANT,
+    };
+    // A served request carries the scope of its tenant, an internal one the plain name.
+    if tenant == GRAPH_SHARD_TENANT || tenant == tenant_scope_of(GRAPH_SHARD_TENANT) {
         return Err(
             "'__shard__' is the graph shard's reserved scope tenant and cannot be a caller tenant"
                 .to_string(),
         );
     }
-    if graph == medulla_storage::GRAPH_SHARD_CONTROL_GRAPH {
+    if graph == GRAPH_SHARD_CONTROL_GRAPH {
         return Err(
             "'__shard_control__' is the shard's reserved control scope and cannot be a caller graph"
                 .to_string(),
         );
-    }
-    Ok(())
-}
-
-/// Without `redb` this binary owns no shard file, so neither name is reserved
-/// against anything — but the refusal is kept so a slim build cannot be the one
-/// that mints an identity a redb build would refuse.
-#[cfg(not(feature = "redb"))]
-fn reject_reserved_shard_identifiers(tenant: &str, graph: &str) -> Result<(), String> {
-    if tenant == "__shard__" || graph == "__shard_control__" {
-        return Err("reserved graph-shard identifier cannot be supplied by a caller".to_string());
     }
     Ok(())
 }
@@ -1020,6 +1012,17 @@ pub fn recorded_state_operation(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: MEDULLA-IDENTITY-R777
+    #[test]
+    fn the_tenant_of_the_shard_is_refused_by_name_and_by_scope() {
+        use super::reject_reserved_shard_identifiers as reject;
+        use medulla_types::tenant_identity::tenant_scope_of;
+        assert!(reject("__shard__", "records").is_err());
+        assert!(reject(&tenant_scope_of("__shard__"), "records").is_err());
+        assert!(reject("acme", "__shard_control__").is_err());
+        assert_eq!(reject(&tenant_scope_of("acme"), "records"), Ok(()));
+    }
 
     fn source_context() -> CompileBatch<'static> {
         CompileBatch {

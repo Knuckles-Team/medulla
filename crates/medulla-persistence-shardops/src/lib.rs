@@ -67,6 +67,10 @@ pub mod rebalance;
 #[cfg(feature = "redb")]
 pub mod backup;
 
+/// Whether the files that the records of a bundle name are in the bundle.
+#[cfg(feature = "redb")]
+pub mod bundle_references;
+
 // The registered offline upgrade of one private store copy, shared by restore and `store-upgrade`.
 #[cfg(feature = "redb")]
 pub mod store_copy_upgrade;

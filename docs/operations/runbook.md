@@ -114,7 +114,7 @@ Every listener is opt-in (feature **and** address must be set). Full connect exa
 
 ## 4. Backup and restore (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore)
 
-The redb-authoritative store supports **online** consistent format-v4 backups without
+The redb-authoritative store supports **online** consistent backups without
 a global stop-the-world. Each attempt brackets the per-shard MVCC copies with
 cryptographic change tokens for the admin saga ledger and cross-shard
 prepare/decision state. A transition during the copy leaves the attempt unpublished
@@ -125,18 +125,56 @@ aggregate graph, receipt, encrypted recovery-plan and cross-shard-decision count
 exact portable-file digests. The manifest is file-synced and atomically published only
 after those stores validate.
 
-**Read the manifest's scope before trusting a restore.** `bundled_stores` lists every
-non-shard durable store the bundle carries, with its copied row count; `excluded_stores`
-names every durable store the bundle deliberately does NOT carry, with the reason. The
-notable exclusion is `blob.redb` — content-addressed blob bytes are unbounded in size
-and are not copied into a bundle, so a restore leaves blob references dangling until an
-operator copies `blob.redb` alongside the bundle. The answer of `Backup` carries the same
-names in `excluded_stores`, limited to the files this engine holds on disk. A bundle whose `bundled_stores` map is
+**Read the manifest's scope before trusting a restore.** `stores` gives every store one state:
+
+| State | Meaning |
+|---|---|
+| `contained` | The bundle holds a copy, with its row count. |
+| `derived` | Not in the bundle; the restored engine builds it again. |
+| `foreign` | The content lies in an object store outside the engine. The entry names the place and a digest over the files. Back that store up yourself. |
+| `empty` | The engine had no such store. |
+| `missing` | The engine had it and the bundle does not hold it: the analytics jobs (`jobs.redb`) and the store of the observability service. |
+
+The files (`blob.redb`), the objects of the S3 service, the time series, the statecharts and the
+scheduler policy are in the bundle. The answers of `Backup` and `Restore` and the output of the
+restore command repeat in sentences (`notices`) what the bundle does not hold. A store file that the
+engine does not know stops the backup. A file that is stored while the backup runs can be in the
+bundle without its record; the record is then not in the bundle either. While a backup runs, `BlobGc`
+is refused with `BACKUP_RUNNING`.
+
+The manifest also names the state of the bundle: `collecting`, `sealed` or `failed`. A restore opens a
+sealed bundle only (`BUNDLE_INCOMPLETE`); make the backup again otherwise.
+
+A bundle of an earlier version has no states and holds no files, series or statecharts. It still
+restores, and the output says what it lacks. A bundle whose `bundled_stores` map is
 **empty** was written before this scope was declared: restoring it brings back graph
 shards and coordinator receipts only, and the engine comes up with NO RBAC/identity
 state — no roles, no grants, no registered identities, and a `Consumed` bootstrap that
 cannot be reopened. Treat such a bundle as a graph-only recovery point and re-establish
 identity out of band.
+
+**A bundle is as confidential as the store.** It holds the graphs, files and identity records of every
+tenant. Whoever can read it can read them all, so give it the protection, access rights and retention
+of the data directory. The manifest holds no secret. `MEDULLA_ENCRYPTION_KEY` does not change this: it
+seals the stored values of the graph shards only. The content of files, the objects of the S3 service,
+time series, statecharts, key-value entries and the identity records lie unencrypted in the data
+directory and in the bundle. Use an encrypted volume and an encrypted place for bundles if you need
+more.
+
+**A bundle decides who has which right.** Its digests find damage. They are not signed, so whoever can
+write a bundle can give any account any right in the engine that is restored from it. Take a bundle only
+from a place that only the backup may write to.
+
+**A snapshot of a volume is a copy too.** It can keep the identity of every file, and then nothing
+tells the engine that it is a copy: it would fire schedules and deliver events beside the first one.
+Run this on the snapshot before the first start:
+
+```bash
+medulla-server store-upgrade rebind <data-dir> --snapshot --confirm
+```
+
+The engine on it is then held until its release (below). It is not needed when the volume itself moves
+or the engine restarts. The engine does not recognise a snapshot without this command.
 
 Normal startup accepts only a contiguous canonical `graph-<n>.redb` set and fails on
 the retired unindexed `graph.redb`. With the engine stopped, convert that one-time
@@ -356,6 +394,80 @@ with `MOVE_INCOMPLETE` and names the table and the graph. A graph with an explic
 `catalog.redb` lands on the shard where the engine will look for it. A store that was itself restored
 can be backed up and restored again.
 
+A record can name a file that the bundle does not hold. The restore then refuses the bundle; with
+`--allow-dangling` (over the wire `allow_dangling`) it goes on and counts these references.
+
+**After a restore the engine is held.** The engine the backup was made from can still run, so the
+restored one starts nothing by itself: no schedule fires, no outbox row is delivered, no worker gets
+work, and such calls are refused with `ENGINE_HELD`. People can read and write; new events wait. A
+restart does not end the hold. `Health` and `/readyz` list it as `engine_hold` with the state `held`
+and the reason.
+
+**Check the rights before the release.** Rights and approvals are those of the backup: an account that
+lost a right since, or was locked, has it again, and can already read and write while the engine is held.
+The answer of the restore says so, and `ReleaseHold` names the time as `rights_from_ms`. Withdraw these
+rights again before you let anybody else reach the engine. An administrator with `admin:backup` then ends
+the hold:
+
+```jsonc
+// What waits: schedules with a passed time, and the outbox rows of each target.
+{ "ReleaseHold": {} }
+// Release. Without drop_before_ms every waiting row is delivered.
+{ "ReleaseHold": { "execute": true, "drop_before_ms": 1767225600000 } }
+```
+
+The state is in the file `ENGINE_STATE.json` of the data directory. When that file is lost or cannot be
+read, the engine is held as well and the reason says so. Nobody knows then what an earlier release left
+out, so the release must name `drop_before_ms` (`DROP_BEFORE_REQUIRED`). A release of an engine that is
+not held is refused with `TRANSITION_REFUSED`.
+
+A held engine still answers calls that take something away, such as `LPOP` of the Redis interface. Do not
+connect a worker that uses a list as its queue before the release.
+
+A held engine does not read and does not write a configured object root (`MEDULLA_STORAGE_BACKEND`). A
+write to a graph is then refused with `ENGINE_HELD`, because every graph lives there. In an object store
+for file content it deletes nothing: `BlobGc` is refused. New file content is still uploaded there, under
+the digest of the content, so it changes no file of the other engine. But `BlobGc` of the other engine
+deletes it, because only the held one names it: upload nothing that must last before the copy has a
+bucket of its own.
+The release compares every graph with the object root. If the other engine wrote there since,
+`ReleaseHold` names the graphs in `object_root_moved` and refuses with `OBJECT_PUBLISH_STALE`. It also
+refuses if the engine of the backup had itself opened from the root and written nothing since. Configure
+the object root before the release. Each start on an object root compares as well: when the root has a
+commit at a version this store already has, and the commit is not in this store, the start is refused
+with `OBJECT_PUBLISH_STALE`. There are two ways on:
+
+- to have the latest content, start an engine with an empty data directory on the object root;
+- to have the content of the backup, configure another, empty object root, start again and release.
+
+Two released engines must never use one bucket. On an object root only the commits of one of them land,
+and the other is refused with `OBJECT_PUBLISH_STALE`, also after a restart if it has commits of its own.
+On a bucket with file content
+`BlobGc` of one deletes files that only the other still names. Give a copy that is to stay a bucket of its
+own.
+
+**When every write to one graph is refused with `OBJECT_PUBLISH_STALE`,** the object root has a commit that
+the running engine does not know. Either another engine wrote there, or the connection broke after a
+commit of this engine had landed. A commit whose answer is lost reads `HEAD` once more and recognises
+itself; the refusal remains when that read fails too. Look for a second engine on the same root and stop
+it. Then restart this one: it takes the commits of the root over and accepts writes again. The write that
+was answered with an error is then in the graph, so read before you send it again.
+
+**What an object root does not hold.** The read-audit chains and the observer log are only in the data
+directory. An engine that starts from the root with an empty directory begins them anew. `AuditVerify`
+then answers `ok`, because an empty chain has no broken link: compare `read_entries` with the number you
+noted before. Keep the old data directory, or a backup of it, for as long as the audit must be kept.
+
+Stop the old engine first, or make sure that both may act. The times a schedule missed are recorded
+as missed and do not fire. Analytics jobs are not in a bundle: a job from before the backup answers
+`JOB_NOT_FOUND` and must be submitted again.
+
+A copied data directory is held in the same way after `store-upgrade rebind`. When the engine moves,
+add `--retire-source`: the command then needs a stopped engine on the source, no engine starts there
+afterwards (`STORE_RETIRED`), and the new one works at once. The command finds a running engine by the
+lock on the source directory. On a shared network drive that lock may not reach another host, so stop the
+engine there yourself first.
+
 A restore brings back the graph versions of the backup. The numbering then passes versions that clients
 read before the restore. After a restore, every client must read again before it sends a write that
 expects a version. Restart Arbora and all other clients of the store before they write.
@@ -397,7 +509,7 @@ administration requires the normal durable admin policy.
 | Capability | Enable | Notes |
 |------------|--------|-------|
 | Row-Level Security (per-agent read/plan-path view filter) | always in served mode | strict/default-deny across every wire; no runtime toggle |
-| Encryption-at-rest (redb value blobs) | `security` + `MEDULLA_ENCRYPTION_KEY` | ChaCha20-Poly1305 (RustCrypto — no ring/openssl); rides the redb tier |
+| Encryption-at-rest (values of the graph shards; not files, series or other stores) | `security` + `MEDULLA_ENCRYPTION_KEY` | ChaCha20-Poly1305 (RustCrypto — no ring/openssl); rides the redb tier |
 | Hash-chained tamper-evident audit log | `security` | over the durable ledger (sha2/hmac) |
 
 ### What a deleted and a cleared graph leave behind

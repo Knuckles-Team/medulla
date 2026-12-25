@@ -10,6 +10,19 @@ pub fn reject_reserved_graph(graph: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the durable key `scope` reads as a scope that is not a graph and has no row in the
+/// graph catalog: a read-audit chain or an observer log. No graph may take such a name. The key
+/// of a long name is a digest and does not tell, so this serves a report only; a writer states
+/// the kind ([`super::shard::ScopeKind`]).
+pub fn is_scope_without_catalog_row(scope: &str) -> bool {
+    [
+        medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX,
+        medulla_types_contract::contract::OBSERVER_LOG_PREFIX,
+    ]
+    .iter()
+    .any(|prefix| scope.starts_with(&sanitize(prefix)))
+}
+
 /// Map a logical graph name to the bounded durable key used by the served and
 /// embedded paths. Escaping avoids collisions caused by lossy path replacement.
 pub fn sanitize(name: &str) -> String {

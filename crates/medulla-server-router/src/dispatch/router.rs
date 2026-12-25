@@ -37,6 +37,7 @@ use medulla_server_router_arms_request_boundary::dispatch::router::{
     git_export_pack, import_git_history, memory_change, read_tree, revert_changeset,
     set_path_grant, submit_changeset,
 };
+use medulla_types_contract::engine_hold_machine::EngineWork;
 use std::sync::OnceLock;
 
 mod control_plane;
@@ -384,6 +385,14 @@ async fn dispatch_request_method_inner(
     let verified_context = req.caller();
     let (req, ask_again) = req.into_parts();
     let method = analytical_query_job(req.method, &req.graph, verified_context);
+    // MEDULLA-DURABLE-KERNEL-R862.20: an engine on a restored store hands out nothing before its
+    // release. A replicated command was admitted before it was proposed.
+    if method.hands_out_work() && !authority.state_machine_authorized() {
+        let hold = state.read().await.hold.clone();
+        if let Err(refusal) = hold.refuse(EngineWork::HandOut) {
+            return Response::err(req.id, refusal);
+        }
+    }
     // MEDULLA-UNIFIED-DATA-PLANE-R795.1: an `IcvConfigure` that names another graph is
     // dispatched against that graph, so its write access is checked for the target and
     // the configure equality rule holds by construction.

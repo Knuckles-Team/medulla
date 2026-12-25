@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_types_contract::engine_hold_machine::EngineWork;
 use tokio::sync::RwLock;
 
 /// The acting host the recovery's captured contexts record (MEDULLA-PLACEMENT-R790.3):
@@ -137,9 +138,22 @@ pub async fn run_once(state: &Arc<RwLock<ServerState>>) -> u32 {
     changed
 }
 
+/// How often a held engine looks whether it was released.
+const RELEASE_POLL: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// The pass starts assignments, so on a held engine it waits for the release
+/// (MEDULLA-DURABLE-KERNEL-R862.20).
+async fn wait_for_release(state: &Arc<RwLock<ServerState>>) {
+    let hold = state.read().await.hold.clone();
+    while !hold.allows(EngineWork::DeliveryRecovery) {
+        tokio::time::sleep(RELEASE_POLL).await;
+    }
+}
+
 /// Spawn the one boot pass as a background task, so it never holds the listeners up.
 pub fn spawn(state: Arc<RwLock<ServerState>>) {
     tokio::spawn(async move {
+        wait_for_release(&state).await;
         let started = std::time::Instant::now();
         let changed = run_once(&state).await;
         tracing::info!(
@@ -153,6 +167,33 @@ pub fn spawn(state: Arc<RwLock<ServerState>>) {
 #[cfg(all(test, feature = "jobs"))]
 mod tests {
     use super::*;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R862.20
+    #[tokio::test(start_paused = true)]
+    async fn the_boot_pass_waits_for_the_release_of_a_held_engine() {
+        use medulla_direct_state::hold::{hold_restored, EngineHold, Release};
+        let dir = tempfile::tempdir().unwrap();
+        hold_restored(dir.path(), "restored", 1, 1).unwrap();
+        let hold = EngineHold::open(dir.path());
+        let mut server = crate::seams_install::new_state_for_test(
+            "delivery-recovery-test",
+            ServerState::test_isolation("delivery-recovery-test"),
+        );
+        server.hold = hold.clone();
+        let state = Arc::new(RwLock::new(server));
+
+        let held = tokio::time::timeout(RELEASE_POLL * 20, wait_for_release(&state)).await;
+        assert!(held.is_err(), "a held engine starts no delivery");
+        hold.release(Release {
+            at_ms: 2,
+            by: "person".into(),
+            request: "request".into(),
+            drop_before_ms: None,
+        })
+        .unwrap();
+        let released = tokio::time::timeout(RELEASE_POLL * 2, wait_for_release(&state)).await;
+        assert!(released.is_ok());
+    }
 
     // spec: MEDULLA-IDENTITY-R760
     // spec: MEDULLA-PLACEMENT-R790.3

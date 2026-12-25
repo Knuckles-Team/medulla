@@ -17,7 +17,9 @@ use std::sync::Arc;
 
 use tracing::info;
 
+use medulla_direct_state::hold::EngineHold;
 use medulla_server_api::state::ServerState;
+use medulla_types_contract::engine_hold_machine::EngineWork;
 
 /// Service configuration read by the startup steps (the binary flattens this into its CLI).
 #[derive(clap::Args, Debug)]
@@ -551,10 +553,8 @@ pub fn acquire_persist_lock(
 fn migrate_stores_on_open(dir: &str, lock: &medulla_core_lifecycle::persist_lock::PersistDirLock) {
     use medulla_persistence_ops::store_upgrade as upgrade;
 
-    medulla_persistence_shardops::restore_run::refuse_interrupted_restore(std::path::Path::new(
-        dir,
-    ))
-    .unwrap_or_else(|error| exit_with(error, 1));
+    upgrade::admit_engine(std::path::Path::new(dir), lock)
+        .unwrap_or_else(|error| exit_with(error, 1));
     let step = medulla_observe::startup().step("store_migration", "");
     let enabled = upgrade::auto_migrate_enabled().unwrap_or_else(|error| exit_with(error, 2));
     if !enabled {
@@ -663,6 +663,9 @@ pub fn admission_limits(capacity: &medulla_resource::Capacity) -> AdmissionLimit
 
 type Persistence = Option<Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>;
 
+/// The durable store of the engine with the hold of its data directory.
+type HeldPersistence = (Persistence, Arc<EngineHold>);
+
 /// The served engine has one durability implementation: authoritative redb.
 /// Every acknowledged mutation crosses the commit barrier, and bounded writer
 /// queues apply backpressure rather than dropping work.
@@ -670,8 +673,10 @@ type Persistence = Option<Arc<dyn medulla_server_api::api::persistence::Persiste
 pub fn open_persistence(
     persist_dir: Option<&str>,
     capacity: &medulla_resource::Capacity,
-) -> Persistence {
-    let dir = persist_dir?;
+) -> HeldPersistence {
+    let Some(dir) = persist_dir else {
+        return (None, Arc::default());
+    };
     let automatic_writer_queue = capacity.writer_queue();
     let queue = bounded_env_override("MEDULLA_REDB_WRITER_QUEUE", automatic_writer_queue)
         .unwrap_or(automatic_writer_queue);
@@ -701,13 +706,15 @@ pub fn open_persistence(
             1,
         )
     });
+    // The open wrote the engine record, and the object root asks the hold.
+    let hold = EngineHold::open(std::path::Path::new(dir));
     #[cfg(feature = "object-store")]
     let backend = {
         let mut backend = backend;
-        attach_configured_object_store(&mut backend);
+        attach_configured_object_store(&mut backend, &hold);
         backend
     };
-    Some(Arc::new(backend))
+    (Some(Arc::new(backend)), hold)
 }
 
 /// Read `MEDULLA_STORAGE_BACKEND` at startup, open an `object_store` spec
@@ -715,11 +722,18 @@ pub fn open_persistence(
 /// the graphs the root holds into the local store, and make the local store
 /// publish every commit to the root before its ack (R002, R003). A spec that
 /// does not parse, admit or open, or a root that does not restore, refuses
-/// startup with its wire code.
+/// startup with its wire code. A held engine opens the root and leaves it as it is.
 #[cfg(all(feature = "redb", feature = "object-store"))]
-fn attach_configured_object_store(backend: &mut medulla_persistence::redb_backend::RedbBackend) {
-    match medulla_persistence::object_store_backend::attach_from_env(backend) {
+fn attach_configured_object_store(
+    backend: &mut medulla_persistence::redb_backend::RedbBackend,
+    hold: &Arc<EngineHold>,
+) {
+    match medulla_persistence::object_store_backend::attach_from_env(backend, Arc::clone(hold)) {
         Ok(None) => {}
+        Ok(Some(_)) if !hold.allows(EngineWork::ObjectRoot) => tracing::warn!(
+            "HELD: the object root is not read and not written, and a write to a graph is refused, \
+             until an administrator releases the engine"
+        ),
         Ok(Some(restored)) => info!(
             "Persistence: object-store backend attached, {restored} batches restored from the root"
         ),
@@ -789,14 +803,14 @@ fn refuse_upgradable_stores(dir: &str) {
 pub fn open_persistence(
     persist_dir: Option<&str>,
     _capacity: &medulla_resource::Capacity,
-) -> Persistence {
+) -> HeldPersistence {
     if persist_dir.is_some() {
         exit_with(
             "--persist-dir requires a redb-enabled build (the `redb` feature is not compiled in)",
             2,
         );
     }
-    None
+    (None, Arc::default())
 }
 
 /// Native time-series store (feature `tsdb`): a durable `series.redb` beside the
@@ -886,6 +900,8 @@ pub fn open_kv_store(persist_dir: Option<&str>) -> Option<Arc<medulla_server_blo
 /// Every durable store the served state owns, opened at boot.
 pub struct DurableStores {
     pub persistence: Persistence,
+    /// The hold of the data directory (MEDULLA-DURABLE-KERNEL-R862.20).
+    hold: Arc<EngineHold>,
     #[cfg(feature = "tsdb")]
     tsdb_store: Option<Arc<medulla_tsdb::store::SeriesStore>>,
     #[cfg(feature = "blob")]
@@ -900,8 +916,10 @@ pub fn open_durable_stores(
     persist_dir: Option<&str>,
     capacity: &medulla_resource::Capacity,
 ) -> DurableStores {
+    let (persistence, hold) = open_persistence(persist_dir, capacity);
     DurableStores {
-        persistence: open_persistence(persist_dir, capacity),
+        persistence,
+        hold,
         #[cfg(feature = "tsdb")]
         tsdb_store: open_tsdb_store(persist_dir),
         #[cfg(feature = "blob")]
@@ -960,6 +978,24 @@ pub fn compose_server_state(
     {
         use medulla_server_lake::lake::LakeStateExt;
         state.set_lake(Arc::default());
+    }
+    state.hold = stores.hold;
+    if persist_dir.is_some() {
+        #[cfg(all(feature = "streaming", feature = "cdc-kafka"))]
+        if let Some(hub) = state
+            .cdc_hub()
+            .filter(|_| !state.hold.allows(EngineWork::ChangeStream))
+        {
+            hub.hold_sink();
+        }
+        if let Some(record) = state.hold.held() {
+            tracing::warn!(
+                "HELD: this engine fires no schedule, delivers no outbox row and hands out no \
+                 work until an administrator releases it with {}: {}",
+                medulla_direct_state::hold::RELEASE_OPERATION,
+                record.reason()
+            );
+        }
     }
     state.persist_dir = persist_dir;
     state.persistence = stores.persistence;
@@ -1273,7 +1309,14 @@ async fn archive_loop(
 ) {
     use medulla_persistence::AsRedb;
     loop {
-        let persistence = state.read().await.persistence.clone();
+        // A held engine can be a copy of one that still archives into the same place.
+        let persistence = {
+            let current = state.read().await;
+            current
+                .persistence
+                .clone()
+                .filter(|_| current.hold.allows(EngineWork::Archive))
+        };
         if let Some(redb) = persistence.as_ref().and_then(|backend| backend.as_redb()) {
             match redb.archive_pass(&archive, ARCHIVE_TENANT, &policy).await {
                 Ok(report) => tracing::debug!(
@@ -1548,6 +1591,28 @@ pub async fn retention_cleanup_tick(state: SharedState) {
         crate::retention_cleanup::run_tick(&state, medulla_server_api::txn::now_ms()).await;
     if removed > 0 {
         tracing::info!(removed, "Retention cleanup: removed aged node(s) (R700.3)");
+    }
+}
+
+/// Start the job workers and the schedule tick of an engine that has work from before: its job
+/// store exists, or its store was restored. Other engines start them with the first job request
+/// (MEDULLA-DURABLE-KERNEL-R862.24).
+#[cfg(feature = "jobs")]
+pub async fn resume_job_workers(state: SharedState) {
+    let has_earlier_work = {
+        let current = state.read().await;
+        current.hold.was_duplicated()
+            || current.persist_dir.as_deref().is_some_and(|dir| {
+                std::path::Path::new(dir)
+                    .join(medulla_jobs::store::JOB_STORE_FILE)
+                    .exists()
+            })
+    };
+    if !has_earlier_work {
+        return;
+    }
+    if let Err(error) = medulla_h_jobs::jobs::ensure_colocated_workers(&state).await {
+        tracing::error!(%error, "Schedules and job workers did not start");
     }
 }
 

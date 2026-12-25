@@ -5661,8 +5661,10 @@ dependencies = [
  "rustix 1.1.6",
  "serde",
  "serde_bytes",
+ "serde_json",
  "sha2 0.10.9",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "uuid",
  "winapi-util",
@@ -6444,6 +6446,7 @@ dependencies = [
  "medulla-catalog",
  "medulla-catalog-source-types",
  "medulla-catalog-types",
+ "medulla-direct-state",
  "medulla-graph-core",
  "medulla-graph-schema-sources",
  "medulla-h-admin-content",
@@ -6616,6 +6619,7 @@ dependencies = [
  "medulla-decision-program-types",
  "medulla-decision-run-types",
  "medulla-decision-types",
+ "medulla-direct-state",
  "medulla-exec-incremental",
  "medulla-federation-engine",
  "medulla-graph-core",
@@ -9507,6 +9511,7 @@ name = "medulla-persistence-shardops"
 version = "0.1.0"
 dependencies = [
  "hex",
+ "medulla-core-lifecycle",
  "medulla-direct-state",
  "medulla-isolation",
  "medulla-kernel",
@@ -9535,6 +9540,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "tracing",
 ]
 

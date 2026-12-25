@@ -81,7 +81,8 @@ def test_a_write_sent_once_is_stored_once(released: str, tmp_path: Path) -> None
             "count",
         )
         assert [answer.get("refused") for answer in answers] == [None] * 5, answers
-        assert [answer["sent"] for answer in answers] == [1] * 5, answers
+        once = [answer["sent"] for answer in answers if answer["action"] != "evict"]
+        assert once == [1] * 4, answers
         assert [answer["value"] for answer in answers] == [
             None,
             ROWS + 1,

@@ -576,6 +576,7 @@ fn remaining_default_domain(method: &Method, surface: MutationSurface) -> Durabi
         | Method::CancelRequest { .. }
         | Method::DegreeCentrality { .. }
         | Method::Restore { .. }
+        | Method::ReleaseHold { .. }
         | Method::GetBlastRadius { .. }
         | Method::EvictLRU { .. }
         | Method::FinancePairsTrading { .. }

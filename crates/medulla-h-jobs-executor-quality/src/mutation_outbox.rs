@@ -103,6 +103,10 @@ impl Answer {
                 req_id,
                 ResultPayload::of_ref::<results::MutationOutboxAck>(&acked),
             ),
+            Answer::View(OutboxViewAnswer::Consumers(_)) => Response::err(
+                req_id,
+                "INTERNAL: no request asks for the consumers of an outbox",
+            ),
             Answer::Write(OutboxWriteReply::Rejected) => Response::err(
                 req_id,
                 "CORRUPT_OUTBOX: an operator request produced a consumer reject",
@@ -128,7 +132,11 @@ async fn serve(
     // The memory-event consumer's own operations (MEDULLA-DECISION-ENGINE-R073.7): they read the
     // graph's durable ledger through the persistence seam and filter by the verified tenant.
     if let MutationOutboxOp::Pull { .. } | MutationOutboxOp::Ack { .. } = &op {
-        let persistence = state.read().await.persistence.clone().ok_or_else(|| {
+        let (persistence, from_ms) = {
+            let state = state.read().await;
+            (state.persistence.clone(), state.hold.delivers_from_ms())
+        };
+        let persistence = persistence.ok_or_else(|| {
             "OUTBOX_OWNER_UNAVAILABLE: no durable persistence backend".to_string()
         })?;
         return match op {
@@ -144,7 +152,7 @@ async fn serve(
                 &consumer,
                 &topics,
                 limit,
-                now_ms,
+                memory_events::PullTimes { now_ms, from_ms },
             )
             .await
             .map(Answer::Pulled),

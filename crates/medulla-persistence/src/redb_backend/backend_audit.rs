@@ -50,7 +50,8 @@ impl RedbBackend {
         })
         .await
     }
-    /// Append one operation audit event through the graph's shard writer.
+    /// Append one operation audit event to the chain of a graph or to a read-audit chain, through
+    /// the writer of the shard that holds it.
     ///
     /// The writer's own answer -- a receipt, or a refusal of the event -- is
     /// returned as it is. Every way of NOT getting an answer (the writer thread
@@ -61,17 +62,19 @@ impl RedbBackend {
     #[cfg(feature = "security")]
     pub async fn audit_append(
         &self,
-        graph_fname: &str,
+        scope: impl Into<medulla_store::redb_store::AuditScope>,
         event: medulla_store::redb_store::OperationAuditEvent,
     ) -> Result<
         medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt,
         String,
     > {
+        let scope = scope.into();
+        let key = scope.key().to_string();
         let (reply, rx) = std::sync::mpsc::sync_channel(1);
         self.enqueue(
-            graph_fname,
+            &key,
             Cmd::AuditAppend {
-                graph: graph_fname.to_string(),
+                scope,
                 event,
                 reply,
             },

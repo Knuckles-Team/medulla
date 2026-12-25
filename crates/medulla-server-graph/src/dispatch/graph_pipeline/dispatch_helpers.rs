@@ -189,7 +189,8 @@ impl<'a> AuditChainTarget<'a> {
                 tenant: tenant_scope,
             },
             AuditChain::Read => Self {
-                fname: medulla_store::redb_store::read_audit_chain_scope(verified_tenant, &graph),
+                fname: medulla_store::redb_store::read_audit_chain_scope(verified_tenant, &graph)
+                    .into_key(),
                 tenant: verified_tenant,
             },
         }
@@ -431,7 +432,7 @@ pub async fn dispatch_op_audit_verify(
     match persistence.as_ref().and_then(|p| p.as_redb()) {
         Some(redb) => match redb
             .audit_verify_blocking(&fname)
-            .and_then(|graph| Ok((graph, redb.audit_verify_blocking(&read_chain)?)))
+            .and_then(|graph| Ok((graph, redb.audit_verify_blocking(read_chain.as_str())?)))
         {
             Ok((mut report, read)) => {
                 report.read_entries = read.entries;

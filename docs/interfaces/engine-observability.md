@@ -64,6 +64,14 @@ report is built without the server state lock, so `Health` answers within
 `STATE_LOCK_BUSY`. The observability listener serves the same report on `GET /readyz`: 200 when
 ready, 503 with the blockers otherwise. `GET /healthz` stays liveness.
 
+### Audit lines that were not written
+
+The line of an audited read is written after the read was admitted. When the store does not take the
+line, `Health` and `/readyz` list the entry `audit_chain` under `warmups` with the state `failed`: how
+many lines are missing since the start, the time of the first and the refusal code of the last. The log
+names each one. The engine stays ready. The entry goes with the next start, but the missing lines do not
+come back: note the time and repair the cause.
+
 ### A store that takes no more writes
 
 After an I/O error, for example on a full disk, the engine refuses every write to that store file

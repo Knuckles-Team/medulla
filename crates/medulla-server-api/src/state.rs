@@ -211,6 +211,9 @@ pub struct ServerState {
     #[cfg(feature = "owl")]
     pub reasoner: Arc<medulla_reasoner::owl::OwlReasoner>,
     pub persist_dir: Option<String>,
+    /// The hold of an engine on a restored store (MEDULLA-DURABLE-KERNEL-R862.20): while it lasts,
+    /// the engine fires no schedule, delivers no outbox row and hands out no work.
+    pub hold: Arc<medulla_direct_state::hold::EngineHold>,
     /// Authoritative durable persistence tier (CONCEPT:MEDULLA-KG.storage.kg-kg).
     /// Served startup supplies this backend and every durable mutation awaits its
     /// commit barrier before acknowledgement. `None` is retained only for embedded
@@ -686,6 +689,7 @@ impl ServerState {
             text_embedder_override: None,
             semantic_wake: SemanticWake::process(),
             persist_dir: None,
+            hold: Arc::default(),
             persistence: None,
             #[cfg(feature = "redb")]
             agent_library: None,

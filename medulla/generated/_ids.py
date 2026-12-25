@@ -498,6 +498,7 @@ METHOD_IDS = frozenset(
         "ClearLedger",
         "ApplyLedger",
         "Backup",
+        "ReleaseHold",
         "Restore",
         "AgentLibrary",
         "AgentGraph",

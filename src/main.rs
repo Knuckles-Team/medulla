@@ -30,6 +30,8 @@ use tracing::info;
 
 #[cfg(feature = "security")]
 use medulla_server_api::state::ServerState;
+#[cfg(feature = "lake")]
+use medulla_types_contract::engine_hold_machine::EngineWork;
 #[cfg(feature = "security")]
 mod ignored_settings;
 mod offline_tools;
@@ -1267,6 +1269,11 @@ async fn spawn_lake_materialize_sweep(_state: &Arc<tokio::sync::RwLock<ServerSta
                     let (lake_handle, tsdb, store) = {
                         use medulla_server_lake::lake::LakeStateExt;
                         let s = sweep_state.read().await;
+                        // MEDULLA-DURABLE-KERNEL-R862.20: a held engine can be a copy of one that
+                        // still exports.
+                        if !s.hold.allows(EngineWork::LakeExport) {
+                            return;
+                        }
                         (
                             s.lake(),
                             s.tsdb_store.clone(),
@@ -2185,6 +2192,10 @@ fn spawn_lifecycle_sweeps(state: &Arc<tokio::sync::RwLock<ServerState>>, txn_ttl
     // holds its System identity. No periodic pass writes it again.
     #[cfg(feature = "jobs")]
     server_startup::install_paper_intake_registration(state);
+
+    // ── Schedules and jobs from before this start (MEDULLA-DURABLE-KERNEL-R862.24) ─────
+    #[cfg(feature = "jobs")]
+    tokio::spawn(server_startup::resume_job_workers(state.clone()));
 
     // ── Capacity-lease sweep (MEDULLA-PLACEMENT-R786.4) ─────────────────────────────
     // Every `capacity.sweep_secs` seconds expire the leases whose heartbeat deadline passed and

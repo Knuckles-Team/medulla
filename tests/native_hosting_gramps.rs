@@ -747,6 +747,7 @@ async fn p4_restore_and_p5_schema() {
             Method::Restore {
                 source: "gramps-p4".to_string(),
                 target_shards: shards,
+                allow_dangling: false,
             },
         )
         .await

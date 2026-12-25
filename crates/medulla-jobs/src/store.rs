@@ -451,6 +451,9 @@ pub struct SubmitSpec {
     pub backoff_ms: u64,
 }
 
+/// The file of the job store in the data directory.
+pub const JOB_STORE_FILE: &str = "jobs.redb";
+
 /// A durable local projection of [`AnalyticsJob`] records, backed by `jobs.redb`.
 pub struct JobStore {
     /// Sole physical owner of `jobs.redb` (declared `OwnerLayout::Jobs`, whose 13
@@ -645,7 +648,12 @@ impl JobStore {
     ) -> Result<Self> {
         std::fs::create_dir_all(persist_dir)
             .map_err(|e| JobError::Redb(format!("create persist dir: {e}")))?;
-        Self::open(&persist_dir.join("jobs.redb"), verifier, principal, proof)
+        Self::open(
+            &persist_dir.join(JOB_STORE_FILE),
+            verifier,
+            principal,
+            proof,
+        )
     }
 
     fn next_job_id(&self) -> JobId {

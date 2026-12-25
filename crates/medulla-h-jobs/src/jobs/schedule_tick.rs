@@ -30,6 +30,7 @@ use medulla_jobs::schedule_run::{
 };
 use medulla_protocol_types::protocol::Request;
 use medulla_types::clock::Clock;
+use medulla_types_contract::schedule_machine::ScheduleState;
 use serde_json::{json, Value};
 
 use super::*;
@@ -117,7 +118,13 @@ struct ScheduleCache {
 
 impl ScheduleCache {
     /// The schedules of `graph`, re-read when the graph changed or the list is a minute old.
-    fn schedules(&mut self, graph: &str, core: &GraphCore, now_ms: u64) -> Vec<ScheduleRecord> {
+    fn schedules(
+        &mut self,
+        graph: &str,
+        core: &GraphCore,
+        now_ms: u64,
+        signed_in: bool,
+    ) -> Vec<ScheduleRecord> {
         let version = core.version();
         if let Some((read_at, seen, list)) = self.by_graph.get(graph) {
             if *seen == version && now_ms < read_at + SCHEDULE_REREAD_MS {
@@ -131,7 +138,7 @@ impl ScheduleCache {
         {
             if let Some(record) = decode_node(core, &id)
                 .and_then(|node| node.get("schedule_body")?.as_str().map(str::to_string))
-                .and_then(|body| serde_json::from_str::<ScheduleRecord>(&body).ok())
+                .and_then(|body| super::schedules::read_body(&body, signed_in).ok())
             {
                 list.push(record);
             }
@@ -194,7 +201,14 @@ async fn tick_once(
     clock: &dyn Clock,
     poll_s: u64,
 ) {
+    // A held engine follows no schedule: after its release every graph starts with the rule for
+    // the windows it missed (MEDULLA-DURABLE-KERNEL-R862.20).
     let now = clock.now_ms();
+    if !state.read().await.hold.allows(EngineWork::Schedules) {
+        cache.followed.clear();
+        *last_ms = now + 1;
+        return;
+    }
     let from = std::mem::replace(last_ms, now + 1);
     if let Err(error) = tick_pass(state, host, cache, from, now, poll_s).await {
         eprintln!("schedule tick pass failed: {error}");
@@ -254,11 +268,12 @@ async fn tick_pass(
             }
         }
         relint_stored_queries(state, &graph, &core, cache, host, now_ms, poll_s).await?;
-        let schedules = cache.schedules(&graph, &core, now_ms);
-        if cache.reported.insert(graph.clone()) && !state.read().await.local_anonymous {
+        let signed_in = !state.read().await.local_anonymous;
+        let schedules = cache.schedules(&graph, &core, now_ms, signed_in);
+        if cache.reported.insert(graph.clone()) {
             let waiting = schedules
                 .iter()
-                .filter(|record| super::schedules::waits_for_owner(record))
+                .filter(|record| record.state == ScheduleState::AwaitingOwner)
                 .count();
             if waiting > 0 {
                 eprintln!(
@@ -684,6 +699,49 @@ async fn relint_stored_queries(
     commit(state, graph, operations).await
 }
 
+/// The schedules with a time that passed and that nobody acted on, and the oldest of these times:
+/// what a held engine did not fire (`MEDULLA-DURABLE-KERNEL-R862.21`).
+pub(super) async fn passed_schedules(
+    state: &Arc<RwLock<ServerState>>,
+) -> Result<(u64, Option<u64>), String> {
+    let (mut graphs, signed_in): (Vec<String>, bool) = {
+        let current = state.read().await;
+        let listed = current.registry.list().into_iter();
+        (
+            listed.map(|(graph, _)| graph).collect(),
+            !current.local_anonymous,
+        )
+    };
+    graphs.sort();
+    let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+    let scan = PassScan {
+        from_ms: now_ms,
+        followed: false,
+        lookback_ms: medulla_server_api_knob_config::knob_config::knobs()
+            .jobs_schedule_missed_lookback_s
+            .saturating_mul(1_000),
+    };
+    let mut cache = ScheduleCache::default();
+    let mut oldest = Vec::new();
+    // One graph at a time: after a restore most of them are not in memory yet.
+    for name in graphs {
+        let opened = medulla_server_api::api::reentry::open_graphs(state, vec![name]).await?;
+        for (graph, core) in opened {
+            for record in cache.schedules(&graph, &core, now_ms, signed_in) {
+                if record.state != ScheduleState::Enabled {
+                    continue;
+                }
+                let start = scan
+                    .start_ms(&record.spec, &load_run(&core, &record))
+                    .max(record.resumed_ms);
+                let windows = record.spec.due_windows(start, now_ms + 1);
+                oldest.extend(windows.ok().and_then(|due| due.into_iter().min()));
+            }
+        }
+    }
+    Ok((oldest.len() as u64, oldest.into_iter().min()))
+}
+
 /// The run record of a schedule, the initial one when none is stored.
 fn load_run(core: &GraphCore, record: &ScheduleRecord) -> ScheduleRun {
     let id = ScheduleRun::node_id(&record.tenant, &record.name);
@@ -763,7 +821,7 @@ async fn owner_context(
     if state.read().await.local_anonymous {
         return Ok(VerifiedRequestContext::anonymous_local(Some(session)));
     }
-    if super::schedules::waits_for_owner(record) {
+    if record.state == ScheduleState::AwaitingOwner || !super::schedules::names_its_owner(record) {
         return Err(
             "SCHEDULE_NO_ORIGINATOR: the schedule names no originator that is its owner; its \
              fired window is refused"
@@ -1650,6 +1708,7 @@ mod schedule_lifecycle_tick_tests {
                 },
                 task_kind: task_kind.to_string(),
                 state: Default::default(),
+                before_wait: None,
                 resumed_ms: 0,
                 budget: medulla_jobs::schedule_run::ScheduleBudget {
                     max_run_s: 60,
@@ -1730,6 +1789,57 @@ mod schedule_lifecycle_tick_tests {
         assert_eq!(refusal_code("ACCESS_DENIED: row 'x'"), "ACCESS_DENIED");
         assert_eq!(refusal_code("the store of tenant x is busy"), "INTERNAL");
         assert_eq!(refusal_code(""), "INTERNAL");
+    }
+
+    // spec: MEDULLA-PLACEMENT-R751.755
+    /// The job of a window is stored before its tick row. A stop between the two makes no second
+    /// job: the window is submitted again under the same identity and answers the first job.
+    #[tokio::test]
+    async fn a_window_whose_tick_row_was_lost_gets_its_first_job() {
+        let (state, clock) = Box::pin(ticked_state()).await;
+        create(&state, &clock, "runs", "association.refresh", None).await;
+        let window_ms = clock.now_ms();
+        let core = state.read().await.registry.get(GRAPH).unwrap().core.clone();
+        let own = core.nodes_by_property("type", "Schedule").unwrap();
+        let node = decode_node(&core, &own[0]).unwrap();
+        let body = node["schedule_body"].as_str().unwrap();
+        let record = super::super::schedules::read_body(body, true).unwrap();
+        let store = outbox_job_store(&state).await.expect("the job store");
+
+        let mut cache = ScheduleCache::default();
+        let mut last_ms = clock.now_ms();
+        clock.advance_ms(EVERY_MS / 4);
+        let first = with_engine_clock_offset(
+            engine_offset(&clock),
+            submit_scheduled_job(&state, GRAPH, &record, window_ms),
+        )
+        .await
+        .unwrap();
+        assert!(ticks(&state, &clock, "runs").await.ticks.is_empty());
+
+        wake(&state, &mut cache, &mut last_ms, &clock).await;
+        let fired = ticks(&state, &clock, "runs").await.ticks;
+        assert_eq!(fired.len(), 1, "{fired:?}");
+        assert_eq!(fired[0].work_item_id.as_ref(), Some(&first));
+        assert_eq!(store.list_ids().unwrap().len(), 1);
+
+        // The queued kinds: one task for one window.
+        let queued = ScheduleRecord {
+            name: "asks".to_string(),
+            task_kind: medulla_jobs::schedule::AGENT_RUN_TASK_KIND.to_string(),
+            ..record
+        };
+        let mut tasks = Vec::new();
+        for _ in 0..2 {
+            tasks.push(
+                submit_scheduled_job(&state, GRAPH, &queued, window_ms)
+                    .await
+                    .unwrap(),
+            );
+        }
+        assert_eq!(tasks[0], tasks[1]);
+        let queue = medulla_jobs::schedule::AGENT_RUN_QUEUE;
+        assert_eq!(store.task_queue_load(TENANT, queue).unwrap().queued, 1);
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R082.8

@@ -42,7 +42,17 @@ fn graph_of(target: &OutboxTarget) -> Result<String, String> {
     }
 }
 
-/// Lease up to `limit` rows of each requested topic that belong to the caller's tenant.
+/// The times of one pull, in Unix milliseconds.
+#[derive(Clone, Copy)]
+pub(super) struct PullTimes {
+    pub(super) now_ms: u64,
+    /// Rows made before this time are not returned.
+    pub(super) from_ms: u64,
+}
+
+/// Lease up to `limit` rows of each requested topic that belong to the caller's tenant. A row
+/// made before `times.from_ms` was left out by the person who released a restored engine: it is
+/// resolved and not returned (MEDULLA-DURABLE-KERNEL-R862.21).
 pub(super) async fn pull(
     persistence: &Arc<dyn PersistenceBackend>,
     verified: &VerifiedRequestContext,
@@ -50,8 +60,9 @@ pub(super) async fn pull(
     consumer: &str,
     topics: &[String],
     limit: u32,
-    now_ms: u64,
+    times: PullTimes,
 ) -> Result<OutboxPulled, String> {
+    let PullTimes { now_ms, from_ms } = times;
     let graph = graph_of(target)?;
     if let Some(topic) = topics
         .iter()
@@ -81,19 +92,16 @@ pub(super) async fn pull(
             }
             let skipped_before = skipped;
             for lease in outcome.claims {
-                if lease
-                    .record
-                    .intent
-                    .headers
-                    .get("tenant")
-                    .map(String::as_str)
-                    == Some(verified.tenant())
+                let tenant = lease.record.intent.headers.get("tenant");
+                if tenant.map(String::as_str) == Some(verified.tenant())
+                    && lease.record.created_at_ms >= from_ms
                 {
                     taken += 1;
                     leases.push(lease);
                 } else {
-                    // Another tenant's row: resolved in this tenant's own cursor so the
-                    // ordered stream moves on, and never returned. An acknowledgement would
+                    // Another tenant's row, or one left out at the release of a restored engine:
+                    // resolved in this tenant's own cursor so the ordered stream moves on, and
+                    // never returned. An acknowledgement would
                     // refuse while an earlier row of the caller is still leased
                     // (`OUTBOX_ORDER_GAP`); a rejection resolves the row without moving the
                     // watermark, and the caller's own acknowledgements then advance it past.
@@ -267,9 +275,18 @@ mod tests {
 
         // The pull leases the tenant's two rows in commit order; the other tenant's row sits
         // between them, is acknowledged in this cursor and is never returned.
-        let pulled = pull(&persistence, &verified, &target, "hooks", &topics, 8, 100)
-            .await
-            .unwrap();
+        let at = |now_ms| PullTimes { now_ms, from_ms: 0 };
+        let pulled = pull(
+            &persistence,
+            &verified,
+            &target,
+            "hooks",
+            &topics,
+            8,
+            at(100),
+        )
+        .await
+        .unwrap();
         let claims: Vec<(String, u32)> = pulled
             .leases
             .iter()
@@ -326,9 +343,17 @@ mod tests {
 
         // Everything is acknowledged: a later pull returns nothing, and a topic outside the three
         // is refused.
-        let again = pull(&persistence, &verified, &target, "hooks", &topics, 8, 200)
-            .await
-            .unwrap();
+        let again = pull(
+            &persistence,
+            &verified,
+            &target,
+            "hooks",
+            &topics,
+            8,
+            at(200),
+        )
+        .await
+        .unwrap();
         assert!(again.leases.is_empty());
         let outside = pull(
             &persistence,
@@ -337,9 +362,32 @@ mod tests {
             "hooks",
             &["other.topic".to_string()],
             8,
-            200,
+            at(200),
         )
         .await;
         assert!(outside.unwrap_err().starts_with("ACCESS_DENIED"));
+
+        // spec: MEDULLA-DURABLE-KERNEL-R862.21
+        // The rows were made at 10: a release that leaves out what is older than 11 delivers none
+        // of them, now or later, and one that starts at 10 delivers them.
+        let released = |now_ms, from_ms| PullTimes { now_ms, from_ms };
+        for (consumer, times, rows) in [
+            ("dropped", released(100, 11), 0),
+            ("dropped", released(200_000, 0), 0),
+            ("kept", released(100, 10), 2),
+        ] {
+            let pulled = pull(
+                &persistence,
+                &verified,
+                &target,
+                consumer,
+                &topics,
+                8,
+                times,
+            )
+            .await
+            .unwrap();
+            assert_eq!(pulled.leases.len(), rows, "{consumer}");
+        }
     }
 }

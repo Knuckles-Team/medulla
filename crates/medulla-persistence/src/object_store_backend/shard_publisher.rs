@@ -11,14 +11,16 @@ use std::sync::{Arc, Weak};
 use medulla_storage_recovery::object::rows::{
     append_row_page, table_row_pages, RowBatch, BATCH_ROWS,
 };
-use medulla_store::redb_store::commit_publish::{CommitPublisher, PublishedCommit};
+use medulla_store::redb_store::commit_publish::{CommitMaterial, CommitPublisher, PublishedCommit};
 use medulla_store::redb_store::shard::Shard;
 use medulla_store::redb_store::DurableCrypto;
 use medulla_store_apply::redb_store::dump::{
     read_graph_dump_page, read_graph_table_rows, PageCursorRef,
 };
 
-use super::ObjectStoreBackend;
+use super::{ObjectStoreBackend, RootHead};
+use medulla_direct_state::hold::EngineHold;
+use medulla_types_contract::engine_hold_machine::EngineWork;
 
 /// The runtime every publish blocks on. Dropped without joining its workers, so
 /// dropping the last handle inside an async context is not a panic.
@@ -51,6 +53,36 @@ impl Drop for PublishRuntime {
     }
 }
 
+/// The object root of one engine: its client, the runtime that client runs on, and the hold that
+/// says whether the engine may write there.
+pub(crate) struct ObjectRoot {
+    backend: Arc<ObjectStoreBackend>,
+    runtime: PublishRuntime,
+    hold: Arc<EngineHold>,
+}
+
+impl ObjectRoot {
+    pub(crate) fn new(
+        backend: Arc<ObjectStoreBackend>,
+        hold: Arc<EngineHold>,
+    ) -> Result<Self, String> {
+        Ok(Self {
+            backend,
+            runtime: PublishRuntime::new()?,
+            hold,
+        })
+    }
+
+    pub(crate) fn hold(&self) -> &EngineHold {
+        &self.hold
+    }
+
+    /// The head of every graph in the root. Blocks; not for an async worker.
+    pub(crate) fn heads(&self) -> Result<Vec<RootHead>, String> {
+        self.runtime.block_on(self.backend.heads())
+    }
+}
+
 /// The value cipher a shard's writer seals its rows with: the snapshot reads
 /// rows unsealed, so it needs the same cipher.
 #[cfg(feature = "security")]
@@ -59,8 +91,7 @@ pub(crate) type ShardCipher = Option<medulla_kernel::crypto::ValueCipher>;
 pub(crate) type ShardCipher = ();
 
 struct ShardCommitPublisher {
-    backend: Arc<ObjectStoreBackend>,
-    runtime: Arc<PublishRuntime>,
+    root: Arc<ObjectRoot>,
     shard: Weak<Shard>,
     cipher: ShardCipher,
 }
@@ -124,8 +155,31 @@ impl ShardCommitPublisher {
     }
 }
 
+impl ShardCommitPublisher {
+    /// The commit of a held engine. The bookkeeping of the engine is written here only, and the
+    /// version of the root is kept, so that the first commit after the release begins it anew.
+    /// Everything else is refused (`MEDULLA-DURABLE-KERNEL-R862.26`).
+    fn keep_here(&self, commit: &PublishedCommit<'_>) -> Result<(), String> {
+        match commit.entry.material {
+            CommitMaterial::VersionBump => self
+                .root
+                .hold
+                .keep_root_version(commit.graph_fname, commit.prior_graph_version),
+            _ => self.root.hold.refuse(EngineWork::ObjectRoot),
+        }
+    }
+}
+
 impl CommitPublisher for ShardCommitPublisher {
     fn publish(&self, commit: &PublishedCommit<'_>) -> Result<(), String> {
+        let ObjectRoot {
+            backend,
+            runtime,
+            hold,
+        } = self.root.as_ref();
+        if !hold.allows(EngineWork::ObjectRoot) {
+            return self.keep_here(commit);
+        }
         let snapshot = || self.graph_snapshot(commit.graph_fname);
         #[cfg(feature = "security")]
         let seal_key_id = self
@@ -134,25 +188,26 @@ impl CommitPublisher for ShardCommitPublisher {
             .map(|cipher| cipher.key_ref().id.clone());
         #[cfg(not(feature = "security"))]
         let seal_key_id = None;
-        self.runtime
-            .block_on(self.backend.publish_commit(commit, &snapshot, seal_key_id))
-            .map(|_| ())
+        let left_behind_at = hold.root_version(commit.graph_fname);
+        runtime.block_on(backend.publish_commit(commit, &snapshot, seal_key_id, left_behind_at))?;
+        match left_behind_at {
+            Some(_) => hold.forget_root_version(commit.graph_fname),
+            None => Ok(()),
+        }
     }
 }
 
-/// Attach one publisher to each of `shards`, all publishing through `backend`.
+/// Attach one publisher to each of `shards`, all publishing to `root`.
 pub(crate) fn attach_shard_publishers(
-    backend: Arc<ObjectStoreBackend>,
+    root: &Arc<ObjectRoot>,
     shards: impl IntoIterator<Item = (Weak<Shard>, ShardCipher)>,
 ) -> Result<(), String> {
-    let runtime = Arc::new(PublishRuntime::new()?);
     for (weak, cipher) in shards {
         let shard = weak
             .upgrade()
             .ok_or_else(|| "redb writer thread is gone".to_string())?;
         shard.attach_commit_publisher(Arc::new(ShardCommitPublisher {
-            backend: Arc::clone(&backend),
-            runtime: Arc::clone(&runtime),
+            root: Arc::clone(root),
             shard: weak,
             cipher,
         }))?;

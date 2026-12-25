@@ -1,6 +1,10 @@
 use super::*;
+use medulla_persistence_shardops::backup::{fail_bundle, OpenBundle};
+use medulla_persistence_shardops::durable_stores;
 use medulla_persistence_shardops::refused_check::{Refusal, RefusedCheck};
+use medulla_protocol_types_result_contract::storage_wire::StoreEntry;
 use medulla_store::redb_layout::shard_filename;
+use std::collections::{BTreeMap, BTreeSet};
 
 type BackupReport = medulla_persistence_shardops::backup::BackupReport;
 
@@ -117,6 +121,55 @@ fn copy_store(
     Ok(())
 }
 
+/// Copy every other store with original records that the engine has, but the files, through the
+/// handle that has it open or from the closed file (MEDULLA-DURABLE-KERNEL-R862.17).
+fn copy_registered_stores(
+    data_dir: &std::path::Path,
+    present: &BTreeSet<String>,
+    files: bool,
+    dst_dir: &std::path::Path,
+    report: &mut BackupReport,
+) -> Result<(), String> {
+    for name in present {
+        let held = report.bundled_stores.contains_key(name)
+            || name == medulla_persistence_shardops::backup::ADMIN_MUTATIONS_FILE;
+        if held || !durable_stores::is_bundled(name) || files != name.ends_with("blob.redb") {
+            continue;
+        }
+        let (identity, layout) = durable_stores::bundled_store_authority(name)
+            .ok_or_else(|| format!("this build can not open the store {name}"))?;
+        let target = dst_dir.join(name);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        let counts = medulla_storage::backup_store_file(
+            &data_dir.join(name),
+            &medulla_storage::PhysicalStoreIdentity::new(identity)?,
+            layout,
+            &target,
+        )
+        .map_err(|error| format!("copy {name}: {error}"))?;
+        report.bundled_stores.insert(name.clone(), counts.committed);
+    }
+    Ok(())
+}
+
+/// The state of every store of the bundle, the graph shards and the coordinator included.
+fn states_of(
+    present: &BTreeSet<String>,
+    report: &BackupReport,
+) -> Result<BTreeMap<String, StoreEntry>, String> {
+    let mut contained = report.bundled_stores.clone();
+    contained.insert(
+        medulla_persistence_shardops::backup::ADMIN_MUTATIONS_FILE.to_string(),
+        report.admin_mutations.committed,
+    );
+    for (index, counts) in report.shard_counts.iter().enumerate() {
+        contained.insert(shard_filename(index), counts.committed);
+    }
+    durable_stores::store_states(present, &contained)
+}
+
 fn ensure_backup_stable(backend: &RedbBackend, before: &BackupBoundaries) -> Result<(), String> {
     let admin_after =
         medulla_storage::recovery_store_fingerprint(backend.admin_mutations.kernel())?;
@@ -131,6 +184,14 @@ fn ensure_backup_stable(backend: &RedbBackend, before: &BackupBoundaries) -> Res
 }
 
 impl RedbBackend {
+    /// Start to delete stored files that nothing holds. Refused while a backup runs, which copies
+    /// the files after the records that name them (MEDULLA-DURABLE-KERNEL-R862.17).
+    pub fn start_file_deletion(
+        &self,
+    ) -> Result<medulla_persistence_shardops::move_or_backup::RunningDeletion, String> {
+        self.move_or_backup.start_deletion()
+    }
+
     /// Take an ONLINE consistent backup of the whole durable store into `dst_dir`
     /// (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore), while the engine keeps serving. Per shard, opens an
     /// MVCC snapshot (CONCEPT:MEDULLA-KG.storage.snapshot-read-off-writer) on the LIVE writer's shared
@@ -160,12 +221,24 @@ impl RedbBackend {
         label: &str,
         extra_stores: &[&dyn medulla_server_api::api::persistence::BundledStoreSource],
     ) -> Result<medulla_persistence_shardops::backup::BackupReport, String> {
-        self.backup_checked(dst_dir, engine_version, timestamp_secs, label, extra_stores)
-            .map_err(String::from)
+        self.backup_checked(
+            dst_dir,
+            engine_version,
+            timestamp_secs,
+            label,
+            extra_stores,
+            None,
+        )
+        .map_err(String::from)
     }
 
     /// [`Self::backup`], whose refusal names the check that failed
-    /// (MEDULLA-DURABLE-KERNEL-R862.11).
+    /// (MEDULLA-DURABLE-KERNEL-R862.11). `files_outside` is the place of the
+    /// file content when it lies in an object store outside the engine.
+    ///
+    /// The files are copied last, after every record that can name one, and no file is deleted
+    /// until they are copied. So the bundle holds the file of every reference it holds. A file
+    /// that is stored during the copy can be in the bundle without a record that names it.
     pub fn backup_checked(
         &self,
         dst_dir: &std::path::Path,
@@ -173,16 +246,55 @@ impl RedbBackend {
         timestamp_secs: u64,
         label: &str,
         extra_stores: &[&dyn medulla_server_api::api::persistence::BundledStoreSource],
+        files_outside: Option<&str>,
     ) -> Result<medulla_persistence_shardops::backup::BackupReport, Refusal> {
         let in_folder = RefusedCheck::BundleFolder.refusal();
-        let of_transactions = RefusedCheck::OpenTransactions.refusal();
         let _running = self
             .move_or_backup
             .start_backup()
             .map_err(RefusedCheck::MovingGraph.refusal())?;
-        std::fs::create_dir_all(dst_dir)
-            .map_err(|e| e.to_string())
-            .map_err(&in_folder)?;
+        let bundle = OpenBundle::begin(dst_dir).map_err(&in_folder)?;
+        let copied = self.copy_into_bundle(dst_dir, extra_stores, files_outside);
+        let sealed = copied.and_then(|report| {
+            bundle
+                .seal(&report, engine_version, timestamp_secs, label)
+                .map_err(&in_folder)?;
+            Ok(report)
+        });
+        match sealed {
+            Ok(report) => {
+                tracing::info!(
+                    "online backup complete: {} shards, {} graphs, {} non-shard durable store(s)",
+                    report.shards,
+                    report.graph_scopes(),
+                    report.bundled_stores.len()
+                );
+                Ok(report)
+            }
+            Err(refusal) => {
+                fail_bundle(dst_dir);
+                Err(refusal)
+            }
+        }
+    }
+
+    /// Copy every store into the begun bundle and check it.
+    fn copy_into_bundle(
+        &self,
+        dst_dir: &std::path::Path,
+        extra_stores: &[&dyn medulla_server_api::api::persistence::BundledStoreSource],
+        files_outside: Option<&str>,
+    ) -> Result<medulla_persistence_shardops::backup::BackupReport, Refusal> {
+        let of_transactions = RefusedCheck::OpenTransactions.refusal();
+        let of_others = RefusedCheck::OtherStores.refusal();
+        let data_dir = self
+            .persist_dir()
+            .ok_or_else(|| "the engine has no data directory".to_string())
+            .map_err(&of_others)?;
+        let bundles = dst_dir.parent().filter(|dir| *dir != data_dir);
+        let list = || durable_stores::stores_present(&data_dir, bundles).map_err(&of_others);
+        // An unknown store is refused before anything is copied.
+        list()?;
         let boundaries_before = backup_boundaries(self).map_err(&of_transactions)?;
         let mut report = BackupReport {
             shards: self.shards.len(),
@@ -191,23 +303,32 @@ impl RedbBackend {
         #[cfg(feature = "security")]
         record_encryption_key(self, &mut report).map_err(RefusedCheck::DataKey.refusal())?;
         copy_shards(self, dst_dir, &mut report).map_err(RefusedCheck::GraphStores.refusal())?;
-        copy_owned_stores(self, dst_dir, extra_stores, &mut report)
-            .map_err(RefusedCheck::OtherStores.refusal())?;
+        copy_owned_stores(self, dst_dir, extra_stores, &mut report).map_err(&of_others)?;
+        // Listed after the graph rows are copied: a store that began since then, such as the first
+        // file of the engine, is copied when a row can name its content.
+        let present = list()?;
+        copy_registered_stores(&data_dir, &present, false, dst_dir, &mut report)
+            .map_err(&of_others)?;
         ensure_backup_stable(self, &boundaries_before).map_err(&of_transactions)?;
-        medulla_persistence_shardops::backup::write_manifest(
+        copy_registered_stores(&data_dir, &present, true, dst_dir, &mut report)
+            .map_err(&of_others)?;
+        report.stores = states_of(&present, &report).map_err(&of_others)?;
+        if let Some(place) = files_outside {
+            let entry =
+                medulla_persistence_shardops::bundle_references::files_outside(dst_dir, place)
+                    .map_err(&of_others)?;
+            report
+                .stores
+                .insert(durable_stores::FILE_CONTENT.to_string(), entry);
+        }
+        let cipher = medulla_persistence_shardops::store_copy_upgrade::row_cipher()
+            .map_err(RefusedCheck::DataKey.refusal())?;
+        report.references = medulla_persistence_shardops::bundle_references::check_references(
             dst_dir,
-            &report,
-            engine_version,
-            timestamp_secs,
-            label,
+            files_outside.is_some(),
+            cipher.as_deref(),
         )
-        .map_err(&in_folder)?;
-        tracing::info!(
-            "online backup complete: {} shards, {} graphs, {} non-shard durable store(s)",
-            report.shards,
-            report.graph_scopes(),
-            report.bundled_stores.len()
-        );
+        .map_err(RefusedCheck::References.refusal())?;
         Ok(report)
     }
 

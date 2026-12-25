@@ -368,14 +368,13 @@ async fn non_shard_stores_survive(root: &Path, prepare: impl Fn(&Path) -> PathBu
 
     let manifest = read_manifest(&bundle).expect("manifest validates");
     assert_eq!(manifest.bundled_stores, report.bundled_stores);
-    // Self-describing: every deliberately-excluded store is named WITH its reason.
-    for (name, reason) in &manifest.excluded_stores {
-        assert!(!reason.is_empty(), "{name} excluded with no reason");
+    // Every store has a state, and one that is not in the bundle says why.
+    use medulla_protocol_types_result_contract::storage_wire::StoreState;
+    for (name, entry) in &manifest.stores {
+        let in_bundle = matches!(entry.state, StoreState::Contained | StoreState::Empty);
+        assert_eq!(in_bundle, entry.reason.is_none(), "{name}: {entry:?}");
     }
-    assert!(
-        manifest.excluded_stores.contains_key("blob.redb"),
-        "the manifest must state that blob bytes are not captured"
-    );
+    assert_eq!(manifest.stores["rbac.redb"].state, StoreState::Contained);
 
     let bundle = prepare(&bundle);
     let restore = restore_bundle(&bundle, &restored, 1, None).expect("restore");

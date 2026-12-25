@@ -40,12 +40,19 @@ macro_rules! writer_command_arms {
             name,
             graph_type,
             owner,
+            incarnation,
             done,
         } => {
             // Flush pending mutations first so a graph's rows and its meta land in a
             // consistent order, then durably write the graph_meta row.
             flush(pending);
-            let res = write_graph_meta(shard, &graph, &name, graph_type, owner.as_deref());
+            let owner = owner.as_deref();
+            let res = match incarnation.as_deref() {
+                Some(incarnation) => {
+                    adopt_graph_meta(shard, &graph, &name, graph_type, owner, incarnation)
+                }
+                None => write_graph_meta(shard, &graph, &name, graph_type, owner),
+            };
             let _ = done.send(res);
             false
         }
@@ -71,23 +78,33 @@ macro_rules! writer_command_arms {
         }
         Cmd::ReplayDrain {
             graph,
+            published,
             methods,
             done,
         } => {
             flush(pending);
+            let drain_id = medulla_store::redb_store::shard::batch::replay_drain_id(&published);
             let mut ops: Vec<(String, Method)> = methods
                 .into_iter()
                 .map(|method| (graph.clone(), method))
                 .collect();
             let res = medulla_store_apply::redb_store::store_control::commit_ops(shard, medulla_store_apply::redb_store::store_control::DrainInput { ops: &mut ops, raft_log_ops: &mut Vec::new(), write_counts: // A replay re-commits published methods; no caller write is counted.
-                &mut Vec::new(), drain_id: &shard_write_attempt_id("replay_drain"), committed_at_ms: medulla_server_api::txn::now_ms() }, crypto, #[cfg(feature = "security")]
+                &mut Vec::new(), drain_id: &drain_id, committed_at_ms: medulla_server_api::txn::now_ms() }, crypto, #[cfg(feature = "security")]
                 &mut pending.audit_tail);
             let _ = done.send(res);
             false
         }
-        Cmd::ReplayVersionBump { graph, done } => {
+        Cmd::ReplayVersionBump {
+            graph,
+            published,
+            done,
+        } => {
             flush(pending);
-            let _ = done.send(in_graph_write(shard, &graph, "replay_version_bump", |_| Ok(())));
+            let drain_id = medulla_store::redb_store::shard::batch::replay_drain_id(&published);
+            let result = shard.graph_members(&[graph.as_str()]).and_then(|members| {
+                in_named_write(shard, &members, &drain_id, |_| Ok(()))
+            });
+            let _ = done.send(result);
             false
         }
         Cmd::PurgeGraph { graph, done } => {
@@ -178,10 +195,10 @@ macro_rules! writer_command_arms {
             false
         }
         #[cfg(feature = "security")]
-        Cmd::AuditAppend { graph, event, reply } => {
+        Cmd::AuditAppend { scope, event, reply } => {
             flush(pending);
             let result = medulla_store::redb_store::operation_audit_append(
-                shard, &mut pending.audit_tail, &graph, &event,
+                shard, &mut pending.audit_tail, scope, &event,
             );
             let _ = reply.send(result);
             false

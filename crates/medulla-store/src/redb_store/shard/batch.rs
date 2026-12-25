@@ -52,6 +52,37 @@ fn canonical_claim_part(value: &str) -> std::borrow::Cow<'_, str> {
     std::borrow::Cow::Owned(spelled)
 }
 
+fn drain_batch_id(scope_name: &str, drain_id: &str) -> String {
+    format!(
+        "shard_drain/{}:{}",
+        canonical_claim_part(scope_name),
+        canonical_claim_part(drain_id)
+    )
+}
+
+/// The drain id under which a store applies the drain or version bump `published` of an object
+/// root. It follows from the id in the root, so the ledger tells which commit was applied.
+pub fn replay_drain_id(published: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("replay/{}", hex::encode(Sha256::digest(published)))
+}
+
+/// How the batch id begins under which a store applied `published` of an object root to `graph`.
+pub fn replayed_batch_id(graph: &str, published: &str) -> String {
+    drain_batch_id(graph, &replay_drain_id(published))
+}
+
+/// How the batch ids begin under which release 3.3.5 and earlier applied a drain or a version
+/// bump of an object root to `graph`. They do not name the commit.
+pub fn unnamed_replay_ids(graph: &str) -> [String; 2] {
+    ["replay_drain/", "replay_version_bump/"].map(|label| drain_batch_id(graph, label))
+}
+
+/// Whether `batch_id` is that of a drain or a maintenance write of a shard.
+pub fn is_drain_batch_id(batch_id: &str) -> bool {
+    batch_id.starts_with("shard_drain/")
+}
+
 /// The shard's own batch for one scope of one drain, at that scope's in-lock
 /// version.
 ///
@@ -69,11 +100,7 @@ pub fn drain_batch(
     scope_name: &str,
     version: u64,
 ) -> Result<MutationBatch, String> {
-    let batch_id = format!(
-        "shard_drain/{}:{}",
-        canonical_claim_part(scope_name),
-        canonical_claim_part(drain_id)
-    );
+    let batch_id = drain_batch_id(scope_name, drain_id);
     let identity = owner.identity().clone();
     let batch = MutationBatch {
         graph_owner_tenant: None,

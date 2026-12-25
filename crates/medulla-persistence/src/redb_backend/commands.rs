@@ -136,6 +136,8 @@ pub enum Cmd {
         name: String,
         graph_type: GraphType,
         owner: Option<String>,
+        /// The incarnation another store records for the graph; the row takes it.
+        incarnation: Option<String>,
         done: oneshot::Sender<Result<(), String>>,
     },
     /// Restore one graph's rows from the object root and install the graph
@@ -155,6 +157,8 @@ pub enum Cmd {
     /// version moves by exactly one (MEDULLA-OBJECT-STORAGE-BACKEND-R003).
     ReplayDrain {
         graph: String,
+        /// The batch id of the drain in the root.
+        published: String,
         methods: Vec<Method>,
         done: oneshot::Sender<Result<(), String>>,
     },
@@ -162,6 +166,8 @@ pub enum Cmd {
     /// over the graph that moves its version by exactly one.
     ReplayVersionBump {
         graph: String,
+        /// The batch id of the version bump in the root.
+        published: String,
         done: oneshot::Sender<Result<(), String>>,
     },
     /// Drop EVERY durable row for one graph — nodes/edges/ledger/semantic AND the
@@ -239,7 +245,7 @@ pub enum Cmd {
     },
     #[cfg(feature = "security")]
     AuditAppend {
-        graph: String,
+        scope: medulla_store::redb_store::AuditScope,
         event: medulla_store::redb_store::OperationAuditEvent,
         reply: std::sync::mpsc::SyncSender<
             Result<medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt, String>,

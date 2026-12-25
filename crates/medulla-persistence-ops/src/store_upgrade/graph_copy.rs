@@ -252,6 +252,9 @@ pub async fn copy_graph(
     let owner = backend
         .graph_owner(graph_fname)
         .map_err(GraphCopyRefusal::Source)?;
+    let incarnation_id = backend
+        .graph_incarnation(graph_fname)
+        .map_err(GraphCopyRefusal::Source)?;
     let seal_key_id = backend.seal_key_id().map_err(GraphCopyRefusal::Source)?;
     let manifest = |version: u64, parent: Option<u64>, batches: Vec<SegmentHeader>| {
         let mut manifest = VersionManifest {
@@ -263,6 +266,8 @@ pub async fn copy_graph(
             graph_name: graph_name.clone(),
             graph_type,
             owner: owner.clone(),
+            incarnation_id: incarnation_id.clone(),
+            state: Default::default(),
             graph_version,
             seal_key_id: seal_key_id.clone(),
             snapshot: SegmentHeader {

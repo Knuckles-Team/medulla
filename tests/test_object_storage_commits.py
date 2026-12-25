@@ -6,12 +6,21 @@ present and the unacked write is absent."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import threading
+import time
 from pathlib import Path
 
 import pytest
-from _loopback_object_store import LoopbackObjectStore, spawn_object_store_engine
+from _loopback_object_store import (
+    AUTH_SECRET,
+    LoopbackObjectStore,
+    request_context,
+    spawn_object_store_engine,
+)
+
+from medulla.client import SyncMedullaClient
 
 pytestmark = pytest.mark.no_engine
 
@@ -66,5 +75,34 @@ def test_ack_follows_head_update(tmp_path: Path) -> None:
                 )
                 assert properties["i"] == index
             assert engine.nodes.properties("unacked") is None
+    finally:
+        store.stop()
+
+
+@pytest.mark.spec("MEDULLA-OBJECT-STORAGE-BACKEND-R003.3")
+def test_a_read_of_a_graph_with_a_long_name_is_audited(tmp_path: Path) -> None:
+    """The audit chain of a long graph name has a digest as its durable key."""
+    store = LoopbackObjectStore()
+    try:
+        with spawn_object_store_engine(
+            tmp_path / "engine", tmp_path / "persist", store, ROOT
+        ) as engine:
+            for name in ("short", "g" * 185):
+                engine.tenants.create(name)
+                graph = SyncMedullaClient.connect(
+                    socket_path=str(tmp_path / "engine" / "engine.sock"),
+                    auth_secret=AUTH_SECRET,
+                    verified_context=request_context(),
+                    graph_name=name,
+                )
+                with contextlib.closing(graph):
+                    graph.nodes.add("n", {"i": 1})
+                    graph.query.uql("MATCH (:KnowledgeUnit)")
+                    deadline = time.monotonic() + 30
+                    while not graph.admin.audit_verify()["read_entries"]:
+                        assert time.monotonic() < deadline, f"no audit line: {name}"
+                        time.sleep(0.1)
+            warmups = engine.health()["readiness"].get("warmups", [])
+            assert "audit_chain" not in [entry["name"] for entry in warmups]
     finally:
         store.stop()

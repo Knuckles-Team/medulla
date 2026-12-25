@@ -457,7 +457,9 @@ flowchart LR
 ## Durability & backup
 
 - The configured **persist dir** is the authoritative store — back it up
-  by snapshotting the volume. A committed write survives `kill -9`.
+  by snapshotting the volume. A committed write survives `kill -9`. Before an engine starts on such a
+  snapshot, run `store-upgrade rebind <data-dir> --snapshot --confirm`; see
+  [the runbook](operations/runbook.md). A snapshot and a bundle are as confidential as the store.
 - There is one copy of the store: this version runs as one server.
 
 ### Online backup / restore (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore)
@@ -467,7 +469,7 @@ no downtime. Per shard it opens a `begin_read()` MVCC snapshot (CONCEPT:MEDULLA-
 every table **verbatim** into a portable *backup bundle*: a directory of canonical
 `graph-<n>.redb` shard files plus a `MANIFEST.json` (format version, engine version, shard
 count K, timestamp + label, row totals). Because the copy is byte-for-byte, encryption-at-rest
-ciphertext and the tamper-evident MEDULLA-KG.sharding.row-level-security audit chain survive without the key and stay
+ciphertext of the graph shards and the tamper-evident MEDULLA-KG.sharding.row-level-security audit chain survive without the key and stay
 verifiable. Cross-shard consistency rides commit-before-ack (CONCEPT:MEDULLA-KG.backend.authoritative-dispatch): any acked write
 is already durably committed, so each per-shard snapshot is a self-consistent committed prefix.
 
@@ -496,6 +498,11 @@ A restore brings back every row of the bundle as it was, including control lease
 already decided, such as a consumed approval. The scope `admin:backup` stands for that: give it
 only to operators who may bring back an earlier decision.
 
+The bundle holds the files, the S3 objects, the time series and the statecharts too. The manifest and
+the answers name what it does not hold, such as the analytics jobs. After a restore the engine is
+held: it fires, delivers and hands out nothing until an administrator calls `ReleaseHold`. See
+[the runbook](operations/runbook.md).
+
 Both paths are redb-only; a non-redb build returns a clean "not available" error.
 
 ### Encryption key lifecycle (NE-028 / BUG-248)
@@ -519,6 +526,10 @@ If a configured key is present during restore, the bundle's key ID/version must
 match; an absent or different reference is rejected before importing any shard.
 Restoring without a key is permitted only as a staged offline copy and it must be
 opened later with the original key material before serving encrypted data.
+
+The key seals the values of the graph shards. File content, S3 objects, time series, statecharts,
+key-value entries and identity records are not encrypted by the engine, neither in the data directory nor
+in a bundle.
 
 ### Recovery to an earlier point
 

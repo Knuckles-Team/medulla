@@ -20,6 +20,7 @@ use sha2::{Digest as _, Sha256};
 
 // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R003[.1]
 use crate::object_store_backend::ObjectStoreBackend;
+use medulla_direct_state::hold::EngineHold;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_storage_backend_spec::{DurabilityClass, StorageBackendSpec};
 use medulla_storage_recovery::object::commit::{CommitRefusal, GraphBootstrap};
@@ -32,15 +33,26 @@ const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495
 const ROOT: &str = "obj-root";
 
 /// Version zero of the test graph: its identity, no data, no snapshot.
-fn bootstrap() -> Result<GraphBootstrap, CommitRefusal> {
-    Ok(GraphBootstrap {
+fn bootstrap() -> GraphBootstrap<'static> {
+    GraphBootstrap {
         graph_name: GRAPH.to_string(),
         graph_type: GraphType::Global,
         owner: None,
+        incarnation_id: None,
+        event: medulla_types_contract::object_root_machine::ObjectRootEvent::Commit,
         graph_version: 0,
+        left_behind_at: None,
         seal_key_id: None,
-        snapshot: Vec::new(),
-    })
+        snapshot: &|| Ok(Vec::new()),
+    }
+}
+
+/// The graph with its version before the commit.
+fn at(graph_version: u64) -> GraphBootstrap<'static> {
+    GraphBootstrap {
+        graph_version,
+        ..bootstrap()
+    }
 }
 
 fn base() -> String {
@@ -67,6 +79,8 @@ struct CrashyStore {
     fault: AtomicBool,
     fail_manifest: bool,
     fail_head: bool,
+    /// The put of `HEAD` lands, and only its answer is lost.
+    head_lands: bool,
 }
 
 fn crash_error() -> object_store::Error {
@@ -83,6 +97,17 @@ impl CrashyStore {
             fault: AtomicBool::new(false),
             fail_manifest,
             fail_head,
+            head_lands: false,
+        })
+    }
+
+    fn losing_the_answer_of_head() -> Arc<Self> {
+        Arc::new(Self {
+            inner: InMemory::new(),
+            fault: AtomicBool::new(false),
+            fail_manifest: false,
+            fail_head: true,
+            head_lands: true,
         })
     }
 
@@ -114,6 +139,9 @@ impl ObjectStore for CrashyStore {
             && ((self.fail_head && p.ends_with("HEAD"))
                 || (self.fail_manifest && p.contains("manifests/")))
         {
+            if self.head_lands {
+                self.inner.put_opts(location, payload, options).await?;
+            }
             return Err(crash_error());
         }
         self.inner.put_opts(location, payload, options).await
@@ -183,6 +211,8 @@ fn manifest_bytes(v: u64, parent: Option<u64>, batches: Vec<SegmentHeader>) -> V
         graph_name: GRAPH.to_string(),
         graph_type: GraphType::Global,
         owner: None,
+        incarnation_id: None,
+        state: medulla_types_contract::object_root_machine::ObjectRootState::Live,
         graph_version: v,
         seal_key_id: None,
         snapshot: SegmentHeader {
@@ -270,7 +300,7 @@ async fn commit_before_ack_and_partial_publish() {
     // One acked commit: steps 2–4 complete; the ack carried the new HEAD.
     let batch_a = to_vec_named(&["batch-a-rows"]).unwrap();
     let ack_a = backend
-        .commit_mutation_batch(TENANT, GRAPH, &batch_a, None, &bootstrap)
+        .commit_mutation_batch(TENANT, GRAPH, &batch_a, None, &bootstrap())
         .await
         .unwrap();
     assert_eq!(ack_a.version, 1);
@@ -283,7 +313,7 @@ async fn commit_before_ack_and_partial_publish() {
     let batch_b = to_vec_named(&["batch-b-rows"]).unwrap();
     crashy.arm();
     let refusal = backend
-        .commit_mutation_batch(TENANT, GRAPH, &batch_b, None, &bootstrap)
+        .commit_mutation_batch(TENANT, GRAPH, &batch_b, None, &bootstrap())
         .await
         .unwrap_err();
     assert_eq!(refusal.wire_code(), "OBJECT_HEAD_MISSING");
@@ -301,7 +331,7 @@ async fn commit_before_ack_and_partial_publish() {
     // acked at exactly the next version of the fence.
     crashy.disarm();
     let ack_b = backend
-        .commit_mutation_batch(TENANT, GRAPH, &batch_b, None, &bootstrap)
+        .commit_mutation_batch(TENANT, GRAPH, &batch_b, None, &bootstrap())
         .await
         .unwrap();
     assert_eq!(ack_b.version, 2);
@@ -321,7 +351,7 @@ async fn commit_before_ack_and_partial_publish() {
 // loses the next version's create to the orphan and refuses OBJECT_PUBLISH_STALE —
 // the node must discard its local commit and re-fetch HEAD before publishing.
 #[tokio::test]
-async fn crash_after_manifest_before_head_refuses_with_stale() {
+async fn a_manifest_without_its_head_is_passed_over() {
     let crashy = CrashyStore::new(false, true);
     seed(&crashy.inner).await;
     let backend = backend(crashy.clone());
@@ -329,7 +359,7 @@ async fn crash_after_manifest_before_head_refuses_with_stale() {
     let batch = to_vec_named(&["late-rows"]).unwrap();
     crashy.arm();
     let refusal = backend
-        .commit_mutation_batch(TENANT, GRAPH, &batch, None, &bootstrap)
+        .commit_mutation_batch(TENANT, GRAPH, &batch, None, &bootstrap())
         .await
         .unwrap_err();
     assert_eq!(refusal.wire_code(), "OBJECT_HEAD_MISSING");
@@ -343,12 +373,39 @@ async fn crash_after_manifest_before_head_refuses_with_stale() {
     );
 
     crashy.disarm();
-    let refusal = backend
-        .commit_mutation_batch(TENANT, GRAPH, &batch, None, &bootstrap)
+    let ack = backend
+        .commit_mutation_batch(TENANT, GRAPH, &batch, None, &bootstrap())
+        .await
+        .unwrap();
+    assert_eq!(ack.version, 2);
+    assert_eq!(head(&crashy.inner).await.version, 2);
+}
+
+// spec: MEDULLA-OBJECT-STORAGE-BACKEND-R003
+// `HEAD` moved and the answer was lost: the commit reads `HEAD`, finds its own manifest and is
+// acknowledged, and the next commit goes on from there. A root that another engine moved refuses
+// and says what to do.
+#[tokio::test]
+async fn a_head_that_moved_without_an_answer_is_recognised() {
+    let crashy = CrashyStore::losing_the_answer_of_head();
+    seed(&crashy.inner).await;
+    let backend = backend(crashy.clone());
+    let batch = to_vec_named(&["rows"]).unwrap();
+    crashy.arm();
+    for version in 1..=2 {
+        let ack = backend
+            .commit_mutation_batch(TENANT, GRAPH, &batch, Some(version), &at(version - 1))
+            .await
+            .unwrap();
+        assert_eq!(ack.version, version);
+        assert_eq!(head(&crashy.inner).await, ack);
+    }
+    let refused = backend
+        .commit_mutation_batch(TENANT, GRAPH, &batch, Some(2), &at(1))
         .await
         .unwrap_err();
-    assert_eq!(refusal, CommitRefusal::PublishStale { version: 0 });
-    assert_eq!(head(&crashy.inner).await.version, 0);
+    assert_eq!(refused.wire_code(), "OBJECT_PUBLISH_STALE");
+    assert!(format!("{refused:?}").contains("start this engine again"));
 }
 
 // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R003
@@ -363,9 +420,10 @@ async fn racy_conditional_puts_fence_one_head() {
     let backend = backend(store.clone());
 
     let batch = to_vec_named(&["raced-rows"]).unwrap();
+    let root = bootstrap();
     let (ra, rb) = tokio::join!(
-        backend.commit_mutation_batch(TENANT, GRAPH, &batch, None, &bootstrap),
-        backend.commit_mutation_batch(TENANT, GRAPH, &batch, None, &bootstrap)
+        backend.commit_mutation_batch(TENANT, GRAPH, &batch, None, &root),
+        backend.commit_mutation_batch(TENANT, GRAPH, &batch, None, &root)
     );
     match (ra, rb) {
         (Ok(_), Err(CommitRefusal::PublishStale { .. }))
@@ -423,7 +481,7 @@ async fn two_nodes_read_identical_state() {
     let batch_two = to_vec_named(&["node-a-more-rows"]).unwrap();
     assert_eq!(
         node_a
-            .commit_mutation_batch(TENANT, GRAPH, &batch_one, None, &bootstrap)
+            .commit_mutation_batch(TENANT, GRAPH, &batch_one, None, &bootstrap())
             .await
             .unwrap()
             .version,
@@ -431,7 +489,7 @@ async fn two_nodes_read_identical_state() {
     );
     assert_eq!(
         node_a
-            .commit_mutation_batch(TENANT, GRAPH, &batch_two, None, &bootstrap)
+            .commit_mutation_batch(TENANT, GRAPH, &batch_two, None, &bootstrap())
             .await
             .unwrap()
             .version,
@@ -460,7 +518,7 @@ async fn two_nodes_read_identical_state() {
     let batch_three = to_vec_named(&["node-b-rows"]).unwrap();
     assert_eq!(
         node_b
-            .commit_mutation_batch(TENANT, GRAPH, &batch_three, None, &bootstrap)
+            .commit_mutation_batch(TENANT, GRAPH, &batch_three, None, &bootstrap())
             .await
             .unwrap()
             .version,
@@ -562,7 +620,7 @@ async fn first_publish_bootstraps_and_the_cold_open_lists_the_graph() {
     let backend = backend(store.clone());
     let segment = to_vec_named(&["batch-a-rows"]).unwrap();
     let ack = backend
-        .commit_mutation_batch(TENANT, GRAPH, &segment, None, &bootstrap)
+        .commit_mutation_batch(TENANT, GRAPH, &segment, None, &bootstrap())
         .await
         .unwrap();
     assert_eq!(ack.version, 1);
@@ -584,15 +642,16 @@ async fn bootstrap_writes_the_snapshot_the_graph_type_and_the_graph_version() {
     let backend = backend(store.clone());
     let segment = to_vec_named(&["batch-b-rows"]).unwrap();
     let snapshot = b"owner-table-dump".to_vec();
-    let with_data = || {
-        Ok(GraphBootstrap {
-            graph_name: "named-graph".to_string(),
-            graph_type: GraphType::Commons,
-            owner: None,
-            graph_version: 7,
-            seal_key_id: None,
-            snapshot: snapshot.clone(),
-        })
+    let with_data = GraphBootstrap {
+        graph_name: "named-graph".to_string(),
+        graph_type: GraphType::Commons,
+        owner: None,
+        incarnation_id: None,
+        event: medulla_types_contract::object_root_machine::ObjectRootEvent::Commit,
+        graph_version: 7,
+        left_behind_at: None,
+        seal_key_id: None,
+        snapshot: &|| Ok(snapshot.clone()),
     };
     let ack = backend
         .commit_mutation_batch(TENANT, GRAPH, &segment, Some(8), &with_data)
@@ -618,15 +677,16 @@ async fn restore_refuses_a_root_sealed_under_a_key_the_store_lacks() {
     let store = Arc::new(InMemory::new());
     let backend = backend(store.clone());
     let segment = to_vec_named(&["batch-rows"]).unwrap();
-    let sealed = || {
-        Ok(GraphBootstrap {
-            graph_name: "sealed-graph".to_string(),
-            graph_type: GraphType::Global,
-            owner: None,
-            graph_version: 0,
-            seal_key_id: Some("key-a".to_string()),
-            snapshot: Vec::new(),
-        })
+    let sealed = GraphBootstrap {
+        graph_name: "sealed-graph".to_string(),
+        graph_type: GraphType::Global,
+        owner: None,
+        incarnation_id: None,
+        event: medulla_types_contract::object_root_machine::ObjectRootEvent::Commit,
+        graph_version: 0,
+        left_behind_at: None,
+        seal_key_id: Some("key-a".to_string()),
+        snapshot: &|| Ok(Vec::new()),
     };
     backend
         .commit_mutation_batch(
@@ -648,7 +708,10 @@ async fn restore_refuses_a_root_sealed_under_a_key_the_store_lacks() {
     let dir = tempfile::tempdir().unwrap();
     let redb = crate::redb_backend::RedbBackend::open(dir.path().to_string_lossy().to_string(), 64)
         .unwrap();
-    let error = backend.restore_into(&redb).await.unwrap_err();
+    let error = backend
+        .restore_into(&redb, &EngineHold::default())
+        .await
+        .unwrap_err();
     assert!(error.starts_with("OBJECT_SEAL_KEY_MISSING"), "{error}");
     assert!(error.contains("key-a"), "{error}");
     assert!(error.contains("does not hold"), "{error}");
@@ -719,6 +782,23 @@ fn open_from_setting_refuses_before_the_listener() {
 /// One single-node batch of graph `GRAPH_FNAME`, committing at graph version `index + 1`.
 #[cfg(feature = "redb")]
 fn node_batch(index: u64) -> medulla_protocol_types::mutation_batch::MutationBatch {
+    tenant_batch(
+        "restore-tenant",
+        index,
+        medulla_protocol_types::protocol::Method::AddNode {
+            node_id: format!("node-{index}"),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"n": index})).unwrap(),
+        },
+    )
+}
+
+/// The batch a caller of `tenant` commits onto version `index` of the test graph.
+#[cfg(feature = "redb")]
+fn tenant_batch(
+    tenant: &str,
+    index: u64,
+    method: medulla_protocol_types::protocol::Method,
+) -> medulla_protocol_types::mutation_batch::MutationBatch {
     use medulla_mutation_types::mutation_scope::{
         DurabilityDomain, IncarnationId, LogicalName, MutationOutboxIntent, MutationScopeIdentity,
         MutationSurface, ScopeTenantId, MUTATION_BATCH_VERSION,
@@ -726,10 +806,9 @@ fn node_batch(index: u64) -> medulla_protocol_types::mutation_batch::MutationBat
     use medulla_protocol_types::mutation_batch::{
         MutationBatch, MutationOperation, VersionExpectation, MUTATION_ACTOR_HEADER,
     };
-    use medulla_protocol_types::protocol::Method;
 
     let identity = MutationScopeIdentity::graph(
-        ScopeTenantId::new("restore-tenant").unwrap(),
+        ScopeTenantId::new(tenant).unwrap(),
         LogicalName::new(GRAPH_FNAME).unwrap(),
         IncarnationId::new("incarnation:test:object-restore").unwrap(),
     );
@@ -751,11 +830,7 @@ fn node_batch(index: u64) -> medulla_protocol_types::mutation_batch::MutationBat
             ordinal: 0,
             surface: MutationSurface::Transaction,
             domain: DurabilityDomain::GraphRows,
-            method: Method::AddNode {
-                node_id: format!("node-{index}"),
-                properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"n": index}))
-                    .unwrap(),
-            },
+            method,
         }],
         outbox: vec![MutationOutboxIntent {
             topic: "projection.restore".to_string(),
@@ -797,7 +872,7 @@ async fn restore_materializes_head_into_an_empty_local_store() {
         .await
         .unwrap();
     source
-        .attach_object_store(Arc::new(backend(store.clone())))
+        .attach_object_store(Arc::new(backend(store.clone())), Arc::default())
         .unwrap();
     for index in 0..3 {
         PersistenceBackend::commit_mutation_batch(
@@ -817,7 +892,10 @@ async fn restore_materializes_head_into_an_empty_local_store() {
     let target =
         crate::redb_backend::RedbBackend::open(target_dir.path().to_string_lossy().to_string(), 64)
             .unwrap();
-    let applied = backend(store.clone()).restore_into(&target).await.unwrap();
+    let applied = backend(store.clone())
+        .restore_into(&target, &EngineHold::default())
+        .await
+        .unwrap();
     assert_eq!(applied, 3);
     for index in 0..3 {
         let record =
@@ -834,7 +912,10 @@ async fn restore_materializes_head_into_an_empty_local_store() {
 
     // A restore that finds the graph already at the head applies nothing.
     assert_eq!(
-        backend(store.clone()).restore_into(&target).await.unwrap(),
+        backend(store.clone())
+            .restore_into(&target, &EngineHold::default())
+            .await
+            .unwrap(),
         0
     );
 
@@ -858,7 +939,10 @@ async fn restore_materializes_head_into_an_empty_local_store() {
         64,
     )
     .unwrap();
-    let refusal = backend(store).restore_into(&damaged).await.unwrap_err();
+    let refusal = backend(store)
+        .restore_into(&damaged, &EngineHold::default())
+        .await
+        .unwrap_err();
     assert!(
         refusal.starts_with("OBJECT_SEGMENT_DIGEST_MISMATCH"),
         "{refusal}"
@@ -885,11 +969,12 @@ async fn a_restored_tenant_graph_keeps_its_recorded_owner() {
             "owned-graph",
             GraphType::Tenant,
             Some("acme".to_string()),
+            None,
         )
         .await
         .unwrap();
     source
-        .attach_object_store(Arc::new(backend(store.clone())))
+        .attach_object_store(Arc::new(backend(store.clone())), Arc::default())
         .unwrap();
     for index in 0..2 {
         PersistenceBackend::commit_mutation_batch(
@@ -904,7 +989,13 @@ async fn a_restored_tenant_graph_keeps_its_recorded_owner() {
     }
 
     let target = open(&target_dir);
-    assert_eq!(backend(store).restore_into(&target).await.unwrap(), 2);
+    assert_eq!(
+        backend(store)
+            .restore_into(&target, &EngineHold::default())
+            .await
+            .unwrap(),
+        2
+    );
     assert_eq!(
         target.graph_owner(GRAPH_FNAME).unwrap().as_deref(),
         Some("acme")
@@ -920,15 +1011,16 @@ async fn first_commit_bootstraps_head_and_later_commits_publish() {
     let store = Arc::new(InMemory::new());
     let publisher = backend(store.clone());
     let snapshot = b"owner-table-dump".to_vec();
-    let with_data = || {
-        Ok(GraphBootstrap {
-            graph_name: "named-graph".to_string(),
-            graph_type: GraphType::Commons,
-            owner: None,
-            graph_version: 0,
-            seal_key_id: None,
-            snapshot: snapshot.clone(),
-        })
+    let with_data = GraphBootstrap {
+        graph_name: "named-graph".to_string(),
+        graph_type: GraphType::Commons,
+        owner: None,
+        incarnation_id: None,
+        event: medulla_types_contract::object_root_machine::ObjectRootEvent::Commit,
+        graph_version: 0,
+        left_behind_at: None,
+        seal_key_id: None,
+        snapshot: &|| Ok(snapshot.clone()),
     };
     let first = to_vec_named(&["first-rows"]).unwrap();
     let ack = publisher
@@ -945,7 +1037,16 @@ async fn first_commit_bootstraps_head_and_later_commits_publish() {
 
     let second = to_vec_named(&["second-rows"]).unwrap();
     let ack = publisher
-        .commit_mutation_batch(TENANT, GRAPH, &second, Some(2), &with_data)
+        .commit_mutation_batch(
+            TENANT,
+            GRAPH,
+            &second,
+            Some(2),
+            &GraphBootstrap {
+                graph_version: 1,
+                ..with_data.clone()
+            },
+        )
         .await
         .unwrap();
     assert_eq!(ack.version, 2);
@@ -954,7 +1055,7 @@ async fn first_commit_bootstraps_head_and_later_commits_publish() {
     assert_eq!(two.batches.len(), 2);
     assert_eq!(two.batches[1].bytes, second);
 
-    // Another node took version 3's manifest: this publisher's fence is stale.
+    // A manifest of version 3 without its `HEAD` is no version of the root: it is passed over.
     store
         .put(
             &ObjPath::from(format!("{}/manifests/{:020}.json", base(), 3)),
@@ -963,12 +1064,31 @@ async fn first_commit_bootstraps_head_and_later_commits_publish() {
         .await
         .unwrap();
     let third = to_vec_named(&["third-rows"]).unwrap();
-    let refusal = publisher
-        .commit_mutation_batch(TENANT, GRAPH, &third, Some(3), &with_data)
+    let now = GraphBootstrap {
+        graph_version: 2,
+        ..with_data.clone()
+    };
+    let ack = publisher
+        .commit_mutation_batch(TENANT, GRAPH, &third, Some(3), &now)
         .await
-        .unwrap_err();
-    assert_eq!(refusal, CommitRefusal::PublishStale { version: 2 });
-    assert_eq!(head(&store).await.version, 2);
+        .unwrap();
+    assert_eq!(ack.version, 4);
+    let four = fetcher.materialize(TENANT, GRAPH, 4).await.unwrap();
+    assert_eq!((four.parent_version, four.batches.len()), (Some(2), 3));
+
+    // Another engine moved the root: every later commit from here is refused, and none lands.
+    for _again in 0..2 {
+        let refusal = publisher
+            .commit_mutation_batch(TENANT, GRAPH, &third, Some(3), &now)
+            .await
+            .unwrap_err();
+        assert_eq!(refusal.wire_code(), "OBJECT_PUBLISH_STALE");
+        assert!(
+            format!("{refusal:?}").contains("at version 3"),
+            "{refusal:?}"
+        );
+    }
+    assert_eq!(head(&store).await.version, 4);
 }
 
 // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.4
@@ -1025,7 +1145,7 @@ fn open_from_setting_refuses_an_unset_secret_and_an_unknown_variant_before_the_l
 // publishes version 2. A `HEAD` that lost the fence refuses `OBJECT_PUBLISH_STALE` and the
 // commit is not acked.
 #[tokio::test]
-async fn a_crash_between_manifest_and_head_leaves_head_and_refuses_stale() {
+async fn a_crash_between_manifest_and_head_leaves_head_and_the_next_commit_lands() {
     use medulla_storage_recovery::object::fetch::ObjectFetcher;
 
     let crashy = CrashyStore::new(false, true);
@@ -1034,7 +1154,7 @@ async fn a_crash_between_manifest_and_head_leaves_head_and_refuses_stale() {
 
     let first = to_vec_named(&["first-rows"]).unwrap();
     let ack = backend
-        .commit_mutation_batch(TENANT, GRAPH, &first, Some(1), &bootstrap)
+        .commit_mutation_batch(TENANT, GRAPH, &first, Some(1), &bootstrap())
         .await
         .unwrap();
     assert_eq!(ack.version, 1);
@@ -1052,7 +1172,7 @@ async fn a_crash_between_manifest_and_head_leaves_head_and_refuses_stale() {
 
     let second = to_vec_named(&["second-rows"]).unwrap();
     let ack = backend
-        .commit_mutation_batch(TENANT, GRAPH, &second, Some(2), &bootstrap)
+        .commit_mutation_batch(TENANT, GRAPH, &second, Some(2), &at(1))
         .await
         .unwrap();
     assert_eq!(ack.version, 2);
@@ -1061,22 +1181,550 @@ async fn a_crash_between_manifest_and_head_leaves_head_and_refuses_stale() {
     assert_eq!(two.batches[1].bytes, second);
 
     // A crash between the manifest and `HEAD` leaves an orphan manifest at version 3: the
-    // retry loses the create-only put and refuses stale, and `HEAD` stays at version 2.
+    // root stays at version 2, and the retry passes the orphan over.
     let third = to_vec_named(&["third-rows"]).unwrap();
     crashy.arm();
     assert_eq!(
         backend
-            .commit_mutation_batch(TENANT, GRAPH, &third, Some(3), &bootstrap)
+            .commit_mutation_batch(TENANT, GRAPH, &third, Some(3), &at(2))
             .await
             .unwrap_err()
             .wire_code(),
         "OBJECT_HEAD_MISSING"
     );
     crashy.disarm();
-    let refusal = backend
-        .commit_mutation_batch(TENANT, GRAPH, &third, Some(3), &bootstrap)
+    assert_eq!(head(&crashy.inner).await.version, 2);
+    let ack = backend
+        .commit_mutation_batch(TENANT, GRAPH, &third, Some(3), &at(2))
+        .await
+        .unwrap();
+    assert_eq!(ack.version, 4);
+    let four = fetcher.materialize(TENANT, GRAPH, 4).await.unwrap();
+    assert_eq!((four.parent_version, four.batches.len()), (Some(2), 3));
+}
+
+// spec: MEDULLA-IDENTITY-R765.9
+// A graph that is deleted and created again by another tenant has a root of its own: a store that
+// restores it holds the second graph alone, under the second owner, and a deleted graph stays
+// deleted in a store that restores the root.
+#[cfg(feature = "redb")]
+#[tokio::test]
+async fn a_recreated_tenant_graph_restores_under_its_second_owner() {
+    use medulla_protocol_types::protocol::Method;
+    use medulla_server_api::api::persistence::PersistenceBackend;
+
+    let store = Arc::new(InMemory::new());
+    let open = |dir: &tempfile::TempDir| {
+        crate::redb_backend::RedbBackend::open(dir.path().to_string_lossy().to_string(), 64)
+            .unwrap()
+    };
+    let create = || Method::CreateGraph {
+        graph_name: GRAPH_FNAME.to_string(),
+        graph_type: GraphType::Tenant,
+    };
+    let node = |id: &str| Method::AddNode {
+        node_id: id.to_string(),
+        properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"id": id})).unwrap(),
+    };
+    let source_dir = tempfile::tempdir().unwrap();
+    let mut source = open(&source_dir);
+    source
+        .attach_object_store(Arc::new(backend(store.clone())), Arc::default())
+        .unwrap();
+    let steps = [
+        ("acme", create()),
+        ("acme", node("first")),
+        (
+            "acme",
+            Method::DeleteGraph {
+                graph_name: GRAPH_FNAME.to_string(),
+            },
+        ),
+        ("globex", create()),
+        ("globex", node("second")),
+    ];
+    for (index, (tenant, method)) in steps.into_iter().enumerate() {
+        let index = index as u64;
+        PersistenceBackend::commit_mutation_batch(
+            &source,
+            GRAPH_FNAME,
+            &tenant_batch(tenant, index, method),
+            None,
+            1_000 + index,
+        )
+        .await
+        .unwrap_or_else(|error| panic!("step {index} commits and publishes: {error}"));
+
+        let restored_dir = tempfile::tempdir().unwrap();
+        let restored = open(&restored_dir);
+        backend(store.clone())
+            .restore_into(&restored, &EngineHold::default())
+            .await
+            .unwrap();
+        let (nodes, owner) = match index {
+            0 => (vec![], Some("acme")),
+            1 => (vec!["first"], Some("acme")),
+            2 => (vec![], None),
+            3 => (vec![], Some("globex")),
+            _ => (vec!["second"], Some("globex")),
+        };
+        for reached in [&source, &restored] {
+            assert_eq!(
+                reached.graph_owner(GRAPH_FNAME).unwrap().as_deref(),
+                owner,
+                "owner after step {index}"
+            );
+            assert_eq!(
+                reached.graph_identity(GRAPH_FNAME).unwrap().is_some(),
+                owner.is_some(),
+                "catalog row after step {index}"
+            );
+            let mut present = Vec::new();
+            for id in ["first", "second"] {
+                if PersistenceBackend::read_node(reached, GRAPH_FNAME, id)
+                    .await
+                    .unwrap()
+                    .is_some()
+                {
+                    present.push(id);
+                }
+            }
+            assert_eq!(present, nodes, "rows after step {index}");
+        }
+        // The engine that wrote the root starts again on its own store.
+        assert_eq!(
+            backend(store.clone())
+                .restore_into(&source, &EngineHold::default())
+                .await
+                .unwrap(),
+            0,
+            "a store at the head applies nothing after step {index}"
+        );
+    }
+}
+
+// spec: MEDULLA-IDENTITY-R765.9
+// A store that holds a graph of one tenant refuses a root whose graph of that name belongs to
+// another tenant, and keeps its own rows and owner; a root without a recorded owner is no
+// contradiction.
+#[cfg(feature = "redb")]
+#[tokio::test]
+async fn a_root_of_another_owner_does_not_replace_a_local_graph() {
+    use medulla_server_api::api::persistence::PersistenceBackend;
+
+    let store = Arc::new(InMemory::new());
+    let filled = async |dir: &tempfile::TempDir, owner: Option<&str>, nodes: u64, publish: bool| {
+        let mut redb =
+            crate::redb_backend::RedbBackend::open(dir.path().to_string_lossy().to_string(), 64)
+                .unwrap();
+        redb.register_owned_graph(
+            GRAPH_FNAME,
+            GRAPH_FNAME,
+            GraphType::Tenant,
+            owner.map(str::to_string),
+            None,
+        )
+        .await
+        .unwrap();
+        if publish {
+            redb.attach_object_store(Arc::new(backend(store.clone())), Arc::default())
+                .unwrap();
+        }
+        for index in 0..nodes {
+            PersistenceBackend::commit_mutation_batch(
+                &redb,
+                GRAPH_FNAME,
+                &node_batch(index),
+                None,
+                1_000 + index,
+            )
+            .await
+            .unwrap();
+        }
+        redb
+    };
+    let (root_dir, other_dir, silent_dir) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let _source = filled(&root_dir, Some("globex"), 3, true).await;
+
+    let other = filled(&other_dir, Some("acme"), 1, false).await;
+    let refusal = backend(store.clone())
+        .restore_into(&other, &EngineHold::default())
         .await
         .unwrap_err();
-    assert_eq!(refusal.wire_code(), "OBJECT_PUBLISH_STALE");
-    assert_eq!(head(&crashy.inner).await.version, 2);
+    assert!(refusal.starts_with("CONFLICT: "), "{refusal}");
+    assert_eq!(
+        other.graph_owner(GRAPH_FNAME).unwrap().as_deref(),
+        Some("acme")
+    );
+    assert_eq!(other.graph_identity(GRAPH_FNAME).unwrap().unwrap().2, 1);
+
+    let silent = filled(&silent_dir, None, 0, false).await;
+    assert_eq!(
+        backend(store.clone())
+            .restore_into(&silent, &EngineHold::default())
+            .await
+            .unwrap(),
+        3
+    );
+    assert_eq!(
+        silent.graph_owner(GRAPH_FNAME).unwrap().as_deref(),
+        Some("globex")
+    );
+}
+
+/// A local store with one graph under one incarnation, as a copy has it, and `nodes` of its rows.
+#[cfg(feature = "redb")]
+async fn copied(dir: &std::path::Path, nodes: u64) -> crate::redb_backend::RedbBackend {
+    use medulla_server_api::api::persistence::PersistenceBackend;
+    let redb = crate::redb_backend::RedbBackend::open(dir.to_string_lossy().to_string(), 64);
+    let redb = redb.unwrap();
+    redb.register_owned_graph(
+        GRAPH_FNAME,
+        GRAPH_FNAME,
+        GraphType::Tenant,
+        Some("acme".to_string()),
+        Some("incarnation:test:object-restore".to_string()),
+    )
+    .await
+    .unwrap();
+    for index in 0..nodes {
+        PersistenceBackend::commit_mutation_batch(
+            &redb,
+            GRAPH_FNAME,
+            &node_batch(index),
+            None,
+            1_000 + index,
+        )
+        .await
+        .unwrap();
+    }
+    redb
+}
+
+#[cfg(feature = "redb")]
+async fn add(redb: &crate::redb_backend::RedbBackend, index: u64) -> Result<(), String> {
+    use medulla_server_api::api::persistence::PersistenceBackend;
+    let version = redb.graph_identity(GRAPH_FNAME)?.map_or(0, |found| found.2);
+    let method = medulla_protocol_types::protocol::Method::AddNode {
+        node_id: format!("node-{index}"),
+        properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"n": index})).unwrap(),
+    };
+    let batch = tenant_batch("restore-tenant", version, method);
+    PersistenceBackend::commit_mutation_batch(redb, GRAPH_FNAME, &batch, None, 1_000 + index)
+        .await
+        .map(|_| ())
+}
+
+#[cfg(feature = "redb")]
+fn held(dir: &std::path::Path) -> Arc<EngineHold> {
+    medulla_direct_state::hold::hold_restored(dir, "restored", 1, 2).unwrap();
+    EngineHold::open(dir)
+}
+
+#[cfg(feature = "redb")]
+fn release(hold: &EngineHold) {
+    hold.release(medulla_direct_state::hold::Release {
+        at_ms: 3,
+        by: "ada".to_string(),
+        request: "request-1".to_string(),
+        drop_before_ms: None,
+    })
+    .unwrap();
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R862.26
+// A held engine writes nothing to the root: a commit is refused by name, its own bookkeeping stays
+// here, and the root is as the first engine left it. After the release the next commit begins the
+// root anew, with that bookkeeping, and a store that opens the root has everything.
+#[cfg(feature = "redb")]
+#[tokio::test]
+async fn a_held_engine_leaves_the_root_alone_and_takes_it_over_after_its_release() {
+    use medulla_storage_recovery::object::fetch::ObjectFetcher;
+
+    let store = Arc::new(InMemory::new());
+    let tenant = crate::object_store_backend::OBJECT_ROOT_TENANT;
+    let fetcher = ObjectFetcher::new(store.clone(), ROOT);
+    let (first_dir, copy_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let mut first = copied(first_dir.path(), 0).await;
+    first
+        .attach_object_store(Arc::new(backend(store.clone())), Arc::default())
+        .unwrap();
+    add(&first, 0).await.unwrap();
+    add(&first, 1).await.unwrap();
+    drop(first);
+    let before = fetcher.head(tenant, GRAPH_FNAME).await.unwrap();
+
+    let mut copy = copied(copy_dir.path(), 2).await;
+    let hold = held(copy_dir.path());
+    copy.attach_object_store(Arc::new(backend(store.clone())), hold.clone())
+        .unwrap();
+    let refused = add(&copy, 2).await.unwrap_err();
+    assert!(refused.contains("ENGINE_HELD: "), "{refused}");
+    copy.replay_version_bump(GRAPH_FNAME, "own-1")
+        .await
+        .unwrap();
+    copy.replay_version_bump(GRAPH_FNAME, "own-2")
+        .await
+        .unwrap();
+    assert_eq!(copy.graph_identity(GRAPH_FNAME).unwrap().unwrap().2, 4);
+    assert_eq!(fetcher.head(tenant, GRAPH_FNAME).await.unwrap(), before);
+
+    // A restart, still held or released, keeps what is only here.
+    assert_eq!(copy.object_root_moved(true).await.unwrap(), [""; 0]);
+    release(&hold);
+    let reopened = EngineHold::open(copy_dir.path());
+    let read = backend(store.clone()).restore_into(&copy, &reopened).await;
+    assert_eq!(read, Ok(0));
+
+    add(&copy, 2).await.unwrap();
+    add(&copy, 3).await.unwrap();
+    assert_eq!(
+        EngineHold::open(copy_dir.path()).root_version(GRAPH_FNAME),
+        None
+    );
+    let fresh_dir = tempfile::tempdir().unwrap();
+    let fresh =
+        crate::redb_backend::RedbBackend::open(fresh_dir.path().to_string_lossy().to_string(), 64)
+            .unwrap();
+    backend(store.clone())
+        .restore_into(&fresh, &EngineHold::default())
+        .await
+        .unwrap();
+    assert_eq!(fresh.graph_identity(GRAPH_FNAME).unwrap().unwrap().2, 6);
+    use medulla_server_api::api::persistence::PersistenceBackend;
+    assert!(fresh
+        .read_node_blocking(GRAPH_FNAME, "node-3")
+        .unwrap()
+        .is_some());
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R862.26
+// A restore counts the graph version on by one, as one more commit of the first engine does. Equal
+// versions with different content are told apart, and different versions of the same content too.
+#[cfg(feature = "redb")]
+#[tokio::test]
+async fn a_restored_engine_tells_its_own_count_from_a_commit_of_the_first_one() {
+    let store = Arc::new(InMemory::new());
+    let (first_dir, copy_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let mut first = copied(first_dir.path(), 0).await;
+    first
+        .attach_object_store(Arc::new(backend(store.clone())), Arc::default())
+        .unwrap();
+    add(&first, 0).await.unwrap();
+
+    let mut copy = copied(copy_dir.path(), 1).await;
+    copy.replay_version_bump(GRAPH_FNAME, "own-1")
+        .await
+        .unwrap();
+    let hold = held(copy_dir.path());
+    copy.attach_object_store(Arc::new(backend(store.clone())), hold.clone())
+        .unwrap();
+    assert_eq!(copy.object_root_moved(false).await.unwrap(), [""; 0]);
+
+    add(&first, 1).await.unwrap();
+    let version = |redb: &crate::redb_backend::RedbBackend| {
+        redb.graph_identity(GRAPH_FNAME).unwrap().unwrap().2
+    };
+    assert_eq!(version(&first), version(&copy));
+    let moved = copy.object_root_moved(true).await.unwrap();
+    assert!(moved[0].contains("not in this store"), "{moved:?}");
+    assert_eq!(hold.root_version(GRAPH_FNAME), None);
+
+    // On a root that has only what the copy has, the next commit lands.
+    let own = Arc::new(InMemory::new());
+    let first_dir = tempfile::tempdir().unwrap();
+    let mut first = copied(first_dir.path(), 0).await;
+    first
+        .attach_object_store(Arc::new(backend(own.clone())), Arc::default())
+        .unwrap();
+    add(&first, 0).await.unwrap();
+    let copy_dir = tempfile::tempdir().unwrap();
+    let mut copy = copied(copy_dir.path(), 1).await;
+    copy.replay_version_bump(GRAPH_FNAME, "own-1")
+        .await
+        .unwrap();
+    let hold = held(copy_dir.path());
+    copy.attach_object_store(Arc::new(backend(own)), hold.clone())
+        .unwrap();
+    assert_eq!(copy.object_root_moved(true).await.unwrap(), [""; 0]);
+    release(&hold);
+    add(&copy, 1).await.unwrap();
+    let refused = add(&first, 1).await.unwrap_err();
+    assert!(refused.contains("OBJECT_PUBLISH_STALE: "), "{refused}");
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R862.26
+// The first engine went on: the release names the graph, and if both engines run all the same,
+// only the commits of one of them reach the root. The other one is refused each time.
+#[cfg(feature = "redb")]
+#[tokio::test]
+async fn two_engines_on_one_root_never_mix_their_commits() {
+    let store = Arc::new(InMemory::new());
+    let (first_dir, copy_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let mut first = copied(first_dir.path(), 0).await;
+    first
+        .attach_object_store(Arc::new(backend(store.clone())), Arc::default())
+        .unwrap();
+    add(&first, 0).await.unwrap();
+
+    let mut copy = copied(copy_dir.path(), 1).await;
+    let hold = held(copy_dir.path());
+    copy.attach_object_store(Arc::new(backend(store.clone())), hold.clone())
+        .unwrap();
+    copy.replay_version_bump(GRAPH_FNAME, "own-1")
+        .await
+        .unwrap();
+    assert_eq!(copy.object_root_moved(false).await.unwrap(), [""; 0]);
+    // As many versions as the copy moved on by itself: the count alone does not tell.
+    add(&first, 1).await.unwrap();
+    let moved = copy.object_root_moved(false).await.unwrap();
+    assert!(moved[0].contains(GRAPH_FNAME), "{moved:?}");
+
+    release(&hold);
+    for _again in 0..2 {
+        let refused = add(&copy, 9).await.unwrap_err();
+        assert!(refused.contains("OBJECT_PUBLISH_STALE: "), "{refused}");
+    }
+    let read = backend(store.clone()).restore_into(&copy, &hold).await;
+    assert!(read.unwrap_err().starts_with("OBJECT_PUBLISH_STALE: "));
+    add(&first, 2).await.unwrap();
+}
+
+/// An open of `redb` on the root, as a start of the engine does it.
+#[cfg(feature = "redb")]
+async fn restart(
+    store: &Arc<InMemory>,
+    redb: &crate::redb_backend::RedbBackend,
+    hold: &EngineHold,
+) -> Result<usize, String> {
+    backend(store.clone()).restore_into(redb, hold).await
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R862.26
+// Two copies of one engine are both released at the same root. One begins the root anew; the other
+// one starts again, finds the root at a version it has itself, and does not go on with it.
+#[cfg(feature = "redb")]
+#[tokio::test]
+async fn a_second_copy_does_not_take_the_root_of_the_first_for_its_own() {
+    let store = Arc::new(InMemory::new());
+    let dirs = [(); 3].map(|()| tempfile::tempdir().unwrap());
+    let mut first = copied(dirs[0].path(), 0).await;
+    first
+        .attach_object_store(Arc::new(backend(store.clone())), Arc::default())
+        .unwrap();
+    add(&first, 0).await.unwrap();
+    let mut copies = Vec::new();
+    for (dir, own) in [(&dirs[1], 1), (&dirs[2], 2)] {
+        let mut copy = copied(dir.path(), 1).await;
+        let hold = held(dir.path());
+        copy.attach_object_store(Arc::new(backend(store.clone())), hold.clone())
+            .unwrap();
+        for count in 0..own {
+            copy.replay_version_bump(GRAPH_FNAME, &format!("own-{count}"))
+                .await
+                .unwrap();
+        }
+        assert_eq!(copy.object_root_moved(true).await.unwrap(), [""; 0]);
+        release(&hold);
+        copies.push(copy);
+    }
+    let [one, other] = copies.try_into().ok().unwrap();
+    add(&one, 1).await.unwrap();
+    let version = |redb: &crate::redb_backend::RedbBackend| {
+        redb.graph_identity(GRAPH_FNAME).unwrap().unwrap().2
+    };
+    assert_eq!((version(&one), version(&other)), (3, 3));
+
+    for _again in 0..2 {
+        let refused = restart(&store, &other, &EngineHold::open(dirs[2].path()))
+            .await
+            .unwrap_err();
+        assert!(refused.starts_with("OBJECT_PUBLISH_STALE: "), "{refused}");
+        assert!(refused.contains("not in this store"), "{refused}");
+    }
+    assert_eq!(
+        restart(&store, &one, &EngineHold::open(dirs[1].path())).await,
+        Ok(0)
+    );
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R862.26
+// A restored engine that was released without an object root gets one later, that of the first
+// engine, which has committed as often as the restore counted on.
+#[cfg(feature = "redb")]
+#[tokio::test]
+async fn an_object_root_that_is_configured_after_the_release_is_compared_too() {
+    let store = Arc::new(InMemory::new());
+    let (first_dir, copy_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let mut first = copied(first_dir.path(), 0).await;
+    first
+        .attach_object_store(Arc::new(backend(store.clone())), Arc::default())
+        .unwrap();
+    add(&first, 0).await.unwrap();
+    add(&first, 1).await.unwrap();
+
+    let copy = copied(copy_dir.path(), 1).await;
+    copy.replay_version_bump(GRAPH_FNAME, "restored")
+        .await
+        .unwrap();
+    release(&held(copy_dir.path()));
+    let refused = restart(&store, &copy, &EngineHold::open(copy_dir.path()))
+        .await
+        .unwrap_err();
+    assert!(refused.starts_with("OBJECT_PUBLISH_STALE: "), "{refused}");
+    assert!(refused.contains("at version 2"), "{refused}");
+}
+
+// spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.5
+// A drain and a version bump have an id of their own in the store that applies them. A start finds
+// them again, also those that an earlier release applied without the name of the commit.
+#[cfg(feature = "redb")]
+#[tokio::test]
+async fn a_store_that_applied_a_drain_and_a_version_bump_starts_again_on_the_root() {
+    let store = Arc::new(InMemory::new());
+    let dirs = [(); 3].map(|()| tempfile::tempdir().unwrap());
+    let mut first = copied(dirs[0].path(), 0).await;
+    first
+        .attach_object_store(Arc::new(backend(store.clone())), Arc::default())
+        .unwrap();
+    let methods = || {
+        vec![medulla_protocol_types::protocol::Method::AddNode {
+            node_id: "drained".to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"n": 1})).unwrap(),
+        }]
+    };
+    let applied = copied(dirs[1].path(), 0).await;
+    let earlier = copied(dirs[2].path(), 0).await;
+    for (step, op) in ["replay_drain/7-1:0/0", "replay_version_bump/7-1:1"]
+        .into_iter()
+        .enumerate()
+    {
+        match step {
+            0 => first
+                .replay_drain(GRAPH_FNAME, "drain-1", methods())
+                .await
+                .unwrap(),
+            _ => first
+                .replay_version_bump(GRAPH_FNAME, "bump-1")
+                .await
+                .unwrap(),
+        }
+        let hold = EngineHold::default();
+        assert_eq!(restart(&store, &applied, &hold).await, Ok(1), "{op}");
+        assert_eq!(restart(&store, &applied, &hold).await, Ok(0), "{op}");
+        earlier.bump_version_as(GRAPH_FNAME, op).unwrap();
+        assert_eq!(restart(&store, &earlier, &hold).await, Ok(0), "{op}");
+    }
+    // Any other maintenance write at the version of a commit of the root is not that commit.
+    first
+        .replay_version_bump(GRAPH_FNAME, "bump-2")
+        .await
+        .unwrap();
+    earlier.bump_version_as(GRAPH_FNAME, "audit/7-1:2").unwrap();
+    let refused = restart(&store, &earlier, &EngineHold::default()).await;
+    assert!(refused.unwrap_err().starts_with("OBJECT_PUBLISH_STALE: "));
 }

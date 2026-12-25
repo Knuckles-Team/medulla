@@ -18560,18 +18560,25 @@ class AdminClient:
         """Take an online consistent backup named ``destination`` under the configured
         private backup root, tagged with ``label`` (MEDULLA-090). Returns aggregate
         counts;
-        no local path or raw label is returned or persisted."""
+        no local path or raw label is returned or persisted. ``stores`` gives the state
+        of every store, and ``notices`` says in sentences what the bundle does not
+        hold."""
         return (
             await _gen.storage.send_backup(
                 self._client, {"destination": destination, "label": label}
             )
         ).payload
 
-    async def restore(self, source: str, *, target_shards: int) -> dict[str, Any]:
+    async def restore(
+        self, source: str, *, target_shards: int, allow_dangling: bool = False
+    ) -> dict[str, Any]:
         """Restore the logical bundle name ``source`` from the configured private root
         (MEDULLA-090). Stages an engine-owned copy for an offline swap-in and returns
         only an
-        opaque stage reference plus aggregate counts."""
+        opaque stage reference plus aggregate counts. A bundle whose records name files
+        that it does not hold is refused; with ``allow_dangling`` it is restored and
+        ``dangling_references`` counts them. The engine on the restored store is held
+        until :meth:`release_hold`."""
         return (
             await _gen.storage.send_restore(
                 self._client,
@@ -18580,7 +18587,25 @@ class AdminClient:
                     "target_shards": _integer(
                         "target_shards", target_shards, minimum=1, maximum=64
                     ),
+                    "allow_dangling": allow_dangling,
                 },
+            )
+        ).payload
+
+    async def release_hold(
+        self, *, execute: bool = False, drop_before_ms: int | None = None
+    ) -> dict[str, Any]:
+        """Release an engine on a restored store (MEDULLA-DURABLE-KERNEL-R862.21).
+
+        Until then it fires no schedule, delivers no outbox row and hands out no work.
+        Without ``execute`` nothing changes and the answer says what waits: ``held``,
+        ``reason``, ``since_ms``, ``schedules_due``, ``schedules_oldest_ms`` and
+        ``outbox`` with the rows of each target. ``drop_before_ms`` leaves out the
+        outbox rows that were made before this time."""
+        return (
+            await _gen.storage.send_release_hold(
+                self._client,
+                {"execute": execute, "drop_before_ms": drop_before_ms},
             )
         ).payload
 

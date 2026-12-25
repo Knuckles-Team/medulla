@@ -431,6 +431,7 @@ pub fn method_rows(method: &Method) -> Result<RowsOf, String> {
         | Method::PlacementAdmin { .. }
         | Method::Backup { .. }
         | Method::Restore { .. }
+        | Method::ReleaseHold { .. }
         | Method::CreateChannel { .. }
         | Method::JoinChannel { .. }
         | Method::LeaveChannel { .. }

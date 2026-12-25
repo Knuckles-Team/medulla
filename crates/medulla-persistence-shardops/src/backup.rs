@@ -70,7 +70,9 @@
 //! * the NON-SHARD durable stores a restore is incomplete without — `rbac.redb`
 //!   (roles, grants, registered identities, bootstrap lifecycle), `kv.redb`,
 //!   `node_info.redb` and `catalog.redb`. See [`super::durable_stores`].
-//! * `MANIFEST.json` — [`BackupManifest`]: format version, engine version, shard count K,
+//! * every other store with original records: files and their S3 index, time series, statecharts
+//!   and the scheduler policy.
+//! * `MANIFEST.json` — [`BackupManifest`]: format version, state of the bundle, engine version, shard count K,
 //!   caller-supplied timestamp, opaque label reference, the per-shard recovery census,
 //!   exact portable-file digests, the `bundled_stores` inventory, and the
 //!   `excluded_stores` map naming every durable store this bundle deliberately does NOT
@@ -110,10 +112,18 @@ use std::collections::BTreeMap;
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
-use medulla_protocol_types_result_contract::storage_wire::RecoveryStoreCounts;
+use medulla_protocol_types_result_contract::storage_wire::{
+    RecoveryStoreCounts, StoreEntry, StoreState,
+};
+use medulla_types_contract::backup_bundle_machine::{
+    BackupBundleEvent, BackupBundleState, BACKUP_BUNDLE_MACHINE,
+};
+use medulla_types_contract::transition_refused::MachineState as _;
 use redb::ReadableTable;
 use sha2::{Digest, Sha256};
 
+use crate::bundle_references::ReferenceCheck;
+use crate::durable_stores::{states_of_older_bundle, store_notices};
 use crate::refused_check::{Refusal, RefusedCheck};
 use crate::restore_run::{RestoreRun, RESTORE_STAGING_DIR};
 use crate::shard_migrate;
@@ -135,11 +145,19 @@ pub const MANIFEST_FILE: &str = "MANIFEST.json";
 /// per-shard [`RecoveryStoreCounts`] the kernel derives from the declared census. A
 /// version-4 bundle cannot be read as one, and must not be: its counters described a
 /// copy list that no longer exists.
-pub const BUNDLE_FORMAT_VERSION: u32 = 5;
+///
+/// Version 6 names the state of every store ([`BackupManifest::stores`],
+/// MEDULLA-DURABLE-KERNEL-R862.18) and holds the files, time series, statecharts and the scheduler
+/// policy.
+pub const BUNDLE_FORMAT_VERSION: u32 = 6;
+
+/// The form before [`BUNDLE_FORMAT_VERSION`], which a restore still opens. It names no states;
+/// [`read_manifest`] derives them and says what the bundle lacks.
+pub const FORMAT_WITHOUT_STATES: u32 = 5;
 
 /// Separate coordinator store file captured with every portable bundle.
 pub const ADMIN_MUTATIONS_FILE: &str = "admin-mutations.redb";
-const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+const MAX_MANIFEST_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_BACKUP_SHARDS: usize = 64;
 
 /// The cross-shard recovery boundary of ONE shard file: a cryptographic change token
@@ -252,6 +270,10 @@ pub struct BackupReport {
     /// Non-shard durable stores copied into the bundle, as `file name → rows copied`
     /// (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore).
     pub bundled_stores: BTreeMap<String, u64>,
+    /// The state of every store, by its path in the data directory.
+    pub stores: BTreeMap<String, StoreEntry>,
+    /// What the check of the references to files found.
+    pub references: ReferenceCheck,
     /// Stable, non-secret encryption key identity captured from the live store.
     /// Material is never included in a report or bundle manifest.
     pub encryption_key_id: Option<String>,
@@ -268,6 +290,13 @@ impl BackupReport {
     /// Distinct graph scopes captured across every shard.
     pub fn graph_scopes(&self) -> u64 {
         graph_scopes(&self.shard_counts)
+    }
+
+    /// What a person has to know about the bundle, one sentence each.
+    pub fn notices(&self) -> Vec<String> {
+        let mut notices = store_notices(&self.stores);
+        notices.extend(self.references.notices());
+        notices
     }
 }
 
@@ -294,6 +323,10 @@ pub fn graph_scopes(counts: &[RecoveryStoreCounts]) -> u64 {
 pub struct BackupManifest {
     /// On-disk bundle format version ([`BUNDLE_FORMAT_VERSION`]).
     pub format_version: u32,
+    /// The state of the bundle ([`BACKUP_BUNDLE_MACHINE`]); a restore opens only a sealed one. A
+    /// manifest of [`FORMAT_WITHOUT_STATES`] has none and was written last.
+    #[serde(default = "sealed")]
+    pub state: BackupBundleState,
     /// Engine version that produced the bundle (caller-supplied, e.g. `CARGO_PKG_VERSION`).
     pub engine_version: String,
     /// Shard count K — the number of `graph*.redb` files in the bundle.
@@ -332,9 +365,17 @@ pub struct BackupManifest {
     /// trusting a restore it was never able to perform.
     #[serde(default)]
     pub excluded_stores: BTreeMap<String, String>,
+    /// The state of every store, by its path in the data directory
+    /// (MEDULLA-DURABLE-KERNEL-R862.18). A manifest of [`FORMAT_WITHOUT_STATES`] has none.
+    #[serde(default)]
+    pub stores: BTreeMap<String, StoreEntry>,
     /// Exact SHA-256 for every portable graph shard and coordinator store.
     /// Keys are bundle-local generic file names, never host paths.
     pub file_digests: BTreeMap<String, String>,
+}
+
+fn sealed() -> BackupBundleState {
+    BackupBundleState::Sealed
 }
 
 /// A count that format 5 manifests of version 3.3.5 and earlier carry. It counts batches in a
@@ -380,9 +421,11 @@ impl BackupManifest {
         timestamp: u64,
         label: &str,
         file_digests: BTreeMap<String, String>,
+        state: BackupBundleState,
     ) -> Self {
         Self {
             format_version: BUNDLE_FORMAT_VERSION,
+            state,
             engine_version: engine_version.to_string(),
             shard_count: report.shards,
             timestamp,
@@ -394,7 +437,8 @@ impl BackupManifest {
             encryption_key_id: report.encryption_key_id.clone(),
             encryption_key_version: report.encryption_key_version.clone(),
             bundled_stores: report.bundled_stores.clone(),
-            excluded_stores: super::durable_stores::excluded_store_reasons(),
+            excluded_stores: left_out(&report.stores),
+            stores: report.stores.clone(),
             file_digests,
         }
     }
@@ -506,9 +550,15 @@ fn portable_file_digests(
     }
     let mut digests = BTreeMap::new();
     for (name, path) in files {
-        let metadata = std::fs::symlink_metadata(&path)
-            .map_err(|_| "backup contains an unavailable portable file".to_string())?;
-        if metadata.file_type().is_symlink() || !metadata.is_file() {
+        // A file in a folder of the bundle is not in the bundle when that folder is a link.
+        let folders = Path::new(&name).ancestors().skip(1);
+        let mut folders = folders.filter(|folder| *folder != Path::new(""));
+        let unavailable = |_| "backup contains an unavailable portable file".to_string();
+        let inside = folders.try_fold(true, |inside, folder| {
+            std::fs::symlink_metadata(dir.join(folder)).map(|found| inside && found.is_dir())
+        });
+        let metadata = std::fs::symlink_metadata(&path).map_err(unavailable)?;
+        if !inside.map_err(unavailable)? || !metadata.is_file() {
             return Err("backup portable files must be regular files".to_string());
         }
         if digests.insert(name, file_sha256(&path)?).is_some() {
@@ -570,47 +620,158 @@ pub fn write_bundle_shard(source: &Shard, dst_path: &Path) -> Result<RecoverySto
         .map_err(|error| format!("bundle shard {}: {error}", dst_path.display()))
 }
 
-/// Serialize + write the bundle manifest to `<dir>/MANIFEST.json` (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore).
-pub fn write_manifest(
-    dir: &Path,
-    report: &BackupReport,
-    engine_version: &str,
-    timestamp: u64,
-    label: &str,
-) -> Result<BackupManifest, String> {
-    let final_path = dir.join(MANIFEST_FILE);
-    if final_path.exists() {
-        return Err("backup manifest already exists (refusing to overwrite)".to_string());
-    }
-    let shard_files = medulla_store::redb_layout::discover_current_shards(dir)?;
-    if shard_files.len() != report.shards || report.shard_counts.len() != report.shards {
-        return Err("backup shard-file count changed before publication".to_string());
-    }
-    let file_digests = portable_file_digests(dir, &shard_files, &report.bundled_stores)?;
-    let manifest =
-        BackupManifest::from_report(report, engine_version, timestamp, label, file_digests);
-    let json = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
-    let temporary_path = dir.join(".MANIFEST.json.tmp");
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temporary_path)
-        .map_err(|error| error.to_string())?;
-    if let Err(error) = file.write_all(&json).and_then(|()| file.sync_all()) {
-        let _ = std::fs::remove_file(&temporary_path);
-        return Err(error.to_string());
-    }
-    drop(file);
-    if let Err(error) = std::fs::rename(&temporary_path, &final_path) {
-        let _ = std::fs::remove_file(&temporary_path);
-        return Err(error.to_string());
-    }
-    medulla_direct_state::durable_directory::sync_directory(dir)
-        .map_err(|error| error.to_string())?;
-    Ok(manifest)
+/// The first fields of a manifest: enough to tell whether the rest can be read.
+#[derive(serde::Deserialize)]
+struct ManifestHeader {
+    format_version: u32,
+    #[serde(default)]
+    state: Option<BackupBundleState>,
 }
 
-fn read_manifest_file(dir: &Path) -> Result<BackupManifest, String> {
+impl ManifestHeader {
+    /// The state of the bundle. The form before the states was written only when the bundle was
+    /// complete.
+    fn state(&self) -> Result<BackupBundleState, String> {
+        match (self.format_version, self.state) {
+            (FORMAT_WITHOUT_STATES, None) => Ok(BackupBundleState::Sealed),
+            (BUNDLE_FORMAT_VERSION, Some(state)) => Ok(state),
+            (BUNDLE_FORMAT_VERSION, None) => {
+                Err("the bundle manifest does not name the state of the bundle".to_string())
+            }
+            _ => Err(format!(
+                "bundle format version {} is not the portable coordinator-aware format ({})",
+                self.format_version, BUNDLE_FORMAT_VERSION
+            )),
+        }
+    }
+}
+
+/// One backup that is being written. Its state is a field of the manifest from the start on, so a
+/// bundle that was cut off says that it is incomplete (MEDULLA-DURABLE-KERNEL-R862.18).
+#[derive(Debug)]
+pub struct OpenBundle {
+    dir: PathBuf,
+    state: BackupBundleState,
+}
+
+impl OpenBundle {
+    /// Begin a bundle in `dir`. What an unfinished backup left there is removed; a sealed bundle
+    /// is refused.
+    pub fn begin(dir: &Path) -> Result<Self, String> {
+        std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+        let state = if dir.join(MANIFEST_FILE).exists() {
+            let state = manifest_header(&manifest_bytes(dir)?)?
+                .state()?
+                .apply(BackupBundleEvent::Restart)
+                .map_err(|refused| format!("the directory holds a backup: {refused}"))?;
+            clear_directory(dir).map_err(|error| error.to_string())?;
+            state
+        } else {
+            BACKUP_BUNDLE_MACHINE.initial
+        };
+        let bundle = Self {
+            dir: dir.to_path_buf(),
+            state,
+        };
+        bundle.write_state()?;
+        Ok(bundle)
+    }
+
+    fn write_state(&self) -> Result<(), String> {
+        let header = serde_json::json!({
+            "format_version": BUNDLE_FORMAT_VERSION,
+            "state": self.state,
+        });
+        replace_manifest(&self.dir, &header)
+    }
+
+    fn advance(&mut self, event: BackupBundleEvent) -> Result<(), String> {
+        self.state = self
+            .state
+            .apply(event)
+            .map_err(|refused| refused.to_string())?;
+        Ok(())
+    }
+
+    /// Every store is copied and checked: write the whole manifest, which seals the bundle
+    /// (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore).
+    pub fn seal(
+        mut self,
+        report: &BackupReport,
+        engine_version: &str,
+        timestamp: u64,
+        label: &str,
+    ) -> Result<BackupManifest, String> {
+        let shard_files = medulla_store::redb_layout::discover_current_shards(&self.dir)?;
+        if shard_files.len() != report.shards || report.shard_counts.len() != report.shards {
+            return Err("backup shard-file count changed before publication".to_string());
+        }
+        let file_digests = portable_file_digests(&self.dir, &shard_files, &report.bundled_stores)?;
+        self.advance(BackupBundleEvent::Seal)?;
+        let manifest = BackupManifest::from_report(
+            report,
+            engine_version,
+            timestamp,
+            label,
+            file_digests,
+            self.state,
+        );
+        replace_manifest(&self.dir, &manifest)?;
+        Ok(manifest)
+    }
+}
+
+/// The backup in `dir` was refused: its bundle says so, when it still can be written.
+pub fn fail_bundle(dir: &Path) {
+    let failed = manifest_bytes(dir)
+        .and_then(|bytes| manifest_header(&bytes)?.state())
+        .and_then(|state| {
+            let mut bundle = OpenBundle {
+                dir: dir.to_path_buf(),
+                state,
+            };
+            bundle.advance(BackupBundleEvent::Fail)?;
+            bundle.write_state()
+        });
+    if let Err(error) = failed {
+        tracing::warn!("the refused backup is not marked as failed: {error}");
+    }
+}
+
+fn clear_directory(dir: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            std::fs::remove_dir_all(entry.path())?;
+        } else {
+            std::fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+/// Put `content` in the place of the manifest in one step, durably.
+fn replace_manifest(dir: &Path, content: &impl serde::Serialize) -> Result<(), String> {
+    let json = serde_json::to_vec_pretty(content).map_err(|e| e.to_string())?;
+    if json.len() as u64 > MAX_MANIFEST_BYTES {
+        return Err("the backup manifest exceeds the size a restore reads".to_string());
+    }
+    let temporary_path = dir.join(".MANIFEST.json.tmp");
+    let written = std::fs::File::create(&temporary_path)
+        .and_then(|mut file| file.write_all(&json).and_then(|()| file.sync_all()))
+        .and_then(|()| std::fs::rename(&temporary_path, dir.join(MANIFEST_FILE)))
+        .and_then(|()| medulla_direct_state::durable_directory::sync_directory(dir));
+    written.map_err(|error| {
+        let _ = std::fs::remove_file(&temporary_path);
+        error.to_string()
+    })
+}
+
+fn manifest_header(bytes: &[u8]) -> Result<ManifestHeader, String> {
+    serde_json::from_slice(bytes).map_err(|error| format!("parse bundle manifest failed: {error}"))
+}
+
+fn manifest_bytes(dir: &Path) -> Result<Vec<u8>, String> {
     let path = dir.join(MANIFEST_FILE);
     let metadata =
         std::fs::symlink_metadata(&path).map_err(|_| "read bundle manifest failed".to_string())?;
@@ -627,16 +788,38 @@ fn read_manifest_file(dir: &Path) -> Result<BackupManifest, String> {
     if bytes.len() as u64 > MAX_MANIFEST_BYTES {
         return Err("backup manifest exceeds the size limit".to_string());
     }
+    Ok(bytes)
+}
+
+/// The manifest of a sealed bundle.
+fn read_manifest_file(dir: &Path) -> Result<BackupManifest, String> {
+    let bytes = manifest_bytes(dir)?;
+    let state = manifest_header(&bytes)?.state()?;
+    if state != BackupBundleState::Sealed {
+        return Err(format!(
+            "BUNDLE_INCOMPLETE: the backup did not finish, its bundle is `{}`; make the backup \
+             again",
+            state.stored()
+        ));
+    }
     serde_json::from_slice(&bytes).map_err(|error| format!("parse bundle manifest failed: {error}"))
 }
 
+/// The stores a bundle leaves out, with their reasons.
+pub fn left_out(stores: &BTreeMap<String, StoreEntry>) -> BTreeMap<String, String> {
+    stores
+        .iter()
+        .filter(|(_, entry)| {
+            matches!(
+                entry.state,
+                StoreState::Derived | StoreState::Missing | StoreState::Foreign
+            )
+        })
+        .map(|(name, entry)| (name.clone(), entry.reason.clone().unwrap_or_default()))
+        .collect()
+}
+
 fn validate_manifest_header(manifest: &BackupManifest) -> Result<(), String> {
-    if manifest.format_version != BUNDLE_FORMAT_VERSION {
-        return Err(format!(
-            "bundle format version {} is not the portable coordinator-aware format ({})",
-            manifest.format_version, BUNDLE_FORMAT_VERSION
-        ));
-    }
     if !is_sha256_ref(&manifest.label_ref) {
         return Err("backup label reference is not an opaque digest".to_string());
     }
@@ -688,6 +871,25 @@ fn validate_bundled_store_declarations(manifest: &BackupManifest) -> Result<(), 
         if manifest.excluded_stores.contains_key(name) {
             return Err("backup manifest declares a store both bundled and excluded".to_string());
         }
+        if manifest.format_version != FORMAT_WITHOUT_STATES
+            && manifest.stores.get(name).map(|entry| entry.state) != Some(StoreState::Contained)
+        {
+            return Err(format!(
+                "backup manifest names no state for the store {name}"
+            ));
+        }
+    }
+    let copied = |name: &String| {
+        manifest.bundled_stores.contains_key(name) || manifest.file_digests.contains_key(name)
+    };
+    if let Some((name, _)) = manifest
+        .stores
+        .iter()
+        .find(|(name, entry)| entry.state == StoreState::Contained && !copied(name))
+    {
+        return Err(format!(
+            "the bundle does not hold the store {name} it declares"
+        ));
     }
     Ok(())
 }
@@ -788,7 +990,7 @@ fn archive_digest_mismatch(file_name: &str) -> String {
 
 /// Read + validate a bundle manifest from `<dir>/MANIFEST.json` (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore).
 pub fn read_manifest(dir: &Path) -> Result<BackupManifest, String> {
-    let manifest = read_manifest_file(dir)?;
+    let mut manifest = read_manifest_file(dir)?;
     validate_manifest_header(&manifest)?;
     validate_manifest_security(&manifest)?;
     validate_manifest_digest_inventory(&manifest)?;
@@ -797,6 +999,10 @@ pub fn read_manifest(dir: &Path) -> Result<BackupManifest, String> {
     let shard_files = validate_manifest_shards(dir, &manifest)?;
     validate_manifest_admin_store(dir, &manifest)?;
     validate_manifest_file_digests(dir, &shard_files, &manifest)?;
+    if manifest.format_version == FORMAT_WITHOUT_STATES {
+        manifest.stores =
+            states_of_older_bundle(&manifest.bundled_stores, &manifest.excluded_stores);
+    }
     Ok(manifest)
 }
 
@@ -816,6 +1022,64 @@ pub struct RestoreReport {
     pub admin_mutations: RecoveryStoreCounts,
     /// Non-shard durable store files copied back into the persist dir.
     pub restored_stores: Vec<String>,
+    /// What the check of the references to files found.
+    pub references: ReferenceCheck,
+}
+
+impl RestoreReport {
+    /// What a person has to know about the restored engine, one sentence each.
+    pub fn notices(&self) -> Vec<String> {
+        let mut notices = store_notices(&self.manifest.stores);
+        notices.push(rights_notice(self.manifest.timestamp));
+        notices.extend(self.references.notices());
+        notices
+    }
+}
+
+/// What a person has to check before the release: a restore brings withdrawn rights back.
+fn rights_notice(timestamp: u64) -> String {
+    format!(
+        "Rights and approvals are those of {}: whoever lost a right since has it again. Check them \
+         before you release the engine.",
+        rfc3339_from_timestamp(timestamp)
+    )
+}
+
+/// What a restore does with a bundle whose records name files that it does not hold
+/// (MEDULLA-DURABLE-KERNEL-R862.19).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum DanglingReferences {
+    /// Refuse the bundle before anything is written.
+    #[default]
+    Refuse,
+    /// Restore it, and count them in the report.
+    Count,
+}
+
+/// Check the references of `bundle_dir`. A bundle of [`FORMAT_WITHOUT_STATES`] holds no files by
+/// its form, so its dangling references are counted and never refused.
+fn check_bundle_references(
+    bundle_dir: &Path,
+    manifest: &BackupManifest,
+    dangling: DanglingReferences,
+) -> Result<ReferenceCheck, String> {
+    let cipher = crate::store_copy_upgrade::row_cipher()?;
+    let foreign = manifest
+        .stores
+        .values()
+        .any(|entry| entry.state == StoreState::Foreign);
+    let check = crate::bundle_references::check_references(bundle_dir, foreign, cipher.as_deref())?;
+    if check.dangling > 0
+        && dangling == DanglingReferences::Refuse
+        && manifest.format_version != FORMAT_WITHOUT_STATES
+    {
+        return Err(format!(
+            "{} references name files that the bundle does not hold; restore it with dangling \
+             references allowed to go on without these files",
+            check.dangling
+        ));
+    }
+    Ok(check)
 }
 
 #[cfg(feature = "security")]
@@ -1009,10 +1273,12 @@ pub fn restore_bundle(
     target_shards: usize,
     target: Option<medulla_storage_recovery::recovery::archive::ReplayTarget>,
 ) -> Result<RestoreReport, String> {
-    let (report, ()) =
-        restore_bundle_then(bundle_dir, persist_dir, target_shards, target, None, |_| {
-            Ok(())
-        })?;
+    let asked = Asked {
+        target_shards,
+        target,
+        ..Asked::default()
+    };
+    let (report, ()) = restore_bundle_then(bundle_dir, persist_dir, asked, |_| Ok(()))?;
     Ok(report)
 }
 
@@ -1022,11 +1288,29 @@ pub fn restore_bundle_checked(
     bundle_dir: &Path,
     persist_dir: &Path,
     target_shards: usize,
+    dangling: DanglingReferences,
 ) -> Result<RestoreReport, Refusal> {
-    let (report, ()) = checked_restore(bundle_dir, persist_dir, target_shards, None, None, |_| {
-        Ok(())
-    })?;
+    let asked = Asked {
+        target_shards,
+        target: None,
+        command: None,
+        dangling,
+    };
+    let (report, ()) = checked_restore(bundle_dir, persist_dir, asked, |_| Ok(()))?;
     Ok(report)
+}
+
+/// What the caller of a restore asks for.
+#[derive(Debug, Default)]
+pub struct Asked<'a> {
+    /// The number of shards to restore to.
+    pub target_shards: usize,
+    /// The point in time to stop at.
+    pub target: Option<medulla_storage_recovery::recovery::archive::ReplayTarget>,
+    /// The command that runs the restore again after it was cut off.
+    pub command: Option<&'a str>,
+    /// What to do about references to files that the bundle does not hold.
+    pub dangling: DanglingReferences,
 }
 
 /// [`restore_bundle`], and `then` on the restored stores before the restore counts as complete
@@ -1036,30 +1320,24 @@ pub fn restore_bundle_checked(
 pub fn restore_bundle_then<T>(
     bundle_dir: &Path,
     persist_dir: &Path,
-    target_shards: usize,
-    target: Option<medulla_storage_recovery::recovery::archive::ReplayTarget>,
-    command: Option<&str>,
+    asked: Asked<'_>,
     then: impl FnOnce(&RestoreReport) -> Result<T, String>,
 ) -> Result<(RestoreReport, T), String> {
-    checked_restore(
-        bundle_dir,
-        persist_dir,
-        target_shards,
-        target,
-        command,
-        then,
-    )
-    .map_err(String::from)
+    checked_restore(bundle_dir, persist_dir, asked, then).map_err(String::from)
 }
 
 fn checked_restore<T>(
     bundle_dir: &Path,
     persist_dir: &Path,
-    target_shards: usize,
-    target: Option<medulla_storage_recovery::recovery::archive::ReplayTarget>,
-    command: Option<&str>,
+    asked: Asked<'_>,
     then: impl FnOnce(&RestoreReport) -> Result<T, String>,
 ) -> Result<(RestoreReport, T), Refusal> {
+    let Asked {
+        target_shards,
+        target,
+        command,
+        dangling,
+    } = asked;
     let manifest = read_manifest(bundle_dir).map_err(RefusedCheck::Manifest.refusal())?;
     // The point-in-time boundary (MEDULLA-DURABLE-KERNEL-R007.1) is checked
     // BEFORE any destination effect: a refused target is typed —
@@ -1086,6 +1364,8 @@ fn checked_restore<T>(
             "restore target shard count is outside bounds".to_string(),
         ));
     }
+    let references = check_bundle_references(bundle_dir, &manifest, dangling)
+        .map_err(RefusedCheck::References.refusal())?;
     let files = (0..target_shards)
         .map(medulla_store::redb_layout::shard_filename)
         .chain([ADMIN_MUTATIONS_FILE.to_string()])
@@ -1094,13 +1374,24 @@ fn checked_restore<T>(
     let in_folder = RefusedCheck::RestoreFolder.refusal();
     let mut run = RestoreRun::begin(persist_dir, files, command).map_err(&in_folder)?;
     let restored =
-        restore_stores(bundle_dir, persist_dir, manifest, target_shards).and_then(|report| {
+        restore_stores(bundle_dir, persist_dir, manifest, target_shards).and_then(|mut report| {
+            report.references = references;
             run.release_directory();
             let done = then(&report).map_err(RefusedCheck::PointInTime.refusal())?;
             Ok((report, done))
         });
     match restored {
-        Ok(restored) => run.finish().map(|()| restored).map_err(&in_folder),
+        Ok(restored) => {
+            let reason = format!(
+                "its store was restored from a backup of {}, and the engine the backup was made \
+                 from can still run",
+                rfc3339_from_timestamp(restored.0.manifest.timestamp)
+            );
+            let made_ms = restored.0.manifest.timestamp.saturating_mul(1_000);
+            run.finish(&reason, made_ms)
+                .map(|()| restored)
+                .map_err(&in_folder)
+        }
         Err(error) => {
             run.undo();
             Err(error)
@@ -1130,6 +1421,7 @@ fn restore_stores(
         restored_counts,
         admin_mutations: restored_admin_counts,
         restored_stores,
+        references: ReferenceCheck::default(),
     })
 }
 
@@ -1165,4 +1457,95 @@ fn adopt_bundled_store(
         private_integrity,
     )?;
     medulla_storage::adopt_staged_mutation_store(staged).map(Some)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unfinished(dir: &Path, state: BackupBundleState) {
+        drop(OpenBundle::begin(dir).unwrap());
+        std::fs::create_dir_all(dir.join("s3-index")).unwrap();
+        for name in ["graph-0.redb", "s3-index/kv.redb"] {
+            std::fs::write(dir.join(name), b"half").unwrap();
+        }
+        if state == BackupBundleState::Failed {
+            fail_bundle(dir);
+        }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R862.18
+    #[test]
+    fn an_unfinished_bundle_names_its_state_and_begins_again_from_nothing() {
+        for state in [BackupBundleState::Collecting, BackupBundleState::Failed] {
+            let dir = tempfile::tempdir().unwrap();
+            unfinished(dir.path(), state);
+            let refused = read_manifest(dir.path()).unwrap_err();
+            assert!(refused.starts_with("BUNDLE_INCOMPLETE"), "{refused}");
+            assert!(refused.contains(state.stored()), "{refused}");
+
+            let again = OpenBundle::begin(dir.path()).unwrap();
+            assert_eq!(again.state, BackupBundleState::Collecting);
+            let left: Vec<_> = std::fs::read_dir(dir.path())
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .collect();
+            assert_eq!(left, [MANIFEST_FILE]);
+        }
+    }
+
+    /// A folder of a bundle that is a link leads out of the bundle, as a file that is one does.
+    // spec: MEDULLA-DURABLE-KERNEL-R862.1
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_folder_is_not_part_of_a_bundle() {
+        let (bundle, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let folder = bundle.path().join("s3-index");
+        std::fs::create_dir(&folder).unwrap();
+        for file in [
+            bundle.path().join(ADMIN_MUTATIONS_FILE),
+            folder.join("kv.redb"),
+            outside.path().join("kv.redb"),
+        ] {
+            std::fs::write(file, b"content").unwrap();
+        }
+        let stores = BTreeMap::from([("s3-index/kv.redb".to_string(), 1)]);
+        let digests = || portable_file_digests(bundle.path(), &[], &stores);
+        assert_eq!(digests().unwrap().len(), 2);
+        std::fs::remove_dir_all(&folder).unwrap();
+        std::os::unix::fs::symlink(outside.path(), &folder).unwrap();
+        assert!(digests().unwrap_err().contains("regular files"));
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R862.18
+    #[test]
+    fn a_sealed_bundle_is_never_written_again() {
+        let dir = tempfile::tempdir().unwrap();
+        for manifest in [
+            serde_json::json!({"format_version": BUNDLE_FORMAT_VERSION, "state": "sealed"}),
+            serde_json::json!({"format_version": FORMAT_WITHOUT_STATES}),
+        ] {
+            replace_manifest(dir.path(), &manifest).unwrap();
+            let refused = OpenBundle::begin(dir.path()).unwrap_err();
+            assert!(refused.contains("holds a backup"), "{refused}");
+            fail_bundle(dir.path());
+            let kept: serde_json::Value =
+                serde_json::from_slice(&manifest_bytes(dir.path()).unwrap()).unwrap();
+            assert_eq!(kept, manifest);
+        }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R862.18
+    #[test]
+    fn a_manifest_without_a_known_state_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        for state in [serde_json::Value::Null, serde_json::json!("open")] {
+            let manifest = serde_json::json!({
+                "format_version": BUNDLE_FORMAT_VERSION, "state": state,
+            });
+            replace_manifest(dir.path(), &manifest).unwrap();
+            assert!(read_manifest(dir.path()).is_err());
+            assert!(OpenBundle::begin(dir.path()).is_err());
+        }
+    }
 }

@@ -2,7 +2,7 @@ use super::*;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_store::redb_store::commit_publish::CommitMaterial;
-use medulla_store::redb_store::shard::DrainCommit;
+use medulla_store::redb_store::shard::{DrainCommit, ScopeKind};
 use medulla_store::redb_store::store_prelude::*;
 
 /// Recover the logical graph name from a durable key produced by [`sanitize`].
@@ -432,6 +432,7 @@ pub(crate) fn commit_drained_chunk(
             DrainCommit {
                 materials,
                 install_version: None,
+                kind: ScopeKind::Graph,
             },
         ),
         (Err(error), _) | (Ok(()), Err(error)) => {

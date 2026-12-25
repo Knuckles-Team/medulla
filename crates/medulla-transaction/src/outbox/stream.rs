@@ -115,6 +115,21 @@ pub(crate) fn subscribed_topic_in_read<D: OwnerDomain>(
     Ok(topic)
 }
 
+/// Every consumer with a subscription on the bound scope, ascending by name.
+pub(crate) fn consumers_in_read<D: OwnerDomain>(
+    read: &ScopedRead<'_, D>,
+) -> Result<Vec<String>, String> {
+    let scope = medulla_storage::ledger_scope_key(read.scope());
+    let table = read.scoped_table(OUTBOX_CONSUMERS)?;
+    let last = crate::outbox::rows::MAX_TEXT_SENTINEL;
+    let rows = table.range_inclusive((scope.as_str(), ""), (scope.as_str(), last))?;
+    rows.map(|row| {
+        let (key, _) = row.map_err(|error| error.to_string())?;
+        Ok(key.value().1.to_string())
+    })
+    .collect()
+}
+
 /// The committed outbox row one index position names.
 ///
 /// The index and the row are written in one transaction, so a position with no

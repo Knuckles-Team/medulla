@@ -17,8 +17,8 @@
 //!    as [`BundledStoreSource`]s (`rbac.redb` from the isolation layer, `kv.redb` from
 //!    the server state). Each is copied verbatim, digested into the manifest, and
 //!    restored back into the persist dir.
-//! 2. Stores that are deliberately NOT bundled are declared, WITH THEIR REASON, in the
-//!    manifest's `excluded_stores` map. A bundle that documents its own scope cannot
+//! 2. Every store is declared in the manifest's `stores` map with its state; one that is not
+//!    bundled is declared WITH ITS REASON, also in the `excluded_stores` map. A bundle that documents its own scope cannot
 //!    silently mislead an operator into trusting a restore it cannot perform.
 //!
 //! ## Keeping the registry honest
@@ -29,11 +29,11 @@
 //! literals and fails if any is unclassified, so a NEW durable store — wherever in the
 //! workspace it is opened — cannot be silently forgotten by a future change.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 use medulla_plan::modality::PlanModality;
-#[cfg(any(feature = "security", test))]
-use std::path::Path;
+use medulla_protocol_types_result_contract::storage_wire::{StoreEntry, StoreState};
 
 #[cfg(feature = "security")]
 use medulla_server_api::api::persistence::BundledStoreSource;
@@ -49,9 +49,12 @@ pub const NODE_INFO_PHYSICAL_STORE: &str = "epistemic-graph:node-info";
 pub enum BackupScope {
     /// Copied verbatim into the bundle and restored into the persist dir.
     Bundled,
-    /// Deliberately NOT captured. The reason is recorded in the manifest so the
-    /// bundle is self-describing about what a restore will not bring back.
-    ExcludedByDesign(&'static str),
+    /// Not copied: the engine builds it again, or starts it anew, from what the bundle holds.
+    /// Nothing a person made is lost.
+    Derived(&'static str),
+    /// Not copied although it holds original records. The manifest, the backup and the restore
+    /// name it with this reason whenever the engine has the file.
+    Missing(&'static str),
     /// A file a persist dir may still contain, but that no current build opens.
     /// Not captured and not a gap — recorded so the coverage test stays exhaustive.
     Retired(&'static str),
@@ -76,10 +79,17 @@ const fn bundled(file_name: &'static str) -> DurableStore {
     }
 }
 
-const fn excluded(file_name: &'static str, reason: &'static str) -> DurableStore {
+const fn derived(file_name: &'static str, reason: &'static str) -> DurableStore {
     DurableStore {
         file_name,
-        scope: BackupScope::ExcludedByDesign(reason),
+        scope: BackupScope::Derived(reason),
+    }
+}
+
+const fn missing(file_name: &'static str, reason: &'static str) -> DurableStore {
+    DurableStore {
+        file_name,
+        scope: BackupScope::Missing(reason),
     }
 }
 
@@ -103,80 +113,54 @@ pub const DURABLE_STORES: &[DurableStore] = &[
     bundled("agent_library.redb"),
     bundled("branch_registry.redb"),
     bundled("rbac.redb"),
-    // ── deliberately excluded, declared in the manifest ─────────────────────────
-    excluded(
-        "blob.redb",
-        "content-addressed blob bytes are unbounded in size and are not copied into a \
-         bundle; a restore leaves blob references dangling until blob.redb is copied \
-         alongside the bundle by the operator",
-    ),
-    excluded(
-        "request-replay.redb",
-        "anti-replay nonce window only; entries expire with the request window and \
-         carry no recovery value, so they are deliberately not restored",
-    ),
-    excluded(
-        "scheduler_config.redb",
-        "MEDULLA-DURABLE-KERNEL-R076.2 the scheduler policy is one row that SetSchedulerConfig \
-         rewrites and that falls back to the startup knob values when absent, so a restore \
-         comes up on the knob policy and the operator sets it again",
-    ),
-    excluded(
-        "observe_startup.redb",
-        "MEDULLA-OBSERVE-R008.2 the startup reports of earlier boots are a diagnostic history of \
-         the process that wrote them, so a restore starts a new history and carries none",
-    ),
-    excluded(
-        "graph_source_bindings.redb",
-        "MEDULLA-MEDIA-VOCAB-R001.102.2 the registry of graph-sourced semantic bindings is \
-         rebuilt at startup and re-recorded by every semantic operation on a binding, and the \
-         semantic-index owner files it points at are not bundled either, so a restore carries \
-         neither and the registry refills as each binding is used",
-    ),
-    excluded(
-        "doc_state.redb",
-        "MEDULLA-FEDERATED-QUERY-R081.101.1 retrieval document state is DERIVED from \
-         document content and recomputed by the build job, so a stale or missing row costs \
-         a recompute and nothing else; a restore rebuilds it instead of carrying it",
-    ),
-    excluded(
-        "cluster_hierarchy.redb",
-        "VIZ-1 Leiden cluster hierarchy is DERIVED from the graph's own nodes and \
-         edges and is fully recomputable by ClusterHierarchyRefresh (measured 23.5s \
-         for 1M nodes / 7.8M edges), so it is a cache rather than a source of truth; \
-         a restore rebuilds it on the next refresh instead of carrying it",
-    ),
-    excluded(
-        "series.redb",
-        "timeseries store (feature `tsdb`) is a separate durability domain with its own \
-         retention policy and is not captured by the graph bundle",
-    ),
-    excluded(
+    bundled("blob.redb"),
+    bundled("series.redb"),
+    bundled("statecharts.redb"),
+    bundled("scheduler_config.redb"),
+    // ── original records a bundle does not hold ─────────────────────────────────
+    missing(
         "jobs.redb",
-        "analytics-job plane (feature `jobs`) is a separate durability domain and is not \
-         captured by the graph bundle",
+        "the analytics jobs and their queue; a job that was queued or running has to be \
+         submitted again",
     ),
-    excluded(
-        "statecharts.redb",
-        "statechart engine (feature `statechart`) is a separate durability domain and is \
-         not captured by the graph bundle",
-    ),
-    excluded(
-        "cold.redb",
-        "cold-tier cache is a rebuildable projection of authoritative shard state",
-    ),
-    excluded(
-        "viz_provenance.redb",
-        "visualization provenance is a rebuildable projection of authoritative shard state",
-    ),
-    excluded(
+    missing(
         "sql_tables.redb",
-        "embedded-mode SQL table store; never present beside a served engine's shards, whose \
-         SQL tables live in the bundled `sql-catalog/` files",
+        "the SQL tables of the embedded mode; a served engine keeps its SQL tables in \
+         `sql-catalog/`, which a bundle holds",
     ),
-    excluded(
+    // ── built again or started anew by the engine ───────────────────────────────
+    derived(
+        "request-replay.redb",
+        "the guard against repeated requests; its entries expire with the request window",
+    ),
+    derived(
+        "observe_startup.redb",
+        "the startup reports of earlier processes; the restored engine starts a new history",
+    ),
+    derived(
+        "graph_source_bindings.redb",
+        "the registry of the semantic indexes that are built from graphs; it fills again as \
+         each index is used",
+    ),
+    derived(
+        "doc_state.redb",
+        "the processing state of documents; the build job computes it from their content",
+    ),
+    derived(
+        "cluster_hierarchy.redb",
+        "the cluster hierarchy of the graph view; the next refresh computes it from the graph",
+    ),
+    derived(
+        "cold.redb",
+        "the cold tier; the engine fills it from the graph shards",
+    ),
+    derived(
+        "viz_provenance.redb",
+        "the provenance of the graph view; the engine builds it from the graph shards",
+    ),
+    derived(
         "path_index.redb",
-        "path index is a rebuildable projection of authoritative shard state",
+        "the path index; the engine builds it from the graph shards",
     ),
     // ── retired / never opened by a current build ───────────────────────────────
     retired(
@@ -190,43 +174,59 @@ pub const DURABLE_STORES: &[DurableStore] = &[
     ),
 ];
 
-/// A store file that a service opens in a subdirectory of the persist dir. No backup bundles one.
+/// A store file that a service opens in a subdirectory of the persist dir.
 #[derive(Debug, Clone, Copy)]
 pub struct NestedStore {
     /// The path below the persist dir.
     pub path: &'static str,
-    /// What a restore lacks without it.
-    pub reason: &'static str,
+    /// Whether a backup holds it, and why not when it does not.
+    pub scope: BackupScope,
     /// The layout and physical identity, for a store kind that has offline upgrades.
     pub served: Option<(medulla_storage::OwnerLayout, &'static str)>,
 }
 
+/// The physical identity of a blob store file.
+const BLOB_PHYSICAL_STORE: &str = "epistemic-graph:blob";
+/// The physical identity of the index of the S3 service.
+const S3_INDEX_PHYSICAL_STORE: &str = "epistemic-graph:s3-index";
+
 /// Every store that a service opens in a subdirectory. With [`DURABLE_STORES`], the graph shards,
 /// the SQL catalog and the semantic index files this is every store file a data directory can
-/// hold; the store upgrade commands refuse any other one by its name.
+/// hold; the store upgrade commands and a backup refuse any other one by its name.
 pub const NESTED_STORES: &[NestedStore] = &[
     NestedStore {
         path: "obs/series.redb",
-        reason: "the metrics of the observability service are a separate durability domain",
+        scope: BackupScope::Missing(
+            "the metrics of the observability service; the restored engine starts without them",
+        ),
         served: None,
     },
     NestedStore {
         path: "obs/blob/blob.redb",
-        reason: "the log segments of the observability service are unbounded in size",
+        scope: BackupScope::Missing(
+            "the log segments of the observability service; the restored engine starts without them",
+        ),
         served: None,
     },
     NestedStore {
         path: "s3-index/kv.redb",
-        reason: "the buckets and object names of the S3 service; copy it together with the blob \
-                 store",
-        served: Some((medulla_storage::OwnerLayout::Kv, "epistemic-graph:s3-index")),
+        scope: BackupScope::Bundled,
+        served: Some((medulla_storage::OwnerLayout::Kv, S3_INDEX_PHYSICAL_STORE)),
     },
     NestedStore {
         path: "s3-blob/blob.redb",
-        reason: "the objects of the S3 service are unbounded in size",
+        scope: BackupScope::Bundled,
         served: None,
     },
 ];
+
+/// The name under which a manifest names the content of files that lies outside the engine.
+pub const FILE_CONTENT: &str = "blob.redb/content";
+
+/// The directory of the semantic index files. The engine builds them from the graphs.
+pub const SEMANTIC_INDEX_DIR: &str = "semantic-index";
+const SEMANTIC_INDEX_REASON: &str =
+    "the semantic indexes; the engine builds them from the graphs again";
 
 /// The kernel owner authority of one bundled store: the exact
 /// `PhysicalStoreIdentity` name its owner opens the file under, and the
@@ -286,6 +286,22 @@ pub fn bundled_store_authority(
         "rbac.redb" => Some((
             "eg-core:rbac-security-control",
             medulla_storage::OwnerLayout::Rbac,
+        )),
+        "blob.redb" | "s3-blob/blob.redb" => {
+            Some((BLOB_PHYSICAL_STORE, medulla_storage::OwnerLayout::Blob))
+        }
+        "s3-index/kv.redb" => Some((S3_INDEX_PHYSICAL_STORE, medulla_storage::OwnerLayout::Kv)),
+        "series.redb" => Some((
+            "eg-tsdb:series-store",
+            medulla_storage::OwnerLayout::TimeSeries,
+        )),
+        "statecharts.redb" => Some((
+            "eg-statechart:statechart-instances",
+            medulla_storage::OwnerLayout::Statechart,
+        )),
+        "scheduler_config.redb" => Some((
+            "epistemic-graph:scheduler-config",
+            medulla_storage::OwnerLayout::SchedulerConfig,
         )),
         _ => None,
     }
@@ -360,7 +376,23 @@ pub fn lookup(file_name: &str) -> Option<&'static DurableStore> {
 /// the form of their name and not listed one by one.
 pub fn is_bundled(name: &str) -> bool {
     medulla_storage_schema::sql_names::is_sql_catalog_file(name)
-        || lookup(name).is_some_and(|store| store.scope == BackupScope::Bundled)
+        || scope_of(name) == Some(BackupScope::Bundled)
+}
+
+/// The scope of a registered store, by its path below the persist dir.
+fn scope_of(name: &str) -> Option<BackupScope> {
+    registered()
+        .find(|(path, _)| *path == name)
+        .map(|(_, scope)| scope)
+}
+
+/// Every registered store that a current build opens, by its path below the persist dir.
+fn registered() -> impl Iterator<Item = (&'static str, BackupScope)> {
+    DURABLE_STORES
+        .iter()
+        .map(|store| (store.file_name, store.scope))
+        .chain(NESTED_STORES.iter().map(|store| (store.path, store.scope)))
+        .filter(|(_, scope)| !matches!(scope, BackupScope::Retired(_)))
 }
 
 /// The durable engine store a record class names (MEDULLA-ENGINE-PARITY-R019.2): the
@@ -379,30 +411,174 @@ pub fn engine_record_class(class: &str) -> Option<&'static DurableStore> {
     })
 }
 
-/// Every store that is deliberately not captured, as `file name → reason`. Written into
-/// the manifest so a bundle states its own scope.
-pub fn excluded_store_reasons() -> BTreeMap<String, String> {
-    DURABLE_STORES
-        .iter()
-        .filter_map(|store| match store.scope {
-            BackupScope::ExcludedByDesign(reason) => {
-                Some((store.file_name.to_string(), reason.to_string()))
+/// Every `*.redb` file below `data_dir` that a release may open, without the ones below `skipped`.
+pub fn store_files_below(
+    data_dir: &Path,
+    skipped: Option<&Path>,
+) -> Result<BTreeSet<PathBuf>, String> {
+    let mut found = BTreeSet::new();
+    let mut directories = vec![data_dir.to_path_buf()];
+    while let Some(directory) = directories.pop() {
+        let failed =
+            |error: std::io::Error| format!("read {} failed: {error}", directory.display());
+        for entry in std::fs::read_dir(&directory).map_err(failed)? {
+            let entry = entry.map_err(failed)?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            let kind = entry.file_type().map_err(failed)?;
+            // A staging directory begins with a dot.
+            if kind.is_dir() && !name.starts_with('.') && skipped != Some(entry.path().as_path()) {
+                directories.push(entry.path());
+            } else if kind.is_file() && name.ends_with(".redb") && !is_retired(&name) {
+                found.insert(entry.path());
             }
-            BackupScope::Bundled | BackupScope::Retired(_) => None,
-        })
-        .collect()
+        }
+    }
+    Ok(found)
 }
 
-/// The deliberately uncaptured stores that `persist_dir` holds, as `file name → reason`: what a
-/// backup of this engine leaves out, for the answer of the backup itself.
-pub fn excluded_stores_present(persist_dir: &std::path::Path) -> BTreeMap<String, String> {
-    let nested = NESTED_STORES
+/// A file that no current release opens.
+fn is_retired(file_name: &str) -> bool {
+    lookup(file_name).is_some_and(|store| matches!(store.scope, BackupScope::Retired(_)))
+}
+
+/// The store files a data directory holds when its backup starts, by their path below it, without
+/// the graph shards (MEDULLA-DURABLE-KERNEL-R862.18). A file that this version does not know
+/// refuses the backup by its name: a bundle never leaves out a store in silence.
+pub fn stores_present(data_dir: &Path, skipped: Option<&Path>) -> Result<BTreeSet<String>, String> {
+    let shards = medulla_store::redb_layout::discover_indexed_shards(data_dir)?;
+    let mut present = BTreeSet::new();
+    let mut unknown = Vec::new();
+    for path in store_files_below(data_dir, skipped)? {
+        if shards.contains(&path) {
+            continue;
+        }
+        let name = path
+            .strip_prefix(data_dir)
+            .map_err(|error| error.to_string())?
+            .to_str()
+            .ok_or("a store file has a name that is not UTF-8")?
+            .to_string();
+        if !is_bundled(&name)
+            && scope_of(&name).is_none()
+            && !name.starts_with(&format!("{SEMANTIC_INDEX_DIR}/"))
+        {
+            unknown.push(name.clone());
+        }
+        present.insert(name);
+    }
+    if unknown.is_empty() {
+        return Ok(present);
+    }
+    Err(format!(
+        "STORE_FILE_UNKNOWN: this version does not know the store {}, so a bundle would leave it \
+         out; move the file out of the data directory if no service uses it",
+        unknown.join(", ")
+    ))
+}
+
+fn entry(state: StoreState, reason: Option<&str>) -> StoreEntry {
+    StoreEntry {
+        state,
+        reason: reason.map(str::to_string),
+        rows: None,
+        reference: None,
+        digest: None,
+    }
+}
+
+/// The state of every store in a bundle (MEDULLA-DURABLE-KERNEL-R862.18): `present` are the files
+/// the engine had when the backup started, `contained` the copied ones with their rows.
+pub fn store_states(
+    present: &BTreeSet<String>,
+    contained: &BTreeMap<String, u64>,
+) -> Result<BTreeMap<String, StoreEntry>, String> {
+    let mut states = BTreeMap::new();
+    for (name, rows) in contained {
+        let mut held = entry(StoreState::Contained, None);
+        held.rows = Some(*rows);
+        states.insert(name.clone(), held);
+    }
+    for (name, scope) in registered() {
+        if contained.contains_key(name) {
+            continue;
+        }
+        let state = match scope {
+            _ if !present.contains(name) => entry(StoreState::Empty, None),
+            BackupScope::Derived(reason) => entry(StoreState::Derived, Some(reason)),
+            BackupScope::Missing(reason) => entry(StoreState::Missing, Some(reason)),
+            BackupScope::Bundled | BackupScope::Retired(_) => {
+                return Err(format!("the backup did not copy the store {name}"));
+            }
+        };
+        states.insert(name.to_string(), state);
+    }
+    if let Some(name) = present
         .iter()
-        .map(|store| (store.path.to_string(), store.reason.to_string()));
-    excluded_store_reasons()
-        .into_iter()
-        .chain(nested)
-        .filter(|(file_name, _)| persist_dir.join(file_name).is_file())
+        .find(|name| is_bundled(name) && !contained.contains_key(*name))
+    {
+        return Err(format!("the backup did not copy the store {name}"));
+    }
+    let index = match present
+        .iter()
+        .any(|name| name.starts_with(&format!("{SEMANTIC_INDEX_DIR}/")))
+    {
+        true => entry(StoreState::Derived, Some(SEMANTIC_INDEX_REASON)),
+        false => entry(StoreState::Empty, None),
+    };
+    states.insert(format!("{SEMANTIC_INDEX_DIR}/"), index);
+    Ok(states)
+}
+
+/// The states of a bundle in the form that names no states. What it left out by its own list is
+/// derived where this version derives it, and missing otherwise.
+pub fn states_of_older_bundle(
+    contained: &BTreeMap<String, u64>,
+    excluded: &BTreeMap<String, String>,
+) -> BTreeMap<String, StoreEntry> {
+    let held = contained.iter().map(|(name, rows)| {
+        let mut held = entry(StoreState::Contained, None);
+        held.rows = Some(*rows);
+        (name.clone(), held)
+    });
+    let absent = registered()
+        .filter(|(name, _)| !contained.contains_key(*name) && *name != ADMIN_MUTATIONS)
+        .map(|(name, scope)| {
+            let state = match scope {
+                BackupScope::Derived(reason) => entry(StoreState::Derived, Some(reason)),
+                BackupScope::Missing(reason) => entry(StoreState::Missing, Some(reason)),
+                BackupScope::Bundled | BackupScope::Retired(_) => entry(
+                    StoreState::Missing,
+                    Some(match excluded.contains_key(name) {
+                        true => "the version that made the bundle did not copy this store",
+                        false => "the bundle does not hold this store and does not say why",
+                    }),
+                ),
+            };
+            (name.to_string(), state)
+        });
+    held.chain(absent).collect()
+}
+
+/// The admin coordinator store, whose copy a manifest counts on its own.
+const ADMIN_MUTATIONS: &str = "admin-mutations.redb";
+
+/// What `states` says in sentences for a person: one for each store that is missing or lies
+/// elsewhere (MEDULLA-DURABLE-KERNEL-R862.18).
+pub fn store_notices(states: &BTreeMap<String, StoreEntry>) -> Vec<String> {
+    states
+        .iter()
+        .filter_map(|(name, entry)| {
+            let reason = entry.reason.as_deref().unwrap_or("no reason is recorded");
+            match entry.state {
+                StoreState::Missing => Some(format!("Not in the bundle: {name}: {reason}.")),
+                StoreState::Foreign => Some(format!(
+                    "Not in the bundle: {name}: {reason}: {}.",
+                    entry.reference.as_deref().unwrap_or("unknown place")
+                )),
+                StoreState::Contained | StoreState::Derived | StoreState::Empty => None,
+            }
+        })
         .collect()
 }
 
@@ -920,7 +1096,7 @@ pub mod tests {
         assert!(
             unclassified.is_empty(),
             "unclassified durable redb store(s) {unclassified:?} — add each to \
-             DURABLE_STORES (Bundled, or ExcludedByDesign with a reason that the backup \
+             DURABLE_STORES (Bundled, or Derived or Missing with a reason that the backup \
              manifest will carry) or to NOT_A_PERSIST_DIR_STORE. A new store must never \
              be silently left out of the backup set."
         );
@@ -954,8 +1130,9 @@ pub mod tests {
                 "duplicate registry entry {}",
                 store.file_name
             );
-            if let BackupScope::ExcludedByDesign(reason) | BackupScope::Retired(reason) =
-                store.scope
+            if let BackupScope::Derived(reason)
+            | BackupScope::Missing(reason)
+            | BackupScope::Retired(reason) = store.scope
             {
                 assert!(
                     reason.len() > 20,
@@ -966,44 +1143,78 @@ pub mod tests {
         }
     }
 
-    /// Every deliberately-excluded store reaches the manifest with its reason.
+    fn names(of: &[&str]) -> BTreeSet<String> {
+        of.iter().map(|name| name.to_string()).collect()
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R862.18
     #[test]
-    fn excluded_reasons_cover_every_excluded_store() {
-        let reasons = excluded_store_reasons();
-        for store in DURABLE_STORES {
-            match store.scope {
-                BackupScope::ExcludedByDesign(_) => {
-                    assert!(
-                        reasons.contains_key(store.file_name),
-                        "{} missing from the manifest exclusion map",
-                        store.file_name
-                    );
-                }
-                BackupScope::Bundled | BackupScope::Retired(_) => {
-                    assert!(
-                        !reasons.contains_key(store.file_name),
-                        "{} must not be declared as excluded-by-design",
-                        store.file_name
-                    );
-                }
-            }
+    fn every_store_has_one_state_and_a_missing_one_its_sentence() {
+        let present = names(&["blob.redb", "jobs.redb", "cold.redb"]);
+        let contained = BTreeMap::from([("blob.redb".to_string(), 3)]);
+        let states = store_states(&present, &contained).unwrap();
+        let state = |name: &str| states[name].state;
+        assert_eq!(state("blob.redb"), StoreState::Contained);
+        assert_eq!(states["blob.redb"].rows, Some(3));
+        assert_eq!(state("jobs.redb"), StoreState::Missing);
+        assert_eq!(state("cold.redb"), StoreState::Derived);
+        assert_eq!(state("series.redb"), StoreState::Empty);
+        assert_eq!(state("obs/series.redb"), StoreState::Empty);
+        for (name, scope) in registered() {
+            assert!(states.contains_key(name), "{name} ({scope:?}) has no state");
+        }
+        let notices = store_notices(&states);
+        assert_eq!(notices.len(), 1, "{notices:?}");
+        assert!(notices[0].contains("jobs.redb"), "{notices:?}");
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R862.18
+    #[test]
+    fn a_store_that_was_not_copied_is_no_empty_one() {
+        for name in ["blob.redb", "s3-index/kv.redb"] {
+            let error = store_states(&names(&[name]), &BTreeMap::new()).unwrap_err();
+            assert!(error.contains(name), "{error}");
         }
     }
 
-    /// A backup names the uncaptured stores this directory holds, and no other.
+    // spec: MEDULLA-DURABLE-KERNEL-R862.18
     #[test]
-    fn excluded_stores_present_names_the_files_of_the_directory() {
-        let dir = std::env::temp_dir().join(format!("medulla-excluded-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        for file_name in ["series.redb", "rbac.redb"] {
-            std::fs::write(dir.join(file_name), b"x").unwrap();
+    fn an_unknown_store_file_is_named() {
+        let dir = std::env::temp_dir().join(format!("medulla-unknown-{}", std::process::id()));
+        for (folder, file) in [
+            ("", "series.redb"),
+            ("", "graph-0.redb"),
+            ("s3-index", "kv.redb"),
+            ("bundles/one", "graph-0.redb"),
+        ] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+            std::fs::write(dir.join(folder).join(file), b"x").unwrap();
         }
-        let present = excluded_stores_present(&dir);
+        let bundles = dir.join("bundles");
+        let known = stores_present(&dir, Some(&bundles));
+        // Joined here, because the scan of the sources above takes a literal for a store.
+        let new_store = ["notes_of_a_new_service", "redb"].join(".");
+        std::fs::write(dir.join(&new_store), b"x").unwrap();
+        let unknown = stores_present(&dir, Some(&bundles));
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(present.keys().collect::<Vec<_>>(), ["series.redb"]);
-        assert_eq!(
-            present["series.redb"],
-            excluded_store_reasons()["series.redb"]
-        );
+        assert_eq!(known.unwrap(), names(&["s3-index/kv.redb", "series.redb"]));
+        let error = unknown.unwrap_err();
+        assert!(error.starts_with("STORE_FILE_UNKNOWN"), "{error}");
+        assert!(error.contains(&new_store), "{error}");
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R862.18
+    #[test]
+    fn an_older_bundle_says_what_it_lacks() {
+        let contained = BTreeMap::from([("rbac.redb".to_string(), 1)]);
+        let excluded = BTreeMap::from([("blob.redb".to_string(), "unbounded".to_string())]);
+        let states = states_of_older_bundle(&contained, &excluded);
+        assert_eq!(states["rbac.redb"].state, StoreState::Contained);
+        assert_eq!(states["blob.redb"].state, StoreState::Missing);
+        assert_eq!(states["cold.redb"].state, StoreState::Derived);
+        assert!(!states.contains_key("admin-mutations.redb"));
+        assert!(store_notices(&states)
+            .iter()
+            .any(|notice| notice.contains("blob.redb")));
     }
 }
