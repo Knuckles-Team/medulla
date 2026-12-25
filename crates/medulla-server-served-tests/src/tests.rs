@@ -1291,7 +1291,7 @@ async fn test_served_change_envelope_cannot_carry_a_governance_record() {
 
 /// An envelope sent whole passes no admission of typed records, so it must bring a record of its
 /// writer with every stamp; the same envelope with that record commits.
-// spec: MEDULLA-IDENTITY-R023.18
+// spec: MEDULLA-IDENTITY-R023.18, MEDULLA-INCREMENTAL-VIEWS-R018.3
 #[cfg(all(feature = "redb", feature = "security"))]
 #[tokio::test]
 async fn test_served_raw_change_envelope_makes_no_record_of_somebody_else() {
@@ -1305,50 +1305,62 @@ async fn test_served_raw_change_envelope_makes_no_record_of_somebody_else() {
     let sender = id_of("worker1");
     // A forger writes the record into the batch after it was compiled. The writer's own record is
     // compiled with it, which stamps it and binds the envelope to it.
-    let apply = |id: u64, version: u64, properties: serde_json::Value, forged: bool| {
-        use medulla_server_graph_served_methods::dispatch::change_envelope_draft::tests;
-        let draft = tests::draft_for(tenant, serde_json::json!({"type": "Document"}));
-        let write = Method::AddNode {
-            node_id: "doc:1".into(),
-            properties_msgpack: rmp_serde::to_vec_named(&properties).unwrap(),
+    // `events` tells whether the forger also makes the wake-up of the engine fit the forged row.
+    let apply =
+        |id: u64, version: u64, properties: serde_json::Value, forged: bool, events: bool| {
+            use medulla_server_graph_served_methods::dispatch::change_envelope_draft::tests;
+            let draft = tests::draft_for(tenant, serde_json::json!({"type": "Document"}));
+            let write = Method::AddNode {
+                node_id: "doc:1".into(),
+                properties_msgpack: rmp_serde::to_vec_named(&properties).unwrap(),
+            };
+            let compiled = if forged {
+                draft.mutation.operations[0].method.clone()
+            } else {
+                write.clone().into()
+            };
+            let mut batch = medulla_server_api::batch_compile::compile_methods_with_outbox(
+                medulla_server_api::batch_compile::CompileBatch {
+                    status_writer: medulla_types::edit_machine::StatusWriter::Caller,
+                    batch_id: &draft.mutation.batch_id,
+                    request_id: id,
+                    attempt_nonce: None,
+                    principal: Some(&sender),
+                    tenant,
+                    graph: "__commons__",
+                    placement_epoch: 0,
+                    idempotency_key: &format!("raw-envelope-{id}"),
+                    expected_graph_version: Some(version),
+                    fencing_token: None,
+                    created_at_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
+                    default_surface: medulla_mutation_types::mutation_scope::MutationSurface::Graph,
+                    authoritative_state: None,
+                },
+                vec![compiled],
+                Vec::new(),
+            )
+            .unwrap();
+            if forged {
+                batch.operations[0].method = write;
+            }
+            if events {
+                batch.outbox[0].payload =
+                    medulla_kernel::projection_wakeup::projection_payload_for_operations(
+                        &medulla_protocol_types::mutation_batch::identity_normalized_operations(
+                            &batch.operations,
+                        )
+                        .unwrap(),
+                    )
+                    .unwrap();
+            }
+            let envelopes = vec![draft.into_envelope(batch)];
+            request(
+                id,
+                "__commons__",
+                Some("worker1"),
+                Method::ApplyChangeEnvelopes { envelopes },
+            )
         };
-        let compiled = if forged {
-            draft.mutation.operations[0].method.clone()
-        } else {
-            write.clone().into()
-        };
-        let mut batch = medulla_server_api::batch_compile::compile_methods_with_outbox(
-            medulla_server_api::batch_compile::CompileBatch {
-                status_writer: medulla_types::edit_machine::StatusWriter::Caller,
-                batch_id: &draft.mutation.batch_id,
-                request_id: id,
-                attempt_nonce: None,
-                principal: Some(&sender),
-                tenant,
-                graph: "__commons__",
-                placement_epoch: 0,
-                idempotency_key: &format!("raw-envelope-{id}"),
-                expected_graph_version: Some(version),
-                fencing_token: None,
-                created_at_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
-                default_surface: medulla_mutation_types::mutation_scope::MutationSurface::Graph,
-                authoritative_state: None,
-            },
-            vec![compiled],
-            Vec::new(),
-        )
-        .unwrap();
-        if forged {
-            batch.operations[0].method = write;
-        }
-        let envelopes = vec![draft.into_envelope(batch)];
-        request(
-            id,
-            "__commons__",
-            Some("worker1"),
-            Method::ApplyChangeEnvelopes { envelopes },
-        )
-    };
     let record = |who: &str| {
         serde_json::json!({
             "type": "Preference", "key": "theme", "value": "dark", "share": "private",
@@ -1363,8 +1375,18 @@ async fn test_served_raw_change_envelope_makes_no_record_of_somebody_else() {
         .unwrap()
         .core
         .clone();
-    let refused =
-        dispatch_on_heap(&state, apply(350, core.version(), record("worker2"), true)).await;
+    // The event the engine gave the honest batch does not announce the forged row.
+    let version = core.version();
+    let foreign = apply(349, version, record("worker2"), true, false);
+    let refused = dispatch_on_heap(&state, foreign).await;
+    let text = refused.refusal_text().unwrap_or_default();
+    assert!(
+        text.contains("the engine event 'engine.projection.rebuild'") && !text.contains("doc:1"),
+        "{refused:?}"
+    );
+    assert_eq!(core.version(), version, "nothing is committed");
+    let forged = apply(350, version, record("worker2"), true, true);
+    let refused = dispatch_on_heap(&state, forged).await;
     // Each envelope of a batch is answered for itself, so the refusal is the answer of this one.
     let text = format!("{refused:?}");
     assert!(
@@ -1372,8 +1394,8 @@ async fn test_served_raw_change_envelope_makes_no_record_of_somebody_else() {
         "{text}"
     );
     assert!(core.get_node_properties("doc:1").is_none(), "no row landed");
-    let applied =
-        dispatch_on_heap(&state, apply(351, core.version(), record("worker1"), false)).await;
+    let own = apply(351, core.version(), record("worker1"), false, false);
+    let applied = dispatch_on_heap(&state, own).await;
     assert_ok(&applied);
     assert!(core.get_node_properties("doc:1").is_some(), "{applied:?}");
 }

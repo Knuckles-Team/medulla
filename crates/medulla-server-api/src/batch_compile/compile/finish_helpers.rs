@@ -12,6 +12,7 @@ use medulla_protocol_types::mutation_batch::VersionExpectation;
 
 use super::{CompileBatch, CompiledOutbox};
 use medulla_mutation_types::mutation_scope::COMPILED_BATCH_INCARNATION;
+use sha2::{Digest, Sha256};
 
 /// Derive the durable scope only after the caller and reserved-name checks.
 pub(super) fn compiled_scope_identity(
@@ -246,6 +247,38 @@ pub(super) fn memory_snapshot_intents(
 
 pub(super) use medulla_protocol_types::mutation_batch::PROJECTION_TOPIC;
 
+/// The digest of the tenant and the graph an event names itself by.
+pub(super) fn scope_digest(tenant: &str, graph: &str) -> String {
+    let mut digest = Sha256::new();
+    digest.update(tenant.as_bytes());
+    digest.update([0]);
+    digest.update(graph.as_bytes());
+    hex::encode(digest.finalize())
+}
+
+/// The wake-up of the projections for batch `batch_id`.
+pub(super) fn projection_intent(
+    batch_id: &str,
+    payload: Vec<u8>,
+    scope_digest: &str,
+    actor: &str,
+) -> MutationOutboxIntent {
+    MutationOutboxIntent {
+        topic: PROJECTION_TOPIC.to_string(),
+        key: batch_id.to_string(),
+        payload,
+        // `actor` is the verified caller's fingerprint on EVERY batch this
+        // module compiles, whichever ledger commits it. It is the single
+        // source of caller attribution, so an owner-store batch — whose
+        // `context.principal` must be the store's serving principal — loses
+        // none, and a graph batch gains no second, divergent copy.
+        headers: BTreeMap::from([
+            ("scope_sha256".to_string(), scope_digest.to_string()),
+            ("actor".to_string(), actor.to_string()),
+        ]),
+    }
+}
+
 /// Construct every intent before minting the envelope that covers their bytes.
 pub(super) fn compiled_outbox(
     outbox_plan: CompiledOutbox,
@@ -274,20 +307,7 @@ pub(super) fn compiled_outbox(
     // of any other, and the RunEvent tells a run's subscribers, not the projection
     // (MEDULLA-INCREMENTAL-VIEWS-R018). For a fenced or repeated end the wake-up says nothing: the
     // committed result names no changed row.
-    let mut outbox = vec![MutationOutboxIntent {
-        topic: PROJECTION_TOPIC.to_string(),
-        key: batch_id.to_string(),
-        payload: summary,
-        // `actor` is the verified caller's fingerprint on EVERY batch this
-        // module compiles, whichever ledger commits it. It is the single
-        // source of caller attribution, so an owner-store batch — whose
-        // `context.principal` must be the store's serving principal — loses
-        // none, and a graph batch gains no second, divergent copy.
-        headers: BTreeMap::from([
-            ("scope_sha256".to_string(), scope_digest.to_string()),
-            ("actor".to_string(), actor.to_string()),
-        ]),
-    }];
+    let mut outbox = vec![projection_intent(batch_id, summary, scope_digest, actor)];
     outbox.extend(outbox_plan.extra);
     if terminal_outcome {
         for intent in &mut outbox {

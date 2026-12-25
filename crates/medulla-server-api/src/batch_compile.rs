@@ -16,6 +16,7 @@ pub use compile::compile_opaque_method_in_scope;
 pub use compile::compile_sql_source_batch;
 #[cfg(feature = "redb")]
 pub use compile::effective_policy_digest;
+pub use compile::require_engine_events;
 pub use compile::{
     authoritative_graph_version, commit_capacity_lease_published, commit_capacity_lease_publishing,
     compile_crossmodal, compile_methods, compile_methods_with_outbox,

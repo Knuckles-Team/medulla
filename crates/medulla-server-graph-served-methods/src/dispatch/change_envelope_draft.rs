@@ -44,6 +44,14 @@ impl DraftAuthority<'_> {
         key: &str,
         position: u64,
     ) -> Result<ChangeEnvelope, String> {
+        if draft
+            .mutation
+            .outbox
+            .iter()
+            .any(|event| medulla_protocol_types::mutation_batch::is_engine_topic(&event.topic))
+        {
+            return Err("INVALID_ARGUMENT: a draft carries no event of the engine".to_string());
+        }
         let methods = draft
             .mutation
             .ordered_operations()
@@ -159,15 +167,35 @@ async fn current_graph(
     Ok((core, version))
 }
 
+/// Hold the finished envelopes of a request to the events the engine gives their operations
+/// (MEDULLA-INCREMENTAL-VIEWS-R018.3).
+fn require_own_events(method: &Method) -> Result<(), String> {
+    use medulla_server_api::batch_compile::require_engine_events;
+    match method {
+        Method::ApplyChangeEnvelope { envelope } => require_engine_events(&envelope.mutation),
+        Method::ApplyChangeEnvelopes { envelopes } => envelopes
+            .iter()
+            .try_for_each(|envelope| require_engine_events(&envelope.mutation)),
+        _ => Ok(()),
+    }
+}
+
 /// Replace a draft method with the governed method its drafts compile to;
-/// every other method passes through unchanged.
+/// every other method passes through unchanged. An envelope that comes finished is held to the
+/// events the engine would have given it.
 pub async fn compile_change_envelope_drafts<'a>(
     state: &Arc<RwLock<ServerState>>,
     judged: Judged<'a>,
+    replicated: bool,
 ) -> Result<Judged<'a>, Box<Response>> {
     let verified = judged.caller();
     let req = judged.request();
     if !is_draft(&req.method) {
+        // The replica that proposed a committed command has held it to this rule.
+        if !replicated {
+            require_own_events(&req.method)
+                .map_err(|error| Box::new(Response::err(req.id, error)))?;
+        }
         return Ok(judged);
     }
     let (core, current_version) = current_graph(state, &req.graph)
