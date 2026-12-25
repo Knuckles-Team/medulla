@@ -86,7 +86,6 @@ impl ClusterConfig {
         if self.threads > 0 {
             return self.threads;
         }
-        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
-        (cores / 2).max(1)
+        (medulla_resource::detect_capacity().reserved_cpus() / 2).max(1)
     }
 }

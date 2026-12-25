@@ -78,6 +78,8 @@ evaluate = []
 
 [dependencies]
 medulla-types-contract = { path = "../medulla-types-contract" }
+# The cores the pool may use.
+medulla-resource = { path = "../medulla-resource" }
 # The one engine release version (`KERNEL_REVISION` reports it).
 medulla-version = { path = "../medulla-version" }
 # arrays / reductions / element-wise / broadcasting — mature ndarray primitives.

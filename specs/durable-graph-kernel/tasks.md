@@ -1408,6 +1408,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [x] T3408 [US3] MEDULLA-DURABLE-KERNEL-R862.26 Keep a held engine away from object stores outside its directory
   - Files: `crates/medulla-persistence/src/object_store_backend/shard_publisher.rs`, `crates/medulla-storage-recovery/src/object/commit.rs`, `crates/medulla-h-admin/src/admin/release_hold.rs`, `crates/medulla-h-ingest-repository/src/blob.rs`, new: `tests/test_object_storage_held.py`
 - [ ] T3409 [US1] MEDULLA-DURABLE-KERNEL-R955 Admit only administrators and the host service while the engine is held.
+- [ ] T3449 [US1] MEDULLA-DURABLE-KERNEL-R957 One setting for the number of cores
   - Files: `crates/medulla-server-router/src/dispatch/router.rs`, `crates/medulla-types-contract/src/engine_hold_machine.rs`.
   - Outcome: The test must restore a bundle with an account whose right was withdrawn and see its request refused.
   - Refusal triggers: a request of any other account refuses with `ENGINE_HELD`.
