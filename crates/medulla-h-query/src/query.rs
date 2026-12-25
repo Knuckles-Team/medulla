@@ -26,7 +26,6 @@ use medulla_h_query_read::query::*;
 // (MEDULLA-CONTRACT-R077.3); this crate names those modules from the owning
 // crate, behind the same gates each module is built under
 // (MEDULLA-SDLC-R021.8).
-#[cfg(feature = "query")]
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
 use medulla_h_query_read_explain_handlers::query::base::*;
 #[cfg(feature = "query")]
@@ -34,14 +33,8 @@ use medulla_h_query_read_explain_handlers::query::column_lineage::*;
 #[cfg(feature = "query")]
 use medulla_h_query_read_explain_handlers::query::corpus_retrieve::*;
 use medulla_h_query_read_explain_handlers::query::explain_handlers::*;
-#[cfg(any(
-    feature = "epistemic-tms",
-    feature = "evidence-graph",
-    feature = "epistemic-causal"
-))]
 #[cfg(feature = "federation")]
 use medulla_h_query_read_explain_handlers::query::foreign_leg::*;
-#[cfg(all(feature = "query", feature = "result-cache"))]
 #[cfg(feature = "graphql")]
 use medulla_h_query_read_explain_handlers::query::graphql::*;
 use medulla_h_query_read_explain_handlers::query::overlay::*;
