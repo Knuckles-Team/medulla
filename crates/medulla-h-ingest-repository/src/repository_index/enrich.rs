@@ -737,6 +737,8 @@ mod worker {
     use medulla_server_cdc::cdc::CdcStateExt;
     use tokio::sync::RwLock;
 
+    use crate::repository_enrichment_retry::{exhausted, set_aside, Sweeps};
+
     use super::{decode_follow_on, run_after_commit, FollowOn, HistoryConfig, CONSUMER, TOPIC};
 
     /// Why a claimed work item did not run.
@@ -762,58 +764,18 @@ mod worker {
 
     const IDLE: Duration = Duration::from_millis(500);
     const LEASE_MS: u64 = 10 * 60 * 1_000;
-    const MAX_GRAPHS_PER_SWEEP: usize = 16;
 
     pub async fn run(state: Arc<RwLock<ServerState>>, timeout_ms: u64, history: HistoryConfig) {
-        let mut next_graph = 0_usize;
+        let mut sweeps = Sweeps::new("REPOSITORY_ENRICH_SWEEP_FAILED");
         loop {
-            match sweep(&state, &mut next_graph, timeout_ms, history).await {
-                Ok(true) => {}
-                Ok(false) => tokio::time::sleep(IDLE).await,
-                Err(error) => {
-                    tracing::warn!(code = "REPOSITORY_ENRICH_SWEEP_FAILED", %error,
-                        "repository code enrichment sweep failed");
-                    tokio::time::sleep(IDLE).await;
-                }
+            let visited = sweeps.sweep(&state, |graph| {
+                let state = Arc::clone(&state);
+                async move { sweep_graph(&state, &graph, timeout_ms, history).await }
+            });
+            if !visited.await {
+                tokio::time::sleep(IDLE).await;
             }
         }
-    }
-
-    async fn sweep(
-        state: &Arc<RwLock<ServerState>>,
-        next_graph: &mut usize,
-        timeout_ms: u64,
-        history: HistoryConfig,
-    ) -> Result<bool, String> {
-        let mut graphs: Vec<String> = state
-            .read()
-            .await
-            .registry
-            .list()
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect();
-        if graphs.is_empty() {
-            *next_graph = 0;
-            return Ok(false);
-        }
-        graphs.sort_unstable();
-        let start = *next_graph % graphs.len();
-        let count = graphs.len().min(MAX_GRAPHS_PER_SWEEP);
-        *next_graph = (start + count) % graphs.len();
-        let mut progressed = false;
-        let mut first_error = None;
-        for offset in 0..count {
-            let graph = &graphs[(start + offset) % graphs.len()];
-            match sweep_graph(state, graph, timeout_ms, history).await {
-                Ok(true) => progressed = true,
-                Ok(false) => {}
-                Err(error) => {
-                    first_error.get_or_insert(error);
-                }
-            }
-        }
-        first_error.map_or(Ok(progressed), Err)
     }
 
     async fn sweep_graph(
@@ -837,7 +799,8 @@ mod worker {
         let outcome = persistence
             .claim_mutation_outbox(&fname, CONSUMER, &mut budget)
             .await?;
-        let mut progressed = false;
+        exhausted(&fname, CONSUMER, TOPIC, &outcome.dead_lettered);
+        let mut progressed = !outcome.dead_lettered.is_empty();
         for lease in outcome.claims {
             // Outside a request: the item keeps its own notes of stored rows it can not read.
             let (outcome, _) = medulla_server_api::request_scope::watched(claimed(
@@ -872,37 +835,6 @@ mod worker {
             }
         }
         Ok(progressed)
-    }
-
-    /// End a refused work item, so that the items behind it run. It stays among the dead letters of
-    /// this consumer, from where an operator can deliver it again
-    /// (MEDULLA-INCREMENTAL-VIEWS-R018.8).
-    async fn set_aside(
-        persistence: &dyn PersistenceBackend,
-        fname: &str,
-        lease: &MutationOutboxLease,
-        error: &str,
-    ) -> Result<(), String> {
-        let code = error.split(':').next().unwrap_or_default();
-        let batch_id = &lease.record.batch_id;
-        tracing::warn!(
-            code,
-            batch_id,
-            "a repository enrichment is refused and set aside"
-        );
-        let write = medulla_transaction::OutboxWrite::Reject {
-            lease: Box::new(lease.clone()),
-            reason: medulla_transaction::OutboxRejectReason::DomainRefused,
-            now_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
-        };
-        persistence.write_mutation_outbox(fname, write).await?;
-        medulla_kernel::metrics::process().outbox_dead_lettered(
-            CONSUMER,
-            TOPIC,
-            "domain_refused",
-            1,
-        );
-        Ok(())
     }
 
     /// Run one claimed work item: read the committed index by digest, enrich
@@ -974,7 +906,17 @@ mod worker {
         .map_err(|_| format!("UNAVAILABLE: repository enrichment exceeded {timeout_ms} ms"))?
         .map_err(|error| format!("repository enrichment run failed: {error}"))??;
         medulla_graph_core::unreadable::refuse_commit()?;
-        Ok(commit(state, graph, &item, write_set).await?)
+        commit(state, graph, &item, write_set)
+            .await
+            .map_err(|error| {
+                // The person has no right to the graph any more. An operator who gives it back
+                // rewinds to the item.
+                if error.starts_with("ACCESS_DENIED") {
+                    Stopped::Refused(error)
+                } else {
+                    Stopped::Later(error)
+                }
+            })
     }
 
     /// Refuse a work item that did not come with the index it names, or that names another
@@ -1022,16 +964,19 @@ mod worker {
         item: &FollowOn,
     ) -> Result<VerifiedRequestContext, String> {
         let key = item.enrich_envelope_id();
-        let anonymous = {
+        let (anonymous, registered) = {
             let state = state.read().await;
-            state.local_anonymous
+            (
+                state.local_anonymous,
+                state.isolation.registered_agent_ids(),
+            )
         };
         if anonymous {
             // The enrichment needs no more scopes than under sign-in.
             let needed = originator_context(item)?;
             return VerifiedRequestContext::without_sign_in(
                 needed.principal(),
-                &[],
+                &registered,
                 needed.tenant(),
                 needed.claims().scopes.clone(),
                 key,
@@ -1160,7 +1105,7 @@ mod worker {
     }
 
     #[cfg(all(test, feature = "ast", feature = "jobs", feature = "security"))]
-    mod served;
+    mod served_tests;
 
     #[cfg(test)]
     mod tests {

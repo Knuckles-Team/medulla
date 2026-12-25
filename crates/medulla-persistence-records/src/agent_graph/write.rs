@@ -6,6 +6,7 @@
 //! a publish admits: its references resolved and its composed work ceiling
 //! derived, inside the admitting write.
 
+use super::super::agent_component::pins::SeenPins;
 use super::super::agent_library::validate_context;
 use super::super::agent_revision::{
     require_context_tenant, retire_revision, revision_scope, write_revision, RevisionWrite,
@@ -18,9 +19,10 @@ fn prepare_graph_entry(
     request: &AgentGraphPublishRequest,
     next_revision: u64,
     replay_context: &AgentLibraryMutationContext,
+    seen: &SeenPins,
 ) -> Result<AgentGraphEntry, String> {
-    let composition =
-        store.admit_graph_references_in_write(txn, &request.context.tenant_id, &request.graph)?;
+    let (tenant, graph) = (&request.context.tenant_id, &request.graph);
+    let composition = store.admit_graph_references_seen(txn, tenant, graph, seen)?;
     AgentGraphEntry::create(
         request.graph.clone(),
         composition.total_work,
@@ -41,6 +43,8 @@ impl AgentLibraryStore {
         request.graph.validate()?;
         require_context_tenant::<GraphLayer>(&request.context, &request.graph.tenant_id)?;
         let (expected_revision, owner) = revision_scope(self, &request.context, GraphLayer::NOUN)?;
+        let pins = request.graph.pinned_components();
+        let seen = SeenPins::of(self, &request.context.tenant_id, "agent graph", &pins)?;
         let txn = self.mutations.open_write(&owner)?;
         let draft_digest =
             medulla_agent_graph_types::agent_graph::draft_definition_digest(&request.graph);
@@ -57,7 +61,7 @@ impl AgentLibraryStore {
                 definition_digest: Some(&draft_digest),
             },
             |txn, next_revision, replay_context| {
-                prepare_graph_entry(self, txn, &request, next_revision, replay_context)
+                prepare_graph_entry(self, txn, &request, next_revision, replay_context, &seen)
             },
         )
     }

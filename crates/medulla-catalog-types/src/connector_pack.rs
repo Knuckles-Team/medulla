@@ -123,7 +123,9 @@ pub struct ConnectorRelationshipMapping {
     pub lpg_rel_type: String,
 }
 
-pub use annotations::{PackAnnotations, PackCost, PackModelFacts, PackPromptRole, PackToolMode};
+pub use annotations::{
+    PackAnnotations, PackCost, PackEntryOrigin, PackModelFacts, PackPromptRole, PackToolMode,
+};
 pub use catalog_authority::{
     reconcile_catalog_authority, reconcile_joined_configuration, tenant_reconciliation_receipt,
     McpCatalogAttestation, McpCatalogAuthorityCandidate, McpCatalogAuthorityRow,
@@ -157,9 +159,9 @@ pub use result::{
     ChangeRequestRef, ConnectorPackBindingResult, ConnectorPackSourceApprovalResult,
     ConnectorPackStatus, PackBodyReconcileReport, PackDispositionCounts, PackHeadView,
     PackImportReceipt, PackImportResult, PackMemberCounts, PackProjectionState,
-    PackProofJustification, PackReleaseEvidence, PackRetireResult, PackViolation,
-    PackViolationCode, PackWarning, PackWarningCode, PackWriteErrorCode,
-    MAX_PROJECTION_FAILURE_DETAIL_BYTES,
+    PackProofJustification, PackReleaseEvidence, PackRetireResult, PackRetiredAgent,
+    PackRetiredAgents, PackViolation, PackViolationCode, PackWarning, PackWarningCode,
+    PackWriteErrorCode, MAX_PROJECTION_FAILURE_DETAIL_BYTES,
 };
 pub use seed_graph::{SeedGraphImport, SeedImportReceipt, SeedPart, SeedPartKey, SeedPartOutcome};
 pub use self_served_catalog::{

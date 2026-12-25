@@ -151,6 +151,12 @@ pub enum PackWarningCode {
     // budget; the payload stays unverified and the pack imports without that
     // justification (MEDULLA-LEAN-JUSTIFICATION-R005).
     ProverBudgetExceeded,
+    // A prompt names a tool or a skill the pack does not hold: its agent template is stored
+    // without it (MEDULLA-TYPED-PACKS-R106.14).
+    PromptNameMissing,
+    // The engine derives no agent template from a prompt that describes an agent; the detail
+    // says why (MEDULLA-TYPED-PACKS-R106.14).
+    TemplateNotDerived,
 }
 
 /// One rejection, attributed to the entry that caused it where possible.
@@ -431,6 +437,30 @@ pub struct PackRetireResult {
     pub retired_pages: Vec<super::PackRetiredPage>,
     pub batch_id: String,
     pub committed_version: u64,
+    /// The published agents that take no new work any more, because one of the retired prompts
+    /// frames them, as they are when the answer is made (MEDULLA-TYPED-PACKS-R106.14). Absent for
+    /// a caller that may not read the Agent Library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agents: Option<PackRetiredAgents>,
+}
+
+/// The agents a retired prompt framed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct PackRetiredAgents {
+    pub count: u64,
+    /// The first of them by id. The list of the Agent Library holds all.
+    pub first: Vec<PackRetiredAgent>,
+}
+
+/// One agent a retired prompt framed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct PackRetiredAgent {
+    pub agent_id: String,
+    pub entry_revision: u64,
 }
 
 /// What one body-reconciliation sweep found and released.

@@ -3,7 +3,7 @@
     "name": "research",
     "record": {
       "schema_version": 1,
-      "record_id": "decision:ed04da71173ff0957a2b34bdfebfb41c44ed084d5083b1df1f69f1367c0e0f10",
+      "record_id": "decision:3fb114a5ddef50d0ec7933465d406b435710e8aa4432ec19bc19e8ee01c3ce29",
       "tenant_id": "tenant-a",
       "caller_principal": "caller-a",
       "created_at_ms": 1700000000000,
@@ -657,7 +657,7 @@
       ],
       "outcome": {
         "outcome": "solved",
-        "graph_digest": "sha256:d11f8852e19bbfeb9555d353b21959b6c2d8bcc7e7bf970326e3933dda6fc79a",
+        "graph_digest": "sha256:5fc74191db99e44de1bf2be501305e19ce1f663cdcf913d5b847c5e0bde268c1",
         "slots": [
           {
             "slot": "model_profile",
@@ -890,7 +890,7 @@
           "violation": null
         }
       ],
-      "record_digest": "sha256:ed04da71173ff0957a2b34bdfebfb41c44ed084d5083b1df1f69f1367c0e0f10"
+      "record_digest": "sha256:3fb114a5ddef50d0ec7933465d406b435710e8aa4432ec19bc19e8ee01c3ce29"
     },
     "model": {
       "variables": [
@@ -1196,7 +1196,7 @@
     "name": "research-cost-budget",
     "record": {
       "schema_version": 1,
-      "record_id": "decision:385e60a70f2125605a44a77ca0255b6783b69c58d6df6cecbb444cb42f8294ea",
+      "record_id": "decision:f4ee2f898433eb020220aed5bcd80d341bc7f2591429246c24a54e540a55a886",
       "tenant_id": "tenant-a",
       "caller_principal": "caller-a",
       "created_at_ms": 1700000000000,
@@ -1879,7 +1879,7 @@
       ],
       "outcome": {
         "outcome": "solved",
-        "graph_digest": "sha256:5e0a98bc1bd392ddb8e5ec4285060f6a99af6d782ac3c649a1f743e7c5135c40",
+        "graph_digest": "sha256:a53eaabcf063fd90bef645626920625b437ec086d90eac06735b1a7211ba6a09",
         "slots": [
           {
             "slot": "model_profile",
@@ -2054,7 +2054,7 @@
           "violation": null
         }
       ],
-      "record_digest": "sha256:385e60a70f2125605a44a77ca0255b6783b69c58d6df6cecbb444cb42f8294ea"
+      "record_digest": "sha256:f4ee2f898433eb020220aed5bcd80d341bc7f2591429246c24a54e540a55a886"
     },
     "model": {
       "variables": [

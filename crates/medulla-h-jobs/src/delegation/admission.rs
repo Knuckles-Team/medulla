@@ -121,6 +121,7 @@ pub(crate) async fn admit_request(
             .map_err(AdmissionError::Message)?,
         ))
     };
+    refuse_retired_prompt(store.as_ref(), &retained).map_err(AdmissionError::Message)?;
     let bound = bind_request(request, ctx.verified_context, &retained, ctx.graph_name)
         .map_err(AdmissionError::Message)?;
     let native = submit_native(

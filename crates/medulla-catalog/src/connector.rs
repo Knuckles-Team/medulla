@@ -89,6 +89,41 @@ pub struct Member {
     pub description: Option<String>,
 }
 
+/// The agent template one prompt of the pack makes (MEDULLA-TYPED-PACKS-R106.14).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Template {
+    /// The prompt, which names the template too.
+    pub prompt: String,
+    /// The digest of its definition, as 64 lowercase hex digits.
+    pub digest: String,
+    /// The node of the template in the library, which its agents name.
+    pub describes: String,
+    /// Its job in a sentence.
+    pub goal: Option<String>,
+    /// Why no agent can be made of it.
+    pub blocked: Option<&'static str>,
+    /// The tools and the skills of the pack its prompt names and the pack holds.
+    pub uses: Vec<(AssetKind, String)>,
+}
+
+/// What a prompt can name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AssetKind {
+    /// A tool.
+    Tool,
+    /// A skill.
+    Skill,
+}
+
+impl AssetKind {
+    fn token(self) -> &'static str {
+        match self {
+            Self::Tool => "tool",
+            Self::Skill => "skill",
+        }
+    }
+}
+
 /// Everything the catalog of one connector is derived from.
 #[derive(Debug, Clone, Copy)]
 pub struct ConnectorSurface<'a> {
@@ -99,6 +134,8 @@ pub struct ConnectorSurface<'a> {
     pub pack_digest: &'a str,
     /// The published members of the head.
     pub members: &'a [Member],
+    /// The agent templates its prompts make.
+    pub templates: &'a [Template],
     /// The connector's own declaration of its sources and mappings; `Null` when it has none.
     pub declaration: &'a Value,
     /// The classes the pack's own ontologies declare, by local name.
@@ -110,7 +147,7 @@ pub struct ConnectorSurface<'a> {
 }
 
 /// The tasks a prompt says it can frame as a system prompt, read from its declaration
-/// (`systemPromptFor`, then `useCase`). One tagged `system` that names none frames its own
+/// (`systemPromptFor`, then `useCase`, in its metadata or beside it). One tagged `system` that names none frames its own
 /// title. Nothing is inferred from the text of the prompt.
 pub fn prompt_targets(definition: &Value) -> Vec<String> {
     let meta = ["_meta", "meta"]
@@ -129,7 +166,8 @@ pub fn prompt_targets(definition: &Value) -> Vec<String> {
     };
     let mut targets: Vec<String> = Vec::new();
     for key in ["systemPromptFor", "useCase"] {
-        let named = match field(["team.knuckles/prompt"; 2], key) {
+        let named = field(["team.knuckles/prompt"; 2], key).or_else(|| definition.get(key));
+        let named = match named {
             Some(Value::Array(named)) => named.iter().filter_map(text).collect(),
             Some(one) => text(one).into_iter().collect::<Vec<_>>(),
             None => Vec::new(),
@@ -207,6 +245,9 @@ pub fn connector_catalog(surface: &ConnectorSurface<'_>) -> Vec<Triple> {
     for member in surface.members {
         catalog.member(member);
     }
+    for template in surface.templates {
+        catalog.template(template);
+    }
     let sources = surface.declaration.get("sources").and_then(Value::as_array);
     for source in sources.into_iter().flatten() {
         catalog.source(source);
@@ -280,6 +321,25 @@ impl Catalog<'_> {
             }
             MemberKind::Prompt(targets) => self.prompt_targets(&node, targets),
             MemberKind::Skill => {}
+        }
+    }
+
+    /// A template with its prompt, and the prompt with what it names. A template has the tools
+    /// of its prompt, so they are written once.
+    fn template(&mut self, template: &Template) {
+        let connector = self.surface.connector;
+        let class = "AgentTemplateAsset";
+        let node = self.asset("template", class, &template.prompt, &template.digest);
+        let prompt = asset_node(connector, "prompt", &template.prompt);
+        self.cat(&node, "usesAsset", &prompt);
+        self.cat(&node, "describes", &template.describes);
+        self.comment(&node, template.goal.as_deref());
+        if let Some(why) = template.blocked {
+            self.text(&node, &format!("{CAT}notStartable"), why);
+        }
+        for (kind, name) in &template.uses {
+            let used = asset_node(connector, kind.token(), name);
+            self.cat(&prompt, "usesAsset", &used);
         }
     }
 
@@ -530,6 +590,7 @@ mod tests {
             pack_digest: PACK,
             owner: None,
             members,
+            templates: &[],
             declaration,
             classes: &BTreeMap::from([
                 ("Order".to_string(), own.to_string()),
@@ -702,5 +763,50 @@ mod tests {
         let taken = catalog(&[], &declaration(), &["orders-api"]);
         assert_eq!(values(&taken, own, RDF_TYPE), [OWL_CLASS]);
         assert!(values(&taken, foreign, RDF_TYPE).is_empty());
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.14
+    #[test]
+    fn a_template_leads_to_its_prompt_and_the_prompt_to_its_tools() {
+        let template = Template {
+            prompt: "triage".into(),
+            digest: "t".into(),
+            describes: "urn:library:template".into(),
+            goal: None,
+            blocked: Some("no_skill"),
+            uses: vec![(AssetKind::Tool, "list orders".into())],
+        };
+        let triples = connector_catalog(&ConnectorSurface {
+            connector: "demo",
+            pack_digest: PACK,
+            owner: None,
+            members: &[],
+            templates: std::slice::from_ref(&template),
+            declaration: &Value::Null,
+            classes: &BTreeMap::new(),
+            others: &BTreeSet::new(),
+        });
+        let node = asset_node("demo", "template", "triage");
+        let prompt = asset_node("demo", "prompt", "triage");
+        let tool = asset_node("demo", "tool", "list orders");
+        let of = |node: &str, local: &str| values(&triples, node, &format!("{CAT}{local}"));
+        assert_eq!(
+            values(&triples, &node, RDF_TYPE),
+            [format!("{CAT}AgentTemplateAsset")]
+        );
+        assert_eq!(of(&node, "usesAsset"), [prompt.clone()]);
+        assert_eq!(of(&prompt, "usesAsset"), [tool]);
+        assert_eq!(of(&node, "describes"), ["urn:library:template"]);
+        assert_eq!(of(&node, "notStartable"), ["no_skill"]);
+        assert!(owns_node("demo", &node));
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.8
+    #[test]
+    fn a_prompt_may_name_its_targets_beside_its_metadata() {
+        assert_eq!(
+            prompt_targets(&json!({"systemPromptFor": "Order"})),
+            ["Order"]
+        );
     }
 }

@@ -261,6 +261,17 @@
   "AgentComponentSearchRequest.server_name is new",
   "AgentComponentSearchRequest.upstream_name is new",
   "AgentGraphEdge.kind is new",
+  "AgentRuntimeContract.conduct is new",
+  "AgentTemplateDraft.blocked is new",
+  "AgentTemplateDraft.goal is new",
+  "AgentTemplateDraft.missing_skills is new",
+  "AgentTemplateDraft.missing_tools is new",
+  "AgentTemplateDraft.origin is new",
+  "AgentTemplateDraft.title is new",
+  "AgentTemplateDraft.unknown_words is new",
+  "AgentTemplateInstantiateRequest.defaults is new",
+  "AgentTemplateStatusRequest.kind has the new value republish",
+  "AgentTemplateStatusRequest.kind has the new value withdraw",
   "AssemblyConstraints.require_adequacy is new",
   "AssemblyRequest.evidence_streams is new",
   "AssemblyRequest.patterns is new",
@@ -939,6 +950,7 @@
   "OpValidateShapeBody.fail_on_fatal is new",
   "OperationEnvelope.outbox_digest is new",
   "OutcomeAggregateRequest.corrections is new",
+  "PackAnnotations.origin is new",
   "PackAnnotations.prompt_role is new",
   "PackEntry.kind has the new value external_schema",
   "PackEntry.kind has the new value seed_part",
@@ -1050,6 +1062,12 @@
   "TaskPlan.context is new",
   "TaskPlan.trajectory is new",
   "TaskPlanTask.foreach is new",
+  "TemplateBase.model is new",
+  "TemplateBase.model_identity is gone",
+  "TemplateBase.model_profile is gone",
+  "TemplateBase.policy is new",
+  "TemplateBase.policy_digest is gone",
+  "TemplateInstanceRef.resolved is new",
   "TemplateParam.kind has the new value planner_cost_head",
   "TemplateParam.kind has the new value playbook",
   "TokenRedeem.purpose has the new value login_state",
@@ -1358,6 +1376,7 @@
   "AbstainReasonUncoveredCapability.capability is new",
   "AbstainReasonUncoveredCapability.iri is gone",
   "AgentGraphEdge.kind is new",
+  "AgentRuntimeContract.conduct is new",
   "AssemblyConstraints.require_adequacy is new",
   "AssemblyRequest.evidence_streams is new",
   "AssemblyRequest.patterns is new",
@@ -1407,6 +1426,7 @@
   "PremiseRef.provenance can be PremiseProvenanceRetrievedEntry",
   "PremiseRef.trust_tier is new",
   "SlotTopology.required_agent_kind is new",
+  "TemplateInstanceRef.resolved is new",
   "ViolationOverBudget.level has the new value artifact_bytes",
   "ViolationOverBudget.level has the new value line_count",
   "ViolationOverBudget.level has the new value observed_run_cost",
@@ -1478,10 +1498,12 @@
   "PackViolation.code has the new value UNKNOWN",
   "PackViolation.raw_code is new",
   "PackWarning.code has the new value EXTERNAL_TERM_UNMAPPED",
+  "PackWarning.code has the new value PROMPT_NAME_MISSING",
   "PackWarning.code has the new value PROOF_DIGEST_MISMATCH",
   "PackWarning.code has the new value PROOF_NOT_PROVEN",
   "PackWarning.code has the new value PROVER_BUDGET_EXCEEDED",
-  "PackWarning.code has the new value PROVER_UNAVAILABLE"
+  "PackWarning.code has the new value PROVER_UNAVAILABLE",
+  "PackWarning.code has the new value TEMPLATE_NOT_DERIVED"
  ],
  "send_connector_pack_status": [
   "ConnectorPackStatus.held_releases is new",
@@ -1493,10 +1515,12 @@
   "PackImportReceipt.release is new",
   "PackImportReceipt.seed is new",
   "PackWarning.code has the new value EXTERNAL_TERM_UNMAPPED",
+  "PackWarning.code has the new value PROMPT_NAME_MISSING",
   "PackWarning.code has the new value PROOF_DIGEST_MISMATCH",
   "PackWarning.code has the new value PROOF_NOT_PROVEN",
   "PackWarning.code has the new value PROVER_BUDGET_EXCEEDED",
-  "PackWarning.code has the new value PROVER_UNAVAILABLE"
+  "PackWarning.code has the new value PROVER_UNAVAILABLE",
+  "PackWarning.code has the new value TEMPLATE_NOT_DERIVED"
  ],
  "send_decision_commit": [
   "AgentComponentEntry.kind has the new value planner_cost_head",
@@ -1509,12 +1533,16 @@
   "the answer can be None"
  ],
  "send_fleet_catalog_list": [
+  "FleetSkillRow.domain is new",
   "FleetSkillRow.package is new",
-  "FleetSkillRow.package_refusal is new"
+  "FleetSkillRow.package_refusal is new",
+  "FleetSkillRow.tags is new"
  ],
  "send_fleet_catalog_lookup": [
+  "FleetSkillRow.domain is new",
   "FleetSkillRow.package is new",
-  "FleetSkillRow.package_refusal is new"
+  "FleetSkillRow.package_refusal is new",
+  "FleetSkillRow.tags is new"
  ],
  "send_graph_schema": [
   "GraphSchemaCommitted.ontology_diff is new",

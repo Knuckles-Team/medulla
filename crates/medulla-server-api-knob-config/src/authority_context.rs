@@ -123,7 +123,7 @@ impl VerifiedRequestContext {
     /// For whom the engine does the work a commit left behind, without sign-in: for `actor`, who
     /// committed it in `tenant`. That is the owner of the engine, or a sandbox principal of a named
     /// tenant, who holds `scopes` and no more. `actor` is an agent id, or the persistence id of one
-    /// of the `registered` agents; any other is refused. Every consumer that acts for the sender of
+    /// of them, and has to be one of the `registered` agents; any other is refused. Every consumer that acts for the sender of
     /// a commit asks here (MEDULLA-INCREMENTAL-VIEWS-R018.8).
     pub fn without_sign_in(
         actor: &str,
@@ -138,6 +138,7 @@ impl VerifiedRequestContext {
         }
         let principal =
             Self::agent_id_for_persistence_id(actor, registered.iter().map(String::as_str))
+                .filter(|agent| registered.contains(agent))
                 .ok_or("ACCESS_DENIED: the sender of the commit is not a registered agent")?;
         Ok(Self::sandbox_tenant(
             &principal,

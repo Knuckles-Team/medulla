@@ -8,7 +8,9 @@
 //! `medulla-server-consensus`, which `medulla-capabilities` cannot reach, so
 //! the L3 proofs live here beside the served pack harness.
 
-use medulla_catalog_types::connector_pack::{PackAnnotations, PackEntryKind};
+use medulla_catalog_types::connector_pack::{
+    PackAnnotations, PackEntryKind, PackImportResult, PackViolationCode,
+};
 use medulla_catalog_types::fleet_catalog::{
     DiscoveryCounts, DiscoveryOutcome, DiscoveryScope, FleetCatalogKind, FleetCatalogListRequest,
     FleetCatalogOp, FleetCatalogPage, FleetCatalogRow, FleetDiscoveryRecordRequest, FleetSkillRow,
@@ -17,7 +19,7 @@ use medulla_catalog_types::fleet_catalog::{
 use medulla_protocol_types::protocol::Method;
 use medulla_types_contract::contract::{BoundedVec, ResourceId};
 
-use super::{bind, build_pack, head_of, imported, ok, skill, Content, Served, ADMIN};
+use super::{bind, build_pack, head_of, import, imported, ok, skill, Content, Served, ADMIN};
 
 const CONNECTOR: &str = "skill-render";
 const OWL: &str = "http://www.w3.org/2002/07/owl#";
@@ -163,6 +165,43 @@ async fn catalog_listing_renders_current_content() {
         after.digest, package.digest,
         "the digest follows the content"
     );
+}
+
+// spec: MEDULLA-TYPED-PACKS-R821
+#[tokio::test]
+async fn listed_skill_carries_front_matter_domain_and_tags() {
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    bind(&served, CONNECTOR, ADMIN).await;
+    let with_front = |front: &str| {
+        let mut content = skill(CONNECTOR, "develop", &[]);
+        content.body =
+            format!("---\nname: develop\ndescription: d\n{front}\n---\n# Develop\n").into_bytes();
+        content
+    };
+    let twice = with_front("domain: development\ntags: [gates, gates]");
+    let twice = build_pack(CONNECTOR, &[ontology(), twice]);
+    match ok("Import", import(&served, &twice, None).await) {
+        PackImportResult::Rejected { violations, .. } => {
+            let codes: Vec<_> = violations.as_slice().iter().map(|v| v.code).collect();
+            assert_eq!(codes, [PackViolationCode::MalformedBody]);
+        }
+        other => panic!("a tag that is there twice was taken: {other:?}"),
+    }
+    let parts = [
+        ontology(),
+        with_front("domain: development\ntags: [release, gates]"),
+        skill_text("triage", &[], "step one"),
+    ];
+    imported(&served, &build_pack(CONNECTOR, &parts), None).await;
+    observe(&served).await;
+
+    let listed = list_skills(&served, "skill-render:domain").await;
+    let develop = the_skill(&listed, "develop");
+    assert_eq!(develop.domain.as_deref(), Some("development"));
+    assert_eq!(develop.tags, ["release", "gates"]);
+    let silent = the_skill(&listed, "triage");
+    assert_eq!((&silent.domain, silent.tags.len()), (&None, 0));
 }
 
 // spec: MEDULLA-TYPED-PACKS-R100.4

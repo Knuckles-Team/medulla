@@ -53,6 +53,8 @@ pub mod skill_files;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod skill_graph;
 pub mod target_vocabulary;
+/// The agent templates of a pack, derived from its prompts.
+pub mod templates;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod validation;
 #[allow(missing_docs)] // docs pending: reached across the crate split

@@ -258,7 +258,7 @@ where
     *rows += 1;
     if head.retired {
         return Err(format!(
-            "{subject} pins {record_kind} '{record_id}', which is retired"
+            "{subject} pins {record_kind} '{record_id}', which is retired or withdrawn"
         ));
     }
     let resolved = match head.definition_digest == definition_digest {
@@ -309,7 +309,7 @@ fn resolve_head(
     Ok(Some(ResolvedHead {
         revision,
         definition_digest,
-        retired: lifecycle == AgentLibraryLifecycle::Retired,
+        retired: lifecycle != AgentLibraryLifecycle::Published,
     }))
 }
 
@@ -435,12 +435,20 @@ pub(crate) fn seed_template_for_test(
                 template: medulla_agent_types::agent_template::AgentTemplateDraft {
                     template_id: template_id.to_string(),
                     version: "1.0.0".to_string(),
-                    base,
+                    base: medulla_agent_types::agent_template::TemplateBase::of(base)
+                        .expect("no instance"),
                     params: Vec::new(),
                     tenant_id: tenant_id.to_string(),
                     actor_scope: "definition:builder-a".to_string(),
                     purpose_id: "agent-template:definition".to_string(),
                     policy_digest,
+                    origin: Default::default(),
+                    blocked: None,
+                    title: None,
+                    goal: None,
+                    missing_tools: Vec::new(),
+                    missing_skills: Vec::new(),
+                    unknown_words: Vec::new(),
                 },
             },
         )
@@ -487,6 +495,7 @@ pub mod tests {
                 entry_revision: None,
                 agent_id: INSTANCE_ID.to_string(),
                 bindings: BTreeMap::new(),
+                defaults: None,
             })
             .expect("instantiates");
         assert_eq!(

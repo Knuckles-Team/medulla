@@ -125,6 +125,7 @@ fn prepare_component_entry(
         &request.context.tenant_id,
         "agent component",
         &request.component.pinned_components(),
+        &super::pins::SeenPins::default(),
     )?;
     AgentComponentEntry::create(
         request.component.clone(),
@@ -343,7 +344,8 @@ impl AgentLibraryStore {
         tenant_id: &str,
         subject: &str,
         pins: &[&medulla_agent_types::agent_component::ComponentDependency],
+        seen: &super::pins::SeenPins,
     ) -> Result<(), String> {
-        super::pins::resolve_component_pins_in_write(write, tenant_id, subject, pins)
+        super::pins::resolve_component_pins_in_write(write, tenant_id, subject, pins, seen)
     }
 }

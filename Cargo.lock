@@ -6068,6 +6068,7 @@ dependencies = [
  "medulla-query-types",
  "medulla-rdf",
  "medulla-reasoner",
+ "medulla-resource",
  "medulla-result-types",
  "medulla-semantic-index",
  "medulla-shacl",
@@ -7955,6 +7956,7 @@ dependencies = [
  "sha2 0.10.9",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "uuid",
 ]
 
@@ -12518,6 +12520,7 @@ dependencies = [
  "medulla-numeric",
  "medulla-protocol-types",
  "medulla-protocol-types-result-contract",
+ "medulla-resource",
  "medulla-result-types",
  "medulla-sql-lang",
  "medulla-sql-system-catalog",

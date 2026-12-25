@@ -63,8 +63,8 @@ use validation::unprefixed_digest;
 #[cfg(feature = "redb")]
 pub(crate) use validation::{
     bind_request, decode_submit_result, lower_work_item, placement_authority,
-    replay_request_matches, result_from_submit, retained_agent, retained_graph,
-    validate_request_binding,
+    refuse_retired_prompt, replay_request_matches, result_from_submit, retained_agent,
+    retained_graph, validate_request_binding,
 };
 
 /// Shared identity comparison for request-boundary and delegation validation.
@@ -607,6 +607,45 @@ mod tests {
             .provenance_refs
             .iter()
             .any(|reference| reference.starts_with("agent-graph:")));
+    }
+
+    /// No new work for an agent whose system prompt was retired, by itself or inside of a graph.
+    // spec: MEDULLA-TYPED-PACKS-R106.14
+    #[cfg(feature = "redb")]
+    #[test]
+    fn a_target_whose_prompt_was_retired_takes_no_new_work() {
+        use medulla_agent_types::agent_component::AgentComponentRetireRequest;
+        let (_dir, store) = medulla_persistence_records::agent_fixtures::open_agent_store();
+        let graph = nested_graph(&store);
+        let child = store.current_graph("tenant-a", "graph:child").unwrap();
+        let child = child.unwrap();
+        let (agent_id, _) = child.shape.pinned_agents()[0];
+        let agent = store.current("tenant-a", agent_id).unwrap().unwrap();
+        let prompt = agent.system_prompt.component_id.clone();
+        let targets = [
+            RetainedTarget::Agent(Box::new(agent)),
+            RetainedTarget::Graph(Box::new(graph)),
+        ];
+        for target in &targets {
+            refuse_retired_prompt(&store, target).unwrap();
+        }
+        store
+            .retire_component(AgentComponentRetireRequest {
+                context: medulla_persistence_records::agent_fixtures::mutation_context(
+                    &store,
+                    "tenant-a",
+                    "retire-prompt",
+                    99,
+                    1,
+                    "agent-component:retire",
+                ),
+                component_id: prompt,
+            })
+            .unwrap();
+        for target in &targets {
+            let refused = refuse_retired_prompt(&store, target).unwrap_err();
+            assert!(refused.starts_with("AGENT_PROMPT_RETIRED"), "{refused}");
+        }
     }
 
     #[cfg(feature = "redb")]

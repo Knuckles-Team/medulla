@@ -615,7 +615,9 @@ pub async fn handle_agent_template(
             template_id,
         } => template_history(&store, req_id, tenant_id, template_id),
         AgentTemplateOp::Status { request } => template_status(&store, req_id, verified, request),
-        AgentTemplateOp::Instantiate { request } => template_instantiate(&store, req_id, request),
+        AgentTemplateOp::Instantiate { request } => {
+            template_instantiate(&store, req_id, verified, request)
+        }
         AgentTemplateOp::List { request } => template_list(&store, req_id, request),
     }
 }
@@ -739,6 +741,12 @@ fn template_status(
         medulla_agent_types::agent_template::AgentTemplateMutationKind::Retire => {
             "agent-template:retire"
         }
+        medulla_agent_types::agent_template::AgentTemplateMutationKind::Withdraw => {
+            "agent-template:withdraw"
+        }
+        medulla_agent_types::agent_template::AgentTemplateMutationKind::Republish => {
+            "agent-template:republish"
+        }
     };
     request.context = match bind_status_context(store, req_id, verified, request.context, purpose) {
         Ok(context) => context,
@@ -772,13 +780,27 @@ fn template_list(
     }
 }
 
+/// The purpose an agent has when it is made of a template. Its maker may name another one before
+/// publishing it.
+#[cfg(feature = "redb")]
+const INSTANCE_PURPOSE: &str = "agent-library:publish";
+
 #[cfg(feature = "redb")]
 fn template_instantiate(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     request: medulla_agent_types::agent_template::AgentTemplateInstantiateRequest,
 ) -> Response {
-    match store.instantiate_template(&request) {
+    // The agent is its maker's, not the one's who published the template or imported the pack.
+    let made = store.instantiate_template(&request).map(|draft| {
+        medulla_agent_types::agent_library::AgentLibraryEntryDraft {
+            actor_scope: verified.principal_persistence_id(),
+            purpose_id: INSTANCE_PURPOSE.to_string(),
+            ..draft
+        }
+    });
+    match made {
         Ok(draft) => Response::ok(
             req_id,
             ResultPayload::of_ref::<

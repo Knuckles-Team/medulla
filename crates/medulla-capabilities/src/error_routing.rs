@@ -2454,6 +2454,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     (
         "KgDelegate",
         &[
+            // MEDULLA-TYPED-PACKS-R106.14: the prompt that frames the target was retired.
+            medulla_agent_types::agent_component::AGENT_PROMPT_RETIRED,
             "CLUSTER_CONFIGURATION_INVALID",
             "REPLAY_NONCE_CONSUMED",
             "STALE_AGENT_LIBRARY_REVISION",
@@ -3422,7 +3424,11 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
         codes.extend(ENVELOPE_RDF_CODES);
     }
     if id == "ConnectorPack" {
-        codes.insert("INTERFACE_UNIMPLEMENTED");
+        codes.extend([
+            "CONTRACT_SHACL_VIOLATION",
+            "INTERFACE_UNIMPLEMENTED",
+            "SCHEMA_SOURCES_TOO_LARGE",
+        ]);
     }
     // MEDULLA-FEDERATED-QUERY-R058.4.1: `max_steps` outside 1 to 4.
     if id == "NlQuery" {
@@ -3714,6 +3720,15 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
             medulla_agent_types::agent_component::PROMPT_SERVED_REFUSALS
                 .iter()
                 .copied(),
+        );
+    }
+    if matches!(id, "AgentTemplate" | "AgentLibrary") {
+        // MEDULLA-TYPED-PACKS-R106.14: a template that starts no agent, and an agent that is
+        // published as one of a template it differs from.
+        codes.extend(
+            medulla_agent_types::agent_template::REFUSALS
+                .iter()
+                .map(|code| code.as_str()),
         );
     }
     if id == "AgentAssemble" {
@@ -4363,6 +4378,16 @@ mod tests {
             "CLUSTER_CONFIGURATION_INVALID"
         ));
         assert!(method_allows_error("KgDelegate", "REPLAY_NONCE_CONSUMED"));
+        // MEDULLA-TYPED-PACKS-R106.14: what refuses a template reaches the caller by its code.
+        assert!(method_allows_error("KgDelegate", "AGENT_PROMPT_RETIRED"));
+        for code in medulla_agent_types::agent_template::REFUSALS {
+            for method in ["AgentTemplate", "AgentLibrary"] {
+                assert!(
+                    method_allows_error(method, code.as_str()),
+                    "{method} {code:?}"
+                );
+            }
+        }
         assert!(method_allows_error("CreateGraph", "RESERVED_GRAPH_NAME"));
         assert!(!method_allows_error("AddNode", "RESERVED_GRAPH_NAME"));
         for method in [
@@ -4431,5 +4456,108 @@ mod tests {
                 "{method} {code}"
             );
         }
+    }
+
+    /// The refusal codes `source` writes, as `"SOME_CODE: why"` or as `"SOME_CODE"`.
+    fn written_codes(source: &str) -> std::collections::BTreeSet<&str> {
+        let of_a_code = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
+        source
+            .split('"')
+            .map(|text| text.split_once(':').map_or(text, |(code, _)| code))
+            .filter(|code| code.contains('_') && code.chars().all(of_a_code))
+            .filter(|code| code.starts_with(|c: char| c.is_ascii_uppercase()))
+            .collect()
+    }
+
+    fn rust_files(at: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+        if at.is_file() {
+            found.push(at.to_path_buf());
+            return;
+        }
+        for entry in std::fs::read_dir(at).unwrap_or_else(|e| panic!("{}: {e}", at.display())) {
+            rust_files(&entry.unwrap().path(), found);
+        }
+    }
+
+    /// A code no operation declares reaches the caller as INTERNAL. Every code the template and
+    /// the pack sources write is declared for an operation that runs them, or is named here with
+    /// what becomes of it.
+    // spec: MEDULLA-TYPED-PACKS-R106.14
+    #[test]
+    fn every_code_of_a_template_or_a_pack_is_declared() {
+        const TEMPLATE: &[&str] = &[
+            "medulla-agent-types/src/agent_template.rs",
+            "medulla-agent-types/src/agent_template",
+            "medulla-persistence-records/src/agent_template.rs",
+            "medulla-persistence-records/src/agent_template",
+        ];
+        const FRAME: &[&str] = &["medulla-persistence-records/src/agent_library/framing.rs"];
+        // Also read by the ingest of a source, which looks up the mappings of a pack.
+        const CATALOG: &[&str] = &["medulla-persistence-catalog-ledgers/src/connector_pack.rs"];
+        const PACK: &[&str] = &[
+            "medulla-persistence-catalog-ledgers/src/connector_pack",
+            "medulla-h-admin-schema/src/admin/connector_pack",
+            "medulla-h-admin/src/admin/connector_pack.rs",
+            "medulla-h-admin/src/admin/connector_pack",
+        ];
+        const NOT_AN_ANSWER: &[(&str, &str)] = &[
+            (
+                "CONNECTOR_PACK_BINDING_CHANGED",
+                "stops the start, no request",
+            ),
+            ("MEDULLA_CONNECTOR_PACK_IMPORTERS", "the name of a setting"),
+            (
+                "PACK_RELEASE_NOT_HELD",
+                "the approval that meets it goes on",
+            ),
+            ("DUPLICATE_VERSION", "the detail of a violation"),
+            ("UNKNOWN_VERSION", "the detail of a violation"),
+            ("NUTRIENT_ID_UNMAPPED", "the detail of a violation"),
+            ("ONTOLOGY_INVALID", "the detail of a violation"),
+            ("SKILL_GRAPH_ENTRY_MISSING", "the detail of a violation"),
+            ("SKILL_GRAPH_FRONT_MATTER", "the detail of a violation"),
+            ("SKILL_GRAPH_HASH_MISMATCH", "the detail of a violation"),
+            ("SKILL_GRAPH_INDEX_MISMATCH", "the detail of a violation"),
+            ("SKILL_GRAPH_INDEX_MISSING", "the detail of a violation"),
+            (
+                "SKILL_GRAPH_LAYER_IRI_MISMATCH",
+                "the detail of a violation",
+            ),
+            (
+                "SKILL_GRAPH_LAYER_WITHOUT_GRAPH",
+                "the detail of a violation",
+            ),
+        ];
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut undeclared = Vec::new();
+        let mut seen = 0;
+        for (places, methods) in [
+            (TEMPLATE, &["AgentTemplate"][..]),
+            (FRAME, &["KgDelegate"]),
+            (CATALOG, &["ConnectorPack", "SourceIngest"]),
+            (PACK, &["ConnectorPack"]),
+        ] {
+            let mut files = Vec::new();
+            for place in places {
+                rust_files(&crates.join(place), &mut files);
+            }
+            for file in files {
+                if file.to_string_lossy().contains("test") {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&file).unwrap();
+                let served = text.split("mod tests {").next().unwrap_or(&text);
+                for code in written_codes(served) {
+                    seen += 1;
+                    let explained = NOT_AN_ANSWER.iter().any(|(named, _)| *named == code);
+                    let declared = methods.iter().any(|name| method_allows_error(name, code));
+                    if !explained && !declared {
+                        undeclared.push(format!("{methods:?} {code} {}", file.display()));
+                    }
+                }
+            }
+        }
+        assert!(seen > 60, "the search found only {seen} codes");
+        assert!(undeclared.is_empty(), "{}", undeclared.join("\n"));
     }
 }

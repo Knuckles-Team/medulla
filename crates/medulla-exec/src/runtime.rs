@@ -90,18 +90,25 @@ pub struct RuntimeConfig {
     pub spill_bytes: Option<u64>,
 }
 
+/// The width `set` asks for, up to the `cores` of the engine; one when it asks for nothing.
+#[cfg(feature = "par-runtime")]
+fn threads_of(set: Option<&str>, cores: usize) -> usize {
+    set.and_then(|set| set.trim().parse::<usize>().ok())
+        .map_or(1, |set| set.clamp(1, cores.max(1)))
+}
+
 #[cfg(feature = "par-runtime")]
 impl RuntimeConfig {
     /// Read `MEDULLA_EXEC_THREADS` (default `1` — the serial Pi default) and
     /// `MEDULLA_EXEC_SPILL_MB` (default unset — no spilling). A non-numeric or
     /// zero/absent value falls back to the default, so a mistyped env var degrades to serial
-    /// rather than erroring.
+    /// rather than erroring. The pool is never wider than the cores of the engine
+    /// (MEDULLA-DURABLE-KERNEL-R957).
     pub fn from_env() -> Self {
-        let threads = std::env::var("MEDULLA_EXEC_THREADS")
-            .ok()
-            .and_then(|s| s.trim().parse::<usize>().ok())
-            .filter(|&n| n > 0)
-            .unwrap_or(1);
+        let threads = threads_of(
+            std::env::var("MEDULLA_EXEC_THREADS").ok().as_deref(),
+            medulla_resource::detect_capacity().reserved_cpus(),
+        );
         let spill_bytes = std::env::var("MEDULLA_EXEC_SPILL_MB")
             .ok()
             .and_then(|s| s.trim().parse::<u64>().ok())
@@ -378,6 +385,20 @@ fn spill_path() -> std::path::PathBuf {
 #[cfg(all(test, feature = "par-runtime"))]
 mod tests {
     use super::*;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R957
+    #[test]
+    fn the_pool_is_never_wider_than_the_cores_of_the_engine() {
+        for (set, width) in [
+            (None, 1),
+            (Some("no number"), 1),
+            (Some("0"), 1),
+            (Some("4"), 4),
+            (Some("64"), 8),
+        ] {
+            assert_eq!(threads_of(set, 8), width, "{set:?}");
+        }
+    }
 
     /// The spill round-trip is lossless: a forced spill (budget 0) rebuilds the exact rows,
     /// scores and order.

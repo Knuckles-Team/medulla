@@ -419,6 +419,7 @@ from .connector_pack import (
     PackDispositionCounts,
     PackEntry,
     PackEntryKind,
+    PackEntryOrigin,
     PackEntryPage,
     PackHeadRef,
     PackHeadView,
@@ -452,7 +453,10 @@ from .connector_pack import (
     ToolDifference,
 )
 from .decision import (
+    AgentConduct,
+    AgentDataUse,
     AgentGraphDraft,
+    AgentGuardrails,
     AgentLibraryEntryDraft,
     AgentModelSettings,
     AgentOutputMode,
@@ -462,7 +466,10 @@ from .decision import (
     AgentUsageLimits,
     AssemblyResult,
     BoundedVec_AgentLibraryEntryDraft_8,
+    GuardrailEnforcement,
+    ResolvedDefaults,
     TemplateInstanceRef,
+    TemplateModelPin,
 )
 from .decision_commit import (
     AgentComponentCommittedResult,
@@ -1267,16 +1274,123 @@ class AgentTemplateCommittedResult(BaseModel):
     template: AgentTemplateEntry
 
 
+class TemplateModelPinned(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    model_identity: str
+    model_profile: ComponentDependency
+    source: Literal["pinned"]
+
+
+class TemplateModelInstallationDefault(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    source: Literal["installation_default"]
+
+
+TemplateModel = Annotated[
+    TemplateModelPinned | TemplateModelInstallationDefault,
+    Field(discriminator="source"),
+]
+
+
+class TemplatePolicyPinned(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    policy_digest: str
+    source: Literal["pinned"]
+
+
+class TemplatePolicyInstallationDefault(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    source: Literal["installation_default"]
+
+
+TemplatePolicy = Annotated[
+    TemplatePolicyPinned | TemplatePolicyInstallationDefault,
+    Field(discriminator="source"),
+]
+
+
+class TemplateOriginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    source: Literal["request"] = "request"
+
+
+class TemplateOriginPackPrompt(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    connector: str
+    prompt: str
+    source: Literal["pack_prompt"]
+
+
+TemplateOrigin = Annotated[
+    TemplateOriginRequest | TemplateOriginPackPrompt,
+    Field(discriminator="source"),
+]
+
+
+class TemplateBlock(str, Enum):
+    """Why no agent can be made of a template."""
+
+    UNKNOWN_WORD = "unknown_word"
+    PROMPT_ARGUMENTS = "prompt_arguments"
+    NO_TOOL = "no_tool"
+    NO_SKILL = "no_skill"
+    NO_ONTOLOGY = "no_ontology"
+
+
+class TemplateBase(BaseModel):
+    """The agent of a template; its model and policy may be left to the installation."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    actor_scope: str
+    agent_id: str
+    model: TemplateModel
+    ontologies: list[ComponentDependency]
+    package_id: str
+    policy: TemplatePolicy
+    purpose_id: str
+    role: str
+    role_digest: str
+    runtime: AgentRuntimeContract | None = None
+    skills: list[ComponentDependency]
+    source_revision: str
+    source_revision_digest: str
+    system_prompt: ComponentDependency
+    tenant_id: str
+    tools: list[ComponentDependency]
+    version: str
+
+
+class TemplateDefaults(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    model: TemplateModelPin
+    policy_digest: str
+
+
 class AgentTemplateDraft(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     actor_scope: str
-    base: AgentLibraryEntryDraft
+    base: TemplateBase
+    blocked: TemplateBlock | None = None
+    goal: str | None = None
+    missing_tools: list[str] = Field(default_factory=list)
+    missing_skills: list[str] = Field(default_factory=list)
+    unknown_words: list[str] = Field(default_factory=list)
+    origin: TemplateOrigin = Field(default_factory=TemplateOriginRequest)
     params: list[TemplateParam]
     policy_digest: str
     purpose_id: str
     template_id: str
     tenant_id: str
+    title: str | None = None
     version: str
 
 
@@ -1284,19 +1398,27 @@ class AgentTemplateEntry(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     actor_scope: str
-    base: AgentLibraryEntryDraft
+    base: TemplateBase
+    blocked: TemplateBlock | None = None
     created_at_ms: Annotated[int, Field(ge=0)]
     definition_digest: str
     entry_revision: Annotated[int, Field(ge=0)]
     lifecycle: AgentLibraryLifecycle
+    goal: str | None = None
+    missing_tools: list[str] = Field(default_factory=list)
+    missing_skills: list[str] = Field(default_factory=list)
+    unknown_words: list[str] = Field(default_factory=list)
+    origin: TemplateOrigin = Field(default_factory=TemplateOriginRequest)
     params: list[TemplateParam]
     policy_digest: str
     purpose_id: str
     schema_version: Annotated[int, Field(ge=0, le=65535)]
     template_id: str
     tenant_id: str
+    title: str | None = None
     updated_at_ms: Annotated[int, Field(ge=0)]
     version: str
+    withdrawn_because: str | None = None
 
 
 class AgentTemplateInstantiateRequest(BaseModel):
@@ -1304,6 +1426,7 @@ class AgentTemplateInstantiateRequest(BaseModel):
 
     agent_id: str
     bindings: dict[str, ComponentDependency] | None = None
+    defaults: TemplateDefaults | None = None
     entry_revision: Annotated[int, Field(ge=0)] | None = None
     template_id: str
     tenant_id: str
@@ -1327,6 +1450,8 @@ class AgentTemplateListPage(BaseModel):
 class AgentTemplateMutationKind(str, Enum):
     PUBLISH = "publish"
     RETIRE = "retire"
+    WITHDRAW = "withdraw"
+    REPUBLISH = "republish"
 
 
 class AgentTemplateOpPublish(BaseModel):
@@ -26304,9 +26429,24 @@ class PackRetiredPage(BaseModel):
     previous_page_digest: Digest256
 
 
+class PackRetiredAgent(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    agent_id: str
+    entry_revision: Annotated[int, Field(ge=0)]
+
+
+class PackRetiredAgents(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    count: Annotated[int, Field(ge=0)]
+    first: list[PackRetiredAgent]
+
+
 class PackRetireResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    agents: PackRetiredAgents | None = None
     batch_id: str
     committed_version: Annotated[int, Field(ge=0)]
     connector: str
@@ -49867,6 +50007,10 @@ __all__ = [
     "AgentRoleManager",
     "AgentRoleManagerBody",
     "AgentRuntimeContract",
+    "AgentConduct",
+    "AgentDataUse",
+    "AgentGuardrails",
+    "GuardrailEnforcement",
     "AgentTemplateCommittedResult",
     "AgentTemplateDraft",
     "AgentTemplateEntry",
@@ -53568,6 +53712,7 @@ __all__ = [
     "OwlReasonResultSubclassesItem",
     "PCAResult",
     "PackAnnotations",
+    "PackEntryOrigin",
     "PackArchiveRef",
     "PackBodyReconcileReport",
     "PackDispositionCounts",
@@ -53593,6 +53738,8 @@ __all__ = [
     "PackPromptRole",
     "PackRef",
     "PackRetireResult",
+    "PackRetiredAgent",
+    "PackRetiredAgents",
     "PackRetiredPage",
     "PackSection",
     "PackSourceApproval",
@@ -54582,6 +54729,20 @@ __all__ = [
     "TelemetryDeriveReceipt",
     "TemplateFacts",
     "TemplateInstanceRef",
+    "ResolvedDefaults",
+    "TemplateModelPin",
+    "TemplateBase",
+    "TemplateBlock",
+    "TemplateDefaults",
+    "TemplateModel",
+    "TemplateModelInstallationDefault",
+    "TemplateModelPinned",
+    "TemplateOrigin",
+    "TemplateOriginPackPrompt",
+    "TemplateOriginRequest",
+    "TemplatePolicy",
+    "TemplatePolicyInstallationDefault",
+    "TemplatePolicyPinned",
     "TemplateParam",
     "TenantResourceStats",
     "TensorElementwiseOp",

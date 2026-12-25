@@ -45,10 +45,12 @@ use medulla_persistence_shardops::backup;
 #[cfg(feature = "object-store")]
 const ARCHIVE_TENANT: &str = "engine";
 
-/// The runtime the archive reads and the replay commits run on.
+/// The runtime the archive reads and the replay commits run on, as wide as the setting for the
+/// cores says (MEDULLA-DURABLE-KERNEL-R957).
 #[cfg(feature = "object-store")]
 fn archive_runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(medulla_resource::detect_capacity().reserved_cpus())
         .enable_all()
         .build()
         .unwrap_or_else(|error| {
