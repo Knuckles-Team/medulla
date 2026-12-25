@@ -22,8 +22,8 @@ use medulla_protocol_types_result_contract::error_registry;
 mod draft;
 mod material;
 pub use draft::{ChangeEnvelopeDraft, ChangeMutationDraft};
-pub use material::MaterialClass;
 use material::TextRule;
+pub use material::{redacted_attested_text, MaterialClass, REDACTED_HOST_IDENTITY};
 
 /// Whether `value` passes the repository-snapshot material rule (no host
 /// identity: absolute host paths, file URIs, e-mail addresses). Producers of
@@ -40,7 +40,15 @@ pub fn admits_attested_text(value: &str) -> bool {
     material::validate_attested_text(value).is_ok()
 }
 
+/// Whether `value` passes the strict rule for node ids and property keys.
+pub fn admits_identifier(value: &str) -> bool {
+    validate_safe_text(value).is_ok()
+}
+
 pub const CHANGE_ENVELOPE_VERSION: u16 = 1;
+
+/// The longest node id a refusal repeats.
+const MAX_NAMED_NODE_BYTES: usize = 512;
 
 /// Server cap on the number of envelopes one `ApplyChangeEnvelopes` batch may carry.
 /// A larger batch is rejected with a typed error before any transaction opens. The
@@ -472,9 +480,29 @@ mod validation {
         let rule = envelope.material_class.value_rule();
         for operation in &envelope.mutation.operations {
             validate_operation(&operation.method, rule)
-                .map_err(|error| at_operation(operation.ordinal, &error))?;
+                .map_err(|error| at_operation(named(operation), &error))?;
         }
         Ok(())
+    }
+
+    /// An operation by its place and by the node it writes, so that the writer of many finds the
+    /// one that was refused. An id that itself fails the rule for identifiers is not repeated.
+    fn named(operation: &crate::mutation_batch::MutationOperation) -> String {
+        use crate::protocol::Method;
+        let node = match &operation.method {
+            Method::AddNode { node_id, .. } | Method::CompareAndSetNodeFields { node_id, .. } => {
+                node_id
+            }
+            Method::AddEdge { source_id, .. } => source_id,
+            _ => return operation.ordinal.to_string(),
+        };
+        if node.len() > MAX_NAMED_NODE_BYTES
+            || node.chars().any(char::is_control)
+            || validate_safe_text(node).is_err()
+        {
+            return operation.ordinal.to_string();
+        }
+        format!("{} on {node}", operation.ordinal)
     }
 
     /// Name the refusing operation without hiding a declared error code: the
