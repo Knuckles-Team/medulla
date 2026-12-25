@@ -456,6 +456,8 @@ closed_error_codes! {
         GuardrailScopeTooLarge => "GUARDRAIL_SCOPE_TOO_LARGE",
         MalformedA2aAgentCard => "MALFORMED_A2A_AGENT_CARD",
         MalformedGuardrailRule => "MALFORMED_GUARDRAIL_RULE",
+        /// Another connector of the tenant has this name in other letter case (MEDULLA-TYPED-PACKS-R106.27).
+        ConnectorPackNameTaken => "CONNECTOR_PACK_NAME_TAKEN",
         ConnectorPackProjectionClusterUnavailable => "CONNECTOR_PACK_PROJECTION_CLUSTER_UNAVAILABLE",
         ConnectorPackProjectionFailed => "CONNECTOR_PACK_PROJECTION_FAILED",
         /// A nested prompt or tool schema removes, retypes or changes the required status of a field (MEDULLA-TYPED-PACKS-R001.100).

@@ -151,7 +151,17 @@ fn next_id() -> u64 {
 
 impl Served {
     pub(crate) fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
+        Self::on(tempfile::tempdir().unwrap())
+    }
+
+    /// Another engine on the stores of this one, which is gone.
+    pub(crate) fn restarted(self) -> Self {
+        let Self { dir, state } = self;
+        assert!(Arc::into_inner(state).is_some(), "nothing holds the engine");
+        Self::on(dir)
+    }
+
+    fn on(dir: tempfile::TempDir) -> Self {
         // The second write-back approver (MEDULLA-DECISION-ENGINE-R615.3) holds admin capability
         // like the admin: the approve op is gated on `admin:decision-head`.
         let isolation = ServerState::test_isolation_for([
@@ -804,8 +814,32 @@ async fn a_cancelled_waiter_leaves_the_pack_lock_queue() {
     )
     .await
     .expect("a cancelled waiter must not wait for the holder");
-    assert_eq!(waited.err().as_deref(), Some(CANCELLED));
+    let refused = waited.err().expect("the lock is held");
+    assert!(refused.starts_with(CANCELLED), "{refused}");
     drop(held);
+}
+
+/// The refusal names the running imports of the own tenant with their age, and of no other.
+// spec: MEDULLA-TYPED-PACKS-R106.25
+#[tokio::test]
+async fn a_write_that_is_given_up_names_the_import_it_waited_for() {
+    use medulla_h_admin::admin::connector_pack::test_access::{import_lock, tenant_pack_lock};
+    use medulla_server_api::request_scope::{scope, RequestCancel};
+
+    let tenant = "a-tenant-with-a-long-import";
+    let _other = import_lock("another-busy-tenant", ["elsewhere", "elsewhere"]).await;
+    let held = import_lock(tenant, ["slow-api", "slow-server"]).await;
+    let cancel = RequestCancel::new();
+    let waits = scope(cancel.clone(), tenant_pack_lock(tenant));
+    let (waited, ()) = tokio::join!(waits, async {
+        tokio::task::yield_now().await;
+        cancel.cancel();
+    });
+    let refused = waited.err().expect("an import runs");
+    assert!(refused.contains("connector 'slow-api' for "), "{refused}");
+    assert!(!refused.contains("elsewhere"), "{refused}");
+    drop(held);
+    assert!(tenant_pack_lock(tenant).await.is_ok());
 }
 
 /// Reproduce the old planner's server-only commit, leaving published dependent

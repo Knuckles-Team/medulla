@@ -77,6 +77,7 @@ pub mod worker {
     use medulla_mutation_types::mutation_scope::MutationOutboxLease;
     use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome, OutboxRejectReason};
 
+    use medulla_persistence_catalog_ledgers::connector_pack::admin::ConnectorPackAdminExt;
     use medulla_persistence_catalog_ledgers::connector_pack::projection::{
         ConnectorPackProjectionExt, ConnectorPackProjectionRetryExt,
     };
@@ -389,7 +390,16 @@ pub mod worker {
         if !subscribed.load(Ordering::Acquire) {
             let (store, tenant) = (Arc::clone(&store), tenant.clone());
             medulla_server_api::api::dispatch_support::blocking_task(BLOCKING_TASK, move || {
-                store.outbox_subscribe(&tenant, CONSUMER, CONNECTOR_PACK_IMPORT_TOPIC)
+                store.outbox_subscribe(&tenant, CONSUMER, CONNECTOR_PACK_IMPORT_TOPIC)?;
+                for [name, other] in store.look_alike_connectors(&tenant).unwrap_or_default() {
+                    tracing::warn!(
+                        code = "CONNECTOR_PACK_NAMES_DIFFER_IN_CASE",
+                        %name,
+                        %other,
+                        "two stored connectors have names that differ in letter case only"
+                    );
+                }
+                Ok(())
             })
             .await?;
             subscribed.store(true, Ordering::Release);
