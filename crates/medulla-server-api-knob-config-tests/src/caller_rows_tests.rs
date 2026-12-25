@@ -647,6 +647,71 @@ mod tests {
         }
     }
 
+    /// What somebody decided, or what a decision was taken from, is written by its operation alone,
+    /// on a row of the caller too. A row of a source with the same label, and a rule that is only
+    /// proposed, are ordinary rows.
+    // spec: MEDULLA-TYPED-PACKS-R802.12
+    #[tokio::test]
+    async fn a_record_of_a_decision_is_written_by_its_operation_alone() {
+        use medulla_kernel::kernel::dispatch_support::with_marked_row_work;
+        let approved = json!({"state": "approved", "approver": "alice"});
+        let review = MarkedRowWork::ReviewRecord;
+        let landing = MarkedRowWork::LandingRecord;
+        let kinds = [
+            ("cat:DescriptionProposal", json!({"target": "a", "state": "approved"}),
+             ("reviewed_by", json!("alice")), review),
+            ("cat:Certification", json!({"asset": "a", "level": "gold"}),
+             ("by", json!("alice")), review),
+            ("cat:TrustFlag", json!({"asset": "a", "flag": "endorsement"}),
+             ("principal", json!("alice")), review),
+            ("CriticalElement", json!({"element": "a", "gaps": ""}),
+             ("marked_by", json!("alice")), review),
+            ("QualityRule", json!({"rule": "{}", "state": approved}),
+             ("consecutive_failures", json!(0)), review),
+            ("PolicySourceBinding", json!({"policy_iri": "p", "source_ref": "s"}),
+             ("approver", json!("alice")), review),
+            ("ProgramRevision", json!({"held_out": {}, "program_ref": "p"}),
+             ("content_digest", json!("d")), review),
+            ("Release", json!({"release_seal": "s"}), ("version", json!("2")), landing),
+            ("DeployRecord", json!({"deploy_seal": "s"}), ("target", json!("t")), landing),
+        ];
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        for (label, content, (key, value), work) in kinds {
+            let mut row = content;
+            row["type"] = json!(label);
+            row["_owner_id"] = json!("bob");
+            let core = image();
+            core.add_node("held".into(), blob(row.clone()));
+            let create = Method::AddNode {
+                node_id: "new".into(),
+                properties_msgpack: blob(row),
+            };
+            let change = Method::CompareAndSetNodeFields {
+                node_id: "held".into(),
+                conditions_msgpack: blob(json!({})),
+                updates_msgpack: blob(json!({ key: value })),
+            };
+            for method in [create, change] {
+                let refused = bob.refuse(&core, &method).expect_err(label);
+                assert!(refused.starts_with("ACCESS_DENIED"), "{label}: {refused}");
+                let own = async { bob.refuse(&core, &method) };
+                assert_eq!(with_marked_row_work(work, own).await, Ok(()), "{label}");
+            }
+            let of_a_source = Method::AddNode {
+                node_id: "sourced".into(),
+                properties_msgpack: blob(json!({"type": label, "title": "theirs"})),
+            };
+            assert_eq!(bob.refuse(&core, &of_a_source), Ok(()), "{label}");
+        }
+        let proposed = Method::AddNode {
+            node_id: "proposed".into(),
+            properties_msgpack: blob(json!({"type": "QualityRule", "rule": "{}",
+                "state": {"state": "proposed"}})),
+        };
+        assert_eq!(bob.refuse(&image(), &proposed), Ok(()));
+    }
+
     /// The domain of a row names who reviews it, so nobody but the owner of the row sets, changes or
     /// ends it, in whatever form the write arrives. The ingest does so for a row it brought in.
     // spec: MEDULLA-TYPED-PACKS-R802.11

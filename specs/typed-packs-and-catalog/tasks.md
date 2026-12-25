@@ -692,3 +692,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [x] T3531 MEDULLA-TYPED-PACKS-R802.11 Only who may write a target puts it into a domain
 - [x] T3532 MEDULLA-TYPED-PACKS-R802.10 Who no longer governs a target no longer decides on it
 - [x] T3533 MEDULLA-TYPED-PACKS-R801.9 An approved term changes only by a new review
+- [x] T3535 MEDULLA-TYPED-PACKS-R802.12 The record of a decision is written by its operation alone

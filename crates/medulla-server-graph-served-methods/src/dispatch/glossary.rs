@@ -754,15 +754,11 @@ async fn propose_description(
     properties.insert("proposed_by".into(), target.verified.agent_id().into());
     properties.insert("change_request".into(), request.into());
     properties.insert(TENANT_PROPERTY.into(), tenant.into());
-    write(
-        state,
-        target,
-        Method::CreateNodeIfAbsent {
+    let record = Method::CreateNodeIfAbsent {
             node_id: id.clone(),
             properties_msgpack: encode(&properties)?,
-        },
-    )
-    .await?;
+        };
+    with_marked_row_work(MarkedRowWork::ReviewRecord, write(state, target, record)).await?;
     Ok(GlossaryReceipt {
         iri: id,
         status: None,
@@ -825,16 +821,13 @@ async fn review_description(
     let mut updates = Properties::new();
     updates.insert("state".into(), state_after.as_str().into());
     updates.insert("reviewed_by".into(), target.verified.agent_id().into());
-    let committed = write(
-        state,
-        target,
-        Method::CompareAndSetNodeFields {
+    let decision = Method::CompareAndSetNodeFields {
             node_id: id.to_string(),
             conditions_msgpack: encode(&conditions)?,
             updates_msgpack: encode(&updates)?,
-        },
-    )
-    .await?;
+        };
+    let committed =
+        with_marked_row_work(MarkedRowWork::ReviewRecord, write(state, target, decision)).await?;
     if !took_effect(&committed) {
         return Err(invalid(format!(
             "proposal '{id}' changed since it was read"

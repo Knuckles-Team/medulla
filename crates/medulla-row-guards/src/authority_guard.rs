@@ -337,10 +337,10 @@ pub fn refuse_authority_forgery(
     Ok(())
 }
 
-/// The records a review decides on or leaves behind: the label, the key every one of them holds,
-/// and the keys that say what is decided. A term that came from a source holds no `record` and
-/// has no review here.
-const REVIEWED_RECORDS: [(&str, &str, &[&str]); 3] = [
+/// The records that hold a decision or what it was taken from: the label, the key every one of
+/// them holds, and the keys that say what is decided. A term that came from a source holds no
+/// `record` and has no review here, and a revision without `held_out` is evidence of nothing.
+const REVIEWED_RECORDS: [(&str, &str, &[&str]); 10] = [
     (
         "CatalogChangeRequest",
         "request_id",
@@ -386,15 +386,59 @@ const REVIEWED_RECORDS: [(&str, &str, &[&str]); 3] = [
             "supersedes",
         ],
     ),
+    (
+        "DescriptionProposal",
+        "target",
+        &[
+            "text",
+            "text_digest",
+            "state",
+            "proposed_by",
+            "reviewed_by",
+            "change_request",
+        ],
+    ),
+    ("Certification", "asset", &["level", "by", "expires_at"]),
+    ("TrustFlag", "asset", &["principal", "flag", "reason"]),
+    ("CriticalElement", "element", &["marked_by", "gaps"]),
+    (
+        "QualityRule",
+        "rule",
+        &["state", "rule_id", "consecutive_failures"],
+    ),
+    (
+        "PolicySourceBinding",
+        "policy_iri",
+        &[
+            "source_ref",
+            "source_revision",
+            "source_digest",
+            "component_version",
+            "approver",
+        ],
+    ),
+    (
+        "ProgramRevision",
+        "held_out",
+        &["program_ref", "revision_ref", "content_digest", "policy"],
+    ),
 ];
 
 /// Whether a write makes a row a record of a review or changes what one says, outside the
-/// operation that judged who may (MEDULLA-TYPED-PACKS-R802.10, R801.9). A record that is removed
-/// decides nothing.
+/// operation that judged who may (MEDULLA-TYPED-PACKS-R802.10, R802.12, R801.9). A record that is
+/// removed decides nothing, and neither does a new quality rule that is only proposed.
 fn changes_a_review(current: Option<&Row>, after: Option<&Row>) -> bool {
     let Some(now) = after else {
         return false;
     };
+    let proposed = |row: &Row| {
+        is_any(row, &["QualityRule"])
+            && row.get("state").and_then(|state| state.get("state"))
+                == Some(&serde_json::Value::from("proposed"))
+    };
+    if proposed(now) && current.is_none_or(proposed) {
+        return false;
+    }
     let differs = |key: &str| current.and_then(|row| row.get(key)) != now.get(key);
     let changed = REVIEWED_RECORDS.iter().any(|(label, marker, keys)| {
         let is_one = |row: &Row| row.contains_key(*marker) && is_any(row, &[*label]);
@@ -487,6 +531,9 @@ fn landing_refusal(
         || any(&|row| {
             is_any(row, &["LandingPolicy", "GateVerdict", "ProjectMode"])
                 || (is_any(row, &["Delivery"]) && row.contains_key("delivery_record"))
+                // What a source says of a release or a rollout holds no seal of the engine.
+                || (is_any(row, &["Release"]) && row.contains_key("release_seal"))
+                || (is_any(row, &["DeployRecord"]) && row.contains_key("deploy_seal"))
                 || (is_any(row, &["Proposal"]) && row.contains_key("evidence"))
                 // The lease of an assignment and what it did outside say whether it runs again.
                 || (is_any(row, &["AssignmentLease", "AssignmentEffect"])

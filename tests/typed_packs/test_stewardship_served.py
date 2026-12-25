@@ -419,6 +419,45 @@ def test_who_no_longer_governs_a_target_decides_nothing(served) -> None:
             by.close()
 
 
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.12")
+def test_a_plain_write_makes_no_decision(served) -> None:
+    """A certification and a trust flag come from their operation, also for their own writer."""
+    graph, _ = served
+    assigner = support.assigner(graph)
+    steward = support.connect(graph, agent_id=REVIEWER)
+
+    def put(node_id: str, row: dict[str, Any]) -> None:
+        body = {"node_id": node_id, "properties_msgpack": msgpack.packb(row)}
+        steward._send("AddNode", body, graph)
+
+    def stored(node_id: str) -> dict[str, Any]:
+        return _decode(steward._send("GetNodeProperties", {"node_id": node_id}, graph))
+
+    try:
+        support.assign_stewards(assigner, graph, ASSET, support.principal(REVIEWER))
+        certify = {"op": "certify", "asset": ASSET, "level": "silver"}
+        flag = {"op": "set_trust_flag", "asset": ASSET}
+        flag |= {"flag": "warning", "reason": "late"}
+        for op, change in (
+            (certify, {"level": "gold", "by": "somebody"}),
+            (flag, {"flag": "endorsement", "principal": "somebody"}),
+        ):
+            node_id = support.stewardship(steward, graph, op)["id"]
+            before = stored(node_id)
+            forged = {**before, **change}
+            for target in (node_id, f"forged-{uuid.uuid4().hex}"):
+                with pytest.raises(Exception, match="ACCESS_DENIED.*confers authority"):
+                    put(target, forged)
+            assert stored(node_id) == before
+            # The operation itself writes it again.
+            support.stewardship(steward, graph, op)
+        # What a source says of a certification is an ordinary row.
+        put(f"sourced-{uuid.uuid4().hex}", {"type": "Certification", "name": "ISO"})
+    finally:
+        steward.close()
+        assigner.close()
+
+
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.11")
 def test_only_the_owner_of_a_row_puts_it_into_a_domain(served) -> None:
     """An edge, a batch and an RDF write that put a row of somebody else into a domain are
