@@ -41,6 +41,18 @@ async fn hold_roles(state: &Arc<RwLock<ServerState>>, roles: &[&str]) {
         .expect("the roles of the writer are stored");
 }
 
+/// Let a member read and write `graph`.
+async fn grant(state: &Arc<RwLock<ServerState>>, graph: &str) {
+    for action in [RbacAction::Read, RbacAction::Write] {
+        state.write().await.isolation.add_grant(Grant {
+            role: MEMBER.to_string(),
+            resource: ResourceSelector::Graph(graph.to_string()),
+            action,
+            effect: GrantEffect::Allow,
+        });
+    }
+}
+
 fn add(node: &str) -> Method {
     Method::AddNode {
         node_id: node.to_string(),
@@ -182,14 +194,7 @@ async fn a_request_that_lost_a_right_between_its_steps_says_what_is_stored_and_c
         };
         let created = send_method(&state, context(WRITER, &["*"]), created).await;
         assert_eq!(created.refusal_text(), None);
-        for action in [RbacAction::Read, RbacAction::Write] {
-            state.write().await.isolation.add_grant(Grant {
-                role: MEMBER.to_string(),
-                resource: ResourceSelector::Graph(graph_name.to_string()),
-                action,
-                effect: GrantEffect::Allow,
-            });
-        }
+        grant(&state, graph_name).await;
     }
     let operations = rmp_serde::to_vec_named(&serde_json::json!([
         {"op": "add_node", "id": "step", "properties": {"type": "Note"}}
@@ -259,14 +264,16 @@ async fn a_graph_is_deleted_on_the_grant_that_ends_with_it_and_kept_when_that_is
     for graph in ["own-one", "own-two"] {
         let created = send_method(&state, context(WRITER, &["*"]), create(graph)).await;
         assert_eq!(created.refusal_text(), None);
+        grant(&state, graph).await;
     }
-    // The only right on the graph is the one its creation gave.
+    // The only right on the graph is the grant that names it, and it ends with the graph.
     let deleted = send_method(&state, context(WRITER, &["*"]), delete("own-one")).await;
     assert_eq!(deleted.refusal_text(), None);
     assert!(state.read().await.registry.get("own-one").is_none());
 
     let refused = waited_for(&state, ("own-two", None), delete("own-two"), &[]).await;
-    assert!(refused.refusal_text().is_some(), "{refused:?}");
+    let text = refused.refusal_text().unwrap_or_default();
+    assert!(text.starts_with("ACCESS_DENIED"), "{text}");
     assert!(state.read().await.registry.get("own-two").is_some());
 }
 
@@ -274,6 +281,7 @@ async fn a_graph_is_deleted_on_the_grant_that_ends_with_it_and_kept_when_that_is
 #[cfg(feature = "rdf")]
 #[tokio::test(flavor = "multi_thread")]
 async fn quads_that_waited_are_held_to_the_same_rights() {
+    const NAMED: &str = "urn:kept:g";
     let state = durable_state().await;
     let quads = |node: &str| Method::AddTriples {
         turtle: String::new(),
@@ -282,6 +290,8 @@ async fn quads_that_waited_are_held_to_the_same_rights() {
         trig: String::new(),
         replace_named: false,
     };
+    // The request makes the named graph; a member is let into it beforehand.
+    grant(&state, NAMED).await;
     hold_roles(&state, &[MEMBER, "editor"]).await;
     let held = send_method(&state, context(WRITER, &["*"]), quads("held")).await;
     assert_eq!(held.refusal_text(), None);
@@ -289,11 +299,12 @@ async fn quads_that_waited_are_held_to_the_same_rights() {
         .read()
         .await
         .registry
-        .get(GRAPH)
+        .get(NAMED)
         .expect("the graph")
         .core
         .node_count();
-    let refused = sent_and_waited(&state, quads("lost"), &[MEMBER]).await;
+    assert!(before > 0, "the quad is in the graph it names");
+    let refused = waited_for(&state, (NAMED, None), quads("lost"), &[MEMBER]).await;
     let text = refused.refusal_text().unwrap_or_default();
     assert!(
         text.starts_with("WRITE_CONFLICT: the caller lost the role 'editor'"),
@@ -303,7 +314,7 @@ async fn quads_that_waited_are_held_to_the_same_rights() {
         .read()
         .await
         .registry
-        .get(GRAPH)
+        .get(NAMED)
         .expect("the graph")
         .core
         .node_count();
@@ -355,10 +366,12 @@ async fn a_coordinated_rdf_write_is_held_to_the_same_rights() {
 
         hold_roles(&state, &[MEMBER]).await;
         let refused = sent_and_waited(&state, coordinated(event, "gone"), &[]).await;
-        assert!(refused.refusal_text().is_some(), "{event}");
+        let text = refused.refusal_text().unwrap_or_default();
+        assert!(text.contains("ACCESS_DENIED: "), "{event}: {text}");
         assert!(!is_stored("gone").await, "{event}");
         let refused = send("never").await;
-        assert!(refused.refusal_text().is_some(), "{event}");
+        let text = refused.refusal_text().unwrap_or_default();
+        assert!(text.contains("ACCESS_DENIED: "), "{event}: {text}");
         assert!(!is_stored("never").await, "{event}");
     }
 }
