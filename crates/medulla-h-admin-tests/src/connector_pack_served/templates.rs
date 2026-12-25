@@ -10,8 +10,9 @@ use medulla_agent_graph_types::agent_graph::{
 };
 use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_agent_types::agent_library::{
-    AgentLibraryEntry, AgentLibraryEntryDraft, AgentLibraryLifecycle, AgentLibraryOp,
-    AgentLibraryPublishRequest, AgentLibraryWriteResult,
+    AgentLibraryCurrentEntry, AgentLibraryEntry, AgentLibraryEntryDraft, AgentLibraryKind,
+    AgentLibraryLifecycle, AgentLibraryListEntry, AgentLibraryOp, AgentLibraryPage,
+    AgentLibraryPublishRequest, AgentLibraryWriteResult, AgentStop,
 };
 use medulla_agent_types::agent_template::{
     AgentTemplateEntry, AgentTemplateInstantiateRequest, TemplateBlock, TemplateDefaults,
@@ -436,6 +437,47 @@ async fn publish_agent(
     }
 }
 
+/// Why the agent takes no new work, as the list, the entry and its head say alike.
+async fn stop_of(served: &Served, agent_id: &str, scopes: &[&str]) -> Option<AgentStop> {
+    static ASKED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let ask = |op| {
+        let number = ASKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let key = format!("stop:{number}");
+        async move {
+            let method = Method::AgentLibrary { op };
+            served.call_as(ADMIN, scopes, &key, method).await
+        }
+    };
+    let tenant_id = TENANT.to_string();
+    let current = AgentLibraryOp::Current {
+        tenant_id: tenant_id.clone(),
+        agent_id: agent_id.to_string(),
+    };
+    let current: Option<AgentLibraryCurrentEntry> = ok("Current", ask(current).await);
+    let get = AgentLibraryOp::Get {
+        tenant_id: tenant_id.clone(),
+        kind: AgentLibraryKind::Agent,
+        id: agent_id.to_string(),
+    };
+    let got: Option<AgentLibraryListEntry> = ok("Get", ask(get).await);
+    let list = AgentLibraryOp::List {
+        tenant_id,
+        kind: None,
+        lifecycle: None,
+        limit: None,
+        cursor: None,
+    };
+    let page: AgentLibraryPage = ok("List", ask(list).await);
+    let listed = page
+        .entries
+        .into_iter()
+        .find(|one| one.agent_id == agent_id);
+    let current = current.unwrap().takes_no_new_work;
+    assert_eq!(listed.unwrap().takes_no_new_work, current);
+    assert_eq!(got.unwrap().takes_no_new_work, current);
+    current
+}
+
 /// Publish a graph of one step that starts `template` at the definition `digest`.
 async fn publish_graph_of(
     served: &Served,
@@ -581,6 +623,19 @@ async fn nothing_starts_from_the_looser_revision_of_a_tightened_prompt() {
             assert!(blocked.starts_with("AGENT_LIMITS_TIGHTENED"), "{blocked}");
         }
 
+        // Whoever reads the agent is told, and hears what the template says only if they may
+        // read templates. A pack makes templates without parameters, so nothing is bound that
+        // the comparison would have to know of.
+        assert!(tight.params.is_empty());
+        for (scopes, names_it) in [
+            (&["agent:library-read"][..], false),
+            (&["agent:library-read", "agent:template-read"], true),
+        ] {
+            let stop = stop_of(&served, &running.agent_id, scopes).await.unwrap();
+            assert_eq!(stop.code, "AGENT_LIMITS_TIGHTENED");
+            assert_eq!(stop.reason.contains("so it takes no new work ("), names_it);
+        }
+
         // The present revision starts an agent exactly when it is not blocked itself.
         let now = start(None, "now");
         let present = tight.definition_digest.as_str();
@@ -591,6 +646,7 @@ async fn nothing_starts_from_the_looser_revision_of_a_tightened_prompt() {
                 .await
                 .unwrap();
             store.refuse_new_work(&now).unwrap();
+            assert_eq!(stop_of(&served, &now.agent_id, &["*"]).await, None);
         }
     }
 }

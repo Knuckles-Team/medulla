@@ -45,6 +45,41 @@ pub struct AgentLibraryListEntry {
     pub definition_digest: String,
     pub entry_revision: u64,
     pub lifecycle: AgentLibraryLifecycle,
+    /// Why a published agent is given no new work. Absent when it takes work, and for an entry
+    /// that is no published agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub takes_no_new_work: Option<AgentStop>,
+}
+
+/// Why an agent takes no new work: what a delegation to it is refused with
+/// (MEDULLA-TYPED-PACKS-R106.14).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct AgentStop {
+    /// `AGENT_PROMPT_RETIRED` or `AGENT_LIMITS_TIGHTENED`.
+    pub code: String,
+    /// The reason in one sentence. What the template says today is in it only for a caller who
+    /// may read templates.
+    pub reason: String,
+}
+
+impl AgentStop {
+    /// The refusal of a delegation.
+    pub fn refusal(&self) -> String {
+        format!("{}: {}", self.code, self.reason)
+    }
+}
+
+/// The head revision of one agent as `current` answers it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct AgentLibraryCurrentEntry {
+    #[serde(flatten)]
+    pub entry: AgentLibraryEntry,
+    /// As in [`AgentLibraryListEntry::takes_no_new_work`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub takes_no_new_work: Option<AgentStop>,
 }
 
 impl From<&AgentLibraryEntry> for AgentLibraryListEntry {
@@ -55,6 +90,7 @@ impl From<&AgentLibraryEntry> for AgentLibraryListEntry {
             definition_digest: entry.definition_digest.clone(),
             entry_revision: entry.entry_revision,
             lifecycle: entry.lifecycle,
+            takes_no_new_work: None,
         }
     }
 }
@@ -68,6 +104,7 @@ impl AgentLibraryListEntry {
             definition_digest: entry.definition_digest.clone(),
             entry_revision: entry.entry_revision,
             lifecycle: entry.lifecycle,
+            takes_no_new_work: None,
         }
     }
 }

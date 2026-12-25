@@ -1167,6 +1167,17 @@ class AgentLibraryOpStatus(BaseModel):
     request: AgentLibraryStatusRequest
 
 
+class AgentStop(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    code: str
+    reason: str
+
+
+class AgentLibraryCurrentEntry(AgentLibraryEntry):
+    takes_no_new_work: AgentStop | None = None
+
+
 class AgentLibraryKind(str, Enum):
     AGENT = "agent"
     TOOL = "tool"
@@ -1213,6 +1224,7 @@ class AgentLibraryListEntry(BaseModel):
     definition_digest: str
     entry_revision: Annotated[int, Field(ge=0)]
     lifecycle: AgentLibraryLifecycle
+    takes_no_new_work: AgentStop | None = None
 
 
 class AgentLibraryPage(BaseModel):
@@ -49981,6 +49993,7 @@ __all__ = [
     "AgentGraphStatusRequest",
     "AgentIdentity",
     "AgentLibraryCompositeRef",
+    "AgentLibraryCurrentEntry",
     "AgentLibraryEntry",
     "AgentLibraryEntryDraft",
     "AgentLibraryEntryRef",
@@ -50006,6 +50019,7 @@ __all__ = [
     "AgentOutputMode",
     "AgentPromptMode",
     "AgentRetryPolicy",
+    "AgentStop",
     "AgentRole",
     "AgentRoleManager",
     "AgentRoleManagerBody",

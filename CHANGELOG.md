@@ -24,6 +24,13 @@ the events of an import say in the header `revisions` how many there are. A pack
 components it changed, so the size of a pack is not bounded by the events it writes. No method shows
 the content of these events to a caller (MEDULLA-DECISION-ENGINE-R073.1).
 
+## Agent library (3.3.6): an entry says why an agent takes no new work
+
+The entries of `list` and `get` and the answer of `current` have the optional field
+`takes_no_new_work` with `code` (`AGENT_PROMPT_RETIRED` or `AGENT_LIMITS_TIGHTENED`) and `reason`. It
+is there when a delegation to the agent would be refused for that; an agent without it takes work
+(MEDULLA-TYPED-PACKS-R106.14).
+
 ## Tool search (3.3.6): the best tools of an installation of any size
 
 `Decide` with `ToolRelevance` ranks every tool of a tenant, however many there are.

@@ -61,7 +61,8 @@ pub use crate::agent_component::ComponentDependency;
 pub use conduct::{AgentConduct, AgentDataUse, AgentGuardrails, GuardrailEnforcement};
 pub use lifecycle::{refuse_withdrawn, AgentLibraryLifecycle};
 pub use list::{
-    unsupported_kind_refusal, AgentLibraryKind, AgentLibraryListEntry, AgentLibraryPage,
+    unsupported_kind_refusal, AgentLibraryCurrentEntry, AgentLibraryKind, AgentLibraryListEntry,
+    AgentLibraryPage, AgentStop,
 };
 
 /// Whether the system prompt is fixed at publish time or resolved per run.
