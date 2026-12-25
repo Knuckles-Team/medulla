@@ -767,6 +767,7 @@ pub(super) mod tests {
                 context,
                 expected_head,
                 record,
+                templates: Vec::new(),
                 components: Vec::new(),
                 members: Vec::new(),
                 holders: Vec::new(),

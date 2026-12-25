@@ -117,6 +117,9 @@ pub struct PackAnnotations {
     /// Absent reads as a plain MCP prompt. Meaningful on prompts only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt_role: Option<PackPromptRole>,
+    /// Where the publisher has the entry from. Absent reads as [`PackEntryOrigin::Stated`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<PackEntryOrigin>,
 }
 
 impl PackAnnotations {
@@ -143,6 +146,35 @@ impl PackAnnotations {
     /// A read-only hint is unproven when it is only an MCP hint.
     pub fn read_only_unproven(&self) -> bool {
         self.effective_read_only() && self.effective_declared_by() == ToolFactDeclarer::McpHint
+    }
+}
+
+/// The attribute of a prompt component that says how many arguments the prompt takes. Only a
+/// prompt that takes none can frame an agent (MEDULLA-TYPED-PACKS-R106.14).
+pub const PROMPT_ARGUMENTS_ATTRIBUTE: &str = "mcp.prompt_arguments";
+/// The attribute of a pack component that says where the publisher has it from
+/// (MEDULLA-TYPED-PACKS-R106.14).
+pub const ENTRY_ORIGIN_ATTRIBUTE: &str = "pack.origin";
+
+/// Where the publisher of a pack has an entry from (MEDULLA-TYPED-PACKS-R106.14).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum PackEntryOrigin {
+    /// The finished pack of the release states it.
+    #[default]
+    Stated,
+    /// The running release listed it later; the finished pack does not know it.
+    ListedByRelease,
+}
+
+impl PackEntryOrigin {
+    /// The stable lowercase token the digest frames and the component carries.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Stated => "stated",
+            Self::ListedByRelease => "listed_by_release",
+        }
     }
 }
 
@@ -227,6 +259,7 @@ mod tests {
         // spec: MEDULLA-TYPED-PACKS-R001.2 — every section and annotation field
         // round-trips, and malformed typed annotations refuse.
         let full = PackAnnotations {
+            origin: Some(PackEntryOrigin::ListedByRelease),
             provides: BoundedVec::new(vec!["tool:search".to_string()]).unwrap(),
             requires_capabilities: BoundedVec::new(vec!["cap:read".to_string()]).unwrap(),
             modalities_in: BoundedVec::new(vec!["eg:modality/text".to_string()]).unwrap(),

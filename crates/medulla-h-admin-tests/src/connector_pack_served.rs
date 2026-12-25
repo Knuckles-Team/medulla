@@ -85,6 +85,13 @@ mod storage_acceptance;
 mod surface_tests;
 #[cfg(all(feature = "owl", feature = "shacl"))]
 mod sync_harness;
+#[cfg(all(
+    feature = "jobs",
+    feature = "owl",
+    feature = "shacl",
+    feature = "sparql"
+))]
+mod templates;
 #[cfg(all(feature = "jobs", feature = "security", feature = "shacl"))]
 mod transaction_rows;
 mod undecodable;
@@ -883,6 +890,7 @@ pub(crate) async fn seed_server_only_import(
             entry_revision: server.entry_revision,
             row: holder,
         }],
+        templates: Vec::new(),
         components: vec![ConnectorPackComponentCommit {
             expected_revision: old.entry_revision,
             kind: AgentComponentMutationKind::Publish,

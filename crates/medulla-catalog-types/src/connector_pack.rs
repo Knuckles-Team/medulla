@@ -123,7 +123,9 @@ pub struct ConnectorRelationshipMapping {
     pub lpg_rel_type: String,
 }
 
-pub use annotations::{PackAnnotations, PackCost, PackModelFacts, PackPromptRole, PackToolMode};
+pub use annotations::{
+    PackAnnotations, PackCost, PackEntryOrigin, PackModelFacts, PackPromptRole, PackToolMode,
+};
 pub use catalog_authority::{
     reconcile_catalog_authority, reconcile_joined_configuration, tenant_reconciliation_receipt,
     McpCatalogAttestation, McpCatalogAuthorityCandidate, McpCatalogAuthorityRow,

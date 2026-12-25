@@ -58,10 +58,10 @@ pub struct AgentTemplateWriteResult {
 }
 
 /// The template layer of the shared revision protocol.
-pub(super) struct TemplateLayer;
+pub struct TemplateLayer;
 
 /// The template layer's head and revision tables.
-fn template_tables() -> RevisionTables {
+pub fn template_tables() -> RevisionTables {
     RevisionTables {
         heads: medulla_storage::AGENT_TEMPLATE_HEADS,
         revisions: medulla_storage::AGENT_TEMPLATE_REVISIONS,
@@ -107,6 +107,8 @@ impl RevisionLayer for TemplateLayer {
         match kind {
             AgentTemplateMutationKind::Publish => RevisionVerb::Publish,
             AgentTemplateMutationKind::Retire => RevisionVerb::Retire,
+            AgentTemplateMutationKind::Withdraw => RevisionVerb::Withdraw,
+            AgentTemplateMutationKind::Republish => RevisionVerb::Republish,
         }
     }
 
@@ -188,6 +190,43 @@ impl AgentLibraryStore {
             tenant_id,
             template_id,
         )
+    }
+
+    /// The head revision of every template whose id is under `connector`, whoever published it
+    /// and whatever its state, by template id. One pack holds a bounded number of prompts.
+    pub fn templates_of_connector(
+        &self,
+        tenant_id: &str,
+        connector: &str,
+    ) -> Result<std::collections::BTreeMap<String, AgentTemplateEntry>, String> {
+        let prefix = format!("{connector}/");
+        let read = self.read()?;
+        let heads = read.open_owner_table(medulla_storage::AGENT_TEMPLATE_HEADS)?;
+        let revisions = read.open_owner_table(medulla_storage::AGENT_TEMPLATE_REVISIONS)?;
+        let mut found = std::collections::BTreeMap::new();
+        for row in heads
+            .range((tenant_id, prefix.as_str())..)
+            .map_err(|error| error.to_string())?
+        {
+            let (key, revision) = row.map_err(|error| error.to_string())?;
+            let (row_tenant, template_id) = key.value();
+            if row_tenant != tenant_id || !template_id.starts_with(&prefix) {
+                break;
+            }
+            let value = revisions
+                .get((tenant_id, template_id, revision.value()))
+                .map_err(|error| error.to_string())?
+                .ok_or_else(|| "agent template head points to a missing revision".to_string())?;
+            let entry = decode_revision::<TemplateLayer>(value.value())?;
+            require_physical_key::<TemplateLayer>(
+                &entry,
+                tenant_id,
+                template_id,
+                revision.value(),
+            )?;
+            found.insert(template_id.to_string(), entry);
+        }
+        Ok(found)
     }
 
     /// One page of the tenant's templates, in template id order, each as its
@@ -311,9 +350,7 @@ impl AgentLibraryStore {
             .map_err(|error| error.to_string())?
             .ok_or_else(|| "agent template head points to a missing revision".to_string())?;
         let head_lifecycle = decode_revision::<TemplateLayer>(head.value())?.lifecycle;
-        if head_lifecycle == AgentLibraryLifecycle::Retired {
-            return Err("a retired agent template cannot be instantiated".to_string());
-        }
+        medulla_agent_types::agent_template::refuse_not_published(head_lifecycle)?;
         let revision = request.entry_revision.unwrap_or(head_revision);
         let pinned = revisions
             .get((
@@ -330,7 +367,11 @@ impl AgentLibraryStore {
             &request.template_id,
             revision,
         )?;
-        entry.instantiate(&request.agent_id, &request.bindings)
+        entry.instantiate(
+            &request.agent_id,
+            &request.bindings,
+            request.defaults.as_ref(),
+        )
     }
 }
 

@@ -117,7 +117,7 @@ async fn browse(served: &Served) -> (Vec<String>, u64) {
 }
 
 /// The triples the graph holds, also of a withdrawn pack.
-async fn stored(served: &Served) -> std::collections::BTreeSet<String> {
+pub(super) async fn stored(served: &Served) -> std::collections::BTreeSet<String> {
     let core = medulla_server_auth::access::open_named_graph(
         &served.state,
         Some(ADMIN),

@@ -319,11 +319,13 @@ class FleetSkillRow(BaseModel):
 
     classification: str
     component: FleetComponentRef
+    domain: str | None = None
     override_revision: Annotated[int, Field(ge=0)] | None = None
     package: RenderedSkillPackage | None = None
     package_refusal: str | None = None
     skill_type: SkillType
     skill_type_source: SkillTypeSource
+    tags: list[str] | None = None
     uri: str
 
 

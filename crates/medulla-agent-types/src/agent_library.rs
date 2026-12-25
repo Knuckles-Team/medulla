@@ -21,8 +21,9 @@ use medulla_types_contract::contract::Nonce;
 /// -- the value delegation admits as the capability proof -- now covers
 /// `runtime.toolset_refs` as well as `tools`. The stored fields are unchanged,
 /// but what an entry PROVES is not, and a reader that computes the old proof
-/// from a v5 entry would under-state the agent's tool surface.
-pub const AGENT_LIBRARY_ENTRY_SCHEMA_VERSION: u16 = 5;
+/// from a v5 entry would under-state the agent's tool surface. 6 brought the
+/// written limits of an agent ([`AgentConduct`]) into the definition.
+pub const AGENT_LIBRARY_ENTRY_SCHEMA_VERSION: u16 = 6;
 pub const AGENT_LIBRARY_OUTBOX_SCHEMA_VERSION: u16 = 1;
 pub const AGENT_LIBRARY_RESULT_SCHEMA_VERSION: u16 = 1;
 pub const AGENT_LIBRARY_RESULT_SCHEMA_ID: &str = "agent-library-result.v1";
@@ -32,7 +33,7 @@ pub const AGENT_LIBRARY_RESULT_SCHEMA_ID: &str = "agent-library-result.v1";
 /// capability proofs, so they are not the same definition. This is a
 /// format-identity constant, which RF-ADR-006 exempts from the
 /// no-version-suffixes rule.
-pub const AGENT_LIBRARY_DEFINITION_DIGEST_DOMAIN: &[u8] = b"au-eg/agent-library-definition/v5";
+pub const AGENT_LIBRARY_DEFINITION_DIGEST_DOMAIN: &[u8] = b"au-eg/agent-library-definition/v6";
 
 /// Hash-domain separator for [`AgentLibraryEntry::tool_surface_digest`], the
 /// value delegation admits as an agent's capability proof. Separate from the
@@ -44,14 +45,20 @@ pub const AGENT_LIBRARY_TOOL_SURFACE_DIGEST_DOMAIN: &[u8] = b"au-eg/agent-librar
 
 const MAX_TEXT_BYTES: usize = 4 * 1024;
 const MAX_REFERENCE_COUNT: usize = 1_024;
+/// Most bytes the components an agent names and its written limits may have together. How many
+/// there are is not bounded: a connector has as many tools as its system has operations
+/// (MEDULLA-TYPED-PACKS-R106.14).
+const MAX_NAMED_BYTES: usize = 16 * 1024 * 1024;
 const MAX_REFERENCE_BYTES: usize = 4 * 1024;
 const DIGEST_PREFIX: &str = "sha256:";
 
 pub mod agent_library_machine;
+pub mod conduct;
 pub mod lifecycle;
 pub mod list;
 
 pub use crate::agent_component::ComponentDependency;
+pub use conduct::{AgentConduct, AgentDataUse, AgentGuardrails, GuardrailEnforcement};
 pub use lifecycle::{refuse_withdrawn, AgentLibraryLifecycle};
 pub use list::{
     unsupported_kind_refusal, AgentLibraryKind, AgentLibraryListEntry, AgentLibraryPage,
@@ -186,6 +193,10 @@ pub struct AgentRuntimeContract {
     pub usage_limits: AgentUsageLimits,
     /// `None` is read as [`AgentPromptMode::Static`].
     pub prompt_mode: Option<AgentPromptMode>,
+    /// The limits, data and results somebody wrote for the agent. The engine
+    /// keeps them and does NOT enforce them: see [`AgentConduct`].
+    #[serde(default, skip_serializing_if = "AgentConduct::is_empty")]
+    pub conduct: AgentConduct,
 }
 
 impl AgentRuntimeContract {
@@ -198,6 +209,7 @@ impl AgentRuntimeContract {
     }
 
     fn validate(&self) -> Result<(), String> {
+        self.conduct.validate()?;
         if let Some(deps) = &self.deps_contract {
             validate_dependency("deps_contract", deps, AgentComponentKind::Schema)?;
         }
@@ -379,14 +391,7 @@ impl AgentLibraryEntryDraft {
     /// component store inside the publish transaction, which happens before the
     /// entry is minted.
     pub fn dependencies(&self) -> Vec<&ComponentDependency> {
-        pinned_components(
-            &self.system_prompt,
-            &self.model_profile,
-            &self.tools,
-            &self.skills,
-            &self.ontologies,
-            &self.runtime,
-        )
+        self.parts().dependencies()
     }
 }
 
@@ -396,13 +401,14 @@ impl AgentLibraryEntryDraft {
 /// from one list would be a reference nothing resolves.
 fn pinned_components<'a>(
     system_prompt: &'a ComponentDependency,
-    model_profile: &'a ComponentDependency,
+    model_profile: Option<&'a ComponentDependency>,
     tools: &'a [ComponentDependency],
     skills: &'a [ComponentDependency],
     ontologies: &'a [ComponentDependency],
     runtime: &'a AgentRuntimeContract,
 ) -> Vec<&'a ComponentDependency> {
-    let mut all = vec![system_prompt, model_profile];
+    let mut all = vec![system_prompt];
+    all.extend(model_profile);
     all.extend(tools);
     all.extend(skills);
     all.extend(ontologies);
@@ -422,7 +428,7 @@ impl AgentLibraryEntry {
     pub fn dependencies(&self) -> Vec<&ComponentDependency> {
         pinned_components(
             &self.system_prompt,
-            &self.model_profile,
+            Some(&self.model_profile),
             &self.tools,
             &self.skills,
             &self.ontologies,
@@ -953,51 +959,131 @@ pub fn validate_key(tenant_id: &str, agent_id: &str) -> Result<(), String> {
     validate_text("agent_id", agent_id)
 }
 
+/// The parts of an agent that an agent and the base of a template
+/// ([`crate::agent_template::TemplateBase`]) have in common, so that both are checked, hashed and
+/// resolved by one piece of code. A template may leave the model and the policy open.
+pub(crate) struct AgentParts<'a> {
+    /// The tenant and the agent id.
+    pub(crate) key: (&'a str, &'a str),
+    pub(crate) texts: [(&'static str, &'a str); 6],
+    pub(crate) digests: [(&'static str, &'a str); 2],
+    pub(crate) system_prompt: &'a ComponentDependency,
+    pub(crate) model: Option<(&'a ComponentDependency, &'a str)>,
+    pub(crate) policy_digest: Option<&'a str>,
+    pub(crate) tools: &'a [ComponentDependency],
+    pub(crate) skills: &'a [ComponentDependency],
+    pub(crate) ontologies: &'a [ComponentDependency],
+    pub(crate) runtime: &'a AgentRuntimeContract,
+}
+
+impl<'a> AgentParts<'a> {
+    pub(crate) fn dependencies(&self) -> Vec<&'a ComponentDependency> {
+        pinned_components(
+            self.system_prompt,
+            self.model.map(|(profile, _)| profile),
+            self.tools,
+            self.skills,
+            self.ontologies,
+            self.runtime,
+        )
+    }
+
+    /// `may_lack_parts`: whether the tools, skills or ontologies may be missing, which only a
+    /// template may that can not be started.
+    pub(crate) fn validate(&self, may_lack_parts: bool) -> Result<(), String> {
+        validate_key(self.key.0, self.key.1)?;
+        for (field, value) in self.texts {
+            validate_text(field, value)?;
+        }
+        for (field, value) in self.digests {
+            validate_digest(field, value)?;
+        }
+        if let Some(digest) = self.policy_digest {
+            validate_digest("policy_digest", digest)?;
+        }
+        // Each slot accepts exactly one component kind. Without this a tool could
+        // be wired where a model profile belongs, and every query that reads an
+        // agent's parts by kind would be wrong in a way nothing else detects.
+        // The prompt of a connector is an MCP prompt; whether this one takes no
+        // arguments is asked where its pin is resolved.
+        let prompt = match self.system_prompt.kind {
+            AgentComponentKind::McpPrompt => AgentComponentKind::McpPrompt,
+            _ => AgentComponentKind::SystemPrompt,
+        };
+        validate_dependency("system_prompt", self.system_prompt, prompt)?;
+        if let Some((profile, identity)) = self.model {
+            validate_dependency("model_profile", profile, AgentComponentKind::ModelProfile)?;
+            validate_text("model_identity", identity)?;
+        }
+        for (field, slot, kind) in [
+            ("tools", self.tools, AgentComponentKind::Tool),
+            ("skills", self.skills, AgentComponentKind::Skill),
+            ("ontologies", self.ontologies, AgentComponentKind::Ontology),
+        ] {
+            validate_dependencies(field, slot, kind, may_lack_parts)?;
+        }
+        self.runtime.validate()?;
+        let pins = self.dependencies().into_iter();
+        let pinned: usize = pins
+            .map(|pin| pin.component_id.len() + pin.definition_digest.len())
+            .sum();
+        let named = pinned + self.runtime.conduct.written_bytes();
+        if named > MAX_NAMED_BYTES {
+            return Err(format!(
+                "INVALID_ARGUMENT: the components and limits an agent names have {named} bytes; \
+                 one agent may have {MAX_NAMED_BYTES}, and nothing was cut"
+            ));
+        }
+        Ok(())
+    }
+
+    /// Fold the parts into a definition digest. The order is the format.
+    pub(crate) fn put(&self, hasher: &mut Sha256) {
+        put_text(hasher, self.key.0);
+        put_text(hasher, self.key.1);
+        for (_, value) in self.texts.iter().chain(&self.digests) {
+            put_text(hasher, value);
+        }
+        put_dependency(hasher, self.system_prompt);
+        put_dependencies(hasher, self.tools);
+        put_dependencies(hasher, self.skills);
+        put_component_ref(hasher, self.model.map(|(profile, _)| profile));
+        put_opt_text(hasher, self.model.map(|(_, identity)| identity));
+        put_dependencies(hasher, self.ontologies);
+        put_opt_text(hasher, self.policy_digest);
+        put_runtime_contract(hasher, self.runtime);
+    }
+}
+
+impl AgentLibraryEntryDraft {
+    fn parts(&self) -> AgentParts<'_> {
+        AgentParts {
+            key: (&self.tenant_id, &self.agent_id),
+            texts: [
+                ("package_id", &self.package_id),
+                ("version", &self.version),
+                ("role", &self.role),
+                ("actor_scope", &self.actor_scope),
+                ("purpose_id", &self.purpose_id),
+                ("source_revision", &self.source_revision),
+            ],
+            digests: [
+                ("role_digest", &self.role_digest),
+                ("source_revision_digest", &self.source_revision_digest),
+            ],
+            system_prompt: &self.system_prompt,
+            model: Some((&self.model_profile, &self.model_identity)),
+            policy_digest: Some(&self.policy_digest),
+            tools: &self.tools,
+            skills: &self.skills,
+            ontologies: &self.ontologies,
+            runtime: &self.runtime,
+        }
+    }
+}
+
 fn validate_draft(draft: &AgentLibraryEntryDraft) -> Result<(), String> {
-    validate_key(&draft.tenant_id, &draft.agent_id)?;
-    for (field, value) in [
-        ("package_id", draft.package_id.as_str()),
-        ("version", draft.version.as_str()),
-        ("role", draft.role.as_str()),
-        ("model_identity", draft.model_identity.as_str()),
-        ("actor_scope", draft.actor_scope.as_str()),
-        ("purpose_id", draft.purpose_id.as_str()),
-        ("source_revision", draft.source_revision.as_str()),
-    ] {
-        validate_text(field, value)?;
-    }
-    for (field, value) in [
-        ("role_digest", draft.role_digest.as_str()),
-        ("policy_digest", draft.policy_digest.as_str()),
-        (
-            "source_revision_digest",
-            draft.source_revision_digest.as_str(),
-        ),
-    ] {
-        validate_digest(field, value)?;
-    }
-    // Each slot accepts exactly one component kind. Without this a tool could
-    // be wired where a model profile belongs, and every query that reads an
-    // agent's parts by kind would be wrong in a way nothing else detects.
-    validate_dependency(
-        "system_prompt",
-        &draft.system_prompt,
-        AgentComponentKind::SystemPrompt,
-    )?;
-    validate_dependency(
-        "model_profile",
-        &draft.model_profile,
-        AgentComponentKind::ModelProfile,
-    )?;
-    validate_dependencies("tools", &draft.tools, AgentComponentKind::Tool, false)?;
-    validate_dependencies("skills", &draft.skills, AgentComponentKind::Skill, false)?;
-    validate_dependencies(
-        "ontologies",
-        &draft.ontologies,
-        AgentComponentKind::Ontology,
-        false,
-    )?;
-    draft.runtime.validate()?;
+    draft.parts().validate(false)?;
     if let Some(instance) = &draft.instantiated_from {
         instance.validate()?;
     }
@@ -1008,6 +1094,10 @@ fn validate_refs(field: &str, refs: &[String]) -> Result<(), String> {
     if refs.is_empty() || refs.len() > MAX_REFERENCE_COUNT {
         return Err(format!("{field} has an invalid item count"));
     }
+    validate_each_ref(field, refs)
+}
+
+fn validate_each_ref(field: &str, refs: &[String]) -> Result<(), String> {
     let mut unique = BTreeSet::new();
     for reference in refs {
         if reference.len() > MAX_REFERENCE_BYTES {
@@ -1081,29 +1171,12 @@ pub fn draft_definition_digest(draft: &AgentLibraryEntryDraft) -> String {
 fn definition_digest(draft: &AgentLibraryEntryDraft) -> String {
     let mut hasher = Sha256::new();
     hasher.update(AGENT_LIBRARY_DEFINITION_DIGEST_DOMAIN);
-    put_text(&mut hasher, &draft.agent_id);
-    put_text(&mut hasher, &draft.package_id);
-    put_text(&mut hasher, &draft.version);
-    put_text(&mut hasher, &draft.role);
-    put_text(&mut hasher, &draft.role_digest);
-    put_dependency(&mut hasher, &draft.system_prompt);
-    put_dependencies(&mut hasher, &draft.tools);
-    put_dependencies(&mut hasher, &draft.skills);
-    put_dependency(&mut hasher, &draft.model_profile);
-    put_text(&mut hasher, &draft.model_identity);
-    put_dependencies(&mut hasher, &draft.ontologies);
-    put_text(&mut hasher, &draft.tenant_id);
-    put_text(&mut hasher, &draft.actor_scope);
-    put_text(&mut hasher, &draft.purpose_id);
-    put_text(&mut hasher, &draft.policy_digest);
-    put_text(&mut hasher, &draft.source_revision);
-    put_text(&mut hasher, &draft.source_revision_digest);
-    put_runtime_contract(&mut hasher, &draft.runtime);
+    draft.parts().put(&mut hasher);
     put_instantiated_from(&mut hasher, draft.instantiated_from.as_ref());
     format!("{DIGEST_PREFIX}{}", hex::encode(hasher.finalize()))
 }
 
-fn put_text(hasher: &mut Sha256, value: &str) {
+pub(crate) fn put_text(hasher: &mut Sha256, value: &str) {
     hasher.update((value.len() as u64).to_be_bytes());
     hasher.update(value.as_bytes());
 }
@@ -1112,7 +1185,7 @@ fn put_text(hasher: &mut Sha256, value: &str) {
 ///
 /// Without the leading byte, `None` and `Some("")` hash identically, so a
 /// caller could drop a component from a definition without changing its digest.
-fn put_opt_text(hasher: &mut Sha256, value: Option<&str>) {
+pub(crate) fn put_opt_text(hasher: &mut Sha256, value: Option<&str>) {
     match value {
         None => hasher.update([0u8]),
         Some(text) => {
@@ -1182,6 +1255,7 @@ fn put_runtime_contract(hasher: &mut Sha256, runtime: &AgentRuntimeContract) {
             AgentPromptMode::Dynamic => "dynamic",
         }),
     );
+    runtime.conduct.put(hasher);
 }
 
 /// A reference list that may legitimately be empty, unlike [`validate_refs`],
@@ -1229,9 +1303,6 @@ fn validate_dependencies(
             "INVALID_ARGUMENT: agent library {field} must name at least one component"
         ));
     }
-    if dependencies.len() > MAX_REFERENCE_COUNT {
-        return Err(format!("{field} has an invalid item count"));
-    }
     let mut unique = BTreeSet::new();
     for dependency in dependencies {
         validate_dependency(field, dependency, expected)?;
@@ -1271,6 +1342,7 @@ fn put_instantiated_from(
                 put_text(hasher, name);
                 put_dependency(hasher, binding);
             }
+            instance.resolved.put(hasher);
         }
     }
 }
@@ -1502,6 +1574,7 @@ mod tests {
                 tool_calls_limit: Some(20),
             },
             prompt_mode: Some(AgentPromptMode::Dynamic),
+            conduct: AgentConduct::default(),
         }
     }
 
@@ -1554,6 +1627,7 @@ mod tests {
                     tool_calls_limit: _,
                 },
             prompt_mode: _,
+            conduct: _,
         } = contract();
 
         let mut base = draft();
@@ -1620,6 +1694,17 @@ mod tests {
             ("prompt_mode", |r| {
                 r.prompt_mode = Some(AgentPromptMode::Static)
             }),
+            ("approval_required", |r| {
+                r.conduct.guardrails.approval_required = vec!["send mail".into()]
+            }),
+            ("never", |r| {
+                r.conduct.guardrails.never = vec!["send mail".into()]
+            }),
+            ("data reads", |r| r.conduct.data.reads = vec!["mail".into()]),
+            ("data writes", |r| {
+                r.conduct.data.writes = vec!["mail".into()]
+            }),
+            ("outputs", |r| r.conduct.outputs = vec!["a report".into()]),
         ];
 
         for (field, mutate) in mutations {
@@ -1928,6 +2013,7 @@ mod tests {
                 "model".to_string(),
                 dependency("model-profile:cheap", AgentComponentKind::ModelProfile, 'b'),
             )]),
+            resolved: Default::default(),
         });
         full
     }

@@ -518,6 +518,7 @@ mod tests {
             entry_revision: 1,
             definition_digest: "f".repeat(64),
             bindings: Default::default(),
+            resolved: Default::default(),
         });
         let kind_iri = format!("{CORE}agentKindVerifier");
         let class = format!("{CORE}TaskClassRefactor");

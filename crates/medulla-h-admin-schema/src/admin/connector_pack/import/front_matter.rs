@@ -112,6 +112,64 @@ fn separator(node: &str) -> Option<usize> {
     })
 }
 
+/// The longest `domain` of a skill.
+pub const MAX_SKILL_DOMAIN_BYTES: usize = 64;
+/// The most tags of a skill.
+pub const MAX_SKILL_TAGS: usize = 16;
+/// The longest tag of a skill.
+pub const MAX_SKILL_TAG_BYTES: usize = 64;
+
+/// The tags as they are written: a flow sequence (`[a, b]`), a block sequence (`- a` lines) or
+/// words in one line.
+fn written_tags(body: &[u8]) -> Vec<String> {
+    let mut lines = block(body).unwrap_or_default().lines();
+    let line = lines.find_map(|line| line.strip_prefix("tags:"));
+    let Some(line) = line.map(str::trim) else {
+        return Vec::new();
+    };
+    let items: Vec<&str> = if let Some(first) = line.strip_prefix('[') {
+        let rest = std::iter::once(first).chain(lines);
+        let mut items = Vec::new();
+        for part in rest {
+            let end = part.find(']');
+            items.extend(part[..end.unwrap_or(part.len())].split(','));
+            if end.is_some() {
+                break;
+            }
+        }
+        items
+    } else if line.is_empty() || line.starts_with('#') {
+        lines
+            .map(str::trim)
+            .map_while(|line| line.strip_prefix("- "))
+            .collect()
+    } else {
+        line.split_whitespace().collect()
+    };
+    let bare = items
+        .into_iter()
+        .map(|item| item.trim().trim_matches(&['\'', '"'][..]));
+    bare.filter(|tag| !tag.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// The `domain` and the `tags` a skill declares, the tags in written order
+/// (MEDULLA-TYPED-PACKS-R821). `Err` when one is over its bound or a tag is there twice or holds
+/// the comma that separates the stored tags.
+pub(super) fn declared_domain_and_tags(body: &[u8]) -> Result<(Option<String>, Vec<String>), ()> {
+    let domain = front_matter_value(body, "domain");
+    let tags = written_tags(body);
+    let mut seen = std::collections::BTreeSet::new();
+    let fits = |tag: &String| tag.len() <= MAX_SKILL_TAG_BYTES && !tag.contains(',');
+    let valid = domain
+        .as_ref()
+        .is_none_or(|domain| domain.len() <= MAX_SKILL_DOMAIN_BYTES)
+        && tags.len() <= MAX_SKILL_TAGS
+        && tags.iter().all(|tag| fits(tag) && seen.insert(tag));
+    valid.then_some((domain, tags)).ok_or(())
+}
+
 /// The skill types a `SKILL.md` may declare in its `skill_type` key.
 pub const SKILL_TYPES: [&str; 4] = ["skill", "workflow", "graph", "mcp_skill"];
 
@@ -191,6 +249,45 @@ mod tests {
         ] {
             assert!(has_expansion_marker(front), "{front}");
         }
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R821
+    #[test]
+    fn domain_and_tags_are_read_and_bounded() {
+        let read = |front: &str| {
+            let body = format!("---\nname: demo\n{front}\ndescription: d\n---\ntags: [z]\n");
+            declared_domain_and_tags(body.as_bytes())
+        };
+        let some = |tags: &[&str]| {
+            let tags = tags.iter().map(|tag| tag.to_string()).collect();
+            Ok((Some("development".to_string()), tags))
+        };
+        for tags in [
+            "tags: [b, \"a c\"]",
+            "tags: [b,\n  'a c']",
+            "tags:\n  - b\n  - a c",
+            "tags:\n- b\n- a c",
+        ] {
+            let front = format!("domain: development\n{tags}");
+            assert_eq!(read(&front), some(&["b", "a c"]), "{front}");
+        }
+        assert_eq!(read("domain: development\ntags: b a"), some(&["b", "a"]));
+        assert_eq!(read("license: MIT"), Ok((None, Vec::new())));
+        // A nested key is not the skill's own.
+        assert_eq!(read("metadata:\n  tags: [a]"), Ok((None, Vec::new())));
+
+        let many = |count: usize| {
+            let tags: Vec<String> = (0..count).map(|n| format!("t{n}")).collect();
+            read(&format!("tags: [{}]", tags.join(", ")))
+        };
+        assert!(many(MAX_SKILL_TAGS).is_ok());
+        assert_eq!(many(MAX_SKILL_TAGS + 1), Err(()));
+        let long = |key: &str, bytes: usize| read(&format!("{key}: {}", "x".repeat(bytes)));
+        assert!(long("domain", MAX_SKILL_DOMAIN_BYTES).is_ok());
+        assert_eq!(long("domain", MAX_SKILL_DOMAIN_BYTES + 1), Err(()));
+        assert!(long("tags", MAX_SKILL_TAG_BYTES).is_ok());
+        assert_eq!(long("tags", MAX_SKILL_TAG_BYTES + 1), Err(()));
+        assert_eq!(read("tags: [a, a]"), Err(()));
     }
 
     // spec: MEDULLA-TYPED-PACKS-R700.7

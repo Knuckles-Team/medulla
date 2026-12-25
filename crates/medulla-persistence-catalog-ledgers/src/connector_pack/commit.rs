@@ -2,6 +2,9 @@
 
 use std::collections::BTreeMap;
 
+use medulla_agent_types::agent_template::{
+    AgentTemplateEntry, AgentTemplateMutationKind, TemplateOrigin,
+};
 use medulla_agent_types::{
     agent_component::AgentComponentEntry, agent_component::AgentComponentMutationKind,
 };
@@ -30,6 +33,7 @@ use medulla_persistence_records::agent_revision::revision_key;
 use medulla_persistence_records::agent_revision::revision_operations;
 use medulla_persistence_records::agent_revision::revision_outbox_headers;
 use medulla_persistence_records::agent_revision::RevisionLayer;
+use medulla_persistence_records::agent_template::{template_tables, TemplateLayer};
 use medulla_persistence_records::connector_pack_rows::admitted::{
     PackOwnerWrite, PackWriteEffects, PackWriteIdentity, PackWriteJob, PackWriteStaged,
 };
@@ -46,6 +50,17 @@ pub struct ConnectorPackComponentCommit {
     pub entry: AgentComponentEntry,
 }
 
+/// One template revision an import commits with the components it pins
+/// (MEDULLA-TYPED-PACKS-R106.14).
+pub struct ConnectorPackTemplateCommit {
+    /// The template revision the import expects to replace.
+    pub expected_revision: u64,
+    /// Whether the revision publishes, withdraws, republishes or retires.
+    pub kind: AgentTemplateMutationKind,
+    /// The revision's entry.
+    pub entry: AgentTemplateEntry,
+}
+
 /// Every catalog-visible effect of one validated import, committed together.
 pub struct ConnectorPackCommitPlan {
     /// The admitted mutation context of the import.
@@ -56,6 +71,8 @@ pub struct ConnectorPackCommitPlan {
     pub record: PackImportRecord,
     /// The component revisions the import commits.
     pub components: Vec<ConnectorPackComponentCommit>,
+    /// The agent templates the pack's prompts make.
+    pub templates: Vec<ConnectorPackTemplateCommit>,
     /// The member rows of the new head.
     pub members: Vec<ConnectorPackMemberRow>,
     /// The body-holder rows of the committed revisions.
@@ -178,6 +195,19 @@ fn validate_plan(store: &AgentLibraryStore, plan: &ConnectorPackCommitPlan) -> R
             );
         }
     }
+    for template in &plan.templates {
+        template.entry.validate()?;
+        let of_the_pack = matches!(
+            &template.entry.origin,
+            TemplateOrigin::PackPrompt { connector, .. }
+                if connector == plan.record.connector.as_str()
+        );
+        if template.entry.tenant_id != plan.context.tenant_id || !of_the_pack {
+            return Err(
+                "CORRUPT_CONNECTOR_PACK: agent template does not belong to its import".to_string(),
+            );
+        }
+    }
     if plan.record.committed_at_ms != plan.context.created_at_ms
         || plan
             .members
@@ -200,7 +230,16 @@ fn validate_plan(store: &AgentLibraryStore, plan: &ConnectorPackCommitPlan) -> R
                 .to_string(),
         );
     }
+    let mut holders: BTreeMap<(&str, u64), Vec<&ConnectorPackHolderCommit>> = BTreeMap::new();
+    for holder in &plan.holders {
+        let revision = (holder.component_id.as_str(), holder.entry_revision);
+        holders.entry(revision).or_default().push(holder);
+    }
     for component in &plan.components {
+        let revision = (
+            component.entry.component_id.as_str(),
+            component.entry.entry_revision,
+        );
         let body = component
             .entry
             .content_ref
@@ -211,7 +250,7 @@ fn validate_plan(store: &AgentLibraryStore, plan: &ConnectorPackCommitPlan) -> R
                     .to_string()
             })?;
         let matching_holders = matching_body_holders(
-            &plan.holders,
+            holders.get(&revision).into_iter().flatten().copied(),
             &component.entry.component_id,
             component.entry.entry_revision,
             body,
@@ -234,14 +273,14 @@ fn validate_plan(store: &AgentLibraryStore, plan: &ConnectorPackCommitPlan) -> R
 /// body store admits such a body up to the archive total
 /// (`MAX_PACK_ARCHIVE_BYTES`) — the bound the holder row's length came from. The
 /// read-side bound stays what it is; this filter answers the pack question.
-fn matching_body_holders(
-    holders: &[ConnectorPackHolderCommit],
+fn matching_body_holders<'a>(
+    holders: impl IntoIterator<Item = &'a ConnectorPackHolderCommit>,
     component_id: &str,
     entry_revision: u64,
     body: &str,
 ) -> usize {
     holders
-        .iter()
+        .into_iter()
         .filter(|holder| {
             holder.component_id == component_id
                 && holder.entry_revision == entry_revision
@@ -258,7 +297,7 @@ fn pack_effects(
     let PackWriteEffects {
         mut operations,
         mut outbox,
-    } = component_effects(&plan.components, context)?;
+    } = component_effects(&plan.components, &plan.templates, context)?;
     operations.push(MutationOperation {
         ordinal: 0,
         surface: MutationSurface::Lifecycle,
@@ -308,6 +347,7 @@ pub(super) fn import_event(record: &PackImportRecord) -> Result<MutationOutboxIn
 /// publish of each revision would have emitted.
 pub(super) fn component_effects(
     components: &[ConnectorPackComponentCommit],
+    templates: &[ConnectorPackTemplateCommit],
     context: &medulla_agent_types::agent_library::AgentLibraryMutationContext,
 ) -> Result<PackWriteEffects, String> {
     let mut operations = Vec::with_capacity(components.len() + 1);
@@ -324,6 +364,13 @@ pub(super) fn component_effects(
             payload: event,
             headers: revision_outbox_headers::<ComponentLayer>(&component.entry),
         });
+    }
+    // A template has no event of its own: the event of the pack's catalog covers it.
+    for template in templates {
+        operations.extend(revision_operations::<TemplateLayer>(
+            template.kind,
+            &template.entry,
+        ));
     }
     renumber(&mut operations)?;
     Ok(PackWriteEffects { operations, outbox })
@@ -381,13 +428,19 @@ fn apply_pack_rows(
     receipt: &PackImportReceipt,
 ) -> Result<(), String> {
     let prior = compare_head(write, plan)?;
-    super::pins::resolve_pack_pins_in_write(write, &plan.context.tenant_id, &plan.components)?;
+    super::pins::resolve_pack_pins_in_write(
+        write,
+        &plan.context.tenant_id,
+        &plan.components,
+        &plan.templates,
+    )?;
     apply_catalog_rows(
         write,
         &PackCatalogRows {
             context: &plan.context,
             connector: plan.record.connector.as_str(),
             components: &plan.components,
+            templates: &plan.templates,
             members: &plan.members,
             holders: &plan.holders,
         },
@@ -402,6 +455,7 @@ pub(super) struct PackCatalogRows<'a> {
     pub(super) context: &'a medulla_agent_types::agent_library::AgentLibraryMutationContext,
     pub(super) connector: &'a str,
     pub(super) components: &'a [ConnectorPackComponentCommit],
+    pub(super) templates: &'a [ConnectorPackTemplateCommit],
     pub(super) members: &'a [ConnectorPackMemberRow],
     pub(super) holders: &'a [ConnectorPackHolderCommit],
 }
@@ -424,6 +478,20 @@ pub(super) fn apply_catalog_rows(
             rows.context,
             component.expected_revision,
             &component.entry,
+            &bytes,
+        )?;
+    }
+    for template in rows.templates {
+        let bytes = medulla_storage_recovery::codec::encode_bounded(
+            &template.entry,
+            "agent template revision",
+        )?;
+        apply_revision_rows::<TemplateLayer>(
+            write,
+            template_tables(),
+            rows.context,
+            template.expected_revision,
+            &template.entry,
             &bytes,
         )?;
     }

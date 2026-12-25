@@ -341,9 +341,41 @@ class AgentRetryPolicy(BaseModel):
     output_retries: Annotated[int, Field(ge=0, le=65535)]
 
 
+class GuardrailEnforcement(str, Enum):
+    """The engine states the guardrails of an agent; it does not enforce them."""
+
+    BY_THE_RUNNER_NOT_THE_ENGINE = "by_the_runner_not_the_engine"
+
+
+class AgentGuardrails(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    approval_required: list[str] = Field(default_factory=list)
+    enforcement: GuardrailEnforcement = (
+        GuardrailEnforcement.BY_THE_RUNNER_NOT_THE_ENGINE
+    )
+    never: list[str] = Field(default_factory=list)
+
+
+class AgentDataUse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    reads: list[str] = Field(default_factory=list)
+    writes: list[str] = Field(default_factory=list)
+
+
+class AgentConduct(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    data: AgentDataUse = Field(default_factory=AgentDataUse)
+    guardrails: AgentGuardrails = Field(default_factory=AgentGuardrails)
+    outputs: list[str] = Field(default_factory=list)
+
+
 class AgentRuntimeContract(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    conduct: AgentConduct = Field(default_factory=AgentConduct)
     deps_contract: ComponentDependency | None = None
     model_settings: AgentModelSettings
     output_contract: ComponentDependency | None = None
@@ -398,12 +430,27 @@ class AssemblyResult(BaseModel):
     coding_agent_plan: CodingAgentPlan | None = None
 
 
+class TemplateModelPin(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    model_identity: str
+    model_profile: ComponentDependency
+
+
+class ResolvedDefaults(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    model: TemplateModelPin | None = None
+    policy_digest: str | None = None
+
+
 class TemplateInstanceRef(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     bindings: dict[str, ComponentDependency]
     definition_digest: str
     entry_revision: Annotated[int, Field(ge=0)]
+    resolved: ResolvedDefaults = Field(default_factory=ResolvedDefaults)
     template_id: str
 
 
@@ -473,6 +520,10 @@ __all__ = [
     "AgentPromptMode",
     "AgentRetryPolicy",
     "AgentRuntimeContract",
+    "AgentConduct",
+    "AgentDataUse",
+    "AgentGuardrails",
+    "GuardrailEnforcement",
     "AgentUsageLimits",
     "Algorithm",
     "AssemblyConstraints",
@@ -664,6 +715,8 @@ __all__ = [
     "SubagentFallbackTokenBudget",
     "TemplateFacts",
     "TemplateInstanceRef",
+    "ResolvedDefaults",
+    "TemplateModelPin",
     "Term",
     "ToolEffect",
     "ToolFactDeclarer",

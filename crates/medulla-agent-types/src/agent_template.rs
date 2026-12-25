@@ -17,8 +17,9 @@
 //! names a real model, a real prompt, real tools — and declares which of those
 //! components a caller may REPLACE. That gives three properties worth having:
 //!
-//! * the base is publishable and runnable as-is, so a template always has a
-//!   working default;
+//! * the base is runnable as-is, so a template always has a working default.
+//!   What only an installation knows, its model and its policy, may be left to
+//!   it by a value of the type ([`base::TemplateModel`]), never by a sentinel;
 //! * `validate()` keeps its meaning everywhere, with no sentinel-aware readers;
 //! * instantiation is total — apply substitutions to something valid and the
 //!   result is valid, or the substitution itself was refused.
@@ -40,9 +41,19 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::agent_component::{AgentComponentKind, ComponentDependency};
+use crate::agent_library::agent_library_machine::{
+    lifecycle_refusal_text, AgentLibraryEvent, LifecycleFacts,
+};
 use crate::agent_library::{AgentLibraryEntryDraft, AgentLibraryLifecycle};
 use medulla_types::tenant_cursor::CursorFamily;
 use medulla_types_contract::refusal_code::RefusalCode;
+
+pub mod base;
+
+pub use base::{
+    ResolvedDefaults, TemplateBase, TemplateBlock, TemplateDefaults, TemplateModel,
+    TemplateModelPin, TemplateOrigin, TemplatePolicy,
+};
 
 /// Validate the text header every agent-hierarchy definition carries -- its id,
 /// version, tenant, actor scope and purpose, in that order -- with the calling
@@ -75,8 +86,34 @@ macro_rules! validate_definition_texts {
 const WIDENS_CODE: &str = "BINDING_WIDENS_TEMPLATE";
 pub const BINDING_WIDENS_TEMPLATE: RefusalCode = RefusalCode::new(WIDENS_CODE);
 
+/// A template leaves its model or its policy to the installation, and the request that binds it
+/// brings no default (MEDULLA-TYPED-PACKS-R106.14).
+pub const TEMPLATE_DEFAULT_UNRESOLVED: RefusalCode = RefusalCode::new(base::DEFAULT_CODE);
+/// The template states why no agent can be made of it (MEDULLA-TYPED-PACKS-R106.14).
+pub const TEMPLATE_NOT_STARTABLE: RefusalCode = RefusalCode::new(base::BLOCKED_CODE);
+const PACK_OWNED_CODE: &str = "TEMPLATE_OF_A_PACK";
+/// A request publishes or retires a template that belongs to a connector pack; only an import of
+/// the pack changes it (MEDULLA-TYPED-PACKS-R106.14).
+pub const TEMPLATE_OF_A_PACK: RefusalCode = RefusalCode::new(PACK_OWNED_CODE);
+
 /// The refusal table of the template surface.
-pub const REFUSALS: &[RefusalCode] = &[BINDING_WIDENS_TEMPLATE];
+pub const REFUSALS: &[RefusalCode] = &[
+    BINDING_WIDENS_TEMPLATE,
+    TEMPLATE_DEFAULT_UNRESOLVED,
+    TEMPLATE_NOT_STARTABLE,
+    TEMPLATE_OF_A_PACK,
+];
+
+/// Refuse a request that writes the template of a connector pack.
+pub fn refuse_pack_owned(template_id: &str, origin: &TemplateOrigin) -> Result<(), String> {
+    match origin {
+        TemplateOrigin::Request => Ok(()),
+        TemplateOrigin::PackPrompt { connector, .. } => Err(format!(
+            "{PACK_OWNED_CODE}: agent template '{template_id}' belongs to the pack of connector \
+             '{connector}'; only an import of the pack changes it"
+        )),
+    }
+}
 
 /// Most templates one listing page may carry.
 pub const MAX_TEMPLATE_LIST_LIMIT: u32 = 256;
@@ -156,10 +193,12 @@ pub struct AgentTemplateListPage {
 /// in its base agent's own digest, and that digest's domain moved
 /// (`agent-library-definition/v4` -> `/v5`), so every template digest moved
 /// with it. Bumping here is what makes a v1 template a typed rejection rather
-/// than a template whose recorded digest silently no longer re-derives.
-pub const AGENT_TEMPLATE_SCHEMA_VERSION: u16 = 2;
+/// than a template whose recorded digest silently no longer re-derives. 3
+/// brought the origin, the open model and policy and the reason a template can
+/// not be started.
+pub const AGENT_TEMPLATE_SCHEMA_VERSION: u16 = 3;
 /// Format-identity constant (RF-ADR-006), advanced with the schema version.
-pub const AGENT_TEMPLATE_DIGEST_DOMAIN: &[u8] = b"au-eg/agent-template-definition/v2";
+pub const AGENT_TEMPLATE_DIGEST_DOMAIN: &[u8] = b"au-eg/agent-template-definition/v3";
 
 const MAX_TEXT_BYTES: usize = 4 * 1024;
 const MAX_PARAMS: usize = 32;
@@ -200,6 +239,9 @@ pub struct TemplateInstanceRef {
     /// Parameter name -> the component it was bound to. Ordered, so an
     /// instance's digest does not depend on map iteration order.
     pub bindings: BTreeMap<String, ComponentDependency>,
+    /// What the template left to the installation, as it was put in.
+    #[serde(default, skip_serializing_if = "ResolvedDefaults::is_empty")]
+    pub resolved: ResolvedDefaults,
 }
 
 impl TemplateInstanceRef {
@@ -221,6 +263,9 @@ impl TemplateInstanceRef {
     }
 }
 
+/// The most characters a template's title or goal has.
+pub const MAX_TEMPLATE_PROSE_CHARS: usize = 1024;
+
 /// Caller-supplied inputs for one template revision.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -228,13 +273,25 @@ impl TemplateInstanceRef {
 pub struct AgentTemplateDraft {
     pub template_id: String,
     pub version: String,
-    /// The default agent. Valid and runnable on its own.
-    pub base: AgentLibraryEntryDraft,
+    /// The default agent. It can run once the installation's defaults are known.
+    pub base: TemplateBase,
     pub params: Vec<TemplateParam>,
     pub tenant_id: String,
     pub actor_scope: String,
     pub purpose_id: String,
     pub policy_digest: String,
+    /// Who made the template, and so who may change it.
+    #[serde(default)]
+    pub origin: TemplateOrigin,
+    /// Why no agent can be made of it; absent when one can.
+    #[serde(default)]
+    pub blocked: Option<TemplateBlock>,
+    /// Its name as a person reads it.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// Its job in a sentence, as plain text.
+    #[serde(default)]
+    pub goal: Option<String>,
 }
 
 /// One durable, published template revision.
@@ -245,12 +302,24 @@ pub struct AgentTemplateEntry {
     pub schema_version: u16,
     pub template_id: String,
     pub version: String,
-    pub base: AgentLibraryEntryDraft,
+    pub base: TemplateBase,
     pub params: Vec<TemplateParam>,
     pub tenant_id: String,
     pub actor_scope: String,
     pub purpose_id: String,
     pub policy_digest: String,
+    /// Who made the template, and so who may change it.
+    #[serde(default)]
+    pub origin: TemplateOrigin,
+    /// Why no agent can be made of it; absent when one can.
+    #[serde(default)]
+    pub blocked: Option<TemplateBlock>,
+    /// Its name as a person reads it.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// Its job in a sentence, as plain text.
+    #[serde(default)]
+    pub goal: Option<String>,
     pub entry_revision: u64,
     pub lifecycle: AgentLibraryLifecycle,
     pub definition_digest: String,
@@ -298,6 +367,10 @@ impl AgentTemplateEntry {
             actor_scope: draft.actor_scope,
             purpose_id: draft.purpose_id,
             policy_digest: draft.policy_digest,
+            origin: draft.origin,
+            blocked: draft.blocked,
+            title: draft.title,
+            goal: draft.goal,
             entry_revision,
             lifecycle,
             definition_digest,
@@ -313,31 +386,47 @@ impl AgentTemplateEntry {
         if self.lifecycle == AgentLibraryLifecycle::Retired {
             return Err("agent template entry is already retired".to_string());
         }
+        self.moved(AgentLibraryEvent::Retire, entry_revision, retired_at_ms)
+    }
+
+    /// The template of a pack that no longer holds its prompt. A later import that brings the
+    /// prompt again publishes the next revision.
+    pub fn withdraw(&self, entry_revision: u64, withdrawn_at_ms: u64) -> Result<Self, String> {
+        self.validate()?;
+        self.moved(AgentLibraryEvent::Withdraw, entry_revision, withdrawn_at_ms)
+    }
+
+    /// The same definition at a newer revision, in the state `event` leads to.
+    fn moved(
+        &self,
+        event: AgentLibraryEvent,
+        entry_revision: u64,
+        at: u64,
+    ) -> Result<Self, String> {
         if entry_revision <= self.entry_revision {
             return Err("agent template tombstone revision must advance".to_string());
         }
         let lifecycle = self
             .lifecycle
-            .apply(
-                crate::agent_library::agent_library_machine::AgentLibraryEvent::Retire,
-                &crate::agent_library::agent_library_machine::LifecycleFacts::native(),
-            )
-            .map_err(|refused| refused.to_string())?;
-        let retired = Self {
+            .apply(event, &self.lifecycle_facts())
+            .map_err(|refused| lifecycle_refusal_text(&refused))?;
+        let moved = Self {
             entry_revision,
             lifecycle,
-            updated_at_ms: retired_at_ms,
+            updated_at_ms: at,
             ..self.clone()
         };
-        retired.validate()?;
-        Ok(retired)
+        moved.validate()?;
+        Ok(moved)
     }
 
     pub fn validate(&self) -> Result<(), String> {
         if self.schema_version != AGENT_TEMPLATE_SCHEMA_VERSION {
             return Err("agent template entry schema version is unsupported".to_string());
         }
-        crate::agent_library::refuse_withdrawn("agent template", self.lifecycle)?;
+        if !self.lifecycle_facts().pack_member {
+            crate::agent_library::refuse_withdrawn("agent template", self.lifecycle)?;
+        }
         self.as_draft().validate()?;
         if self.entry_revision == 0 {
             return Err("agent template entry revision must start at one".to_string());
@@ -361,6 +450,18 @@ impl AgentTemplateEntry {
             actor_scope: self.actor_scope.clone(),
             purpose_id: self.purpose_id.clone(),
             policy_digest: self.policy_digest.clone(),
+            origin: self.origin.clone(),
+            blocked: self.blocked,
+            title: self.title.clone(),
+            goal: self.goal.clone(),
+        }
+    }
+
+    /// The facts the lifecycle machine asks for: only the template of a pack can be withdrawn and
+    /// come back.
+    fn lifecycle_facts(&self) -> LifecycleFacts {
+        LifecycleFacts {
+            pack_member: matches!(self.origin, TemplateOrigin::PackPrompt { .. }),
         }
     }
 
@@ -378,10 +479,17 @@ impl AgentTemplateEntry {
         &self,
         agent_id: &str,
         bindings: &BTreeMap<String, ComponentDependency>,
+        defaults: Option<&TemplateDefaults>,
     ) -> Result<AgentLibraryEntryDraft, String> {
         self.validate()?;
-        if self.lifecycle == AgentLibraryLifecycle::Retired {
-            return Err("a retired agent template cannot be instantiated".to_string());
+        refuse_not_published(self.lifecycle)?;
+        if let Some(reason) = self.blocked {
+            return Err(format!(
+                "{}: agent template '{}' can not be started: {}",
+                base::BLOCKED_CODE,
+                self.template_id,
+                reason.as_str()
+            ));
         }
         validate_text("agent_id", agent_id)?;
 
@@ -410,8 +518,7 @@ impl AgentTemplateEntry {
             }
         }
 
-        let mut draft = self.base.clone();
-        draft.agent_id = agent_id.to_string();
+        let (mut draft, resolved) = self.base.bind(agent_id, defaults)?;
         for param in &self.params {
             let Some(binding) = bindings.get(&param.name) else {
                 continue; // optional and unbound: the base component stands
@@ -437,6 +544,7 @@ impl AgentTemplateEntry {
             entry_revision: self.entry_revision,
             definition_digest: self.definition_digest.clone(),
             bindings: bindings.clone(),
+            resolved,
         });
         // A binding replaces components one for one. The instance keeps the
         // template's budget and its slot counts, so it can never hold more
@@ -444,6 +552,7 @@ impl AgentTemplateEntry {
         if draft.runtime.usage_limits != self.base.runtime.usage_limits
             || draft.runtime.retry_policy != self.base.runtime.retry_policy
             || draft.runtime.model_settings != self.base.runtime.model_settings
+            || draft.runtime.conduct != self.base.runtime.conduct
             || draft.tools.len() > self.base.tools.len()
             || draft.skills.len() > self.base.skills.len()
             || draft.runtime.toolset_refs.len() > self.base.runtime.toolset_refs.len()
@@ -457,6 +566,20 @@ impl AgentTemplateEntry {
         // caught here rather than at publish.
         draft.validate()?;
         Ok(draft)
+    }
+}
+
+/// Refuse a template that is not published now.
+pub fn refuse_not_published(lifecycle: AgentLibraryLifecycle) -> Result<(), String> {
+    match lifecycle {
+        AgentLibraryLifecycle::Published => Ok(()),
+        AgentLibraryLifecycle::Retired => {
+            Err("a retired agent template cannot be instantiated".to_string())
+        }
+        AgentLibraryLifecycle::Withdrawn => Err(
+            "a withdrawn agent template cannot be instantiated: its pack holds the prompt no more"
+                .to_string(),
+        ),
     }
 }
 
@@ -504,16 +627,21 @@ impl AgentTemplateDraft {
         validate_digest("policy_digest", &self.policy_digest)?;
         // The base must be a real agent. A template whose default does not
         // validate is a template that can produce nothing.
-        self.base.validate()?;
+        self.base.validate(self.blocked.is_none())?;
         if self.base.tenant_id != self.tenant_id {
             return Err("agent template base belongs to a different tenant".to_string());
         }
-        if self.base.instantiated_from.is_some() {
-            return Err(
-                "agent template base cannot itself be a template instance: templates of \
-                 templates would make an instance's provenance ambiguous"
-                    .to_string(),
-            );
+        if let TemplateOrigin::PackPrompt { connector, prompt } = &self.origin {
+            validate_text("connector", connector)?;
+            validate_text("prompt", prompt)?;
+        }
+        for (field, text) in [("title", &self.title), ("goal", &self.goal)] {
+            if let Some(text) = text {
+                validate_text(field, text)?;
+                if text.chars().count() > MAX_TEMPLATE_PROSE_CHARS {
+                    return Err(format!("agent template {field} is too long"));
+                }
+            }
         }
         if self.params.len() > MAX_PARAMS {
             return Err("agent template declares too many parameters".to_string());
@@ -560,20 +688,9 @@ impl AgentTemplateDraft {
     }
 }
 
-fn count_occurrences(
-    draft: &AgentLibraryEntryDraft,
-    component_id: &str,
-    kind: AgentComponentKind,
-) -> usize {
-    let mut all: Vec<&ComponentDependency> = vec![&draft.system_prompt, &draft.model_profile];
-    all.extend(&draft.tools);
-    all.extend(&draft.skills);
-    all.extend(&draft.ontologies);
-    all.extend(&draft.runtime.toolset_refs);
-    all.extend(&draft.runtime.output_validator_refs);
-    all.extend(draft.runtime.deps_contract.iter());
-    all.extend(draft.runtime.output_contract.iter());
-    all.iter()
+fn count_occurrences(base: &TemplateBase, component_id: &str, kind: AgentComponentKind) -> usize {
+    base.dependencies()
+        .iter()
         .filter(|dependency| dependency.component_id == component_id && dependency.kind == kind)
         .count()
 }
@@ -595,10 +712,7 @@ fn definition_digest(draft: &AgentTemplateDraft) -> String {
     put_text(&mut hasher, &draft.version);
     // The base's own digest, so a template's identity moves whenever its
     // default agent does.
-    put_text(
-        &mut hasher,
-        &crate::agent_library::draft_definition_digest(&draft.base),
-    );
+    hasher.update(draft.base.digest());
     let mut params = draft.params.clone();
     params.sort();
     hasher.update((params.len() as u64).to_be_bytes());
@@ -613,6 +727,11 @@ fn definition_digest(draft: &AgentTemplateDraft) -> String {
     put_text(&mut hasher, &draft.actor_scope);
     put_text(&mut hasher, &draft.purpose_id);
     put_text(&mut hasher, &draft.policy_digest);
+    draft.origin.put(&mut hasher);
+    let blocked = draft.blocked.map(TemplateBlock::as_str);
+    crate::agent_library::put_opt_text(&mut hasher, blocked);
+    crate::agent_library::put_opt_text(&mut hasher, draft.title.as_deref());
+    crate::agent_library::put_opt_text(&mut hasher, draft.goal.as_deref());
     format!("{DIGEST_PREFIX}{}", hex::encode(hasher.finalize()))
 }
 
@@ -656,6 +775,10 @@ fn validate_text(field: &str, value: &str) -> Result<(), String> {
 pub enum AgentTemplateMutationKind {
     Publish,
     Retire,
+    /// An import of a pack that no longer holds the prompt.
+    Withdraw,
+    /// An import of a pack that holds the prompt again.
+    Republish,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -712,6 +835,10 @@ pub struct AgentTemplateInstantiateRequest {
     pub agent_id: String,
     #[serde(default)]
     pub bindings: BTreeMap<String, ComponentDependency>,
+    /// What the installation uses for what the template leaves open. A template that pins its
+    /// model and its policy takes nothing of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defaults: Option<TemplateDefaults>,
 }
 
 impl AgentTemplateInstantiateRequest {
@@ -818,6 +945,7 @@ impl AgentTemplateOp {
         match self {
             Self::Publish { request } => {
                 request.context.validate()?;
+                refuse_pack_owned(&request.template.template_id, &request.template.origin)?;
                 request.template.validate()?;
                 if request.context.tenant_id != request.template.tenant_id {
                     return Err(
@@ -881,14 +1009,15 @@ impl AgentTemplateOutboxEvent {
             return Err("agent template outbox schema version is unsupported".to_string());
         }
         self.template.validate()?;
-        crate::agent_library::refuse_withdrawn("agent template", self.template.lifecycle)?;
-        let expected = match self.template.lifecycle {
-            AgentLibraryLifecycle::Published => AgentTemplateMutationKind::Publish,
-            AgentLibraryLifecycle::Retired | AgentLibraryLifecycle::Withdrawn => {
-                AgentTemplateMutationKind::Retire
-            }
+        let expected: &[AgentTemplateMutationKind] = match self.template.lifecycle {
+            AgentLibraryLifecycle::Published => &[
+                AgentTemplateMutationKind::Publish,
+                AgentTemplateMutationKind::Republish,
+            ],
+            AgentLibraryLifecycle::Retired => &[AgentTemplateMutationKind::Retire],
+            AgentLibraryLifecycle::Withdrawn => &[AgentTemplateMutationKind::Withdraw],
         };
-        if self.kind != expected {
+        if !expected.contains(&self.kind) {
             return Err(
                 "agent template outbox kind does not match the entry's lifecycle".to_string(),
             );
@@ -961,7 +1090,7 @@ mod tests {
         AgentTemplateDraft {
             template_id: "template:researcher".into(),
             version: "1.0.0".into(),
-            base: base(),
+            base: TemplateBase::of(base()).expect("no instance"),
             params: vec![
                 param(
                     "model",
@@ -975,6 +1104,10 @@ mod tests {
             actor_scope: "agent-builder".into(),
             purpose_id: "agent-construction".into(),
             policy_digest: digest('8'),
+            origin: TemplateOrigin::Request,
+            blocked: None,
+            title: None,
+            goal: None,
         }
     }
 
@@ -995,7 +1128,7 @@ mod tests {
         // template always has a working default, so instantiating with nothing
         // bound is meaningful rather than an error.
         let instance = template()
-            .instantiate("agent:researcher-default", &BTreeMap::new())
+            .instantiate("agent:researcher-default", &BTreeMap::new(), None)
             .expect("instantiates");
         assert_eq!(instance.model_profile.component_id, "model:opus");
         assert_eq!(instance.tools[0].component_id, "tool:web-search");
@@ -1011,7 +1144,7 @@ mod tests {
             dep("model:haiku", AgentComponentKind::ModelProfile, 'a'),
         )]);
         let instance = template()
-            .instantiate("agent:researcher-cheap", &bindings)
+            .instantiate("agent:researcher-cheap", &bindings, None)
             .expect("instantiates");
         let entry = AgentLibraryEntry::publish(instance, 1, 2_000)
             .expect("an instance publishes exactly like a hand-authored agent");
@@ -1037,6 +1170,7 @@ mod tests {
                     "model".to_string(),
                     dep("model:haiku", AgentComponentKind::ModelProfile, 'a'),
                 )]),
+                None,
             )
             .unwrap();
         let big = template()
@@ -1046,6 +1180,7 @@ mod tests {
                     "model".to_string(),
                     dep("model:opus", AgentComponentKind::ModelProfile, 'b'),
                 )]),
+                None,
             )
             .unwrap();
         assert_ne!(
@@ -1069,6 +1204,7 @@ mod tests {
                     "nonexistent".to_string(),
                     dep("model:haiku", AgentComponentKind::ModelProfile, 'a'),
                 )]),
+                None,
             )
             .expect_err("must be refused");
         assert!(
@@ -1087,6 +1223,7 @@ mod tests {
                     "nonexistent".to_string(),
                     dep("model:haiku", AgentComponentKind::ModelProfile, 'a'),
                 )]),
+                None,
             )
             .expect_err("an undeclared parameter widens the template");
         assert!(
@@ -1100,6 +1237,7 @@ mod tests {
                     "model".to_string(),
                     dep("tool:other", AgentComponentKind::Tool, 'a'),
                 )]),
+                None,
             )
             .expect_err("a component of another kind widens the template");
         assert!(wrong_kind.starts_with("BINDING_WIDENS_TEMPLATE: "));
@@ -1135,7 +1273,7 @@ mod tests {
         source.params[0].required = true;
         let entry = AgentTemplateEntry::publish(source, 1, 1_000).unwrap();
         let error = entry
-            .instantiate("agent:x", &BTreeMap::new())
+            .instantiate("agent:x", &BTreeMap::new(), None)
             .expect_err("must be refused");
         assert!(error.contains("is required"), "got: {error}");
     }
@@ -1149,6 +1287,7 @@ mod tests {
                     "model".to_string(),
                     dep("tool:other", AgentComponentKind::Tool, 'a'),
                 )]),
+                None,
             )
             .expect_err("must be refused");
         assert!(
@@ -1232,14 +1371,15 @@ mod tests {
     fn a_template_of_a_template_is_refused() {
         // A base that is itself an instance would make an instance's provenance
         // ambiguous: two templates would both claim it.
-        let mut source = draft();
-        source.base.instantiated_from = Some(TemplateInstanceRef {
+        let mut source = base();
+        source.instantiated_from = Some(TemplateInstanceRef {
             template_id: "template:other".into(),
             entry_revision: 1,
             definition_digest: digest('c'),
             bindings: BTreeMap::new(),
+            resolved: ResolvedDefaults::default(),
         });
-        let error = AgentTemplateEntry::publish(source, 1, 1_000).expect_err("must be refused");
+        let error = TemplateBase::of(source).expect_err("must be refused");
         assert!(error.contains("templates of"), "got: {error}");
     }
 
@@ -1255,6 +1395,7 @@ mod tests {
                     "search".to_string(),
                     dep("tool:summarize", AgentComponentKind::Tool, '4'),
                 )]),
+                None,
             )
             .expect_err("must be refused");
         assert!(error.contains("duplicate"), "got: {error}");
@@ -1264,7 +1405,7 @@ mod tests {
     fn a_retired_template_cannot_be_instantiated() {
         let retired = template().retire(2, 2_000).expect("retires");
         let error = retired
-            .instantiate("agent:x", &BTreeMap::new())
+            .instantiate("agent:x", &BTreeMap::new(), None)
             .expect_err("must be refused");
         assert!(error.contains("retired"), "got: {error}");
     }
@@ -1275,7 +1416,7 @@ mod tests {
         // templates with different defaults could share a digest.
         let baseline = template().definition_digest;
         let mut changed = draft();
-        changed.base.model_identity = "claude-haiku-4-5".into();
+        changed.base.role = "another role".into();
         assert_ne!(
             AgentTemplateEntry::publish(changed, 1, 1_000)
                 .unwrap()
@@ -1366,6 +1507,7 @@ mod tests {
                     entry_revision: None,
                     agent_id: "agent:cheap".into(),
                     bindings: BTreeMap::new(),
+                    defaults: None,
                 },
             },
         ] {
@@ -1404,6 +1546,7 @@ mod tests {
                 entry_revision: None,
                 agent_id: "agent:cheap".into(),
                 bindings,
+                defaults: None,
             },
         }
         .validate()
@@ -1422,6 +1565,7 @@ mod tests {
                 entry_revision: Some(0),
                 agent_id: "agent:cheap".into(),
                 bindings: BTreeMap::new(),
+                defaults: None,
             },
         }
         .validate()
@@ -1476,6 +1620,10 @@ mod tests {
             actor_scope: _,
             purpose_id: _,
             policy_digest: _,
+            origin: _,
+            blocked: _,
+            title: _,
+            goal: _,
         } = draft();
 
         type Mutator = (&'static str, fn(&mut AgentTemplateDraft));
@@ -1507,6 +1655,24 @@ mod tests {
             ("actor_scope", |d| d.actor_scope = "operator".into()),
             ("purpose_id", |d| d.purpose_id = "agent-rebuild".into()),
             ("policy_digest", |d| d.policy_digest = digest('a')),
+            ("origin", |d| {
+                d.origin = TemplateOrigin::PackPrompt {
+                    connector: "connector-a".into(),
+                    prompt: "researcher".into(),
+                }
+            }),
+            ("blocked", |d| {
+                d.blocked = Some(TemplateBlock::PromptArguments)
+            }),
+            ("title", |d| d.title = Some("Researcher".into())),
+            ("goal", |d| d.goal = Some("Finds sources.".into())),
+            ("base.model", |d| {
+                d.params.remove(0);
+                d.base.model = TemplateModel::InstallationDefault;
+            }),
+            ("base.policy", |d| {
+                d.base.policy = TemplatePolicy::InstallationDefault
+            }),
         ];
 
         let baseline = template().definition_digest;
@@ -1524,6 +1690,128 @@ mod tests {
             assert_ne!(
                 moved, baseline,
                 "{field} is stored but not covered by the definition digest"
+            );
+        }
+    }
+
+    /// The template a pack leaves to the installation: neither a model nor a policy.
+    fn open_template() -> AgentTemplateDraft {
+        let mut open = draft();
+        open.params.clear();
+        open.base.model = TemplateModel::InstallationDefault;
+        open.base.policy = TemplatePolicy::InstallationDefault;
+        open.base.runtime.conduct.guardrails.never = vec!["send mail".into()];
+        open.origin = TemplateOrigin::PackPrompt {
+            connector: "connector-a".into(),
+            prompt: "researcher".into(),
+        };
+        open
+    }
+
+    fn defaults() -> TemplateDefaults {
+        TemplateDefaults {
+            model: TemplateModelPin {
+                model_profile: dep("model:local", AgentComponentKind::ModelProfile, 'b'),
+                model_identity: "local".into(),
+            },
+            policy_digest: digest('c'),
+        }
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.14
+    #[test]
+    fn what_a_template_leaves_open_is_put_in_and_noted_at_the_start() {
+        let open = AgentTemplateEntry::publish(open_template(), 1, 1_000).unwrap();
+        let none = BTreeMap::new();
+        let refused = open.instantiate("agent:x", &none, None).unwrap_err();
+        assert!(
+            refused.starts_with(TEMPLATE_DEFAULT_UNRESOLVED.as_str()),
+            "{refused}"
+        );
+        let agent = open
+            .instantiate("agent:x", &none, Some(&defaults()))
+            .unwrap();
+        assert_eq!(agent.model_identity, "local");
+        assert_eq!(agent.policy_digest, digest('c'));
+        // The written limits come with the agent.
+        assert_eq!(agent.runtime.conduct, open.base.runtime.conduct);
+        let noted = agent.instantiated_from.clone().unwrap().resolved;
+        assert_eq!(noted.model, Some(defaults().model));
+        assert_eq!(noted.policy_digest, Some(digest('c')));
+        // Another default is another agent.
+        let mut other = defaults();
+        other.policy_digest = digest('d');
+        let other = open.instantiate("agent:x", &none, Some(&other)).unwrap();
+        let published = |draft| {
+            AgentLibraryEntry::publish(draft, 1, 1)
+                .unwrap()
+                .definition_digest
+        };
+        assert_ne!(published(agent), published(other));
+        // A pin of the template is not replaced by a default, and nothing is noted.
+        let pinned = template()
+            .instantiate("agent:x", &none, Some(&defaults()))
+            .unwrap();
+        assert_eq!(pinned.model_identity, "claude-opus-5");
+        assert_eq!(
+            pinned.instantiated_from.unwrap().resolved,
+            ResolvedDefaults::default()
+        );
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.14
+    #[test]
+    fn a_template_without_a_tool_is_kept_and_can_not_be_started() {
+        let mut bare = open_template();
+        bare.base.tools.clear();
+        AgentTemplateEntry::publish(bare.clone(), 1, 1_000).expect_err("it does not say why");
+        bare.blocked = Some(TemplateBlock::NoTool);
+        let kept = AgentTemplateEntry::publish(bare, 1, 1_000).unwrap();
+        let refused = kept.instantiate("agent:x", &BTreeMap::new(), Some(&defaults()));
+        let refused = refused.unwrap_err();
+        assert!(
+            refused.starts_with(TEMPLATE_NOT_STARTABLE.as_str()),
+            "{refused}"
+        );
+        assert!(refused.ends_with("no_tool"), "{refused}");
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.14
+    #[test]
+    fn only_the_template_of_a_pack_is_withdrawn_and_comes_back() {
+        let own = template().withdraw(2, 2_000).unwrap_err();
+        assert!(own.starts_with("WITHDRAWN_NOT_ALLOWED"), "{own}");
+        let packed = AgentTemplateEntry::publish(open_template(), 1, 1_000).unwrap();
+        let withdrawn = packed.withdraw(2, 2_000).unwrap();
+        assert_eq!(withdrawn.lifecycle, AgentLibraryLifecycle::Withdrawn);
+        withdrawn
+            .instantiate("agent:x", &BTreeMap::new(), Some(&defaults()))
+            .expect_err("a withdrawn template makes no agent");
+        // A request may not write it.
+        let refused = refuse_pack_owned(&packed.template_id, &packed.origin).unwrap_err();
+        assert!(
+            refused.starts_with(TEMPLATE_OF_A_PACK.as_str()),
+            "{refused}"
+        );
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.14
+    #[test]
+    fn an_open_template_keeps_its_form_over_both_encodings() {
+        let entry = AgentTemplateEntry::publish(open_template(), 1, 1_000).unwrap();
+        let json = serde_json::to_value(&entry).unwrap();
+        assert_eq!(json["base"]["model"]["source"], "installation_default");
+        let limits = &json["base"]["runtime"]["conduct"]["guardrails"];
+        assert_eq!(limits["enforcement"], "by_the_runner_not_the_engine");
+        assert_eq!(
+            serde_json::from_value::<AgentTemplateEntry>(json).unwrap(),
+            entry
+        );
+        for entry in [entry, template()] {
+            let bytes = rmp_serde::to_vec_named(&entry).unwrap();
+            assert_eq!(
+                rmp_serde::from_slice::<AgentTemplateEntry>(&bytes).unwrap(),
+                entry
             );
         }
     }

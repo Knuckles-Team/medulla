@@ -17,8 +17,8 @@ use tokio::sync::{oneshot, RwLock};
 
 use medulla_agent_types::agent_component::AgentComponentEntry;
 use medulla_catalog::connector::{
-    connector_catalog, connector_node, owns_node, prompt_targets, ConnectorSurface, Member,
-    MemberKind, ToolAction, CP,
+    connector_catalog, connector_node, owns_node, prompt_targets, AssetKind, ConnectorSurface,
+    Member, MemberKind, Template, ToolAction, CP,
 };
 use medulla_catalog::emit::CAT;
 use medulla_catalog_types::connector_pack::describe::StatedEffect;
@@ -236,19 +236,29 @@ async fn desired(
             .filter_map(|tool| Some((tool.tool.as_str(), action(tool.effect?))))
             .collect();
         let mut members = Vec::new();
+        // The tools and skills of the pack by the component a template pins.
+        let mut names: BTreeMap<String, (AssetKind, String)> = BTreeMap::new();
         for (member, entry) in store.published_pack_assets(&tenant, connector)? {
             let targets = if member.kind == PackEntryKind::Prompt {
                 let manifest = &member.engine_manifest_digest;
                 let body = read(manifest, member.body_sha256, member.body_length)?;
                 let body: Value = serde_json::from_slice(&body).unwrap_or_default();
-                body.get("definition")
-                    .map(prompt_targets)
-                    .unwrap_or_default()
+                prompt_targets(body.get("definition").unwrap_or(&body))
             } else {
                 Vec::new()
             };
-            members.push(asset(&member, &entry, targets, &stricter)?);
+            let asset = asset(&member, &entry, targets, &stricter)?;
+            let kind = match asset.kind {
+                MemberKind::Tool(_) => Some(AssetKind::Tool),
+                MemberKind::Skill => Some(AssetKind::Skill),
+                MemberKind::Prompt(_) => None,
+            };
+            if let Some(kind) = kind {
+                names.insert(member.component_id, (kind, asset.name.clone()));
+            }
+            members.push(asset);
         }
+        let templates = templates(&store, &tenant, connector, &members, &names)?;
         let plan = store.prepare_connector_pack_projection(&tenant, connector)?;
         let (mut declaration, mut classes) = (Value::Null, BTreeMap::new());
         for body in &plan.bodies {
@@ -269,6 +279,7 @@ async fn desired(
             connector: connector.as_str(),
             pack_digest: &digest,
             members: &members,
+            templates: &templates,
             declaration: &declaration,
             classes: &classes,
             owner: statement.owner.as_deref(),
@@ -280,6 +291,53 @@ async fn desired(
         medulla_rdf::mapping::parse_ntriples(&medulla_catalog::emit::to_ntriples(&triples))
     })
     .await
+}
+
+/// The published templates of the pack whose prompt the head holds.
+fn templates(
+    store: &AgentLibraryStore,
+    tenant: &str,
+    connector: &ResourceId,
+    members: &[Member],
+    names: &BTreeMap<String, (AssetKind, String)>,
+) -> Result<Vec<Template>, String> {
+    use medulla_agent_types::agent_library::AgentLibraryLifecycle::Published;
+    use medulla_agent_types::agent_template::{TemplateBlock, TemplateOrigin};
+    let prompts: BTreeSet<&str> = members
+        .iter()
+        .filter(|member| matches!(member.kind, MemberKind::Prompt(_)))
+        .map(|member| member.name.as_str())
+        .collect();
+    let mut found = Vec::new();
+    for template in store
+        .templates_of_connector(tenant, connector.as_str())?
+        .into_values()
+    {
+        let TemplateOrigin::PackPrompt { prompt, .. } = template.origin else {
+            continue;
+        };
+        if template.lifecycle != Published || !prompts.contains(prompt.as_str()) {
+            continue;
+        }
+        let pins = template.base.tools.iter().chain(&template.base.skills);
+        found.push(Template {
+            digest: template
+                .definition_digest
+                .trim_start_matches("sha256:")
+                .to_string(),
+            describes: medulla_h_admin_content::agent_library_projection::map::template_iri(
+                tenant,
+                &template.template_id,
+            ),
+            goal: template.goal,
+            blocked: template.blocked.map(TemplateBlock::as_str),
+            uses: pins
+                .filter_map(|pin| names.get(&pin.component_id).cloned())
+                .collect(),
+            prompt,
+        });
+    }
+    Ok(found)
 }
 
 fn action(effect: StatedEffect) -> ToolAction {

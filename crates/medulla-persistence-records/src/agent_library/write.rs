@@ -497,6 +497,12 @@ impl AgentLibraryStore {
         subject: &str,
         entry: &AgentLibraryEntryDraft,
     ) -> Result<(), String> {
+        super::super::agent_component::pins::require_framing_prompt(
+            write,
+            tenant_id,
+            subject,
+            &entry.system_prompt,
+        )?;
         let mut components = entry.dependencies();
         components.extend(
             entry

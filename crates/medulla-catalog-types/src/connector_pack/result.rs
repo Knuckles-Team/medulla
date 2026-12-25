@@ -151,6 +151,12 @@ pub enum PackWarningCode {
     // budget; the payload stays unverified and the pack imports without that
     // justification (MEDULLA-LEAN-JUSTIFICATION-R005).
     ProverBudgetExceeded,
+    // A prompt names a tool or a skill the pack does not hold: its agent template is stored
+    // without it (MEDULLA-TYPED-PACKS-R106.14).
+    PromptNameMissing,
+    // The engine derives no agent template from a prompt that describes an agent; the detail
+    // says why (MEDULLA-TYPED-PACKS-R106.14).
+    TemplateNotDerived,
 }
 
 /// One rejection, attributed to the entry that caused it where possible.

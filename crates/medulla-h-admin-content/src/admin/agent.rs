@@ -739,6 +739,12 @@ fn template_status(
         medulla_agent_types::agent_template::AgentTemplateMutationKind::Retire => {
             "agent-template:retire"
         }
+        medulla_agent_types::agent_template::AgentTemplateMutationKind::Withdraw => {
+            "agent-template:withdraw"
+        }
+        medulla_agent_types::agent_template::AgentTemplateMutationKind::Republish => {
+            "agent-template:republish"
+        }
     };
     request.context = match bind_status_context(store, req_id, verified, request.context, purpose) {
         Ok(context) => context,
