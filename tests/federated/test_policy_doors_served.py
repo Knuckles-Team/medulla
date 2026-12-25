@@ -998,7 +998,8 @@ def test_a_statement_tells_nothing_of_a_row_the_filter_hides(doors: Doors) -> No
 
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R706.13")
 def test_a_filter_that_cannot_work_is_refused_when_it_is_stored(doors: Doors) -> None:
-    before = _text(doors.sql(_sql("id, note")(doors)))
+    read = _sql("id, note", " ORDER BY id")(doors)
+    before = _text(doors.sql(read))
     for predicate, code, named in (
         ("Region IS NULL", "POLICY_NAME_UNKNOWN", "'region'"),
         ("regoin = 'eu' OR id = 'x'", "POLICY_NAME_UNKNOWN", "'region'"),
@@ -1010,7 +1011,7 @@ def test_a_filter_that_cannot_work_is_refused_when_it_is_stored(doors: Doors) ->
         assert code in str(refused.value), refused.value
         assert named in str(refused.value), refused.value
     # None of them was stored, so none of them binds.
-    assert _text(doors.sql(_sql("id, note")(doors))) == before
+    assert _text(doors.sql(read)) == before
 
 
 #: Each way a writer stores the properties of one node, by name.
