@@ -15,6 +15,7 @@ fn record(task_kind: &str) -> ScheduleRecord {
         spec: ScheduleSpec::OneShot { at_ms: 1 },
         task_kind: task_kind.into(),
         state: ScheduleState::Enabled,
+        before_wait: None,
         resumed_ms: 0,
         budget: ScheduleBudget {
             max_run_s: 3_600,

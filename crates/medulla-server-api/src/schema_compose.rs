@@ -1126,7 +1126,9 @@ ex:parent a owl:ReflexiveProperty .
         // +98 (MEDULLA-DURABLE-KERNEL-R862.1): the :RestoreRunMachine block.
         // +72 (MEDULLA-DURABLE-KERNEL-R862.18): the :BackupBundleMachine block.
         // +73 (MEDULLA-OBJECT-STORAGE-BACKEND-R002): the :ObjectRootMachine block.
-        assert_eq!(composed.ontology.len(), 33_170);
+        // +41 (MEDULLA-IDENTITY-R761.1.3): the state, events, guard and edges of
+        // :ScheduleMachine_AwaitingOwner.
+        assert_eq!(composed.ontology.len(), 33_211);
 
         let ontology_subjects: BTreeSet<String> = composed
             .ontology

@@ -3628,13 +3628,14 @@
 
 :ScheduleGuard a owl:Class ;
     rdfs:label "Schedule Guard"@en ;
-    rdfs:comment "A guard of the Schedule machine; the machine has none."@en ;
+    rdfs:comment "A guard of the Schedule machine."@en ;
     rdfs:subClassOf :TransitionGuard .
 
 :ScheduleMachine a :StateMachine ;
     rdfs:label "Schedule machine"@en ;
     :initialState :ScheduleMachine_Enabled ;
-    :hasState :ScheduleMachine_Enabled, :ScheduleMachine_Paused .
+    :hasState :ScheduleMachine_Enabled, :ScheduleMachine_Paused,
+        :ScheduleMachine_AwaitingOwner .
 
 :ScheduleMachine_Enabled a :ScheduleState ;
     rdfs:label "Schedule Enabled"@en ;
@@ -3644,11 +3645,24 @@
     rdfs:label "Schedule Paused"@en ;
     :storedForm "paused" .
 
+:ScheduleMachine_AwaitingOwner a :ScheduleState ;
+    rdfs:label "Schedule AwaitingOwner"@en ;
+    :storedForm "awaiting_owner" .
+
 :ScheduleMachine_Event_Pause a :ScheduleEvent ;
     rdfs:label "Schedule Pause"@en .
 
 :ScheduleMachine_Event_Resume a :ScheduleEvent ;
     rdfs:label "Schedule Resume"@en .
+
+:ScheduleMachine_Event_OwnerLost a :ScheduleEvent ;
+    rdfs:label "Schedule OwnerLost"@en .
+
+:ScheduleMachine_Event_OwnerRecorded a :ScheduleEvent ;
+    rdfs:label "Schedule OwnerRecorded"@en .
+
+:ScheduleMachine_Guard_WasEnabled a :ScheduleGuard ;
+    rdfs:label "Schedule WasEnabled"@en .
 
 :ScheduleMachine_S01 a :ScheduleTransition ;
     rdfs:label "Schedule S01"@en ;
@@ -3663,6 +3677,42 @@
     :fromState :ScheduleMachine_Paused ;
     :toState :ScheduleMachine_Enabled ;
     :firedBy :ScheduleMachine_Event_Resume .
+
+:ScheduleMachine_S03 a :ScheduleTransition ;
+    rdfs:label "Schedule S03"@en ;
+    :edgeId "S03" ;
+    :fromState :ScheduleMachine_Enabled ;
+    :toState :ScheduleMachine_AwaitingOwner ;
+    :firedBy :ScheduleMachine_Event_OwnerLost .
+
+:ScheduleMachine_S04 a :ScheduleTransition ;
+    rdfs:label "Schedule S04"@en ;
+    :edgeId "S04" ;
+    :fromState :ScheduleMachine_Paused ;
+    :toState :ScheduleMachine_AwaitingOwner ;
+    :firedBy :ScheduleMachine_Event_OwnerLost .
+
+:ScheduleMachine_S05 a :ScheduleTransition ;
+    rdfs:label "Schedule S05"@en ;
+    :edgeId "S05" ;
+    :fromState :ScheduleMachine_AwaitingOwner ;
+    :toState :ScheduleMachine_Enabled ;
+    :firedBy :ScheduleMachine_Event_OwnerRecorded ;
+    :guardedBy :ScheduleMachine_Guard_WasEnabled .
+
+:ScheduleMachine_S06 a :ScheduleTransition ;
+    rdfs:label "Schedule S06"@en ;
+    :edgeId "S06" ;
+    :fromState :ScheduleMachine_AwaitingOwner ;
+    :toState :ScheduleMachine_Paused ;
+    :firedBy :ScheduleMachine_Event_OwnerRecorded .
+
+:ScheduleMachine_S07 a :ScheduleTransition ;
+    rdfs:label "Schedule S07"@en ;
+    :edgeId "S07" ;
+    :fromState :ScheduleMachine_AwaitingOwner ;
+    :toState :ScheduleMachine_AwaitingOwner ;
+    :firedBy :ScheduleMachine_Event_Pause .
 
 
 # spec: MEDULLA-CQ-ORCH-R811.2

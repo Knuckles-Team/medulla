@@ -310,7 +310,9 @@ pub fn validate_group(group: Option<&str>, min_spacing_s: u64) -> Result<(), Sch
 
 #[cfg(test)]
 mod tests {
-    use medulla_types_contract::schedule_machine::{ScheduleState, SCHEDULE_MACHINE};
+    use medulla_types_contract::schedule_machine::{
+        ScheduleGuard, ScheduleState, SCHEDULE_MACHINE,
+    };
     use medulla_types_contract::transition_refused::{
         MachineEvent, MachineState, TransitionRefusalReason,
     };
@@ -327,6 +329,7 @@ mod tests {
             spec: ScheduleSpec::OneShot { at_ms: 1 },
             task_kind: "association.refresh".into(),
             state,
+            before_wait: None,
             resumed_ms: 0,
             budget: ScheduleBudget {
                 max_run_s: 10,
@@ -343,6 +346,9 @@ mod tests {
     fn every_legal_transition_applies() {
         for edge in SCHEDULE_MACHINE.edges {
             let mut holder = record(edge.from);
+            holder.before_wait = edge
+                .guard
+                .map(|ScheduleGuard::WasEnabled| ScheduleState::Enabled);
             holder
                 .transition(edge.event)
                 .unwrap_or_else(|e| panic!("edge {} refused: {e}", edge.id));

@@ -1022,7 +1022,7 @@ or make the schedule anew.
 **Schedules of an earlier release wait for their owner.** 3.3.5 did not store which agent a
 schedule runs as, so 3.3.6 runs none of them before its owner confirms it:
 
-- `ScheduleGet` and `ScheduleList` show such a schedule as `paused`, `ScheduleTicks` shows its
+- `ScheduleGet` and `ScheduleList` show the new state `awaiting_owner` for it, `ScheduleTicks` shows its
   windows as `refused` with `SCHEDULE_NO_ORIGINATOR`, and the engine logs the number for each graph
   once after it starts.
 - One `ScheduleResume` with the name of the schedule confirms it and changes nothing else. The owner

@@ -55,35 +55,80 @@ fn typed<M: MethodResult>(req_id: u64, result: Result<M::Body, String>) -> Respo
 }
 
 impl ScheduleCall<'_> {
-    /// Whether `record` waits for its owner. An engine without sign-in runs every schedule as
-    /// the one local caller.
-    fn waits(&self, record: &ScheduleRecord) -> bool {
-        self.verified_context.is_authenticated() && waits_for_owner(record)
+    /// Whether the engine has sign-in. One without it runs every schedule as the one local caller.
+    fn signed_in(&self) -> bool {
+        self.verified_context.is_authenticated()
     }
 }
 
-/// Whether `record` names no agent that is its owner, as every record of a release without the
-/// `originator` field does. It fires nothing until its owner resumes it
-/// (MEDULLA-IDENTITY-R761.1.3).
-pub(super) fn waits_for_owner(record: &ScheduleRecord) -> bool {
-    !medulla_kernel::authority_guard::names_agent(&record.owner, &record.originator)
+/// What a person asks a schedule to do.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Switch {
+    Pause,
+    Resume,
 }
 
-/// The served form of `record`. One that waits for its owner reads as paused, because it fires
-/// nothing and a resume starts it.
-fn view(call: &ScheduleCall<'_>, record: ScheduleRecord) -> Result<ScheduleView, String> {
-    let state = if call.waits(&record) {
-        ScheduleState::Paused
-    } else {
-        record.state
+impl Switch {
+    fn event(self) -> ScheduleEvent {
+        match self {
+            Self::Pause => ScheduleEvent::Pause,
+            Self::Resume => ScheduleEvent::Resume,
+        }
+    }
+
+    /// The state the switch leaves a schedule with an owner in.
+    fn target(self) -> ScheduleState {
+        match self {
+            Self::Pause => ScheduleState::Paused,
+            Self::Resume => ScheduleState::Enabled,
+        }
+    }
+}
+
+/// Whether `record` names an agent that is its owner. A record of a release without the
+/// `originator` field does not (MEDULLA-IDENTITY-R761.1.3).
+pub(super) fn names_its_owner(record: &ScheduleRecord) -> bool {
+    medulla_kernel::authority_guard::names_agent(&record.owner, &record.originator)
+}
+
+/// The stored `body` of a schedule. A record of a release without the state `awaiting_owner`, and
+/// one written while the engine had no sign-in, moves to it here when it does not name its owner;
+/// its next write stores that. Without sign-in the one local caller owns every schedule.
+pub(super) fn read_body(body: &str, signed_in: bool) -> Result<ScheduleRecord, String> {
+    let mut record: ScheduleRecord =
+        serde_json::from_str(body).map_err(|e| format!("INTERNAL: schedule body invalid: {e}"))?;
+    let waits = record.state == ScheduleState::AwaitingOwner;
+    let event = match signed_in {
+        true if !waits && !names_its_owner(&record) => ScheduleEvent::OwnerLost,
+        false if waits => ScheduleEvent::OwnerRecorded,
+        _ => return Ok(record),
     };
+    record.transition(event).map_err(|e| e.to_string())?;
+    Ok(record)
+}
+
+/// Name the caller as the owner of the runs of `record`: the schedule goes back to the state it
+/// had before it waited, or waits when the caller acts for somebody else.
+fn record_owner(call: &ScheduleCall<'_>, record: &mut ScheduleRecord) -> Result<(), String> {
+    record.originator = schedule_originator(call.authority);
+    let waits = record.state == ScheduleState::AwaitingOwner;
+    let event = match call.signed_in() && !names_its_owner(record) {
+        true if !waits => ScheduleEvent::OwnerLost,
+        false if waits => ScheduleEvent::OwnerRecorded,
+        _ => return Ok(()),
+    };
+    record.transition(event).map_err(|e| e.to_string())
+}
+
+/// The served form of `record`.
+fn view(record: ScheduleRecord) -> Result<ScheduleView, String> {
     Ok(ScheduleView {
         spec: serde_json::to_value(&record.spec).map_err(|e| e.to_string())?,
         name: record.name,
         owner: record.owner,
         tenant: record.tenant,
         task_kind: record.task_kind,
-        state,
+        state: record.state,
         resumed_ms: record.resumed_ms,
         max_run_s: record.budget.max_run_s,
         max_tokens: record.budget.max_tokens,
@@ -130,8 +175,9 @@ fn load(
     core: &medulla_graph_core::graph::GraphCore,
     tenant: &str,
     name: &str,
+    signed_in: bool,
 ) -> Result<ScheduleRecord, String> {
-    load_with_body(core, tenant, name).map(|(record, _)| record)
+    load_with_body(core, tenant, name, signed_in).map(|(record, _)| record)
 }
 
 /// One stored schedule, and its body as the row holds it.
@@ -139,17 +185,14 @@ fn load_with_body(
     core: &medulla_graph_core::graph::GraphCore,
     tenant: &str,
     name: &str,
+    signed_in: bool,
 ) -> Result<(ScheduleRecord, String), String> {
     let not_found = || format!("{SCHEDULE_NOT_FOUND}: {name}");
     let raw = core
         .get_node_properties(&ScheduleRecord::node_id(tenant, name))
         .ok_or_else(not_found)?;
-    Ok((decode(&raw)?, stored_body(&raw)?))
-}
-
-fn decode(raw: &[u8]) -> Result<ScheduleRecord, String> {
-    serde_json::from_str(&stored_body(raw)?)
-        .map_err(|e| format!("INTERNAL: schedule body invalid: {e}"))
+    let body = stored_body(&raw)?;
+    Ok((read_body(&body, signed_in)?, body))
 }
 
 /// The body of a stored schedule row, as the row holds it.
@@ -241,8 +284,9 @@ async fn commit_confirmed(
     match response.result {
         Some(ResultPayload::Bool(false)) | Some(ResultPayload::Json(Value::Bool(false))) => {
             let core = core_of(call, graph).await?;
-            let present = load(&core, call.verified_context.tenant(), &record.name)?;
-            Err(changed(&view(call, present)?))
+            let tenant = call.verified_context.tenant();
+            let present = load(&core, tenant, &record.name, call.signed_in())?;
+            Err(changed(&view(present)?))
         }
         _ => Ok(()),
     }
@@ -307,6 +351,7 @@ fn schedule_originator(authority: &CarrierAuthority) -> String {
 struct SeenSchedules {
     core: Arc<medulla_graph_core::graph::GraphCore>,
     reader: GraphReadAuthority,
+    signed_in: bool,
 }
 
 impl SeenSchedules {
@@ -317,7 +362,11 @@ impl SeenSchedules {
             &call.state.read().await.isolation,
         )?;
         reader.attach_source(&core);
-        Ok(Self { core, reader })
+        Ok(Self {
+            core,
+            reader,
+            signed_in: call.signed_in(),
+        })
     }
 
     /// The schedule `name` of `tenant`, refused as an absent one when the caller does not see it.
@@ -326,7 +375,7 @@ impl SeenSchedules {
         if !self.reader.row_readable(&self.core, &id) {
             return Err(format!("{SCHEDULE_NOT_FOUND}: {name}"));
         }
-        load(&self.core, tenant, name)
+        load(&self.core, tenant, name, self.signed_in)
     }
 
     fn all(&self, tenant: &str) -> Result<Vec<ScheduleRecord>, String> {
@@ -341,7 +390,7 @@ impl SeenSchedules {
                 continue;
             }
             if let Some(raw) = self.core.get_node_properties(id) {
-                records.push(decode(&raw)?);
+                records.push(read_body(&stored_body(&raw)?, self.signed_in)?);
             }
         }
         records.sort_by(|a, b| a.name.cmp(&b.name));
@@ -393,24 +442,26 @@ pub(super) async fn create_schedule(
         {
             return Err(format!("{SCHEDULE_EXISTS}: {name}"));
         }
-        let record = ScheduleRecord {
+        let mut record = ScheduleRecord {
             name,
             // The owner's hashed principal scope: the key its fired jobs are owned by.
             owner: call.authority.actor_scope().to_string(),
-            originator: schedule_originator(call.authority),
+            originator: String::new(),
             tenant,
             spec: parse_spec(spec)?,
             task_kind,
             state: ScheduleState::default(),
+            before_wait: None,
             resumed_ms: 0,
             budget: policy.budget(None),
             exclusion_group: policy.exclusion_group,
             min_spacing_s: policy.min_spacing_s.unwrap_or(0),
         };
+        record_owner(&call, &mut record)?;
         record.validate().map_err(refuse)?;
         record.spec.refuse_past(unix_ms() as u64).map_err(refuse)?;
         commit(&call, &graph, upsert_op(&call, &record)?).await?;
-        view(&call, record)
+        view(record)
     }
     .await;
     typed::<JobScheduleCreate>(call.req_id, result)
@@ -419,7 +470,7 @@ pub(super) async fn create_schedule(
 pub(super) async fn get(call: ScheduleCall<'_>, graph: String, name: String) -> Response {
     let result = async {
         let seen = SeenSchedules::open(&call, &graph).await?;
-        view(&call, seen.load(call.verified_context.tenant(), &name)?)
+        view(seen.load(call.verified_context.tenant(), &name)?)
     }
     .await;
     typed::<JobScheduleGet>(call.req_id, result)
@@ -435,7 +486,12 @@ pub(super) async fn update(
 ) -> Response {
     let result = async {
         let core = core_of(&call, &graph).await?;
-        let existing = load(&core, call.verified_context.tenant(), &name)?;
+        let existing = load(
+            &core,
+            call.verified_context.tenant(),
+            &name,
+            call.signed_in(),
+        )?;
         existing
             .authorize_write(call.authority.actor_scope())
             .map_err(refuse)?;
@@ -443,20 +499,20 @@ pub(super) async fn update(
         if spec != existing.spec {
             spec.refuse_past(unix_ms() as u64).map_err(refuse)?;
         }
-        let record = ScheduleRecord {
+        let mut record = ScheduleRecord {
             spec,
             task_kind,
             budget: policy.budget(Some(existing.budget)),
             exclusion_group: policy.exclusion_group.or(existing.exclusion_group.clone()),
             min_spacing_s: policy.min_spacing_s.unwrap_or(existing.min_spacing_s),
-            // The owner's update re-binds the originator (a schedule stored before the field
-            // gains one the moment its owner updates it).
-            originator: schedule_originator(call.authority),
             ..existing
         };
+        // The owner's update re-binds the originator (a schedule stored before the field
+        // gains one the moment its owner updates it).
+        record_owner(&call, &mut record)?;
         record.validate().map_err(refuse)?;
         commit(&call, &graph, upsert_op(&call, &record)?).await?;
-        view(&call, record)
+        view(record)
     }
     .await;
     typed::<JobScheduleUpdate>(call.req_id, result)
@@ -465,7 +521,12 @@ pub(super) async fn update(
 pub(super) async fn delete(call: ScheduleCall<'_>, graph: String, name: String) -> Response {
     let result = async {
         let core = core_of(&call, &graph).await?;
-        let existing = load(&core, call.verified_context.tenant(), &name)?;
+        let existing = load(
+            &core,
+            call.verified_context.tenant(),
+            &name,
+            call.signed_in(),
+        )?;
         existing
             .authorize_write(call.authority.actor_scope())
             .map_err(refuse)?;
@@ -486,7 +547,7 @@ pub(super) async fn list(call: ScheduleCall<'_>, graph: String) -> Response {
             schedules: seen
                 .all(call.verified_context.tenant())?
                 .into_iter()
-                .map(|record| view(&call, record))
+                .map(view)
                 .collect::<Result<_, _>>()?,
         })
     }
@@ -496,10 +557,10 @@ pub(super) async fn list(call: ScheduleCall<'_>, graph: String) -> Response {
 
 /// Pause or resume a schedule. The owner only; a repeated pause or resume answers with the
 /// unchanged record and writes nothing, so both are idempotent. The state is written only
-/// through `ScheduleState::apply`.
+/// through `ScheduleRecord::transition`.
 ///
 /// A resume also confirms a schedule that waits for its owner: from then on it runs as the agent
-/// of the caller. An administrator may confirm the one of somebody else, which makes it the
+/// of the caller. A pause leaves it waiting; it is paused when its owner is recorded. An administrator may confirm the one of somebody else, which makes it the
 /// administrator's own. An `agent_run` is only its owner's to confirm: its task names the text of
 /// the run by the schedule, and that text is the owner's.
 ///
@@ -509,13 +570,15 @@ pub(super) async fn set_state(
     call: ScheduleCall<'_>,
     graph: String,
     name: String,
-    event: ScheduleEvent,
+    switch: Switch,
     seen: Option<Value>,
 ) -> Response {
     let result = async {
         let core = core_of(&call, &graph).await?;
-        let (existing, read) = load_with_body(&core, call.verified_context.tenant(), &name)?;
-        let confirms = event == ScheduleEvent::Resume && call.waits(&existing);
+        let tenant = call.verified_context.tenant();
+        let (existing, read) = load_with_body(&core, tenant, &name, call.signed_in())?;
+        let waits = existing.state == ScheduleState::AwaitingOwner;
+        let confirms = switch == Switch::Resume && waits;
         let owned = existing.authorize_write(call.authority.actor_scope());
         let takes_over = owned.is_err()
             && confirms
@@ -524,7 +587,7 @@ pub(super) async fn set_state(
         if !takes_over {
             owned.map_err(refuse)?;
         }
-        let present = view(&call, existing.clone())?;
+        let present = view(existing.clone())?;
         let known = match &seen {
             Some(seen) => is_present(seen, &present)?,
             None => !takes_over,
@@ -532,14 +595,19 @@ pub(super) async fn set_state(
         if !known {
             return Err(changed(&present));
         }
-        if existing.state == ScheduleState::target(event) && !confirms {
+        let left_in = if waits {
+            existing.before_wait
+        } else {
+            Some(existing.state)
+        };
+        if left_in == Some(switch.target()) && !confirms {
             return Ok(present);
         }
         let mut record = existing;
         if confirms {
             record.owner = call.authority.actor_scope().to_string();
-            record.originator = schedule_originator(call.authority);
-            if waits_for_owner(&record) {
+            record_owner(&call, &mut record)?;
+            if record.state == ScheduleState::AwaitingOwner {
                 return Err(refuse(ScheduleError::new(
                     INVALID_SCHEDULE,
                     "an agent that acts for somebody else cannot start a schedule; resume it with \
@@ -547,10 +615,12 @@ pub(super) async fn set_state(
                 )));
             }
         }
-        if record.state != ScheduleState::target(event) {
-            record.transition(event).map_err(|e| e.to_string())?;
+        if record.state != switch.target() {
+            record
+                .transition(switch.event())
+                .map_err(|e| e.to_string())?;
         }
-        if event == ScheduleEvent::Resume {
+        if switch == Switch::Resume {
             record.resumed_ms = unix_ms() as u64;
         }
         if confirms {
@@ -558,12 +628,12 @@ pub(super) async fn set_state(
         } else {
             commit(&call, &graph, upsert_op(&call, &record)?).await?;
         }
-        view(&call, record)
+        view(record)
     }
     .await;
-    match event {
-        ScheduleEvent::Pause => typed::<JobSchedulePause>(call.req_id, result),
-        ScheduleEvent::Resume => typed::<JobScheduleResume>(call.req_id, result),
+    match switch {
+        Switch::Pause => typed::<JobSchedulePause>(call.req_id, result),
+        Switch::Resume => typed::<JobScheduleResume>(call.req_id, result),
     }
 }
 
@@ -645,7 +715,7 @@ pub(super) async fn calendar(
         let mut entries = Vec::new();
         let mut logs = Vec::new();
         for record in &records {
-            if record.state == ScheduleState::Enabled && !call.waits(record) {
+            if record.state == ScheduleState::Enabled {
                 for at_ms in record.spec.due_windows(from_ms, to_ms).map_err(refuse)? {
                     entries.push(ScheduleCalendarEntry {
                         schedule_id: record.name.clone(),
@@ -672,4 +742,55 @@ pub(super) async fn calendar(
     }
     .await;
     typed::<JobScheduleCalendar>(call.req_id, result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stored(state: &str, originator: &str) -> String {
+        json!({
+            "name": "nightly",
+            "owner": "alice",
+            "tenant": "t1",
+            "spec": {"one_shot": {"at_ms": 1}},
+            "task_kind": "association.refresh",
+            "state": state,
+            "budget": {"max_run_s": 1, "max_tokens": 1, "period_s": 1},
+            "originator": originator,
+        })
+        .to_string()
+    }
+
+    // spec: MEDULLA-IDENTITY-R761.1.3
+    // spec: MEDULLA-PLACEMENT-R751.756
+    #[test]
+    fn a_record_of_the_last_release_that_names_no_owner_waits_for_it() {
+        for (state, before) in [
+            ("enabled", ScheduleState::Enabled),
+            ("paused", ScheduleState::Paused),
+        ] {
+            let read = read_body(&stored(state, ""), true).unwrap();
+            assert_eq!(read.state, ScheduleState::AwaitingOwner);
+            assert_eq!(read.before_wait, Some(before));
+
+            // Its next write stores that, and a later read finds it as it is.
+            let written = serde_json::to_string(&read).unwrap();
+            assert_eq!(read_body(&written, true).unwrap(), read);
+            // The one caller of an engine without sign-in owns every schedule.
+            assert_eq!(read_body(&written, false).unwrap().state, before);
+
+            let named = read_body(&stored(state, "alice"), true).unwrap();
+            assert_eq!((named.state, named.before_wait), (before, None));
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R761.1.3
+    #[test]
+    fn a_waiting_record_is_not_started_by_the_names_it_holds() {
+        let mut waiting: Value = serde_json::from_str(&stored("awaiting_owner", "alice")).unwrap();
+        waiting["before_wait"] = "enabled".into();
+        let read = read_body(&waiting.to_string(), true).unwrap();
+        assert_eq!(read.state, ScheduleState::AwaitingOwner);
+    }
 }
