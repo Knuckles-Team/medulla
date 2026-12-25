@@ -69,6 +69,21 @@ pub fn marked_row_work() -> Option<MarkedRowWork> {
     MARKED_ROW_WORK.try_with(|work| *work).ok()
 }
 
+tokio::task_local! {
+    static DELETED_AT_VERSION: u64;
+}
+
+/// Run `deletion`, which removes a graph only while it stands at `version`: what somebody else has
+/// written since is not removed with it (MEDULLA-FEDERATED-QUERY-R749.4).
+pub async fn deleting_at_version<F: std::future::Future>(version: u64, deletion: F) -> F::Output {
+    DELETED_AT_VERSION.scope(version, deletion).await
+}
+
+/// The version the deletion of the current task was decided at, if it names one.
+pub fn deleted_at_version() -> Option<u64> {
+    DELETED_AT_VERSION.try_with(|version| *version).ok()
+}
+
 /// Serve `future` for a writer that may, or may not, write governance records
 /// (MEDULLA-IDENTITY-R760.8). The dispatcher sets it once from the verified identity of the
 /// request, and the replicated apply sets it from the entry the leader judged.
