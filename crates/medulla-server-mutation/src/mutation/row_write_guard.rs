@@ -55,7 +55,7 @@ fn refuse_foreign_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Result<(
     // MEDULLA-IDENTITY-R760.8: a governance record is written by a System identity only. The
     // admin capability does not stand for it, so this runs before the privileged shortcut,
     // and a write with no verified caller is not a System write: it fails closed.
-    let system = writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous);
+    let system = writer_is_system(ctx.isolation, ctx.caller);
     medulla_server_api_knob_config::media_rows::refuse_named_media_rows(method)?;
     medulla_row_guards::governance_guard::refuse_governance_write(
         method,
@@ -123,20 +123,23 @@ pub fn with_readable_ends(
     if super::consensus_apply_is_authorized() {
         return Ok(method);
     }
-    let writer = caller.filter(|_| !anonymous).map(|agent| RowWriter {
-        isolation,
-        agent,
-        principal: None,
-        tenant,
-        scopes: scopes_of(read_authority),
-    });
+    let system = writer_is_system(isolation, caller);
+    let writer = caller
+        .filter(|_| !(anonymous && system))
+        .map(|agent| RowWriter {
+            isolation,
+            agent,
+            principal: None,
+            tenant,
+            scopes: scopes_of(read_authority),
+        });
     // A row a write replaces keeps its markings, whoever writes it.
     let method =
         medulla_server_api_knob_config::caller_rows::keep_markings(core, writer.as_ref(), method);
     let Some(writer) = writer else {
         return Ok(method);
     };
-    if !writer_is_system(isolation, caller, anonymous) {
+    if !system {
         medulla_row_guards::governance_guard::refuse_reserved_ends(&method)?;
     }
     writer.with_readable_ends(core, method)
@@ -190,7 +193,7 @@ fn scopes_of(read_authority: Option<&GraphReadAuthority>) -> &[String] {
 /// apply the leader has judged. The rules themselves let `System` pass, except for the markings
 /// of a row.
 fn judged_writer<'a>(ctx: &MutationCtx<'a>) -> Option<RowWriter<'a>> {
-    if ctx.anonymous || super::consensus_apply_is_authorized() {
+    if is_local_owner(ctx) || super::consensus_apply_is_authorized() {
         return None;
     }
     ctx.caller.map(|agent| RowWriter {
@@ -326,7 +329,7 @@ pub(super) fn statement_rows<'a>(
     }
     let engine = !runs_on_a_copy(method)?
         || super::consensus_apply_is_authorized()
-        || (writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous)
+        || (writer_is_system(ctx.isolation, ctx.caller)
             && (ctx.anonymous || ctx.read_authority.is_none()));
     let caller = if engine {
         StatementCaller::System
@@ -401,7 +404,7 @@ pub(super) fn staged_owner(
             | StatusWriter::FinanceRecords
             | StatusWriter::EditMachine
     ) || marked_row_work() == Some(MarkedRowWork::ParticipantRecord);
-    if writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous)
+    if writer_is_system(ctx.isolation, ctx.caller)
         || method.write_family() == Some(MethodWriteFamily::Broker)
         || keeps_records
     {
@@ -428,7 +431,7 @@ pub(super) fn restores_an_image(ctx: &MutationCtx<'_>, method: &Method) -> bool 
     matches!(
         method,
         Method::FromMsgpack { .. } | Method::ApplyLedger { .. } | Method::Reconcile { .. }
-    ) && (writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous)
+    ) && (writer_is_system(ctx.isolation, ctx.caller)
         || ctx
             .caller
             .is_some_and(|caller| ctx.isolation.has_admin_capability(caller)))
@@ -448,7 +451,7 @@ pub(super) fn record_writes(ctx: &MutationCtx<'_>) -> RecordWrites {
     if super::consensus_apply_is_authorized() {
         medulla_kernel::kernel::dispatch_support::record_writes()
     } else {
-        RecordWrites::of_system(writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous))
+        RecordWrites::of_system(writer_is_system(ctx.isolation, ctx.caller))
             .with_states(medulla_kernel::kernel::dispatch_support::record_writes().states())
     }
 }
@@ -464,15 +467,20 @@ pub(super) fn commit_writes(ctx: &MutationCtx<'_>, methods: &[Method]) -> Record
     }
 }
 
-/// Whether the writer is the process itself: a registered System identity, or the one owner
-/// of an explicit anonymous local store (the server-set origin, never a caller-supplied key).
-/// A write with no verified caller is neither, so it is judged as any other writer is.
+/// Whether the caller of `ctx` is the owner of an instance without sign-in. A program that such an
+/// instance knows by a name of its own is judged by that name.
+fn is_local_owner(ctx: &MutationCtx<'_>) -> bool {
+    ctx.anonymous && writer_is_system(ctx.isolation, ctx.caller)
+}
+
+/// Whether the writer is a registered System identity. The owner of an instance without sign-in
+/// is registered as one when it starts. A write with no verified caller is none, so it is judged
+/// as any other writer is.
 ///
 /// The one place every governance judgement asks this question.
 pub fn writer_is_system(
     isolation: &medulla_isolation::isolation::IsolationLayer,
     caller: Option<&str>,
-    anonymous: bool,
 ) -> bool {
-    anonymous || caller.is_some_and(|caller| isolation.is_system(caller))
+    caller.is_some_and(|caller| isolation.is_system(caller))
 }

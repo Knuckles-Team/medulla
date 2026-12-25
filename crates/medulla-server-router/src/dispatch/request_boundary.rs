@@ -239,7 +239,6 @@ async fn dispatch_inner(
         RecordWrites::of_system(medulla_server_mutation::mutation::writer_is_system(
             &current.isolation,
             req.agent_id.as_deref(),
-            current.local_anonymous,
         ))
     };
     medulla_kernel::kernel::dispatch_support::with_record_writes(

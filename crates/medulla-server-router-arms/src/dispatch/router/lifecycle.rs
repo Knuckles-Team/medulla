@@ -693,10 +693,8 @@ impl<'a> Deleter<'a> {
 
     /// Whether the caller may remove governance records with the graph (MEDULLA-IDENTITY-R760.8).
     fn removes_records(self, state: &ServerState) -> bool {
-        state.local_anonymous
-            || self
-                .agent
-                .is_some_and(|agent| state.isolation.is_system(agent))
+        self.agent
+            .is_some_and(|agent| state.isolation.is_system(agent))
     }
 }
 

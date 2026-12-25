@@ -1128,12 +1128,9 @@ async fn forget_unread_candidates(
     candidates: &mut documents::LshCandidates,
 ) {
     use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
-    let (isolation, anonymous) = {
-        let state = ctx.state.read().await;
-        (state.isolation.clone(), state.local_anonymous)
-    };
-    // The one owner of an anonymous local store reads every row.
-    if anonymous || candidates.members.is_empty() {
+    let isolation = ctx.state.read().await.isolation.clone();
+    // A System identity reads every row.
+    if isolation.is_system(ctx.verified.agent_id()) || candidates.members.is_empty() {
         return;
     }
     let sender = medulla_server_api_knob_config::caller_rows::RowWriter {

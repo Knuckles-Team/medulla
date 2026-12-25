@@ -424,9 +424,8 @@ async fn stored_registration(
     let view = registered_server_view(node_id, &blob, 0)?;
     let agent = verified.agent_id();
     let isolation = &current.isolation;
-    // Without `security` no row has an owner, and the local owner is nobody's guest.
+    // Without `security` no row has an owner.
     let may_change = !cfg!(feature = "security")
-        || current.local_anonymous
         || verified.allows_action(CHANGE_REGISTRATION)
         || isolation.is_system(agent)
         || isolation.has_admin_capability(agent)

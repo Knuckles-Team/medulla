@@ -415,7 +415,6 @@ fn writer_now(
         system: medulla_server_mutation::mutation::writer_is_system(
             &state.isolation,
             Some(context.agent_id()),
-            state.local_anonymous,
         ),
     })
 }
