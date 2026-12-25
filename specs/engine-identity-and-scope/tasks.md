@@ -508,6 +508,12 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: ACCESS_DENIED, INVALID_ARGUMENT.
   - Size: M, 1 PR, 6 hours.
   - Accept: `pytest tests/identity/test_what_holds_for_a_call_served.py -q`.
+- [ ] T3427 [US1] MEDULLA-IDENTITY-R946 Commit the audit entries that wait together in one commit
+  - Files: `crates/medulla-persistence/src/redb_backend/writer_commands.rs`, `crates/medulla-persistence/src/redb_backend/writer_thread.rs`, `crates/medulla-store/src/redb_store/operation_audit.rs`.
+  - Outcome: several entries that wait together make one commit; the chain verifies and equals the chain of the same entries one after the other; a refused entry between two good ones leaves both; a failed commit refuses all and the next entry continues the old chain
+  - Refusal triggers: AUDIT_WRITER_UNAVAILABLE.
+  - Size: S, 1 PR, 4 hours.
+  - Accept: `cargo nextest run -E 'test(waiting_audit_entries_share_one_commit_and_keep_the_chain)'`.
 - [ ] T3392 [US1] MEDULLA-IDENTITY-R003.10 Answer the topology of a single engine without sign-in
   - Files: `crates/medulla-h-graph/src/topology.rs`, `medulla/client.py`, `tests/test_native_no_auth_served.py`.
   - Outcome: an anonymous caller gets the topology with no groups; a verified caller gets no answer from an engine without a secret
