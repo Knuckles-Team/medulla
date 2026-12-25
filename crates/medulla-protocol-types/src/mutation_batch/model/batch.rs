@@ -9,6 +9,8 @@ use medulla_types_contract::contract::Digest256;
 /// Reserved maintenance kind for one EH-557 replacement intent. Admission of
 /// this shape still requires the private, verified Raft top-up transition.
 pub const REPOSITORY_ENRICHMENT_TOP_UP_KIND: &str = "repository_enrichment_top_up";
+/// How the incarnation of a graph begins that a stored batch created.
+pub const DURABLE_INCARNATION_PREFIX: &str = "incarnation:durable:";
 pub const REPOSITORY_ENRICHMENT_PENDING_TOPIC: &str = "repository.enrichment.pending";
 
 /// Inputs already checked by the private Raft top-up transition. The old row
@@ -275,7 +277,7 @@ impl MutationBatch {
                 &self.created_at_ms.to_be_bytes(),
             ],
         )?;
-        Ok(format!("incarnation:durable:{}", digest.to_hex()))
+        Ok(format!("{DURABLE_INCARNATION_PREFIX}{}", digest.to_hex()))
     }
 
     /// The caller-stable retry key, read through the envelope.

@@ -45,9 +45,9 @@ async fn every_graph_of_a_sweep_is_leased_from_the_moment_it_is_claimed() {
         graphs: graph_names
             .iter()
             .map(|graph| {
-                (
-                    graph.clone(),
-                    Arc::new(medulla_graph_core::graph::GraphCore::new()),
+                held(
+                    graph,
+                    &Arc::new(medulla_graph_core::graph::GraphCore::new()),
                 )
             })
             .collect(),
