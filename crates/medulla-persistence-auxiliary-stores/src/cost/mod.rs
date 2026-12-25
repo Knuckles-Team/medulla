@@ -402,18 +402,6 @@ impl ResourceStatsCandidate {
     }
 }
 
-fn canonical_tenant_slug(tenant: &str) -> String {
-    let mut slug = String::with_capacity(tenant.len());
-    for ch in tenant.trim().chars() {
-        if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-') {
-            slug.push(ch.to_ascii_lowercase());
-        } else {
-            slug.push('_');
-        }
-    }
-    slug.trim_matches('_').to_string()
-}
-
 struct TenantMatcher {
     tenant: String,
     prefix: String,
@@ -422,9 +410,9 @@ struct TenantMatcher {
 impl TenantMatcher {
     pub fn new(tenant: &str) -> Self {
         let tenant = tenant.trim().to_string();
-        let slug = canonical_tenant_slug(&tenant);
+        let part = medulla_identity_core_types_relations::tenancy::tenant_name_part(&tenant);
         Self {
-            prefix: format!("tenant__{slug}__"),
+            prefix: format!("tenant__{part}__"),
             tenant,
         }
     }
@@ -439,7 +427,7 @@ impl TenantMatcher {
 
         // Preserve the legacy `tenant:scope` convention used by engine-owned
         // graphs, while also recognizing the agent-utilities tenant graph
-        // convention (`tenant__<slug>__<base>`).  Only the two bases that the
+        // convention (`tenant__<name part>__<base>`).  Only the two bases that the
         // engine's authoritative tenant auto-grant recognizes are admitted
         // here; a guessed custom suffix must still prove access through ACL.
         tenant_of(graph_name) == self.tenant

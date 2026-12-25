@@ -46,6 +46,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", optional = true }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-source-types-machine = { path = "../medulla-source-types-machine" }

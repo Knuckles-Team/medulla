@@ -7,12 +7,12 @@
 //! the registry entry's owner record, decided at the chokepoint of
 //! MEDULLA-IDENTITY-R765.3 and by the read path's recorded tenant reach.
 //!
-//! The one exception is the one-time upgrade step of MEDULLA-IDENTITY-R765.6
-//! (`crates/medulla-persistence-ops/src/store_upgrade/owner_record.rs`) —
-//! the one and only read of a graph name for ownership, and the only file
-//! that may inspect the `tenant__` name prefix.
+//! One file may inspect the `tenant__` name prefix: the home of the name builder
+//! (`crates/medulla-identity-core-types-relations/src/tenancy.rs`), which refuses a
+//! new graph under the name of another tenant (MEDULLA-IDENTITY-R765.13) and
+//! derives no owner.
 //!
-//! The scan forbids, in every Rust source outside that upgrade step:
+//! The scan forbids, in every Rust source outside that file:
 //! * the removed parsers by name — the qualified `tenancy::graph_tenant`
 //!   path and any `fn graph_tenant(` definition, plus
 //!   `tenant_slug_from_graph_name`;
@@ -33,8 +33,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The one file the spec exempts: MEDULLA-IDENTITY-R765.6's upgrade step.
-const UPGRADE_STEP: &str = "crates/medulla-persistence-ops/src/store_upgrade/owner_record.rs";
 /// The id-to-name builder's home: MEDULLA-IDENTITY-R765.2 keeps
 /// `tenant_graph`/`accessible_graphs` constructing storage keys from recorded
 /// ids, so the graph-name prefix constant stays defined there and nowhere
@@ -61,7 +59,7 @@ fn rust_sources(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// Inspects the `tenant__` name prefix: the shape of a name-based owner
-/// derivation. Only MEDULLA-IDENTITY-R765.6's upgrade step may do it.
+/// derivation. Only the home of the name builder may do it.
 fn inspects_name_prefix(line: &str) -> bool {
     ["strip_prefix", "starts_with", "ends_with", "contains"]
         .iter()
@@ -104,7 +102,7 @@ fn no_graph_name_parser_remains() {
             .replace('\\', "/");
         let text = fs::read_to_string(path)
             .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
-        let exempt = rel == UPGRADE_STEP;
+        let exempt = rel == BUILDER_HOME;
         for (line_no, line) in text.lines().enumerate() {
             let mut refuse = |why: &str| findings.push(format!("{}:{}: {why}", rel, line_no + 1));
             if line.contains("tenant_slug_from_graph_name") {
@@ -116,16 +114,11 @@ fn no_graph_name_parser_remains() {
             if !exempt && inspects_name_prefix(line) {
                 refuse("inspects the tenant__ name prefix to resolve a graph name");
             }
-            let home = if line.contains("TENANT_GRAPH_PREFIX") {
-                Some(BUILDER_HOME)
-            } else if line.contains("TENANT_NAME_PREFIX") {
-                Some(UPGRADE_STEP)
-            } else {
-                None
-            };
-            if let Some(home) = home.filter(|home| rel != *home) {
+            let constant =
+                line.contains("TENANT_GRAPH_PREFIX") || line.contains("TENANT_NAME_PREFIX");
+            if constant && !exempt {
                 refuse(&format!(
-                    "a tenant__ name-prefix constant outside its one home ({home})"
+                    "a tenant__ name-prefix constant outside its one home ({BUILDER_HOME})"
                 ));
             }
         }
@@ -133,8 +126,7 @@ fn no_graph_name_parser_remains() {
     assert!(
         findings.is_empty(),
         "MEDULLA-IDENTITY-R765.2: no owner may be derived from a graph name; \
-         the recorded owning tenant of MEDULLA-IDENTITY-R765.1 decides instead, \
-         and the one exception is MEDULLA-IDENTITY-R765.6's upgrade step:\n{}",
+         the recorded owning tenant of MEDULLA-IDENTITY-R765.1 decides instead:\n{}",
         findings.join("\n")
     );
 }

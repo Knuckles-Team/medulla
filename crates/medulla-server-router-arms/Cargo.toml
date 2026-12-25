@@ -45,6 +45,7 @@ medulla-h-query-read-explain-handlers = { path = "../medulla-h-query-read-explai
 medulla-h-txn = { path = "../medulla-h-txn" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-row-guards = { path = "../medulla-row-guards" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }

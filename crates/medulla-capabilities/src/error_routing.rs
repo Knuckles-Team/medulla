@@ -809,6 +809,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "BUNDLE_VERSION_UNSUPPORTED",
             "BLOB_NOT_FOUND",
             "PARAMETER_INVALID",
+            "RESERVED_GRAPH_NAME",
         ],
     ),
     // MEDULLA-IDENTITY-R779: a request that names something the caller's view does not hold.
@@ -1782,10 +1783,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "BRANCH_PAYLOAD_UNREPLAYABLE",
             "BRANCH_TENANT_DENIED",
             "BRANCH_UNKNOWN",
-            // MEDULLA-SCM-R008: a required gate with no, a failed or a stale verdict.
             // MEDULLA-BRANCH-MERGE-R005: a row both sides changed needs the conflict family.
             "CONFLICT_DECIDER_MISSING",
             "CONFLICT_SCHEMA_MISSING",
+            // MEDULLA-SCM-R008: a required gate with no, a failed or a stale verdict.
             "LANDING_GATE_BLOCKED",
             "MERGE_ACTOR_UNKNOWN",
             "MERGE_ADOPTION_INVALID",
@@ -3370,6 +3371,11 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
     ) {
         codes.extend(["SHACL_VIOLATION", "ENTAILMENTS_BEHIND"]);
     }
+    // MEDULLA-IDENTITY-R765.13: an update that makes a new graph is refused by the name of the
+    // graph as `CreateGraph` is.
+    if matches!(id, "AddTriples" | "ApplyMutation" | "RdfStageCommit") {
+        codes.insert("RESERVED_GRAPH_NAME");
+    }
     // MEDULLA-FEDERATED-QUERY-R740.1: the body of RemoveTriples is parsed like AddTriples' turtle
     // and ntriples routes, so an unreadable one refuses with the parse code and the parser's text.
     if id == "RemoveTriples" {
@@ -4399,7 +4405,17 @@ mod tests {
                 );
             }
         }
-        assert!(method_allows_error("CreateGraph", "RESERVED_GRAPH_NAME"));
+        for method in [
+            "CreateGraph",
+            "BundleImport",
+            "ApplyMutation",
+            "RdfStageCommit",
+        ] {
+            assert!(
+                method_allows_error(method, "RESERVED_GRAPH_NAME"),
+                "{method}"
+            );
+        }
         assert!(!method_allows_error("AddNode", "RESERVED_GRAPH_NAME"));
         for method in [
             "AddNode",

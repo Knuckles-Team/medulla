@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 
 from medulla.client import EngineResponseError, SyncMedullaClient
+from medulla.tenancy import tenant_graph_name
 
 try:
     from conftest import (
@@ -31,10 +32,10 @@ try:
         TEST_TENANT,
         bootstrap_context,
         find_server_binary,
-        request_context,
         spawn_server,
         stop_server,
         strict_server_env,
+        tenant_request_context,
         wait_for_server,
     )
 except ModuleNotFoundError:  # package-root import
@@ -44,17 +45,17 @@ except ModuleNotFoundError:  # package-root import
         TEST_TENANT,
         bootstrap_context,
         find_server_binary,
-        request_context,
         spawn_server,
         stop_server,
         strict_server_env,
+        tenant_request_context,
         wait_for_server,
     )
 
 AUTH_SECRET = "test-medulla-secret"
 ENCRYPTION_KEY = "test-medulla-encryption-key"
 ADMIN_PASSWORD = "restart-warden-passphrase-01"
-GRAPH = "tenant__test____commons__"
+GRAPH = tenant_graph_name(TEST_TENANT, "__commons__")
 IDP = "people"
 BROKER = "svc:restart-broker"
 ISSUER = "https://people.example"
@@ -65,7 +66,9 @@ pytestmark = pytest.mark.no_engine
 
 
 @contextlib.contextmanager
-def _engine(root: Path, stop: str = "terminate") -> Iterator[str]:
+def _engine(
+    root: Path, stop: str = "terminate", tenant: str = TEST_TENANT
+) -> Iterator[str]:
     """One engine on `root`; leaving the block stops it with SIGTERM or with SIGKILL."""
     binary = find_server_binary()
     assert binary, "supply a prebuilt full MEDULLA_TEST_BINARY"
@@ -77,6 +80,7 @@ def _engine(root: Path, stop: str = "terminate") -> Iterator[str]:
         str(root / "security"), auth_secret=AUTH_SECRET, persist_dir=str(persist_dir)
     )
     env["MEDULLA_ENCRYPTION_KEY"] = ENCRYPTION_KEY
+    env["MEDULLA_TENANT"] = tenant
     env["MEDULLA_BACKUP_ROOT"] = str(root / "backups")
     with contextlib.suppress(FileNotFoundError):
         os.remove(socket_path)
@@ -97,13 +101,18 @@ def _engine(root: Path, stop: str = "terminate") -> Iterator[str]:
 
 @contextlib.contextmanager
 def _client(
-    socket_path: str, principal: str = TEST_AGENT_ID, **context: object
+    socket_path: str,
+    principal: str = TEST_AGENT_ID,
+    *,
+    tenant: str = TEST_TENANT,
+    graph: str = GRAPH,
+    **context: object,
 ) -> Iterator[SyncMedullaClient]:
     client = SyncMedullaClient.connect(
         socket_path=socket_path,
         auth_secret=AUTH_SECRET,
-        verified_context=request_context(agent_id=principal, **context),
-        graph_name=GRAPH,
+        verified_context=tenant_request_context(tenant, agent_id=principal, **context),
+        graph_name=graph,
     )
     try:
         yield client
@@ -449,3 +458,77 @@ def test_access_to_a_tenant_graph_is_the_same_after_a_restore(tmp_path):
         assert {k for k in before if after[k] != before[k]} == set()
         assert _sight(socket_path, people) == sight
         _writes_as_before(socket_path, people)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R765.13")
+def test_a_new_graph_takes_the_name_of_no_other_tenant(tmp_path):
+    """A name kept for a tenant's graph, or for a branch, is refused by its form."""
+    refused = [
+        ("tenant__acme____commons__", "Tenant"),
+        ("tenant__acme____commons__", "Global"),
+        ("tenant__acme__default", "Team"),
+        ("tenant__acme", "Agent"),
+        # The name of the own tenant, with a type that records no owner.
+        (GRAPH, "Global"),
+        (GRAPH, "Team"),
+        ("tenant__tenant_test____commons__", "Tenant"),
+        (f"{GRAPH}~branch~0123456789abcdef", "Agent"),
+        ("notes~branch~0123456789abcdef", "Global"),
+    ]
+    own = [GRAPH, tenant_graph_name(TEST_TENANT), tenant_graph_name(TEST_TENANT, "x")]
+    with _engine(tmp_path) as socket_path:
+        _bootstrap(socket_path)
+        with _client(socket_path) as system:
+            before = {row["name"] for row in system.tenants.list()}
+            for name, graph_type in refused:
+                with pytest.raises(EngineResponseError, match="RESERVED_GRAPH_NAME"):
+                    system.tenants.create(name, graph_type=graph_type)
+            # An update that would make such a graph writes none of its graphs.
+            rows = "{ <http://ex/a> <http://ex/p> <http://ex/b> }"
+            branch = "http://ex/b~branch~0123456789abcdef"
+            update = (
+                f"INSERT DATA {{ GRAPH <http://ex/a> {rows} GRAPH <{branch}> {rows} }}"
+            )
+            with pytest.raises(EngineResponseError, match="RESERVED_GRAPH_NAME"):
+                system.apply_mutation("SparqlUpdate", update)
+            assert {row["name"] for row in system.tenants.list()} == before
+            for name in own:
+                system.tenants.create(name, graph_type="Tenant")
+            after = {row["name"]: str(row["type"]) for row in system.tenants.list()}
+            assert after.keys() - before == set(own)
+            assert {after[name] for name in own} == {"Tenant"}
+
+            # The control graph takes the one type that names no tenant.
+            for graph_type in ("Agent", "Team", "Tenant"):
+                with pytest.raises(EngineResponseError, match="RESERVED_GRAPH_NAME"):
+                    system.tenants.create("__control__", graph_type=graph_type)
+            system.nodes.add("still:served", {"type": "Note"})
+
+    with _engine(tmp_path) as socket_path:
+        with _client(socket_path) as system:
+            again = {row["name"]: str(row["type"]) for row in system.tenants.list()}
+    assert again == after
+
+
+def _member(socket_path: str, tenant: str, name: str) -> None:
+    """Make `usr:<name>` a person of `tenant`."""
+    with _client(
+        socket_path, "usr:bootstrap", tenant=tenant, scopes=SETUP_SCOPES
+    ) as admin:
+        principal = f"usr:{name}"
+        _identity(
+            admin,
+            "user",
+            "create",
+            {"principal_id": principal, "username": name, "kind": "human"},
+        )
+        _identity(
+            admin,
+            "access",
+            "change_user_role",
+            {
+                "principal_id": principal,
+                "role_id": f"tenant:{tenant}",
+                "change": "add",
+            },
+        )

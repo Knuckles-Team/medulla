@@ -6634,6 +6634,7 @@ dependencies = [
  "medulla-h-ingest-transcript",
  "medulla-h-sparql",
  "medulla-identity-core-types",
+ "medulla-identity-core-types-relations",
  "medulla-isolation",
  "medulla-kernel",
  "medulla-mutation-types",
@@ -6686,8 +6687,8 @@ dependencies = [
  "medulla-graph-algos",
  "medulla-graph-core",
  "medulla-isolation",
- "medulla-numeric",
  "medulla-kernel",
+ "medulla-numeric",
  "medulla-protocol-types",
  "medulla-protocol-types-result-contract",
  "medulla-quantum-core",
@@ -7025,8 +7026,8 @@ dependencies = [
  "medulla-exec-incremental",
  "medulla-graph-core",
  "medulla-h-decide-base",
- "medulla-persistence-records",
  "medulla-kernel",
+ "medulla-persistence-records",
  "medulla-query-types",
  "medulla-semantic-index",
  "medulla-server-api",
@@ -8102,8 +8103,8 @@ dependencies = [
  "medulla-source-types",
  "medulla-source-types-machine",
  "medulla-stream",
- "medulla-transaction",
  "medulla-test-own-writes",
+ "medulla-transaction",
  "medulla-transaction-occ",
  "medulla-types",
  "medulla-types-contract",
@@ -9344,6 +9345,7 @@ dependencies = [
  "medulla-direct-state",
  "medulla-graph-core",
  "medulla-graph-durable-tier",
+ "medulla-identity-core-types-relations",
  "medulla-identity-types",
  "medulla-isolation",
  "medulla-kernel",
@@ -11028,6 +11030,7 @@ dependencies = [
  "medulla-agent-types",
  "medulla-capabilities",
  "medulla-catalog-types",
+ "medulla-core",
  "medulla-cypher",
  "medulla-direct-state",
  "medulla-edge-index",
@@ -11059,10 +11062,10 @@ dependencies = [
  "medulla-table-catalog",
  "medulla-table-store",
  "medulla-tables",
+ "medulla-test-own-writes",
  "medulla-tsdb",
  "medulla-types",
  "medulla-types-contract",
- "medulla-test-own-writes",
  "medulla-wasm",
  "medulla-work-types",
  "medulla-workspace-hack",
@@ -11906,6 +11909,7 @@ dependencies = [
  "medulla-h-sparql",
  "medulla-h-txn",
  "medulla-identity-core-types",
+ "medulla-identity-core-types-relations",
  "medulla-index-types",
  "medulla-ingestion-types",
  "medulla-isolation",
@@ -12678,11 +12682,11 @@ dependencies = [
  "medulla-protocol-types",
  "medulla-semantic-index",
  "medulla-storage",
+ "medulla-test-own-writes",
  "medulla-transaction",
  "medulla-types",
  "medulla-types-contract",
  "medulla-workspace-hack",
- "medulla-test-own-writes",
  "proptest",
  "redb",
  "rmp-serde",
@@ -12820,11 +12824,11 @@ dependencies = [
  "medulla-storage",
  "medulla-storage-backend-spec",
  "medulla-storage-recovery",
+ "medulla-test-own-writes",
  "medulla-transaction",
  "medulla-tsdb",
  "medulla-types",
  "medulla-types-contract",
- "medulla-test-own-writes",
  "medulla-work-types",
  "medulla-work-types-orchestration",
  "medulla-workspace-hack",
@@ -13030,11 +13034,11 @@ dependencies = [
  "medulla-table-catalog",
  "medulla-table-constraints",
  "medulla-tables",
+ "medulla-test-own-writes",
  "medulla-transaction",
  "medulla-transaction-occ",
  "medulla-types",
  "medulla-types-contract",
- "medulla-test-own-writes",
  "medulla-workspace-hack",
  "parking_lot",
  "petgraph",
@@ -13108,14 +13112,10 @@ version = "0.1.0"
 dependencies = [
  "ctor",
  "medulla-server-auth",
+ "medulla-test-own-writes",
  "medulla-workspace-hack",
 ]
 
-[[package]]
- "medulla-test-own-writes",
-name = "medulla-text"
-version = "0.33.0"
-dependencies = [
 [[package]]
 name = "medulla-test-own-writes"
 version = "0.1.0"
@@ -13126,6 +13126,10 @@ dependencies = [
  "tokio",
 ]
 
+[[package]]
+name = "medulla-text"
+version = "0.33.0"
+dependencies = [
  "medulla-modality",
  "medulla-workspace-hack",
  "serde",

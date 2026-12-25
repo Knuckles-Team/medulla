@@ -28,6 +28,7 @@ hex = "0.4"
 medulla-capabilities = { path = "../medulla-capabilities" }
 medulla-compute = { path = "../medulla-compute" }
 medulla-core = { path = "../medulla-core" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-observe = { path = "../medulla-observe" }
 medulla-plan = { path = "../medulla-plan" }

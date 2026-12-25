@@ -126,6 +126,7 @@ medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-query-cache = { path = "../medulla-query-cache" }
 medulla-graph-core = { path = "../medulla-graph-core" }
@@ -159,7 +160,6 @@ harness = false
 oxrdf = "0.3"
 medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
 medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
-medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }

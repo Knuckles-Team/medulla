@@ -13,6 +13,10 @@
 
 use super::*;
 #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
+use medulla_identity_core_types_relations::tenancy::names_tenant;
+#[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
+use medulla_protocol_types_result_contract::support_04::GraphType;
+#[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
 use medulla_server_auth::access::importing;
 #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
 use medulla_types::knowledge_bundle::{ImportEvent, ImportRecord, IMPORT_RENEW_MS};
@@ -79,6 +83,11 @@ pub async fn serve_bundle_import(
             Ok(plan) => plan,
             Err(refusal) => return Response::err(req.id, refusal),
         };
+        for graph in plan.graphs.iter().filter(|graph| !graph.skip) {
+            if let Err(refusal) = imported_graph_type(verified, &graph.target) {
+                return Response::err(req.id, refusal);
+            }
+        }
         let targets: Vec<String> = plan
             .graphs
             .iter()
@@ -252,6 +261,24 @@ fn rollback_request(
     graph_request(req, verified, "rollback", graph)
 }
 
+/// The type of the graph an import makes. A graph with the name of the caller's own tenant
+/// belongs to that tenant, and every member reads it, so it needs the right that `CreateGraph`
+/// needs (MEDULLA-IDENTITY-R765.13).
+#[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
+fn imported_graph_type(verified: &VerifiedRequestContext, name: &str) -> Result<GraphType, String> {
+    let tenant = verified.tenant();
+    if !names_tenant(name, tenant).unwrap_or(false) {
+        return Ok(GraphType::Agent);
+    }
+    if !verified.allows_method("graph:admin", true) {
+        return Err(format!(
+            "ACCESS_DENIED: the import would create the tenant graph '{name}', which requires \
+             graph:admin"
+        ));
+    }
+    Ok(GraphType::Tenant)
+}
+
 /// The refusal text of a response that refused, if it did.
 #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
 fn refused(response: &Response) -> Option<String> {
@@ -273,7 +300,7 @@ async fn commit_plan(
             state,
             request,
             graph.target.clone(),
-            medulla_protocol_types_result_contract::support_04::GraphType::Agent,
+            imported_graph_type(verified, &graph.target)?,
         ))
         .await;
         if let Some(refusal) = refused(&response) {

@@ -212,6 +212,17 @@ committed after that. Before, a changed setting applied to the next index. The s
   its new owner, and a root never replaces a local graph of another owner (MEDULLA-IDENTITY-R765.9).
 - A graph has the type and the owner it was created with: no start, no restore and no store command
   changes them, and the name of a graph gives nobody access (MEDULLA-IDENTITY-R765.2).
+- **Every name that begins with `tenant__` is kept for the graphs of the tenant it stands for.**
+  `CreateGraph` answers `RESERVED_GRAPH_NAME` when the tenant of the caller is another one, or when the
+  graph type is not `Tenant`; so do a bundle import and a SPARQL update that makes a new graph. The name
+  of the graph of a branch, `<graph>~branch~<id>`, is kept for the engine, and `__control__` for an
+  identity with Admin on it, with the type `Global` (MEDULLA-IDENTITY-R765.13).
+- **Build the name of a tenant's graph with `medulla.tenant_graph_name(tenant, base)`** and send the type
+  `Tenant`. Letters and digits of the id stay, every other character is written as `-` and hexadecimal
+  digits, so two tenants never share a name: `acme` stays `acme`, `a_b` is `a-5fb`
+  (MEDULLA-IDENTITY-R765.11).
+- A bundle import under the name of a graph of the own tenant makes a graph of that tenant, with the type
+  `Tenant`, and needs the scope `graph:admin` (MEDULLA-IDENTITY-R765.13).
 - Retention, the sweep of a source, the trust flag, the merge of a branch and the removal of a document
   commit only on the rows they were planned on: a legal hold, a share or a new delivery that arrives in
   between is respected. A merge or a flag plans again up to three times and then answers `WRITE_CONFLICT`

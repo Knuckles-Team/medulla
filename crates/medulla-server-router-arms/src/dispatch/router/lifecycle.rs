@@ -93,6 +93,10 @@ pub struct GraphLifecycleRequest {
     /// Verified carrier tenant scope (EH-375): part of the durable lifecycle batch id,
     /// so two tenants sharing an agent id + idempotency key never replay each other.
     tenant_scope: String,
+    /// The verified caller, whom a kept name of a new graph has to fit.
+    context: VerifiedRequestContext,
+    /// The name of the new graph is admitted already ([`Self::with_admitted_name`]).
+    admitted_name: bool,
     /// The verified scopes of the caller: they tell which markings it holds.
     scopes: Vec<String>,
     /// The verified principal, recorded as the graph's creator (MEDULLA-IDENTITY-R700.7).
@@ -124,6 +128,8 @@ impl GraphLifecycleRequest {
             attempt_nonce: verified.attempt_nonce(),
             idempotency_key,
             tenant_scope: carrier.tenant_scope().to_string(),
+            context: verified.clone(),
+            admitted_name: false,
             scopes: carrier.scopes().to_vec(),
             principal: verified.principal().to_string(),
             importing: None,
@@ -145,13 +151,20 @@ impl GraphLifecycleRequest {
 impl GraphLifecycleRequest {
     /// Name the owning tenant an engine-internal create of a tenant's storage
     /// graph records on the new graph's durable `graph_meta` row
-    /// (MEDULLA-IDENTITY-R765.1): the R765.6 owner upgrade step skips a row
-    /// that already records its owner, so the engine's own `tenant__` naming
-    /// never has to be refused as malformed. Only internal creates set this;
-    /// a public create leaves the row's owner to the `GraphType::Tenant`
-    /// rule of the lifecycle row writer.
+    /// (MEDULLA-IDENTITY-R765.1). Only internal creates set this; a public
+    /// create leaves the row's owner to the `GraphType::Tenant` rule of the
+    /// lifecycle row writer.
     pub fn with_graph_owner_tenant(mut self, tenant: &str) -> Self {
         self.graph_owner_tenant = Some(tenant.to_string());
+        self
+    }
+}
+
+impl GraphLifecycleRequest {
+    /// The engine built the name of the new graph from an existing one, as it does for the
+    /// writes of a branch, or judged it before it replicated the request.
+    pub fn with_admitted_name(mut self) -> Self {
+        self.admitted_name = true;
         self
     }
 }
@@ -214,6 +227,17 @@ pub async fn create_graph(
     if let Err(reserved) = medulla_core::registry::validate_graph_name(&graph_name) {
         return Response::err(req_id, reserved);
     }
+    if !request.admitted_name {
+        let admitted = medulla_server_auth::access::admit_new_graph(
+            &*timed_read(state).await,
+            &request.context,
+            &graph_name,
+            graph_type,
+        );
+        if let Err(reserved) = admitted {
+            return Response::err(req_id, reserved);
+        }
+    }
     match ResultPayload::of::<
         medulla_protocol_types_result_contract::result_contract::cluster::CreateGraph,
     >(
@@ -243,6 +267,8 @@ async fn create_declared_graph(
         attempt_nonce,
         idempotency_key,
         tenant_scope,
+        context: _,
+        admitted_name: _,
         scopes: _,
         principal,
         importing,
@@ -322,8 +348,7 @@ async fn create_declared_graph(
     lifecycle = lifecycle.with_tenant_scope(&tenant_scope);
     // MEDULLA-IDENTITY-R765.1: an engine-internal create of a tenant's storage
     // graph names its owning tenant, so the durable `graph_meta` row records
-    // the owner at creation instead of leaving the R765.6 upgrade step to
-    // refuse the engine's own `tenant__` naming as malformed.
+    // the owner at creation.
     if let Some(owner) = graph_owner_tenant.as_deref() {
         lifecycle = lifecycle.with_graph_owner_tenant(owner);
     }
@@ -756,6 +781,8 @@ async fn delete_declared_graph(
         attempt_nonce,
         idempotency_key,
         tenant_scope,
+        context: _,
+        admitted_name: _,
         scopes,
         principal: _,
         importing: _,

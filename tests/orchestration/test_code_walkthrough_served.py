@@ -11,6 +11,7 @@ import pytest
 from conftest import TEST_TENANT
 
 from medulla.generated.index_repository import IndexRepositoryScope
+from medulla.tenancy import tenant_graph_name
 
 _REPO = "repo-walkthrough"
 _REVISION = "a" * 40
@@ -33,7 +34,7 @@ def _step(index: int) -> dict:
 
 
 def _index_into_tenant_graph(client):
-    graph = f"tenant__{TEST_TENANT}"
+    graph = tenant_graph_name(TEST_TENANT)
     scope = IndexRepositoryScope.model_validate(
         {
             "repository_id": _REPO,
@@ -55,7 +56,7 @@ def _index_into_tenant_graph(client):
         }
     )
     try:
-        client.tenants.create(graph, "Agent")
+        client.tenants.create(graph, "Tenant")
     except Exception:  # the graph may already exist
         pass
     try:

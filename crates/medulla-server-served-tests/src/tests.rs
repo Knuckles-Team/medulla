@@ -3184,7 +3184,7 @@ async fn test_a_tenant_member_reaches_a_tenant_graph_with_no_grant_of_their_own(
             "__commons__",
             Some("worker1"),
             Method::CreateGraph {
-                graph_name: "tenant__shared__default".to_string(),
+                graph_name: "tenant__tenant-2dshared__default".to_string(),
                 graph_type: GraphType::Tenant,
             },
         ),
@@ -3200,7 +3200,7 @@ async fn test_a_tenant_member_reaches_a_tenant_graph_with_no_grant_of_their_own(
         &state,
         request(
             2,
-            "tenant__shared__default",
+            "tenant__tenant-2dshared__default",
             Some("webui-end-user"),
             Method::GetNodes,
         ),
@@ -3211,7 +3211,7 @@ async fn test_a_tenant_member_reaches_a_tenant_graph_with_no_grant_of_their_own(
         &state,
         request(
             3,
-            "tenant__shared__default",
+            "tenant__tenant-2dshared__default",
             Some("webui-end-user"),
             add_node("n1"),
         ),
@@ -3229,7 +3229,7 @@ async fn test_a_tenant_member_reaches_a_tenant_graph_with_no_grant_of_their_own(
             "__commons__",
             Some("worker2"),
             Method::CreateGraph {
-                graph_name: "tenant__shared__sibling".to_string(),
+                graph_name: "tenant__tenant-2dshared__sibling".to_string(),
                 graph_type: GraphType::Tenant,
             },
         ),
@@ -3240,7 +3240,7 @@ async fn test_a_tenant_member_reaches_a_tenant_graph_with_no_grant_of_their_own(
         &state,
         request(
             5,
-            "tenant__shared__sibling",
+            "tenant__tenant-2dshared__sibling",
             Some("webui-end-user"),
             Method::GetNodes,
         ),
@@ -3263,7 +3263,7 @@ async fn test_a_tenant_member_reaches_a_tenant_graph_with_no_grant_of_their_own(
         &state,
         request(
             6,
-            "tenant__shared__default",
+            "tenant__tenant-2dshared__default",
             Some("other-tenant-user"),
             Method::GetNodes,
         ),

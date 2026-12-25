@@ -80,10 +80,10 @@ def _write(client: SyncMedullaClient, at: int, kind: str) -> None:
 
 def _holds(client: SyncMedullaClient, at: int, kind: str) -> bool:
     row = client.nodes.properties(_row(at)) or {}
-    if kind == "removal":  # the import names the row, so it may make it again
+    if kind == "removal":  # the import names it, so it may make it again
         return "kept" not in row
-    if kind == "marking":  # a reader without the marking may get the row as absent
-        return not row or row.get("_markings") == [MARKING]
+    if kind == "marking":  # without the marking a reader learns its name only
+        return row == {"_missing_markings": [MARKING], "_redacted": True}
     if kind == "field":
         return row.get("touched") == at
     return row.get("_shared_scope") == "private"
@@ -182,9 +182,16 @@ def test_every_write_beside_an_import_is_kept(
     )
     assert written, "no write overlapped the import"
     assert not lost, (answer, len(written), lost)
-    if answer != "landed":
-        assert answer.startswith("WRITE_CONFLICT") and _nothing_imported(system), answer
-        assert "import again" in answer
+    if answer == "landed":
+        return
+    assert _nothing_imported(system), answer
+    if kind == "marking" and mode == "merge":
+        # The importer does not hold the marking, so it writes the marked row no more.
+        # Nothing was imported and, as checked above, every marking still stands.
+        hidden = f"INVALID_ARGUMENT: node '{_row(0)}' does not exist"
+        if answer == hidden:
+            return
+    assert answer.startswith("WRITE_CONFLICT") and "import again" in answer, answer
 
 
 def test_a_merge_lands_beside_writes_to_other_rows(small_frame_engine) -> None:
