@@ -6122,6 +6122,30 @@ fn no_graph_version_bump_goes_unpublished() {
         version_before + 2
     );
 
+    // A read-audit chain and an observer log are not graphs: they commit and publish nothing. A
+    // graph without a catalog row is refused.
+    let chain = medulla_store::redb_store::read_audit_chain_scope("tenant", "graph-a");
+    for (scope, commits) in [
+        (chain.as_str(), true),
+        ("observer-log~3atenant", true),
+        ("graph-without-a-row", false),
+    ] {
+        let members = db.graph_members(&[scope]).unwrap();
+        let (group, batches) = db.admit_maintenance(&members, "other-scope").unwrap();
+        medulla_store::redb_store::shard::ShardWrite::open(&db, &group, &members, &batches)
+            .unwrap()
+            .finish()
+            .unwrap();
+        let done = db.commit_drain_with(group, &batches, 2, DrainCommit::default());
+        assert_eq!(done.is_ok(), commits, "{scope}: {done:?}");
+        let refused = done.err().unwrap_or_default();
+        assert_eq!(
+            refused.starts_with("OBJECT_GRAPH_IDENTITY_MISSING"),
+            !commits
+        );
+        assert_eq!(publisher.seen.lock().unwrap().len(), 2, "{scope}");
+    }
+
     // A lost fence aborts a drain-class group as it aborts a caller batch.
     publisher
         .refuse

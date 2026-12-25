@@ -193,12 +193,6 @@ impl std::fmt::Display for MigrationReport {
     }
 }
 
-/// The scopes a shard file binds that are not graphs and have no row in the graph catalog.
-const KINDS_WITHOUT_CATALOG_ROW: [&str; 2] = [
-    medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX,
-    medulla_types_contract::contract::OBSERVER_LOG_PREFIX,
-];
-
 /// One opened source shard file and every scope it binds, except its control scope.
 struct SourceShard {
     shard: Shard,
@@ -302,7 +296,10 @@ fn migrate_shards_inner(
         uncatalogued_scopes: sources
             .iter()
             .flat_map(|source| &source.graphs)
-            .filter(|scope| !catalogued.contains(*scope) && !is_known_kind(scope))
+            .filter(|scope| {
+                !catalogued.contains(*scope)
+                    && !medulla_store::redb_store::is_scope_without_catalog_row(scope)
+            })
             .cloned()
             .collect(),
         ..Default::default()
@@ -367,12 +364,6 @@ fn open_source_shards(src_paths: &[PathBuf]) -> Result<Vec<SourceShard>, String>
         sources.push(SourceShard { shard, graphs });
     }
     Ok(sources)
-}
-
-fn is_known_kind(scope: &str) -> bool {
-    KINDS_WITHOUT_CATALOG_ROW
-        .iter()
-        .any(|prefix| scope.starts_with(&medulla_store::redb_store::sanitize(prefix)))
 }
 
 /// The graphs that the catalogs of the source files list.
