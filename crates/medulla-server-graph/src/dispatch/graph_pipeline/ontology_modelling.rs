@@ -148,7 +148,13 @@ pub async fn revise(ctx: GraphOpRouting<'_>, request: ProposalRevision) -> Respo
         Ok(revision) => revision,
         Err(error) => return Response::err(ctx.req_id, error),
     };
-    if let Err(response) = commit(ctx, b"eg/proposal-revision-envelope", revision.methods).await {
+    // The engine judged the revision itself (MEDULLA-IDENTITY-R760.32).
+    let committed = medulla_kernel::kernel::dispatch_support::with_marked_row_work(
+        medulla_kernel::kernel::dispatch_support::MarkedRowWork::ReviewRecord,
+        commit(ctx, b"eg/proposal-revision-envelope", revision.methods),
+    )
+    .await;
+    if let Err(response) = committed {
         return *response;
     }
     Response::ok(

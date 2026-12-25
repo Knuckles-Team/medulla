@@ -67,6 +67,13 @@ pub async fn handle_branch_merge(
             name: request.target.clone(),
         },
     );
+    let source_graph = medulla_mutation_types::branch::branch_target_graph(
+        &medulla_mutation_types::branch::BranchRef {
+            tenant: request.tenant.clone(),
+            graph: request.graph.clone(),
+            name: request.source.clone(),
+        },
+    );
     let graph = request.graph.clone();
     let answer = |receipt| {
         readable_receipt(
@@ -112,6 +119,7 @@ pub async fn handle_branch_merge(
             state,
             req,
             verified,
+            source_graph: &source_graph,
             planned_at,
             rows_changed: std::sync::atomic::AtomicBool::new(false),
         };
@@ -253,6 +261,8 @@ struct RouterMergeEffects<'a> {
     state: &'a Arc<RwLock<ServerState>>,
     req: &'a DispatchHeader,
     verified: &'a VerifiedRequestContext,
+    /// The graph of the branch that is merged.
+    source_graph: &'a str,
     /// The version of the target graph the merge was planned on; 0 for a new graph.
     planned_at: u64,
     /// A row of the target changed since, so the merge stored nothing.
@@ -301,9 +311,66 @@ impl medulla_h_graph::graph_ops::branch::publish::MergeEffects for RouterMergeEf
             return Err(ROWS_CHANGED.to_string());
         };
         match applied.refusal_text() {
+            Some(refusal) if refusal.starts_with("ACCESS_DENIED") => {
+                Err(self.with_decisions(refusal, graph, operations).await)
+            }
             Some(refusal) => Err(refusal),
             None => Ok(()),
         }
+    }
+}
+
+/// How many records the refusal of a merge names.
+#[cfg(feature = "redb")]
+const NAMED_DECISIONS: usize = 20;
+
+#[cfg(feature = "redb")]
+impl RouterMergeEffects<'_> {
+    /// `refusal` with the records of a decision that the merge would change, and who merges them
+    /// (MEDULLA-IDENTITY-R760.32). It names only rows the caller reads.
+    async fn with_decisions(
+        &self,
+        refusal: String,
+        graph: &str,
+        operations: &[serde_json::Value],
+    ) -> String {
+        let state = self.state.read().await;
+        let core = |name: &str| {
+            let entry = state.registry.get(name)?;
+            Some(Arc::clone(&entry.core))
+        };
+        let (target, source) = (core(graph), core(self.source_graph));
+        let Ok(authority) =
+            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(self.verified)
+        else {
+            return refusal;
+        };
+        let writer = medulla_server_api_knob_config::caller_rows::RowWriter {
+            isolation: &state.isolation,
+            agent: self.verified.agent_id(),
+            principal: Some(authority.actor_scope()),
+            tenant: authority.tenant_scope(),
+            scopes: authority.scopes(),
+        };
+        let read = |id: &str| {
+            let stored = [&target, &source].into_iter().flatten();
+            let holds = stored.into_iter().find(|core| core.has_node(id));
+            holds.is_some_and(|core| writer.may_be_told_of(core, id))
+        };
+        let mut named = medulla_row_guards::authority_guard::decisions_changed(operations, |id| {
+            target.as_ref()?.get_node_properties(id)
+        });
+        named.retain(|id| read(id));
+        if named.is_empty() {
+            return refusal;
+        }
+        let more = if named.len() > NAMED_DECISIONS { ", ..." } else { "" };
+        named.truncate(NAMED_DECISIONS);
+        format!(
+            "{refusal}. An administrator merges this branch, because it changes records of a \
+             decision: {}{more}",
+            named.join(", ")
+        )
     }
 }
 

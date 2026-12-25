@@ -10539,6 +10539,7 @@ dependencies = [
  "hex",
  "medulla-catalog-source-types",
  "medulla-catalog-types",
+ "medulla-core-vocabulary",
  "medulla-graph-algos",
  "medulla-graph-core",
  "medulla-identity-types",

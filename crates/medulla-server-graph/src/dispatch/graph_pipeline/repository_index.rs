@@ -631,11 +631,15 @@ pub async fn route_repository_index(
         held,
         envelope,
         source_budget,
+    );
+    #[cfg(not(all(feature = "ast", feature = "redb")))]
+    let commit = crate::dispatch::change_envelope::apply_lowered_change_envelope(ctx, held, envelope);
+    // The index computed the policy candidates it writes (MEDULLA-IDENTITY-R760.32).
+    let commit = medulla_kernel::kernel::dispatch_support::with_marked_row_work(
+        medulla_kernel::kernel::dispatch_support::MarkedRowWork::ReviewRecord,
+        commit,
     )
     .await;
-    #[cfg(not(all(feature = "ast", feature = "redb")))]
-    let commit =
-        crate::dispatch::change_envelope::apply_lowered_change_envelope(ctx, held, envelope).await;
     let response = medulla_h_ingest_repository::repository_index::finish(result, commit);
     if response.refusal_text().is_some() {
         return response;

@@ -40,13 +40,16 @@ const SHARED: [&str; 17] = [
     "rejected_candidate:",
     "skill-compilation:",
     "skill-directory:",
-    "source-container:",
+    CONTAINER,
     "source-enum-run:",
     "source-ingest:",
     "source-live-set:",
     "source-reconcile-plan:",
     "source-relationship:",
 ];
+
+/// The ids of the containers of a source: its databases, spaces and folders.
+const CONTAINER: &str = "source-container:";
 
 /// The ids of what the enrichment of a document derived from it, before the id of the document. An
 /// ingest that gives the document a marking removes them.
@@ -147,7 +150,8 @@ pub fn name_who_brought_in(
             } => (node_id, updates_msgpack, false),
             _ => continue,
         };
-        if !NAMED.iter().any(|prefix| id.starts_with(prefix)) {
+        let named = NAMED.iter().any(|prefix| id.starts_with(prefix));
+        if !named && !(whole && id.starts_with(CONTAINER)) {
             continue;
         }
         let mut row = decode_row(blob).ok_or("INVALID_ARGUMENT: an ingested row is no map")?;
@@ -155,6 +159,14 @@ pub fn name_who_brought_in(
             Some(stored) => decode_row(&stored),
             None => None,
         };
+        // Whoever owns the row, a review approved its description.
+        if let Some(stored) = stored.as_ref().filter(|_| whole) {
+            keep_approved_description(stored, &mut row);
+        }
+        if !named {
+            *blob = encoded(&row)?;
+            continue;
+        }
         let before = stored.filter(ownerless).unwrap_or_default();
         let named = bringer(&before);
         if whole {
@@ -166,15 +178,17 @@ pub fn name_who_brought_in(
                     row.insert(key.into(), kept.clone());
                 }
             }
-            keep_approved_description(&before, &mut row);
         } else if named.is_some() {
             continue;
         }
         row.insert(BROUGHT_IN_BY_KEY.into(), named.unwrap_or(agent).into());
-        *blob = rmp_serde::to_vec_named(&row)
-            .map_err(|error| format!("INVALID_ARGUMENT: ingested row: {error}"))?;
+        *blob = encoded(&row)?;
     }
     Ok(())
+}
+
+fn encoded(row: &Row) -> Result<Vec<u8>, String> {
+    rmp_serde::to_vec_named(row).map_err(|error| format!("INVALID_ARGUMENT: ingested row: {error}"))
 }
 
 #[cfg(test)]
@@ -255,12 +269,25 @@ mod tests {
                 }),
             ),
             ("source:2", serde_json::json!({"description": "old"})),
+            (
+                "source-container:1",
+                serde_json::json!({APPROVED_DESCRIPTION: "approved"}),
+            ),
+            (
+                "source:owned",
+                serde_json::json!({APPROVED_DESCRIPTION: "approved", "_owner_id": "bob"}),
+            ),
         ]);
         let anew = || serde_json::json!({"description": "new", "name": "new"});
         let row = sent(&rows, "source:1", anew());
         assert_eq!(row["description"], "approved");
         assert_eq!(row[SOURCE_DESCRIPTION], "new");
         assert_eq!(row["name"], "new");
+        for id in ["source-container:1", "source:owned"] {
+            let row = sent(&rows, id, anew());
+            assert_eq!(row["description"], "approved", "{id}");
+            assert_eq!(row[SOURCE_DESCRIPTION], "new", "{id}");
+        }
         // A source that says nothing leaves the approved text alone.
         let row = sent(&rows, "source:1", serde_json::json!({"name": "new"}));
         assert_eq!(row["description"], "approved");
