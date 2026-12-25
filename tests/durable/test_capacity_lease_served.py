@@ -271,7 +271,7 @@ def test_the_bound_on_open_leases_reaches_the_caller_with_its_numbers(tmp_path):
             assert held["decision"] == "accepted"
         refused = acquire(sock, "bound-last", cells[:1])
         assert refused["error"] == "CAPACITY_LEASES_FULL", refused
-        assert refused["error_detail"] == (
+        assert refused["error_detail"] == "native capacity commit failed: " + (
             "the graph holds 4096 open capacity leases and the request asks for 1 more "
             "(limit 4096); repeat it when a lease is released or expires"
         )
