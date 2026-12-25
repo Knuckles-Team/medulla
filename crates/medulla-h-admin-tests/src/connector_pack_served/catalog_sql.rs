@@ -31,7 +31,7 @@ fn rows(answer: Response) -> Vec<Value> {
     answer.rows.iter().map(row).collect()
 }
 
-async fn read(served: &Served, key: &str, query: &str) -> Vec<Value> {
+pub(super) async fn read(served: &Served, key: &str, query: &str) -> Vec<Value> {
     rows(served.call(key, sql(query)).await)
 }
 
@@ -178,6 +178,11 @@ async fn the_catalog_relations_keep_the_rights() {
         );
         assert_eq!(denied, "ACCESS_DENIED");
     }
+    // The plan is refused as the statement is, though it shows no row.
+    let plan = "EXPLAIN SELECT name FROM connector_tools WHERE connector = 'sql-rights'";
+    let scopes = [action];
+    let answer = served.call_as(ADMIN, &scopes, "rights:plan", sql(plan));
+    assert_eq!(refused("Sql", answer.await), "ACCESS_DENIED");
     // Without the right every other statement is answered as before.
     let select = sql("SELECT 1 AS n");
     let one = served.call_as(ADMIN, &[action], "rights:one", select).await;
@@ -185,4 +190,48 @@ async fn the_catalog_relations_keep_the_rights() {
     assert_ne!(TENANT, "tenant-other");
     let other = served.call_verified_as_tenant("tenant-other", &["*"], sql(count));
     assert_eq!(rows(other.await), [json!({"n": 0})]);
+}
+
+/// A table that took the name of a relation of the engine before it was one fails no statement:
+/// the relation has the name, and the table can be renamed or dropped.
+// spec: MEDULLA-TYPED-PACKS-R106.17
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_table_under_the_name_of_a_relation_can_go() {
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::carrier::CarrierAuthority;
+    use medulla_server_auth::sql_catalog_acl::plant_owned_table;
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let name = "sql-names";
+    bind(&served, name, ADMIN).await;
+    let pack = build_pack(name, &[whole_tool(name, "list")]);
+    imported(&served, &pack, None).await;
+    let owner = VerifiedRequestContext::verified_for_test_with_scopes(ADMIN, TENANT, &["*"]);
+    let owner = CarrierAuthority::from_verified(&owner).unwrap();
+    for planted in ["connectors", "agent_templates", "nodes"] {
+        plant_owned_table(&owner, served.dir.path(), planted).unwrap();
+    }
+
+    let one = read(&served, "names:one", "SELECT 1 AS n").await;
+    assert_eq!(one, [json!({"n": 1})]);
+    let relation = "SELECT connector FROM connectors";
+    let found = read(&served, "names:relation", relation).await;
+    assert_eq!(found, [json!({"connector": name})]);
+
+    for (at, statement) in [
+        "ALTER TABLE connectors RENAME TO my_connectors",
+        "DROP TABLE agent_templates",
+        "DROP TABLE nodes",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let answer = served.call(&format!("names:go:{at}"), sql(statement)).await;
+        assert!(answer.error.is_none(), "{statement}: {:?}", answer.error);
+    }
+    let mine = "SELECT count(*) AS n FROM my_connectors";
+    let found = read(&served, "names:mine", mine).await;
+    assert_eq!(found, [json!({"n": 0})]);
+    let again = served.call("names:again", sql("CREATE TABLE connectors (id TEXT)"));
+    assert!(again.await.error.is_some());
 }

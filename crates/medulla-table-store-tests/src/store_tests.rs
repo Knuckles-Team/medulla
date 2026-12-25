@@ -1736,3 +1736,63 @@ fn row_snapshot_visibility_precedes_output_byte_accounting() {
     assert!(page.scanned_bytes <= ROW_SNAPSHOT_MAX_SCAN_BYTES);
     assert_eq!(page.next_cursor, None);
 }
+
+/// Every statement, import and copy into the store of a tenant is a transaction, and none gives a
+/// table or a view the name of a relation of the engine.
+// spec: MEDULLA-TYPED-PACKS-R106.17
+#[test]
+fn no_transaction_takes_the_name_of_a_relation_of_the_engine() {
+    use medulla_tables::system_relation::{
+        CATALOG_RELATION_NAMES, GRAPH_RELATION_NAMES, READ_ONLY_RELATION_NAMES,
+    };
+    let (store, _path) = TableStore::open_temp().unwrap();
+    let mut txn = create_metrics_txn();
+    store.commit_txn(&txn).unwrap();
+    let names = [
+        GRAPH_RELATION_NAMES,
+        READ_ONLY_RELATION_NAMES,
+        CATALOG_RELATION_NAMES,
+        &["__identity__users"],
+    ];
+    for name in names.iter().flat_map(|names| names.iter()) {
+        let mut schema = metrics_schema();
+        schema.name = name.to_ascii_uppercase();
+        for op in [
+            TxnOp::CreateTable {
+                schema: schema.clone(),
+                if_not_exists: true,
+            },
+            TxnOp::RenameTable {
+                table: "metrics".into(),
+                new_name: name.to_string(),
+            },
+            TxnOp::CreateView {
+                name: name.to_string(),
+                select_sql: "SELECT 1".into(),
+                or_replace: true,
+            },
+        ] {
+            txn = TableTxn::new();
+            txn.push(op);
+            let refused = store.commit_txn(&txn).unwrap_err();
+            assert!(refused.contains("reserved table"), "{name}: {refused}");
+        }
+        // A table that stands there anyway can be renamed or dropped.
+        for gone in [
+            TxnOp::RenameTable {
+                table: schema.name.clone(),
+                new_name: format!("was_{name}"),
+            },
+            TxnOp::DropTable {
+                name: schema.name.clone(),
+                if_exists: false,
+            },
+        ] {
+            store.create_table(&schema, false).unwrap();
+            txn = TableTxn::new();
+            txn.push(gone);
+            store.commit_txn(&txn).unwrap();
+            assert!(store.get_schema(&schema.name).unwrap().is_none());
+        }
+    }
+}

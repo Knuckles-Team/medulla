@@ -2712,7 +2712,22 @@ fn ddl_tables(op: &TxnOp) -> Vec<&str> {
     }
 }
 
+/// Refuse an operation that gives a table or a view of the tenant the name of a relation of the
+/// engine (MEDULLA-TYPED-PACKS-R106.17). Every statement, import and copy into the store of a
+/// tenant is made of these operations, whatever language it came from.
+fn refuse_reserved_target(op: &TxnOp) -> Result<(), String> {
+    use medulla_tables::system_relation::refuse_reserved_relation;
+    match op {
+        TxnOp::CreateTable { schema, .. } => refuse_reserved_relation(&schema.name),
+        TxnOp::RenameTable { new_name, .. } => refuse_reserved_relation(new_name),
+        TxnOp::CreateView { name, .. } => refuse_reserved_relation(name),
+        TxnOp::PutMatView { spec } => refuse_reserved_relation(&spec.name),
+        _ => Ok(()),
+    }
+}
+
 fn apply_txn_op(wtx: &SqlWrite<'_>, tenant_scope: &str, op: &TxnOp) -> Result<usize, String> {
+    refuse_reserved_target(op)?;
     match op {
         TxnOp::CreateTable {
             schema,

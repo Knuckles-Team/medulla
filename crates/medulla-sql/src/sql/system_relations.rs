@@ -6,15 +6,38 @@ use std::sync::Arc;
 use arrow::datatypes::SchemaRef;
 use async_trait::async_trait;
 use datafusion::catalog::{Session, TableProvider};
+use datafusion::common::tree_node::TreeNodeRecursion;
 use datafusion::common::ScalarValue;
-use datafusion::datasource::MemTable;
+use datafusion::datasource::{source_as_provider, MemTable};
 use datafusion::error::{DataFusionError, Result as DfResult};
-use datafusion::logical_expr::{Expr, TableProviderFilterPushDown, TableType};
+use datafusion::logical_expr::{Expr, LogicalPlan, TableProviderFilterPushDown, TableType};
 use medulla_tables::schema::{Cell, TableSchema};
 use medulla_tables::system_relation::{SystemRelations, SystemScan};
 
 use super::filter_shape::{classify_pushdown, column_eq_literal, ScanPlan};
 use crate::provider::{arrow_schema, materialize};
+
+/// Refuse a statement that names a relation its caller may not read, also through a view. An
+/// `EXPLAIN` never fails in a scan: it answers the refusal as the text of a plan.
+pub(crate) fn admit(plan: &LogicalPlan) -> Result<(), String> {
+    let mut refused = Ok(());
+    let _ = plan.apply_with_subqueries(|node| {
+        if let LogicalPlan::TableScan(scan) = node {
+            if let Some(view) = scan.source.get_logical_plan() {
+                refused = admit(&view);
+            } else if let Ok(provider) = source_as_provider(&scan.source) {
+                if let Some(relation) = provider.downcast_ref::<SystemRelation>() {
+                    refused = relation.relations.admit();
+                }
+            }
+        }
+        Ok(match refused {
+            Ok(()) => TreeNodeRecursion::Continue,
+            Err(_) => TreeNodeRecursion::Stop,
+        })
+    });
+    refused
+}
 
 /// One relation. It reads its records when a statement scans it, and only the columns that the
 /// statement reads.

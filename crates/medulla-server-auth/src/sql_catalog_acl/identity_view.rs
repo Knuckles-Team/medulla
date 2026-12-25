@@ -22,24 +22,9 @@ use medulla_tables::{schema::Column, schema::ColumnType, schema::TableSchema};
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 /// The reserved relation-name prefix (`__identity__users`, …).
-pub(crate) const IDENTITY_RELATION_PREFIX: &str = "__identity__";
+pub(crate) use medulla_tables::system_relation::IDENTITY_RELATION_PREFIX;
 
 use medulla_server_api_knob_config::identity_view::published;
-
-/// Refuse a tenant table name in the reserved identity namespace. Its one
-/// caller, `create_owned_table`, is a test-support entry point.
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) fn refuse_reserved_name(name: &str) -> Result<(), String> {
-    if name
-        .to_ascii_lowercase()
-        .starts_with(IDENTITY_RELATION_PREFIX)
-    {
-        return Err(format!(
-            "SQL error: table names beginning with '{IDENTITY_RELATION_PREFIX}' are reserved for the identity store"
-        ));
-    }
-    Ok(())
-}
 
 fn column_type(kind: SqlType) -> ColumnType {
     match kind {
