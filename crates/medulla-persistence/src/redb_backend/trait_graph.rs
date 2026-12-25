@@ -94,6 +94,18 @@ macro_rules! persistence_graph {
             )
         }
 
+        fn graph_incarnation(&self, graph_fname: &str) -> Result<Option<String>, String> {
+            let writer = self.shard_for(graph_fname);
+            let shard = writer
+                .shard
+                .upgrade()
+                .ok_or_else(|| "redb writer thread is gone".to_string())?;
+            Ok(
+                medulla_store_apply::redb_store::dump::read_catalog_record(&shard, graph_fname)?
+                    .map(|record| record.incarnation_id),
+            )
+        }
+
         fn read_node_blocking(
             &self,
             graph_fname: &str,

@@ -184,6 +184,57 @@ async fn create_lifecycle_replay_keeps_one_stable_receipt() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// A repeat answers the graph that is there. After a deletion the same key creates another graph,
+/// so nothing that names the first incarnation belongs to it.
+// spec: MEDULLA-INCREMENTAL-VIEWS-R018.2
+#[cfg(feature = "redb")]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_key_of_the_first_creation_gives_another_incarnation_after_a_deletion() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let dir = medulla_kernel::kernel::persistence::temp_dir("medulla-incarnation", "same-key");
+    let graph = "made-again";
+    let result = ResultPayload::Json(serde_json::json!({"graph": graph}));
+    let persistence = open_backend(&dir);
+    let step = async |action, key, attempt: u8, method| {
+        let origin = medulla_server_mutation::mutation_batch::CommitOrigin {
+            request_id: u64::from(attempt),
+            principal: Some("principal:lifecycle-test"),
+        };
+        let request =
+            LifecycleCommitRequest::new(&persistence, action, origin, key, graph, method, &result)
+                .with_attempt_nonce(Some(Nonce::from_bytes([attempt; 32])))
+                .with_tenant_scope(TENANT);
+        let committed = commit_lifecycle(request).await.expect("lifecycle commit");
+        let stored = persistence.graph_incarnation(graph).expect("the catalog");
+        if action == "create" {
+            let created = committed.record.batch.created_incarnation().unwrap();
+            assert_eq!(
+                stored.as_ref(),
+                Some(&created),
+                "the registry reads this one"
+            );
+        }
+        (committed.replayed, stored)
+    };
+    let create = || Method::CreateGraph {
+        graph_name: graph.to_string(),
+        graph_type: GraphType::Global,
+    };
+    let delete = Method::DeleteGraph {
+        graph_name: graph.to_string(),
+    };
+    let (_, first) = step("create", "one-key", 1, create()).await;
+    assert_eq!(
+        step("create", "one-key", 2, create()).await,
+        (true, first.clone())
+    );
+    assert_eq!(step("delete", "end", 3, delete).await, (false, None));
+    let (replayed, second) = step("create", "one-key", 4, create()).await;
+    assert!(!replayed && second.is_some() && second != first);
+    persistence.shutdown();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[cfg(feature = "redb")]
 #[tokio::test(flavor = "multi_thread")]
 async fn delete_lifecycle_replay_keeps_one_stable_receipt() {
