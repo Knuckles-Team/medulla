@@ -112,7 +112,12 @@ fn is_users_route(value: &str, at: usize) -> bool {
         || segment.is_empty() && !names_a_quoted_segment(rest)
         || is_template_segment(rest)
         || before.strip_suffix(' ').is_some_and(|line| {
-            HTTP_METHODS.contains(&line.rsplit(|ch: char| !ch.is_alphanumeric()).next().unwrap_or_default())
+            HTTP_METHODS.contains(
+                &line
+                    .rsplit(|ch: char| !ch.is_alphanumeric())
+                    .next()
+                    .unwrap_or_default(),
+            )
         })
 }
 
