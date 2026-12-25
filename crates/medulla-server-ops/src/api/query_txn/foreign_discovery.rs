@@ -19,7 +19,7 @@ use std::pin::Pin;
 
 use medulla_catalog_source_types::attached_catalog::AttachedCatalogGraph;
 use medulla_lake::metastore::scan::{list_all_tables, ScanLimits};
-use medulla_lake::metastore::{MetastoreClient, MetastoreError};
+use medulla_lake::metastore::MetastoreError;
 use medulla_query_types::wire::ForeignSourceSpec;
 use medulla_types_contract::contract::ServerErrorCode;
 use sha2::{Digest, Sha256};
@@ -155,6 +155,7 @@ fn is_postgres(dsn: &str) -> bool {
 
 /// Discovery of a metastore catalog: its tables' content hashes, read from the catalog only
 /// (never a data file). The hash folds each `database.table` with `MetastoreTable::content_hash`.
+/// A table outside `foreign.metastore.allowed_roots` is part of it, and only its query is refused.
 struct MetastoreDiscoverer;
 
 impl SourceDiscoverer for MetastoreDiscoverer {
@@ -193,7 +194,7 @@ impl SourceDiscoverer for MetastoreDiscoverer {
                     let mut lines = Vec::new();
                     for db in client.databases()? {
                         for table in list_all_tables(&client, &db, limits)? {
-                            let description = client.table(&db, &table)?;
+                            let description = client.described(&db, &table)?;
                             lines
                                 .push(format!("table {db}.{table} {}", description.content_hash()));
                         }

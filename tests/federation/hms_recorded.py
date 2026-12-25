@@ -8,6 +8,7 @@ are plain data handed in by the test; nothing is replayed from the network.
 
 from __future__ import annotations
 
+import contextlib
 import re
 import socket
 import struct
@@ -158,11 +159,16 @@ class RecordedMetastore:
         self._server.bind(("127.0.0.1", port))
         self._server.listen(16)
         self._stop = threading.Event()
-        threading.Thread(target=self._accept, daemon=True).start()
+        self._accepting = threading.Thread(target=self._accept, daemon=True)
+        self._accepting.start()
 
     def close(self) -> None:
         self._stop.set()
+        # A thread that waits in `accept` keeps a closed socket listening on its port.
+        with contextlib.suppress(OSError):
+            self._server.shutdown(socket.SHUT_RDWR)
         self._server.close()
+        self._accepting.join(timeout=5)
 
     def _accept(self) -> None:
         while not self._stop.is_set():
