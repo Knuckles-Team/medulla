@@ -507,6 +507,7 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T654 [US1] MEDULLA-FEDERATED-QUERY-R706.14 Every query language answers from the caller's view of a governed graph.
 - [ ] T655 [US1] MEDULLA-FEDERATED-QUERY-R706.15 A row filter names whom it exempts.
 - [ ] T656 [US1] MEDULLA-FEDERATED-QUERY-R706.16 The reads of single rows apply the policies.
+- [ ] T3499 [US1] MEDULLA-FEDERATED-QUERY-R706.17 Serve a graph with names GraphQL cannot express, and name them in the answer
 - [ ] T487 [US5] MEDULLA-FEDERATED-QUERY-R742 The SPARQL evaluator implements the complete SPARQL 1.1 builtin function set (rollup).
 - [ ] T488 [US5] MEDULLA-FEDERATED-QUERY-R742.1 Behavior: the builtin set and its error rule.
 - [ ] T489 [US5] MEDULLA-FEDERATED-QUERY-R742.2 Hot-path proof: an identifier-building query through the served method.
@@ -543,6 +544,7 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T532 MEDULLA-FEDERATED-QUERY-R749.1 Behavior: the planned graph versions are checked at commit.
 - [ ] T533 MEDULLA-FEDERATED-QUERY-R749.2 Hot-path proof: two concurrent guarded updates, exactly one commits.
 - [x] T633 MEDULLA-FEDERATED-QUERY-R749.3 A SPARQL update that is refused restores only what it has written.
+- [ ] T3530 MEDULLA-FEDERATED-QUERY-R749.4 Make a named graph only for a caller who can write it.
 - [ ] T534 MEDULLA-FEDERATED-QUERY-R750 Verify: any absolute IRI names a graph, one connection addresses several, and the native transport secures them.
 - [ ] T535 MEDULLA-FEDERATED-QUERY-R751 Hybrid discovery ranks RDF nodes by their label and description literals (rollup).
 - [ ] T536 MEDULLA-FEDERATED-QUERY-R751.1 Behavior: the lexical text falls back to the RDF literals.
