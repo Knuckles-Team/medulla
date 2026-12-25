@@ -152,12 +152,37 @@ async fn retire(
             let mut retired =
                 store.retire_connector_pack_entries(context, &connector, uris.as_slice())?;
             if names_agents {
-                retired.agents = Some(framed_agents(store, &tenant, &retired)?);
+                name_agents(&mut retired, |retired| {
+                    framed_agents(store, &tenant, retired)
+                });
             }
             Ok(retired)
         },
     )
     .await
+}
+
+/// Put the agents of `list` into the answer. The entries are retired by now, so a list that fails
+/// is said in the answer and never turns it into an error.
+#[cfg(feature = "redb")]
+fn name_agents(
+    retired: &mut medulla_catalog_types::connector_pack::PackRetireResult,
+    list: impl FnOnce(
+        &medulla_catalog_types::connector_pack::PackRetireResult,
+    ) -> Result<medulla_catalog_types::connector_pack::PackRetiredAgents, String>,
+) {
+    match list(retired) {
+        Ok(agents) => retired.agents = Some(agents),
+        Err(error) => {
+            tracing::warn!(
+                code = "PACK_RETIRED_AGENTS_UNLISTED",
+                batch_id = %retired.batch_id,
+                %error,
+                "a connector pack entry is retired and the agents it framed could not be listed"
+            );
+            retired.agents_unlisted = true;
+        }
+    }
 }
 
 /// The agents whose system prompt is among what was retired.
@@ -260,4 +285,37 @@ where
         write(&store, context)
     })
     .await
+}
+
+#[cfg(all(test, feature = "redb"))]
+mod tests {
+    use super::*;
+    use medulla_catalog_types::connector_pack::{PackRetireResult, PackRetiredAgents};
+
+    /// What is retired stays an answer when the agents can not be listed, and the answer says so.
+    // spec: MEDULLA-TYPED-PACKS-R106.14
+    #[test]
+    fn a_retirement_whose_agents_can_not_be_listed_is_still_one() {
+        let retired = || PackRetireResult {
+            schema_version: 1,
+            tenant_id: "t".into(),
+            connector: medulla_types_contract::contract::ResourceId::new("demo").unwrap(),
+            retired_pages: Vec::new(),
+            batch_id: "b".into(),
+            committed_version: 1,
+            agents: None,
+            agents_unlisted: false,
+        };
+        let mut failed = retired();
+        name_agents(&mut failed, |_| Err("a torn row".to_string()));
+        assert!(failed.agents.is_none() && failed.agents_unlisted);
+        assert!(!serde_json::to_string(&failed).unwrap().contains("torn"));
+        let mut listed = retired();
+        let none = PackRetiredAgents {
+            count: 0,
+            first: Vec::new(),
+        };
+        name_agents(&mut listed, |_| Ok(none.clone()));
+        assert_eq!((listed.agents, listed.agents_unlisted), (Some(none), false));
+    }
 }

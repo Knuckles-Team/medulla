@@ -211,6 +211,7 @@ impl ConnectorPackAdminExt for AgentLibraryStore {
                 batch_id: staged.batch_id.clone(),
                 committed_version: staged.committed_version,
                 agents: None,
+                agents_unlisted: false,
             })
         })
         .inspect(|_| super::withdrawn::changed(self))

@@ -70,11 +70,18 @@ pub(crate) fn require_instance(
         &super::super::agent_library::current_agent_library_policy_digest()?,
     )?;
     let template = {
+        let heads = txn.open_read_table(medulla_storage::AGENT_TEMPLATE_HEADS)?;
         let revisions = txn.open_read_table(medulla_storage::AGENT_TEMPLATE_REVISIONS)?;
-        let row = revisions
-            .get((tenant_id, noted.template_id.as_str(), noted.entry_revision))?
-            .ok_or_else(|| "no such retained revision of that agent template".to_string())?;
-        decode_template(row.value())?
+        let id = noted.template_id.as_str();
+        let at = |revision| match revisions.get((tenant_id, id, revision))? {
+            Some(row) => decode_template(row.value()),
+            None => Err("no such retained revision of that agent template".to_string()),
+        };
+        let head = heads.get((tenant_id, id))?.map(|row| row.value());
+        let head = at(head.ok_or("no such agent template in this tenant")?)?;
+        let template = at(noted.entry_revision)?;
+        head.refuse_other_than_head(&template.definition_digest)?;
+        template
     };
     template.require_instance(agent, |pin| pins::name_model(txn, tenant_id, pin))
 }

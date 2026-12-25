@@ -28,12 +28,24 @@ pub(crate) struct SeenPins(BTreeMap<String, u64>);
 
 impl SeenPins {
     /// Resolve `pins` as the store stands now. A pin that does not resolve is left out: the write
-    /// refuses it as it is then.
+    /// refuses it as it is then. Work over the row bound is refused here, and never done again
+    /// while the write holds every other writer back.
     pub(crate) fn of(
         store: &AgentLibraryStore,
         tenant_id: &str,
         subject: &str,
         pins: &[&ComponentDependency],
+    ) -> Result<Self, String> {
+        Self::after_rows(store, tenant_id, subject, pins, 0)
+    }
+
+    /// [`Self::of`] with `count` rows of the bound read already.
+    fn after_rows(
+        store: &AgentLibraryStore,
+        tenant_id: &str,
+        subject: &str,
+        pins: &[&ComponentDependency],
+        mut count: usize,
     ) -> Result<Self, String> {
         let distinct = distinct_component_pins(subject, pins)?;
         let read = store.read()?;
@@ -43,12 +55,12 @@ impl SeenPins {
         };
         let mut seen: BTreeMap<String, u64> = BTreeMap::new();
         let mut unresolved = BTreeSet::new();
-        let mut count = 0usize;
         for pin in distinct {
             match resolve_component_pin(&rows, tenant_id, subject, pin, &mut count) {
                 Ok(head) => {
                     seen.insert(pin.0.to_string(), head);
                 }
+                Err(error) if count > MAX_COMPONENT_PIN_RESOLUTION_ROWS => return Err(error),
                 Err(_) => {
                     unresolved.insert(pin.0);
                 }
@@ -397,4 +409,40 @@ fn validate_component_pin(
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent_fixtures::open_agent_store;
+
+    /// A look that is over its bound says so, and the write does not start it again.
+    // spec: MEDULLA-TYPED-PACKS-R106.14
+    #[test]
+    fn a_look_over_its_bound_is_refused_before_the_write() {
+        let (_dir, store) = open_agent_store();
+        let kind = AgentComponentKind::Tool;
+        let pin = super::super::seed_component_for_test(&store, "tenant-a", "tool:one", kind, 1);
+        let look = |rows| SeenPins::after_rows(&store, "tenant-a", "test", &[&pin], rows);
+        look(0).unwrap();
+        let refused = look(MAX_COMPONENT_PIN_RESOLUTION_ROWS).err().unwrap();
+        assert!(refused.contains("-row bound"), "{refused}");
+    }
+
+    /// A pack that is not visible when the write runs is refused, whatever the look had found.
+    // spec: MEDULLA-TYPED-PACKS-R106.14
+    #[test]
+    fn a_pack_that_is_not_visible_at_the_write_is_refused_after_a_good_look() {
+        let (_dir, store) = open_agent_store();
+        let kind = AgentComponentKind::Tool;
+        let id = "mcp:demo/tool/one";
+        let pin = super::super::seed_component_for_test(&store, "tenant-a", id, kind, 1);
+        let seen = SeenPins::of(&store, "tenant-a", "test", &[&pin]).unwrap();
+        assert!(seen.0.contains_key(id));
+        let owner = store.scope_handle("tenant-a").unwrap();
+        let write = store.mutations.open_write(&owner).unwrap();
+        let refused = resolve_component_pins_in_write(&write, "tenant-a", "test", &[&pin], &seen)
+            .unwrap_err();
+        assert!(refused.starts_with(PACK_REVISION_NOT_VISIBLE), "{refused}");
+    }
 }
