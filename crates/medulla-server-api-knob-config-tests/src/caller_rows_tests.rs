@@ -583,7 +583,7 @@ mod tests {
             }
             for refused in judged {
                 let refused = refused.expect_err("only a review decides");
-                assert!(refused.contains("change request"), "{refused}");
+                assert!(refused.contains("by the review alone"), "{refused}");
             }
             let reviewed = async { bob.refuse(&core, method) };
             let reviewed = with_marked_row_work(MarkedRowWork::ReviewRecord, reviewed).await;
@@ -594,6 +594,57 @@ mod tests {
             node_id: "request".into(),
         };
         assert_eq!(bob.refuse(&core, &remove), Ok(()));
+    }
+
+    /// A term of the glossary and its history change through the glossary alone; a term that a
+    /// source brought, and what else a row says, are written as before.
+    // spec: MEDULLA-TYPED-PACKS-R801.9
+    #[tokio::test]
+    async fn a_reviewed_term_changes_through_the_glossary_alone() {
+        use medulla_kernel::kernel::dispatch_support::with_marked_row_work;
+        let class = medulla_types::ontology_iri!("catalog#CatalogGlossaryTerm");
+        let core = image();
+        core.add_node(
+            "term".into(),
+            blob(json!({"type": class, "record": "{}", "status": "in_review",
+                        "definition": "reviewed", "_owner_id": "bob"})),
+        );
+        core.add_node(
+            "imported".into(),
+            blob(json!({"type": class, "definition": "theirs", "_owner_id": "bob"})),
+        );
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        let set = |id: &str, updates: Value| Method::CompareAndSetNodeFields {
+            node_id: id.into(),
+            conditions_msgpack: blob(json!({})),
+            updates_msgpack: blob(updates),
+        };
+        let history = Method::AddNode {
+            node_id: "glossary_move:t:term:approved".into(),
+            properties_msgpack: blob(
+                json!({"type": "cat:GlossaryStatusMove", "subject": "term", "to": "approved"}),
+            ),
+        };
+        for method in [
+            set("term", json!({"status": "approved"})),
+            set("term", json!({"definition": "another"})),
+            set("term", json!({"record": "{\"status\":\"approved\"}"})),
+            set("imported", json!({"record": "{}"})),
+            history,
+        ] {
+            let refused = bob.refuse(&core, &method).expect_err("only the glossary");
+            assert!(refused.contains("by the review alone"), "{refused}");
+            let glossary = async { bob.refuse(&core, &method) };
+            let glossary = with_marked_row_work(MarkedRowWork::ReviewRecord, glossary).await;
+            assert_eq!(glossary, Ok(()), "{method:?}");
+        }
+        for method in [
+            set("term", json!({"description": "a text"})),
+            set("imported", json!({"definition": "changed at its source"})),
+        ] {
+            assert_eq!(bob.refuse(&core, &method), Ok(()), "{method:?}");
+        }
     }
 
     /// The domain of a row names who reviews it, so nobody but the owner of the row sets, changes or

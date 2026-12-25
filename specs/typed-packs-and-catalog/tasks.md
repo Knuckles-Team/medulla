@@ -691,3 +691,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Accept: `pytest tests/catalog/test_pack_mapping_digest_served.py::test_one_changed_mapping_changes_one_digest -q`.
 - [x] T3531 MEDULLA-TYPED-PACKS-R802.11 Only who may write a target puts it into a domain
 - [x] T3532 MEDULLA-TYPED-PACKS-R802.10 Who no longer governs a target no longer decides on it
+- [x] T3533 MEDULLA-TYPED-PACKS-R801.9 An approved term changes only by a new review

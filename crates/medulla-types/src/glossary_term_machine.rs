@@ -1,7 +1,7 @@
 //! MEDULLA-DATAPLAT-VOCAB-R009.4: the review lifecycle of one glossary term as one explicit state machine
 //! (organization constitution Article XXXI).
 //!
-//! `Draft` is the initial state; the closed event set is `Submit`, `Approve`, `Deprecate`. [`GlossaryTermStatus::apply`] is the only function that
+//! `Draft` is the initial state; the closed event set is `Submit`, `Approve`, `Revise`, `Deprecate`. [`GlossaryTermStatus::apply`] is the only function that
 //! produces a new state, and a refused pair is the typed `TRANSITION_REFUSED` naming the machine,
 //! the current state and the event. The ontology description is `GlossaryTermMachine` in `state-machines-v1.ttl`.
 
@@ -33,6 +33,8 @@ pub enum GlossaryTermEvent {
     Submit,
     /// A reviewer approves the term.
     Approve,
+    /// The content of the approved term changes, so it waits for a new review.
+    Revise,
     /// The approved term is retired.
     Deprecate,
 }
@@ -53,6 +55,7 @@ impl MachineEvent for GlossaryTermEvent {
         match self {
             Self::Submit => "Submit",
             Self::Approve => "Approve",
+            Self::Revise => "Revise",
             Self::Deprecate => "Deprecate",
         }
     }
@@ -73,6 +76,7 @@ pub static GLOSSARY_TERM_MACHINE: MachineDef<GlossaryTermStatus, GlossaryTermEve
         events: &[
             GlossaryTermEvent::Submit,
             GlossaryTermEvent::Approve,
+            GlossaryTermEvent::Revise,
             GlossaryTermEvent::Deprecate,
         ],
         guards: &[],
@@ -98,6 +102,13 @@ pub static GLOSSARY_TERM_MACHINE: MachineDef<GlossaryTermStatus, GlossaryTermEve
                 guard: None,
                 to: GlossaryTermStatus::Deprecated,
             },
+            Edge {
+                id: "GL04",
+                from: GlossaryTermStatus::Approved,
+                event: GlossaryTermEvent::Revise,
+                guard: None,
+                to: GlossaryTermStatus::InReview,
+            },
         ],
     };
 
@@ -118,7 +129,7 @@ mod tests {
     // spec: MEDULLA-DATAPLAT-VOCAB-R009.4
     #[test]
     fn every_legal_transition_applies() {
-        assert_eq!(GLOSSARY_TERM_MACHINE.edges.len(), 3);
+        assert_eq!(GLOSSARY_TERM_MACHINE.edges.len(), 4);
         for edge in GLOSSARY_TERM_MACHINE.edges {
             assert_eq!(edge.from.apply(edge.event), Ok(edge.to), "{}", edge.id);
         }
@@ -133,6 +144,10 @@ mod tests {
         assert_eq!(
             GlossaryTermStatus::Approved.apply(GlossaryTermEvent::Deprecate),
             Ok(GlossaryTermStatus::Deprecated)
+        );
+        assert_eq!(
+            GlossaryTermStatus::Approved.apply(GlossaryTermEvent::Revise),
+            Ok(GlossaryTermStatus::InReview)
         );
     }
 

@@ -50,8 +50,8 @@ pub enum MarkedRowWork {
     /// An operation of the development lifecycle writes a delivery, the landing policy of a branch
     /// or the verdict of a gate, after its own check (MEDULLA-IDENTITY-R760.24).
     LandingRecord,
-    /// An operation of the stewardship opens a change request or moves one, after its own check
-    /// (MEDULLA-TYPED-PACKS-R802.10).
+    /// An operation of the stewardship opens a change request or moves one, or one of the glossary
+    /// writes a term and its history, after its own check (MEDULLA-TYPED-PACKS-R802.10, R801.9).
     ReviewRecord,
 }
 

@@ -280,7 +280,7 @@ pub fn refuse_authority_forgery(
             return denied(why);
         }
         if changes_a_review(current.as_ref(), after.as_ref()) {
-            return denied("only the stewardship opens and decides a change request");
+            return denied("what a review decides on is written by the review alone");
         }
         if let Some(why) = settings_refusal(
             write.node_id(),
@@ -337,34 +337,72 @@ pub fn refuse_authority_forgery(
     Ok(())
 }
 
-/// What a change request says: its subject, who may decide on it and what was decided.
-const REVIEW_KEYS: [&str; 11] = [
-    "request_id",
-    "target",
-    "state",
-    "proposed_digest",
-    "opened_by",
-    "reviewers",
-    "scopes",
-    "verdicts",
-    "digest_before",
-    "tenant_id",
-    "type",
+/// The records a review decides on or leaves behind: the label, the key every one of them holds,
+/// and the keys that say what is decided. A term that came from a source holds no `record` and
+/// has no review here.
+const REVIEWED_RECORDS: [(&str, &str, &[&str]); 3] = [
+    (
+        "CatalogChangeRequest",
+        "request_id",
+        &[
+            "target",
+            "state",
+            "proposed_digest",
+            "opened_by",
+            "reviewers",
+            "scopes",
+            "verdicts",
+            "digest_before",
+        ],
+    ),
+    (
+        "CatalogGlossaryTerm",
+        "record",
+        &[
+            "status",
+            "content_digest",
+            "revisions",
+            "status_move",
+            "status_actor",
+            "status_change_request",
+            "scheme",
+            "pref_label",
+            "alt_labels",
+            "definition",
+            "broader",
+            "related",
+            "replaced_by",
+        ],
+    ),
+    (
+        "GlossaryStatusMove",
+        "subject",
+        &[
+            "subject_kind",
+            "from",
+            "to",
+            "actor",
+            "change_request",
+            "supersedes",
+        ],
+    ),
 ];
 
-/// Whether a write makes a row a change request or changes what one says, outside the operation
-/// that judged who may (MEDULLA-TYPED-PACKS-R802.10). A request that is removed decides nothing.
+/// Whether a write makes a row a record of a review or changes what one says, outside the
+/// operation that judged who may (MEDULLA-TYPED-PACKS-R802.10, R801.9). A record that is removed
+/// decides nothing.
 fn changes_a_review(current: Option<&Row>, after: Option<&Row>) -> bool {
-    let is_request =
-        |row: &Row| is_any(row, &["CatalogChangeRequest"]) && row.contains_key("request_id");
     let Some(now) = after else {
         return false;
     };
-    (is_request(now) || current.is_some_and(is_request))
-        && REVIEW_KEYS
-            .iter()
-            .any(|key| current.and_then(|row| row.get(*key)) != now.get(*key))
-        && marked_row_work() != Some(MarkedRowWork::ReviewRecord)
+    let differs = |key: &str| current.and_then(|row| row.get(key)) != now.get(key);
+    let changed = REVIEWED_RECORDS.iter().any(|(label, marker, keys)| {
+        let is_one = |row: &Row| row.contains_key(*marker) && is_any(row, &[*label]);
+        (is_one(now) || current.is_some_and(is_one))
+            && ([*marker, "tenant_id", "type"].iter().any(|key| differs(key))
+                || keys.iter().any(|key| differs(key)))
+    });
+    changed && marked_row_work() != Some(MarkedRowWork::ReviewRecord)
 }
 
 /// Whether `row` is a promoted classification claim, which says that a query policy holds for a

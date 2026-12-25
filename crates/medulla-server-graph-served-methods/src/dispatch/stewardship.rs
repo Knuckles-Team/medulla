@@ -722,7 +722,7 @@ pub(super) struct StoredRequest {
     scopes: Vec<TargetScopes>,
     opened_by: String,
     /// The target's content digest when the request was opened; empty when it had none.
-    digest_before: String,
+    pub(super) digest_before: String,
 }
 
 impl StoredRequest {
