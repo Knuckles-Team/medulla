@@ -530,6 +530,72 @@ mod tests {
         assert_eq!(root.admit_delete(&core), Ok(()));
     }
 
+    /// What a change request says of its subject, its reviewers and its decision is written by the
+    /// stewardship alone; its owner writes the rest of the row and removes it.
+    // spec: MEDULLA-TYPED-PACKS-R802.10
+    #[tokio::test]
+    async fn a_change_request_changes_through_a_review_alone() {
+        use medulla_kernel::kernel::dispatch_support::with_marked_row_work;
+        let request = |state: &str| {
+            json!({"type": "cat:CatalogChangeRequest", "request_id": "request", "state": state,
+                   "reviewers": ["bob"], "_owner_id": "bob"})
+        };
+        let core = image();
+        core.add_node("request".into(), blob(request("open")));
+        core.add_node("half".into(), blob(json!({"request_id": "half", "_owner_id": "bob"})));
+        let add = |id: &str, row: Value| Method::AddNode {
+            node_id: id.into(),
+            properties_msgpack: blob(row),
+        };
+        let set = |id: &str, updates: Value| Method::CompareAndSetNodeFields {
+            node_id: id.into(),
+            conditions_msgpack: blob(json!({})),
+            updates_msgpack: blob(updates),
+        };
+        let batch = Method::BatchUpdate {
+            operations_msgpack: blob(json!([
+                {"op": "upsert_node", "id": "request", "properties": request("approved")},
+            ])),
+        };
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        let decisions = [
+            add("new", request("approved")),
+            Method::CreateNodeIfAbsent {
+                node_id: "new".into(),
+                properties_msgpack: blob(request("approved")),
+            },
+            add("request", request("approved")),
+            set("request", json!({"state": "approved"})),
+            set("request", json!({"reviewers": ["bob", "carol"]})),
+            set("request", json!({"scopes": [{"asset": "mine"}]})),
+            // The label comes last, or leaves first.
+            set("half", json!({"type": "cat:CatalogChangeRequest"})),
+            set("request", json!({"type": "Note"})),
+            batch,
+        ];
+        for method in &decisions {
+            let mut judged = vec![bob.refuse(&core, method)];
+            // A staged write arrives as the whole row it leaves.
+            if matches!(method, Method::AddNode { .. }) {
+                let staged = std::slice::from_ref(method);
+                judged.push(bob.refuse_changed_rows(&core, staged, EngineRows::Nothing));
+            }
+            for refused in judged {
+                let refused = refused.expect_err("only a review decides");
+                assert!(refused.contains("change request"), "{refused}");
+            }
+            let reviewed = async { bob.refuse(&core, method) };
+            let reviewed = with_marked_row_work(MarkedRowWork::ReviewRecord, reviewed).await;
+            assert_eq!(reviewed, Ok(()), "{method:?}");
+        }
+        assert_eq!(bob.refuse(&core, &set("request", json!({"note": "seen"}))), Ok(()));
+        let remove = Method::RemoveNode {
+            node_id: "request".into(),
+        };
+        assert_eq!(bob.refuse(&core, &remove), Ok(()));
+    }
+
     /// The domain of a row names who reviews it, so nobody but the owner of the row sets, changes or
     /// ends it, in whatever form the write arrives. The ingest does so for a row it brought in.
     // spec: MEDULLA-TYPED-PACKS-R802.11
