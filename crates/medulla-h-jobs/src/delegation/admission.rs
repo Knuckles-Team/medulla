@@ -121,7 +121,13 @@ pub(crate) async fn admit_request(
             .map_err(AdmissionError::Message)?,
         ))
     };
-    refuse_retired_prompt(store.as_ref(), &retained).map_err(AdmissionError::Message)?;
+    // A graph may run thousands of agents, and each is read from the store.
+    let retained = medulla_server_api::api::dispatch_support::blocking_task(
+        "kg-delegate target check",
+        move || refuse_new_work(store.as_ref(), &retained).map(|()| retained),
+    )
+    .await
+    .map_err(AdmissionError::Message)?;
     let bound = bind_request(request, ctx.verified_context, &retained, ctx.graph_name)
         .map_err(AdmissionError::Message)?;
     let native = submit_native(

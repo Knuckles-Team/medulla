@@ -215,7 +215,26 @@ pub fn derive(
         };
         let kept = current.remove(&wanted.template_id);
         match next_revision(wanted, kept.as_ref(), now) {
-            Ok(Some(commit)) => derived.commits.push(commit),
+            Ok(Some(commit)) => {
+                let earlier = kept.as_ref().and_then(|kept| {
+                    let base = &kept.base;
+                    commit
+                        .entry
+                        .looser_than_head(&base.tools, &base.runtime.conduct)
+                });
+                if let Some(limit) = earlier {
+                    derived.warnings.push(PackWarning {
+                        code: PackWarningCode::TemplateTightened,
+                        uri: Some(entry.uri.clone()),
+                        detail: shortened(format!(
+                            "agents made of revision {} or earlier of template '{}' take no new \
+                             work until they are made again: {limit}",
+                            commit.expected_revision, commit.entry.template_id
+                        )),
+                    });
+                }
+                derived.commits.push(commit);
+            }
             Ok(None) => {}
             Err(detail) => {
                 // What an earlier pack said may be looser than what this one says, so it does not
@@ -292,6 +311,17 @@ fn draft(
                 "prompt '{}' names {} the pack does not hold: {names}",
                 entry.name,
                 missing.len()
+            )),
+        });
+    }
+    if !unknown_words.is_empty() {
+        warnings.push(PackWarning {
+            code: PackWarningCode::TemplateBlocked,
+            uri: Some(entry.uri.clone()),
+            detail: shortened(format!(
+                "no agent starts from prompt '{}': the engine does not know {}",
+                entry.name,
+                unknown_words.join(", ")
             )),
         });
     }
