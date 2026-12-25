@@ -1580,3 +1580,4 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Outcome: The time of a stop does not depend on the size of the store.
   - Condition: a stop of a real store takes more than 10 seconds.
   - Accept: `cargo nextest run -p medulla-storage-tests physical_tests`.
+- [ ] T3492 [US1] MEDULLA-DURABLE-KERNEL-R086.17 An engine with room keeps every graph in memory

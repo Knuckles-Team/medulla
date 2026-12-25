@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Fixed (3.3.6): an engine with room keeps every graph in memory
+
+Each connector has a graph of its own, and the memory budget counted each as a tenant. The graph of the
+real tenant got one part of more than a hundred, left memory every 15 seconds and was loaded again. What
+the others leave of the ceiling is now free for it (MEDULLA-DURABLE-KERNEL-R086.17).
+
 ## Changed (3.3.6): the store keeps no log of a graph beside its rows
 
 `GetLedger` reads the changes since the start of the engine, as before. The store no longer holds a copy
