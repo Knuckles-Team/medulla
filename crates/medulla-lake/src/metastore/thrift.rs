@@ -404,8 +404,22 @@ impl HmsClient {
     /// folders counts by its name alone: no file of it is listed, and a query of it is refused.
     pub fn described(&self, db: &str, name: &str) -> Result<MetastoreTable, MetastoreError> {
         self.table_with(db, name, &|location| match self.files(location) {
-            Err(refusal) if refusal == outside_roots() => Ok(Vec::new()),
+            // While an allowed folder is away, nobody can tell what lies under it.
+            Err(refusal) if refusal == outside_roots() => match self.absent_root() {
+                None => Ok(Vec::new()),
+                Some(refusal) => Err(refusal),
+            },
             listed => listed,
+        })
+    }
+
+    /// The refusal of a read while an allowed folder is not there.
+    fn absent_root(&self) -> Option<MetastoreError> {
+        let absent = |root: &PathBuf| std::fs::canonicalize(root).is_err();
+        self.allowed_roots.iter().any(absent).then(|| {
+            MetastoreError::SpecInvalid(format!(
+                "a folder of {FOREIGN_METASTORE_ALLOWED_ROOTS} is not there"
+            ))
         })
     }
 
