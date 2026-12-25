@@ -1195,7 +1195,7 @@ async fn changeset_tree_digest(
         name: branch.to_string(),
     };
     let changeset = changeset.to_string();
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let mut found = None;
         for commit in registry.chain(&reference)? {
             let Some(bytes) = registry.commit_payload(&reference, &commit.id)? else {
@@ -1787,7 +1787,11 @@ async fn run_connector_tool(
         idempotency_key,
         allow,
     };
-    match tokio::task::spawn_blocking(move || call_connector_tool(&call)).await {
+    match medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        call_connector_tool(&call)
+    })
+    .await
+    {
         Ok(Ok(value)) => Ok(value),
         Ok(Err(failure)) => Err((failure.code, failure.message)),
         Err(_) => Err((

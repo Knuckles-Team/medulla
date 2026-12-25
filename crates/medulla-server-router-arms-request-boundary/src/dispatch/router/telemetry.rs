@@ -78,7 +78,7 @@ async fn dispatch_get_telemetry_snapshot(ctx: DispatchCtx<'_>, tenant: String) -
         let window_secs =
             medulla_server_api_knob_config::knob_config::knobs().telemetry_snapshot_window;
         let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-        let snapshot = tokio::task::spawn_blocking(move || {
+        let snapshot = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             medulla_server_obs::obs::telemetry_snapshot::tenant_metric_snapshot(
                 &obs,
                 &tenant,

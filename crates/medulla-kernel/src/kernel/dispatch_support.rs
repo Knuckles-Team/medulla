@@ -169,6 +169,16 @@ where
     }
 }
 
+/// Run blocking `work` of the running request or engine task off the reactor. What it stores is
+/// held to the rights of that request, and it reads the clock of the task that started it
+/// (MEDULLA-IDENTITY-R760.29).
+pub fn spawn_blocking<T>(work: impl FnOnce() -> T + Send + 'static) -> tokio::task::JoinHandle<T>
+where
+    T: Send + 'static,
+{
+    tokio::task::spawn_blocking(carry_engine_clock(work))
+}
+
 /// Carry the engine clock of the task that calls this into `future`, which a caller spawns as a
 /// task of its own where no task-local is visible. The future reads the same
 /// [`authoritative_now_ms`] the spawning task reads.

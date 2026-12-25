@@ -322,19 +322,20 @@ pub async fn poll_source(
     };
     let path = source.path.clone();
     let (table, watermark) = (source.table.clone(), source.watermark.clone());
-    let (captured, checkpoint) = tokio::task::spawn_blocking(move || {
-        let captured = poll_watermark(
-            Path::new(&path),
-            allowed_roots(FOREIGN_SQLITE_ALLOWED_ROOTS),
-            &table,
-            &watermark,
-            &mut checkpoint,
-            busy_timeout,
-        );
-        (captured, checkpoint)
-    })
-    .await
-    .map_err(|error| format!("poll task failed: {error}"))?;
+    let (captured, checkpoint) =
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            let captured = poll_watermark(
+                Path::new(&path),
+                allowed_roots(FOREIGN_SQLITE_ALLOWED_ROOTS),
+                &table,
+                &watermark,
+                &mut checkpoint,
+                busy_timeout,
+            );
+            (captured, checkpoint)
+        })
+        .await
+        .map_err(|error| format!("poll task failed: {error}"))?;
     let captured = captured.map_err(|refusal| refusal.to_string())?;
     if captured.is_empty() {
         return Ok(PollReport {

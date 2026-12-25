@@ -466,7 +466,7 @@ async fn run_tls_material_job<F>(
 where
     F: FnOnce(&PgWireTlsConfig) -> std::io::Result<PgWireTlsMaterial> + Send + 'static,
 {
-    tokio::task::spawn_blocking(move || build(&config))
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || build(&config))
         .await
         .map_err(|error| Error::other(format!("pgwire TLS material worker failed: {error}")))?
 }

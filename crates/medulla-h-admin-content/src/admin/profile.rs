@@ -26,12 +26,14 @@ pub async fn handle(req_id: u64, method: Method) -> Response {
         ProfileKind::Stacks => {
             let hz = medulla_observe::settings::profile_hz().min(u64::from(u16::MAX)) as u16;
             // The sampler blocks for the whole duration, so it runs off the async workers.
-            tokio::task::spawn_blocking(move || profile::stacks(seconds, hz))
-                .await
-                .unwrap_or_else(|error| {
-                    tracing::error!(%error, "the profile sampler task failed");
-                    Err(ProfileError::Unavailable)
-                })
+            medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+                profile::stacks(seconds, hz)
+            })
+            .await
+            .unwrap_or_else(|error| {
+                tracing::error!(%error, "the profile sampler task failed");
+                Err(ProfileError::Unavailable)
+            })
         }
     };
     match report {

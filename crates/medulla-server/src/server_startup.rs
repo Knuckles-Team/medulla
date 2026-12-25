@@ -1258,7 +1258,10 @@ async fn spawn_owl_core_fill(state: &SharedState) {
         std::sync::Arc::new(move || owl_core_warmup(live.core_fill_status())),
     );
     medulla_observe::lifecycle::spawn_until_stopped(async move {
-        if let Err(error) = tokio::task::spawn_blocking(move || reasoner.fill_core()).await {
+        if let Err(error) =
+            medulla_kernel::kernel::dispatch_support::spawn_blocking(move || reasoner.fill_core())
+                .await
+        {
             tracing::warn!(%error, "owl core fill task ended abnormally");
         }
     });
@@ -1521,7 +1524,10 @@ pub async fn memcap_tick(state: SharedState, max_nodes_per_graph: usize) {
 /// Return memory that the allocator kept after a large load to the system
 /// (MEDULLA-DURABLE-KERNEL-R086.15). It runs in the sweep, never in a request.
 async fn give_back_freed_memory() {
-    let given = tokio::task::spawn_blocking(|| medulla_observe::give_back().when_due()).await;
+    let given = medulla_kernel::kernel::dispatch_support::spawn_blocking(|| {
+        medulla_observe::give_back().when_due()
+    })
+    .await;
     if let Ok(Some(given)) = given {
         medulla_kernel::metrics::process().loop_tick("memory_give_back", given.took.as_secs_f64());
         tracing::info!(

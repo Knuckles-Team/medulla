@@ -823,17 +823,18 @@ pub(super) async fn execute_profile_claim(
     };
     #[cfg(feature = "federation-sql")]
     let attached = resolve_sql_source(state, &target.owner_scope, &target.dataset).await;
-    let (profiled, target, scan) = tokio::task::spawn_blocking(move || {
-        #[cfg(feature = "federation-sql")]
-        if let Some(source) = attached {
-            let profiled = profile_source(source, &target.columns, &cfg, &scan);
-            return (profiled, target, scan);
-        }
-        let profiled = profile_native(&persist_dir, &target, &cfg, &scan);
-        (profiled, target, scan)
-    })
-    .await
-    .map_err(|_| "profile kernel failed".to_string())?;
+    let (profiled, target, scan) =
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            #[cfg(feature = "federation-sql")]
+            if let Some(source) = attached {
+                let profiled = profile_source(source, &target.columns, &cfg, &scan);
+                return (profiled, target, scan);
+            }
+            let profiled = profile_native(&persist_dir, &target, &cfg, &scan);
+            (profiled, target, scan)
+        })
+        .await
+        .map_err(|_| "profile kernel failed".to_string())?;
     let Profiled {
         profiles,
         detections,

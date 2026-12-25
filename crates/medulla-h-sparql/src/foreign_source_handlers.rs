@@ -458,7 +458,7 @@ pub async fn try_handle(
                     .into_registry()
             };
             let source = name.clone();
-            let answer = tokio::task::spawn_blocking(move || {
+            let answer = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
                 medulla_server_ops::api::query_txn::foreign_parity::parity(
                     &registry, &source, &tables, sample,
                 )
@@ -1020,7 +1020,7 @@ async fn query_columns(
             .registry_for(&owner, &state.isolation)
     };
     let source = name.clone();
-    let result = tokio::task::spawn_blocking(move || {
+    let result = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         use medulla_federation_engine::federation_opt::{
             session::FederationSession, ColumnPredicate, Comparison,
         };

@@ -225,7 +225,7 @@ async fn read_skill_body(
         .ok()?;
     let blob = state.read().await.blob_cursors().cloned()?;
     let tenant_id = tenant_id.to_string();
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         medulla_server_blob::blob::engine_bodies::read_engine_body(
             blob.store.as_ref(),
             &tenant_id,

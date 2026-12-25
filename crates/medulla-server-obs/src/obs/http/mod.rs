@@ -325,7 +325,8 @@ async fn handle_ingest(
 
     // Ingest OFF the reactor (redb + Tantivy commit are blocking).
     let st = state.clone();
-    let outcome = ::tokio::task::spawn_blocking(move || st.ingest(records)).await;
+    let outcome =
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || st.ingest(records)).await;
     match outcome {
         Ok(Ok(o)) => format_ingest_success(shape, &o),
         Ok(Err(error)) => {

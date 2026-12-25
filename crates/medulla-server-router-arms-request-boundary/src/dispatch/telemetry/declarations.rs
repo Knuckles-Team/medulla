@@ -68,9 +68,10 @@ pub async fn read(
         )?
     };
     let sources = core.schema_sources();
-    let types = tokio::task::spawn_blocking(move || bindable_types(&sources))
-        .await
-        .map_err(|_| "telemetry schema classification worker failed".to_string())??;
+    let types =
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || bindable_types(&sources))
+            .await
+            .map_err(|_| "telemetry schema classification worker failed".to_string())??;
     Ok(declarations_from(&core, &types, |node_id, properties| {
         authority.can_see_node(properties, core.is_schema_node(node_id))
     }))

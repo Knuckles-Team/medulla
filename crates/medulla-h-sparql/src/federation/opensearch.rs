@@ -275,13 +275,15 @@ pub async fn run_federated_with_opensearch(
             let index = index.clone();
             let dsl = query_dsl.clone();
             let bearer = bearer.map(|s| s.to_string());
-            handles.push(tokio::task::spawn_blocking(move || {
-                let rows = query_opensearch(&index, &dsl, bearer.as_deref());
-                PeerOutcome {
-                    source: format!("opensearch:{index}"),
-                    rows,
-                }
-            }));
+            handles.push(medulla_kernel::kernel::dispatch_support::spawn_blocking(
+                move || {
+                    let rows = query_opensearch(&index, &dsl, bearer.as_deref());
+                    PeerOutcome {
+                        source: format!("opensearch:{index}"),
+                        rows,
+                    }
+                },
+            ));
         }
         for h in handles {
             match h.await {

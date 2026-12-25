@@ -205,7 +205,7 @@ pub(super) async fn schema_closure(
 ) -> Result<(SchemaProjection, String), String> {
     let core = super::topology_read::graph_core(state, graph, verified).await?;
     // In-process OWL completion over the composed schema: CPU work.
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let sources = core.schema_sources();
         medulla_server_api::schema_compose::validate_and_compose(&sources)?;
         let (triples, _, _) = super::topology_schema::ontology(&sources)?;
@@ -296,7 +296,7 @@ async fn pack_descriptors(
     let Ok(cores) = medulla_server_api::api::reentry::open_graphs(state, names).await else {
         return BTreeMap::new();
     };
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let mut found = BTreeMap::new();
         for (connector, graph) in entries {
             let Some((_, core)) = cores.iter().find(|(name, _)| *name == graph) else {

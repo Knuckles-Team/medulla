@@ -363,7 +363,7 @@ pub async fn reindex(
             .map(|(core, _)| core)?
     };
     let work_core = Arc::clone(&core);
-    let planned = tokio::task::spawn_blocking(move || {
+    let planned = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let blobs = ChunkStoreBlobs(store.as_ref(), &owner);
         let mut files = Vec::new();
         for changed in &changeset.changed_paths {

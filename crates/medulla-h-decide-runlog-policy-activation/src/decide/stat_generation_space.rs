@@ -68,7 +68,7 @@ pub async fn active_space(
 ) -> Result<Option<ActiveSpaceRead>, String> {
     let (blocking_store, owned_tenant, owned_logical) =
         (Arc::clone(store), tenant.to_string(), logical.to_string());
-    let graph = tokio::task::spawn_blocking(move || {
+    let graph = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         generation_graph(&blocking_store, &owned_tenant, &owned_logical)
     })
     .await
@@ -100,7 +100,7 @@ pub async fn active_space(
         .get(&graph)
         .is_some_and(|entry| entry.core.semantic_store.read().space().is_none());
     let activated = if undeclared {
-        tokio::task::spawn_blocking(move || {
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             activated_space(&blocking_store, &owned_tenant, &owned_logical, &owned_graph)
         })
         .await

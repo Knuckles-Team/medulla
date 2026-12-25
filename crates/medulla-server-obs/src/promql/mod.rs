@@ -205,7 +205,7 @@ where
     F: FnOnce(&StoreSource) -> Vec<String> + Send + 'static,
 {
     let src = StoreSource { store };
-    let names = tokio::task::spawn_blocking(move || list(&src))
+    let names = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || list(&src))
         .await
         .unwrap_or_default();
     ok_json(&json_string_array("data", &names))
@@ -278,7 +278,7 @@ where
     Eval: FnOnce(&Evaluator<'_>, &Expr) -> Result<T, PromqlError> + Send + 'static,
     Render: FnOnce(&T) -> serde_json::Value,
 {
-    let res = tokio::task::spawn_blocking(move || {
+    let res = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let ast = parse(&q)?;
         let src = StoreSource { store };
         eval(&Evaluator::new(&src), &ast)

@@ -531,9 +531,11 @@ pub async fn accept_edges(
     };
     let files = {
         let (changeset, owner) = (changeset.clone(), owner);
-        tokio::task::spawn_blocking(move || read_files(store.as_ref(), &owner, &changeset))
-            .await
-            .map_err(|error| error.to_string())??
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            read_files(store.as_ref(), &owner, &changeset)
+        })
+        .await
+        .map_err(|error| error.to_string())??
     };
     let node_id = commit_node_id(&changeset.id);
     let existing = visible(&core, &authority, &node_id);
@@ -544,9 +546,10 @@ pub async fn accept_edges(
     // A release range is read from the whole chain, so it is walked only when the graph holds
     // a release.
     if !view.releases.is_empty() {
-        view.chain = tokio::task::spawn_blocking(move || chain.changeset_ids())
-            .await
-            .map_err(|error| error.to_string())??;
+        view.chain =
+            medulla_kernel::kernel::dispatch_support::spawn_blocking(move || chain.changeset_ids())
+                .await
+                .map_err(|error| error.to_string())??;
     }
     let known = |id: &str| visible(&core, &authority, id).as_ref().and_then(kind_of);
     let writes = accept_changeset_edges(

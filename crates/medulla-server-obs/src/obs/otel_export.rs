@@ -329,7 +329,7 @@ pub async fn export_once(state: Arc<ObsState>, endpoint: String) -> Result<(bool
     let traces_body = otlp_traces_json(&spans);
     let endpoint = endpoint.trim_end_matches('/').to_string();
 
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let post = |url: String, body: String| -> bool {
             medulla_server_api::api::dispatch_support::outbound_http_config()
                 .build()

@@ -161,7 +161,7 @@ async fn view_read(ctx: &QueryHandlerCtx<'_>, query: String, name: String) -> Re
         return Response::err(req_id, format!("UNKNOWN_VIEW: {name}"));
     };
     let authority = carrier.clone();
-    let joined = tokio::task::spawn_blocking(move || {
+    let joined = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let run = medulla_h_sparql::rdf::ViewRun {
             mapping: &registered.mapping,
             tables: &registered.tables,

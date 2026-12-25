@@ -154,7 +154,7 @@ pub(super) async fn reconcile_locked(
         method,
     )?;
     let tenant_id = verified.tenant().to_string();
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let _lane = lane;
         let held = store.connector_pack_held_bodies(&tenant_id)?;
         let request = live_holders(&tenant_id, &held)?;

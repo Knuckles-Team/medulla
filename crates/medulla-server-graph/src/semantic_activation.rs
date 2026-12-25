@@ -366,7 +366,7 @@ fn spawn_activation(
             Some(task_sink) => task_sink.clone(),
             None => inner,
         };
-        let built = tokio::task::spawn_blocking(move || {
+        let built = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             activate_with(
                 &name,
                 &core,

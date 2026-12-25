@@ -174,39 +174,41 @@ async fn seal_trunk_merge(
         .map(|elapsed| elapsed.as_millis() as u64)
         .unwrap_or(0);
     let repo = plan.repo().to_string();
-    let sealed = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, String> {
-        let blobs = ChunkStoreBlobs(store.as_ref(), &owner);
-        let ctx = AcceptContext {
-            author_principal: &author,
-            created_at_ms,
-            blobs: &blobs,
-            merge: medulla_h_graph::graph_ops::branch::line_merge::FILE_MERGER,
-            agent_identity: None,
-            git_origin: None,
-            symbol_edit: None,
-        };
-        let changed_paths = match merge_into_trunk(&net, &main_only, &common, &ctx) {
-            Ok(paths) => paths,
-            Err(AcceptError::Refused(refusal)) => return Err(refusal.message()),
-            Err(AcceptError::Store(error)) => return Err(error),
-        };
-        let changeset = Changeset {
-            id: String::new(),
-            repo,
-            parents: vec![main_head, source_head.clone()],
-            author_principal: author.clone(),
-            message: format!("merge {source_head} into main"),
-            changed_paths,
-            created_at: created_at_ms,
-            trailers: Default::default(),
-            agent_identity: None,
-            run_trace_id: None,
-            git: None,
-            symbol_edit: None,
-        }
-        .sealed();
-        rmp_serde::to_vec_named(&changeset).map_err(|error| error.to_string())
-    })
+    let sealed = medulla_kernel::kernel::dispatch_support::spawn_blocking(
+        move || -> Result<Vec<u8>, String> {
+            let blobs = ChunkStoreBlobs(store.as_ref(), &owner);
+            let ctx = AcceptContext {
+                author_principal: &author,
+                created_at_ms,
+                blobs: &blobs,
+                merge: medulla_h_graph::graph_ops::branch::line_merge::FILE_MERGER,
+                agent_identity: None,
+                git_origin: None,
+                symbol_edit: None,
+            };
+            let changed_paths = match merge_into_trunk(&net, &main_only, &common, &ctx) {
+                Ok(paths) => paths,
+                Err(AcceptError::Refused(refusal)) => return Err(refusal.message()),
+                Err(AcceptError::Store(error)) => return Err(error),
+            };
+            let changeset = Changeset {
+                id: String::new(),
+                repo,
+                parents: vec![main_head, source_head.clone()],
+                author_principal: author.clone(),
+                message: format!("merge {source_head} into main"),
+                changed_paths,
+                created_at: created_at_ms,
+                trailers: Default::default(),
+                agent_identity: None,
+                run_trace_id: None,
+                git: None,
+                symbol_edit: None,
+            }
+            .sealed();
+            rmp_serde::to_vec_named(&changeset).map_err(|error| error.to_string())
+        },
+    )
     .await
     .map_err(|error| error.to_string())??;
     Ok(plan.with_merge_payload(sealed))

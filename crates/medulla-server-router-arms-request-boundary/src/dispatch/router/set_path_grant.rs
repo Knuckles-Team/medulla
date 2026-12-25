@@ -56,7 +56,10 @@ mod served {
         };
         let tenant = verified.tenant().to_string();
         let written = grant.clone();
-        match tokio::task::spawn_blocking(move || registry.set_path_grant(&tenant, &written)).await
+        match medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            registry.set_path_grant(&tenant, &written)
+        })
+        .await
         {
             Ok(Ok(())) => receipt_response(req.id, grant),
             Ok(Err(error)) => ops::append_error_response(req.id, error),

@@ -102,7 +102,7 @@ async fn read_agents(
     let core = super::topology_read::graph_core(state, graph, verified).await?;
     let (view, _) = super::stat_support::filtered_view_versioned(state, verified, graph).await?;
     let personas = super::stat_skill_tier::personas_of(&view);
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         // The revision is read before the triples: a write between the two
         // makes the answer older than its stamp, never newer.
         let graph_revision = core.version();

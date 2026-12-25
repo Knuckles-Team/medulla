@@ -439,7 +439,7 @@ async fn handle_backup(
     // The copy takes as long as the disk needs, so it runs outside the threads that answer
     // requests. It publishes the bundle itself: a caller that goes away leaves a whole bundle.
     let staged = stage.clone();
-    let copied = ::tokio::task::spawn_blocking(move || {
+    let copied = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let backend = persistence
             .as_redb()
             .ok_or_else(|| others("the engine has no durable store".to_string()))?;
@@ -584,7 +584,11 @@ async fn handle_restore(
     // permanently wedged on existing files. Never follow a substituted
     // symlink outside the engine-owned sibling location.
     let retry_stage = stage.clone();
-    match ::tokio::task::spawn_blocking(move || cleanup_restore_retry_stage(&retry_stage)).await {
+    match medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        cleanup_restore_retry_stage(&retry_stage)
+    })
+    .await
+    {
         Ok(Ok(())) => {}
         Ok(Err(error)) => return Ok(Response::err(req_id, error)),
         Err(error) => {
@@ -605,7 +609,7 @@ async fn handle_restore(
         false => DanglingReferences::Refuse,
     };
     let target = stage.clone();
-    let restored = ::tokio::task::spawn_blocking(move || {
+    let restored = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         medulla_persistence_shardops::backup::restore_bundle_checked(
             &source,
             &target,

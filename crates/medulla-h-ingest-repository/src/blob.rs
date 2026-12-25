@@ -828,7 +828,7 @@ where
     T: Send + 'static,
     F: FnOnce() -> T + Send + 'static,
 {
-    tokio::task::spawn_blocking(f)
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(f)
         .await
         .map_err(|e| Response::err(req_id, format!("blob task join error: {e}")))
 }

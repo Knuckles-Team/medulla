@@ -52,9 +52,11 @@ pub async fn verify_held_blobs(
         .blob_cursors()
         .map(|cursors| Arc::clone(&cursors.store))
         .ok_or_else(|| blob_missing(&blobs[0]))?;
-    tokio::task::spawn_blocking(move || check_held(store.as_ref(), &owner_scope, &blobs))
-        .await
-        .map_err(|error| PolicyRefusal::InvalidRecord(format!("blob check failed: {error}")))?
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        check_held(store.as_ref(), &owner_scope, &blobs)
+    })
+    .await
+    .map_err(|error| PolicyRefusal::InvalidRecord(format!("blob check failed: {error}")))?
 }
 
 /// Every reference must name a committed manifest the caller owns, of exactly

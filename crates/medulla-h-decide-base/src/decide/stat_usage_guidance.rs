@@ -428,7 +428,7 @@ pub async fn with_usage_guidance_runtime(
         .collect();
     let packs = medulla_server_api::api::reentry::open_graphs(state, pack_names).await?;
     let (connector, job_class) = (question.connector.clone(), question.job_class.clone());
-    let facts = tokio::task::spawn_blocking(move || {
+    let facts = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let mut triples = medulla_rdf::mapping::export_triples(&core, &graph)?;
         for (name, pack) in &packs {
             triples.extend(medulla_rdf::mapping::export_triples(pack, name)?);
@@ -440,9 +440,11 @@ pub async fn with_usage_guidance_runtime(
     .map_err(|error| format!("usage guidance pack read task failed: {error}"))??;
     let store = Arc::clone(store);
     let verified_owned = verified.clone();
-    let rates = tokio::task::spawn_blocking(move || tool_rates(store.as_ref(), &verified_owned))
-        .await
-        .map_err(|error| format!("usage guidance outcome read task failed: {error}"))??;
+    let rates = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        tool_rates(store.as_ref(), &verified_owned)
+    })
+    .await
+    .map_err(|error| format!("usage guidance outcome read task failed: {error}"))??;
     Ok(DesignationRuntime {
         adapter: None,
         descriptors: Default::default(),

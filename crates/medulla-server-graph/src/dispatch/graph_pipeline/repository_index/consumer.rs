@@ -802,7 +802,7 @@ async fn submit_ready_page<C: PageActions>(
     let owned_snapshot = snapshot.clone();
     let owned_page = page.clone();
     let owned_store = Arc::clone(store);
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         verify_page_cas(owned_store.as_ref(), &owned_snapshot, &owned_page)
     })
     .await

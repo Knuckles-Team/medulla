@@ -399,7 +399,7 @@ async fn stage_engine_body(
         "COMPONENT_BODY_UNAVAILABLE: the engine body store is disabled".to_string()
     })?;
     let tenant = tenant_id.to_string();
-    let staged = tokio::task::spawn_blocking(move || {
+    let staged = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         blob.store.put_engine_bodies(
             &tenant,
             &[medulla_server_blob::blob::engine_bodies::EngineBody { sha256, body }],

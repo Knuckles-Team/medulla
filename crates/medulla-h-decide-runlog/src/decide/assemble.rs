@@ -272,7 +272,7 @@ pub async fn assemble_for(
     };
     // Bounded by the node budget, but CPU work all the same.
     let assembly = telemetry::stage_async(Stage::Solve, FAMILY, tenant, async {
-        tokio::task::spawn_blocking(move || assemble(inputs, identity))
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || assemble(inputs, identity))
             .await
             .map_err(|error| format!("assembly task failed: {error}"))?
             .map_err(|error| assembly_refusal(&error))

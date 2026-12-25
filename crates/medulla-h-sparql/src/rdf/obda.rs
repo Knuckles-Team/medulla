@@ -28,7 +28,7 @@ pub(super) struct SparqlVirtualRequest {
 /// Read-only. Gated `obda` (implies `sparql` + `query`).
 #[cfg(feature = "obda")]
 pub(super) async fn handle_sparql_virtual(req_id: u64, request: SparqlVirtualRequest) -> Response {
-    let out = tokio::task::spawn_blocking(move || {
+    let out = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         sparql_virtual(
             &request.authority,
             &request.persist_dir,

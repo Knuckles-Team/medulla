@@ -965,20 +965,21 @@ pub(super) async fn execute_quality_claim(
     let lag = freshness_lag(state, &graph, &target, &rules.approved, at).await;
     let rows_of_actor = ActorRows::of(state, &target.agent).await;
     let measured_core = Arc::clone(&core);
-    let (measured, target, rules) = tokio::task::spawn_blocking(move || {
-        let measured = evaluate_rules(
-            &persist_dir,
-            &measured_core,
-            &target,
-            &rules.approved,
-            &rows_of_actor,
-            lag.as_ref(),
-            at,
-        );
-        (measured, target, rules)
-    })
-    .await
-    .map_err(|_| "quality kernel failed".to_string())?;
+    let (measured, target, rules) =
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            let measured = evaluate_rules(
+                &persist_dir,
+                &measured_core,
+                &target,
+                &rules.approved,
+                &rows_of_actor,
+                lag.as_ref(),
+                at,
+            );
+            (measured, target, rules)
+        })
+        .await
+        .map_err(|_| "quality kernel failed".to_string())?;
     let (evaluations, unscored) = match measured {
         Ok(measured) => measured,
         Err(refusal) => {

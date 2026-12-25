@@ -189,8 +189,8 @@ impl SourceDiscoverer for MetastoreDiscoverer {
             let page =
                 medulla_server_api_knob_config::knob_config::knobs().metastore_list_page_size;
             let limits = ScanLimits::new(page, u64::MAX);
-            let lines =
-                tokio::task::spawn_blocking(move || -> Result<Vec<String>, MetastoreError> {
+            let lines = medulla_kernel::kernel::dispatch_support::spawn_blocking(
+                move || -> Result<Vec<String>, MetastoreError> {
                     let mut lines = Vec::new();
                     for db in client.databases()? {
                         for table in list_all_tables(&client, &db, limits)? {

@@ -130,7 +130,10 @@ pub(crate) async fn served_at(
 ) -> Option<(Arc<ServedAdapter>, u64)> {
     let (tenant, key) = (tenant.to_string(), pointer_key.to_string());
     let store = state.read().await.agent_library()?;
-    let loaded = tokio::task::spawn_blocking(move || load(&store, &tenant, &key)).await;
+    let loaded = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        load(&store, &tenant, &key)
+    })
+    .await;
     let declared = core.semantic_store.read().space().map(|s| s.digest.clone());
     let in_space =
         |a: &(Arc<ServedAdapter>, u64)| declared.as_ref().is_none_or(|d| d == a.0.space_digest());

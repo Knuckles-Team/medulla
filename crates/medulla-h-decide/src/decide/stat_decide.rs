@@ -660,7 +660,7 @@ pub(super) async fn serve(
     // current span: carry both so the stage spans nest under the method span.
     let parent = tracing::Span::current();
     let dispatch = tracing::dispatcher::get_default(|current| current.clone());
-    tokio::task::spawn_blocking(move || {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         tracing::dispatcher::with_default(&dispatch, || {
             parent.in_scope(|| {
                 let reader = LogReader {
