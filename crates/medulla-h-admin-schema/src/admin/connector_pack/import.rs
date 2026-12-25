@@ -187,8 +187,9 @@ fn run_import(
         Prepared::Rejected(result) => return Ok(result),
         Prepared::Ready(ready) => *ready,
     };
-    // MEDULLA-TYPED-PACKS-R819.1: a mapping may target only the vocabularies the pack lists.
-    check_target_vocabulary(&request, &prepared, usage)?;
+    // MEDULLA-TYPED-PACKS-R819.1: a mapping may target only the vocabularies the pack lists, and
+    // no class the importer may not declare.
+    check_declared_classes(&request, &prepared, usage)?;
     // The release contract check runs before any body is copied or row written
     // (MEDULLA-TYPED-PACKS-R107.3): a breaking or in-use release stops here.
     let release = match interruptible(cancel, || {
@@ -228,7 +229,7 @@ fn run_import(
     store.commit_connector_pack(plan)
 }
 
-fn check_target_vocabulary(
+fn check_declared_classes(
     request: &ConnectorPackImportRequest,
     prepared: &planning::ReadyPlan,
     usage: &dyn ClassUsage,
@@ -239,6 +240,13 @@ fn check_target_vocabulary(
         .filter_map(|member| member.schema_mappings.as_ref())
         .flat_map(|by_name| by_name.values())
         .collect();
+    let refused = usage.refused_class().filter(|refused| {
+        let mappings = mappings.iter().copied();
+        medulla_persistence_catalog_ledgers::connector_pack::maps_to_class(mappings, refused.class)
+    });
+    if let Some(refused) = refused {
+        return Err(refused.refusal.clone());
+    }
     let listed = &request.index.target_vocabulary;
     if listed.is_empty() && !target_vocabulary::names_absolute_terms(&mappings) {
         return Ok(());

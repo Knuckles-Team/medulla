@@ -733,9 +733,26 @@ async fn dispatch_catalog_admin_methods(
                 }
                 _ => None,
             };
+            // MEDULLA-IDENTITY-R779.3: the right to that graph is asked before the import writes.
+            #[cfg(all(feature = "ann-redb", feature = "query"))]
+            let refused = match imported {
+                Some(_) => {
+                    super::bookmark_binding::refused_class(state, &req.graph, verified_context)
+                        .await
+                }
+                None => None,
+            };
+            #[cfg(not(all(feature = "ann-redb", feature = "query")))]
+            let refused = None;
             let response = dispatch_boxed(async {
-                medulla_h_admin::admin::handle_connector_pack(state, req.id, verified_context, *op)
-                    .await
+                medulla_h_admin::admin::handle_connector_pack(
+                    state,
+                    req.id,
+                    verified_context,
+                    *op,
+                    refused,
+                )
+                .await
             })
             .await;
             #[cfg(all(feature = "ann-redb", feature = "query"))]

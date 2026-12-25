@@ -256,9 +256,11 @@ async fn dispatch_inner(
     };
     let answer = medulla_kernel::kernel::dispatch_support::with_record_writes(
         records,
-        medulla_server_api::request_scope::hop(|| {
-            dispatch_authorized(state, req, &verified_context, state_machine_authorized)
-        }),
+        medulla_server_auth::access::one_entry_for_each_use(
+            medulla_server_api::request_scope::hop(|| {
+                dispatch_authorized(state, req, &verified_context, state_machine_authorized)
+            }),
+        ),
     );
     if !takes_a_turn || state_machine_authorized {
         return answer.await;

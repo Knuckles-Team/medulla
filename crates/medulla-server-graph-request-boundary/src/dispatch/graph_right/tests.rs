@@ -12,6 +12,11 @@ use super::*;
 /// `Method path: reason`. A line covers what is below its path.
 const NAMES_NO_GRAPH: &str = include_str!("names_no_graph.txt");
 
+/// The last keys of the free texts that name no graph in any method, one a line: an id, a time, a
+/// digest, a text for people. A key that can name one, as `resource`, `query`, `scope` or
+/// `target`, is not here, so each of its places has a line of its own.
+const PLAIN_KEYS: &str = include_str!("plain_keys.txt");
+
 /// Whether `key` names a part or a record of a graph: a branch, a view or a batch.
 fn names_a_part(key: &str) -> bool {
     key.split('_')
@@ -56,6 +61,8 @@ struct Walk<'s> {
     /// The definitions the walk is inside of; one that holds itself ends it.
     inside: Vec<String>,
     found: BTreeSet<String>,
+    /// The paths of the other free texts, whose key does not say that it names a graph.
+    others: BTreeSet<String>,
 }
 
 impl Walk<'_> {
@@ -101,8 +108,14 @@ impl Walk<'_> {
             return;
         }
         self.definition(schema);
-        if holds_a_name(schema) && self.names() {
-            self.found.insert(self.path());
+        if holds_a_name(schema) {
+            let names = self.names();
+            let path = self.path();
+            if names {
+                self.found.insert(path);
+            } else {
+                self.others.insert(path);
+            }
         }
         for group in ["oneOf", "anyOf", "allOf", "prefixItems"] {
             let parts = schema.get(group).and_then(Value::as_array);
@@ -155,8 +168,8 @@ fn lines_of<'l>(lines: &'l [(&str, &'l str)], method: &str) -> Vec<&'l str> {
     own.map(|(_, path)| *path).collect()
 }
 
-/// A field that names a graph, a repository, a branch, a view or a batch is in one of the lists.
-/// A new method with such a field fails here until it is said which right it needs.
+/// Every free text of a request names a graph with the right it needs, or is said to name none.
+/// A new field fails here until one of the two is said, whatever its key is.
 // spec: MEDULLA-IDENTITY-R779.3
 #[test]
 fn every_field_that_names_a_graph_is_asked_about() {
@@ -166,6 +179,7 @@ fn every_field_that_names_a_graph_is_asked_about() {
         .filter_map(|line| line.split_once(": ")?.0.split_once(' '))
         .collect();
     assert_eq!(excepted.len(), NAMES_NO_GRAPH.lines().count());
+    let plain: BTreeSet<&str> = PLAIN_KEYS.lines().collect();
     let methods = parameters(&schema);
     assert_eq!(methods.len(), Method::variant_names().len());
     let mut missing = Vec::new();
@@ -177,6 +191,7 @@ fn every_field_that_names_a_graph_is_asked_about() {
             keys: Vec::new(),
             inside: Vec::new(),
             found: BTreeSet::new(),
+            others: BTreeSet::new(),
         };
         walk.walk(parameters);
         let named: BTreeSet<String> = NAMED
@@ -195,13 +210,20 @@ fn every_field_that_names_a_graph_is_asked_about() {
             left.filter(|path| !of_a_named(path))
                 .map(|path| format!("{method} {path}")),
         );
+        let is_plain = |path: &&String| {
+            let last = path.rsplit('.').next().unwrap_or_default();
+            plain.contains(last) || BODIES_OF_VALUES.contains(&last)
+        };
+        let unsaid = walk.others.iter().filter(|path| !is_plain(path));
+        missing.extend(unsaid.map(|path| format!("{method} {path}")));
         let gone = named.iter().filter(|path| !walk.found.contains(*path));
         unused.extend(gone.map(|path| format!("{method} {path}")));
     }
     assert!(
         missing.is_empty() && unused.is_empty(),
         "graph_right/named.txt lists each field that names a graph with the right it needs, and \
-         graph_right/names_no_graph.txt the ones that name none: missing {missing:#?}, without a \
+         graph_right/names_no_graph.txt or, by the last key, graph_right/plain_keys.txt the ones \
+         that name none: missing {missing:#?}, without a \
          field {unused:#?}"
     );
 }
@@ -217,12 +239,25 @@ fn each_line_of_the_lists_is_well_formed_and_of_a_method() {
         ("named.txt", &named),
         ("without_own.txt", &without_own),
         ("names_no_graph.txt", &excepted),
+        ("plain_keys.txt", &PLAIN_KEYS.lines().collect()),
     ] {
         assert!(lines.is_sorted(), "{file} is sorted");
+        if file == "plain_keys.txt" {
+            continue;
+        }
         for line in lines {
-            let method = line.split(' ').next().unwrap();
+            let method = line.split([' ', ':']).next().unwrap();
             assert!(known.contains(method), "{file}: {method} is no method");
         }
+    }
+    // An exception says why, and the place in the code that shows it.
+    let crates = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+    for line in without_own {
+        let (_, reason) = line.split_once(": ").expect(line);
+        let (why, place) = reason.rsplit_once(" (").expect(line);
+        let place = place.strip_suffix(')').expect(line);
+        let there = std::path::Path::new(crates).join(place).is_file();
+        assert!(!why.is_empty() && there, "without_own.txt: {line}");
     }
     for line in named {
         let words: Vec<&str> = line.split(' ').collect();
@@ -282,4 +317,35 @@ fn a_method_asks_for_the_graph_it_is_addressed_to_and_the_ones_it_names() {
     };
     let both = ["one", "two"].map(|graph| (graph.to_string(), AccessLevel::Write));
     assert_eq!(own(&batches), both);
+}
+
+/// A form of a method that does use the graph asks for it, although its method is an exception.
+// spec: MEDULLA-IDENTITY-R779.3
+#[test]
+fn a_form_that_uses_the_graph_asks_for_it() {
+    let shared = |shared| Method::KvPut {
+        namespace: "settings".into(),
+        key: "colour".into(),
+        value: vec![1],
+        shared,
+    };
+    let read = |graph: &str| vec![(graph.to_string(), AccessLevel::Read)];
+    assert_eq!(asked(&shared(true), "own"), read("own"));
+    assert_eq!(asked(&shared(false), "own"), []);
+    let decide = Method::AccessRequestDecide {
+        tenant: "t".into(),
+        product: "p".into(),
+        principal: "a".into(),
+        approve: true,
+    };
+    assert_eq!(asked(&decide, "own"), read("own"));
+    let awaited = |resource: &str| Method::AwaitWatermark {
+        resource: resource.into(),
+        at_least: 1,
+        deadline_ms: 1,
+    };
+    assert_eq!(asked(&awaited("graph:theirs"), "own"), read("theirs"));
+    let projection = asked(&awaited("projection:worker@theirs"), "own");
+    assert_eq!(projection, read("theirs"));
+    assert_eq!(asked(&awaited("catalog:files"), "own"), []);
 }

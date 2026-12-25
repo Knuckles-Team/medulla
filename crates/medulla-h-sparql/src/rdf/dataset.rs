@@ -148,6 +148,18 @@ where
             all.len()
         ));
     }
+    // MEDULLA-IDENTITY-R779.3: the right comes before a graph is opened.
+    #[cfg(feature = "security")]
+    {
+        let current = state.read().await;
+        let read = medulla_isolation::isolation::AccessLevel::Read;
+        let refused = |graph: &String| {
+            medulla_server_auth::access::graph_right_refusal(&current, Some(caller), graph, read)
+        };
+        if all.iter().any(|graph| refused(graph).is_some()) {
+            return Err(denied());
+        }
+    }
     let _open =
         medulla_server_api::api::reentry::open_graphs_to_read(state, uris.tenant, all.clone())
             .await?;

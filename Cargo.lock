@@ -11422,12 +11422,15 @@ dependencies = [
 name = "medulla-server-graph-request-boundary"
 version = "0.1.0"
 dependencies = [
+ "medulla-agent-types",
  "medulla-capabilities",
+ "medulla-catalog-source-types",
  "medulla-compute-assemble",
  "medulla-core",
  "medulla-exec-incremental",
  "medulla-graph-algos",
  "medulla-graph-core",
+ "medulla-identity-core-types",
  "medulla-ingestion-types",
  "medulla-isolation",
  "medulla-kernel",

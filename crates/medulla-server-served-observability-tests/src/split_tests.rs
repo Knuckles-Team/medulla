@@ -19,6 +19,17 @@ mod agent_run_served_tests;
     feature = "shacl",
     feature = "security"
 ))]
+mod bookmark_right_tests;
+#[cfg(all(
+    test,
+    unix,
+    feature = "query",
+    feature = "redb",
+    feature = "ann-redb",
+    feature = "blob",
+    feature = "shacl",
+    feature = "security"
+))]
 mod bookmark_served_tests;
 mod cluster_hierarchy_served_tests;
 #[cfg(all(

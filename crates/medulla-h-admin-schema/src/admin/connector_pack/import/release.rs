@@ -62,6 +62,9 @@ pub trait ClassUsage: Send + Sync {
         &self,
         tenant: &str,
     ) -> Result<super::target_vocabulary::TenantVocabularies, String>;
+
+    /// The class this import may not declare, if there is one.
+    fn refused_class(&self) -> Option<&medulla_catalog_types::connector_pack::RefusedClass>;
 }
 
 /// The served implementation (DECISIONS PACK-CLASS-IN-USE-IS-SCOPED-AND-INDEXED).
@@ -85,6 +88,8 @@ pub trait ClassUsage: Send + Sync {
 /// the async runtime.
 pub struct GraphClassUsage {
     pub state: Arc<RwLock<ServerState>>,
+    /// The class this import may not declare.
+    pub refused_class: Option<medulla_catalog_types::connector_pack::RefusedClass>,
 }
 
 /// One registered graph the check may read.
@@ -220,6 +225,10 @@ fn graph_belongs_to_tenant(owning_tenant: Option<&str>, tenant: &str) -> bool {
 }
 
 impl ClassUsage for GraphClassUsage {
+    fn refused_class(&self) -> Option<&medulla_catalog_types::connector_pack::RefusedClass> {
+        self.refused_class.as_ref()
+    }
+
     fn tenant_ontologies(
         &self,
         tenant: &str,

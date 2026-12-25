@@ -49,18 +49,22 @@ pub mod release_approval;
 pub mod reproject;
 mod self_served_catalog;
 
-/// Route one connector-pack operation to the handler that owns it.
+/// Route one connector-pack operation to the handler that owns it. `refused_class` is the class
+/// an imported pack may not declare.
 pub async fn handle_connector_pack(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
     verified: &VerifiedRequestContext,
     op: medulla_catalog_types::connector_pack::ConnectorPackOp,
+    refused_class: Option<medulla_catalog_types::connector_pack::RefusedClass>,
 ) -> Response {
     use medulla_catalog_types::connector_pack::ConnectorPackOp;
 
     match op {
         ConnectorPackOp::Status { request } => serve_status(state, req_id, verified, request).await,
-        ConnectorPackOp::Import { request } => serve_import(state, req_id, verified, request).await,
+        ConnectorPackOp::Import { request } => {
+            serve_import(state, req_id, verified, request, refused_class).await
+        }
         ConnectorPackOp::ApproveSource { request } => {
             approval::serve(state, req_id, verified, request).await
         }
@@ -237,10 +241,11 @@ async fn serve_import(
     req_id: u64,
     verified: &VerifiedRequestContext,
     request: Box<medulla_catalog_types::connector_pack::ConnectorPackImportRequest>,
+    refused_class: Option<medulla_catalog_types::connector_pack::RefusedClass>,
 ) -> Response {
     #[cfg(not(all(feature = "redb", feature = "blob")))]
     {
-        let _ = (state, verified, request);
+        let _ = (state, verified, request, refused_class);
         Response::err(req_id, "ConnectorPack.import requires redb and blob")
     }
     #[cfg(all(feature = "redb", feature = "blob"))]
@@ -292,6 +297,7 @@ async fn serve_import(
                     pack_guard,
                     std::sync::Arc::new(import::release::GraphClassUsage {
                         state: std::sync::Arc::clone(state),
+                        refused_class,
                     }),
                 )
                 .await

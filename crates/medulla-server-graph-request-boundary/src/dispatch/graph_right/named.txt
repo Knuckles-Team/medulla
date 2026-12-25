@@ -8,6 +8,7 @@ AnalyticsJob op.ScheduleResume.graph write
 AnalyticsJob op.ScheduleTicks.graph read
 AnalyticsJob op.ScheduleUpdate.graph write
 AnalyticsJob op.Submit.graph write
+ApplyChangeEnvelopes envelopes.mutation.identity.scope.graph write
 BeginTxn graph write own
 BeliefRevise request.graph write
 BisectStep request.repo read
@@ -70,7 +71,7 @@ SpecStatus graph read
 SubmitChangeset request.repo write
 SubmitSymbolEdit request.repo write
 SynthesizeSearchTask request.graph read
-TriageDefect request.graph read
+TriageDefect request.graph write
 TxnAddEdge graph write
 TxnAddEmbedding graph write
 TxnAddMeasurement graph write

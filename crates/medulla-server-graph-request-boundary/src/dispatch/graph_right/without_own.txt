@@ -1,179 +1,182 @@
-AccessRequestDecide
-AccessRequestOpen
-AdmitWorkerTask
-AgentComponent
-AgentGraph
-AgentLibrary
-AgentTemplate
-AnalyticsJob
-ApplyChangeEnvelopes
-Asr
-AwaitWatermark
-Backup
-BeginTxn
-BeliefRevise
-BisectStep
-BlobBegin
-BlobChunkGet
-BlobChunkPut
-BlobCommit
-BlobFetchBegin
-BlobFetchEnd
-BlobGc
-BlobRef
-BlobUnref
-BranchDiff
-BranchMerge
-BranchReadAt
-BranchWrite
-BundleExport
-BundleImport
-CancelRequest
-CapabilityCoverage
-CatalogAssign
-CatalogList
-CatalogReassign
-CatalogRemove
-CdcRead
-CepPoll
-CepSubscribe
-CepUnsubscribe
-CheckResourceAccess
-CloseChannel
-ClusterMembers
-Commit
-ConceptLineage
-CreateBranch
-CreateChannel
-CreateGraph
-DataProductRegister
-DeadLetterList
-DeadLetterRedrive
-DeleteGraph
-DescribeContract
-DowntimeSelections
-DropContinuousQuery
-DropTrigger
-EngineCapabilities
-ExportSqliteFile
-FailureIngest
-FeatureLedger
-FiredTriggers
-FleetCatalog
-FrictionReport
-GetChannelMembers
-GetChannelMessages
-GetDelegationRecord
-GetIdentity
-GetSchedulerConfig
-GitExportPack
-GitRefsList
-GovernedChange
-GraphOwnershipPlan
-GuardrailEntailment
-Health
-Identity
-ImportGitHistory
-ImportSqliteFile
-IndexRepository
-IngestEnqueue
-IngestQueueDepth
-IngestWorkerStatus
-Introspect
-JoinChannel
-KnowledgeCuration
-KnowledgeFlag
-KnowledgeStream
-KvCas
-KvDeclareNamespace
-KvDelete
-KvGet
-KvNamespaceDeclaration
-KvPut
-KvScan
-LeaveChannel
-ListChannels
-ListGraphs
-ListPathGrants
-ListRegisteredServers
-ListTriggers
-Loops
-MediaGet
-MediaPut
-MediaTombstone
-MultiGraphBatchUpdate
-MutationOutbox
-NlQuery
-NlQueryCorrect
-NlQueryExplain
-NlQueryPlan
-ObserveScreen
-OwlReasonDistributed
-ParseFile
-ParseFiles
-Ping
-PlacementAdmin
-PlacementRoute
-PolicyEvolution
-PolicyEvolutionStore
-Profile
-PublishSkillPackage
-Quantum
-RaftAddLearner
-RaftChangeMembership
-RbacAdmin
-RbacElevation
-RdfStageCommit
-ReadBlame
-ReadContinuousQuery
-ReadPathHistory
-ReadTree
-RebalanceExecute
-RebalancePlan
-RegisterContinuousQuery
-RegisterIdentity
-RegisterServer
-RegisterTrigger
-ReleaseHold
-Reshard
-ResourceStatsPage
-Restore
-RevertChangeset
-Rollback
-SemanticIndex
-SendMessage
-SetPathGrant
-SetSchedulerConfig
-Shutdown
-SkillTelemetry
-Solve
-SourceDrainStatus
-SpecQuestion
-SpecStatus
-SqlSourceBatch
-StartSourceDrain
-Statechart
-SubmitChangeset
-SubmitSymbolEdit
-TaskQueueAck
-TaskQueueClaim
-TaskQueueEnqueue
-TaskQueueRenew
-TriageDefect
-TxnAddEdge
-TxnAddEmbedding
-TxnAddMeasurement
-TxnAddNode
-TxnAxiom
-TxnBlobRef
-TxnCas
-TxnConstruct
-TxnMaterializeBelief
-TxnPlanWriteback
-TxnRemoveEdge
-TxnRemoveNode
-Usage
-Viz
-Watch
-WorkerHeartbeat
-WorkerRegister
+AccessRequestDecide: a decision reads the datasets of the product in the graph and asks the right to read it (medulla-server-router/src/dispatch/router/data_product.rs)
+AccessRequestOpen: the products and their access requests belong to the tenant (medulla-server-router/src/dispatch/router/data_product.rs)
+AdmitWorkerTask: the workers, tasks and schedules of the tenant (medulla-h-jobs-executor-quality/src/worker_registry.rs)
+AgentComponent: the components, graphs and templates of agents belong to the tenant (medulla-server-router/src/dispatch/router/control_plane.rs)
+AgentGraph: the components, graphs and templates of agents belong to the tenant (medulla-server-router/src/dispatch/router/control_plane.rs)
+AgentLibrary: the entries of the tenant's agent library; a publish catalogs the entry in the graph and asks the right to write it (medulla-h-admin-content/src/admin/agent.rs)
+AgentTemplate: the components, graphs and templates of agents belong to the tenant (medulla-server-router/src/dispatch/router/control_plane.rs)
+AnalyticsJob: the graph is in its fields; each asks a right of its own (medulla-h-jobs/src/jobs/submit.rs)
+ApplyChangeEnvelopes: the graph is in its fields; each asks a right of its own (medulla-server-graph/src/dispatch/change_envelope.rs)
+Asr: a computation over the content of the request (medulla-audio/src/asr.rs)
+AwaitWatermark: the graph is in its fields; each asks a right of its own (medulla-h-query/src/streaming.rs)
+Backup: a function of an administrator of the cluster (medulla-h-admin/src/admin/cluster.rs)
+BeginTxn: a request that leaves its graph out means the addressed one, and then asks the right to it (medulla-h-txn/src/txn/receipts/lifecycle.rs)
+BeliefRevise: the graph is in its fields; each asks a right of its own (medulla-h-decide/src/decide/belief_revise.rs)
+BisectStep: the graph is in its fields; each asks a right of its own (medulla-server-router-arms/src/dispatch/router/source_bisect.rs)
+BlobBegin: the blobs and media of the tenant's own store (medulla-h-ingest-repository/src/blob.rs)
+BlobChunkGet: the blobs and media of the tenant's own store (medulla-h-ingest-repository/src/blob.rs)
+BlobChunkPut: the blobs and media of the tenant's own store (medulla-h-ingest-repository/src/blob.rs)
+BlobCommit: the blobs and media of the tenant's own store (medulla-h-ingest-repository/src/blob.rs)
+BlobFetchBegin: the blobs and media of the tenant's own store (medulla-h-ingest-repository/src/blob.rs)
+BlobFetchEnd: the blobs and media of the tenant's own store (medulla-h-ingest-repository/src/blob.rs)
+BlobGc: the blobs and media of the tenant's own store (medulla-h-ingest-repository/src/blob.rs)
+BlobRef: the blobs and media of the tenant's own store (medulla-h-ingest-repository/src/blob.rs)
+BlobUnref: the blobs and media of the tenant's own store (medulla-h-ingest-repository/src/blob.rs)
+BranchDiff: the graph is in its fields; each asks a right of its own (medulla-h-graph/src/graph_ops/branch/time_travel.rs)
+BranchMerge: the graph is in its fields; each asks a right of its own (medulla-server-router-arms/src/dispatch/router/branch_merge.rs)
+BranchReadAt: the graph is in its fields; each asks a right of its own (medulla-h-graph/src/graph_ops/branch/time_travel.rs)
+BranchWrite: the graph is in its fields; each asks a right of its own (medulla-server-router-arms/src/dispatch/router/branch_write.rs)
+BundleExport: the graph is in its fields; each asks a right of its own (medulla-server-router-arms/src/dispatch/router/knowledge_bundle.rs)
+BundleImport: the graph it creates or deletes is in its fields; the lifecycle has its own right (medulla-server-router-arms/src/dispatch/router/knowledge_bundle.rs)
+CancelRequest: the state of the engine; it names only graphs the caller may read (medulla-h-query-read-explain-handlers/src/request_cancel.rs)
+CapabilityCoverage: the components, graphs and templates of agents belong to the tenant (medulla-h-decide/src/decide/coverage.rs)
+CatalogAssign: a function of an administrator of the cluster (medulla-h-admin/src/admin/cluster.rs)
+CatalogList: a function of an administrator of the cluster (medulla-h-admin/src/admin/cluster.rs)
+CatalogReassign: a function of an administrator of the cluster (medulla-h-admin/src/admin/cluster.rs)
+CatalogRemove: a function of an administrator of the cluster (medulla-h-admin/src/admin/cluster.rs)
+CdcRead: the graph is in its fields; each asks a right of its own (medulla-h-query/src/streaming.rs)
+CepPoll: a subscription over the changes the caller may read, checked change by change (medulla-server-cdc/src/cep.rs)
+CepSubscribe: a subscription over the changes the caller may read, checked change by change (medulla-server-cdc/src/cep.rs)
+CepUnsubscribe: a subscription over the changes the caller may read, checked change by change (medulla-server-cdc/src/cep.rs)
+CheckResourceAccess: an administrator of rights, or a person about their own rights (medulla-server-router/src/dispatch/router/identity_access.rs)
+CloseChannel: the channels of the tenant (medulla-server-router-arms/src/dispatch/router/channels.rs)
+ClusterMembers: a function of an administrator of the cluster (medulla-server-router/src/dispatch/router/control_plane.rs)
+Commit: the transaction holds its graphs, each asked when it was named (medulla-h-txn/src/txn/commit_core.rs)
+ConceptLineage: the components, graphs and templates of agents belong to the tenant (medulla-server-router/src/dispatch/router/control_plane.rs)
+ConnectorPack: the packs of the tenant, for their importer; an import that binds the bookmark index asks the right to the graph (medulla-h-admin/src/admin/connector_pack.rs)
+CreateBranch: the graph is in its fields; each asks a right of its own (medulla-h-graph/src/graph_ops/branch.rs)
+CreateChannel: the channels of the tenant (medulla-server-router-arms/src/dispatch/router/channels.rs)
+CreateGraph: the graph it creates or deletes is in its fields; the lifecycle has its own right (medulla-server-router-arms/src/dispatch/router/lifecycle.rs)
+DeadLetterList: the workers, tasks and schedules of the tenant (medulla-h-jobs-executor-quality/src/task_queue.rs)
+DeadLetterRedrive: the workers, tasks and schedules of the tenant (medulla-h-jobs-executor-quality/src/task_queue.rs)
+Decide: the records of the decision engine belong to the tenant; a graph it reads is in its fields (medulla-h-decide/src/decide/statistical.rs)
+DecisionCommit: the records of the decision engine belong to the tenant; a graph it reads is in its fields (medulla-h-decide-commit/src/decide/commit.rs)
+DecisionFit: the fits and heads of the tenant; a graph a fit reads is asked about where it is opened (medulla-h-decide/src/decide/jobs.rs)
+DecisionLog: the records of the decision engine belong to the tenant; a graph it reads is in its fields (medulla-h-decide/src/decide/log.rs)
+DeleteGraph: the graph it creates or deletes is in its fields; the lifecycle has its own right (medulla-server-router-arms/src/dispatch/router/lifecycle.rs)
+DescribeContract: the state of the engine; it names only graphs the caller may read (medulla-h-admin-content/src/admin/describe_contract.rs)
+DowntimeSelections: the workers, tasks and schedules of the tenant (medulla-h-jobs-executor-quality/src/scheduler_config.rs)
+DropContinuousQuery: a trigger or a query is found by its id; its own graph decides (medulla-h-query/src/streaming.rs)
+DropTrigger: a trigger or a query is found by its id; its own graph decides (medulla-h-query/src/streaming.rs)
+EngineCapabilities: the state of the engine; it names only graphs the caller may read (medulla-server-router-arms/src/dispatch/router/service_control.rs)
+ExportSqliteFile: the SQL tables of the tenant, not a graph (medulla-h-txn/src/sqlite_file.rs)
+FailureIngest: the graph is in its fields; each asks a right of its own (medulla-h-decide/src/decide/failure_ingest.rs)
+FeatureLedger: the features, loops and catalogs of the tenant (medulla-h-decide/src/decide/feature_ledger.rs)
+FiredTriggers: the graph is in its fields; each asks a right of its own (medulla-h-query/src/streaming.rs)
+FleetCatalog: the features, loops and catalogs of the tenant (medulla-server-consensus/src/dispatch/consensus/fleet_catalog.rs)
+FrictionReport: the graph is in its fields; each asks a right of its own (medulla-decision-friction/src/friction.rs)
+GetChannelMembers: the channels of the tenant (medulla-server-router-arms/src/dispatch/router/channels.rs)
+GetChannelMessages: the channels of the tenant (medulla-server-router-arms/src/dispatch/router/channels.rs)
+GetDelegationRecord: an administrator of rights, or a person about their own rights (medulla-server-router/src/dispatch/router/identity_access.rs)
+GetIdentity: an administrator of rights, or a person about their own rights (medulla-server-router/src/dispatch/router/identity_access.rs)
+GetSchedulerConfig: the workers, tasks and schedules of the tenant (medulla-h-jobs-executor-quality/src/scheduler_config.rs)
+GitExportPack: the graph is in its fields; each asks a right of its own (medulla-server-router-arms-request-boundary/src/dispatch/router/git_export_pack.rs)
+GitRefsList: the graph is in its fields; each asks a right of its own (medulla-server-router-arms/src/dispatch/router/git_refs_list.rs)
+GovernedChange: an administrator of rights, or a person about their own rights (medulla-server-identity/src/dispatch/governed.rs)
+GraphOwnershipPlan: the graph is in its fields; each asks a right of its own (medulla-server-router/src/dispatch/router/identity_access.rs)
+GuardrailEntailment: a computation over the content of the request (medulla-server-router/src/dispatch/router/decision_plane.rs)
+Health: the state of the engine; it names only graphs the caller may read (medulla-server-router-arms/src/dispatch/router/service_control.rs)
+Identity: an administrator of rights, or a person about their own rights (medulla-server-identity/src/dispatch/identity_store.rs)
+ImportGitHistory: the graph is in its fields; each asks a right of its own (medulla-server-router-arms-request-boundary/src/dispatch/router/import_git_history.rs)
+ImportSqliteFile: the SQL tables of the tenant, not a graph (medulla-h-txn/src/sqlite_file.rs)
+IndexRepository: a computation over the content of the request; one with a scope is committed into the graph and asks the right to write it (medulla-server-graph/src/dispatch/graph_pipeline/repository_index.rs)
+IngestEnqueue: the queue and the drains of the tenant's ingest, whose graph the engine chooses (medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs)
+IngestQueueDepth: the queue and the drains of the tenant's ingest, whose graph the engine chooses (medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs)
+IngestWorkerStatus: the workers, tasks and schedules of the tenant (medulla-server-router-arms/src/dispatch/router/service_control.rs)
+Introspect: the state of the engine; it names only graphs the caller may read (medulla-h-admin-content/src/admin/introspect.rs)
+JoinChannel: the channels of the tenant (medulla-server-router-arms/src/dispatch/router/channels.rs)
+KnowledgeCuration: the graph is in its fields; each asks a right of its own (medulla-h-decide-commit/src/decide/knowledge_curation.rs)
+KnowledgeFlag: the graph is in its fields; each asks a right of its own (medulla-decision-knowledge-flag/src/knowledge_flag.rs)
+KvCas: a private namespace belongs to its owner; a shared one belongs to the graph and asks the right to it (medulla-server-blob/src/kv/dispatch_handlers.rs)
+KvDeclareNamespace: a private namespace belongs to its owner; a shared one belongs to the graph and asks the right to it (medulla-server-blob/src/kv/dispatch_handlers.rs)
+KvDelete: a private namespace belongs to its owner; a shared one belongs to the graph and asks the right to it (medulla-server-blob/src/kv/dispatch_handlers.rs)
+KvGet: a private namespace belongs to its owner; a shared one belongs to the graph and asks the right to it (medulla-server-blob/src/kv/dispatch_handlers.rs)
+KvNamespaceDeclaration: a private namespace belongs to its owner; a shared one belongs to the graph and asks the right to it (medulla-server-blob/src/kv/dispatch_handlers.rs)
+KvPut: a private namespace belongs to its owner; a shared one belongs to the graph and asks the right to it (medulla-server-blob/src/kv/dispatch_handlers.rs)
+KvScan: a private namespace belongs to its owner; a shared one belongs to the graph and asks the right to it (medulla-server-blob/src/kv/dispatch_handlers.rs)
+LeaveChannel: the channels of the tenant (medulla-server-router-arms/src/dispatch/router/channels.rs)
+ListChannels: the channels of the tenant (medulla-server-router-arms/src/dispatch/router/channels.rs)
+ListGraphs: it lists only the graphs the caller may read (medulla-server-router/src/dispatch/router/graph_lifecycle.rs)
+ListPathGrants: the graph is in its fields; each asks a right of its own (medulla-server-router-arms/src/dispatch/router/list_path_grants.rs)
+ListRegisteredServers: the features, loops and catalogs of the tenant (medulla-server-router/src/dispatch/router/control_plane.rs)
+ListTriggers: the graph is in its fields; each asks a right of its own (medulla-h-query/src/streaming.rs)
+Loops: the features, loops and catalogs of the tenant (medulla-h-decide-commit/src/decide/loops.rs)
+MediaGet: the blobs and media of the tenant's own store (medulla-h-ingest-repository/src/blob.rs)
+MediaPut: the blobs and media of the tenant's own store (medulla-h-ingest-repository/src/blob.rs)
+MediaTombstone: the blobs and media of the tenant's own store (medulla-h-ingest-repository/src/blob.rs)
+MultiGraphBatchUpdate: the graph is in its fields; each asks a right of its own (medulla-server-graph/src/dispatch/change_envelope/multi_graph.rs)
+MutationOutbox: the graph is in its fields; each asks a right of its own (medulla-semantic-index-service/src/operator.rs)
+NlQuery: a request that leaves its graph out means the addressed one, and then asks the right to it (medulla-h-query/src/query/dispatch.rs)
+NlQueryCorrect: a request that leaves its graph out means the addressed one, and then asks the right to it (medulla-h-graph-gateway/src/graph_ops/nl_correction.rs)
+NlQueryExplain: a request that leaves its graph out means the addressed one, and then asks the right to it (medulla-h-query/src/query/dispatch.rs)
+NlQueryPlan: a request that leaves its graph out means the addressed one, and then asks the right to it (medulla-h-query/src/query/dispatch.rs)
+ObserveScreen: a computation over the content of the request (medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs)
+OwlReasonDistributed: the graph is in its fields; each asks a right of its own (medulla-h-sparql/src/rdf/reasoning.rs)
+ParseFile: a computation over the content of the request (medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs)
+ParseFiles: a computation over the content of the request (medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs)
+Ping: the state of the engine; it names only graphs the caller may read (medulla-server-router-arms/src/dispatch/router/service_control.rs)
+PlacementAdmin: a function of an administrator of the cluster (medulla-h-graph/src/placement.rs)
+PlacementRoute: a function of an administrator of the cluster (medulla-h-graph/src/placement.rs)
+PolicyEvolutionStore: only the engine itself writes it; a request is refused (medulla-server-graph-served-methods/src/dispatch/policy_evolution.rs)
+Profile: a function of an administrator of the cluster (medulla-h-admin-content/src/admin/profile.rs)
+PublishSkillPackage: the components, graphs and templates of agents belong to the tenant (medulla-h-admin-content/src/admin/package_validation.rs)
+Quantum: a computation over the content of the request (medulla-h-compute/src/quantum.rs)
+RaftAddLearner: a function of an administrator of the cluster (medulla-h-admin-content/src/raft_admin.rs)
+RaftChangeMembership: a function of an administrator of the cluster (medulla-h-admin-content/src/raft_admin.rs)
+RbacAdmin: an administrator of rights; a share of a node asks the right to its graph (medulla-server-router-arms-request-boundary/src/dispatch/router/share.rs)
+RbacElevation: an administrator of rights, or a person about their own rights (medulla-server-identity/src/dispatch/elevation.rs)
+RdfStageCommit: the graph is in its fields; each asks a right of its own (medulla-server-graph-served-methods/src/dispatch/rdf_stage/served.rs)
+ReadBlame: the graph is in its fields; each asks a right of its own (medulla-server-router-arms/src/dispatch/router/read_blame.rs)
+ReadContinuousQuery: a trigger or a query is found by its id; its own graph decides (medulla-h-query/src/streaming.rs)
+ReadPathHistory: the graph is in its fields; each asks a right of its own (medulla-server-router-arms-request-boundary/src/dispatch/router/read_path_history.rs)
+ReadTree: the graph is in its fields; each asks a right of its own (medulla-server-router-arms-request-boundary/src/dispatch/router/read_tree.rs)
+RebalanceExecute: a function of an administrator of the cluster (medulla-h-admin/src/admin/cluster.rs)
+RebalancePlan: a function of an administrator of the cluster (medulla-h-admin/src/admin/cluster.rs)
+RegisterContinuousQuery: the graph is in its fields; each asks a right of its own (medulla-h-query/src/streaming.rs)
+RegisterIdentity: an administrator of rights, or a person about their own rights (medulla-server-router/src/dispatch/router/identity_access.rs)
+RegisterServer: the features, loops and catalogs of the tenant (medulla-server-router/src/dispatch/router/control_plane.rs)
+RegisterTrigger: the graph is in its fields; each asks a right of its own (medulla-h-query/src/streaming.rs)
+ReleaseHold: a function of an administrator of the cluster (medulla-h-admin/src/admin/cluster.rs)
+Reshard: a function of an administrator of the cluster (medulla-h-admin/src/admin/cluster.rs)
+ResourceStatsPage: the state of the engine; it names only graphs the caller may read (medulla-server-router-arms-request-boundary/src/dispatch/router/resource_cost.rs)
+Restore: a function of an administrator of the cluster (medulla-h-admin/src/admin/cluster.rs)
+RevertChangeset: the graph is in its fields; each asks a right of its own (medulla-server-router-arms-request-boundary/src/dispatch/router/revert_changeset.rs)
+RevisionProposalList: the revisions of the tenant; a list that joins the runs of the graph asks the right to it before it opens it (medulla-h-decide-base/src/decide/stat_proposals.rs)
+Rollback: the transaction holds its graphs, each asked when it was named (medulla-h-txn/src/txn/dispatch.rs)
+SemanticIndex: the graph is in its fields; each asks a right of its own (medulla-server-router/src/dispatch/router/control_plane.rs)
+SendMessage: the channels of the tenant (medulla-server-router-arms/src/dispatch/router/channels.rs)
+SetPathGrant: the graph is in its fields; each asks a right of its own (medulla-server-router-arms-request-boundary/src/dispatch/router/set_path_grant.rs)
+SetSchedulerConfig: the workers, tasks and schedules of the tenant (medulla-h-jobs-executor-quality/src/scheduler_config.rs)
+Shutdown: a function of an administrator of the cluster (medulla-server-router-arms/src/dispatch/router/service_control.rs)
+SkillTelemetry: the graph is in its fields; each asks a right of its own (medulla-h-decide/src/decide/skill_telemetry.rs)
+Solve: a computation over the content of the request (medulla-h-decide-base/src/solve.rs)
+SourceDrainStatus: the queue and the drains of the tenant's ingest, whose graph the engine chooses (medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs)
+SpecQuestion: the graph is in its fields; each asks a right of its own (medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc.rs)
+SpecStatus: the graph is in its fields; each asks a right of its own (medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc.rs)
+SqlSourceBatch: the SQL tables of the tenant, not a graph (medulla-h-ingest-repository/src/source_batch.rs)
+StartSourceDrain: the queue and the drains of the tenant's ingest, whose graph the engine chooses (medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs)
+Statechart: a computation over the content of the request (medulla-statechart/src/store.rs)
+SubmitChangeset: the graph is in its fields; each asks a right of its own (medulla-server-router-arms-request-boundary/src/dispatch/router/submit_changeset.rs)
+SubmitSymbolEdit: the graph is in its fields; each asks a right of its own (medulla-server-router-arms/src/dispatch/router/submit_symbol_edit.rs)
+TaskQueueAck: the workers, tasks and schedules of the tenant (medulla-h-jobs-executor-quality/src/task_queue.rs)
+TaskQueueClaim: the workers, tasks and schedules of the tenant (medulla-h-jobs-executor-quality/src/task_queue.rs)
+TaskQueueEnqueue: the workers, tasks and schedules of the tenant (medulla-h-jobs-executor-quality/src/task_queue.rs)
+TaskQueueRenew: the workers, tasks and schedules of the tenant (medulla-h-jobs-executor-quality/src/task_queue.rs)
+TriageDefect: the graph is in its fields; each asks a right of its own (medulla-server-router/src/dispatch/router/decision_plane.rs)
+TxnAddEdge: the graph is in its fields; each asks a right of its own (medulla-h-txn/src/txn/dispatch.rs)
+TxnAddEmbedding: the graph is in its fields; each asks a right of its own (medulla-h-txn/src/txn/dispatch.rs)
+TxnAddMeasurement: the graph is in its fields; each asks a right of its own (medulla-h-txn/src/txn/dispatch.rs)
+TxnAddNode: the graph is in its fields; each asks a right of its own (medulla-h-txn/src/txn/dispatch.rs)
+TxnAxiom: the graph is in its fields; each asks a right of its own (medulla-h-txn/src/txn/dispatch.rs)
+TxnBlobRef: the graph is in its fields; each asks a right of its own (medulla-h-txn/src/txn/dispatch.rs)
+TxnCas: the graph is in its fields; each asks a right of its own (medulla-h-txn/src/txn/dispatch.rs)
+TxnConstruct: the graph is in its fields; each asks a right of its own (medulla-h-txn/src/txn/dispatch.rs)
+TxnMaterializeBelief: the graph is in its fields; each asks a right of its own (medulla-h-txn/src/txn/dispatch.rs)
+TxnPlanWriteback: the graph is in its fields; each asks a right of its own (medulla-h-txn/src/txn/dispatch.rs)
+TxnRemoveEdge: the graph is in its fields; each asks a right of its own (medulla-h-txn/src/txn/dispatch.rs)
+TxnRemoveNode: the graph is in its fields; each asks a right of its own (medulla-h-txn/src/txn/dispatch.rs)
+Usage: the state of the engine; it names only graphs the caller may read (medulla-h-decide/src/usage.rs)
+Viz: a computation over the content of the request (medulla-server-api/src/viz_engine.rs)
+Watch: the graph is in its fields; each asks a right of its own (medulla-h-query/src/streaming.rs)
+WorkerHeartbeat: the workers, tasks and schedules of the tenant (medulla-h-jobs-executor-quality/src/worker_registry.rs)
+WorkerRegister: the workers, tasks and schedules of the tenant (medulla-h-jobs-executor-quality/src/worker_registry.rs)

@@ -164,7 +164,7 @@ pub use ops::{
     ConnectorPackOp, ConnectorPackReconcileRequest, ConnectorPackReprojectRequest,
     ConnectorPackRetireRequest, ConnectorPackRevokeEvidenceRequest,
     ConnectorPackSourceApprovalRequest, ConnectorPackStatusRequest, ConnectorPackUnbindRequest,
-    PackHeadRef,
+    PackHeadRef, RefusedClass,
 };
 pub use page::{
     count_pages, first_page_predecessor, flatten_pages, paginate, verify_pages, PackEntryPage,

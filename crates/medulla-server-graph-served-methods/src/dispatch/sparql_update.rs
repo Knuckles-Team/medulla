@@ -418,21 +418,43 @@ async fn resolve_sparql_update_graphs(
     query: &str,
     default_graph: &str,
 ) -> Result<Vec<String>, Box<Response>> {
+    let refused = |refusal: &str| {
+        let refusal = format!("SPARQL_UPDATE_FORBIDDEN: {refusal}");
+        Box::new(Response::err(coord.req_id, refusal))
+    };
     let mut graphs = match medulla_server_blob::sparql_http::update_graphs(query, default_graph) {
         Ok(graphs) => graphs,
         Err(error) => return Err(Box::new(Response::err(coord.req_id, error))),
     };
+    let current = timed_read(coord.state).await;
+    // MEDULLA-IDENTITY-R779.3: the right comes before a graph is opened.
+    if let Some(refusal) = medulla_server_auth::access::write_targets_refusal(
+        &current,
+        coord.verified_context,
+        &graphs,
+    ) {
+        return Err(refused(&refusal));
+    }
     if medulla_server_blob::sparql_http::update_uses_variable_graph(query) {
-        graphs.extend(
-            coord
-                .state
-                .read()
-                .await
-                .registry
-                .list()
-                .into_iter()
-                .map(|(name, _)| name),
-        );
+        let every: Vec<String> = current
+            .registry
+            .list()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        // The refusal names no graph: the caller has not named it either.
+        if medulla_server_auth::access::write_targets_refusal(
+            &current,
+            coord.verified_context,
+            &every,
+        )
+        .is_some()
+        {
+            return Err(refused(
+                "ACCESS_DENIED: a graph variable needs the write right to every graph",
+            ));
+        }
+        graphs.extend(every);
         graphs.sort();
         graphs.dedup();
     }
@@ -1461,8 +1483,16 @@ pub async fn coordinated_rdf_graph_write(
         Ok(write) => write,
         Err(refusal) => return Response::err(req_id, refusal.message()),
     };
-    // MEDULLA-FEDERATED-QUERY-R740.5: a delete names a graph that exists; the write check
-    // of the coordinator is the only access check.
+    // MEDULLA-IDENTITY-R779.3: the right comes before the graph is opened or missed.
+    let denied = medulla_server_auth::access::write_targets_refusal(
+        &*timed_read(state).await,
+        verified_context,
+        [&write.graph],
+    );
+    if let Some(denied) = denied {
+        return Response::err(req_id, format!("SPARQL_UPDATE_FORBIDDEN: {denied}"));
+    }
+    // MEDULLA-FEDERATED-QUERY-R740.5: a delete names a graph that exists.
     if write.mode == medulla_server_blob::sparql_http::RdfWriteMode::Delete {
         medulla_server_api::api::reentry::ensure_graph_resident(state, &write.graph).await;
         if !timed_read(state).await.registry.exists(&write.graph) {
@@ -1564,6 +1594,16 @@ pub async fn coordinated_dataset_add_triples(
         )
     };
     let mut named: Vec<String> = groups.keys().flatten().cloned().collect();
+    // MEDULLA-IDENTITY-R779.3: the right comes before a graph is opened.
+    if medulla_server_auth::access::write_targets_refusal(
+        &*timed_read(state).await,
+        verified_context,
+        &named,
+    )
+    .is_some()
+    {
+        return Some(mismatch());
+    }
     named.push(graph.to_string());
     let _open = match medulla_server_api::api::reentry::open_graphs(state, named).await {
         Ok(open) => open,

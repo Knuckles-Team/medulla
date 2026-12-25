@@ -362,6 +362,11 @@ impl Served {
 
     /// One request as `ADMIN` of the door tenant, on `graph`, through the signed dispatch.
     pub async fn call_on(&self, graph: &str, key: &str, method: Method) -> Response {
+        self.call_as(ADMIN, graph, key, method).await
+    }
+
+    /// As [`Self::call_on`], for `principal`.
+    async fn call_as(&self, principal: &str, graph: &str, key: &str, method: Method) -> Response {
         let id = next_id();
         let request = scoped_test_request_on(
             SECRET,
@@ -369,7 +374,7 @@ impl Served {
             graph,
             method,
             ScopedTestCaller {
-                principal: ADMIN,
+                principal,
                 tenant: TENANT,
                 scopes: &["*"],
                 nonce: &format!("connector-pack-nonce-{id}"),
@@ -562,6 +567,10 @@ impl Served {
     /// Upload `bytes` through the blob CAS, hold them under the caller's owner scope and return
     /// the content digest.
     pub async fn upload(&self, bytes: &[u8]) -> String {
+        self.upload_as(ADMIN, bytes).await
+    }
+
+    async fn upload_as(&self, principal: &str, bytes: &[u8]) -> String {
         let tag = format!(
             "upload:{}:{}",
             hex::encode(Sha256::digest(bytes)),
@@ -569,7 +578,8 @@ impl Served {
         );
         let cursor: u64 = ok(
             "BlobBegin",
-            self.call_on(
+            self.call_as(
+                principal,
                 COMMONS,
                 &format!("{tag}:begin"),
                 Method::BlobBegin {
@@ -580,7 +590,8 @@ impl Served {
         );
         let _: Value = ok(
             "BlobChunkPut",
-            self.call_on(
+            self.call_as(
+                principal,
                 COMMONS,
                 &format!("{tag}:chunk"),
                 Method::BlobChunkPut {
@@ -592,7 +603,8 @@ impl Served {
         );
         let digest: String = ok(
             "BlobCommit",
-            self.call_on(
+            self.call_as(
+                principal,
                 COMMONS,
                 &format!("{tag}:commit"),
                 Method::BlobCommit { cursor },
@@ -601,7 +613,8 @@ impl Served {
         );
         let _: Value = ok(
             "BlobRef",
-            self.call_on(
+            self.call_as(
+                principal,
                 COMMONS,
                 &format!("{tag}:ref"),
                 Method::BlobRef {
@@ -611,6 +624,55 @@ impl Served {
             .await,
         );
         digest
+    }
+
+    /// Bind `connector` to `principal`, upload its pack as `principal` and import it so on
+    /// `graph`.
+    pub async fn import_as(
+        &self,
+        principal: &str,
+        graph: &str,
+        connector: &str,
+        streams: &[(&str, &str)],
+        mapped_fields: &[(&str, &[&str])],
+    ) -> Response {
+        let key = format!("bind:{connector}");
+        let _: Value = ok(
+            "Bind",
+            self.call_on(
+                COMMONS,
+                &key,
+                Method::ConnectorPack {
+                    op: Box::new(ConnectorPackOp::Bind {
+                        request: ConnectorPackBindRequest {
+                            context: context(&key),
+                            connector: ResourceId::new(connector).unwrap(),
+                            importer: principal.to_string(),
+                        },
+                    }),
+                },
+            )
+            .await,
+        );
+        let (mut index, archive) = pack(connector, streams, mapped_fields);
+        index.archive.blob_digest = self.upload_as(principal, &archive).await;
+        let key = format!("connector-pack:{connector}:import:{}:0", index.pack_digest);
+        self.call_as(
+            principal,
+            graph,
+            &key,
+            Method::ConnectorPack {
+                op: Box::new(ConnectorPackOp::Import {
+                    request: Box::new(ConnectorPackImportRequest {
+                        context: context(&key),
+                        index,
+                        expected_head: None,
+                        allow_mass_withdrawal: false,
+                    }),
+                }),
+            },
+        )
+        .await
     }
 
     async fn provision(
@@ -630,42 +692,13 @@ impl Served {
             )
             .await;
         assert!(created.error.is_none(), "CreateGraph: {created:?}");
-        let connector = self.connector.as_str();
-        let key = format!("bind:{connector}");
-        let _: Value = ok(
-            "Bind",
-            self.call_on(
-                COMMONS,
-                &key,
-                Method::ConnectorPack {
-                    op: Box::new(ConnectorPackOp::Bind {
-                        request: ConnectorPackBindRequest {
-                            context: context(&key),
-                            connector: ResourceId::new(connector).unwrap(),
-                            importer: ADMIN.to_string(),
-                        },
-                    }),
-                },
-            )
-            .await,
-        );
-        let (mut index, archive) = pack(connector, streams, mapped_fields);
-        index.archive.blob_digest = self.upload(&archive).await;
-        let key = format!("connector-pack:{connector}:import:{}:0", index.pack_digest);
         let response = self
-            .call_on(
+            .import_as(
+                ADMIN,
                 activation_graph,
-                &key,
-                Method::ConnectorPack {
-                    op: Box::new(ConnectorPackOp::Import {
-                        request: Box::new(ConnectorPackImportRequest {
-                            context: context(&key),
-                            index,
-                            expected_head: None,
-                            allow_mass_withdrawal: false,
-                        }),
-                    }),
-                },
+                &self.connector,
+                streams,
+                mapped_fields,
             )
             .await;
         match ok::<PackImportResult>("Import", response) {

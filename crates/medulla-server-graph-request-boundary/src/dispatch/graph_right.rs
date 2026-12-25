@@ -3,7 +3,10 @@
 //!
 //! Two lists hold what is asked. `named.txt` has one line for each field of a method that names a
 //! graph, with the right it needs. `without_own.txt` has the methods that do not use the graph
-//! their request itself is addressed to; every other method needs the right to that graph.
+//! their request itself is addressed to, each with the reason and the place that shows it; every
+//! other method needs the right to that graph. A form of a listed method that does use the graph
+//! is in [`own_of_a_form`]. A graph inside a statement, a query or an update, is asked about where
+//! the statement is parsed, before any graph is opened.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
@@ -60,22 +63,69 @@ static NAMED: LazyLock<HashMap<&'static str, Vec<Named>>> = LazyLock::new(|| {
 static WITHOUT_OWN: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     include_str!("graph_right/without_own.txt")
         .lines()
+        .filter_map(|line| Some(line.split_once(": ")?.0))
         .collect()
 });
+
+/// The right a form of a method in `without_own.txt` needs to the graph it is addressed to,
+/// although the other forms do not use that graph.
+fn own_of_a_form(method: &Method) -> Option<AccessLevel> {
+    use medulla_agent_types::agent_library::AgentLibraryOp;
+    use medulla_identity_core_types::acl::RbacAdminOp;
+    match method {
+        // The entry is published and then cataloged in the graph.
+        Method::AgentLibrary {
+            op: AgentLibraryOp::Publish { .. },
+        } => Some(AccessLevel::Write),
+        // The datasets of a product are nodes of the graph; the share of each has its own rule.
+        Method::AccessRequestDecide { .. } => Some(AccessLevel::Read),
+        // The share of a node; its owner need not be an administrator.
+        Method::RbacAdmin {
+            op: RbacAdminOp::ShareGrant(_) | RbacAdminOp::ShareRevoke(_),
+        } => Some(AccessLevel::Read),
+        // The scoped index is committed into the graph; an unscoped one is only computed.
+        Method::IndexRepository { scope, .. } => scope.as_ref().map(|_| AccessLevel::Write),
+        // Who may write a shared key has a right of its own on top of this one.
+        Method::KvGet { shared, .. }
+        | Method::KvPut { shared, .. }
+        | Method::KvDelete { shared, .. }
+        | Method::KvScan { shared, .. }
+        | Method::KvCas { shared, .. }
+        | Method::KvDeclareNamespace { shared, .. }
+        | Method::KvNamespaceDeclaration { shared, .. } => shared.then_some(AccessLevel::Read),
+        _ => None,
+    }
+}
+
+/// The graph whose watermark `method` awaits. A projection without a consumer belongs to the
+/// tenant, and its graph may not exist yet.
+fn awaited(method: &Method) -> Option<String> {
+    use medulla_catalog_source_types::await_watermark::WatermarkResource;
+    let Method::AwaitWatermark { resource, .. } = method else {
+        return None;
+    };
+    match WatermarkResource::parse(resource)? {
+        WatermarkResource::Graph(graph) => Some(graph),
+        WatermarkResource::Projection { consumer, graph } => consumer.map(|_| graph),
+        WatermarkResource::Catalog(_) => None,
+    }
+}
 
 /// The graphs `method`, addressed to `own`, needs a right to, each with that right.
 fn asked(method: &Method, own: &str) -> Vec<(String, AccessLevel)> {
     let name: &'static str = method.into();
     let named = NAMED.get(name).map(Vec::as_slice).unwrap_or_default();
-    let uses_own = !WITHOUT_OWN.contains(name);
-    if !uses_own && named.is_empty() {
-        return Vec::new();
-    }
     let of_method = graph_op_access_level(method);
-    let mut asked = Vec::new();
-    if uses_own {
-        asked.push((own.to_string(), of_method));
-    }
+    let of_own = if WITHOUT_OWN.contains(name) {
+        own_of_a_form(method)
+    } else {
+        Some(of_method)
+    };
+    let mut asked: Vec<_> = of_own
+        .map(|right| (own.to_string(), right))
+        .into_iter()
+        .collect();
+    asked.extend(awaited(method).map(|graph| (graph, AccessLevel::Read)));
     if !named.is_empty() {
         let texts = texts_under_graph_keys(method);
         asked.extend(asked_by_name(named, &texts, own, of_method));

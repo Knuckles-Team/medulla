@@ -13,6 +13,9 @@ name = "medulla_server_graph_request_boundary"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-agent-types = { path = "../medulla-agent-types" }
+medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
+medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-observe = { path = "../medulla-observe" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }

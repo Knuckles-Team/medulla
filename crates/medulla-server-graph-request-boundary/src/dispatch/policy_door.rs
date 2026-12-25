@@ -386,7 +386,8 @@ async fn bound_graph(
                 access,
                 now_ms: access_clock_ms(),
             };
-            medulla_server_auth::access::decide_graph_access(&state.isolation, &query)
+            // A question about the policies is no use of an elevation.
+            state.isolation.access_basis(&query).is_allowed()
         });
     if !shares || !authority.row_level_security_active() {
         return None;

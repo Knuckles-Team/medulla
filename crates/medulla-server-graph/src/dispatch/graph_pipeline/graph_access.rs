@@ -228,7 +228,7 @@ pub fn check_graph_op_access(
 }
 
 /// Why the graph gate refuses the caller, judged by the graph in memory or else by its catalog
-/// row. `None` when the caller passes, and for a graph nobody created.
+/// row, and a graph nobody created in the same words. `None` when the caller passes.
 fn graph_refusal(
     s: &ServerState,
     op: &GraphOpAccess<'_>,
@@ -243,7 +243,7 @@ fn graph_refusal(
     if state_machine_authorized || row_rule_decides {
         return None;
     }
-    medulla_server_auth::access::graph_denial(s, op.caller, op.graph_name, op.access)
+    medulla_server_auth::access::graph_right_refusal(s, op.caller, op.graph_name, op.access)
 }
 
 /// Whether the graph exists and the caller passes its gate. Only such a call loads the graph or

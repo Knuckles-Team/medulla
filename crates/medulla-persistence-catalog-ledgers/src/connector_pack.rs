@@ -472,27 +472,8 @@ impl ConnectorPackCatalogExt for AgentLibraryStore {
             }
             Err(refusal) => return Err(refusal),
         };
-        let canonical = |name: &str| {
-            let name = name.trim();
-            if name.contains("://") {
-                name.to_string()
-            } else {
-                format!(
-                    "{}{}",
-                    medulla_types::ontology_base::CORE_NAMESPACE,
-                    name.trim_start_matches(':')
-                )
-            }
-        };
-        let wanted = canonical(class);
-        Ok(declaration
-            .schema_mappings
-            .as_ref()
-            .is_some_and(|mappings| {
-                mappings
-                    .values()
-                    .any(|mapping| canonical(&mapping.ontology_class) == wanted)
-            }))
+        let mappings = declaration.schema_mappings.as_ref();
+        Ok(mappings.is_some_and(|mappings| maps_to_class(mappings.values(), class)))
     }
 
     fn resolve_connector_relationship_mapping(
@@ -521,6 +502,25 @@ impl ConnectorPackCatalogExt for AgentLibraryStore {
             catalog: head.head.catalog,
         })
     }
+}
+
+/// Whether one of `mappings` maps its records to `class`, named in full or as a core term.
+pub fn maps_to_class<'m>(
+    mappings: impl IntoIterator<Item = &'m ConnectorSchemaMapping>,
+    class: &str,
+) -> bool {
+    let canonical = |name: &str| {
+        let name = name.trim();
+        if name.contains("://") {
+            return name.to_string();
+        }
+        let term = name.trim_start_matches(':');
+        format!("{}{term}", medulla_types::ontology_base::CORE_NAMESPACE)
+    };
+    let wanted = canonical(class);
+    mappings
+        .into_iter()
+        .any(|mapping| canonical(&mapping.ontology_class) == wanted)
 }
 
 fn current_connector_declaration(

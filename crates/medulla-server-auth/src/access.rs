@@ -69,6 +69,10 @@ pub mod path_grant;
 /// Graphs a knowledge-bundle import is still writing (MEDULLA-DURABLE-KERNEL-R877.3).
 pub mod importing;
 
+/// One audit entry for each use of an elevation.
+mod elevation_use;
+pub use elevation_use::one_entry_for_each_use;
+
 /// Tenant principals on the control graph's WorkItems (MEDULLA-IDENTITY-R763).
 mod control_work_items;
 pub use control_work_items::{
@@ -187,6 +191,22 @@ pub fn graph_right_refusal(
     } else {
         foreign_graph_denial(&state.isolation, caller, graph_name, access)
     }
+}
+
+/// Why the caller may not write one of `graphs`, the graphs a statement names in its text, asked
+/// before any of them is opened. A graph nobody created is refused in the words of a graph of
+/// others, unless the caller may create it.
+pub fn write_targets_refusal<'g>(
+    state: &medulla_server_api::state::ServerState,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+    graphs: impl IntoIterator<Item = &'g String>,
+) -> Option<String> {
+    let creates = verified.allows_method("graph:admin", true);
+    let caller = Some(verified.agent_id());
+    graphs
+        .into_iter()
+        .filter(|graph| !creates || state.registry.exists(graph))
+        .find_map(|graph| graph_right_refusal(state, caller, graph, AccessLevel::Write))
 }
 
 /// Why `caller` has no access to `graph_name`, judged by the graph in memory or else by its
@@ -316,7 +336,11 @@ pub fn decide_graph_access(
     query: &medulla_isolation::isolation::AccessQuery<'_>,
 ) -> bool {
     let basis = isolation.access_basis(query);
-    if let medulla_isolation::isolation::AccessBasis::Elevation(elevation_id) = &basis {
+    let elevation = match &basis {
+        medulla_isolation::isolation::AccessBasis::Elevation(id) => Some(id),
+        _ => None,
+    };
+    if let Some(elevation_id) = elevation.filter(|id| elevation_use::first_use(id, query)) {
         tracing::info!(
             target: "medulla::rbac::elevation::audit",
             elevation_id = %elevation_id,

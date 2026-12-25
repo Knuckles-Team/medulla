@@ -1,90 +1,311 @@
+ActionRegister spec.criteria.name: a part of the action
+ActionRegister spec.effects.kind.source: a part of the action
+ActionRegister spec.name: a part of the action
+ActionRegister spec.params.name: a part of the action
+ActionSubmit params: a value the action is given
+AddTriples nquads: the graph of each quad is asked about where it is parsed
+AddTriples trig: the graph of each quad is asked about where it is parsed
+AgentAssemble request.primitive_edges.consumer: a part of an agent
+AgentAssemble request.prompts.values.name: a part of an agent
 AgentAssemble request.templates: the graph is a program of agent steps, not a stored graph
+AgentComponent op.receipt.scope: a part of an agent of the tenant
 AgentComponent op.repository: a value of the record the request writes or compares
+AgentComponent op.request.component.facts.cost.price_source.reference: a part of an agent of the tenant
+AgentComponent op.request.envelope.entry.facts.cost.price_source.reference: a part of an agent of the tenant
+AgentComponent op.request.new_contract.name: a part of an agent of the tenant
+AgentComponent op.request.previous_contract.name: a part of an agent of the tenant
 AgentExecutionAnswer request.assembly: the graph is a program of agent steps, not a stored graph
 AgentGraph op: the graph is a program of agent steps, not a stored graph
+AgentTemplate op.request.template.params.name: a part of an agent of the tenant
+AnalyticsJob op.ScheduleCreate.name: the name of a schedule of the graph the request names
+AnalyticsJob op.ScheduleDelete.name: the name of a schedule of the graph the request names
+AnalyticsJob op.ScheduleGet.name: the name of a schedule of the graph the request names
+AnalyticsJob op.SchedulePause.name: the name of a schedule of the graph the request names
+AnalyticsJob op.ScheduleResume.name: the name of a schedule of the graph the request names
+AnalyticsJob op.ScheduleTicks.name: the name of a schedule of the graph the request names
+AnalyticsJob op.ScheduleUpdate.name: the name of a schedule of the graph the request names
 AnalyticsJob op.Submit.kind.AnalyticalQuery: the plan runs on the graph the job is submitted for
+AnalyticsJob op.Submit.kind.DatasetProfile.dataset: a part of the job of the graph the request names
 AnalyticsJob op.Submit.kind.Dispatch: the job runs as a request of its own, asked about when it runs
 AnalyticsJob op.Submit.kind.ProgramOptimize: the program of an agent, not a stored graph
+AnalyticsJob op.Submit.kind.QualityEvaluate.target: a part of the job of the graph the request names
+AnalyticsJob op.Submit.kind.SourceQueryLogIngest.source: a part of the job of the graph the request names
+AnalyticsJob op.WorkerStage.result.dataset_ref: a part of the job of the graph the request names
+AnalyticsJob op.WorkerStage.result.reproducibility.input_dataset_ref: a part of the job of the graph the request names
+AnalyticsJob op.WorkerStage.result.schema.name: a part of the job of the graph the request names
 ApplyChangeEnvelope envelope: the change runs as a request on the graph the outer request names
 ApplyChangeEnvelopeDraft draft: the change runs as a request on the graph the outer request names
 ApplyChangeEnvelopeDrafts drafts: the change runs as a request on the graph the outer request names
-ApplyChangeEnvelopes envelopes: the change runs as a request on the graph the outer request names
+ApplyChangeEnvelopes envelopes.cursor.source: a connector of the tenant
+ApplyChangeEnvelopes envelopes.mutation.envelope.operation.authority.authority_scope.graph_incarnation: the incarnation a digest covers, not a name
+ApplyChangeEnvelopes envelopes.mutation.envelope.operation.authority.purpose_resource: the purpose of the change
+ApplyChangeEnvelopes envelopes.mutation.graph_owner_tenant: the tenant of the graph the envelope names
+ApplyChangeEnvelopes envelopes.mutation.identity.scope.resource: the scope of a change that belongs to no graph
+ApplyChangeEnvelopes envelopes.mutation.outbox.topic: a topic of the outbox
+ApplyMultisigMutation query: the graph of a statement is asked about where it is parsed
+ApplyMutation query: the graph of a statement or of a graph write is asked about where it is parsed
+ApproveSourceQuery request.query.sql: a statement for a source outside this engine
 ApproveSourceQuery source_approval: a value of the record the request writes or compares
+ArchitectureModelExport scope: a part of the graph the request is addressed to
 ArchitectureView scope.repository_id: the repository is a value of a row of the graph the request is addressed to
 ArchitectureView scope: the repository is a value of a row of the graph the request is addressed to
+AssistantProfile op.profile.name: the settings of an assistant of the tenant
+AssistantProfile op.set.kind.saved_query: the settings of an assistant of the tenant
+AssistantProfile op.set.name: the settings of an assistant of the tenant
+AtomContext query: words to search the graph for
+AwaitWatermark resource: the graph of a resource is taken out of it and asked about; a catalog and the pack of the tenant are no graph
+Backup destination: a place on the disk; only an administrator of the cluster asks
 BatchUpdate operations_msgpack: the changes run on the graph the request is addressed to
+BookmarkSemanticSearch request.query_text: words to search the graph for
+BranchMerge source: a branch of the repository the request names
+BranchMerge target: a branch of the repository the request names
 BranchWrite mutation: the change runs as a request on the graph the outer request names
+BrokerAck consumer: the name of a consumer of a queue
+BrokerAckTag consumer: the name of a consumer of a queue
+BrokerConsume consumer: the name of a consumer of a queue
+BrokerNackTag consumer: the name of a consumer of a queue
+BrokerRenewTag consumer: the name of a consumer of a queue
 BundleImport target_graph_prefix: the name of a graph this request creates
 CatalogAssign graph: only an administrator of the cluster asks, before any graph is looked at
+CatalogRead op.target: a node or a value of the graph the request is addressed to
 CatalogReassign graph: only an administrator of the cluster asks, before any graph is looked at
 CatalogRemove graph: only an administrator of the cluster asks, before any graph is looked at
+CheckResourceAccess resource_ref: a question about the caller's own rights, or an administrator's
 CodeExplanationRead request.repository_revision: the repository is a value of a row of the graph the request is addressed to
 CodeHealthSweep request.repo: the repository is a value of a row of the graph the request is addressed to
+ColumnLineage op.catalog.columns.name: a node or a value of the graph the request is addressed to
+ColumnLineage op.catalog.name: a node or a value of the graph the request is addressed to
+ColumnLineage op.source: a node or a value of the graph the request is addressed to
+ColumnLineage op.sql: a statement that is parsed and never run
+ColumnLineage op.target: a node or a value of the graph the request is addressed to
+CompetencyCheck request.questions.sparql: the questions read the graph the request is addressed to
 ConceptLineage op.repository: a value of the record the request writes or compares
+ConnectorPack op.request.index.pages.entries.name: a part of the pack
+ConnectorPack op.request.index.pages.entries.references.uri: a part of the pack
+ConnectorPack op.request.index.pages.entries.uri: a part of the pack
+ConnectorPack op.request.index.producer.name: a part of the pack
+ConnectorPack op.request.index.server.name: a part of the pack
+ConnectorPack op.request.index.server.references.uri: a part of the pack
+ConnectorPack op.request.index.server.uri: a part of the pack
+ConnectorPack op.request.resource_uri: a part of the pack
+ContextCompile request.query_text: words to search the graph for
+CorpusRetrieve request.pattern: a node or a value of the graph the request is addressed to
+CorrectionRecord op.correction.target: a node or a value of the graph the request is addressed to
+CorrectionRecord op.target: a node or a value of the graph the request is addressed to
+CreateBranch name: the name of the new branch
 CreateGraph graph_name: the name of a graph this request creates
+CreateMatView algo.Bfs.source: a node of a named graph
+CreateMatView name: a view is found by its name; its own graph decides
+CredentialReceipt op.receipt.resource: the resource a credential was used for
+CypherQuery query: the statement reads the graph the request is addressed to
 CypherQuery view: a value of the record the request writes or compares
+DashboardAsset op.body.panels.query: a panel is stored as it is and read as a request of its own
+DashboardAsset op.body.panels.source: a panel is stored as it is and read as a request of its own
+DataProductRegister product.datasets: a node of the graph the request is addressed to
+DataProductRegister product.ports.name: a node or a value of the graph the request is addressed to
 Decide request.candidates.plan: the graph of a source outside this engine
-Decide request.params: a value of the record the request writes or compares
+Decide request.params: the family that reads a graph asks the right to it before it opens it (medulla-h-decide-base/src/decide/stat_support.rs)
 DecisionCommit request.record: a value of the record the request writes or compares
 DecisionCommit request.topology.evidence: a value of the record the request writes or compares
+DecisionEval op.request.case.expected_trajectory.name: a part of the case that is measured
+DecisionEval op.request.cases.expected_trajectory.name: a part of the case that is measured
+DecisionEval op.request.runs.actual_trajectory.name: a part of the case that is measured
+DecisionEval op.request.scope: a part of the case that is measured
 DecisionLog op.record: a value of the record the request writes or compares
 DecisionLog op.request.attribution: a digest names nothing
+DecisionLog op.scope: the scope or the source of a record of the tenant
+DecisionLog op.source: the scope or the source of a record of the tenant
 DecisionLog op.write: only an administrator of the decision heads asks, before any graph is looked at
 DeleteGraph graph_name: the graph the request is addressed to; another one is refused
 DeliveryList request.repo: the repository is a value of a row of the graph the request is addressed to
 DeliveryOpen request.repo: the repository is a value of a row of the graph the request is addressed to
+DeployRecordPut record.target: a node or a value of the graph the request is addressed to
 Discover hop_filter.graph: a name inside the RDF dataset of the request graph; a graph the caller cannot read is not in it
+Discover query_text: words to search the graph for
+DistributedCompute algo.Bfs.source: a node of a named graph
+DomainPack op.input.manifest.cases.expected.from: a part of the pack
+DomainPack op.input.manifest.cases.expected.to: a part of the pack
+DomainPack op.input.manifest.cases.name: a part of the pack
+DomainPack op.input.manifest.classes.name: a part of the pack
+DomainPack op.input.manifest.mappings.selector: a part of the pack
+DropContinuousQuery name: a trigger or a query is found by its name; its own graph decides
+DropTrigger name: a trigger or a query is found by its name; its own graph decides
+EdgeIndex op.definition.name: a node or a value of the graph the request is addressed to
+EdgeIndex op.name: a node or a value of the graph the request is addressed to
 ExplainPlan plan: the graph of a source outside this engine
 ExplainPolicy plan: the graph of a source outside this engine
 ExplainProvenance plan: the graph of a source outside this engine
 FileDefect request.repo: the repository is a value of a row of the graph the request is addressed to
+FinanceMarket op.records.source: a source of the market data
+FinanceSignalModels op.request.priors.name: a value of the computation
+FleetCatalog op.request.query: words to search the catalog of the tenant for
+ForeignReadOpen request.approval.registration.resource_uri: a source outside this engine
+ForeignReadOpen request.source_name: a source outside this engine
+ForeignReadOpen request.submission.parameters: a source outside this engine
+ForeignSourceDetach name: a source outside this engine
+ForeignSourceParity name: a source outside this engine
 FrictionReport op.report: a value of the record the request writes or compares
+FromMsgpack msgpack: the content of a graph, not its name
+GapList request.source: a node or a value of the graph the request is addressed to
+GapTransition request.reference: a node or a value of the graph the request is addressed to
+GapUpsert request.evidence.reference: a node or a value of the graph the request is addressed to
+GapUpsert request.source: a node or a value of the graph the request is addressed to
+GetChangeCursor source: a connector of the tenant
 GetDefect request.repo: the repository is a value of a row of the graph the request is addressed to
+GetForeignSource name: a source outside this engine
+GetMatView name: a view is found by its name; its own graph decides
+Glossary op.proposal.target: a node or a value of the graph the request is addressed to
 GoalPut goal.targets: the repository is a value of a row of the graph the request is addressed to
+GovernedChange op.request.target: the change an administrator of rights asks for
+GraphQl query: the statement reads the graph the request is addressed to
 Identity op: an administrator of the rights names what a right covers, also before it exists
 IndexRepository scope: the repository is a value of a row of the graph the request is addressed to
+IngestEnqueue envelope.target: the address of what is ingested
 KgDelegate request.context.graph: the graph the request is addressed to; another one is refused
 KgDelegate request.target.graph: the graph is a program of agent steps, not a stored graph
+KnowledgeCuration op.proposal.target_ref: a node of the graph the request names
+KnowledgeFlag op.target_ref: a node of the graph the request names
+KnowledgeStream request.query.query: the statement reads the graph the request is addressed to
+KvCas namespace: a namespace of the caller or of the graph the request is addressed to
+KvDeclareNamespace namespace: a namespace of the caller or of the graph the request is addressed to
+KvDelete namespace: a namespace of the caller or of the graph the request is addressed to
+KvGet namespace: a namespace of the caller or of the graph the request is addressed to
+KvNamespaceDeclaration namespace: a namespace of the caller or of the graph the request is addressed to
+KvPut namespace: a namespace of the caller or of the graph the request is addressed to
+KvScan namespace: a namespace of the caller or of the graph the request is addressed to
 LandingPolicyPut request.policy: the repository is a value of a row of the graph the request is addressed to
+LineageIngest events.inputs.name: a dataset or a statement of a system outside this engine
+LineageIngest events.inputs.namespace: a dataset or a statement of a system outside this engine
+LineageIngest events.outputs.name: a dataset or a statement of a system outside this engine
+LineageIngest events.outputs.namespace: a dataset or a statement of a system outside this engine
+LineageIngest events.sql_text: a dataset or a statement of a system outside this engine
+MatchOntologyTerms query: words to search the graph for
+MemoryRecall request.scope: a node or a value of the graph the request is addressed to
 MineAnomaly plan: the graph of a source outside this engine
 MineClassifyFit plan: the graph of a source outside this engine
 MineClassifyPredict plan: the graph of a source outside this engine
 MineCluster plan: the graph of a source outside this engine
 MineReduce plan: the graph of a source outside this engine
+MineRiskPropagation model.scope: a value of the computation
+MiningPipelineCompare name: the name of a pipeline of the tenant
+MiningPipelineEvaluate name: the name of a pipeline of the tenant
+MiningPipelinePredict name: the name of a pipeline of the tenant
+MiningPipelineServe name: the name of a pipeline of the tenant
+MiningPipelineTrain name: the name of a pipeline of the tenant
+MutationOutbox op.consumer: the name of a consumer of the outbox
 MutationOutbox op.lease: a value of the record the request writes or compares
+MutationOutbox op.target.scope.resource: the scope of a job of the outbox, not a graph
+NlQueryCorrect approved_uql: the statement belongs to the graph the request names
+NlQueryCorrect rejected_uql: the statement belongs to the graph the request names
+ObservationState op.key.source: a node or a value of the graph the request is addressed to
+ObservationState op.record.source: a node or a value of the graph the request is addressed to
+OntologySample request.scope.container_id: a node or a value of the graph the request is addressed to
+ParseFile source: the path of the parsed text
+Participant op.participant.workspace: the scope or the place of a participant of the tenant
+Participant op.scope.name: the scope or the place of a participant of the tenant
+PlanMatViewDefine name: the name of the view
 PlanMatViewDefine plan: the graph of a source outside this engine
+PlanMatViewDrop name: a view is found by its name; its own graph decides
+PlanMatViewGet name: a view is found by its name; its own graph decides
+PlanMatViewRefresh name: a view is found by its name; its own graph decides
+PolicyEvolution op.request.controls.capture.scope: the scope of a policy, or a place of its artifact
+PolicyEvolution op.request.controls.promote.scope: the scope of a policy, or a place of its artifact
+PolicyEvolution op.request.controls.train.scope: the scope of a policy, or a place of its artifact
 PolicyEvolution op.request.report: a value of the record the request writes or compares
+PolicyEvolution op.request.subject.scope_ref: the scope of a policy, or a place of its artifact
 PolicyEvolutionStore request.record: a value of the record the request writes or compares
+ProbeForeignSource name: a source outside this engine
+ProcessModelImport workflow.flows.source: a step of the process model
+ProcessModelImport workflow.flows.target: a step of the process model
+ProcessModelImport workflow.name: a step of the process model
+ProcessModelImport workflow.steps.ref: a step of the process model
+ProposalDecide request.pull_request.base: a node or a value of the graph the request is addressed to
 ProposalList request.repo: the repository is a value of a row of the graph the request is addressed to
+ProposalPut proposal.target: a node or a value of the graph the request is addressed to
+ProposalRevise request.edits.from: a node or a value of the graph the request is addressed to
+ProposalRevise request.edits.name: a node or a value of the graph the request is addressed to
+ProposalRevise request.edits.to: a node or a value of the graph the request is addressed to
 PublishCurrentPlan request.snapshot.task_plan: a value of the record the request writes or compares
 PublishCurrentPlan request.task_plan_proposal: a value of the record the request writes or compares
+PublishSkillPackage request.package.uri: a part of the package
+QualityRulePut rule.expression: a node or a value of the graph the request is addressed to
+QualityRulePut rule.target: a node or a value of the graph the request is addressed to
+Quantum op.edges.source: a variable of the computation
+Quantum op.edges.target: a variable of the computation
+QueryForeignColumns name: a source outside this engine
 RbacAdmin op: an administrator of the rights names what a right covers, also before it exists
 RbacElevation op.request.scopes: an administrator of the rights names what a right covers, also before it exists
+ReadContinuousQuery name: a trigger or a query is found by its name; its own graph decides
 ReclaimWorkItemResources request: a value of the record the request writes or compares
+Reconcile msgpack: the content of a graph, not its name
 RecordGateVerdict branch: the branch belongs to the graph the request is addressed to
 RecordRelease release.repo: the repository is a value of a row of the graph the request is addressed to
+RefreshMatView name: a view is found by its name; its own graph decides
+RegisterContinuousQuery name: a trigger or a query is found by its name; its own graph decides
+RegisterForeignSource name: a source outside this engine
 RegisterForeignSource source: the graph of a source outside this engine
+RegisterGraphView name: the name of the view
+RegisterGraphView sources.name: a source outside this engine
+RegisterServer name: a server of the tenant
+RegisterTrigger name: a trigger or a query is found by its name; its own graph decides
 ReleaseWorkItemResources request: a value of the record the request writes or compares
 ReserveDevelopmentLane request.intent: a value of the record the request writes or compares
 ReserveWorkItemResources request: a value of the record the request writes or compares
 Reshard graph: only an administrator of the cluster asks, before any graph is looked at
+Restore source: a place on the disk; only an administrator of the cluster asks
+RetrievalContextSearch request.query: words to search the graph for
+RetrievalRound request.hierarchy.query: words to search the graph for
 RetrievalRound request.plan: the graph of a source outside this engine
+RetrievalRound request.selection.query: words to search the graph for
+RetrievalRound request.state.query: words to search the graph for
+SelectWebPages request.query: words to search the graph for
+SemanticEnrich op.examples.topic: a node or a value of the graph the request is addressed to
+SemanticIndex op.consumer: the name of a consumer of the outbox
+SemanticIndex op.draft.source_selector.selector.namespace_id: a part of the graph the draft names
 SemanticIndex op.lease: a value of the record the request writes or compares
 SemanticIndex op.record: a value of the record the request writes or compares
+SemanticIndex op.request.command.draft.source_selector.selector.namespace_id: a part of the graph the draft names
 ShaclValidate data_graph: the content of a graph, not its name
+ShareForeignSource name: a source outside this engine
 ShexValidate data_graph: the content of a graph, not its name
+SourceIngest request.records.provenance.source_uri: a field of a record of the source
+SourceIngest request.relationships.provenance.source_uri: a field of a record of the source
+SourceSync scope: a part of the source that is synchronized
 Sparql default_graph_uris: a name inside the RDF dataset of the request graph; a graph the caller cannot read is not in it
 Sparql graph: a name inside the RDF dataset of the request graph; a graph the caller cannot read is not in it
 Sparql graph_media_type: the content of a graph, not its name
 Sparql named_graph_uris: a name inside the RDF dataset of the request graph; a graph the caller cannot read is not in it
+Sparql query: each graph of the dataset is asked about before one is opened
+SparqlVirtual external_sources.name: the tables of a source outside this engine
+SparqlVirtual query: the tables of a source outside this engine
 SpecStatus repo: the repository is a value of a row of the graph the request is addressed to
+Sql query: the tables of the request graph and of the tenant
+SqlSourceBatch batch.source: the SQL tables of the tenant
+SqlSourceBatch batch.source_descriptor.dataset: the SQL tables of the tenant
+StandardsDrift scope: a part of the graph the request is addressed to
+Stewardship op.target: a node or a value of the graph the request is addressed to
+StoredQueryCall name: the name of a stored query of the tenant
+StoredQueryGet name: the name of a stored query of the tenant
+StoredQueryPut query.name: the name of a stored query of the tenant
+StoredQueryRetire name: the name of a stored query of the tenant
 SubmitWorkItem request.context.graph: the graph the request is addressed to; another one is refused
 SubmitWorkItems request.context.graph: the graph the request is addressed to; another one is refused
 SubmitWorkItems request.requests.context.graph: the graph the request is addressed to; another one is refused
+SupplyChainImpact roots: a node or a value of the graph the request is addressed to
 SyncMemorySnapshot stamp: a value of the record the request writes or compares
+TraceCritique query.projection: a run of the tenant
 TransitionDefect request.repo: the repository is a value of a row of the graph the request is addressed to
+TsDefineSeries expr: a series of the tenant
+TsDefineSeries source: a series of the tenant
+TsDefineStateSpace source: a series of the tenant
+TxnConstruct sparql: the statement reads the graph of the transaction
 TxnPlanWriteback plan: the graph of a source outside this engine
 TxnUnifiedQuery plan: the graph of a source outside this engine
 UnifiedQuery code_map: the repository is a value of a row of the graph the request is addressed to
 UnifiedQuery plan: the graph of a source outside this engine
+UnshareForeignSource name: a source outside this engine
+UpdateResourceHost request.target_alias: a host of the tenant
+VerifySourceQueryApproval request.approved_query.request.sql: a source outside this engine
+VerifySourceQueryApproval source_approval.registration.resource_uri: a source outside this engine
+Viz op.Render.dataset_ref: the content of the request
 WorkOfferPut request.offer.repository_scope: a value of the record the request writes or compares

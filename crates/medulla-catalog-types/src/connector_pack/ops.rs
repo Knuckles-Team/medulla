@@ -79,6 +79,16 @@ pub struct ConnectorPackImportRequest {
     pub allow_mass_withdrawal: bool,
 }
 
+/// A class whose declaration makes the engine act on a graph the importer has no right to
+/// (MEDULLA-IDENTITY-R779.3). A pack that declares it is refused before anything is written.
+#[derive(Debug, Clone)]
+pub struct RefusedClass {
+    /// The class.
+    pub class: &'static str,
+    /// Why the importer may not have the engine act on the graph.
+    pub refusal: String,
+}
+
 /// Approve one held source declaration from the current connector-pack head.
 ///
 /// The request carries only the selector and compare-and-set proof. The source

@@ -181,6 +181,14 @@ pub async fn graph_at_level(
     ),
     String,
 > {
+    // MEDULLA-IDENTITY-R779.3: the right comes before the graph is opened or missed.
+    let current = state.read().await;
+    let refused =
+        medulla_server_auth::access::graph_right_refusal(&current, Some(agent_id), graph, level);
+    drop(current);
+    if let Some(refused) = refused {
+        return Err(refused);
+    }
     // After a restart a durable graph is cold until a request opens it.
     medulla_server_api::api::reentry::ensure_graph_resident(state, graph).await;
     let guard = state.read().await;
