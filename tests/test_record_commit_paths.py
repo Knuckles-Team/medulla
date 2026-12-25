@@ -134,8 +134,8 @@ PATHS: dict[str, tuple[dict[str, int], str]] = {
         "moves a budget of the engine and writes no row of a caller",
     ),
     "medulla-server/src/registry_reaper.rs": (
-        {"record_durable": 1},
-        "removes expired registrations",
+        {"commit_mutation_batch": 1},
+        f"removes expired registrations; {COMPILED}",
     ),
     INTERFACE: ({"record_durable": 1}, "a default without a caller in the server"),
     "medulla-persistence/src/object_store_backend/mod.rs": (
