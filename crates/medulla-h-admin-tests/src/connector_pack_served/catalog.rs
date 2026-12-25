@@ -8,15 +8,18 @@ use medulla_catalog_types::connector_pack::describe::{
     AdmissionReceiptHead, ConnectorPackDescribeRequest, ConnectorPackDescribeResult,
     ConnectorStatement, PackAgreement, StatedEffect, StatementOutcome, ToolDifference,
 };
+use medulla_catalog_types::connector_pack::overview::PackCatalogProgress;
 use medulla_catalog_types::connector_pack::{
     ConnectorPackIndex, ConnectorPackOp, ConnectorPackRetireRequest, ConnectorPackUnbindRequest,
 };
 use medulla_h_admin::connector_pack_projection::worker::sweep;
+use medulla_persistence_catalog_ledgers::connector_pack::describe::ConnectorPackDescribeExt;
+use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types::protocol::Method;
 use medulla_types_contract::contract::{Digest256, ResourceId};
 
 use super::{bind, build_pack, context, head_of, imported, ok, refused, skill, tool};
-use super::{Content, Served, ADMIN};
+use super::{Content, Served, ADMIN, TENANT};
 
 const GRAPH: &str = "catalog-of-packs";
 
@@ -214,6 +217,32 @@ async fn the_catalog_follows_from_the_pack_and_a_new_pack_takes_its_place_at_onc
     assert!(!held
         .iter()
         .any(|t| t.contains(&digest) || t.contains("tool:remove")));
+}
+
+/// The first catalog is written alone and the others, which wait for it, in one commit. Each is
+/// written at its first attempt.
+// spec: MEDULLA-TYPED-PACKS-R106.13
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn catalogs_of_one_commit_are_written_at_once() {
+    let (served, _guard) = served().await;
+    let names: Vec<String> = (0..8).map(|at| format!("pack-beside-{at}")).collect();
+    let mut statements = Vec::new();
+    for name in &names {
+        bind(&served, name, ADMIN).await;
+        let pack = build_pack(name, &tools(name));
+        imported(&served, &pack, None).await;
+        statements.push(statement(&pack.0));
+    }
+    describe(&served, "describe:beside", statements).await;
+    work(&served).await;
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    for name in &names {
+        let connector = ResourceId::new(name).unwrap();
+        let head = store.described_connector_pack(TENANT, &connector).unwrap();
+        let catalog = head.unwrap().catalog.unwrap();
+        assert_eq!(catalog.state(), PackCatalogProgress::Written, "{name}");
+        assert!(catalog.retry().is_none(), "{catalog:?}");
+    }
 }
 
 // spec: MEDULLA-TYPED-PACKS-R106.10

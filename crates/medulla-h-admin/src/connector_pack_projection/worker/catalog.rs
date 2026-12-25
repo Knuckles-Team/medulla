@@ -686,20 +686,20 @@ async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[Arc<Change>]) -> Re
         return Err(refusal.to_string().into());
     }
     if batch {
-        written(response.result.as_ref())?;
+        written(response.result)?;
     }
     Ok(())
 }
 
 /// Whether every envelope of a batch was written; otherwise the refusal of the one that stopped
 /// the others, with its place.
-fn written(result: Option<&ResultPayload>) -> Result<(), Refused> {
-    let Some(ResultPayload::Raw(bytes)) = result else {
+fn written(result: Option<ResultPayload>) -> Result<(), Refused> {
+    let Some(ResultPayload::Json(results)) = result else {
         let error = "INTERNAL: a batch of catalogs was answered without its results";
         return Err(error.to_string().into());
     };
     let batch: ChangeEnvelopeBatch =
-        rmp_serde::from_slice(bytes).map_err(|error| format!("INTERNAL: {error}"))?;
+        serde_json::from_value(results).map_err(|error| format!("INTERNAL: {error}"))?;
     let mut stopped = None;
     for (place, result) in batch.results.into_iter().enumerate() {
         let ChangeEnvelopeOutcome::Conflict(conflict) = result else {
