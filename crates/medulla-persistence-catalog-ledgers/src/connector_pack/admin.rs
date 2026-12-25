@@ -210,6 +210,7 @@ impl ConnectorPackAdminExt for AgentLibraryStore {
                 retired_pages: medulla_catalog_types::connector_pack::paginate(retired)?,
                 batch_id: staged.batch_id.clone(),
                 committed_version: staged.committed_version,
+                agents: None,
             })
         })
         .inspect(|_| super::withdrawn::changed(self))
@@ -293,7 +294,9 @@ struct RetirePlan {
 }
 
 impl RetirePlan {
-    /// The template of a retired prompt goes with it (MEDULLA-TYPED-PACKS-R106.14).
+    /// The template of a retired prompt goes with it (MEDULLA-TYPED-PACKS-R106.14). One that is
+    /// withdrawn stays so: no pack may bring the prompt back, and only an import that has it
+    /// publishes the template again.
     fn retire_templates(
         &mut self,
         store: &AgentLibraryStore,
@@ -309,7 +312,7 @@ impl RetirePlan {
         for template in templates.into_values() {
             let of_the_pack = matches!(template.origin, TemplateOrigin::PackPrompt { .. });
             if of_the_pack
-                && template.lifecycle != AgentLibraryLifecycle::Retired
+                && template.lifecycle == AgentLibraryLifecycle::Published
                 && gone.contains(template.base.system_prompt.component_id.as_str())
             {
                 self.templates.push(ConnectorPackTemplateCommit {

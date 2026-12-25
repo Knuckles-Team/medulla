@@ -70,6 +70,9 @@ fn template(tenant_id: &str, template_id: &str) -> AgentTemplateDraft {
         blocked: None,
         title: None,
         goal: None,
+        missing_tools: Vec::new(),
+        missing_skills: Vec::new(),
+        unknown_words: Vec::new(),
     }
 }
 
@@ -828,4 +831,69 @@ fn a_request_can_not_write_the_template_of_a_pack() {
     };
     let error = try_publish(&store, "key-1", 1, 0, draft).unwrap_err();
     assert!(error.starts_with("TEMPLATE_OF_A_PACK"), "{error}");
+}
+
+/// A page ends by its bytes.
+// spec: MEDULLA-TYPED-PACKS-R106.14
+#[test]
+fn a_page_of_large_templates_ends_by_its_bytes() {
+    let (_dir, store) = open_store();
+    for n in 0..9u8 {
+        let mut large = seeded(&store, template("tenant-a", &format!("template:{n}")));
+        let word = "w".repeat(4_000);
+        let conduct = &mut large.base.runtime.conduct;
+        conduct.outputs = (0..200).map(|m| format!("{m:04}{word}")).collect();
+        try_publish(&store, &format!("large-{n}"), 60 + n, 0, large).unwrap();
+    }
+    let mut request = medulla_agent_types::agent_template::AgentTemplateListRequest {
+        tenant_id: "tenant-a".to_string(),
+        limit: None,
+        cursor: None,
+    };
+    let mut found = Vec::new();
+    loop {
+        let page = store.list_templates(&request).unwrap();
+        assert!(page.templates.len() < 9, "a page of more than its bytes");
+        found.extend(page.templates.into_iter().map(|one| one.template_id));
+        request.cursor = page.next_cursor;
+        if request.cursor.is_none() {
+            break;
+        }
+    }
+    let all: Vec<_> = (0..9).map(|n| format!("template:{n}")).collect();
+    assert_eq!(found, all);
+}
+
+/// What was resolved before the write counts only as long as the head stands where it was.
+// spec: MEDULLA-TYPED-PACKS-R106.14
+#[test]
+fn a_component_that_is_retired_after_the_look_is_still_refused() {
+    use super::super::agent_component::pins::SeenPins;
+    let (_dir, store) = open_store();
+    let draft = seeded(&store, template("tenant-a", "template:late"));
+    let pins = draft.base.dependencies();
+    let seen = SeenPins::of(&store, "tenant-a", "test", &pins).unwrap();
+    let resolve = || {
+        let owner = store.scope_handle("tenant-a").unwrap();
+        let write = store.mutations.open_write(&owner).unwrap();
+        store.resolve_component_pins_in_write(&write, "tenant-a", "test", &pins, &seen)
+    };
+    resolve().unwrap();
+    store
+        .retire_component(
+            medulla_agent_types::agent_component::AgentComponentRetireRequest {
+                context: context(
+                    &store,
+                    "tenant-a",
+                    "retire-late",
+                    70,
+                    1,
+                    "agent-component:retire",
+                ),
+                component_id: "tool:search".to_string(),
+            },
+        )
+        .unwrap();
+    let refused = resolve().unwrap_err();
+    assert!(refused.contains("is retired"), "{refused}");
 }

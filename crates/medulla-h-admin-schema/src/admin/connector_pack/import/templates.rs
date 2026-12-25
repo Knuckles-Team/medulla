@@ -13,8 +13,8 @@ use medulla_agent_types::agent_component::ComponentDependency;
 use medulla_agent_types::agent_library::conduct::{AgentConduct, AgentDataUse, AgentGuardrails};
 use medulla_agent_types::agent_library::{AgentLibraryLifecycle, AgentRuntimeContract};
 use medulla_agent_types::agent_template::{
-    AgentTemplateDraft, AgentTemplateEntry, AgentTemplateMutationKind, TemplateBase, TemplateBlock,
-    TemplateModel, TemplateOrigin, TemplatePolicy, MAX_TEMPLATE_PROSE_CHARS,
+    one_line, AgentTemplateDraft, AgentTemplateEntry, AgentTemplateMutationKind, TemplateBase,
+    TemplateBlock, TemplateModel, TemplateOrigin, TemplatePolicy, MAX_TEMPLATE_PROSE_CHARS,
 };
 use medulla_catalog_types::connector_pack::{
     ConnectorPackImportRequest, PackEntry, PackEntryKind, PackEntryRecord, PackViolation,
@@ -36,6 +36,48 @@ pub struct DerivedTemplates {
     pub warnings: Vec<PackWarning>,
 }
 
+/// The words an `agent` block may hold. `kind` and `business_role` describe the prompt for people
+/// and are no part of the template.
+const BLOCK_WORDS: [&str; 7] = [
+    "business_role",
+    "data",
+    "guardrails",
+    "kind",
+    "outputs",
+    "skills",
+    "tools",
+];
+const LIMIT_WORDS: [&str; 2] = ["approval_required", "never"];
+const DATA_WORDS: [&str; 2] = ["reads", "writes"];
+
+/// Take the words the engine does not know out of `block` and give them, each once and in order.
+/// A misspelled limit must not make an agent looser than its prompt, so they block the template.
+fn take_unknown(block: &mut serde_json::Value) -> Vec<String> {
+    let mut unknown = BTreeSet::new();
+    let parts: [(&str, &str, &[&str]); 3] = [
+        ("", "", &BLOCK_WORDS),
+        ("/guardrails", "guardrails.", &LIMIT_WORDS),
+        ("/data", "data.", &DATA_WORDS),
+    ];
+    for (place, prefix, known) in parts {
+        let part = block
+            .pointer_mut(place)
+            .and_then(|part| part.as_object_mut());
+        let Some(part) = part else { continue };
+        part.retain(|word, _| {
+            let is_known = known.contains(&word.as_str());
+            if !is_known {
+                unknown.insert(one_line(&format!("{prefix}'{word}'"), MAX_WORD_CHARS));
+            }
+            is_known
+        });
+    }
+    unknown.into_iter().collect()
+}
+
+/// Longest word that is named as unknown.
+const MAX_WORD_CHARS: usize = 128;
+
 /// The part of a prompt that describes its agent.
 #[derive(Deserialize)]
 struct AgentBlock {
@@ -51,8 +93,7 @@ struct AgentBlock {
     outputs: Vec<String>,
 }
 
-/// The limits of a prompt. One of another kind is refused: a template must not be looser than its
-/// prompt because the engine did not know a word.
+/// The limits of a prompt.
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WrittenLimits {
@@ -137,7 +178,7 @@ impl<'a> PackParts<'a> {
         for name in names.iter().collect::<BTreeSet<_>>() {
             match self.pins.get(&(kind, name.as_str())) {
                 Some(pin) => found.push(pin.clone()),
-                None => missing.push(format!("{kind} '{name}'")),
+                None => missing.push(name.clone()),
             }
         }
         (found, missing)
@@ -173,28 +214,46 @@ pub fn derive(
             }
         };
         let kept = current.remove(&wanted.template_id);
-        match next_revision(wanted, kept, now) {
+        match next_revision(wanted, kept.as_ref(), now) {
             Ok(Some(commit)) => derived.commits.push(commit),
             Ok(None) => {}
-            Err(detail) => derived.warnings.push(PackWarning {
-                code: PackWarningCode::TemplateNotDerived,
-                uri: Some(entry.uri.clone()),
-                detail: shortened(detail),
-            }),
+            Err(detail) => {
+                // What an earlier pack said may be looser than what this one says, so it does not
+                // stay startable.
+                if let Some(kept) = kept.as_ref().filter(|kept| is_startable(kept)) {
+                    let entry = kept.withdraw_for(&detail, kept.entry_revision + 1, now)?;
+                    derived.commits.push(withdrawal(kept.entry_revision, entry));
+                }
+                derived.warnings.push(PackWarning {
+                    code: PackWarningCode::TemplateNotDerived,
+                    uri: Some(entry.uri.clone()),
+                    detail: shortened(detail),
+                });
+            }
         }
     }
     // What is left has no prompt in the pack any more.
     for gone in current.into_values() {
-        let of_the_pack = matches!(gone.origin, TemplateOrigin::PackPrompt { .. });
-        if of_the_pack && gone.lifecycle == AgentLibraryLifecycle::Published {
-            derived.commits.push(ConnectorPackTemplateCommit {
-                expected_revision: gone.entry_revision,
-                kind: AgentTemplateMutationKind::Withdraw,
-                entry: gone.withdraw(gone.entry_revision + 1, now)?,
-            });
+        if is_startable(&gone) {
+            let entry = gone.withdraw(gone.entry_revision + 1, now)?;
+            derived.commits.push(withdrawal(gone.entry_revision, entry));
         }
     }
     Ok(derived)
+}
+
+/// Whether `template` is one of a pack and published.
+fn is_startable(template: &AgentTemplateEntry) -> bool {
+    matches!(template.origin, TemplateOrigin::PackPrompt { .. })
+        && template.lifecycle == AgentLibraryLifecycle::Published
+}
+
+fn withdrawal(expected_revision: u64, entry: AgentTemplateEntry) -> ConnectorPackTemplateCommit {
+    ConnectorPackTemplateCommit {
+        expected_revision,
+        kind: AgentTemplateMutationKind::Withdraw,
+        entry,
+    }
 }
 
 /// The template one prompt describes; none when it describes no agent.
@@ -205,20 +264,25 @@ fn draft(
     parts: &PackParts<'_>,
     warnings: &mut Vec<PackWarning>,
 ) -> Result<Option<AgentTemplateDraft>, String> {
-    let definition: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
-    let Some(block) = definition.get("agent").filter(|block| !block.is_null()) else {
+    let mut definition: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
+    let block = definition.get_mut("agent").map(serde_json::Value::take);
+    let Some(mut block) = block.filter(|block| !block.is_null()) else {
         return Ok(None);
     };
-    let mut block = AgentBlock::deserialize(block)
+    let unknown_words = take_unknown(&mut block);
+    let mut block = AgentBlock::deserialize(&block)
         .map_err(|error| format!("the prompt's agent block is not readable: {error}"))?;
     let Some(prompt) = parts.pins.get(&("prompt", entry.name.as_str())) else {
         return Ok(None);
     };
     let conduct = block.conduct();
     conduct.validate()?;
-    let (tools, mut missing) = parts.resolve(TOOL, &block.tools);
-    let (skills, more) = parts.resolve(SKILL, &block.skills);
-    missing.extend(more);
+    let (tools, missing_tools) = parts.resolve(TOOL, &block.tools);
+    let (skills, missing_skills) = parts.resolve(SKILL, &block.skills);
+    let missing: Vec<String> = [(TOOL, &missing_tools), (SKILL, &missing_skills)]
+        .into_iter()
+        .flat_map(|(kind, names)| names.iter().map(move |name| format!("{kind} '{name}'")))
+        .collect();
     if !missing.is_empty() {
         let names = missing.join(", ");
         warnings.push(PackWarning {
@@ -232,6 +296,7 @@ fn draft(
         });
     }
     let blocked = [
+        (!unknown_words.is_empty(), TemplateBlock::UnknownWord),
         (prompt_arguments(body) > 0, TemplateBlock::PromptArguments),
         (tools.is_empty(), TemplateBlock::NoTool),
         (skills.is_empty(), TemplateBlock::NoSkill),
@@ -240,11 +305,8 @@ fn draft(
     let blocked = blocked
         .into_iter()
         .find_map(|(holds, why)| holds.then_some(why));
-    let role = definition
-        .pointer("/identity/role")
-        .and_then(|role| role.as_str());
-    let role = role.map(str::trim).filter(|role| !role.is_empty());
-    let role = role.unwrap_or(&entry.name).to_string();
+    let role = plain(definition.pointer("/identity/role"));
+    let role = role.unwrap_or_else(|| entry.name.clone());
     let connector = request.index.connector.as_str();
     let template_id = format!("{connector}/{}", entry.name);
     // The prompt and not the pack: a pack in which another part changed leaves the template.
@@ -290,29 +352,23 @@ fn draft(
         blocked,
         title: plain(definition.get("title")),
         goal: plain(definition.pointer("/identity/goal")),
+        missing_tools,
+        missing_skills,
+        unknown_words,
     }))
 }
 
 /// The written text on one line and within the bound of a template; none when there is none. The
 /// whole text stands in the prompt.
 fn plain(written: Option<&serde_json::Value>) -> Option<String> {
-    let words = written?
-        .as_str()?
-        .split(|c: char| c.is_whitespace() || c.is_control());
-    let words: Vec<&str> = words.filter(|word| !word.is_empty()).collect();
-    let text: String = words
-        .join(" ")
-        .chars()
-        .take(MAX_TEMPLATE_PROSE_CHARS)
-        .collect();
-    let text = text.trim_end();
-    (!text.is_empty()).then(|| text.to_string())
+    let text = one_line(written?.as_str()?, MAX_TEMPLATE_PROSE_CHARS);
+    (!text.is_empty()).then_some(text)
 }
 
 /// The revision that turns `current` into `wanted`; none when nothing changed.
 fn next_revision(
     mut wanted: AgentTemplateDraft,
-    current: Option<AgentTemplateEntry>,
+    current: Option<&AgentTemplateEntry>,
     now: u64,
 ) -> Result<Option<ConnectorPackTemplateCommit>, String> {
     let mut kind = AgentTemplateMutationKind::Publish;

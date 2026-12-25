@@ -76,6 +76,11 @@ def test_what_breaks_an_older_client_is_named(check):
     }
 
 
+def test_a_change_of_a_renamed_class_names_both(check):
+    tree = BASE.replace("Row", "Line").replace("    status: str\n", "")
+    assert _differences(check, tree) == {"answer Row as Line.status removed"}
+
+
 def test_a_new_answer_field_and_a_new_value_are_left_to_the_notes(check):
     tree = BASE.replace('blue = "blue"', 'blue = "blue"\n    green = "green"')
     tree = tree.replace("    status: str\n", "    status: str\n    note: str = ''\n")

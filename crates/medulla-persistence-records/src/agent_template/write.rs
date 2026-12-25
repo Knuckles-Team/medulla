@@ -6,12 +6,15 @@
 //! entry a publish admits: its base agent's references resolved inside the
 //! admitting write.
 
-use super::super::agent_component::pins;
+use super::super::agent_component::pins::{self, SeenPins};
 use super::super::agent_library::validate_context;
 use super::super::agent_revision::{
     require_context_tenant, retire_revision, revision_scope, write_revision, RevisionWrite,
 };
 use super::*;
+
+/// How a refused pin of a template is named.
+const BASE: &str = "agent template base";
 
 fn prepare_template_entry(
     store: &AgentLibraryStore,
@@ -19,12 +22,12 @@ fn prepare_template_entry(
     request: &AgentTemplatePublishRequest,
     next_revision: u64,
     replay_context: &AgentLibraryMutationContext,
+    seen: &SeenPins,
 ) -> Result<AgentTemplateEntry, String> {
     let (tenant, base) = (&request.context.tenant_id, &request.template.base);
     refuse_a_pack_template(txn, tenant, &request.template.template_id)?;
-    let subject = "agent template base";
-    pins::require_framing_prompt(txn, tenant, subject, &base.system_prompt)?;
-    store.resolve_component_pins_in_write(txn, tenant, subject, &base.dependencies())?;
+    pins::require_framing_prompt(txn, tenant, BASE, &base.system_prompt)?;
+    store.resolve_component_pins_in_write(txn, tenant, BASE, &base.dependencies(), seen)?;
     AgentTemplateEntry::create(
         request.template.clone(),
         next_revision,
@@ -52,6 +55,30 @@ fn refuse_a_pack_template(
     medulla_agent_types::agent_template::refuse_pack_owned(template_id, &entry.origin)
 }
 
+/// Refuse an agent that names a template and is not what the template gives, in the write that
+/// publishes it. That the template exists and is published is asked with the other pins.
+pub(crate) fn require_instance(
+    txn: &medulla_transaction::AdmittedMutation<'_, medulla_storage::AgentLibraryOwner>,
+    tenant_id: &str,
+    agent: &medulla_agent_types::agent_library::AgentLibraryEntryDraft,
+) -> Result<(), String> {
+    let Some(noted) = &agent.instantiated_from else {
+        return Ok(());
+    };
+    medulla_agent_types::agent_template::refuse_stale_policy(
+        noted.resolved.policy_digest.as_deref(),
+        &super::super::agent_library::current_agent_library_policy_digest()?,
+    )?;
+    let template = {
+        let revisions = txn.open_read_table(medulla_storage::AGENT_TEMPLATE_REVISIONS)?;
+        let row = revisions
+            .get((tenant_id, noted.template_id.as_str(), noted.entry_revision))?
+            .ok_or_else(|| "no such retained revision of that agent template".to_string())?;
+        decode_template(row.value())?
+    };
+    template.require_instance(agent, |pin| pins::name_model(txn, tenant_id, pin))
+}
+
 impl AgentLibraryStore {
     /// Publish the next template revision.
     pub fn publish_template(
@@ -59,7 +86,7 @@ impl AgentLibraryStore {
         request: AgentTemplatePublishRequest,
     ) -> Result<AgentTemplateWriteResult, String> {
         validate_context(self, &request.context)?;
-        medulla_agent_types::agent_template::refuse_pack_owned(
+        medulla_agent_types::agent_template::refuse_pack_form(
             &request.template.template_id,
             &request.template.origin,
         )?;
@@ -67,6 +94,8 @@ impl AgentLibraryStore {
         require_context_tenant::<TemplateLayer>(&request.context, &request.template.tenant_id)?;
         let (expected_revision, owner) =
             revision_scope(self, &request.context, TemplateLayer::NOUN)?;
+        let pins = request.template.base.dependencies();
+        let seen = SeenPins::of(self, &request.context.tenant_id, BASE, &pins)?;
         let txn = self.mutations.open_write(&owner)?;
         let definition_digest =
             medulla_agent_types::agent_template::draft_definition_digest(&request.template);
@@ -83,7 +112,7 @@ impl AgentLibraryStore {
                 definition_digest: Some(&definition_digest),
             },
             |txn, next_revision, replay_context| {
-                prepare_template_entry(self, txn, &request, next_revision, replay_context)
+                prepare_template_entry(self, txn, &request, next_revision, replay_context, &seen)
             },
         )
     }

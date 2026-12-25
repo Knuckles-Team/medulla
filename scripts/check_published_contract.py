@@ -232,11 +232,16 @@ class Comparison:
                 self.compare(way, at, rest[0][kind], rest[1][kind])
 
     def compare_models(self, way: str, was: str, now: str) -> None:
-        """Compare two classes field by field under their wire names."""
+        """Compare two classes field by field under their wire names.
+
+        A class that took the place of another one is named too: the old class can be in
+        use at another call, where the same change would go unseen under its name alone.
+        """
         if (way, was, now) in self.seen:
             return
         self.seen.add((way, was, now))
         old, new = self.old[was], self.new[now]
+        was = was if was == now else f"{was} as {now}"
         for key in old.fields.keys() - new.fields.keys():
             self.changes.add(f"{way} {was}.{key} removed")
         for key, (annotation, required) in new.fields.items():

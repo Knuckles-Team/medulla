@@ -446,6 +446,9 @@ pub(crate) fn seed_template_for_test(
                     blocked: None,
                     title: None,
                     goal: None,
+                    missing_tools: Vec::new(),
+                    missing_skills: Vec::new(),
+                    unknown_words: Vec::new(),
                 },
             },
         )
