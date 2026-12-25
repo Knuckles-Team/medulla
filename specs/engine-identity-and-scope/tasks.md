@@ -548,6 +548,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Release: 3.3.6.
   - Accept: `cargo nextest run -p medulla-server-router kept_rights`.
 - [ ] T3495 [US1] MEDULLA-IDENTITY-R760.30 Ask the rights of a request where a store file opens its write
+- [ ] T3497 [US1] MEDULLA-IDENTITY-R760.31 Name the writer and the request in the audit line of a write
   - Files: `crates/medulla-transaction/src/turn.rs`, `crates/medulla-transaction/src/admitted.rs`, `crates/medulla-transaction-tests/src/turn.rs`.
   - Outcome: no kind of store file takes a write of a request without a rule for its rights
   - Refusal triggers: WRITE_CONFLICT, ACCESS_DENIED, DELEGATION_INVALID, ENGINE_UNAVAILABLE.

@@ -205,6 +205,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T172 MEDULLA-CONTRACT-R071 Result shapes are typed models in the public client (rollup).
 - [ ] T173 MEDULLA-CONTRACT-R071.1 Behavior: the three methods return the generated models.
 - [ ] T174 MEDULLA-CONTRACT-R071.2 Hot-path proof: staleness and provenance fail closed through the typed models.
+- [ ] T3500 MEDULLA-CONTRACT-R071.3 Load the generated models on first use only
 - [ ] T175 MEDULLA-CONTRACT-R072 apply_mutation accepts an idempotency key (rollup).
 - [ ] T176 MEDULLA-CONTRACT-R072.1 Behavior: the key is forwarded and a replay answers the first report.
 - [ ] T177 MEDULLA-CONTRACT-R072.2 Hot-path proof: a retried update applies once.

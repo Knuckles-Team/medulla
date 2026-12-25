@@ -131,6 +131,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T114 [US5] MEDULLA-INGEST-WORKER-R910.4 Refusal
 - [ ] T115 [US5] MEDULLA-INGEST-WORKER-R910.5 Evidence
 - [ ] T116 [US5] MEDULLA-INGEST-WORKER-R910.6 Hot-path proof
+- [ ] T3498 [US5] MEDULLA-INGEST-WORKER-R910.7 Prepare an overtaken batch once more with the lane held
 - [ ] T117 [US5] MEDULLA-INGEST-WORKER-R911 Remaining lifecycles are explicit state machines (rollup)
 - [ ] T118 [US5] MEDULLA-INGEST-WORKER-R911.1 EligibleUnit/EnrichmentWorkStage state machine: route 1 census findings through EnrichmentWorkStage::apply
 - [ ] T119 [US5] MEDULLA-INGEST-WORKER-R911.2 EnrichmentCandidate/EnrichmentStage state machine: route 1 census findings through EnrichmentStage::apply

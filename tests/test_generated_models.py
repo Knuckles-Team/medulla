@@ -241,6 +241,7 @@ def test_harness_config_kind_is_a_contract_question_kind() -> None:
     assert models.StatisticalQuestion.model_validate(dumped) == question
 
 
+# spec: MEDULLA-CONTRACT-R071.3
 def test_the_package_loads_without_the_generated_models() -> None:
     """One eager import of the model module slows every start by seconds."""
     script = (
