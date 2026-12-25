@@ -1275,7 +1275,8 @@ ex:parent a owl:ReflexiveProperty .
         // jesus-christ-ethiopian-bible +40, commercial +5; the rest of the total's +405 is the
         // 12 header triples of the two new modules and their 2 catalog imports.
         // +50 (MEDULLA-CQ-XSRC-R013): the peer key relationships (see the total pin).
-        assert_eq!(semantic_axioms, 32_353);
+        // +398: the state machine blocks of the total pin, which add no header and no import.
+        assert_eq!(semantic_axioms, 32_751);
 
         let count_type = |object: &str| {
             composed
@@ -1402,7 +1403,9 @@ ex:parent a owl:ReflexiveProperty .
             // (the independent parse reads 1819 -> 1839, the same +20).
             // +12 (the same parse, 1839 -> 1851): the ten jesus-christ-ethiopian-bible classes
             // (e31b79613b) and the link-key module's two (41e1d2e501).
-            1855
+            // +24 (MEDULLA-ORCH-VOCAB-R811.1): six class edges for each of the four machines
+            // of a backup bundle, a restore, a held engine and an object root.
+            1879
         );
     }
 

@@ -318,6 +318,39 @@ fn a_copy_with_the_file_number_of_an_earlier_file_moves() {
     moved(&(copy, copy_owner), &empty("2.redb")).unwrap();
 }
 
+/// A move from A to B stopped before A was retired, and B gave the scope to C. A repeat of the
+/// first move is refused: it would bring an earlier state of the scope back beside C.
+// spec: MEDULLA-DURABLE-KERNEL-R862.4
+#[test]
+fn a_repeated_move_is_refused_when_its_destination_moved_the_scope_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name);
+    let identity = native_identity("tenant-a", "incarnation:graft:moved-on");
+    let empty = |name: &str| empty_destination(&path(name), identity.clone(), "tenant-a");
+    let a = populated_source(&path("a.redb"), &identity);
+    let b = empty("b.redb");
+    let c = empty("c.redb");
+    let to_b = GraftDestination::new(&b.0.mutations, &b.0.kernel, &b.1);
+    a.0.mutations.graft_begin(&a.1, &to_b).unwrap();
+    medulla_transaction::test_access::graft_copy_for_test(
+        GraftSource::new(&a.0.mutations, &a.0.kernel, &a.1),
+        &to_b,
+    )
+    .unwrap();
+    let there = moved(&b, &c).unwrap().version;
+
+    let again = moved(&a, &b).map(|scope| scope.version);
+    assert!(again.is_err(), "the scope is at C: {again:?}");
+    // The same after a restart, which binds the empty place again.
+    drop(b);
+    let b = Fixture::open::<LedgerOnlyOwner>(&path("b.redb"), "physical:test:destination", None);
+    let bound = bind_scope(&b, "tenant-a", identity.clone());
+    let again = moved(&a, &(b, bound)).map(|scope| scope.version);
+    assert!(again.is_err(), "the scope is at C: {again:?}");
+    let at_c = c.0.kernel.read_scope(&c.1).unwrap();
+    assert_eq!(version(&at_c).unwrap(), there);
+}
+
 #[test]
 fn a_source_write_after_the_graft_marker_is_refused() {
     let dir = tempfile::tempdir().unwrap();

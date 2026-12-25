@@ -332,6 +332,7 @@ mod tests {
         let store = S3ChunkStore {
             store: std::sync::Arc::new(object_store::memory::InMemory::new()),
             prefix: "cas/chunks".into(),
+            place: "memory".into(),
             sidecar: RedbChunkStore::open_external_chunk_sidecar(persist).expect("sidecar"),
             rt: ObjectRuntime::start(std::time::Duration::from_secs(60)).expect("runtime"),
         };
