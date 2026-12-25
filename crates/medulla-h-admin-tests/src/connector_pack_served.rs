@@ -63,6 +63,13 @@ mod external_schema;
     feature = "shacl",
     feature = "sparql"
 ))]
+mod fleet_pages;
+#[cfg(all(
+    feature = "jobs",
+    feature = "owl",
+    feature = "shacl",
+    feature = "sparql"
+))]
 mod large_pack;
 mod model_input_capabilities;
 #[cfg(all(feature = "owl", feature = "shacl"))]

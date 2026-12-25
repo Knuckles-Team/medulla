@@ -64,6 +64,22 @@ pub const MAX_PACK_SCHEMA_SECTION_BYTES: u64 = 1 << 20;
 /// Largest encoded import record.
 pub const MAX_PACK_RECORD_BYTES: usize = 16 << 20;
 
+/// Why `part` of the pack of `connector` is refused for its size, or none when it is within
+/// `bound`.
+pub fn too_large(
+    connector: &medulla_types_contract::contract::ResourceId,
+    part: &str,
+    size: u64,
+    bound: u64,
+) -> Option<String> {
+    let name = connector.as_str();
+    (size > bound).then(|| {
+        format!(
+            "the {part} of connector '{name}' has {size} bytes, more than the {bound} of one pack"
+        )
+    })
+}
+
 /// The outbox topic one committed import publishes on.
 pub const CONNECTOR_PACK_IMPORT_TOPIC: &str = "medulla.connector-pack.import.v1";
 /// The outbox topic one applied surface projection publishes on

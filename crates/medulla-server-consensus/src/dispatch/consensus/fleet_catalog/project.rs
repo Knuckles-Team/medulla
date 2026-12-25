@@ -1,11 +1,11 @@
 //! The fleet catalog read projection: observations + overrides + published
-//! connector-pack components -> typed rows, filtered, ordered, counted,
-//! digested and paged.
+//! connector-pack components -> typed rows, filtered, counted and cut into pages.
 //!
 //! Pure. Every input is already loaded and already visibility-checked; this
 //! module only decides what each row SAYS and which page it lands on.
 
 use std::collections::BTreeMap;
+use std::ops::ControlFlow;
 
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_agent_types::{
@@ -24,7 +24,6 @@ use medulla_catalog_types::{
     fleet_catalog::FleetSkillRow, fleet_catalog::FleetToolRow, fleet_catalog::FleetVisibility,
     fleet_catalog::ResourceKind, fleet_catalog::SkillType, fleet_catalog::SkillTypeSource,
     fleet_catalog::ToolMode, fleet_catalog::FLEET_CATALOG_SCHEMA_VERSION,
-    fleet_catalog::MAX_FLEET_SNAPSHOT_ROWS,
 };
 use medulla_protocol_types_result_contract::result_contract::cluster::ServerDesiredState;
 use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
@@ -33,7 +32,7 @@ use super::records::{discovery_record_id, DiscoveryBody, StoredRecord};
 use super::rendered::render_skill_package;
 use super::skill_read::SkillGraphRead;
 
-const SNAPSHOT_DOMAIN: &[u8] = b"eg/fleet-catalog-snapshot/v1";
+const SNAPSHOT_DOMAIN: &[u8] = b"eg/fleet-catalog-snapshot/v2";
 const CURSOR_STALE: &str =
     "FLEET_CURSOR_STALE: the fleet catalog snapshot changed; restart from the first page";
 /// The attribute keys a connector pack records for facts that have no typed
@@ -336,12 +335,6 @@ fn skill_row(
     }
 }
 
-/// `(lowercased name, id)`: the order rows are listed and resumed in.
-fn sort_key(row: &FleetCatalogRow) -> (String, &str) {
-    let (name, id) = row.key();
-    (name.to_ascii_lowercase(), id)
-}
-
 fn matches_query(row: &FleetCatalogRow, needle: &str) -> bool {
     let haystacks: [&str; 3] = match row.subject() {
         FleetRowSubject::Component(component) => [
@@ -356,92 +349,105 @@ fn matches_query(row: &FleetCatalogRow, needle: &str) -> bool {
         .any(|haystack| haystack.to_ascii_lowercase().contains(needle))
 }
 
-/// Filter, order and bound one kind's visible snapshot.
-pub fn filtered_snapshot(
-    mut rows: Vec<FleetCatalogRow>,
-    query: Option<&str>,
-) -> Result<Vec<FleetCatalogRow>, String> {
-    if let Some(needle) = query.map(str::to_ascii_lowercase).filter(|q| !q.is_empty()) {
-        rows.retain(|row| matches_query(row, &needle));
-    }
-    if rows.len() > MAX_FLEET_SNAPSHOT_ROWS {
-        return Err(format!(
-            "FLEET_SNAPSHOT_TOO_LARGE: {} visible rows exceed the {MAX_FLEET_SNAPSHOT_ROWS}-row snapshot bound; narrow the query",
-            rows.len()
-        ));
-    }
-    rows.sort_by(|left, right| sort_key(left).cmp(&sort_key(right)));
-    Ok(rows)
+/// One page while the rows of its kind pass by in their order: it keeps the rows of the page and
+/// lets the others go, so its size does not grow with the catalog.
+pub struct PageCut<'a, T> {
+    request: &'a FleetCatalogListRequest,
+    needle: Option<String>,
+    fence: Digest256,
+    total: u64,
+    held: Vec<(String, T)>,
+    more: bool,
 }
 
-fn snapshot_digest(kind: FleetCatalogKind, rows: &[FleetCatalogRow]) -> Result<Digest256, String> {
-    let encoded = rmp_serde::to_vec_named(rows)
+impl<'a, T> PageCut<'a, T> {
+    /// Refuses the cursor of another state of the catalog.
+    pub fn new(request: &'a FleetCatalogListRequest, fence: Digest256) -> Result<Self, String> {
+        if matches!(&request.cursor, Some(cursor) if cursor.snapshot_digest != fence) {
+            return Err(CURSOR_STALE.to_string());
+        }
+        let needle = request.query.as_deref().map(str::to_ascii_lowercase);
+        Ok(Self {
+            request,
+            needle: needle.filter(|needle| !needle.is_empty()),
+            fence,
+            total: 0,
+            held: Vec::new(),
+            more: false,
+        })
+    }
+
+    /// The row the page begins behind.
+    pub fn after(&self) -> Option<&'a str> {
+        let cursor = self.request.cursor.as_ref();
+        cursor.map(|cursor| cursor.after_id.as_str())
+    }
+
+    /// Offer the next row, with what the page keeps of it. The first page goes through all rows,
+    /// because it counts them; a later one ends as soon as it is full.
+    pub fn offer(&mut self, row: &FleetCatalogRow, keep: impl FnOnce() -> T) -> ControlFlow<()> {
+        if matches!(&self.needle, Some(needle) if !matches_query(row, needle)) {
+            return ControlFlow::Continue(());
+        }
+        self.total += 1;
+        if self.held.len() < self.request.page_limit() {
+            self.held.push((row.key().1.to_string(), keep()));
+            return ControlFlow::Continue(());
+        }
+        self.more = true;
+        match self.request.cursor {
+            Some(_) => ControlFlow::Break(()),
+            None => ControlFlow::Continue(()),
+        }
+    }
+
+    /// The page, and what it kept of its rows.
+    pub fn finish(
+        self,
+        commons_revision: u64,
+        observed_at_ms: u64,
+    ) -> Result<(FleetCatalogPage, Vec<T>), String> {
+        let total = match &self.request.cursor {
+            Some(cursor) => cursor.total,
+            None => u32::try_from(self.total).map_err(|error| error.to_string())?,
+        };
+        let last = self.held.last().filter(|_| self.more);
+        let next_cursor = last.map(|(id, _)| FleetCatalogCursor {
+            after_id: id.clone(),
+            total,
+            snapshot_digest: self.fence,
+        });
+        let page = FleetCatalogPage {
+            schema_version: FLEET_CATALOG_SCHEMA_VERSION,
+            kind: self.request.kind,
+            rows: BoundedVec::default(),
+            total,
+            next_cursor,
+            commons_revision,
+            snapshot_digest: self.fence,
+            observed_at_ms,
+        };
+        Ok((page, self.held.into_iter().map(|(_, kept)| kept).collect()))
+    }
+}
+
+/// The digest that stands for one state of what a request lists. `shown` is everything the rows
+/// are made of, except the members of a pack: the pack stands for them.
+pub fn snapshot_fence<S: serde::Serialize>(
+    request: &FleetCatalogListRequest,
+    shown: &S,
+) -> Result<Digest256, String> {
+    let encoded = rmp_serde::to_vec_named(shown)
         .map_err(|error| format!("fleet catalog snapshot encoding failed: {error}"))?;
     Digest256::framed(
         SNAPSHOT_DOMAIN,
         &[
             &FLEET_CATALOG_SCHEMA_VERSION.to_be_bytes(),
-            kind.as_str().as_bytes(),
+            request.kind.as_str().as_bytes(),
+            request.query.as_deref().unwrap_or_default().as_bytes(),
             encoded.as_slice(),
         ],
     )
-}
-
-/// Where the requested page starts, after checking its cursor against THIS
-/// snapshot. Fenced by content only: a heartbeat elsewhere in `__commons__` that
-/// changes nothing this kind shows does not invalidate a caller's cursor.
-fn page_start(
-    rows: &[FleetCatalogRow],
-    cursor: Option<&FleetCatalogCursor>,
-    digest: Digest256,
-) -> Result<usize, String> {
-    let Some(cursor) = cursor else {
-        return Ok(0);
-    };
-    if cursor.snapshot_digest != digest {
-        return Err(CURSOR_STALE.to_string());
-    }
-    let after = (
-        cursor.after_name.to_ascii_lowercase(),
-        cursor.after_id.as_str(),
-    );
-    Ok(rows.partition_point(|row| {
-        let (name, id) = sort_key(row);
-        (name.as_str(), id) <= (after.0.as_str(), after.1)
-    }))
-}
-
-/// Cut one page from an already filtered and ordered snapshot.
-pub fn page(
-    rows: Vec<FleetCatalogRow>,
-    request: &FleetCatalogListRequest,
-    commons_revision: u64,
-    observed_at_ms: u64,
-) -> Result<FleetCatalogPage, String> {
-    let digest = snapshot_digest(request.kind, &rows)?;
-    let start = page_start(&rows, request.cursor.as_ref(), digest)?;
-    let end = start.saturating_add(request.page_limit()).min(rows.len());
-    let next_cursor = (end < rows.len()).then(|| {
-        let (name, id) = rows[end - 1].key();
-        FleetCatalogCursor {
-            after_name: name.to_string(),
-            after_id: id.to_string(),
-            snapshot_digest: digest,
-        }
-    });
-    let total = u32::try_from(rows.len())
-        .map_err(|_| "FLEET_SNAPSHOT_TOO_LARGE: row count exceeds u32".to_string())?;
-    let page_rows = rows.into_iter().skip(start).take(end - start).collect();
-    Ok(FleetCatalogPage {
-        schema_version: FLEET_CATALOG_SCHEMA_VERSION,
-        kind: request.kind,
-        rows: BoundedVec::new(page_rows)?,
-        total,
-        next_cursor,
-        commons_revision,
-        snapshot_digest: digest,
-        observed_at_ms,
-    })
 }
 
 #[cfg(test)]

@@ -360,6 +360,8 @@
   "FanoutSubtaskResult.status is gone",
   "FinanceMarketOpSignalAdvance.checkpoint is new",
   "FinanceMarketOpSignalAdvance.state is gone",
+  "FleetCatalogCursor.after_name is gone",
+  "FleetCatalogCursor.total is new",
   "FleetOverrideClearRequest.field has the new value enabled",
   "FleetOverrideSetRequest.value can be FleetOverrideEnabled",
   "ForeignOperationCapabilities.raw is new",
@@ -1538,6 +1540,8 @@
   "the answer can be None"
  ],
  "send_fleet_catalog_list": [
+  "FleetCatalogCursor.after_name is gone",
+  "FleetCatalogCursor.total is new",
   "FleetSkillRow.domain is new",
   "FleetSkillRow.package is new",
   "FleetSkillRow.package_refusal is new",
