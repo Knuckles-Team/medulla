@@ -47,7 +47,7 @@ fn lacks_only_its_schema(projection: &PackProjectionState) -> bool {
 
 /// The connector a pack-owned component id belongs to, or `None` for a
 /// component no pack owns.
-pub(crate) fn pack_connector(component_id: &str) -> Option<&str> {
+pub fn pack_connector(component_id: &str) -> Option<&str> {
     component_id
         .strip_prefix(PACK_COMPONENT_ID_PREFIX)
         .and_then(|rest| rest.split_once('/'))
