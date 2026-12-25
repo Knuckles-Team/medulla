@@ -120,6 +120,12 @@ is now withheld by its own id as well, as in a query.
 - Rejecting the change request of a held release ends the hold with the reason, and the same release is
   refused with `CONTRACT_BREAK_REJECTED` afterwards. `Stewardship.review` takes a `reason`
   (MEDULLA-TYPED-PACKS-R107.4).
+- The change request of a held pack release is opened by who may import packs, and is the only one that
+  decides it: a request in another graph, or a refused review, neither installs nor rejects the release.
+  Only an administrator names the stewards of a pack. For a release held before the upgrade, open the
+  change request once more (MEDULLA-TYPED-PACKS-R107.7).
+- A large pack import that waits for its tenant no longer holds up the imports of other tenants
+  (MEDULLA-TYPED-PACKS-R041.6).
 - The reasoning projection of a graph whose rows another process still held repeated the same refused
   write twice a second. It now rebuilds once and waits until the rows are free
   (MEDULLA-FEDERATED-QUERY-R004).

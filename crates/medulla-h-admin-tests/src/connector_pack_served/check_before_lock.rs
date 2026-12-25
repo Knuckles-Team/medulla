@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use medulla_catalog_types::connector_pack::PackImportResult;
 use medulla_h_admin::admin::connector_pack::test_access::{
-    checked_before_lock, connector_is_locked, free_places, import_lock, tenant_pack_lock,
+    checked_before_lock, connector_is_locked, free_places, import_lock, import_place,
+    tenant_pack_lock,
 };
 use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
@@ -440,4 +441,20 @@ async fn a_stream_of_imports_does_not_hold_up_a_write_that_needs_the_tenant_alon
     for stream in streams {
         stream.await.unwrap();
     }
+}
+
+// spec: MEDULLA-TYPED-PACKS-R041.6
+#[tokio::test]
+async fn a_waiting_large_import_leaves_room_for_other_tenants() {
+    let import = |tenant: &'static str| {
+        let place = import_place(tenant, 64 << 20);
+        tokio::time::timeout(Duration::from_millis(200), place)
+    };
+    let waiting = import("tenant-large").await.expect("the first has a place");
+    // The same tenant waits for its own; another one, as large, does not.
+    assert!(import("tenant-large").await.is_err());
+    let other = import("tenant-other").await;
+    assert!(other.expect("another tenant has its place").is_ok());
+    drop(waiting);
+    assert!(import("tenant-large").await.is_ok());
 }
