@@ -22,6 +22,7 @@ use medulla_catalog::connector::{
 };
 use medulla_catalog::emit::{Object, CAT};
 use medulla_catalog_types::connector_pack::describe::StatedEffect;
+use medulla_catalog_types::connector_pack::namespace::ClassClaims;
 use medulla_catalog_types::connector_pack::overview::{PackCatalogProgress, RedactedTexts};
 use medulla_catalog_types::connector_pack::PackEntryKind;
 use medulla_kernel::lock_recovery::LockRecovery;
@@ -77,6 +78,8 @@ struct Change {
     stated_by: String,
     added: Vec<Triple>,
     removed: Vec<Triple>,
+    /// Classes this connector no longer vouches for; see [`given_up`].
+    classes: Vec<String>,
     /// How often another writer came first.
     overtaken: usize,
 }
@@ -132,7 +135,7 @@ pub(super) async fn follow(
         }
         return Ok(false);
     }
-    let (desired, redacted) = if approved {
+    let (desired, redacted, claims) = if approved {
         desired(state, store, tenant, &head, stated).await?
     } else {
         Default::default()
@@ -142,6 +145,8 @@ pub(super) async fn follow(
         pack_digest: head.head.pack_digest,
         content_digest: content_digest(&desired)?,
         redacted,
+        refused_classes: claims.refused_classes(),
+        open_namespaces: claims.open.clone(),
     };
     let holds = described.written() == Some(&wanted);
     if holds && described.state() == end {
@@ -153,9 +158,10 @@ pub(super) async fn follow(
     let mut attempt = 0;
     while !holds {
         attempt += 1;
-        let mut change = difference(state, connector.as_str(), stated, &desired).await?;
+        let refused = claims.refused.keys().cloned().collect();
+        let mut change = difference(state, connector.as_str(), stated, &desired, refused).await?;
         change.overtaken = attempt - 1;
-        if change.added.is_empty() && change.removed.is_empty() {
+        if change.size() == 0 && change.classes.is_empty() {
             break;
         }
         match write_together(state, change).await {
@@ -174,6 +180,16 @@ pub(super) async fn follow(
             count = wanted.redacted.count,
             texts = ?wanted.redacted.names,
             "texts of a connector stand in the catalog without the host identity they name"
+        );
+    }
+    if !wanted.refused_classes.is_empty() {
+        tracing::warn!(
+            code = "CONNECTOR_CLASS_OF_ANOTHER_CONNECTOR",
+            connector = connector.as_str(),
+            count = wanted.refused_classes.count,
+            classes = ?wanted.refused_classes.classes,
+            "a connector declares classes in the namespace of another one; its catalog does not \
+             say that they are classes"
         );
     }
     let work = if approved {
@@ -236,7 +252,7 @@ async fn desired(
     tenant: &str,
     head: &ConnectorPackHeadRow,
     described: &StatedCatalog,
-) -> Result<(Vec<Triple>, RedactedTexts), String> {
+) -> Result<(Vec<Triple>, RedactedTexts, ClassClaims), String> {
     let blobs = state.read().await.blob_cursors().cloned();
     let blobs = blobs.ok_or_else(|| "BODY_MISSING: Blob substrate disabled".to_string())?;
     let (store, tenant) = (Arc::clone(store), tenant.to_string());
@@ -296,7 +312,10 @@ async fn desired(
                 declaration = serde_json::from_slice(&bytes).unwrap_or_default();
             }
         }
-        let others = store.connector_names(&tenant)?;
+        let own = classes.values().map(String::as_str);
+        let own = own.filter(|class| !medulla_catalog::connector::is_of_the_engine(class));
+        let names = store.connector_names(&tenant)?;
+        let claims = ClassClaims::judge(connector.as_str(), own, &names);
         let mut triples = connector_catalog(&ConnectorSurface {
             connector: connector.as_str(),
             pack_digest: &digest,
@@ -305,14 +324,12 @@ async fn desired(
             declaration: &declaration,
             classes: &classes,
             owner: statement.owner.as_deref(),
-            others: &others
-                .into_iter()
-                .filter(|name| name != connector.as_str())
-                .collect(),
+            refused: &claims.refused.keys().cloned().collect(),
         });
         let redacted = redact(&mut triples);
         let document = medulla_catalog::emit::to_ntriples(&triples);
-        Ok((medulla_rdf::mapping::parse_ntriples(&document)?, redacted))
+        let triples = medulla_rdf::mapping::parse_ntriples(&document)?;
+        Ok((triples, redacted, claims))
     })
     .await
 }
@@ -467,6 +484,7 @@ async fn difference(
     connector: &str,
     described: &StatedCatalog,
     desired: &[Triple],
+    refused: Vec<String>,
 ) -> Result<Change, String> {
     use medulla_rdf::mapping::{expand_focus, export_focus_triples, Focus};
     let core = medulla_server_auth::access::open_named_graph(
@@ -500,6 +518,17 @@ async fn difference(
             let subject = triple.subject.to_string();
             owned(&connector, &subject) || (subject == node && connector_part(triple))
         };
+        let removed: Vec<Triple> = held
+            .into_iter()
+            .filter(|triple| ours(triple) && !wanted.contains(&triple.to_string()))
+            .collect();
+        let refused = refused.into_iter().map(|class| format!("<{class}>"));
+        let no_more_served = removed
+            .iter()
+            .filter(|triple| serves(triple.predicate.as_str()));
+        let classes: BTreeSet<String> = refused
+            .chain(no_more_served.map(|triple| triple.object.to_string()))
+            .collect();
         Ok(Change {
             connector: connector.clone(),
             graph,
@@ -508,14 +537,56 @@ async fn difference(
                 .into_iter()
                 .filter(|triple| !held_keys.contains(&triple.to_string()))
                 .collect(),
-            removed: held
-                .into_iter()
-                .filter(|triple| ours(triple) && !wanted.contains(&triple.to_string()))
-                .collect(),
+            removed,
+            classes: classes.into_iter().collect(),
             overtaken: 0,
         })
     })
     .await
+}
+
+fn serves(predicate: &str) -> bool {
+    predicate == format!("{CP}servesClass")
+}
+
+/// The line that says of `class` that it is one, as a triple is shown.
+fn typed(class: &str) -> String {
+    let says = medulla_rdf::oxrdf::vocab::rdf::TYPE.as_str();
+    format!("{class} <{says}> <http://www.w3.org/2002/07/owl#Class>")
+}
+
+/// The statements that something is a class which the changes of one commit leave without a
+/// connector behind them, by the place of the change that takes them out. A class node belongs
+/// to no connector, so its statement goes when no asset serves the class any more, or when only
+/// the connector that may not declare it does. Asked in the turn that commits: the connectors
+/// beside it wrote before or come after. `near` holds what the graph says around those classes.
+fn given_up(near: &[Triple], changes: &[Arc<Change>]) -> Vec<Vec<Triple>> {
+    let all = |of: fn(&Change) -> &Vec<Triple>| -> BTreeSet<String> {
+        let triples = changes.iter().flat_map(|change| of(change).iter());
+        triples.map(ToString::to_string).collect()
+    };
+    let (added, removed) = (all(|change| &change.added), all(|change| &change.removed));
+    let mut open: BTreeMap<String, &Triple> = near.iter().map(|t| (t.to_string(), t)).collect();
+    let mut left = Vec::new();
+    for change in changes {
+        let another_serves = |class: &str| {
+            near.iter().any(|triple| {
+                let asset = triple.subject.to_string();
+                serves(triple.predicate.as_str())
+                    && triple.object.to_string() == class
+                    && asset.starts_with("<urn:arbora:asset:")
+                    && !owned(&change.connector, &asset)
+                    && !removed.contains(&triple.to_string())
+            })
+        };
+        let classes = change
+            .classes
+            .iter()
+            .filter(|class| !added.contains(&typed(class)) && !another_serves(class));
+        let statements = classes.filter_map(|class| open.remove(&typed(class)));
+        left.push(statements.cloned().collect());
+    }
+    left
 }
 
 fn owned(connector: &str, id: &str) -> bool {
@@ -737,12 +808,38 @@ async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[Arc<Change>]) -> Re
     let mut drafts = Vec::new();
     // Per envelope, the place of its change.
     let mut places = Vec::new();
-    for (place, change) in changes.iter().enumerate() {
-        for part in parts::parts(&change.connector, &change.added, &change.removed) {
+    let left = if changes.iter().all(|change| change.classes.is_empty()) {
+        vec![Vec::new(); changes.len()]
+    } else {
+        let core = medulla_server_auth::access::open_named_graph(
+            state,
+            Some(&first.stated_by),
+            &first.graph,
+            medulla_isolation::isolation::AccessLevel::Write,
+        )
+        .await?;
+        let of = changes.to_vec();
+        blocking(move || {
+            use medulla_rdf::mapping::{export_focus_triples, Focus};
+            let classes: Vec<String> = of.iter().flat_map(|c| c.classes.clone()).collect();
+            let near = export_focus_triples(core.as_ref(), &Focus::of_nodes(&classes))?;
+            Ok(given_up(&near, &of))
+        })
+        .await?
+    };
+    for (place, (change, left)) in changes.iter().zip(left).enumerate() {
+        let removed: Vec<Triple> = change.removed.iter().cloned().chain(left).collect();
+        if change.added.is_empty() && removed.is_empty() {
+            continue;
+        }
+        for part in parts::parts(&change.connector, &change.added, &removed) {
             let attempt = format!("{attempt}:{}", drafts.len());
             drafts.push(draft(&context, &change.graph, &part, &attempt)?);
             places.push(place);
         }
+    }
+    if drafts.is_empty() {
+        return Ok(());
     }
     let batch = drafts.len() > 1;
     let method = match drafts.pop() {
@@ -957,9 +1054,49 @@ mod tests {
             stated_by: "host".to_string(),
             added: vec![one[0].clone(); size],
             removed: Vec::new(),
+            classes: Vec::new(),
             overtaken: 0,
         };
         (Arc::new(change), oneshot::channel().0)
+    }
+
+    /// The statement that something is a class goes with the last connector behind it.
+    // spec: MEDULLA-TYPED-PACKS-R106.26
+    #[test]
+    fn a_class_stays_one_while_another_connector_stands_behind_it() {
+        let parse = |text: &str| medulla_rdf::mapping::parse_ntriples(text).unwrap();
+        let serve =
+            |by: &str| format!("<urn:arbora:asset:{by}:resource:x> <{CP}servesClass> <urn:c> .\n");
+        let class = format!("{} .\n", typed("<urn:c>"));
+        let near = |by: &[&str]| {
+            parse(&(class.clone() + &by.iter().map(|by| serve(by)).collect::<String>()))
+        };
+        let change = |connector: &str, added: &str, removed: &str| {
+            Arc::new(Change {
+                connector: connector.to_string(),
+                graph: "g".to_string(),
+                stated_by: "host".to_string(),
+                added: parse(added),
+                removed: parse(removed),
+                classes: vec!["<urn:c>".to_string()],
+                overtaken: 0,
+            })
+        };
+        let gone = |near: &[Triple], changes: &[Arc<Change>]| -> Vec<usize> {
+            given_up(near, changes).iter().map(Vec::len).collect()
+        };
+        // A refused class goes although the connector itself still serves it.
+        assert_eq!(gone(&near(&["one"]), &[change("one", "", "")]), [1]);
+        assert_eq!(gone(&near(&["one", "two"]), &[change("one", "", "")]), [0]);
+        // Two that leave in one commit take it out once; one that arrives with them keeps it.
+        let both = [
+            change("one", "", &serve("one")),
+            change("two", "", &serve("two")),
+        ];
+        assert_eq!(gone(&near(&["one", "two"]), &both), [1, 0]);
+        let comes = [change("one", "", &serve("one")), change("two", &class, "")];
+        assert_eq!(gone(&near(&["one"]), &comes), [0, 0]);
+        assert_eq!(gone(&parse(&serve("one")), &[change("one", "", "")]), [0]);
     }
 
     // spec: MEDULLA-TYPED-PACKS-R106.8

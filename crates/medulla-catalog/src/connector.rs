@@ -148,8 +148,9 @@ pub struct ConnectorSurface<'a> {
     pub classes: &'a BTreeMap<String, String>,
     /// The owner the host states; it counts only when the pack declares none.
     pub owner: Option<&'a str>,
-    /// The other connectors of the tenant: a pack declares no class in their namespace.
-    pub others: &'a BTreeSet<String>,
+    /// The classes of the pack's ontologies that belong to another connector, because it holds
+    /// their namespace.
+    pub refused: &'a BTreeSet<String>,
 }
 
 /// The tasks a prompt says it can frame as a system prompt, read from its declaration
@@ -380,7 +381,9 @@ impl Catalog<'_> {
             self.text(&task, RDFS_LABEL, target);
             if is_class_name(target) {
                 let served = self.class_named(target);
-                self.iri(&task, &format!("{CP}servesClass"), &served);
+                if !self.surface.refused.contains(&served) {
+                    self.iri(&task, &format!("{CP}servesClass"), &served);
+                }
             }
         }
     }
@@ -399,7 +402,7 @@ impl Catalog<'_> {
     }
 
     /// One data resource with its schema, fields and key. A source whose records are of no
-    /// single class is none.
+    /// single class is none, and neither is one of a class that belongs to another connector.
     fn source(&mut self, source: &Value) {
         let Some(id) = scalar(source.get("source_id")) else {
             return;
@@ -408,7 +411,8 @@ impl Catalog<'_> {
         let mapping = self.surface.declaration.get("schema_mappings");
         let mapping = mapping.and_then(|all| all.get(&record_type));
         let named = mapping.and_then(|mapping| scalar(mapping.get("ontology_class")));
-        let Some(served) = self.class_of(&named.unwrap_or(record_type)) else {
+        let served = self.class_of(&named.unwrap_or(record_type));
+        let Some(served) = served.filter(|class| !self.surface.refused.contains(class)) else {
             return;
         };
         let digest = digest_of(source);
@@ -516,23 +520,19 @@ impl Catalog<'_> {
     }
 
     /// Whether the pack may say of this class that it is one: its own ontology declares it, and
-    /// its namespace is not the engine's nor another connector's.
+    /// its namespace is not another connector's nor the engine's.
     fn declares(&self, class: &str) -> bool {
-        if !self.surface.classes.values().any(|own| own == class) {
-            return false;
-        }
-        let Some(namespace) = namespace_of(class) else {
-            return false;
-        };
-        let connectors_own = class
-            .strip_prefix(ONTOLOGY_ROOT)
-            .is_none_or(|rest| rest.starts_with("connector/"));
-        let namespace = namespace.to_lowercase();
-        let holds = |name: &str| format!("{name}-").starts_with(&format!("{namespace}-"));
-        connectors_own
-            && (holds(self.surface.connector)
-                || !self.surface.others.iter().any(|other| holds(other)))
+        self.surface.classes.values().any(|own| own == class)
+            && !self.surface.refused.contains(class)
+            && !is_of_the_engine(class)
     }
+}
+
+/// Whether a class is in the engine's own vocabulary, where no connector declares one.
+pub fn is_of_the_engine(class: &str) -> bool {
+    class
+        .strip_prefix(ONTOLOGY_ROOT)
+        .is_some_and(|rest| !rest.starts_with("connector/"))
 }
 
 fn digest_of(value: &Value) -> String {
@@ -575,15 +575,6 @@ fn property_of(value: &Value) -> Option<String> {
     named.then(|| format!("{CORE}{name}"))
 }
 
-/// The last part of the IRI before the class itself.
-fn namespace_of(class: &str) -> Option<&str> {
-    let rest = class
-        .strip_prefix("https://")
-        .or_else(|| class.strip_prefix("http://"))?;
-    let (namespace, local) = rest.rsplit_once(['#', '/'])?;
-    (!local.is_empty()).then(|| namespace.rsplit('/').next().unwrap_or(namespace))
-}
-
 fn slug(label: &str) -> String {
     let mut out = String::new();
     for c in label.to_lowercase().chars() {
@@ -614,7 +605,7 @@ mod tests {
         }
     }
 
-    fn catalog(members: &[Member], declaration: &Value, others: &[&str]) -> Vec<Triple> {
+    fn catalog(members: &[Member], declaration: &Value, refused: &[&str]) -> Vec<Triple> {
         let own = "https://knuckles-team.github.io/ontology/connector/demo#Order";
         let foreign = "https://example.org/orders#Order";
         connector_catalog(&ConnectorSurface {
@@ -628,7 +619,7 @@ mod tests {
                 ("Order".to_string(), own.to_string()),
                 ("Foreign".to_string(), foreign.to_string()),
             ]),
-            others: &others.iter().map(|other| (*other).to_string()).collect(),
+            refused: &refused.iter().map(|class| (*class).to_string()).collect(),
         })
     }
 
@@ -857,12 +848,14 @@ mod tests {
     fn a_pack_declares_only_classes_of_its_own() {
         let own = "https://knuckles-team.github.io/ontology/connector/demo#Order";
         let foreign = "https://example.org/orders#Order";
-        let free = catalog(&[], &declaration(), &["billing"]);
+        let free = catalog(&[], &declaration(), &["https://example.org/other#Thing"]);
         assert_eq!(values(&free, own, RDF_TYPE), [OWL_CLASS]);
         assert_eq!(values(&free, foreign, RDF_TYPE), [OWL_CLASS]);
-        let taken = catalog(&[], &declaration(), &["orders-api"]);
+        let taken = catalog(&[], &declaration(), &["https://example.org/orders#Order"]);
         assert_eq!(values(&taken, own, RDF_TYPE), [OWL_CLASS]);
         assert!(values(&taken, foreign, RDF_TYPE).is_empty());
+        let names_it = |all: &[Triple]| all.iter().any(|t| t.object == Object::Iri(foreign.into()));
+        assert!(names_it(&free) && !names_it(&taken));
     }
 
     // spec: MEDULLA-TYPED-PACKS-R106.14
@@ -884,7 +877,7 @@ mod tests {
             templates: std::slice::from_ref(&template),
             declaration: &Value::Null,
             classes: &BTreeMap::new(),
-            others: &BTreeSet::new(),
+            refused: &BTreeSet::new(),
         });
         let node = asset_node("demo", "template", "triage");
         let prompt = asset_node("demo", "prompt", "triage");

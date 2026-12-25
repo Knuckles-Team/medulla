@@ -6,7 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
-## Security (3.3.6): one name, one connector
+## Security (3.3.6): whose class and whose name
+
+A class belongs to the connector whose namespace it is in, whichever pack came first. A pack that declares one
+in the namespace of another connector keeps everything else; its state (`refused_classes`) and the log name the
+class and its holder (MEDULLA-TYPED-PACKS-R106.26).
 
 A connector name that differs from a stored one in letter case only is refused with
 `CONNECTOR_PACK_NAME_TAKEN` (MEDULLA-TYPED-PACKS-R106.27).

@@ -83,6 +83,7 @@ fn held(row: ConnectorPackHeadRow, approved: bool) -> HeldPack {
     let next_attempt_ms = again.map(|retry| retry.next_attempt_ms);
     let written = catalog.and_then(PackCatalogState::written);
     let redacted = written.map(|written| written.redacted.clone());
+    let refused = written.map(|written| written.refused_classes.clone());
     let progress = catalog.map_or(PackCatalogProgress::Undescribed, PackCatalogState::state);
     HeldPack {
         binding_revision: row.head.binding_revision,
@@ -96,6 +97,7 @@ fn held(row: ConnectorPackHeadRow, approved: bool) -> HeldPack {
         failed_detail,
         next_attempt_ms,
         redacted: redacted.unwrap_or_default(),
+        refused_classes: refused.unwrap_or_default(),
         evidence_digest: row
             .catalog
             .map(|state| state.stated.statement.receipt.evidence_digest),
