@@ -267,7 +267,7 @@ pub async fn copy_graph(
             graph_type,
             owner: owner.clone(),
             incarnation_id: incarnation_id.clone(),
-            retired: false,
+            state: Default::default(),
             graph_version,
             seal_key_id: seal_key_id.clone(),
             snapshot: SegmentHeader {
