@@ -48,6 +48,7 @@ pub fn annotations() -> PackAnnotations {
         idempotent_hint: None,
         open_world_hint: Some(true),
         contract_version: Some("1.4.0".to_string()),
+        origin: None,
         cost: Some(PackCost {
             currency: "USD".to_string(),
             per_call_micros: Some(2_500),

@@ -520,6 +520,11 @@ class McpSelfServedCatalogAttestRequest(BaseModel):
     server_name: str
 
 
+class PackEntryOrigin(str, Enum):
+    STATED = "stated"
+    LISTED_BY_RELEASE = "listed_by_release"
+
+
 class PackAnnotations(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -533,6 +538,7 @@ class PackAnnotations(BaseModel):
     modalities_out: BoundedVec_string_64 = Field(default_factory=list)
     model: PackModelFacts | None = None
     open_world_hint: bool | None = None
+    origin: PackEntryOrigin | None = None
     prompt_role: PackPromptRole | None = None
     provides: BoundedVec_string_64 = Field(default_factory=list)
     read_only_hint: bool | None = None
@@ -945,6 +951,8 @@ class PackWarningCode(str, Enum):
     PROOF_NOT_PROVEN = "PROOF_NOT_PROVEN"
     PROVER_UNAVAILABLE = "PROVER_UNAVAILABLE"
     PROVER_BUDGET_EXCEEDED = "PROVER_BUDGET_EXCEEDED"
+    PROMPT_NAME_MISSING = "PROMPT_NAME_MISSING"
+    TEMPLATE_NOT_DERIVED = "TEMPLATE_NOT_DERIVED"
 
 
 class PackWriteErrorCode(str, Enum):
@@ -1181,6 +1189,7 @@ __all__ = [
     "Nonce",
     "ObservationRef",
     "PackAnnotations",
+    "PackEntryOrigin",
     "PackArchiveRef",
     "PackDispositionCounts",
     "PackEntry",

@@ -23,6 +23,7 @@ use medulla_types_contract::contract::{BoundedVec, Digest256};
 
 use medulla_persistence_catalog_ledgers::connector_pack::commit::ConnectorPackCommitPlan;
 use medulla_persistence_catalog_ledgers::connector_pack::commit::ConnectorPackComponentCommit;
+use medulla_persistence_catalog_ledgers::connector_pack::commit::ConnectorPackTemplateCommit;
 use medulla_persistence_catalog_ledgers::connector_pack::decode_relationship_mappings;
 use medulla_persistence_catalog_ledgers::connector_pack::decode_schema_mappings;
 use medulla_persistence_catalog_ledgers::connector_pack::CONNECTOR_DECLARATION_URI;
@@ -44,6 +45,7 @@ pub struct ReadyPlan {
     expected_head: Option<medulla_catalog_types::connector_pack::PackHeadRef>,
     record: PackImportRecord,
     components: Vec<ConnectorPackComponentCommit>,
+    templates: Vec<ConnectorPackTemplateCommit>,
     members: Vec<ConnectorPackMemberRow>,
     holder_specs: Vec<(Digest256, String, u64)>,
     pub body_inputs: Vec<(Digest256, Vec<u8>)>,
@@ -76,6 +78,11 @@ impl ReadyPlan {
             .map(|body| (body.sha256.to_hex(), body))
             .collect();
         let mut holders = Vec::with_capacity(self.holder_specs.len());
+        let mut member_of: BTreeMap<(String, u64), usize> = BTreeMap::new();
+        for (at, member) in self.members.iter().enumerate() {
+            let revision = (member.component_id.clone(), member.entry_revision);
+            member_of.entry(revision).or_insert(at);
+        }
         for (sha256, component_id, entry_revision) in self.holder_specs {
             let body = by_digest.get(&sha256.to_hex()).ok_or_else(|| {
                 "BODY_MISSING: engine body batch omitted a planned body".to_string()
@@ -89,12 +96,9 @@ impl ReadyPlan {
                     length: body.length,
                 },
             });
-            let member = self
-                .members
-                .iter_mut()
-                .find(|member| {
-                    member.component_id == component_id && member.entry_revision == entry_revision
-                })
+            let member = member_of
+                .get(&(component_id, entry_revision))
+                .and_then(|at| self.members.get_mut(*at))
                 .ok_or_else(|| {
                     "CORRUPT_CONNECTOR_PACK: connector body has no planned member".to_string()
                 })?;
@@ -106,6 +110,7 @@ impl ReadyPlan {
             expected_head: self.expected_head,
             record: self.record,
             components: self.components,
+            templates: self.templates,
             members: self.members,
             holders,
             evidence_ttl_ms: medulla_server_api_knob_config::knob_config::knobs()
@@ -196,7 +201,7 @@ pub fn prepare(
 ) -> Result<Prepared, String> {
     let CheckedPack {
         mut violations,
-        warnings,
+        mut warnings,
         shape_digest,
         proof_justifications,
         conformance,
@@ -251,6 +256,20 @@ pub fn prepare(
     if let Some(violation) = mass_withdrawal_violation(request, &all, &prior) {
         return rejected(request, vec![violation]);
     }
+    // Before the withdrawn entries join the records: a template pins what the pack still holds.
+    let derived = super::templates::derive(
+        store,
+        request,
+        archive,
+        &all,
+        &plan.records,
+        &mut violations,
+    )?;
+    if !violations.is_empty() {
+        return rejected(request, violations);
+    }
+    plan.templates = derived.commits;
+    warnings.extend(derived.warnings);
     plan.withdraw_absent(prior, &all)?;
     plan.finish(
         warnings,
@@ -355,6 +374,7 @@ struct PlanCollector<'a> {
     revision: u64,
     record_id: String,
     components: Vec<ConnectorPackComponentCommit>,
+    templates: Vec<ConnectorPackTemplateCommit>,
     members: Vec<ConnectorPackMemberRow>,
     holder_specs: Vec<(Digest256, String, u64)>,
     body_inputs: Vec<(Digest256, Vec<u8>)>,
@@ -388,6 +408,7 @@ impl<'a> PlanCollector<'a> {
             revision,
             record_id: pack_record_id(request, revision),
             components: Vec::new(),
+            templates: Vec::new(),
             members: Vec::new(),
             holder_specs: Vec::new(),
             body_inputs: Vec::new(),
@@ -712,6 +733,7 @@ impl<'a> PlanCollector<'a> {
             expected_head: self.request.expected_head.clone(),
             record,
             components: self.components,
+            templates: self.templates,
             members: self.members,
             holder_specs: self.holder_specs,
             body_inputs: self.body_inputs,

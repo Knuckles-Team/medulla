@@ -226,6 +226,9 @@ pub fn annotations_digest(annotations: &PackAnnotations) -> Result<Digest256, St
     if let Some(role) = annotations.prompt_role {
         fields.extend([b"prompt_role".as_slice(), role.as_str().as_bytes()]);
     }
+    if let Some(origin) = annotations.origin {
+        fields.extend([b"origin".as_slice(), origin.as_str().as_bytes()]);
+    }
     Digest256::framed(ANNOTATIONS_DIGEST_DOMAIN, &fields)
 }
 
@@ -508,12 +511,14 @@ mod contract_pin_tests {
 #[cfg(test)]
 mod harness_tool_fact_tests {
     use super::*;
+    use crate::connector_pack::annotations::PackEntryOrigin;
     use medulla_agent_types::{
         agent_component::ToolFactDeclarer, agent_component::ToolSideEffects,
     };
 
     /// Verifies MEDULLA-TYPED-PACKS-R045.3: The annotation digest covers the new fields without moving old vectors
     // spec: MEDULLA-TYPED-PACKS-R045.3
+    // spec: MEDULLA-TYPED-PACKS-R106.14
     #[test]
     fn absent_new_fields_keep_golden_vectors() {
         let index = crate::catalog_fixtures::contract_pack::index();
@@ -528,6 +533,7 @@ mod harness_tool_fact_tests {
             wire["side_effects"] = serde_json::Value::Null;
             wire["declared_by"] = serde_json::Value::Null;
             wire["schema_tokens"] = serde_json::Value::Null;
+            wire["origin"] = serde_json::Value::Null;
             wire
         })
         .unwrap();
@@ -555,6 +561,14 @@ mod harness_tool_fact_tests {
             },
             PackAnnotations {
                 schema_tokens: Some(2),
+                ..base.clone()
+            },
+            PackAnnotations {
+                origin: Some(PackEntryOrigin::Stated),
+                ..base.clone()
+            },
+            PackAnnotations {
+                origin: Some(PackEntryOrigin::ListedByRelease),
                 ..base.clone()
             },
         ];

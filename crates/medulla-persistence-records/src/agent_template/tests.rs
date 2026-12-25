@@ -6,12 +6,11 @@ use super::super::agent_fixtures::{
 use super::super::agent_revision::{decode_status_result, validate_status_record};
 use super::*;
 use medulla_agent_types::agent_library::AgentLibraryEntryDraft;
-use medulla_agent_types::{
-    agent_component::AgentComponentKind, agent_component::ComponentDependency,
+use medulla_agent_types::agent_template::{
+    AgentTemplateDraft, AgentTemplateInstantiateRequest, TemplateBase, TemplateModel, TemplateParam,
 };
 use medulla_agent_types::{
-    agent_template::AgentTemplateDraft, agent_template::AgentTemplateInstantiateRequest,
-    agent_template::TemplateParam,
+    agent_component::AgentComponentKind, agent_component::ComponentDependency,
 };
 use medulla_protocol_types::mutation_batch::MutationBatchStatus;
 use std::collections::BTreeMap;
@@ -46,7 +45,7 @@ fn template(tenant_id: &str, template_id: &str) -> AgentTemplateDraft {
     AgentTemplateDraft {
         template_id: template_id.to_string(),
         version: "1.0.0".to_string(),
-        base: base(tenant_id, "agent:researcher"),
+        base: TemplateBase::of(base(tenant_id, "agent:researcher")).unwrap(),
         params: vec![
             TemplateParam {
                 name: "model".to_string(),
@@ -67,6 +66,10 @@ fn template(tenant_id: &str, template_id: &str) -> AgentTemplateDraft {
         actor_scope: "definition:builder-a".to_string(),
         purpose_id: "agent-template:definition".to_string(),
         policy_digest: digest('9'),
+        origin: Default::default(),
+        blocked: None,
+        title: None,
+        goal: None,
     }
 }
 
@@ -88,9 +91,18 @@ const SEEDED_COMPONENT_NONCE: u8 = 30;
 /// then break exactly ONE pin, rather than having the fixture helpfully
 /// seed the very ghost it is testing.
 pub fn seeded(store: &AgentLibraryStore, mut draft: AgentTemplateDraft) -> AgentTemplateDraft {
-    super::super::agent_component::seed_draft_components_for_test(
+    let base = &mut draft.base;
+    let mut pins = vec![&mut base.system_prompt];
+    if let TemplateModel::Pinned(pin) = &mut base.model {
+        pins.push(&mut pin.model_profile);
+    }
+    pins.extend(base.tools.iter_mut());
+    pins.extend(base.skills.iter_mut());
+    pins.extend(base.ontologies.iter_mut());
+    super::super::agent_component::seed_pins_for_test(
         store,
-        &mut draft.base,
+        &draft.tenant_id,
+        pins,
         SEEDED_COMPONENT_NONCE,
     );
     draft
@@ -142,6 +154,7 @@ fn instantiate(
         entry_revision,
         agent_id: agent_id.to_string(),
         bindings,
+        defaults: None,
     }
 }
 
@@ -760,4 +773,59 @@ fn the_tenant_listing_pages_heads_in_id_order_and_never_crosses_tenants() {
         })
         .unwrap();
     assert_eq!(ids(&other), ["template:foreign"]);
+}
+
+/// The largest number of tools fits the limit of one record, with ids as long as the connectors
+/// use them, and one more is refused by name.
+// spec: MEDULLA-TYPED-PACKS-R106.14
+#[test]
+fn a_template_of_every_tool_a_connector_may_have_is_stored() {
+    let mut draft = template("tenant-a", "template:researcher");
+    draft.params.clear();
+    let tool = |n: usize| {
+        let id = format!("mcp:connector/tool/{n:0>120}");
+        dep(&id, AgentComponentKind::Tool, 'c')
+    };
+    draft.base.tools = (0..25_000).map(tool).collect();
+    let limits = &mut draft.base.runtime.conduct.guardrails;
+    limits.approval_required = (0..25_000).map(|n| format!("call {n:0>200}")).collect();
+    let entry = AgentTemplateEntry::publish(draft.clone(), 1, 1).unwrap();
+    let bytes = medulla_storage_recovery::codec::encode_bounded(&entry, "agent template").unwrap();
+    assert_eq!(decode_template(&bytes).unwrap(), entry);
+    // One agent is one record, and that is what is bounded.
+    draft.base.tools.extend((25_000..100_000).map(tool));
+    let error = AgentTemplateEntry::publish(draft, 1, 1).unwrap_err();
+    assert!(error.contains("nothing was cut"), "{error}");
+}
+
+/// The prompt of a connector frames an agent only when it came with a pack and asks for nothing.
+// spec: MEDULLA-TYPED-PACKS-R106.14
+#[test]
+fn a_prompt_nobody_vouches_for_frames_no_template() {
+    let (_dir, store) = open_store();
+    let mut draft = seeded(&store, template("tenant-a", "template:researcher"));
+    let prompt = super::super::agent_component::seed_component_for_test(
+        &store,
+        "tenant-a",
+        "prompt:loose",
+        AgentComponentKind::McpPrompt,
+        60,
+    );
+    draft.base.system_prompt = prompt;
+    let error = try_publish(&store, "key-1", 1, 0, draft).unwrap_err();
+    assert!(error.contains("without arguments"), "{error}");
+}
+
+/// Only an import writes the template of a pack.
+// spec: MEDULLA-TYPED-PACKS-R106.14
+#[test]
+fn a_request_can_not_write_the_template_of_a_pack() {
+    let (_dir, store) = open_store();
+    let mut draft = seeded(&store, template("tenant-a", "connector-a/researcher"));
+    draft.origin = medulla_agent_types::agent_template::TemplateOrigin::PackPrompt {
+        connector: "connector-a".into(),
+        prompt: "researcher".into(),
+    };
+    let error = try_publish(&store, "key-1", 1, 0, draft).unwrap_err();
+    assert!(error.starts_with("TEMPLATE_OF_A_PACK"), "{error}");
 }

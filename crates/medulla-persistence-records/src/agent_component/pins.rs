@@ -2,6 +2,8 @@
 
 use std::collections::BTreeSet;
 
+use medulla_agent_types::agent_component::AgentComponentKind;
+
 use super::super::agent_pin_resolution::{HeadTable, RevisionTable};
 use super::super::agent_revision::decode_revision;
 use super::super::connector_pack_rows::visibility::{PackVisibility, PACK_REVISION_NOT_VISIBLE};
@@ -31,6 +33,35 @@ pub(super) fn resolve_component_pins_in_write(
         resolve_component_pin(&heads, &revisions, tenant_id, subject, pin, &mut rows)?;
     }
     Ok(())
+}
+
+/// The prompt that frames an agent. A system prompt always may. The prompt of a connector may when
+/// it came with a pack and takes no arguments, since nothing would fill them in
+/// (MEDULLA-TYPED-PACKS-R106.14). That the pin exists and is published is asked with the others.
+pub(crate) fn require_framing_prompt(
+    write: &medulla_transaction::AdmittedMutation<'_, medulla_storage::AgentLibraryOwner>,
+    tenant_id: &str,
+    subject: &str,
+    pin: &medulla_agent_types::agent_component::ComponentDependency,
+) -> Result<(), String> {
+    use medulla_catalog_types::connector_pack::annotations::PROMPT_ARGUMENTS_ATTRIBUTE;
+    use medulla_catalog_types::connector_pack::PACK_COMPONENT_ID_PREFIX;
+    if pin.kind != AgentComponentKind::McpPrompt {
+        return Ok(());
+    }
+    let revisions = write.open_read_table(medulla_storage::AGENT_COMPONENT_REVISIONS)?;
+    let (id, digest) = (pin.component_id.as_str(), pin.definition_digest.as_str());
+    let of_a_pack = id.starts_with(PACK_COMPONENT_ID_PREFIX);
+    let found = find_component_revision(&revisions, tenant_id, id, digest, subject, &mut 0)?;
+    let arguments =
+        found.and_then(|entry| entry.attributes.get(PROMPT_ARGUMENTS_ATTRIBUTE).cloned());
+    if of_a_pack && arguments.as_deref() == Some("0") {
+        return Ok(());
+    }
+    Err(format!(
+        "INVALID_ARGUMENT: {subject} pins prompt '{id}' as its system prompt: only a system prompt or the prompt of a \
+         connector pack without arguments frames an agent"
+    ))
 }
 
 /// A NEW pin on a pack component needs its connector's projection applied

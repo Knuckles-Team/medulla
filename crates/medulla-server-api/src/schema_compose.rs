@@ -1158,7 +1158,8 @@ ex:parent a owl:ReflexiveProperty .
         // +73 (MEDULLA-OBJECT-STORAGE-BACKEND-R002): the :ObjectRootMachine block.
         // +41 (MEDULLA-IDENTITY-R761.1.3): the state, events, guard and edges of
         // :ScheduleMachine_AwaitingOwner.
-        assert_eq!(composed.ontology().len(), 34_076);
+        // +10 (MEDULLA-TYPED-PACKS-R106.14): cat:usesAsset and cat:notStartable, five triples each.
+        assert_eq!(composed.ontology().len(), 34_086);
 
         let ontology_subjects: BTreeSet<String> = composed
             .ontology()
@@ -1307,7 +1308,8 @@ ex:parent a owl:ReflexiveProperty .
         // +50 (MEDULLA-CQ-XSRC-R013): the peer key relationships (see the total pin).
         // +865: the state machines of the pin above, +204 and +661.
         // +398: the state machine blocks of the total pin, which add no header and no import.
-        assert_eq!(semantic_axioms, 33_616);
+        // +10: the two properties of agent templates, as in the total pin.
+        assert_eq!(semantic_axioms, 33_626);
 
         let count_type = |object: &str| {
             composed

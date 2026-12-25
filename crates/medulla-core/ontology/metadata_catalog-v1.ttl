@@ -190,6 +190,18 @@ cat:describes a owl:ObjectProperty ;
     rdfs:comment "The entity a catalog asset is about. The asset is a record of its subject, never the subject itself."@en ;
     rdfs:domain cat:Asset .
 
+cat:usesAsset a owl:ObjectProperty ;
+    rdfs:label "uses asset"@en ;
+    rdfs:comment "Another asset of the same connector that this one names and needs: a prompt its tools and skills, an agent template its prompt (MEDULLA-TYPED-PACKS-R106.14). It grants no right to use it."@en ;
+    rdfs:domain cat:Asset ;
+    rdfs:range cat:Asset .
+
+cat:notStartable a owl:DatatypeProperty ;
+    rdfs:label "not startable"@en ;
+    rdfs:comment "Why no agent can be made of an agent template; absent when one can (MEDULLA-TYPED-PACKS-R106.14)."@en ;
+    rdfs:domain cat:AgentTemplateAsset ;
+    rdfs:range xsd:string .
+
 cat:describesSkill a owl:ObjectProperty ;
     rdfs:label "describes skill"@en ;
     rdfs:subPropertyOf cat:describes ;

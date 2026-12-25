@@ -41,6 +41,8 @@ const CURSOR_STALE: &str =
 const ATTR_URI: &str = "mcp.uri";
 const ATTR_MEDIA_TYPE: &str = "mcp.media_type";
 const ATTR_SKILL_TYPE: &str = "skill.type";
+const ATTR_SKILL_DOMAIN: &str = "skill.domain";
+const ATTR_SKILL_TAGS: &str = "skill.tags";
 const ATTR_TOOL_MODE: &str = "sdk.tool_mode";
 
 /// One observation the viewer may see, and how.
@@ -326,6 +328,10 @@ fn skill_row(
             override_revision,
             package,
             package_refusal,
+            domain: attribute(entry, ATTR_SKILL_DOMAIN).map(str::to_string),
+            tags: attribute(entry, ATTR_SKILL_TAGS)
+                .map(|tags| tags.split(',').map(str::to_string).collect())
+                .unwrap_or_default(),
         },
     }
 }

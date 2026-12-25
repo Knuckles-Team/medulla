@@ -6,6 +6,7 @@
 //! entry a publish admits: its base agent's references resolved inside the
 //! admitting write.
 
+use super::super::agent_component::pins;
 use super::super::agent_library::validate_context;
 use super::super::agent_revision::{
     require_context_tenant, retire_revision, revision_scope, write_revision, RevisionWrite,
@@ -19,12 +20,11 @@ fn prepare_template_entry(
     next_revision: u64,
     replay_context: &AgentLibraryMutationContext,
 ) -> Result<AgentTemplateEntry, String> {
-    store.admit_entry_references_in_write(
-        txn,
-        &request.context.tenant_id,
-        "agent template base",
-        &request.template.base,
-    )?;
+    let (tenant, base) = (&request.context.tenant_id, &request.template.base);
+    refuse_a_pack_template(txn, tenant, &request.template.template_id)?;
+    let subject = "agent template base";
+    pins::require_framing_prompt(txn, tenant, subject, &base.system_prompt)?;
+    store.resolve_component_pins_in_write(txn, tenant, subject, &base.dependencies())?;
     AgentTemplateEntry::create(
         request.template.clone(),
         next_revision,
@@ -34,6 +34,24 @@ fn prepare_template_entry(
     )
 }
 
+/// Refuse a request for a template that an import of a connector pack holds.
+fn refuse_a_pack_template(
+    txn: &medulla_transaction::AdmittedMutation<'_, medulla_storage::AgentLibraryOwner>,
+    tenant_id: &str,
+    template_id: &str,
+) -> Result<(), String> {
+    let heads = txn.open_read_table(medulla_storage::AGENT_TEMPLATE_HEADS)?;
+    let Some(head) = heads.get((tenant_id, template_id))?.map(|row| row.value()) else {
+        return Ok(());
+    };
+    let revisions = txn.open_read_table(medulla_storage::AGENT_TEMPLATE_REVISIONS)?;
+    let row = revisions
+        .get((tenant_id, template_id, head))?
+        .ok_or_else(|| "agent template head points to a missing revision".to_string())?;
+    let entry = decode_template(row.value())?;
+    medulla_agent_types::agent_template::refuse_pack_owned(template_id, &entry.origin)
+}
+
 impl AgentLibraryStore {
     /// Publish the next template revision.
     pub fn publish_template(
@@ -41,6 +59,10 @@ impl AgentLibraryStore {
         request: AgentTemplatePublishRequest,
     ) -> Result<AgentTemplateWriteResult, String> {
         validate_context(self, &request.context)?;
+        medulla_agent_types::agent_template::refuse_pack_owned(
+            &request.template.template_id,
+            &request.template.origin,
+        )?;
         request.template.validate()?;
         require_context_tenant::<TemplateLayer>(&request.context, &request.template.tenant_id)?;
         let (expected_revision, owner) =
@@ -75,6 +97,7 @@ impl AgentLibraryStore {
         let (expected_revision, owner) =
             revision_scope(self, &request.context, TemplateLayer::NOUN)?;
         let txn = self.mutations.open_write(&owner)?;
+        refuse_a_pack_template(&txn, &request.context.tenant_id, &request.template_id)?;
         retire_revision::<TemplateLayer>(
             self,
             txn,

@@ -38,7 +38,7 @@ use super::agent_revision::{
     decode_committed, decode_revision, ledger_status_record, status_result_bytes,
     RevisionDefinition, RevisionLayer, RevisionTables, RevisionVerb,
 };
-mod pins;
+pub(crate) mod pins;
 mod write;
 
 /// The outbox topic every component revision publishes on.
@@ -71,21 +71,21 @@ const MAX_AGENT_COMPONENT_SEARCH_BYTES: usize = 8 * 1024 * 1024;
 ///
 /// * a COMPONENT pins up to `MAX_DEPENDENCIES` (256) requirements plus the one
 ///   MCP server its provenance names -- 257;
-/// * a LIBRARY ENTRY pins `MAX_REFERENCE_COUNT` (1,024) tools, skills,
-///   ontologies, toolset refs and validator refs, plus four scalars, plus up
-///   to `MAX_PARAMS` (32) template-instance bindings -- 5,156;
+/// * a LIBRARY ENTRY or a template pins as many tools, skills and ontologies
+///   as 16 MiB of ids and digests hold; a digest has 71 bytes and an id at
+///   least one -- 233,016, plus up to `MAX_PARAMS` (32) bindings;
 /// * a GRAPH pins, per node, two data contracts and either a decision
 ///   predicate or up to `MAX_BINDINGS` (64) template bindings, across
 ///   `MAX_NODES` (256) nodes, plus a condition on each of `MAX_EDGES` (1,024)
 ///   edges, plus its synthesis evidence -- 17,921, which is what raised this
 ///   bound from 8,192 when graph pins started resolving.
-const MAX_RESOLVED_COMPONENT_PINS: usize = 32_768;
+const MAX_RESOLVED_COMPONENT_PINS: usize = 262_144;
 /// Most revision rows one publish may read while resolving its pins.
 ///
 /// The second half of the cost bound: the pin count caps how many components
 /// are looked up, this caps how deep each lookup may search when a pin names
 /// something other than the component's HEAD.
-const MAX_COMPONENT_PIN_RESOLUTION_ROWS: usize = 131_072;
+const MAX_COMPONENT_PIN_RESOLUTION_ROWS: usize = 524_288;
 
 /// What a committed graph write returns to the caller.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -582,7 +582,7 @@ pub fn test_tool_facts(
 /// its content alone -- no revision, no timestamp -- so seeding the same
 /// component into several stores yields byte-identical pins.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn seed_component_for_test(
+pub fn seed_component_for_test(
     store: &AgentLibraryStore,
     tenant_id: &str,
     component_id: &str,
@@ -591,8 +591,8 @@ pub(crate) fn seed_component_for_test(
 ) -> medulla_agent_types::agent_component::ComponentDependency {
     use medulla_agent_types::{
         agent_component::AgentComponentDraft, agent_component::AgentComponentFacts,
-        agent_component::AgentComponentKind, agent_component::PromptMode,
-        agent_component::ToolEffect,
+        agent_component::AgentComponentKind, agent_component::ComponentProvenance,
+        agent_component::PromptMode, agent_component::ToolEffect,
     };
     let definition_digest = match store
         .current_component(tenant_id, component_id)
@@ -634,6 +634,21 @@ pub(crate) fn seed_component_for_test(
             // module builds its nonces as `[n; 32]` for a small `n`.
             let mut nonce_bytes = [0xEEu8; 32];
             nonce_bytes[0] = 0xA0u8.wrapping_add(nonce_index);
+            // A prompt of a server names the server that serves it.
+            let provenance = if kind == AgentComponentKind::McpPrompt {
+                ComponentProvenance::McpServer {
+                    server: seed_component_for_test(
+                        store,
+                        tenant_id,
+                        "seed:server",
+                        AgentComponentKind::McpServer,
+                        nonce_index.wrapping_add(1),
+                    ),
+                    upstream_name: component_id.to_string(),
+                }
+            } else {
+                ComponentProvenance::Native
+            };
             let policy_digest =
                 super::agent_library::current_agent_library_policy_digest().unwrap();
             store
@@ -662,6 +677,7 @@ pub(crate) fn seed_component_for_test(
                             kind,
                             facts,
                             summary: format!("seeded {component_id}"),
+                            provenance,
                             actor_scope: "action-scope:component-seed".to_string(),
                             policy_digest,
                             source_revision: "component-seed:1".to_string(),
@@ -711,10 +727,21 @@ pub fn seed_draft_components_for_test(
             .iter_mut()
             .flat_map(|instance| instance.bindings.values_mut()),
     );
+    seed_pins_for_test(store, &tenant_id, pins, nonce_base);
+}
+
+/// Seed the component of every pin and rewrite the pin to its real digest.
+#[cfg(any(test, feature = "test-support"))]
+pub fn seed_pins_for_test(
+    store: &AgentLibraryStore,
+    tenant_id: &str,
+    pins: Vec<&mut medulla_agent_types::agent_component::ComponentDependency>,
+    nonce_base: u8,
+) {
     for (index, pin) in pins.into_iter().enumerate() {
         let seeded = seed_component_for_test(
             store,
-            &tenant_id,
+            tenant_id,
             &pin.component_id,
             pin.kind,
             nonce_base.wrapping_add(u8::try_from(index).unwrap_or(0)),
