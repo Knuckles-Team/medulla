@@ -332,12 +332,12 @@ const RECORD_WRITERS: &[(&str, &str, usize)] = &[
         1,
     ),
     (
-        "medulla-kernel/src/state_guard.rs",
+        "medulla-row-guards/src/state_guard.rs",
         "StateWrites::ByMachine",
         1,
     ),
     (
-        "medulla-kernel/src/state_guard.rs",
+        "medulla-row-guards/src/state_guard.rs",
         "StateWrites::AsStored",
         1,
     ),
