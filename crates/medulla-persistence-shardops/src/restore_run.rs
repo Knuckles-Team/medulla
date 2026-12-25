@@ -264,7 +264,7 @@ fn read_marker(mut marker: &File) -> Result<(Marker, RestoreRunState), String> {
         .unwrap_or_default();
     let state = lines
         .filter_map(|line| RESTORE_RUN_MACHINE.state_from_stored(line))
-        .last()
+        .next_back()
         .unwrap_or(RESTORE_RUN_MACHINE.initial);
     let inside = |name: &String| {
         Path::new(name)

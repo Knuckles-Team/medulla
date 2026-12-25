@@ -130,7 +130,8 @@ mod tests {
         std::thread::sleep(DELETION_POLL * 3);
         assert!(!backup.is_finished(), "the backup waits for the deletion");
         drop(deletion);
-        let backup = backup.join().unwrap().unwrap();
+        let backup =
+            medulla_kernel::test_rendezvous::join_bounded(backup, "the waiting backup").unwrap();
         let refused = running.start_deletion().unwrap_err();
         assert!(refused.starts_with("BACKUP_RUNNING"), "{refused}");
         drop(backup);
