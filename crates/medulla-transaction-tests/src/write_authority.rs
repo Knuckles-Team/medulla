@@ -83,3 +83,70 @@ fn a_revoked_binding_fails_the_next_transaction() {
         .expect("the next transaction must not admit a revoked scope");
     assert!(refused.contains("not bound"), "{refused}");
 }
+
+/// Every scoped read looks whether the path still names the file that was opened. The look is one
+/// call and resolves nothing, for as long as nothing moved.
+// spec: MEDULLA-DURABLE-KERNEL-R004.10
+#[cfg(target_os = "linux")]
+#[test]
+fn a_thousand_reads_do_not_resolve_the_path_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let shard = shard(&dir.path().join("graph-0.redb"), &["graph-a"]);
+    let kernel = &shard.fixture.kernel;
+    let before = kernel.write_validation_counts().path_resolutions;
+    for _ in 0..1_000 {
+        kernel.read_scope(&shard.graphs[0]).unwrap();
+    }
+    assert_eq!(
+        kernel.write_validation_counts().path_resolutions - before,
+        0
+    );
+}
+
+const MOVED: &str = "mutation store physical root identity changed";
+
+/// The next read after the file was replaced refuses, and reads again once the file is back.
+// spec: MEDULLA-DURABLE-KERNEL-R004.10
+#[test]
+fn a_replaced_file_is_refused_by_the_next_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("graph-0.redb");
+    let shard = shard(&path, &["graph-a"]);
+    let read = || shard.fixture.kernel.read_scope(&shard.graphs[0]).map(drop);
+    read().unwrap();
+
+    let aside = dir.path().join("aside.redb");
+    std::fs::rename(&path, &aside).unwrap();
+    assert!(read().is_err(), "the path names nothing");
+    std::fs::copy(&aside, &path).unwrap();
+    assert_eq!(read().unwrap_err(), MOVED);
+
+    std::fs::rename(&aside, &path).unwrap();
+    read().unwrap();
+}
+
+/// A link in any part of the path is refused, also when it leads to the very same file.
+// spec: MEDULLA-DURABLE-KERNEL-R004.10
+#[cfg(unix)]
+#[test]
+fn a_link_in_the_path_is_refused_by_the_next_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let (data, moved) = (dir.path().join("data"), dir.path().join("moved"));
+    std::fs::create_dir(&data).unwrap();
+    let path = data.join("graph-0.redb");
+    let shard = shard(&path, &["graph-a"]);
+    let read = || shard.fixture.kernel.read_scope(&shard.graphs[0]).map(drop);
+    read().unwrap();
+
+    std::fs::rename(&data, &moved).unwrap();
+    std::os::unix::fs::symlink(&moved, &data).unwrap();
+    assert_eq!(read().unwrap_err(), MOVED, "a folder became a link");
+    std::fs::remove_file(&data).unwrap();
+    std::fs::rename(&moved, &data).unwrap();
+    read().unwrap();
+
+    let aside = data.join("aside.redb");
+    std::fs::rename(&path, &aside).unwrap();
+    std::os::unix::fs::symlink(&aside, &path).unwrap();
+    assert_eq!(read().unwrap_err(), MOVED, "the file became a link");
+}

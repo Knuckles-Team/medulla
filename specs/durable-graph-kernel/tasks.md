@@ -16,6 +16,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3421 [US4] MEDULLA-DURABLE-KERNEL-R004.7 A row that failed does not keep the rows behind it leased
 - [ ] T3422 [US4] MEDULLA-DURABLE-KERNEL-R004.8 A quiet stream is asked again after a write to it, not on a clock
 - [ ] T3423 [US4] MEDULLA-DURABLE-KERNEL-R004.9 The Agent Library projection commits a page of rows with one commit of the graph
+- [ ] T3425 [US4] MEDULLA-DURABLE-KERNEL-R004.10 A read proves with one look that the store path still names the opened file
 - [ ] T005 [US4] MEDULLA-DURABLE-KERNEL-R005 Outbox delivery state remains local to the owning node
 - [ ] T006 [US3] MEDULLA-DURABLE-KERNEL-R006.1 A clean reopen writes nothing, and a fresh shard is ready in one commit
 - [ ] T007 [US3] MEDULLA-DURABLE-KERNEL-R006.2 Startup open has a time budget that holds under host load, and each open is diagnosable

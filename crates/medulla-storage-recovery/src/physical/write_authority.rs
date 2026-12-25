@@ -25,8 +25,8 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-/// How many times each write-authority check has run on one open store.
-/// Diagnostic, and the counting verifier EH-390's tests assert on.
+/// How many times each authority check has run on one open store.
+/// Diagnostic, and the counting verifier the tests assert on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct WriteValidationCounts {
     /// Full store-authority validations (root, manifest, census): one per
@@ -34,6 +34,8 @@ pub struct WriteValidationCounts {
     pub store_authority: u64,
     /// Scope-binding row reads: one per capability per binding epoch.
     pub scope_bindings: u64,
+    /// Resolutions of the store's path, part by part.
+    pub path_resolutions: u64,
 }
 
 /// The live counters behind [`WriteValidationCounts`], one set per store.
@@ -41,6 +43,7 @@ pub struct WriteValidationCounts {
 pub struct WriteValidationCounters {
     store_authority: AtomicU64,
     scope_bindings: AtomicU64,
+    path_resolutions: AtomicU64,
 }
 
 impl WriteValidationCounters {
@@ -52,10 +55,15 @@ impl WriteValidationCounters {
         self.scope_bindings.fetch_add(1, Ordering::Relaxed);
     }
 
+    pub fn path_resolved(&self) {
+        self.path_resolutions.fetch_add(1, Ordering::Relaxed);
+    }
+
     pub fn snapshot(&self) -> WriteValidationCounts {
         WriteValidationCounts {
             store_authority: self.store_authority.load(Ordering::Relaxed),
             scope_bindings: self.scope_bindings.load(Ordering::Relaxed),
+            path_resolutions: self.path_resolutions.load(Ordering::Relaxed),
         }
     }
 }

@@ -199,7 +199,7 @@ pub fn binding_for_read(
     rtx: &ReadTransaction,
     identity: &MutationScopeIdentity,
 ) -> Result<ScopeBinding, String> {
-    store.validate_physical_root()?;
+    store.validate_physical_root_for_read()?;
     let handle = &store.handle;
     validate_cached_manifest_read(rtx, store.manifest(), store.validated_manifest_bytes())?;
     if !store.table_authority_is_proven() {

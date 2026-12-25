@@ -366,7 +366,18 @@ impl PhysicalStore {
             .map_err(|error| error.to_string())
     }
 
+    /// [`Self::validate_physical_root`] for a read, which happens for every look at a store. As
+    /// long as the path names the file that was opened, through no link, one look proves it.
+    /// Anything else gets the full check and its refusal.
+    pub(crate) fn validate_physical_root_for_read(&self) -> Result<(), String> {
+        if self.handle.incarnation.is_still_at(&self.physical_path) {
+            return Ok(());
+        }
+        self.validate_physical_root()
+    }
+
     pub(crate) fn validate_physical_root(&self) -> Result<(), String> {
+        self.validations.path_resolved();
         let (derived, canonical) = StoreIncarnation::derive(&self.physical_path)?;
         if derived != self.handle.incarnation || canonical != self.physical_path {
             return Err("mutation store physical root identity changed".to_string());
