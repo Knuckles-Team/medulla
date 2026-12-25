@@ -21,6 +21,8 @@ use tokio::sync::RwLock;
 
 use medulla_server_api::state::ServerState;
 
+#[cfg(feature = "redb")]
+use follow::{Swept, Visit};
 pub use image::ImageOwner;
 use image::{Image, ImageRef};
 
@@ -50,7 +52,7 @@ use medulla_transaction::OutboxClaimBudget;
 #[cfg(feature = "redb")]
 use std::collections::{HashMap, HashSet};
 #[cfg(feature = "redb")]
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The one durable name this worker has on every graph's ledger.
 ///
@@ -211,7 +213,7 @@ pub fn spawn(state: Arc<RwLock<ServerState>>) {
             owner: "h-retrieve".to_string(),
             kind: medulla_observe::registry::tasks::TaskKind::Projection,
         },
-        projection_loop(state),
+        follow::run(state),
     );
     #[cfg(not(feature = "redb"))]
     drop(state);
@@ -227,51 +229,7 @@ struct ProjectionContext {
     clock: fn() -> u64,
 }
 
-#[cfg(feature = "redb")]
-async fn projection_loop(state: Arc<RwLock<ServerState>>) {
-    let mut turns = 0_u64;
-    loop {
-        // One progress call per turn: the loop turns at least once a second.
-        turns += 1;
-        medulla_observe::spawn::progress(
-            medulla_observe::registry::tasks::ProgressCursor::Counter(turns),
-            turns,
-        );
-        let Some(context) = projection_context(&state).await else {
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            continue;
-        };
-        let progressed = process_graphs(&context).await;
-        // The context holds every graph in memory, and a graph that is held never leaves it
-        // (MEDULLA-DURABLE-KERNEL-R086.2).
-        drop(context);
-        if !progressed {
-            tokio::time::sleep(Duration::from_millis(250)).await;
-        }
-    }
-}
-
-#[cfg(feature = "redb")]
-async fn projection_context(state: &Arc<RwLock<ServerState>>) -> Option<ProjectionContext> {
-    let state = state.read().await;
-    let persistence = state.persistence.clone();
-    let persist_dir = state.persist_dir.clone();
-    let graphs = state
-        .registry
-        .all_entries()
-        .into_iter()
-        .filter_map(|entry| state.registry.handle(&entry.name))
-        .collect();
-    let persistence = persistence?;
-    Some(ProjectionContext {
-        persistence,
-        persist_dir,
-        graphs,
-        clock: current_time_ms,
-    })
-}
-
-/// One sweep over every registered graph, under ONE claim budget.
+/// One sweep over the graphs of `context`, under ONE claim budget.
 ///
 /// The budget is the sweep's value, not the call's. A claim is bound to exactly
 /// one serving scope by construction, so DESIGN.md's per-tenant weighted round
@@ -281,23 +239,21 @@ async fn projection_context(state: &Arc<RwLock<ServerState>>) -> Option<Projecti
 /// across sweeps because it carries the `now_ms` every lease deadline is measured
 /// from, and a stale one would hand out leases that are already expired.
 #[cfg(feature = "redb")]
-async fn process_graphs(context: &ProjectionContext) -> bool {
-    let Ok(mut budget) =
-        OutboxClaimBudget::new(CLAIM_SWEEP_LIMIT, CLAIM_LEASE_MS, (context.clock)())
-    else {
-        return false;
-    };
-    let mut progressed = false;
+async fn process_graphs(context: &ProjectionContext) -> Swept {
+    let mut budget = OutboxClaimBudget::new(CLAIM_SWEEP_LIMIT, CLAIM_LEASE_MS, (context.clock)());
+    let mut visits = Vec::new();
     for held in &context.graphs {
         // Reuse one budget for the whole sweep. All graph-shard scopes share
         // the reserved ledger tenant, so the budget never observes cross-tenant
         // contention here; its remaining count still bounds total work across
         // every graph without a per-graph reset that could exceed the sweep.
-        if process_graph(context, held, &mut budget).await {
-            progressed = true;
-        }
+        let visit = match budget.as_mut() {
+            Ok(budget) => process_graph(context, held, budget).await,
+            Err(_) => Visit::Later,
+        };
+        visits.push((medulla_kernel::persist::sanitize(&held.name), visit));
     }
-    progressed
+    Swept(visits)
 }
 
 /// Graphs whose durable outbox subscription this process has established.
@@ -348,11 +304,11 @@ async fn process_graph(
     context: &ProjectionContext,
     held: &GraphHandle,
     budget: &mut OutboxClaimBudget,
-) -> bool {
+) -> Visit {
     let (graph, core) = (held.name.as_str(), &held.core);
     let graph_fname = medulla_kernel::persist::sanitize(graph);
     if pause::waits(&graph_fname, (context.clock)()) {
-        return false;
+        return Visit::Later;
     }
     let owner = match ImageOwner::of(
         Some(&context.persistence),
@@ -362,19 +318,19 @@ async fn process_graph(
         Ok(owner) => owner,
         Err(error) => {
             tracing::warn!(%error, "reasoning projection could not read the graph catalog");
-            return false;
+            return Visit::Later;
         }
     };
     // The graph was deleted since the sweep began, and another one may have its name: what this
     // core holds is not derived for that one (MEDULLA-INCREMENTAL-VIEWS-R018.4).
     if !held.is_stored_as(owner.incarnation.as_deref()) {
-        return false;
+        return Visit::Done;
     }
     if !initialize_index(owner.clone(), core.clone()).await {
-        return false;
+        return Visit::Later;
     }
     if !ensure_subscription(&context.persistence, &graph_fname).await {
-        return false;
+        return Visit::Later;
     }
     // A deferred outcome is the queue's own backpressure: a full in-flight set,
     // a spent allowance or an incomplete index backfill claims nothing and
@@ -403,20 +359,31 @@ async fn process_graph(
             {
                 subscribed_graphs().write().await.remove(&graph_fname);
             }
-            return false;
+            return Visit::Later;
         }
     };
     if outcome.is_deferred() || !recovery::rebuild_after_skipped(&owner, core, &outcome).await {
-        return false;
+        return Visit::Later;
     }
     let leased = outcome.claims.len();
+    if leased == 0 {
+        return if outcome.more_available {
+            Visit::Later
+        } else {
+            Visit::Done
+        };
+    }
     let done = process_leases(context, graph, &owner, core.clone(), outcome.claims).await;
     if done < leased {
         pause::after_stop(&graph_fname, (context.clock)());
     } else {
         pause::clear(&graph_fname);
     }
-    done > 0
+    if done > 0 {
+        Visit::Progressed
+    } else {
+        Visit::Later
+    }
 }
 
 /// Remove the image of a deleted graph with the deletion. Without it the image is read by nobody,
@@ -1348,6 +1315,8 @@ fn current_time_ms() -> u64 {
     }
 }
 
+#[cfg(feature = "redb")]
+mod follow;
 mod image;
 #[cfg(feature = "redb")]
 mod pause;
@@ -1424,7 +1393,7 @@ mod tests {
 
     /// A fresh test root and a one-shard durable backend opened on it.
     #[cfg(feature = "redb")]
-    fn shard_backend(
+    pub(super) fn shard_backend(
         label: &str,
     ) -> (
         PathBuf,
@@ -2001,7 +1970,9 @@ mod tests {
             medulla_transaction::OutboxClaimBudget::new(CLAIM_SWEEP_LIMIT, CLAIM_LEASE_MS, 1)
                 .unwrap();
 
-        assert!(!process_graph(&context, &held(&graph, &core), &mut budget).await);
+        assert!(!process_graph(&context, &held(&graph, &core), &mut budget)
+            .await
+            .progressed());
         assert_eq!(backend.claim_calls.load(Ordering::Relaxed), 1);
         assert_eq!(backend.ack_calls.load(Ordering::Relaxed), 0);
         assert_eq!(
@@ -2132,7 +2103,9 @@ mod tests {
         // process_graph reports no progress for this sweep -- the claim
         // yielded no leases to apply -- but it must still have triggered the
         // rebuild before returning.
-        assert!(!process_graph(&context, &held(&graph, &core), &mut budget).await);
+        assert!(!process_graph(&context, &held(&graph, &core), &mut budget)
+            .await
+            .progressed());
         assert_eq!(backend.claim_calls.load(Ordering::Relaxed), 1);
 
         let rebuilt = read_index(Some(&root_str), &graph).await.unwrap();
@@ -2149,7 +2122,7 @@ mod tests {
     }
 
     #[cfg(feature = "redb")]
-    fn projection_budget_batch(
+    pub(super) fn projection_budget_batch(
         graph: &str,
         row: u64,
     ) -> medulla_protocol_types::mutation_batch::MutationBatch {
@@ -2309,14 +2282,13 @@ mod tests {
         };
         let mut retired_budget =
             OutboxClaimBudget::new(CLAIM_SWEEP_LIMIT, CLAIM_LEASE_MS, current_time_ms()).unwrap();
-        assert!(
-            process_graph(
-                &retired_context,
-                &held(&graph, &retired_core),
-                &mut retired_budget
-            )
-            .await
-        );
+        assert!(process_graph(
+            &retired_context,
+            &held(&graph, &retired_core),
+            &mut retired_budget
+        )
+        .await
+        .progressed());
         let first_image = read_index(Some(&root_str), &graph).await.unwrap();
         assert_eq!(
             first_image.position.as_ref().unwrap().source_graph_version,
@@ -2324,14 +2296,13 @@ mod tests {
         );
         // Re-polling an acknowledged first commit cannot advance or replace
         // its durable projection image.
-        assert!(
-            !process_graph(
-                &retired_context,
-                &held(&graph, &retired_core),
-                &mut retired_budget
-            )
-            .await
-        );
+        assert!(!process_graph(
+            &retired_context,
+            &held(&graph, &retired_core),
+            &mut retired_budget
+        )
+        .await
+        .progressed());
         assert_eq!(
             read_index(Some(&root_str), &graph).await.unwrap(),
             first_image
@@ -2380,14 +2351,13 @@ mod tests {
         // and recovery retires both process-local aliases before returning.
         let mut recovery_budget =
             OutboxClaimBudget::new(CLAIM_SWEEP_LIMIT, CLAIM_LEASE_MS, current_time_ms()).unwrap();
-        assert!(
-            !process_graph(
-                &recreated_context,
-                &held(&graph, &recreated_core),
-                &mut recovery_budget
-            )
-            .await
-        );
+        assert!(!process_graph(
+            &recreated_context,
+            &held(&graph, &recreated_core),
+            &mut recovery_budget
+        )
+        .await
+        .progressed());
         assert!(!subscribed_graphs().read().await.contains(&graph_fname));
         assert!(persistence
             .read_mutation_projection_cursor(&graph_fname, CONSUMER)
@@ -2403,14 +2373,13 @@ mod tests {
         // re-subscribes once, and only then acknowledges the new event.
         let mut recreated_budget =
             OutboxClaimBudget::new(CLAIM_SWEEP_LIMIT, CLAIM_LEASE_MS, current_time_ms()).unwrap();
-        assert!(
-            process_graph(
-                &recreated_context,
-                &held(&graph, &recreated_core),
-                &mut recreated_budget
-            )
-            .await
-        );
+        assert!(process_graph(
+            &recreated_context,
+            &held(&graph, &recreated_core),
+            &mut recreated_budget
+        )
+        .await
+        .progressed());
         let cursor = persistence
             .read_mutation_projection_cursor(&graph_fname, CONSUMER)
             .await
@@ -2473,7 +2442,9 @@ mod tests {
                 OutboxClaimBudget::new(CLAIM_SWEEP_LIMIT, CLAIM_LEASE_MS, current_time_ms())
                     .unwrap();
             if at == 2 || followed {
-                process_graph(&context, &held(&graph, &core), &mut budget).await;
+                process_graph(&context, &held(&graph, &core), &mut budget)
+                    .await
+                    .progressed();
             } else {
                 assert!(initialize_index(served(), core).await);
             }
@@ -2532,13 +2503,13 @@ mod tests {
         assert_eq!(held.await.unwrap().claims.len(), 3);
         let last = commit(3).await;
 
-        assert!(!process_graphs(&context).await);
+        assert!(!process_graphs(&context).await.progressed());
         assert_eq!(cursor().await, None);
         let image = snapshot_path(Some(&root_str), &graph).unwrap();
         let written = std::fs::metadata(&image).unwrap().modified().unwrap();
         for _ in 0..100 {
             NOW_MS.fetch_add(250, Ordering::SeqCst);
-            assert!(!process_graphs(&context).await);
+            assert!(!process_graphs(&context).await.progressed());
         }
         assert_eq!(
             std::fs::metadata(&image).unwrap().modified().unwrap(),
@@ -2547,7 +2518,7 @@ mod tests {
         );
 
         NOW_MS.fetch_add(CLAIM_LEASE_MS, Ordering::SeqCst);
-        assert!(process_graphs(&context).await);
+        assert!(process_graphs(&context).await.progressed());
         assert_eq!(cursor().await, Some(last));
         let index = read_index(Some(&root_str), &graph).await.unwrap();
         assert_eq!(index.position.unwrap().source_graph_version, 4);
@@ -2638,7 +2609,7 @@ mod tests {
             graphs,
             clock: current_time_ms,
         };
-        assert!(process_graphs(&context).await);
+        assert!(process_graphs(&context).await.progressed());
 
         // Each graph admits at most the 64-row consecutive cap. Reusing the
         // sweep budget lets exactly four graph scopes consume the 256-row

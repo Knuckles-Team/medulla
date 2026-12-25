@@ -4,6 +4,7 @@ use super::*;
 use medulla_graph_core::graph::GraphCore;
 use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
 use medulla_transaction::OutboxClaimBudget;
+use std::time::Duration;
 
 /// A graph whose only commit, one derived node, is durable and not yet shown by `core`.
 struct Unpublished {
@@ -53,7 +54,9 @@ impl Unpublished {
             let now = current_time_ms();
             let mut budget =
                 OutboxClaimBudget::new(CLAIM_SWEEP_LIMIT, CLAIM_LEASE_MS, now).unwrap();
-            process_graph(&context, &held(&graph, &core), &mut budget).await
+            process_graph(&context, &held(&graph, &core), &mut budget)
+                .await
+                .progressed()
         })
     }
 
