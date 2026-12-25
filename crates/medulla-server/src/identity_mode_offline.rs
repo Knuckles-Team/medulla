@@ -7,7 +7,7 @@
 //! the marker in place, so authenticated startup still refuses the store and a rerun finishes
 //! the steps that remain.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use medulla_isolation::isolation::IsolationLayer;
@@ -31,6 +31,21 @@ pub const IDENTITY_MODE_NOT_CONFIRMED: &str = "IDENTITY_MODE_NOT_CONFIRMED";
 /// The refusal when the store does not hold the anonymous marker.
 pub const IDENTITY_MODE_NOT_ANONYMOUS: &str = "IDENTITY_MODE_NOT_ANONYMOUS";
 
+/// The refusal when the rows of the local person could not be counted.
+pub const IDENTITY_MODE_ROWS_UNREADABLE: &str = "IDENTITY_MODE_ROWS_UNREADABLE";
+
+/// The tenant of a request without sign-in.
+const LOCAL_TENANT: &str = "local";
+
+/// What an operator has to know before the conversion and has to do after it.
+const NEXT_STEPS: &str = "  there is no way back: a converted store never starts without sign-in again, so keep a copy of the
+  stopped data directory if you may need it
+  next, start the engine with sign-in, and before the host service starts make its process identity
+  the System identity of the engine, with the Identity operation
+    {\"family\": \"config\", \"op\": \"repair_system_identity\", \"request\": {\"id\": \"<process identity>\"}}
+  the first administrator may do it (usr:bootstrap, with the scope identity:admin in the token)
+";
+
 /// The principal an offline conversion acts as.
 const OFFLINE_PRINCIPAL: &str = "operator:offline";
 
@@ -41,6 +56,9 @@ pub struct IdentityModeReport {
     pub verb: &'static str,
     /// The steps that completed, in order.
     pub steps: Vec<&'static str>,
+    /// The rows of each graph that stay private to the local person; absent when the command
+    /// refused before it counted them.
+    pub private_rows: Option<BTreeMap<String, u64>>,
     /// Why the command refused, when it did.
     pub error: Option<String>,
     /// The process exit status: 0 done, 1 refused.
@@ -54,6 +72,10 @@ impl IdentityModeReport {
         for step in &self.steps {
             out.push_str(&format!("  {step}\n"));
         }
+        if let Some(private) = &self.private_rows {
+            out.push_str(&private_rows_notice(private));
+            out.push_str(NEXT_STEPS);
+        }
         if let Some(error) = &self.error {
             out.push_str(&format!("  refused: {error}\n"));
         }
@@ -63,10 +85,24 @@ impl IdentityModeReport {
     }
 }
 
+fn private_rows_notice(private: &BTreeMap<String, u64>) -> String {
+    let rows: u64 = private.values().sum();
+    let mut out = format!(
+        "  {rows} graph rows of the local person stay private: no person who signs in reads them, an\n  \
+         administrator included. The System identity reads them and can write `_owner_id` or share a\n  \
+         row, one row at a time. SQL tables, files, key-value entries and series are not counted\n"
+    );
+    for (graph, rows) in private {
+        out.push_str(&format!("    {graph}: {rows}\n"));
+    }
+    out
+}
+
 /// Convert the anonymous store under `data_dir` to local accounts with one bootstrap
-/// administrator. Refuses `IDENTITY_MODE_NOT_CONFIRMED` before opening anything, the lock
-/// error when an engine runs, and `IDENTITY_MODE_NOT_ANONYMOUS` unless the marker file is a
-/// regular file holding exactly the marker bytes.
+/// administrator. Refuses with the lock error when an engine runs, and
+/// `IDENTITY_MODE_NOT_ANONYMOUS` unless the marker file is a regular file holding exactly the
+/// marker bytes. Without `confirm` it counts the rows that stay private, says what comes next
+/// and refuses `IDENTITY_MODE_NOT_CONFIRMED`; the store is as before.
 pub fn set_local(
     data_dir: &Path,
     admin_username: &str,
@@ -76,6 +112,7 @@ pub fn set_local(
     let mut report = IdentityModeReport {
         verb: "set",
         steps: Vec::new(),
+        private_rows: None,
         error: None,
         exit_code: 0,
     };
@@ -84,7 +121,7 @@ pub fn set_local(
         admin_username,
         admin_password,
         confirm,
-        &mut report.steps,
+        &mut report,
     ) {
         report.error = Some(error);
         report.exit_code = 1;
@@ -97,13 +134,8 @@ fn convert(
     admin_username: &str,
     admin_password: Secret,
     confirm: bool,
-    steps: &mut Vec<&'static str>,
+    report: &mut IdentityModeReport,
 ) -> Result<(), String> {
-    if !confirm {
-        return Err(format!(
-            "{IDENTITY_MODE_NOT_CONFIRMED}: pass --confirm to convert the store to local accounts"
-        ));
-    }
     let dir = data_dir
         .to_str()
         .ok_or_else(|| "the data directory path is not UTF-8".to_string())?;
@@ -118,6 +150,16 @@ fn convert(
             "{IDENTITY_MODE_NOT_ANONYMOUS}: {dir} does not hold the anonymous store marker"
         ));
     }
+    let private =
+        medulla_persistence_ops::private_rows::count(data_dir, ANONYMOUS_AGENT_ID, LOCAL_TENANT)
+            .map_err(|error| format!("{IDENTITY_MODE_ROWS_UNREADABLE}: {error}"))?;
+    report.private_rows = Some(private);
+    if !confirm {
+        return Err(format!(
+            "{IDENTITY_MODE_NOT_CONFIRMED}: pass --confirm to convert the store to local accounts"
+        ));
+    }
+    let steps = &mut report.steps;
     let authority = medulla_kernel::store_authority::process_authority();
     let mut isolation = IsolationLayer::with_persist_dir(
         data_dir,
@@ -137,7 +179,8 @@ fn convert(
             initialize_local(&mut isolation, admin_username, admin_password)?;
             steps.push("initialize_identity_store");
         }
-        Some(AuthMode::Local) => {}
+        // An earlier run was cut off after its first step: its administrator and its password hold.
+        Some(AuthMode::Local) => steps.push("keep_the_administrator_of_the_run_that_was_cut_off"),
         Some(_) => return Err(IdentityRefusal::AlreadyInitialized.to_string()),
     }
     isolation.try_unregister_agent(ANONYMOUS_AGENT_ID)?;
@@ -181,4 +224,63 @@ fn initialize_local(
         )
         .map(|_| ())
         .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+
+    fn policy(dir: &Path) -> IsolationLayer {
+        let authority = medulla_kernel::store_authority::process_authority();
+        let (verifier, principal) = (authority.as_ref(), authority.principal());
+        IsolationLayer::with_persist_dir(dir, verifier, principal, &authority.proof()).unwrap()
+    }
+
+    fn password() -> Secret {
+        Secret::new("a long enough first password".to_string())
+    }
+
+    /// A run that ends between two of its steps leaves the old state: no start with sign-in opens
+    /// the store, and the next run finishes it.
+    // spec: MEDULLA-IDENTITY-R003.7
+    #[test]
+    fn a_run_that_was_cut_off_leaves_the_store_unconverted_and_is_run_again() {
+        for done in 0..=2 {
+            let directory = medulla_direct_state::direct_state::private_local_tempdir();
+            let dir = directory.path();
+            let path = dir.to_str().unwrap();
+            crate::server_startup::prepare_auth_store("none", path).unwrap();
+            let mut layer = policy(dir);
+            layer
+                .try_register_agent(AgentIdentity {
+                    agent_id: ANONYMOUS_AGENT_ID.into(),
+                    role: AgentRole::System,
+                    teams: Vec::new(),
+                    roles: Vec::new(),
+                })
+                .unwrap();
+            if done >= 1 {
+                initialize_local(&mut layer, "admin", password()).unwrap();
+            }
+            if done >= 2 {
+                layer.try_unregister_agent(ANONYMOUS_AGENT_ID).unwrap();
+            }
+            drop(layer);
+            crate::server_startup::prepare_auth_store("authenticated", path).unwrap_err();
+            crate::server_startup::prepare_auth_store("none", path).unwrap();
+
+            let report = set_local(dir, "admin", password(), true);
+            assert_eq!(report.error, None, "after {done} steps");
+            let first = report.steps.first().copied();
+            let kept = Some("keep_the_administrator_of_the_run_that_was_cut_off");
+            assert_eq!(first == kept, done >= 1, "after {done} steps");
+            crate::server_startup::prepare_auth_store("authenticated", path).unwrap();
+            crate::server_startup::prepare_auth_store("none", path).unwrap_err();
+            let layer = policy(dir);
+            assert!(!layer.is_registered(ANONYMOUS_AGENT_ID));
+            let config = layer.rbac().identity_store().config().unwrap();
+            assert_eq!(config.mode, AuthMode::Local);
+        }
+    }
 }
