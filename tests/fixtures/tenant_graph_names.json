@@ -1,0 +1,133 @@
+{
+  "names": [
+    {
+      "tenant": "homelab",
+      "base": "__commons__",
+      "name": "tenant__homelab____commons__"
+    },
+    {
+      "tenant": "acme",
+      "base": null,
+      "name": "tenant__acme"
+    },
+    {
+      "tenant": "acme",
+      "base": "default",
+      "name": "tenant__acme__default"
+    },
+    {
+      "tenant": "Acme",
+      "base": null,
+      "name": "tenant__Acme"
+    },
+    {
+      "tenant": "local",
+      "base": null,
+      "name": "tenant__local"
+    },
+    {
+      "tenant": "a b",
+      "base": null,
+      "name": "tenant__a-20b"
+    },
+    {
+      "tenant": "a_b",
+      "base": null,
+      "name": "tenant__a-5fb"
+    },
+    {
+      "tenant": "a-b",
+      "base": null,
+      "name": "tenant__a-2db"
+    },
+    {
+      "tenant": "a.b",
+      "base": null,
+      "name": "tenant__a-2eb"
+    },
+    {
+      "tenant": "a:b",
+      "base": null,
+      "name": "tenant__a-3ab"
+    },
+    {
+      "tenant": "a/b",
+      "base": null,
+      "name": "tenant__a-2fb"
+    },
+    {
+      "tenant": "a-20b",
+      "base": null,
+      "name": "tenant__a-2d20b"
+    },
+    {
+      "tenant": "a",
+      "base": null,
+      "name": "tenant__a"
+    },
+    {
+      "tenant": " a",
+      "base": null,
+      "name": "tenant__-20a"
+    },
+    {
+      "tenant": "a",
+      "base": "b",
+      "name": "tenant__a__b"
+    },
+    {
+      "tenant": "a__b",
+      "base": null,
+      "name": "tenant__a-5f-5fb"
+    },
+    {
+      "tenant": "a_",
+      "base": "b",
+      "name": "tenant__a-5f__b"
+    },
+    {
+      "tenant": "tenant:test",
+      "base": "__commons__",
+      "name": "tenant__tenant-3atest____commons__"
+    },
+    {
+      "tenant": "caf\u00e9",
+      "base": null,
+      "name": "tenant__caf-c3-a9"
+    },
+    {
+      "tenant": "cafe\u0301",
+      "base": null,
+      "name": "tenant__cafe-cc-81"
+    },
+    {
+      "tenant": "________________________________________________________________________________________________________________________________________________________________________",
+      "base": null,
+      "name": "tenant__-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f-5f"
+    }
+  ],
+  "refused": [
+    {
+      "tenant": "",
+      "base": null
+    },
+    {
+      "tenant": "",
+      "base": "__commons__"
+    },
+    {
+      "tenant": "acme",
+      "base": ""
+    },
+    {
+      "tenant": "_",
+      "repeat": 169,
+      "base": null
+    },
+    {
+      "tenant": "a",
+      "repeat": 500,
+      "base": "__commons__"
+    }
+  ]
+}

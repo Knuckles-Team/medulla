@@ -75,6 +75,9 @@ pub use control_work_items::{
     admits_tenant_control_work_item, holds_right_on_all_work_items, CONTROL_GRAPH,
 };
 
+mod new_graph;
+pub use new_graph::admit_new_graph;
+
 /// Whether a wire `Method::Sql` statement mutates state (CONCEPT:MEDULLA-KG.query.mirrors-pgwire). Reuses the
 /// SAME `medulla_sql::sql::classify` the pgwire shim routes on, so a graph-node DML
 /// (INSERT/UPDATE/DELETE on `nodes`), a user-table DDL/DML (CREATE/ALTER/DROP TABLE,

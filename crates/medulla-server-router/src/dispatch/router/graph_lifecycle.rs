@@ -25,6 +25,12 @@ pub async fn dispatch_graph_lifecycle_methods(
             Ok(request) => {
                 // A created graph is empty: the registry is the record of which graphs exist,
                 // and the engine writes nothing into the graph (MEDULLA-TYPED-PACKS-R108.3).
+                // The name of a replicated creation was judged where it was proposed.
+                let request = if state_machine_authorized {
+                    request.with_admitted_name()
+                } else {
+                    request
+                };
                 dispatch_boxed(create_graph(state, request, graph_name, graph_type)).await
             }
             Err(denied) => *denied,

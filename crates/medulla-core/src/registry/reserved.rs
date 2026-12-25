@@ -8,6 +8,9 @@
 //! creation refuses a reserved prefix with a typed `RESERVED_GRAPH_NAME` error, at the
 //! registry chokepoint every creation path reaches.
 
+use medulla_identity_core_types_relations::tenancy::names_tenant;
+use medulla_protocol_types_result_contract::support_04::GraphType;
+
 /// The RBAC resource namespace of a shared foreign source (`foreign-source:<agent>/<name>`).
 pub const FOREIGN_SOURCE_RESOURCE_PREFIX: &str = "foreign-source:";
 
@@ -42,9 +45,58 @@ pub fn validate_graph_name(name: &str) -> Result<(), String> {
     }
 }
 
+/// Refuse the name of a new graph that is kept for another owner (MEDULLA-IDENTITY-R765.13).
+///
+/// A host and the engine look for the graphs of a tenant and for the graph of a branch under
+/// names they build themselves. A caller whose verified tenant is `tenant` creates such a graph
+/// only for that tenant, and with the type that records the tenant as the owner. The engine
+/// creates the graph of a branch with the first write to the branch.
+pub fn admit_new_graph_name(name: &str, graph_type: GraphType, tenant: &str) -> Result<(), String> {
+    if medulla_mutation_types::branch::branch_base_graph(name).is_some() {
+        return Err(format!(
+            "RESERVED_GRAPH_NAME: '{name}' is the name of the graph of a branch, which the \
+             engine creates with the first write to the branch"
+        ));
+    }
+    match names_tenant(name, tenant) {
+        None => Ok(()),
+        Some(true) if graph_type == GraphType::Tenant => Ok(()),
+        Some(_) => Err(format!(
+            "RESERVED_GRAPH_NAME: '{name}' has the form of a tenant's own graph; a member of \
+             that tenant creates it with the graph type Tenant"
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: MEDULLA-IDENTITY-R765.13
+    #[test]
+    fn a_new_graph_takes_no_name_that_is_kept_for_another_owner() {
+        let admit = |name: &str, graph_type| admit_new_graph_name(name, graph_type, "Acme Corp");
+        for name in ["tenant__Acme-20Corp____commons__", "tenant__Acme-20Corp"] {
+            admit(name, GraphType::Tenant).unwrap();
+            for other in [GraphType::Global, GraphType::Team, GraphType::Agent] {
+                let refused = admit(name, other).unwrap_err();
+                assert!(refused.starts_with("RESERVED_GRAPH_NAME"), "{refused}");
+            }
+        }
+        for (name, graph_type) in [
+            ("tenant__acme____commons__", GraphType::Tenant),
+            ("tenant__acme__default", GraphType::Global),
+            ("tenant__Acme Corp", GraphType::Tenant),
+            ("tenant__", GraphType::Tenant),
+            ("notes~branch~0123456789abcdef", GraphType::Agent),
+        ] {
+            let refused = admit(name, graph_type).unwrap_err();
+            assert!(refused.starts_with("RESERVED_GRAPH_NAME"), "{refused}");
+        }
+        for name in ["notes", "__control__", "tenants", "notes~branch~01"] {
+            admit(name, GraphType::Global).unwrap();
+        }
+    }
 
     #[test]
     fn reserved_rbac_resource_prefixes_are_not_graph_names() {

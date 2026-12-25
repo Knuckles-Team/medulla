@@ -1222,7 +1222,7 @@ mod colocated_executor_tests {
         // (MEDULLA-IDENTITY-R765.1) and provisions no grant for anyone
         // (MEDULLA-IDENTITY-R765.4).
         let owner_scope = medulla_types::tenant_identity::tenant_scope_of(TENANT);
-        let tenant_graph = "tenant__job__default";
+        let tenant_graph = "tenant__tenant-2dshared__default";
         let created = call(
             &state,
             2,

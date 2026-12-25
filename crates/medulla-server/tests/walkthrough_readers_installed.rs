@@ -59,7 +59,11 @@ async fn installed_readers_confirm_a_current_revision_and_refuse_another_tenant(
     );
     state
         .registry
-        .create_graph(&graph_a, GraphType::Team, None)
+        .create_graph(
+            &graph_a,
+            GraphType::Tenant,
+            Some(medulla_types::tenant_identity::tenant_scope_of(TENANT_A)),
+        )
         .expect("create the tenant graph");
     let digest = Digest256::sha256(SOURCE_TEXT).to_hex();
     {

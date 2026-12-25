@@ -62,7 +62,7 @@ pub(super) fn member_role() -> String {
 }
 
 pub(super) fn tenant_graph() -> String {
-    format!("tenant__{TENANT}")
+    medulla_identity_core_types_relations::tenancy::tenant_graph_name(TENANT, None).unwrap()
 }
 
 fn digest(fill: char) -> String {

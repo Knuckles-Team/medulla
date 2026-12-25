@@ -138,12 +138,63 @@ pub struct AccessibleGraphs {
 
 const TENANT_GRAPH_PREFIX: &str = "tenant__";
 
+/// The longest name of a tenant's graph, in bytes: what every part of the engine takes.
+pub const TENANT_GRAPH_NAME_MAX_BYTES: usize = 512;
+
 /// The graph a tenant owns: the storage key built FROM the tenant's recorded id.
 /// MEDULLA-IDENTITY-R765.2 keeps this id-to-name direction — the name is a
 /// storage key, never an ownership record; no code reads an owner back out of
 /// a graph name (the census of `no_graph_name_parsing` pins it).
 pub fn tenant_graph(tenant: &TenantId) -> String {
-    format!("{TENANT_GRAPH_PREFIX}{}", tenant.as_str())
+    format!("{TENANT_GRAPH_PREFIX}{}", tenant_name_part(tenant.as_str()))
+}
+
+/// The name of the graph `base` of `tenant`, and without a base the name of the tenant's own
+/// graph, as [`tenant_graph`] builds it (MEDULLA-IDENTITY-R765.11). `medulla.tenancy` holds the
+/// same function for a host; `tests/fixtures/tenant_graph_names.json` binds the two.
+pub fn tenant_graph_name(tenant: &str, base: Option<&str>) -> Result<String, TenancyError> {
+    let part = tenant_name_part(tenant);
+    let name = match base {
+        Some(base) => format!("{TENANT_GRAPH_PREFIX}{part}__{base}"),
+        None => format!("{TENANT_GRAPH_PREFIX}{part}"),
+    };
+    if part.is_empty() || base == Some("") || name.len() > TENANT_GRAPH_NAME_MAX_BYTES {
+        return Err(TenancyError::InvalidIdentifier {
+            field: "tenant graph name",
+            value: tenant.to_owned(),
+        });
+    }
+    Ok(name)
+}
+
+/// The part of a graph name that stands for a tenant id. A letter or digit of ASCII stays, every
+/// other byte is written as `-` and two hexadecimal digits. So no two ids have the same part, and
+/// no part holds the `_` that ends it.
+pub fn tenant_name_part(tenant: &str) -> String {
+    use std::fmt::Write as _;
+    let mut part = String::with_capacity(tenant.len());
+    for byte in tenant.bytes() {
+        if byte.is_ascii_alphanumeric() {
+            part.push(char::from(byte));
+        } else {
+            let _ = write!(part, "-{byte:02x}");
+        }
+    }
+    part
+}
+
+/// Whether `graph` has the form that is kept for the graphs of a tenant and, if so, whether that
+/// tenant is `tenant`: `None` for every other name.
+///
+/// This serves one question, whether a caller may give a new graph this name
+/// (MEDULLA-IDENTITY-R765.13). It never tells who owns a graph: the recorded owner does.
+pub fn names_tenant(graph: &str, tenant: &str) -> Option<bool> {
+    let rest = graph.strip_prefix(TENANT_GRAPH_PREFIX)?;
+    let part = tenant_name_part(tenant);
+    let after = rest
+        .strip_prefix(part.as_str())
+        .filter(|_| !part.is_empty());
+    Some(after.is_some_and(|base| base.is_empty() || (base.starts_with("__") && base.len() > 2)))
 }
 
 /// Parent links and which tenants share their graph with descendants.
@@ -361,6 +412,62 @@ mod tests {
 
     fn marking(id: &str) -> Marking {
         Marking::new(id).unwrap()
+    }
+
+    // spec: MEDULLA-IDENTITY-R765.13
+    #[test]
+    fn a_name_kept_for_a_tenant_names_that_tenant_and_no_other() {
+        for graph in ["plain", "__commons__", "__control__", "team:tenant__acme"] {
+            assert_eq!(names_tenant(graph, "acme"), None, "{graph}");
+        }
+        for graph in [
+            "tenant__acme",
+            "tenant__acme__default",
+            "tenant__acme____commons__",
+        ] {
+            assert_eq!(names_tenant(graph, "acme"), Some(true), "{graph}");
+            for other in ["acm", "acme_", "acme__default", "Acme", ""] {
+                assert_eq!(names_tenant(graph, other), Some(false), "{graph} {other}");
+            }
+        }
+        // The part of `a_b` holds no `_`, so its graph is none of the tenant `a`.
+        assert_eq!(names_tenant("tenant__a__b", "a"), Some(true));
+        assert_eq!(names_tenant("tenant__a__b", "a__b"), Some(false));
+        assert_eq!(names_tenant("tenant__a-5f-5fb", "a__b"), Some(true));
+        for graph in [
+            "tenant__",
+            "tenant____",
+            "tenant____default",
+            "tenant__acme__",
+        ] {
+            assert_eq!(names_tenant(graph, "acme"), Some(false), "{graph}");
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R765.11
+    #[test]
+    fn a_tenant_id_and_its_graph_name_belong_to_each_other() {
+        const NAMES: &str = include_str!("../../../tests/fixtures/tenant_graph_names.json");
+        let shared: serde_json::Value = serde_json::from_str(NAMES).unwrap();
+        let mut seen = BTreeSet::new();
+        for example in shared["names"].as_array().unwrap() {
+            let (tenant, base) = (
+                example["tenant"].as_str().unwrap(),
+                example["base"].as_str(),
+            );
+            let name = tenant_graph_name(tenant, base).unwrap();
+            assert_eq!(name, example["name"].as_str().unwrap(), "{tenant}");
+            assert_eq!(names_tenant(&name, tenant), Some(true), "{tenant}");
+            assert!(seen.insert(name), "{tenant} shares its name");
+            if let (Ok(id), None) = (TenantId::new(tenant), base) {
+                assert_eq!(tenant_graph(&id), example["name"].as_str().unwrap());
+            }
+        }
+        for example in shared["refused"].as_array().unwrap() {
+            let repeat = example["repeat"].as_u64().unwrap_or(1) as usize;
+            let tenant = example["tenant"].as_str().unwrap().repeat(repeat);
+            tenant_graph_name(&tenant, example["base"].as_str()).unwrap_err();
+        }
     }
 
     // spec: MEDULLA-IDENTITY-R610.1
