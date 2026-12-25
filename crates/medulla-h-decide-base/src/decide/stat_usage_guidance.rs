@@ -454,7 +454,9 @@ pub async fn with_usage_guidance_runtime(
         .into_iter()
         .filter(|name| *name != graph)
         .collect();
-    let packs = medulla_server_api::api::reentry::open_graphs(state, pack_names).await?;
+    let packs =
+        medulla_server_api::api::reentry::open_graphs_to_read(state, verified.tenant(), pack_names)
+            .await?;
     let (connector, job_class) = (question.connector.clone(), question.job_class.clone());
     let set = question.tools.clone();
     let facts = tokio::task::spawn_blocking(move || {

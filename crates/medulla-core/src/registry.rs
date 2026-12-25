@@ -441,6 +441,18 @@ impl std::fmt::Debug for LazyOpenTicket {
     }
 }
 
+/// The image of a graph with the rows of its first page, not yet resident.
+pub struct FirstPage {
+    core: Arc<GraphCore>,
+    incarnation_id: Option<String>,
+    /// Whether the store gave a page at all.
+    produced: bool,
+    cursor: Option<MaterializeCursor>,
+    source_snapshot_version: Option<u64>,
+    loaded_nodes: u64,
+    loaded_edges: u64,
+}
+
 impl LazyOpenTicket {
     pub fn name(&self) -> &str {
         &self.name
@@ -472,6 +484,37 @@ impl LazyOpenTicket {
         self.materializer
             .as_ref()?
             .materialize_page(&self.name, cursor, page_size)
+    }
+
+    /// The image of the first page of this ticket's graph, built without any lock of the
+    /// registry; [`GraphRegistry::publish_lazy_first_page`] makes it the resident graph.
+    pub fn build_first_page(&self, page: Option<MaterialPage>) -> FirstPage {
+        let core = Arc::new(GraphCore::new());
+        let Some(page) = page else {
+            material::recount_memory_usage(&core);
+            return FirstPage {
+                core,
+                incarnation_id: None,
+                produced: false,
+                cursor: None,
+                source_snapshot_version: None,
+                loaded_nodes: 0,
+                loaded_edges: 0,
+            };
+        };
+        apply_material_page(self.name(), &core, &page);
+        if page.next_cursor.is_none() {
+            material::recount_memory_usage(&core);
+        }
+        FirstPage {
+            core,
+            produced: true,
+            loaded_nodes: page.nodes.len() as u64,
+            loaded_edges: page.edges.len() as u64,
+            incarnation_id: page.incarnation_id,
+            cursor: page.next_cursor,
+            source_snapshot_version: page.source_snapshot_version,
+        }
     }
 
     /// The fetch of this ticket ended without an answer of the store
@@ -1179,14 +1222,16 @@ impl GraphRegistry {
             return PagedOpenOutcome::rejected();
         };
         let page = ticket.materialize_page(None, page_size);
-        self.publish_lazy_first_page(&ticket, page)
+        self.publish_lazy_first_page(&ticket, ticket.build_first_page(page))
     }
 
-    /// Publish the first bounded page fetched outside the global registry lock.
+    /// Publish the image of the first bounded page. It was fetched and built outside the global
+    /// registry lock ([`LazyOpenTicket::build_first_page`]), so many graphs open side by side and
+    /// the lock is held for the entry alone (MEDULLA-DURABLE-KERNEL-R086.18).
     pub fn publish_lazy_first_page(
         &mut self,
         ticket: &LazyOpenTicket,
-        page: Option<MaterialPage>,
+        page: FirstPage,
     ) -> PagedOpenOutcome {
         if self.graphs.contains_key(ticket.name()) {
             let accepted = self.ticket_is_current(ticket);
@@ -1196,23 +1241,17 @@ impl GraphRegistry {
                 accepted,
             };
         }
-        let incarnation = page
-            .as_ref()
-            .and_then(|value| value.incarnation_id.as_deref());
-        if !self.admits_material(ticket, incarnation, page.is_some()) {
+        let FirstPage {
+            core,
+            incarnation_id,
+            produced,
+            cursor,
+            source_snapshot_version,
+            loaded_nodes,
+            loaded_edges,
+        } = page;
+        if !self.admits_material(ticket, incarnation_id.as_deref(), produced) {
             return PagedOpenOutcome::rejected();
-        }
-        let core = Arc::new(GraphCore::new());
-        let mut cursor = None;
-        let mut source_snapshot_version = None;
-        let mut loaded_nodes = 0;
-        let mut loaded_edges = 0;
-        if let Some(page) = page {
-            cursor = page.next_cursor.clone();
-            source_snapshot_version = page.source_snapshot_version;
-            loaded_nodes = page.nodes.len() as u64;
-            loaded_edges = page.edges.len() as u64;
-            apply_material_page(ticket.name(), &core, &page);
         }
         // CONCEPT:MEDULLA-KG.storage.bloom-negative-lookup-guard — a `None` cursor means this
         // first page was ALSO the last (nothing left to page in), so the bloom
@@ -1225,9 +1264,6 @@ impl GraphRegistry {
             core.note_eviction();
         } else if complete {
             core.mark_bloom_complete();
-        }
-        if complete {
-            material::recount_memory_usage(&core);
         }
         if let Some(version) = source_snapshot_version.filter(|version| *version > 0) {
             if core.adopt_materialized_version(version).is_err() {
@@ -2580,7 +2616,10 @@ mod tests {
             source_snapshot_version: Some(1),
             ..MaterialPage::default()
         };
-        assert!(reg.publish_lazy_first_page(&ticket, Some(first)).accepted);
+        assert!(
+            reg.publish_lazy_first_page(&ticket, ticket.build_first_page(Some(first)))
+                .accepted
+        );
 
         reg.delete_graph("tenant:churn").unwrap();
         assert!(ticket.is_cancelled());
@@ -2626,7 +2665,10 @@ mod tests {
             source_snapshot_version: Some(7),
             ..MaterialPage::default()
         };
-        assert!(reg.publish_lazy_first_page(&ticket, Some(first)).accepted);
+        assert!(
+            reg.publish_lazy_first_page(&ticket, ticket.build_first_page(Some(first)))
+                .accepted
+        );
         assert!(!reg
             .materialization_manifest("tenant:versioned")
             .unwrap()

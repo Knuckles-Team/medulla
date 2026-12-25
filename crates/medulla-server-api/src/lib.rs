@@ -59,7 +59,7 @@ pub mod read_audit;
 /// Work that runs once inside the System bootstrap request (MEDULLA-REPO-INGEST-R006.6).
 pub mod system_bootstrap;
 
-/// The short wait of a call for its own graph (MEDULLA-DURABLE-KERNEL-R086.12).
+/// The short wait of a call for its graphs (MEDULLA-DURABLE-KERNEL-R086.12).
 pub mod opening_wait;
 
 /// Moved from the facade (MEDULLA-CONTRACT-R056).

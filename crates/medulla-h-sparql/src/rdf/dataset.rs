@@ -20,6 +20,8 @@ const SNAPSHOT_ATTEMPTS: usize = 16;
 
 /// The dataset parameters of the request.
 pub(super) struct DatasetUris<'a> {
+    /// The verified tenant of the caller; empty for a caller without one.
+    pub(super) tenant: &'a str,
     pub(super) default: &'a [String],
     pub(super) named: &'a [String],
 }
@@ -133,7 +135,9 @@ async fn resolve_dataset_with(
             all.len()
         ));
     }
-    let _open = medulla_server_api::api::reentry::open_graphs(state, all.clone()).await?;
+    let _open =
+        medulla_server_api::api::reentry::open_graphs_to_read(state, uris.tenant, all.clone())
+            .await?;
     for _ in 0..attempts {
         if let Some(graphs) = snapshot_once(state, caller, &all, between_collects).await? {
             return Ok(Some(ResolvedDataset { names, graphs }));
@@ -211,7 +215,11 @@ mod tests {
     use super::*;
 
     fn uris<'a>(default: &'a [String], named: &'a [String]) -> DatasetUris<'a> {
-        DatasetUris { default, named }
+        DatasetUris {
+            tenant: "",
+            default,
+            named,
+        }
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R746.2
@@ -290,6 +298,7 @@ mod tests {
                     &state,
                     "reader",
                     &DatasetUris {
+                        tenant: "",
                         default: &default,
                         named: &[],
                     },
@@ -332,6 +341,7 @@ mod tests {
             &state,
             "reader",
             &DatasetUris {
+                tenant: "",
                 default: &[],
                 named: &many,
             },
@@ -361,6 +371,7 @@ mod tests {
             .clone();
         let default = vec!["mine".to_string(), "mine-too".to_string()];
         let uris = DatasetUris {
+            tenant: "",
             default: &default,
             named: &[],
         };
