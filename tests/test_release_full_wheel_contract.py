@@ -892,3 +892,29 @@ def test_build_backend_lock_has_a_windows_path():
     source = (REPO / "build_backend.py").read_text(encoding="utf-8")
     assert "msvcrt.locking" in source
     assert "require POSIX file locking" not in source
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R053.8.1")
+def test_the_engine_module_is_built_for_size_and_the_numeric_module_for_speed() -> None:
+    profiles = tomllib.loads((REPO / "Cargo.toml").read_text())["profile"]
+    assert profiles["release-module"] == {
+        "inherits": "release",
+        "opt-level": "s",
+        "codegen-units": 16,
+    }
+    assert profiles["release"]["opt-level"] == 3
+    assert profiles["release"]["strip"] is True
+    assert profiles["release"]["panic"] == "unwind"
+    project = tomllib.loads((REPO / "pyproject.toml").read_text())
+    assert project["tool"]["maturin"]["profile"] == "release-module"
+    steps = yaml.safe_load(WHEEL_PASS_ACTION.read_text())["runs"]["steps"]
+    built = {
+        step["name"]: step["with"]["args"].split()
+        for step in steps
+        if step.get("uses") == "./.github/actions/release-maturin"
+    }
+    engine = built["Build engine extension wheel"]
+    assert engine[:2] == ["--profile", "release-module"]
+    assert "--release" not in engine
+    numeric = built["Build medulla-numeric kernel (same target)"]
+    assert "--release" in numeric and "--profile" not in numeric

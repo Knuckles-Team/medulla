@@ -4,6 +4,7 @@ release artifacts use release.
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -92,6 +93,15 @@ def test_kernel_build_default_is_release_and_validate_uses_the_warm_target(
     assert default_command[:3] == ["maturin", "build", "--release"]
     assert default_command[default_command.index("--target-dir") + 1] == str(isolated)
     assert "CARGO_TARGET_DIR" not in default_env
+
+    # The engine module is built for size, in the profile the wheel names for it.
+    module.build_kernel(
+        dataclasses.replace(_spec(module), release_profile="release-module")
+    )
+    module_command, module_env = calls.pop()
+    assert module_command[:4] == ["maturin", "build", "--profile", "release-module"]
+    assert module_command[module_command.index("--target-dir") + 1] == str(isolated)
+    assert "CARGO_TARGET_DIR" not in module_env
 
     # --profile validate: no --release, the profile reaches cargo, and the
     # build targets the warm target directory the runner exports.

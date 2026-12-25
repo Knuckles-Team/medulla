@@ -20,6 +20,7 @@ if __name__ == "__main__":
                 expected_stamp="medulla-pyengine",
                 script="build_pyengine_kernel.py",
                 features=("python", "security"),
+                release_profile="release-module",
             )
         )
     )

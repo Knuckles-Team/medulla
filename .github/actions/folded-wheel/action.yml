@@ -132,7 +132,7 @@ runs:
       uses: ./.github/actions/release-maturin
       with:
         args: >-
-          --release
+          --profile release-module
           ${{ env.MEDULLA_WHEEL_JOBS_ARG }}
           --out dist-${{ inputs.pass }}
           ${{ env.MEDULLA_WHEEL_MATURIN_ARGS }}
