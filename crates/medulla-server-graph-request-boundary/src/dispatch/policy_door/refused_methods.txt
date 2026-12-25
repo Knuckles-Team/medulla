@@ -440,6 +440,7 @@ RegisterTrigger
 RegisterUdf
 Reinforce
 ReleaseCapacity
+ReleaseHold
 ReleaseWorkItemResources
 RemoveEdge
 RemoveNode

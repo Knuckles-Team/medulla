@@ -38,6 +38,14 @@ struct Import {
     answer: Option<Answer>,
 }
 
+impl Import {
+    /// Move the import by `event`.
+    fn step(&mut self, event: JoinedImportEvent) -> Result<(), TransitionRefused> {
+        self.state = self.state.apply(event)?;
+        Ok(())
+    }
+}
+
 #[derive(Default)]
 struct State {
     next_ticket: u64,
@@ -73,7 +81,7 @@ impl State {
             if taken.len() == JOINED_AT_MOST || tenant.get_or_insert_with(|| of.clone()) != of {
                 continue;
             }
-            import.state = import.state.apply(JoinedImportEvent::Take)?;
+            import.step(JoinedImportEvent::Take)?;
             taken.extend(import.job.take().map(|job| (*ticket, job)));
         }
         Ok(taken)
@@ -96,8 +104,7 @@ impl State {
             )
         };
         // An import that is answered keeps the first answer; the machine refuses another one.
-        if let Ok(next) = import.state.apply(event) {
-            import.state = next;
+        if import.step(event).is_ok() {
             import.answer = Some(answer.unwrap_or_else(abandoned));
         }
     }

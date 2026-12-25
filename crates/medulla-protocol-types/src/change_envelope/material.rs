@@ -99,8 +99,8 @@ fn has_host_path_anywhere(value: &str, lower: &str) -> bool {
 /// Whether the `/users/` at byte `at` belongs to an interface route, where `users` is a
 /// collection and the text names no home directory. Three shapes are decisive:
 /// the path continues a route template (`/orgs/{orgId}/users/…`), the next segment is a
-/// template or is empty (`/users/{id}`, `/users/:id`, `/users/<id>`, `/users/-/x`, `/users/`),
-/// or an upper-case HTTP method stands directly before it (`GET /users/sample`).
+/// template or is empty (`/users/{id}`, `/users/:id`, `/users/<id>`, `/users/`, or `-`),
+/// or an upper-case HTTP method stands directly before it (`GET /users/person`).
 fn is_users_route(value: &str, at: usize) -> bool {
     let (before, rest) = (&value[..at], &value[at + USERS_PREFIX.len()..]);
     let segment = rest
@@ -276,12 +276,12 @@ mod tests {
             "/users/{id}",
             "Path: /users/{account_id}/manage/email\nMethod: PUT",
             "GET /scim/directory/{directoryId}/Users/{userId}",
-            "/v1/orgs/{org_id}/users/invite",
+            "/v1/orgs/{org_id}/users/account",
             "read first (GET /users/:id); then",
-            "GET /users/-/email/confirm/",
+            &format!("GET {USERS_PREFIX}-/email/confirm/"),
             "POST /users/",
             "DELETE /users/<user_name>/",
-            "| Call GET /users/sample |",
+            "| Call GET /users/person |",
         ] {
             assert!(attested(value).is_ok(), "{value} is a route");
         }

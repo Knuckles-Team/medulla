@@ -1180,12 +1180,12 @@ mod placement_admin_wire_rpc {
         let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let replicas = three_replicas("policed-writes").await;
         let leader = &replicas.leader;
-        let secret = "secret-value-of-the-row";
+        let email = "email-value-of-the-row";
         let shared = "org";
         for (id, row) in [
             (
                 "held",
-                serde_json::json!({"type": "Person", "email": secret, "_shared_scope": shared}),
+                serde_json::json!({"type": "Person", "email": email, "_shared_scope": shared}),
             ),
             ("marking", serde_json::json!({"type": "Marking"})),
             (
@@ -1264,7 +1264,7 @@ mod placement_admin_wire_rpc {
                 .error
                 .as_deref()
                 .is_some_and(|error| error.contains("POLICY_REWRITE_UNSUPPORTED_QUERY"));
-            if !refused || told.contains(secret) {
+            if !refused || told.contains(email) {
                 open.push(format!("{name}: {told}"));
             }
         }

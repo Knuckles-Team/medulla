@@ -108,7 +108,7 @@ fn nothing_reads_proposes_or_writes_before_the_door() {
         ),
         (
             PREAMBLE,
-            "pub async fn dispatch_preamble_checks(",
+            "pub async fn dispatch_preamble_checks",
             "Judged::of(",
             &PREAMBLE_STEPS[..],
         ),

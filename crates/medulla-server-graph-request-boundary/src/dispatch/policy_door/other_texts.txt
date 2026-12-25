@@ -81,6 +81,7 @@ approval
 approval_id
 approval_lease_id
 approval_ref
+approval_source
 approved_commit_principals
 approved_uql
 approver
@@ -1193,6 +1194,7 @@ served_by
 server
 server_name
 server_package_version
+server_version
 service_iri
 serving_principal
 session

@@ -40,7 +40,7 @@ pub(super) fn waits(graph_fname: &str, now_ms: u64) -> bool {
     };
     if pause.state == ReasoningPauseState::Paused {
         let passed = now_ms >= pause.until_ms;
-        pause.state = moved(pause.state, ReasoningPauseEvent::Elapse, passed);
+        pause.step(ReasoningPauseEvent::Elapse, passed);
     }
     pause.state == ReasoningPauseState::Paused
 }
@@ -53,11 +53,12 @@ pub(super) fn after_stop(graph_fname: &str, now_ms: u64) {
         pause.length_ms.saturating_mul(2).min(LONGEST_MS)
     });
     let from = before.map_or(ReasoningPauseState::Following, |pause| pause.state);
-    let pause = Pause {
-        state: moved(from, ReasoningPauseEvent::Stop, false),
+    let mut pause = Pause {
+        state: from,
         until_ms: now_ms.saturating_add(length_ms).saturating_add(1),
         length_ms,
     };
+    pause.step(ReasoningPauseEvent::Stop, false);
     paused.insert(graph_fname.to_string(), pause);
 }
 
@@ -65,23 +66,22 @@ pub(super) fn after_stop(graph_fname: &str, now_ms: u64) {
 pub(super) fn clear(graph_fname: &str) {
     let mut paused = paused();
     if let Some(pause) = paused.get_mut(graph_fname) {
-        pause.state = moved(pause.state, ReasoningPauseEvent::ReachEnd, false);
+        pause.step(ReasoningPauseEvent::ReachEnd, false);
         if pause.state == ReasoningPauseState::Following {
             paused.remove(graph_fname);
         }
     }
 }
 
-/// The state after `event`. A refused one leaves the state and is reported: a wait must not
-/// stop the worker.
-fn moved(
-    from: ReasoningPauseState,
-    event: ReasoningPauseEvent,
-    deadline_passed: bool,
-) -> ReasoningPauseState {
-    from.apply(event, deadline_passed)
-        .unwrap_or_else(|refused| {
-            tracing::error!(%refused, "the pause of a reasoning image was not moved");
-            from
-        })
+impl Pause {
+    /// Move the wait by `event`. A refused one leaves the state and is reported: a wait must not
+    /// stop the worker.
+    fn step(&mut self, event: ReasoningPauseEvent, deadline_passed: bool) {
+        match self.state.apply(event, deadline_passed) {
+            Ok(next) => self.state = next,
+            Err(refused) => {
+                tracing::error!(%refused, "the pause of a reasoning image was not moved");
+            }
+        }
+    }
 }
