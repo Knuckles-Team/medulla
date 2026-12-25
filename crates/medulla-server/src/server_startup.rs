@@ -1993,22 +1993,26 @@ pub fn prepare_auth_store(mode: &str, dir: &str) -> Result<(), BoxError> {
     // A first start takes the lock and writes its record before the first store. The record of a
     // held, copied, restored or retired store is another one.
     let first = medulla_direct_state::hold::FoundRecord::read(root).is_first();
+    let temporary = format!(".{ANONYMOUS_MARKER_FILE}.tmp");
+    let record_temporary = medulla_direct_state::hold::temporary_record_file();
     for entry in std::fs::read_dir(root)? {
         let name = entry?.file_name();
         let record = name == medulla_direct_state::hold::ENGINE_RECORD_FILE;
-        if name != "engine.lock" && !(record && first) {
+        // The parts of a first start that was cut off before it gave them their names.
+        let cut_off = name == temporary.as_str() || name == record_temporary.as_str();
+        if name != "engine.lock" && !cut_off && !(record && first) {
             return Err(
                 "anonymous mode refuses an existing unmarked store; select a fresh directory"
                     .into(),
             );
         }
     }
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&marker)?;
+    // The marker has its name only when it is whole: a part of one would refuse every start.
+    let mut file = std::fs::File::create(root.join(&temporary))?;
     file.write_all(ANONYMOUS_MARKER_BYTES)?;
     file.sync_all()?;
+    drop(file);
+    std::fs::rename(root.join(&temporary), &marker)?;
     medulla_direct_state::durable_directory::sync_directory(root)?;
     Ok(())
 }
@@ -2226,6 +2230,37 @@ mod anonymous_store_tests {
         assert!(prepare_auth_store("none", dir.path().to_str().unwrap()).is_err());
         assert!(!dir.path().join("anonymous-store-v1").exists());
         prepare_auth_store("authenticated", dir.path().to_str().unwrap()).unwrap();
+    }
+
+    // spec: MEDULLA-IDENTITY-R003.1
+    #[test]
+    fn anonymous_accepts_what_a_first_start_left_when_it_was_cut_off() {
+        use super::{ANONYMOUS_MARKER_BYTES, ANONYMOUS_MARKER_FILE};
+        use medulla_direct_state::hold::{temporary_record_file, write_first_record};
+        let cuts: [&[String]; 3] = [
+            &[temporary_record_file()],
+            &[format!(".{ANONYMOUS_MARKER_FILE}.tmp")],
+            &[
+                temporary_record_file(),
+                format!(".{ANONYMOUS_MARKER_FILE}.tmp"),
+            ],
+        ];
+        for cut in cuts {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path().to_str().unwrap();
+            write_first_record(dir.path(), 1, None).unwrap();
+            for left in cut {
+                std::fs::write(dir.path().join(left), b"").unwrap();
+            }
+            prepare_auth_store("none", root).unwrap();
+            let marker = std::fs::read(dir.path().join(ANONYMOUS_MARKER_FILE)).unwrap();
+            assert_eq!(marker, ANONYMOUS_MARKER_BYTES);
+            prepare_auth_store("none", root).unwrap();
+        }
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(temporary_record_file()), b"").unwrap();
+        std::fs::write(dir.path().join("graph.redb"), b"rows").unwrap();
+        assert!(prepare_auth_store("none", dir.path().to_str().unwrap()).is_err());
     }
 
     // spec: MEDULLA-IDENTITY-R003.1

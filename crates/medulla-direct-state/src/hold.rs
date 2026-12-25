@@ -211,10 +211,16 @@ impl FoundRecord {
     }
 }
 
+/// The name the record has until it is whole.
+#[must_use]
+pub fn temporary_record_file() -> String {
+    format!(".{ENGINE_RECORD_FILE}.tmp")
+}
+
 /// Write `record` into `data_dir` so that a crash leaves the old file or the new one.
 fn write_record(data_dir: &Path, record: &EngineRecord) -> Result<(), String> {
     let write = || -> std::io::Result<()> {
-        let temporary = data_dir.join(format!(".{ENGINE_RECORD_FILE}.tmp"));
+        let temporary = data_dir.join(temporary_record_file());
         let mut file = std::fs::File::create(&temporary)?;
         file.write_all(&serde_json::to_vec_pretty(record)?)?;
         file.sync_all()?;

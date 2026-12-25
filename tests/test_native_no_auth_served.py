@@ -284,7 +284,10 @@ def test_anonymous_refuses_unsafe_startup(tmp_path, extra, env):
 
 
 @pytest.mark.spec("MEDULLA-IDENTITY-R003.1")
-@pytest.mark.parametrize("folder", ["absent", "empty", "first-start-died"])
+@pytest.mark.parametrize(
+    "folder",
+    ["absent", "empty", "first-start-died", "record-cut-off", "marker-cut-off"],
+)
 def test_anonymous_starts_on_a_new_folder_and_starts_again(tmp_path, folder):
     store = tmp_path / "data"
     if folder == "empty":
@@ -292,6 +295,13 @@ def test_anonymous_starts_on_a_new_folder_and_starts_again(tmp_path, folder):
     if folder == "first-start-died":
         # The engine writes its record before it marks the store as anonymous.
         _leave_only_the_record(tmp_path, {})
+    if folder == "record-cut-off":
+        store.mkdir()
+        (store / "engine.lock").touch()
+        (store / ".ENGINE_STATE.json.tmp").write_text('{"state":')
+    if folder == "marker-cut-off":
+        _leave_only_the_record(tmp_path, {})
+        (store / ".anonymous-store-v1.tmp").write_bytes(b"epis")
     with server(tmp_path) as sock:
         ok(rpc(sock, "AddNode", node_params(), key="first-write"))
     with server(tmp_path) as sock:
