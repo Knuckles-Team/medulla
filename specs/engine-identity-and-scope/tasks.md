@@ -503,6 +503,11 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: ACCESS_DENIED.
   - Release: 3.3.6.
   - Accept: `pytest tests/identity/test_access_after_restart_served.py -q`.
+- [ ] T3426 [US1] MEDULLA-IDENTITY-R945 Answer what holds for one call in one read
+  - Outcome: between two reads one thing changes: a right is withdrawn, a role changes, a group is left, the account is disabled, the tokens end, the connector is withdrawn, the tool gets a new revision; the second read shows each of them, and names only the untouched parts as unchanged
+  - Refusal triggers: ACCESS_DENIED, INVALID_ARGUMENT.
+  - Size: M, 1 PR, 6 hours.
+  - Accept: `pytest tests/identity/test_what_holds_for_a_call_served.py -q`.
 - [ ] T3392 [US1] MEDULLA-IDENTITY-R003.10 Answer the topology of a single engine without sign-in
   - Files: `crates/medulla-h-graph/src/topology.rs`, `medulla/client.py`, `tests/test_native_no_auth_served.py`.
   - Outcome: an anonymous caller gets the topology with no groups; a verified caller gets no answer from an engine without a secret
