@@ -5,7 +5,7 @@
 use super::*;
 use crate::sql_tables::test_persist_dir;
 use medulla_identity_core_types::identity::*;
-use medulla_identity_core_types_store::store::{ApplyContext, IdentityStore};
+use medulla_identity_core_types_store::store::{AdmittedBy, ApplyContext, IdentityStore};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 const TENANT: &str = "tenant-identity-view";
@@ -35,6 +35,7 @@ fn store() -> IdentityStore {
     let ctx = ApplyContext {
         now_ms: 1_800_000_000_000,
         classifier: &medulla_capabilities::scopes::ScopeRegistry,
+        engine: Some(AdmittedBy::System),
     };
     store.apply(&op, &stamp, &ctx).unwrap();
     store
@@ -116,6 +117,7 @@ fn apply(store: &mut IdentityStore, op: &IdentityOp, stamp: &IdentityStamp) {
     let ctx = ApplyContext {
         now_ms: 1_800_000_000_000,
         classifier: &medulla_capabilities::scopes::ScopeRegistry,
+        engine: Some(AdmittedBy::System),
     };
     store.apply(op, stamp, &ctx).unwrap();
 }

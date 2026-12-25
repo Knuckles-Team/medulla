@@ -406,12 +406,12 @@ pub fn redb_state_with_foreign_owner(dir: &std::path::Path) -> super::test_suppo
     // one-time Initialize rides the authenticate scope, the role writes ride
     // the admin scope.
     let init_stamp = IdentityStamp::for_actor(IdentityActor {
-        principal_id: "usr:fixture-admin".to_string(),
+        principal_id: "engine-root".to_string(),
         delegated: false,
         scopes: BTreeSet::from([IDENTITY_AUTHENTICATE_SCOPE.to_string()]),
     });
     let admin_stamp = IdentityStamp::for_actor(IdentityActor {
-        principal_id: "usr:fixture-admin".to_string(),
+        principal_id: "engine-root".to_string(),
         delegated: false,
         scopes: BTreeSet::from([IDENTITY_ADMIN_SCOPE.to_string()]),
     });

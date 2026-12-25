@@ -4,7 +4,8 @@
 //! Every op is bound to ONE identity provider: a principal holding
 //! `identity:provision` may provision only the `kind=scim` IdP whose
 //! `config_json.provisioner` names it; the broker (`identity:authenticate`,
-//! the LDAP client) only `kind=ldap` IdPs. Anything else, including a
+//! the LDAP client, and more than the scope: see [`IdentityStore::admitted_by`]) only
+//! `kind=ldap` IdPs. The setting is read again under the lock the operation commits in. Anything else, including a
 //! missing or disabled IdP, is `not_authorized`.
 //!
 //! A provisioned subject's IdP bindings are recomputed exactly as an external
@@ -14,7 +15,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{link_key, ApplyContext, IdentityStore};
+use super::{link_key, AdmittedBy, ApplyContext, IdentityStore};
 use medulla_identity_core_types::identity::access::{IdpConfig, IdpKind};
 use medulla_identity_core_types::identity::audit::IdentityEvent;
 use medulla_identity_core_types::identity::model::{
@@ -28,6 +29,7 @@ use medulla_identity_core_types::identity::requests_provision::{
     DirectoryGroup, DirectoryGroupQuery, DirectoryGroupRef, ProvisionSubject, ProvisionedQuery,
     ProvisionedUser,
 };
+use medulla_identity_core_types::identity::scope::ScopeClassifier;
 use medulla_identity_core_types::identity::stamp::{IdentityActor, IdentityStamp};
 use medulla_identity_core_types::identity::text::{bounded, bounded_opt, email, MAX_NAME_BYTES};
 use medulla_identity_core_types::identity::views::IdentityReply;
@@ -47,17 +49,21 @@ fn provisioner_of(idp: &IdpConfig) -> Option<String> {
     config.get("provisioner")?.as_str().map(str::to_string)
 }
 
-/// Whether `actor` may provision `idp` (see the module docs).
-fn may_provision(idp: &IdpConfig, actor: &IdentityActor) -> bool {
-    let bound = match idp.kind {
-        IdpKind::Scim => {
-            actor.holds(IDENTITY_PROVISION_SCOPE)
-                && provisioner_of(idp).as_deref() == Some(actor.principal_id.as_str())
-        }
-        IdpKind::Ldap => actor.holds(IDENTITY_AUTHENTICATE_SCOPE),
-        IdpKind::Oidc | IdpKind::Saml => false,
-    };
-    idp.enabled && bound
+/// The provider an operation of a directory names.
+fn provider_of(op: &IdpOp) -> Option<&str> {
+    match op {
+        IdpOp::Provision { request } => Some(&request.idp_id),
+        IdpOp::ListProvisioned { request } => Some(&request.idp_id),
+        IdpOp::ProvisionGroup { request } => Some(&request.idp_id),
+        IdpOp::RemoveDirectoryGroup { request } => Some(&request.idp_id),
+        IdpOp::ListDirectoryGroups { request } => Some(&request.idp_id),
+        IdpOp::Upsert { .. }
+        | IdpOp::Remove { .. }
+        | IdpOp::Link { .. }
+        | IdpOp::Unlink { .. }
+        | IdpOp::ResolveLink { .. }
+        | IdpOp::List => None,
+    }
 }
 
 /// `<kind>:<idp_id>`: the source of a directory-managed principal.
@@ -124,12 +130,12 @@ impl IdentityStore {
         let now_ms = ctx.now_ms;
         match op {
             IdpOp::Provision { request } => self.provision(request, stamp, now_ms),
-            IdpOp::ListProvisioned { request } => self.list_provisioned(request, stamp),
+            IdpOp::ListProvisioned { request } => self.list_provisioned(request),
             IdpOp::ProvisionGroup { request } => self.provision_group(request, stamp, now_ms),
             IdpOp::RemoveDirectoryGroup { request } => {
                 self.remove_directory_group(request, stamp, now_ms)
             }
-            IdpOp::ListDirectoryGroups { request } => self.list_directory_groups(request, stamp),
+            IdpOp::ListDirectoryGroups { request } => self.list_directory_groups(request),
             IdpOp::Upsert { .. }
             | IdpOp::Remove { .. }
             | IdpOp::Link { .. }
@@ -139,15 +145,33 @@ impl IdentityStore {
         }
     }
 
-    /// The IdP `stamp`'s actor may provision, or `NotAuthorized`.
-    fn provisioning_idp(
+    /// By what `actor` may provision the provider `op` names, asked of the setting it has now
+    /// (see the module docs): the one caller a SCIM provider names, or the broker for LDAP.
+    pub(super) fn provisions(
         &self,
-        idp_id: &str,
-        stamp: &IdentityStamp,
-    ) -> Result<IdpConfig, IdentityRefusal> {
+        op: &IdpOp,
+        actor: &IdentityActor,
+        classifier: &dyn ScopeClassifier,
+        engine: Option<AdmittedBy>,
+    ) -> Option<AdmittedBy> {
+        let idp = self.idps.get(provider_of(op)?).filter(|idp| idp.enabled)?;
+        match idp.kind {
+            IdpKind::Scim => (provisioner_of(idp).as_deref() == Some(actor.principal_id.as_str())
+                && self.holds_now(actor, IDENTITY_PROVISION_SCOPE, classifier))
+            .then_some(AdmittedBy::ProviderSetting),
+            IdpKind::Ldap => {
+                self.admitted_by(actor, &[IDENTITY_AUTHENTICATE_SCOPE], classifier, engine)
+            }
+            IdpKind::Oidc | IdpKind::Saml => None,
+        }
+    }
+
+    /// The enabled IdP an admitted operation names (`authorize` judged its caller), or
+    /// `NotAuthorized`.
+    fn provisioning_idp(&self, idp_id: &str) -> Result<IdpConfig, IdentityRefusal> {
         self.idps
             .get(idp_id)
-            .filter(|idp| may_provision(idp, &stamp.actor))
+            .filter(|idp| idp.enabled)
             .cloned()
             .ok_or(IdentityRefusal::NotAuthorized)
     }
@@ -158,7 +182,7 @@ impl IdentityStore {
         stamp: &IdentityStamp,
         now_ms: u64,
     ) -> Result<IdentityReply, IdentityRefusal> {
-        let idp = self.provisioning_idp(&request.idp_id, stamp)?;
+        let idp = self.provisioning_idp(&request.idp_id)?;
         let username = checked_profile(request)?;
         let key = link_key(&idp.idp_id, &request.subject);
         let linked = self.links.get(&key).map(|link| link.principal_id.clone());
@@ -332,9 +356,8 @@ impl IdentityStore {
     fn list_provisioned(
         &self,
         request: &ProvisionedQuery,
-        stamp: &IdentityStamp,
     ) -> Result<IdentityReply, IdentityRefusal> {
-        self.provisioning_idp(&request.idp_id, stamp)?;
+        self.provisioning_idp(&request.idp_id)?;
         let username = request
             .username
             .as_deref()
@@ -389,7 +412,7 @@ impl IdentityStore {
         stamp: &IdentityStamp,
         now_ms: u64,
     ) -> Result<IdentityReply, IdentityRefusal> {
-        let idp = self.provisioning_idp(&request.idp_id, stamp)?;
+        let idp = self.provisioning_idp(&request.idp_id)?;
         checked_group(request)?;
         let linked = self.linked_principals(&idp.idp_id);
         if request
@@ -423,7 +446,7 @@ impl IdentityStore {
         stamp: &IdentityStamp,
         now_ms: u64,
     ) -> Result<IdentityReply, IdentityRefusal> {
-        let idp = self.provisioning_idp(&request.idp_id, stamp)?;
+        let idp = self.provisioning_idp(&request.idp_id)?;
         let removed = self
             .directory_groups
             .remove(&link_key(&idp.idp_id, &request.group_id))
@@ -441,9 +464,8 @@ impl IdentityStore {
     fn list_directory_groups(
         &self,
         request: &DirectoryGroupQuery,
-        stamp: &IdentityStamp,
     ) -> Result<IdentityReply, IdentityRefusal> {
-        self.provisioning_idp(&request.idp_id, stamp)?;
+        self.provisioning_idp(&request.idp_id)?;
         let groups = self
             .directory_groups
             .values()

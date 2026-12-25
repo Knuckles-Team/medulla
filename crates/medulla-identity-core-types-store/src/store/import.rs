@@ -257,6 +257,7 @@ impl IdentityStore {
             order: row.get("sort_order").as_u64().unwrap_or(0) as u32,
             rules: Vec::new(),
         };
+        super::access_ops::without_a_secret(&idp.config_json)?;
         self.idps.insert(idp_id, idp);
         Ok(true)
     }

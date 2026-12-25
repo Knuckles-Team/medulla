@@ -235,6 +235,14 @@ committed after that. Before, a changed setting applied to the next index. The s
   private to the local person, and names the call that makes the process identity of the host the System
   identity of the engine. Without `--confirm` it changes nothing and reads no password
   (MEDULLA-IDENTITY-R003.7).
+- **An identity operation that administers, brokers, provisions or sets up needs a standing beside the
+  scope in the token**: a role of the identity store that gives the scope, the System identity, or Admin
+  on the engine. A host registers its broker as a service principal before people sign in. Without a
+  standing the answer is `IDENTITY_NOT_AUTHORIZED` (MEDULLA-IDENTITY-R765.12).
+- No identity operation takes the last active administrator away, a directory sync included; the answer
+  is `IDENTITY_PRECONDITION_FAILED` (MEDULLA-IDENTITY-R765.12).
+- The settings of an identity provider take no secret: `config_json` with one is refused by the name of
+  the field. Name the secret in `secret_ref` (MEDULLA-IDENTITY-R765.14).
 - The server does not start with a tenant name that the engine keeps for itself, such as `__shard__`,
   and refuses it in a request (MEDULLA-IDENTITY-R777).
 - A held engine leaves a configured object root and a bucket with file content alone. Its release is

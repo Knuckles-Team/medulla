@@ -50,6 +50,7 @@ pub mod policy_bundle;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod projection;
 #[allow(missing_docs)] // docs pending: reached across the crate split
+pub mod provider_settings;
 pub mod relations;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod requests;

@@ -48,8 +48,9 @@ fn context(principal: &str, scopes: &[&str]) -> VerifiedRequestContext {
     verified(principal, scopes, &[])
 }
 
+/// The caller that brokers: the engine's System identity, with the broker's scope only.
 fn broker() -> VerifiedRequestContext {
-    context("svc:graph-os", &[IDENTITY_AUTHENTICATE_SCOPE])
+    context("engine-root", &[IDENTITY_AUTHENTICATE_SCOPE])
 }
 
 async fn send_stamped(

@@ -25,6 +25,14 @@ use medulla_identity_core_types::identity::{
 /// evaluates mapping rules deterministically with no pattern engine.
 const MATCH_KINDS: [&str; 2] = ["equals", "prefix"];
 
+/// Refuse provider settings that are no JSON object or hold a secret (MEDULLA-IDENTITY-R765.14).
+pub(super) fn without_a_secret(settings: &str) -> Result<(), IdentityRefusal> {
+    match medulla_identity_core_types::identity::provider_settings::secret_field(settings) {
+        Ok(None) => Ok(()),
+        Ok(Some(_)) | Err(_) => Err(IdentityRefusal::InvalidRequest),
+    }
+}
+
 impl IdentityStore {
     pub(super) fn apply_access(
         &mut self,
@@ -291,9 +299,8 @@ impl IdentityStore {
         identifier(&idp.idp_id)?;
         bounded(&idp.display_name, MAX_NAME_BYTES)?;
         bounded(&idp.config_json, MAX_TEXT_BYTES)?;
-        let object = serde_json::from_str::<serde_json::Value>(&idp.config_json)
-            .map_err(|_| IdentityRefusal::InvalidRequest)?;
-        if !object.is_object() || idp.rules.len() > MAX_MAPPING_RULES {
+        without_a_secret(&idp.config_json)?;
+        if idp.rules.len() > MAX_MAPPING_RULES {
             return Err(IdentityRefusal::InvalidRequest);
         }
         if !self.idps.contains_key(&idp.idp_id) && self.idps.len() >= MAX_IDPS {

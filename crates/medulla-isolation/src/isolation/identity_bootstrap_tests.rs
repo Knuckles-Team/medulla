@@ -110,7 +110,7 @@ fn directory_provisioning_waits_for_the_system_bootstrap() {
     for (kind, config, actor) in [
         (
             IdpKind::Scim,
-            "{\"provisioner\":\"usr:admin\"}",
+            "{\"provisioner\":\"engine-root\"}",
             stamp(IDENTITY_PROVISION_SCOPE),
         ),
         (IdpKind::Ldap, "{}", stamp(IDENTITY_AUTHENTICATE_SCOPE)),

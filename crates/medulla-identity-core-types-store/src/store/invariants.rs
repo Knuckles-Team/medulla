@@ -5,6 +5,8 @@
 use std::collections::BTreeSet;
 
 use super::IdentityStore;
+use medulla_identity_core_types::identity::model::UserKind;
+use medulla_identity_core_types::identity::ops::IDENTITY_ADMIN_SCOPE;
 use medulla_identity_core_types::identity::scope::{ScopeClass, ScopeClassifier};
 use medulla_identity_core_types::identity::IdentityRefusal;
 
@@ -21,6 +23,20 @@ impl IdentityStore {
         self.validate_role_scopes(classifier)?;
         self.validate_approver_bindings(classifier)?;
         self.validate_principal_kinds(classifier)
+    }
+
+    /// Whether an active person administers the store, by a role of any source. No operation
+    /// takes the last one away, whoever sends it and however many people it changes
+    /// (MEDULLA-IDENTITY-R765.12).
+    pub(super) fn has_active_administrator(&self, classifier: &dyn ScopeClassifier) -> bool {
+        self.users.values().any(|user| {
+            let (roles, _) = self.effective_roles(&user.principal_id);
+            user.kind == UserKind::Human
+                && user.status.is_active()
+                && self
+                    .scopes_of(&roles, classifier)
+                    .contains(IDENTITY_ADMIN_SCOPE)
+        })
     }
 
     /// Every role scope is registered.

@@ -84,6 +84,9 @@ pub(super) fn ctx_at(now_ms: u64) -> ApplyContext<'static> {
     ApplyContext {
         now_ms,
         classifier: &TestRegistry,
+        // The callers these tests do not manage stand for the engine's System identity. The
+        // tests of the engine cover the callers without a standing.
+        engine: Some(AdmittedBy::System),
     }
 }
 

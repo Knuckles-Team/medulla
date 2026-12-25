@@ -13,10 +13,15 @@
 
 use std::sync::Arc;
 
+use medulla_identity_core_types::identity::ops::IdpOp;
+use medulla_identity_core_types::identity::provider_settings::{
+    secret_field, secret_field_refusal,
+};
 use medulla_protocol_types_result_contract::result_contract::security::Identity as IdentityResult;
 use tokio::sync::RwLock;
 use {
     medulla_identity_core_types::identity::IdentityOp,
+    medulla_identity_core_types::identity::IdentityRefusal,
     medulla_identity_core_types::identity::IdentityStamp,
 };
 
@@ -58,17 +63,30 @@ pub async fn stamp_identity(
     let mut derived = IdentityStamp::for_actor(identity_actor(context));
     let server = state.read().await.context.clone();
     derived.session_tenant = resolution_context::record_tenant(&server, context);
-    let (store, service_secret) = {
+    let (store, service_secret, engine) = {
         let guard =
             medulla_server_graph_request_boundary::dispatch::shared::timed_read(state).await;
         (
             guard.isolation.rbac().identity_store().clone(),
             guard.auth_secret.clone(),
+            guard
+                .isolation
+                .identity_standing(&derived.actor.principal_id),
         )
     };
-    store
-        .authorize(op, &derived, &medulla_capabilities::scopes::ScopeRegistry)
-        .map_err(|refusal| refusal.to_string())?;
+    let registry = medulla_capabilities::scopes::ScopeRegistry;
+    if let Err(refusal) = store.authorize(op, &derived, &registry, engine) {
+        let guard =
+            medulla_server_graph_request_boundary::dispatch::shared::timed_read(state).await;
+        record_refusal(&guard, op, &derived);
+        return Err(refusal.to_string());
+    }
+    if let IdentityOp::Idp(IdpOp::Upsert { request }) = op {
+        // The store refuses it too; only here the answer can name the field.
+        if let Ok(Some(field)) = secret_field(&request.config_json) {
+            return Err(secret_field_refusal(&field));
+        }
+    }
     let mut owned = op.clone();
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     #[cfg(any(test, feature = "test-support"))]
@@ -95,6 +113,15 @@ pub async fn stamp_identity(
     Ok(())
 }
 
+/// Offer a refusal for want of authority to the sample the audit trail keeps.
+fn record_refusal(state: &ServerState, op: &IdentityOp, stamp: &IdentityStamp) {
+    state.isolation.offer_denial(
+        &stamp.actor.principal_id,
+        op.name(),
+        IdentityRefusal::NotAuthorized.as_str(),
+    );
+}
+
 /// Apply one stamped identity op.
 pub async fn dispatch_identity(
     state: &Arc<RwLock<ServerState>>,
@@ -114,6 +141,14 @@ pub async fn dispatch_identity(
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let outcome =
         resolution_context::apply_and_compose(&mut guard, &op, &stamp, context, authority, now_ms);
+    let refused = IdentityRefusal::NotAuthorized.as_str();
+    if authority == ElevationStampAuthority::External
+        && outcome
+            .as_ref()
+            .is_err_and(|error| error.starts_with(refused))
+    {
+        record_refusal(&guard, &op, &stamp);
+    }
     let outcome = mfa_totp::finish(&guard, &op, &stamp, now_ms, outcome);
     guard.publish_identity_view();
     drop(guard);
