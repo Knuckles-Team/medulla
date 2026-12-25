@@ -269,7 +269,7 @@ const FAMILIES: &[QuestionKind] = &[
 ];
 
 /// The families with their own bench fixture instead of the generic one:
-/// `bench_topology_admit`, `bench_tool_relevance_cap`,
+/// `bench_topology_admit`, `bench_tool_relevance_fleet`,
 /// `bench_capability_designation`, `bench_skill_evolution`, `bench_merge_arming` and
 /// `bench_defect_triage` (`ProgramLookup` is listed by `bench_program_lookup`).
 const OWN_FIXTURE_FAMILIES: &[QuestionKind] = &[
@@ -1079,10 +1079,14 @@ fn bench_task_plan_bounds(
     );
 }
 
-/// The `decide/tool_relevance_cap` group (MEDULLA-DECISION-ENGINE-R134.751): a
-/// visible catalog of `tool_subset.max_tools` (default 10000) tools with the
-/// tool index cache warm, ranked through the served path.
-fn bench_tool_relevance_cap(
+/// Tools the `decide/tool_relevance_fleet` group serves: more than the connectors of one
+/// installation state together.
+const FLEET_TOOLS: usize = 25_000;
+
+/// The `decide/tool_relevance_fleet` group (MEDULLA-DECISION-ENGINE-R134.751): a
+/// visible catalog of [`FLEET_TOOLS`] tools with the tool index cache warm,
+/// ranked through the served path.
+fn bench_tool_relevance_fleet(
     c: &mut Criterion,
     rt: &Runtime,
     report: &mut BTreeMap<String, serde_json::Value>,
@@ -1092,10 +1096,8 @@ fn bench_tool_relevance_cap(
     use medulla_persistence_records::agent_component::test_component_draft;
 
     let (h, mut asked) = rt.block_on(fixture(QuestionKind::ToolRelevance));
-    // The cap is the knob default; the catalog holds exactly that many tools.
-    let cap = 10_000;
-    for index in 0..cap {
-        let id = format!("tool-cap-{index:05}");
+    for index in 0..FLEET_TOOLS {
+        let id = format!("tool-fleet-{index:06}");
         let mut draft = test_component_draft(TENANT, &id);
         draft.summary = format!("tool number {index} handles topic{} requests", index % 97);
         draft.facts = AgentComponentFacts::Tool {
@@ -1127,9 +1129,11 @@ fn bench_tool_relevance_cap(
             task_text: "handles topic5 requests".to_string(),
             task_embedding: None,
             agent_role_iri: String::new(),
-            top_k: 12,
-            context_budget_tokens: 4000,
+            top_k: 50,
+            context_budget_tokens: u32::MAX,
             required_capabilities: BoundedVec::default(),
+            servers: None,
+            tools: None,
         })),
     }])
     .unwrap();
@@ -1137,9 +1141,9 @@ fn bench_tool_relevance_cap(
     let response = decide(rt, &h, &asked);
     assert!(
         response.error.is_none(),
-        "tool_relevance_cap fixture: {response:?}"
+        "tool_relevance_fleet fixture: {response:?}"
     );
-    let group_name = "decide/tool_relevance_cap".to_string();
+    let group_name = "decide/tool_relevance_fleet".to_string();
     let mut group = c.benchmark_group(&group_name);
     group.bench_function("served", |b| b.iter(|| black_box(decide(rt, &h, &asked))));
     group.finish();
@@ -4105,7 +4109,7 @@ fn bench_decide(c: &mut Criterion) {
     bench_defect_triage(c, &rt, &mut report);
     bench_writeback_queue(c, &rt, &mut report);
     bench_task_plan_bounds(c, &rt, &mut report);
-    bench_tool_relevance_cap(c, &rt, &mut report);
+    bench_tool_relevance_fleet(c, &rt, &mut report);
     bench_program_lookup(c, &rt, &mut report);
     bench_capability_designation(c, "decide/capability_designation", 100_000, &mut report);
     bench_capability_designation(

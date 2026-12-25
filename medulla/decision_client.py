@@ -578,6 +578,8 @@ def tool_assignment_request(
     context_budget_tokens: int = 1000,
     required_capabilities: Sequence[str] = (),
     task_embedding: Sequence[int] | None = None,
+    servers: Sequence[str] | None = None,
+    tools: Sequence[str] | None = None,
     policy: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a ``ToolRelevance`` question over the tenant's published tools.
@@ -585,7 +587,9 @@ def tool_assignment_request(
     The typed ``tool_assignment`` parameter carries the task, the role (empty
     for the whole catalog), the ``top_k`` and the token budget; the engine
     ranks the published ``Tool`` components through its tool index. The
-    optional embedding is ``Q32`` integers, never floats.
+    optional embedding is ``Q32`` integers, never floats. ``servers`` names the
+    servers whose tools take part and ``tools`` single tools beside them;
+    without both the whole catalog is asked, and an empty list asks nothing.
     """
     body = {
         "schema_version": 1,
@@ -596,6 +600,10 @@ def tool_assignment_request(
         "context_budget_tokens": context_budget_tokens,
         "required_capabilities": list(required_capabilities),
     }
+    if servers is not None:
+        body["servers"] = list(servers)
+    if tools is not None:
+        body["tools"] = list(tools)
     return decide_request(
         tenant_id,
         (question_id, "tool_relevance", "ordinary"),

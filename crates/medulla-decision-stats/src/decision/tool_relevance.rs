@@ -2,7 +2,7 @@
 //! (MEDULLA-DECISION-ENGINE-R134.110.2).
 //!
 //! Pure and deterministic: no clock, no store, no I/O. The lexical arm is the
-//! candidate-local [`bm25::scores`] over each tool's name and description; the
+//! candidate-local BM25 of a [`WordIndex`] over each tool's name and description; the
 //! embedding arm is the cosine similarity between Q32 integer embeddings. The
 //! arms fuse by reciprocal rank. Only visible tools, inside the role allowlist,
 //! take part, so an invisible tool never moves a score.
@@ -19,8 +19,9 @@ use medulla_decision_types::decision::tool_relevance::{
 };
 use medulla_types_contract::contract::BoundedVec;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use {crate::decision::quant, medulla_decision_stats_records::decision::bm25};
+use {crate::decision::quant, medulla_decision_stats_records::decision::bm25::WordIndex};
 
 /// One tool of the index with its stored embedding and visibility.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,6 +29,9 @@ pub struct IndexedTool {
     pub entry: ToolEntry,
     /// The stored Q32 embedding of the tool, when it has one.
     pub embedding: Option<Vec<i64>>,
+    /// The connector whose pack holds the tool, else its server: what a question names in
+    /// `servers`.
+    pub connector: String,
     /// Whether the requesting principal may see the tool.
     pub visible: bool,
 }
@@ -59,76 +63,146 @@ fn cosine_q32(task: &[i64], tool: &[i64]) -> Result<i64, ToolRelevanceError> {
     quantise((dot as f64 / norm).clamp(-1.0, 1.0))
 }
 
-/// 1-based ranks of `scored` (id, score) pairs, best first, ties by id.
+/// The tools of one tenant, sorted by tool id, with the word index over their names and
+/// descriptions. It is built once per catalog; a question reads the lists of its own words, so
+/// the number of tools bounds no question.
+#[derive(Debug, Clone, Default)]
+pub struct ToolCatalog {
+    tools: Vec<Arc<IndexedTool>>,
+    words: WordIndex,
+    unpriced: Vec<UnpricedTool>,
+}
+
+/// A visible tool that states no schema size. A budget can not count it, so it is never ranked,
+/// and each answer says how many of them it left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnpricedTool {
+    pub tool_id: String,
+    /// As in [`IndexedTool::connector`].
+    pub connector: String,
+}
+
+/// Which tools a question may see: what its role allows, of the servers and single tools it names.
+struct Asked {
+    allowed: Option<BTreeSet<String>>,
+    servers: Option<BTreeSet<String>>,
+    single: Option<BTreeSet<String>>,
+}
+
+impl Asked {
+    fn new(request: &ToolAssignmentRequest, allowlist: Option<&[String]>) -> Self {
+        let names = |list: &[String]| -> BTreeSet<String> { list.iter().cloned().collect() };
+        Self {
+            allowed: allowlist.map(names),
+            servers: request.servers.as_ref().map(|list| names(list.as_slice())),
+            single: request.tools.as_ref().map(|list| names(list.as_slice())),
+        }
+    }
+
+    fn sees(&self, tool_id: &str, connector: &str) -> bool {
+        let names = |set: &Option<BTreeSet<String>>, name: &str| {
+            set.as_ref().is_some_and(|set| set.contains(name))
+        };
+        let all = self.servers.is_none() && self.single.is_none();
+        (self.allowed.is_none() || names(&self.allowed, tool_id))
+            && (all || names(&self.servers, connector) || names(&self.single, tool_id))
+    }
+}
+
+impl ToolCatalog {
+    pub fn new(mut tools: Vec<Arc<IndexedTool>>, unpriced: Vec<UnpricedTool>) -> Self {
+        tools.sort_by(|a, b| a.entry.tool_id.cmp(&b.entry.tool_id));
+        let words = WordIndex::new(
+            tools
+                .iter()
+                .map(|tool| format!("{} {}", tool.entry.name, tool.entry.description)),
+        );
+        Self {
+            tools,
+            words,
+            unpriced,
+        }
+    }
+
+    /// Every tool, sorted by tool id.
+    pub fn tools(&self) -> &[Arc<IndexedTool>] {
+        &self.tools
+    }
+
+    pub fn tool(&self, tool_id: &str) -> Option<&IndexedTool> {
+        self.tools
+            .binary_search_by(|tool| tool.entry.tool_id.as_str().cmp(tool_id))
+            .ok()
+            .map(|at| self.tools[at].as_ref())
+    }
+
+    /// Per tool, whether this question may see it.
+    fn seen(&self, request: &ToolAssignmentRequest, allowlist: Option<&[String]>) -> Vec<bool> {
+        let asked = Asked::new(request, allowlist);
+        self.tools
+            .iter()
+            .map(|tool| tool.visible && asked.sees(&tool.entry.tool_id, &tool.connector))
+            .collect()
+    }
+
+    /// The tools this question may see that have no known cost, so that no ranking holds them.
+    pub fn left_out<'a>(
+        &'a self,
+        request: &ToolAssignmentRequest,
+        allowlist: Option<&[String]>,
+    ) -> Vec<&'a str> {
+        let asked = Asked::new(request, allowlist);
+        self.unpriced
+            .iter()
+            .filter(|tool| asked.sees(&tool.tool_id, &tool.connector))
+            .map(|tool| tool.tool_id.as_str())
+            .collect()
+    }
+}
+
+/// The 1-based rank of each scored tool, by position; equal scores keep the order of the ids.
 fn ranks<S: Copy>(
-    mut scored: Vec<(String, S)>,
+    mut scored: Vec<(u32, S)>,
+    tools: usize,
     order: impl Fn(&S, &S) -> Ordering,
-) -> Vec<(String, u32)> {
-    scored.sort_by(|(a_id, a), (b_id, b)| order(b, a).then_with(|| a_id.cmp(b_id)));
-    scored
-        .into_iter()
-        .enumerate()
-        .map(|(index, (id, _))| (id, u32::try_from(index + 1).unwrap_or(u32::MAX)))
-        .collect()
-}
-
-fn rank_of(ranks: &[(String, u32)], tool_id: &str) -> Option<u32> {
+) -> Vec<Option<u32>> {
+    scored.sort_by(|(a_at, a), (b_at, b)| order(b, a).then_with(|| a_at.cmp(b_at)));
+    let mut ranks = vec![None; tools];
+    for (index, (at, _)) in scored.into_iter().enumerate() {
+        ranks[at as usize] = Some(u32::try_from(index + 1).unwrap_or(u32::MAX));
+    }
     ranks
-        .iter()
-        .find(|(id, _)| id == tool_id)
-        .map(|(_, rank)| *rank)
 }
 
-/// Rank the tools of `tools` for `request` by reciprocal-rank fusion of the
+/// Rank the tools of `catalog` for `request` by reciprocal-rank fusion of the
 /// lexical and embedding arms.
 ///
 /// `allowlist` is the `toolset_refs` of the role's published toolset; `None`
 /// applies no allowlist. `rrf_k` is the knob `tool_relevance.rrf_k`. The result
-/// holds every allowed visible tool, best first: fused score descending, then
+/// holds every tool the question may see, best first: fused score descending, then
 /// tool id. `relevance_q32` is the fused score over its maximum
 /// (`arms / (rrf_k + 1)`), a Q32 value in `[0, 1]`. A tool embedding whose length
 /// differs from the task embedding is `EMBEDDING_DIMENSION_MISMATCH`.
 pub fn fuse_tool_ranks(
-    tools: &[IndexedTool],
+    catalog: &ToolCatalog,
     request: &ToolAssignmentRequest,
     allowlist: Option<&[String]>,
     rrf_k: u32,
 ) -> Result<Vec<AssignedTool>, ToolRelevanceError> {
-    let allowed_ids: Option<BTreeSet<&str>> =
-        allowlist.map(|ids| ids.iter().map(String::as_str).collect());
-    let mut allowed: Vec<&IndexedTool> = tools
-        .iter()
-        .filter(|tool| tool.visible)
-        .filter(|tool| {
-            allowed_ids
-                .as_ref()
-                .is_none_or(|ids| ids.contains(tool.entry.tool_id.as_str()))
-        })
-        .collect();
-    allowed.sort_by(|a, b| a.entry.tool_id.cmp(&b.entry.tool_id));
+    let seen = catalog.seen(request, allowlist);
+    let tools = catalog.tools.len();
 
     // Lexical arm: only a tool with a positive score has a lexical rank.
-    let documents: Vec<String> = allowed
-        .iter()
-        .map(|tool| format!("{} {}", tool.entry.name, tool.entry.description))
-        .collect();
-    let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
-    let lexical = ranks(
-        allowed
-            .iter()
-            .zip(bm25::scores(&documents, &request.task_text))
-            .filter(|(_, score)| *score > 0.0)
-            .map(|(tool, score)| (tool.entry.tool_id.clone(), score))
-            .collect(),
-        |a: &f64, b: &f64| a.total_cmp(b),
-    );
+    let mut found = catalog.words.scores(&request.task_text, &seen);
+    found.retain(|(_, score)| *score > 0.0);
+    let lexical = ranks(found, tools, |a: &f64, b: &f64| a.total_cmp(b));
 
     // Embedding arm: only when the task carries an embedding.
     let embedding = match request.task_embedding.as_ref() {
         None => None,
         Some(task) => {
             let mut scored = Vec::new();
-            for tool in &allowed {
+            for (at, tool) in catalog.tools.iter().enumerate().filter(|(at, _)| seen[*at]) {
                 let Some(stored) = tool.embedding.as_deref() else {
                     continue;
                 };
@@ -139,22 +213,18 @@ pub fn fuse_tool_ranks(
                         tool: stored.len(),
                     });
                 }
-                scored.push((
-                    tool.entry.tool_id.clone(),
-                    cosine_q32(task.as_slice(), stored)?,
-                ));
+                scored.push((at as u32, cosine_q32(task.as_slice(), stored)?));
             }
-            Some(ranks(scored, |a: &i64, b: &i64| a.cmp(b)))
+            Some(ranks(scored, tools, |a: &i64, b: &i64| a.cmp(b)))
         }
     };
 
     let arms = if embedding.is_some() { 2.0 } else { 1.0 };
     let k = f64::from(rrf_k);
-    let mut ranked = Vec::with_capacity(allowed.len());
-    for tool in &allowed {
-        let id = tool.entry.tool_id.as_str();
-        let lexical_rank = rank_of(&lexical, id);
-        let embedding_rank = embedding.as_ref().and_then(|ranks| rank_of(ranks, id));
+    let mut ranked = Vec::new();
+    for (at, tool) in catalog.tools.iter().enumerate().filter(|(at, _)| seen[*at]) {
+        let lexical_rank = lexical[at];
+        let embedding_rank = embedding.as_ref().and_then(|ranks| ranks[at]);
         let fused: f64 = [lexical_rank, embedding_rank]
             .into_iter()
             .flatten()
@@ -277,8 +347,17 @@ mod tests {
                 token_cost: 100,
             },
             embedding,
+            connector: id.into(),
             visible: true,
         }
+    }
+
+    fn catalog_of(tools: Vec<IndexedTool>) -> ToolCatalog {
+        ToolCatalog::new(tools.into_iter().map(Arc::new).collect(), Vec::new())
+    }
+
+    fn catalog() -> ToolCatalog {
+        catalog_of(tools())
     }
 
     fn request(text: &str, embedding: Option<Vec<i64>>) -> ToolAssignmentRequest {
@@ -290,10 +369,12 @@ mod tests {
             top_k: 10,
             context_budget_tokens: 1000,
             required_capabilities: BoundedVec::default(),
+            servers: None,
+            tools: None,
         }
     }
 
-    fn catalog() -> Vec<IndexedTool> {
+    fn tools() -> Vec<IndexedTool> {
         vec![
             tool(
                 "t1",
@@ -347,7 +428,7 @@ mod tests {
         assert!(ranked[0].relevance_q32 > ranked[1].relevance_q32);
 
         // An invisible tool, however good its text, leaves every score unchanged.
-        let mut with_hidden = catalog();
+        let mut with_hidden = tools();
         let mut hidden = tool(
             "t0",
             "export_quarterly_report",
@@ -356,13 +437,35 @@ mod tests {
         );
         hidden.visible = false;
         with_hidden.push(hidden);
-        let again = fuse_tool_ranks(&with_hidden, &request, None, 60).unwrap();
+        let again = fuse_tool_ranks(&catalog_of(with_hidden), &request, None, 60).unwrap();
         assert_eq!(again, ranked);
 
         // The role allowlist filters first: t1 is not in it, so it never ranks.
         let allow = vec!["t2".to_string(), "t3".to_string()];
         let restricted = fuse_tool_ranks(&catalog(), &request, Some(&allow), 60).unwrap();
         assert_eq!(ids(&restricted), ["t3", "t2"]);
+
+        // The servers of the question filter in the same way: the scores are those of a
+        // catalog that holds nothing else. No server named means no tool.
+        let mut within = request.clone();
+        within.servers = Some(BoundedVec::new(vec!["t2".into(), "t3".into()]).unwrap());
+        assert_eq!(
+            fuse_tool_ranks(&catalog(), &within, None, 60).unwrap(),
+            restricted
+        );
+        // Single tools take part beside the servers, or alone.
+        within.servers = Some(BoundedVec::new(vec!["t2".into()]).unwrap());
+        within.tools = Some(BoundedVec::new(vec!["t3".into()]).unwrap());
+        let beside = fuse_tool_ranks(&catalog(), &within, None, 60).unwrap();
+        within.servers = None;
+        within.tools = Some(BoundedVec::new(vec!["t2".into(), "t3".into()]).unwrap());
+        let alone = fuse_tool_ranks(&catalog(), &within, None, 60).unwrap();
+        assert_eq!((&beside, &alone), (&restricted, &restricted));
+        within.tools = None;
+        within.servers = Some(BoundedVec::default());
+        assert!(fuse_tool_ranks(&catalog(), &within, None, 60)
+            .unwrap()
+            .is_empty());
 
         // Without a task embedding the lexical arm alone ranks, and relevance
         // is scaled by one arm.

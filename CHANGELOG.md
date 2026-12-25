@@ -16,6 +16,16 @@ the events of an import say in the header `revisions` how many there are. A pack
 components it changed, so the size of a pack is not bounded by the events it writes. No method shows
 the content of these events to a caller (MEDULLA-DECISION-ENGINE-R073.1).
 
+## Tool search (3.3.6): the best tools of an installation of any size
+
+`Decide` with `ToolRelevance` ranks every tool of a tenant, however many there are.
+`CATALOG_TOO_LARGE` and the knob `tool_subset.max_tools` are gone. A word index per tenant answers a
+question from the lists of its own words, and a question reads the heads of the components alone to
+learn whether something changed. `servers` and `tools` in the request name what the asker may see;
+the scores and the best `top_k` are those of these tools. The knob `tool_relevance.top_k` is 50 by
+default, so the request decides how many it gets (MEDULLA-DECISION-ENGINE-R134.110,
+MEDULLA-DECISION-ENGINE-R134.751).
+
 ## Security (3.3.6): an answer made from rows holds only what its caller may read
 
 These methods answer from the rows their caller may read; private rows of others, rows with a marking

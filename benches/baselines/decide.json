@@ -15,9 +15,9 @@
     "decide/process_plan": {
       "p99_ms": 30.0
     },
-    "decide/tool_relevance_cap": {
+    "decide/tool_relevance_fleet": {
       "p50_ms": 40.0,
-      "p99_ms": 150.0,
+      "p99_ms": 100.0,
       "peak_mib": 64.0
     },
     "decide/population_drift_kernel": {
