@@ -85,3 +85,49 @@ where
     }
     Ok(inserted)
 }
+
+/// The keys of a table whose values an `INSERT` gives itself. A second write of the same rows
+/// meets such a key; a value the engine allocates is new each time (MEDULLA-IDENTITY-R760.29).
+pub(super) struct GivenKeys {
+    keys: Vec<Vec<usize>>,
+}
+
+impl GivenKeys {
+    pub(super) fn read_in(
+        wtx: &SqlWrite<'_>,
+        tenant_scope: &str,
+        schema: &TableSchema,
+        targets: &[usize],
+    ) -> Result<Self, String> {
+        let table = schema.name.as_str();
+        let constraints = medulla_table_constraints::unique::unique_check_groups(table, schema)
+            .into_iter()
+            .map(|(columns, _)| columns);
+        let indexes = TableIndexes::read_in(wtx, tenant_scope, table)?.secondary;
+        let unique = indexes
+            .iter()
+            .filter(|index| index.unique && index.predicate.is_none())
+            .filter_map(|index| {
+                let columns = index.columns.iter();
+                columns.map(|c| schema.column_index(&c.name)).collect()
+            });
+        let given = |column: &usize| targets.contains(column) || !schema.columns()[*column].serial;
+        Ok(Self {
+            keys: constraints
+                .chain(unique)
+                .filter(|columns: &Vec<usize>| columns.iter().all(given))
+                .collect(),
+        })
+    }
+
+    /// Note a write that holds a row without such a key.
+    pub(super) fn note_doubles(&self, rows: &[Vec<Cell>]) {
+        let keyed = |row: &Vec<Cell>| {
+            let given = |column: &usize| !matches!(row[*column], Cell::Null);
+            self.keys.iter().any(|key| key.iter().all(given))
+        };
+        if !rows.iter().all(keyed) {
+            medulla_semantic_index::unreadable::note_doubles(authority::SQL_STEP);
+        }
+    }
+}

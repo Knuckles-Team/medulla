@@ -2602,6 +2602,7 @@ mod tests {
     use crate::sql_tables::test_persist_dir;
     use medulla_kernel::test_rendezvous::{join_bounded, recv_within};
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use std::sync::Arc;
 
     const SEMANTIC_CURSOR_SECRET: &[u8; 32] = b"semantic-cursor-test-secret-0001";
     const OTHER_SEMANTIC_CURSOR_SECRET: &[u8; 32] = &[7; 32];
@@ -2756,6 +2757,65 @@ mod tests {
         });
         assert_eq!(refused, Err("WRITE_CONFLICT: lost".to_string()));
         assert!(!written.load(std::sync::atomic::Ordering::Acquire));
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.29
+    #[test]
+    fn a_refusal_says_which_stored_rows_a_new_request_would_store_twice() {
+        let dir = test_persist_dir();
+        let alice = authority("alice", "tenant-doubles");
+        let serial = Column {
+            serial: true,
+            ..Column::new("n", ColumnType::BigInt, false, true)
+        };
+        let tables = [
+            schema(
+                "keyed",
+                vec![
+                    Column::new("id", ColumnType::Text, false, true),
+                    text_col("v"),
+                ],
+            ),
+            schema("plain", vec![text_col("v")]),
+            schema("counted", vec![serial, text_col("v")]),
+        ];
+        for table in &tables {
+            create_owned_table(&alice, &dir, table, false).unwrap();
+        }
+        // The answer of a request that stored one row and lost its rights before its next step.
+        let answer = |table: &str, columns: &[&str]| {
+            let columns: Vec<String> = columns.iter().map(|name| name.to_string()).collect();
+            let row = vec![Value::String("x".to_string()); columns.len()];
+            let store = crate::sql_tables::tenant_table_store(alice.tenant_scope(), &dir).unwrap();
+            let batch = cross_resource_sql_batch(&alice, &store, table, "doubles");
+            let mut statement = TableTxn::new();
+            statement.push(TxnOp::Insert {
+                table: table.to_string(),
+                col_order: columns,
+                rows: vec![row],
+            });
+            let rights = Arc::new(Lost(std::sync::atomic::AtomicBool::new(false)));
+            let request = async {
+                store.commit_txn_batch(&statement, &batch, 18).unwrap();
+                rights.0.store(true, std::sync::atomic::Ordering::Release);
+                medulla_server_api::request_scope::admit_rights().unwrap_err();
+                medulla_server_api::request_scope::refused_for_rights().unwrap()
+            };
+            let scope =
+                medulla_server_api::request_scope::watched_on(Some(rights.clone()), request);
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap();
+            runtime.block_on(scope).0
+        };
+        let twice = "Stored already, and would be stored twice by a new request: SQL tables";
+        let keyed = answer("keyed", &["id", "v"]);
+        assert!(keyed.contains("SQL tables (1)"), "{keyed}");
+        assert!(!keyed.contains("twice"), "{keyed}");
+        for table in ["plain", "counted"] {
+            let answer = answer(table, &["v"]);
+            assert!(answer.ends_with(twice), "{table}: {answer}");
+        }
     }
 
     // ── two actors in one tenant share a granted table ──────────────────────

@@ -4781,7 +4781,8 @@ fn insert_plain_in(
     // Resolve each named insert column to a schema index.
     let targets = resolve_targets(&schema, table, col_order)?;
 
-    row_insert::insert_rows_in(
+    let keys = row_insert::GivenKeys::read_in(wtx, tenant_scope, &schema, &targets)?;
+    let inserted = row_insert::insert_rows_in(
         wtx,
         row_insert::InsertTarget {
             tenant_scope,
@@ -4791,7 +4792,9 @@ fn insert_plain_in(
         rows,
         |schema, row, alloc| build_insert_cells(schema, col_order, &targets, row, alloc),
         |cells| rmp_serde::to_vec_named(cells).map_err(|e| format!("encode row: {e}")),
-    )
+    )?;
+    keys.note_doubles(&inserted);
+    Ok(inserted)
 }
 
 /// Resolve a named insert column list to schema indices (shared by the plain and
@@ -4965,6 +4968,8 @@ fn insert_on_conflict_in(
         &out.index_changes,
         &out.affected,
     )?;
+    row_insert::GivenKeys::read_in(wtx, tenant_scope, &ctx.schema, &ctx.targets)?
+        .note_doubles(&out.affected);
     Ok(out.affected)
 }
 

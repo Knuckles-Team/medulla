@@ -181,6 +181,11 @@ pub fn settle_rights() -> Result<(), String> {
     rights_at_commit().settle()
 }
 
+/// Note that the write the running request makes in `place` is not safe to repeat.
+pub fn note_doubles(place: &str) {
+    rights_at_commit().doubles(place);
+}
+
 /// Note that the running request stored something in `place`.
 pub fn note_stored(place: &str) {
     rights_at_commit().stored(place);
