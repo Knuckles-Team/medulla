@@ -59,7 +59,6 @@ use medulla_jobs::model::InputSnapshotHandle;
 use medulla_jobs::store::{JobStore, SubmitSpec};
 use medulla_types_contract::contract::Nonce;
 use medulla_types_contract::engine_hold_machine::EngineWork;
-use medulla_types_contract::schedule_machine::ScheduleEvent;
 use medulla_work_types::jobs::JobKind;
 use medulla_work_types::jobs::JobOp;
 use medulla_work_types::jobs::SubmitJobSpec;
@@ -591,10 +590,17 @@ pub async fn handle(
             schedules::update(schedule_call(), graph, name, spec, task_kind, policy).await
         }
         JobOp::SchedulePause { graph, name } => {
-            schedules::set_state(schedule_call(), graph, name, ScheduleEvent::Pause, None).await
+            schedules::set_state(schedule_call(), graph, name, schedules::Switch::Pause, None).await
         }
         JobOp::ScheduleResume { graph, name, seen } => {
-            schedules::set_state(schedule_call(), graph, name, ScheduleEvent::Resume, seen).await
+            schedules::set_state(
+                schedule_call(),
+                graph,
+                name,
+                schedules::Switch::Resume,
+                seen,
+            )
+            .await
         }
         JobOp::ScheduleDelete { graph, name } => {
             schedules::delete(schedule_call(), graph, name).await

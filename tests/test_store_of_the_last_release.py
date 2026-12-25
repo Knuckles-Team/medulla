@@ -155,9 +155,12 @@ DIFFERENCES: dict[str, set[str]] = {
         "read reservation: ok.tombstone",
         # A stored query one may not see answers as a name that does not exist.
         "read mine of agent:proposer: error",
-        # An enabled schedule of 3.3.5 names no agent and waits, paused, for its owner.
+        # A schedule of 3.3.5 names no agent and waits for its owner. A paused one is
+        # paused again once its owner is recorded.
         "read schedule nightly: ok.state",
+        "read schedule once: ok.state",
         "read schedules: ok.schedules.0.state",
+        "read schedules: ok.schedules.1.state",
         "read schedules: ok.schedules.2.state",
         "read weekly of usr:member: ok.state",
         "read weekly of usr:second: ok.state",

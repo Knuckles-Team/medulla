@@ -375,7 +375,7 @@ def test_a_replacement_drops_no_access_key(
     _write(people.clients["b"], way, node, {**row, "text": "new"})
     assert _access(people, node) == before
     assert people.readers(node) == readers
-    # The reader that wrote the row gained nothing: it still can not open it to more readers.
+    # The reader that wrote the row gained nothing: it can not open it to more readers.
     for opened in ({"_shared_scope": "commons"}, {"_grants": [people.names["a"]]}):
         with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
             _write(people.clients["b"], way, node, {**row, **opened})
@@ -488,9 +488,9 @@ def test_a_schedule_of_an_earlier_release_waits_until_its_owner_resumes_it(
     name, node = older_schedule
     owner, other = people.clients["owner"].jobs, people.clients["b"].jobs
     waiting = owner.schedule_get(GRAPH, name)
-    assert waiting["state"] == "paused"
+    assert waiting["state"] == "awaiting_owner"
     listed = owner.schedule_list(GRAPH)["schedules"]
-    assert [row["state"] for row in listed if row["name"] == name] == ["paused"]
+    assert [row["state"] for row in listed if row["name"] == name] == ["awaiting_owner"]
     # Its windows are recorded with the reason, and none fires.
     refused = ("refused", "SCHEDULE_NO_ORIGINATOR")
     _until(lambda: refused in _outcomes(people, name))
