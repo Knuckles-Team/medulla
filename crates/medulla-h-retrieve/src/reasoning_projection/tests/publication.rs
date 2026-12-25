@@ -34,7 +34,7 @@ async fn unpublished(name: &str) -> Unpublished {
     let context = Arc::new(ProjectionContext {
         persistence,
         persist_dir: Some(root_str),
-        graphs: vec![(graph.clone(), core.clone())],
+        graphs: vec![held(&graph, &core)],
         clock: current_time_ms,
     });
     Unpublished {
@@ -53,7 +53,7 @@ impl Unpublished {
             let now = current_time_ms();
             let mut budget =
                 OutboxClaimBudget::new(CLAIM_SWEEP_LIMIT, CLAIM_LEASE_MS, now).unwrap();
-            process_graph(&context, &graph, &core, &mut budget).await
+            process_graph(&context, &held(&graph, &core), &mut budget).await
         })
     }
 
