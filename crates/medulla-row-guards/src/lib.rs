@@ -15,6 +15,7 @@ pub(crate) use medulla_kernel::{graph_delta, kernel};
 pub(crate) use medulla_protocol_types::protocol;
 
 pub mod authority_guard;
+pub mod domain_guard;
 pub mod governance_guard;
 pub mod ingest_rows;
 pub mod sealed_guard;

@@ -277,6 +277,7 @@ impl RowWriter<'_> {
                 return Err(absent(&node_id));
             }
         }
+        self.refuse_domain_of_others(reader, method)?;
         if let Method::Batch { operations } = method {
             for operation in operations {
                 self.refuse_unprivileged(reader, &Method::from(operation), false)?;
@@ -343,6 +344,40 @@ impl RowWriter<'_> {
                 own_metadata,
             },
         )
+    }
+
+    /// Refuse a write that puts a row of somebody else into a business domain, or takes it out of
+    /// one (MEDULLA-TYPED-PACKS-R802.11): the domain names who reviews the row. Its owner writes
+    /// the edge, and the synchronization of a source for a row it brought in.
+    fn refuse_domain_of_others(
+        &self,
+        reader: &RowReader<'_>,
+        method: &Method,
+    ) -> Result<(), String> {
+        // A domain the writer cannot read is refused as an absent row.
+        if matches!(method, Method::RemoveNode { node_id } if reader.hides(node_id)) {
+            return Ok(());
+        }
+        for source in medulla_row_guards::domain_guard::sources_judged(reader.core, method)? {
+            let Some(stored) = reader.core.stored(&source)? else {
+                continue;
+            };
+            if medulla_row_guards::authority_guard::row_owned_by(&stored, self.agent)
+                || self.follows_the_source(&stored)
+            {
+                continue;
+            }
+            // Who removes a domain is not told of a member it cannot read.
+            if reader.hides(&source) && !matches!(method, Method::RemoveNode { .. }) {
+                return Err(absent(&source));
+            }
+            return Err(
+                "ACCESS_DENIED: the business domain of a row names who reviews it: only the owner \
+                 of the row or an administrator changes it"
+                    .to_string(),
+            );
+        }
+        Ok(())
     }
 
     /// Whether `row` is a record of principal metadata as the admission stamps it for the writer.
@@ -498,6 +533,9 @@ impl RowWriter<'_> {
             refuse_log_changes(stored, operations)?;
         }
         for operation in operations {
+            if !reader.privileged {
+                self.refuse_domain_of_others(&reader, operation)?;
+            }
             let (id, written) = match operation {
                 Method::AddNode {
                     node_id,
@@ -2023,6 +2061,8 @@ impl RowJudge<'_> {
         for operation in operations {
             if !self.privileged {
                 refuse_marked_edge(operation)?;
+                self.writer
+                    .refuse_domain_of_others(&self.reader, operation)?;
             }
             match operation {
                 Method::AddNode {
