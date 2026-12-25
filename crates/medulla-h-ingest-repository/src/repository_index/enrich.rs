@@ -1105,7 +1105,7 @@ mod worker {
     }
 
     #[cfg(all(test, feature = "ast", feature = "jobs", feature = "security"))]
-    mod served;
+    mod served_tests;
 
     #[cfg(test)]
     mod tests {

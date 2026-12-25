@@ -12,6 +12,7 @@ use medulla_mutation_types::mutation_outbox::{
 };
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::batch_compile::{compile_methods, CompileBatch};
+use medulla_server_api::repository_enrichment::RepositoryEnrichmentPolicy;
 use medulla_server_auth::auth::{build_shared_test_request, dispatch_test_on_heap};
 use medulla_server_blob::blob::BlobStateExt;
 use medulla_types_contract::contract::BoundedVec;
@@ -92,23 +93,6 @@ impl Log {
     }
 }
 
-fn configure_policy(on: bool) {
-    let digest = "a".repeat(64);
-    for (name, value) in [
-        ("POLICY_DIGEST", digest.as_str()),
-        ("MODEL_DIGEST", digest.as_str()),
-        ("BUDGET_UNITS", "10"),
-        ("UNIT_COST", "1"),
-    ] {
-        let name = format!("MEDULLA_REPOSITORY_ENRICHMENT_{name}");
-        if on {
-            std::env::set_var(name, value);
-        } else {
-            std::env::remove_var(name);
-        }
-    }
-}
-
 struct Served {
     /// The tenant of the sandbox principals.
     tenant: &'static str,
@@ -167,6 +151,17 @@ impl Served {
             state: Arc::new(RwLock::new(state)),
             persistence,
         }
+    }
+
+    async fn set_policy(&self) {
+        let policy = RepositoryEnrichmentPolicy {
+            digest: "a".repeat(64),
+            model_digest: "a".repeat(64),
+            budget_units: 10,
+            max_total_units: 10,
+            unit_cost: 1,
+        };
+        self.state.write().await.repository_enrichment = Ok(Some(policy));
     }
 
     /// Send `method` as the sandbox principal, or as the owner of the engine.
@@ -419,9 +414,9 @@ async fn a_foreign_work_item_is_set_aside_and_the_next_one_runs() {
 // spec: MEDULLA-INCREMENTAL-VIEWS-R018.8
 #[tokio::test(flavor = "multi_thread")]
 async fn without_sign_in_a_policy_enriches_for_the_one_who_committed_the_index() {
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    configure_policy(true);
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let served = Served::new();
+    served.set_policy().await;
     for (graph, sandbox) in [("policy-owner", false), ("policy-sandbox", true)] {
         served.create(graph, sandbox).await;
         served.index_source(graph, sandbox, NO_FACT).await;
@@ -446,7 +441,6 @@ async fn without_sign_in_a_policy_enriches_for_the_one_who_committed_the_index()
     assert!(!registered.contains(&"sandbox:p1".to_string()));
     drop(state);
     assert!(!sweep_policy(&served.state, graph).await.unwrap());
-    configure_policy(false);
 }
 
 /// With sign-in the service submits for the tenant of the engine alone, and an index whose person
@@ -454,10 +448,10 @@ async fn without_sign_in_a_policy_enriches_for_the_one_who_committed_the_index()
 // spec: MEDULLA-INCREMENTAL-VIEWS-R018.8
 #[tokio::test(flavor = "multi_thread")]
 async fn with_sign_in_only_the_tenant_of_the_engine_is_enriched() {
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    configure_policy(true);
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     // The tenant of the engine is "tenant-shared"; this one differs in its case only.
     let served = Served::in_tenant("Tenant-Shared");
+    served.set_policy().await;
     served.create("other-tenant", true).await;
     served.index_source("other-tenant", true, NO_FACT).await;
     served.sign_in().await;
@@ -516,7 +510,6 @@ async fn with_sign_in_only_the_tenant_of_the_engine_is_enriched() {
     served.drain("right-lost").await;
     assert!(served.enriched("right-lost", &item).await);
     assert_eq!(served.set_aside("right-lost", CONSUMER).await, 0);
-    configure_policy(false);
 }
 
 /// Every attempt on `graph` fails while its registry is away.
