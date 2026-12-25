@@ -180,3 +180,90 @@ async fn a_batch_is_refused_for_the_envelope_that_is_refused_in_order() {
     }
     assert_eq!(rows(&state).await, before);
 }
+
+/// Each envelope reads what the one before it wrote, for more envelopes than there are rounds of
+/// evaluations side by side.
+fn chain() -> Vec<Method> {
+    let mut writes = Vec::new();
+    for step in 0..12 {
+        writes.push(add(format!(
+            "<urn:chain> <urn:p:label> \"{step}\" .\n<urn:chain> <urn:p:of> <urn:link:{step}> ."
+        )));
+        if step > 0 {
+            let last = step - 1;
+            writes.push(remove(&format!(
+                "<urn:chain> <urn:p:label> \"{last}\" .\n<urn:chain> <urn:p:of> <urn:link:{last}> ."
+            )));
+        }
+        writes.push(term(&format!("t{step}")));
+        writes.push(metric(&format!("m{step}"), &format!("t{step}")));
+    }
+    writes
+}
+
+// spec: MEDULLA-TYPED-PACKS-R106.19
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_chain_of_envelopes_leaves_what_they_leave_one_after_the_other() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let (together, apart) = both(&chain()).await;
+    assert_eq!(together, apart);
+
+    // The last one of the chain is refused as it is after the others, and takes them with it.
+    let state = multi_tenant_state().await;
+    let before = rows(&state).await;
+    let mut writes = chain();
+    writes.push(metric("lost", "nowhere"));
+    let results = send(&state, 740, &writes).await;
+    let refused = refusals(&results);
+    assert_eq!(refused.len(), writes.len(), "{results:?}");
+    let last = refused[writes.len() - 1];
+    assert!(last.contains("METRIC_TERM_UNRESOLVED"), "{refused:?}");
+    assert_eq!(rows(&state).await, before);
+}
+
+/// Of several wrong envelopes the first one in order is reported, each time.
+// spec: MEDULLA-TYPED-PACKS-R106.19
+#[tokio::test(flavor = "multi_thread")]
+async fn the_first_wrong_envelope_in_order_is_the_one_reported() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = multi_tenant_state().await;
+    let before = rows(&state).await;
+    let writes = [
+        add("<urn:x> <urn:p> <urn:y> ."),
+        // Its term comes with a later envelope, so it is missing here.
+        metric("early", "revenue"),
+        add("<urn:x> <urn:p> <urn:z> ."),
+        term("revenue"),
+        metric("half", "revenue"),
+        metric("lost", "nowhere"),
+    ];
+    for id in 760..768 {
+        let results = send(&state, id, &writes).await;
+        let refused = refusals(&results);
+        assert_eq!(refused.len(), writes.len(), "{results:?}");
+        for (place, refusal) in refused.iter().enumerate() {
+            // The others name the place of the first one and its reason.
+            let own = refusal.starts_with("METRIC_TERM_UNRESOLVED");
+            assert_eq!(own, place == 1, "{place}: {refusal}");
+            assert!(own || refusal.contains("sibling envelope 1 "), "{refusal}");
+        }
+    }
+    assert_eq!(rows(&state).await, before);
+}
+
+/// Two envelopes that write the same row: the later one finds what the earlier one left.
+// spec: MEDULLA-TYPED-PACKS-R106.19
+#[tokio::test(flavor = "multi_thread")]
+async fn envelopes_that_write_the_same_row_follow_each_other() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let one = "<urn:x> <urn:p:label> \"one\" .\n<urn:x> <urn:p:of> <urn:y> .";
+    let two = "<urn:x> <urn:p:label> \"two\" .\n<urn:y> <urn:p:of> <urn:x> .";
+    for writes in [
+        [add(one), add(two), add(one)],
+        [add(one), remove(one), add(two)],
+        [add(two), add(one), remove(one)],
+    ] {
+        let (together, apart) = both(&writes).await;
+        assert_eq!(together, apart);
+    }
+}

@@ -19,7 +19,7 @@ use crate::rows_touched::RowsRead;
 
 /// Rows that a commit will write over a graph, which the statements after it in the same commit
 /// read in place of the stored ones (MEDULLA-TYPED-PACKS-R106.13).
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub struct StagedRows {
     /// The rows as they will be.
     pub rows: Arc<GraphCore>,
@@ -61,7 +61,7 @@ pub struct SeenRows<'a> {
     units: UnitCell,
     judged: RefCell<HashMap<String, bool>>,
     read: RefCell<RowsRead>,
-    staged: Option<StagedRows>,
+    staged: Option<&'a StagedRows>,
     whole: OnceCell<Arc<GraphCore>>,
 }
 
@@ -91,14 +91,14 @@ impl<'a> SeenRows<'a> {
 
     /// The same caller over the graph as it will be with `staged`, which it wrote itself: whether
     /// it sees a row follows from the row the graph holds.
-    pub fn over(mut self, staged: StagedRows) -> Self {
+    pub fn over(mut self, staged: &'a StagedRows) -> Self {
         self.staged = Some(staged);
         self
     }
 
     /// The staged rows, when they decide about the node.
     fn staged_node(&self, id: &str) -> Option<&GraphCore> {
-        let staged = self.staged.as_ref()?;
+        let staged = self.staged?;
         staged.nodes.contains(id).then_some(staged.rows.as_ref())
     }
 
@@ -123,7 +123,7 @@ impl<'a> SeenRows<'a> {
             others.unwrap_or_default()
         };
         let mut others = of(self.core);
-        if let Some(staged) = &self.staged {
+        if let Some(staged) = self.staged {
             let decided = |other: &String| {
                 let pair = if entering {
                     (other.clone(), id.to_string())
@@ -195,7 +195,7 @@ impl<'a> SeenRows<'a> {
         if let Some(whole) = self.whole.get() {
             return Ok(Arc::clone(whole));
         }
-        let complete = match &self.staged {
+        let complete = match self.staged {
             Some(staged) => staged.written_over(self.core)?,
             None => Arc::clone(self.core),
         };
@@ -261,7 +261,7 @@ impl GraphRows for SeenRows<'_> {
         if !self.sees(source) || !self.sees(target) {
             return Vec::new();
         }
-        match &self.staged {
+        match self.staged {
             Some(staged)
                 if staged
                     .edges
@@ -277,7 +277,7 @@ impl GraphRows for SeenRows<'_> {
     fn nodes_by_label(&self, label: &str) -> Vec<(String, Vec<u8>)> {
         self.read.borrow_mut().all();
         let mut rows = self.core.get_nodes_by_label(label, 0);
-        if let Some(staged) = &self.staged {
+        if let Some(staged) = self.staged {
             rows.retain(|(id, _)| !staged.nodes.contains(id));
             // The rows were staged without a word to the label index.
             staged.rows.mark_dirty();
