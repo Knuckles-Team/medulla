@@ -15,7 +15,8 @@ use medulla_server_api_knob_config::caller_rows::{
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::check_graph_access;
 use medulla_server_mutation::mutation_batch::{
-    commit_staged_graph_delta, CommitOrigin, StagedGraphCommitRequest,
+    commit_staged_graph_delta, CommitOrigin, StagedBase, StagedCommitError,
+    StagedGraphCommitRequest,
 };
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
@@ -70,6 +71,23 @@ fn task_failed(req_id: u64, error: impl std::fmt::Display) -> Response {
     )
 }
 
+/// Refuse an `actor` who may not write `graph`.
+fn writer_admitted(state: &ServerState, actor: &str, graph: &str) -> Result<(), String> {
+    let Some(entry) = state.registry.get(graph) else {
+        return Ok(());
+    };
+    check_graph_access(
+        &state.isolation,
+        Some(actor),
+        graph,
+        entry.graph_type,
+        entry.owner.as_deref(),
+        entry.importing.as_deref(),
+        AccessLevel::Write,
+    )
+    .map_err(|error| format!("SPARQL_UPDATE_FORBIDDEN: {error}"))
+}
+
 /// The caller's write access to the graph when it exists, and the staging root.
 async fn staging_root_for_writer(
     state: &Arc<RwLock<ServerState>>,
@@ -81,22 +99,8 @@ async fn staging_root_for_writer(
         .await
         .map_err(|refusal| Box::new(Response::err(req_id, refusal)))?;
     let current = timed_read(state).await;
-    if let Some(entry) = current.registry.get(graph) {
-        if let Err(error) = check_graph_access(
-            &current.isolation,
-            Some(actor),
-            graph,
-            entry.graph_type,
-            entry.owner.as_deref(),
-            entry.importing.as_deref(),
-            AccessLevel::Write,
-        ) {
-            return Err(Box::new(Response::err(
-                req_id,
-                format!("SPARQL_UPDATE_FORBIDDEN: {error}"),
-            )));
-        }
-    }
+    writer_admitted(&current, actor, graph)
+        .map_err(|refusal| Box::new(Response::err(req_id, refusal)))?;
     let Some(dir) = current.persist_dir.as_deref() else {
         return Err(Box::new(Response::err(
             req_id,
@@ -359,7 +363,12 @@ async fn emit_commit_cdc(state: &Arc<RwLock<ServerState>>, commit: &StageCommitC
 #[cfg(not(feature = "streaming"))]
 async fn emit_commit_cdc(_state: &Arc<RwLock<ServerState>>, _commit: &StageCommitCall) {}
 
-/// Build the new content from a sealed stage, check it and persist its delta.
+/// How often a merge is prepared at most while the graph changes beside it.
+const MERGE_ATTEMPTS: usize = 3;
+
+/// Commit a sealed stage. A merge that meets a changed row is prepared again from the graph as it
+/// is then, a bounded number of times. A replace is not: the caller did not see the new row, so
+/// the refusal leaves the decision to it.
 async fn commit_sealed(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -367,21 +376,6 @@ async fn commit_sealed(
     sealed: &SealedStage,
     how: (&str, bool),
 ) -> Result<ResultPayload, String> {
-    let (batch_id, replace) = how;
-    let graph = sealed.graph.as_str();
-    let (base, graph_owner, persistence, clustered) = {
-        let current = timed_read(state).await;
-        let entry = current
-            .registry
-            .get(graph)
-            .ok_or_else(|| format!("GRAPH_NOT_FOUND: graph '{graph}' does not exist"))?;
-        (
-            entry.core.clone(),
-            entry.owner.clone(),
-            current.persistence.clone(),
-            is_clustered(&current),
-        )
-    };
     let max_triples = usize::try_from(
         medulla_server_api_knob_config::knob_config::knobs().rdf_commit_max_triples,
     )
@@ -391,36 +385,81 @@ async fn commit_sealed(
             "RDF_BODY_TOO_LARGE: a staged commit may hold {max_triples} triples (knob rdf_commit_max_triples)"
         ));
     }
-    // MEDULLA-IDENTITY-R760.6: the staged RDF commit's writer is the verified request
-    // — the owner rule the serving gateway applies to the writes it routes: a `System`
-    // writer is not a per-agent owner.
-    #[cfg(feature = "security")]
-    let owner = {
+    let attempts = if how.1 { 1 } else { MERGE_ATTEMPTS };
+    for attempt in 1..=attempts {
+        match prepare_and_commit(state, req_id, context, sealed, how).await {
+            Err(StagedCommitError::GraphChanged) => {
+                medulla_kernel::metrics::process().staged_commit_changed(how.1, attempt == attempts)
+            }
+            Err(StagedCommitError::Refused(refusal)) => return Err(refusal),
+            Ok(payload) => return Ok(payload),
+        }
+    }
+    Err(StagedCommitError::GraphChanged.to_string())
+}
+
+/// The writer of a staged commit by the rights `state` holds; refused when it may not write
+/// `graph`.
+fn writer_now(
+    state: &ServerState,
+    context: &VerifiedRequestContext,
+    graph: &str,
+) -> Result<StatementWriter, String> {
+    writer_admitted(state, context.agent_id().trim(), graph)?;
+    // MEDULLA-IDENTITY-R760.8: a governance record is committed by a System identity only;
+    // the staged commit judges every segment it writes by this answer.
+    Ok(StatementWriter {
+        authority: GraphReadAuthority::from_verified(context, &state.isolation)?,
+        system: medulla_server_mutation::mutation::writer_is_system(
+            &state.isolation,
+            Some(context.agent_id()),
+            state.local_anonymous,
+        ),
+    })
+}
+
+/// Build the new content from a sealed stage, check it and persist its delta.
+async fn prepare_and_commit(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    context: &VerifiedRequestContext,
+    sealed: &SealedStage,
+    how: (&str, bool),
+) -> Result<ResultPayload, StagedCommitError> {
+    let (batch_id, replace) = how;
+    let graph = sealed.graph.as_str();
+    let _open =
+        medulla_server_api::api::reentry::open_graphs(state, vec![graph.to_string()]).await?;
+    let persistence = timed_read(state).await.persistence.clone();
+    let base = StagedBase::copy(state, persistence.as_ref(), graph).await?;
+    let (graph_owner, clustered, writer, owner) = {
         let current = timed_read(state).await;
-        if current.isolation.is_system(context.agent_id()) {
+        let entry = current
+            .registry
+            .get(graph)
+            .ok_or_else(|| format!("GRAPH_NOT_FOUND: graph '{graph}' does not exist"))?;
+        // MEDULLA-IDENTITY-R760.6: the staged RDF commit's writer is the verified request
+        // — the owner rule the serving gateway applies to the writes it routes: a `System`
+        // writer is not a per-agent owner.
+        #[cfg(feature = "security")]
+        let owner = if current.isolation.is_system(context.agent_id()) {
             medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::Never
         } else {
             medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::Always
-        }
-    };
-    #[cfg(not(feature = "security"))]
-    let owner = medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::Always;
-    // MEDULLA-IDENTITY-R760.8: a governance record is committed by a System identity only;
-    // the staged commit judges every segment it writes by this answer.
-    let writer = {
-        let current = timed_read(state).await;
-        StatementWriter {
-            authority: GraphReadAuthority::from_verified(context, &current.isolation)?,
-            system: medulla_server_mutation::mutation::writer_is_system(
-                &current.isolation,
-                Some(context.agent_id()),
-                current.local_anonymous,
-            ),
-        }
+        };
+        #[cfg(not(feature = "security"))]
+        let owner = medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::Always;
+        (
+            entry.owner.clone(),
+            is_clustered(&current),
+            writer_now(&current, context, graph)?,
+            owner,
+        )
     };
     let governance_system = writer.system;
-    let rows = {
-        let (base, batches, graph) = (base.clone(), sealed.batches.clone(), graph.to_string());
+    let (rows, judged_whole) = {
+        let (image, version) = (Arc::clone(base.image()), base.version());
+        let (batches, graph) = (sealed.batches.clone(), graph.to_string());
         let stamps = RowStamps {
             principal: context.agent_id().to_string(),
             tenant: context.tenant().to_string(),
@@ -429,13 +468,17 @@ async fn commit_sealed(
         let max_bytes =
             medulla_server_api_knob_config::knob_config::knobs().graph_staged_commit_max_bytes;
         tokio::task::spawn_blocking(move || {
+            let image_core = Arc::new(medulla_graph_core::graph::GraphCore::from_snapshot(
+                (*image).clone(),
+                version,
+            )?);
             let target = StageTarget {
-                base: &base,
+                stored: &image,
                 graph: &graph,
-                caller: writer.caller(&base, &graph, graph_owner.as_deref())?,
+                caller: writer.caller(&image_core, &graph, graph_owner.as_deref())?,
                 replace,
             };
-            build_rows(target, &batches, max_bytes, stamps)
+            build_rows(target, image_core, &batches, max_bytes, stamps)
         })
         .await
         .map_err(|error| error.to_string())??
@@ -468,7 +511,9 @@ async fn commit_sealed(
         max_total_bytes: medulla_server_api_knob_config::knob_config::knobs()
             .graph_staged_commit_max_bytes,
         governance_system,
-        base_rows: base.as_ref(),
+        base: &base,
+        writer_now: &|state| writer_now(state, context, graph),
+        judged_whole,
     })
     .await?;
     Ok(payload)
@@ -489,7 +534,8 @@ fn is_clustered(state: &ServerState) -> bool {
 
 /// The graph a staged commit writes, and for whom.
 struct StageTarget<'a> {
-    base: &'a Arc<medulla_graph_core::graph::GraphCore>,
+    /// The rows as they were copied.
+    stored: &'a medulla_graph_core::graph::GraphSnapshot,
     graph: &'a str,
     caller: StatementCaller<'a>,
     replace: bool,
@@ -506,22 +552,22 @@ struct RowStamps {
 
 /// The integrity-constraint check over the new content, then the rows it adds to what the
 /// graph holds: every row for a replace, the changed and new rows for a merge.
+///
+/// `image` holds the copied rows and takes the new ones. The second answer says whether the
+/// integrity policy of the graph judged the content.
 fn build_rows(
     target: StageTarget<'_>,
+    image: Arc<medulla_graph_core::graph::GraphCore>,
     batches: &[PathBuf],
     max_total_bytes: u64,
     stamps: RowStamps,
-) -> Result<StagedGraphSegments, String> {
+) -> Result<(StagedGraphSegments, bool), String> {
     let StageTarget {
-        base,
+        stored,
         graph,
         caller,
         replace,
     } = target;
-    let image = Arc::new(medulla_graph_core::graph::GraphCore::from_snapshot(
-        base.snapshot(),
-        base.version(),
-    )?);
     let rows = CallerRows::open(caller, AccessKeys::Held, &image, Arc::clone(&image))?;
     // The segments of the commit carry rows only, so neither image keeps what it was.
     image.keep_no_records();
@@ -529,7 +575,7 @@ fn build_rows(
     if replace {
         rows.admit_clear()?;
     }
-    check_content(rows.core(), batches, graph, replace)?;
+    let judged_whole = check_content(rows.core(), batches, graph, replace)?;
     if replace {
         rows.clear()?;
     }
@@ -542,7 +588,8 @@ fn build_rows(
     // without ever meeting the method stamp — stamp what the commit creates before the
     // image is serialized. The created set is `staged − base`, for a replace as for a merge:
     // an id the graph held keeps the ownership and access keys it had.
-    let base_ids: std::collections::HashSet<String> = base.node_ids().into_iter().collect();
+    let base_ids: std::collections::HashSet<String> =
+        stored.nodes.iter().map(|(id, _)| id.clone()).collect();
     medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_staged_nodes(
         &new_core,
         &base_ids,
@@ -552,22 +599,23 @@ fn build_rows(
             owner: stamps.owner,
         },
     )?;
-    let stored = (!replace).then(|| base.snapshot());
-    Ok(StagedGraphSegments::new(
-        stored.as_ref(),
+    let segments = StagedGraphSegments::new(
+        (!replace).then_some(stored),
         new_core.snapshot(),
         max_total_bytes,
-    ))
+    );
+    Ok((segments, judged_whole))
 }
 
 /// Run the graph's integrity policy over the content the commit leaves: the stored triples
-/// plus the staged ones for a merge, the staged ones alone for a replace.
+/// plus the staged ones for a merge, the staged ones alone for a replace. The answer says whether
+/// the content has a node the policy speaks of.
 fn check_content(
     base: &Arc<medulla_graph_core::graph::GraphCore>,
     batches: &[PathBuf],
     graph: &str,
     replace: bool,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     use medulla_rdf::guard::WriteGuard;
     let held = if replace {
         Vec::new()
@@ -584,7 +632,7 @@ fn check_content(
             selected = read_batch(path)?.iter().any(|triple| probe.selects(triple));
         }
         if !selected {
-            return Ok(());
+            return Ok(false);
         }
     }
     let mut additions = Vec::new();
@@ -600,5 +648,6 @@ fn check_content(
         .check_graph(Some(graph), &stored, &additions, &[])
         .map_err(|rejection| {
             medulla_server_api::icv_guard::shape_refusal("RdfStageCommit", &rejection)
-        })
+        })?;
+    Ok(true)
 }

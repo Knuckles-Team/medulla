@@ -537,6 +537,7 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T527 MEDULLA-FEDERATED-QUERY-R747.4 Refusal: an oversized single body names its limit and its alternative.
 - [ ] T528 MEDULLA-FEDERATED-QUERY-R747.5 Python mirror: one call writes a large graph in chunks.
 - [ ] T529 MEDULLA-FEDERATED-QUERY-R747.6 Hot-path proof: a graph larger than one frame commits atomically.
+- [ ] T657 MEDULLA-FEDERATED-QUERY-R747.7 Served proof: an import beside other writers keeps every write.
 - [ ] T530 MEDULLA-FEDERATED-QUERY-R748 Verify: materialized entailments of every rule kind answer served SPARQL.
 - [ ] T531 MEDULLA-FEDERATED-QUERY-R749 A guarded update commits only on the snapshot it was planned on (rollup).
 - [ ] T532 MEDULLA-FEDERATED-QUERY-R749.1 Behavior: the planned graph versions are checked at commit.

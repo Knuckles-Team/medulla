@@ -11,7 +11,7 @@ use medulla_server_api_knob_config::mutation_batch::{
 use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
-use medulla_graph_core::graph::GraphCore;
+use medulla_graph_core::graph::{ChangedRows, GraphCore};
 use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationStateDescriptor;
@@ -891,11 +891,18 @@ pub(super) fn apply_projectable_method(core: &GraphCore, method: &Method) -> Res
 /// segments in the same order, so the digest pass and the commit pass each read them once.
 pub trait StagedSegmentSet: Send + Sync {
     fn open(&self) -> Result<Box<dyn medulla_kernel::graph_delta::StagedDeltaSource>, String>;
+
+    /// Whether a segment writes one of the rows `changed`, or an edge that ends at one.
+    fn meets(&self, changed: &ChangedRows) -> bool;
 }
 
 impl<T: StagedSegmentSet + ?Sized> StagedSegmentSet for &T {
     fn open(&self) -> Result<Box<dyn medulla_kernel::graph_delta::StagedDeltaSource>, String> {
         (**self).open()
+    }
+
+    fn meets(&self, changed: &ChangedRows) -> bool {
+        (**self).meets(changed)
     }
 }
 
@@ -923,8 +930,13 @@ pub struct StagedGraphCommitRequest<'a> {
     /// Whether the writer is a System identity, which alone may write a governance record
     /// (MEDULLA-IDENTITY-R760.8). Every segment of a commit by any other writer is judged.
     pub governance_system: bool,
-    /// The stored rows the segments are judged against.
-    pub base_rows: &'a GraphCore,
+    /// The rows the segments were built from.
+    pub base: &'a super::StagedBase,
+    /// The writer of the commit as it stands when this is asked.
+    pub writer_now: &'a super::WriterNow<'a>,
+    /// Whether the content was judged as a whole, by the integrity policy of the graph. A row
+    /// that has changed since could change that answer.
+    pub judged_whole: bool,
 }
 
 /// Stored nodes read per page of the base read, and so the most base rows resident at once.
@@ -1097,7 +1109,7 @@ async fn spill_base_removals(
 /// on success, on failure and at the next open. A batch id already committed answers the stored commit (R879.5).
 pub async fn commit_staged_graph_delta(
     request: StagedGraphCommitRequest<'_>,
-) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, String> {
+) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, super::StagedCommitError> {
     use medulla_kernel::graph_delta::{SegmentDigest, ROW_DELTA_SEGMENTED_ALGORITHM};
     let persistence = request
         .persistence
@@ -1160,7 +1172,7 @@ pub async fn commit_staged_graph_delta(
             .clone()
             .ok_or_else(|| "a staged commit receipt has no state descriptor".to_string())?;
         if descriptor.algorithm != ROW_DELTA_SEGMENTED_ALGORITHM {
-            return Err("batch id belongs to a commit that is not a staged commit".to_string());
+            return Err("batch id belongs to a commit that is not a staged commit".into());
         }
         let source = descriptor.source_graph_version;
         let probe = compile(
@@ -1182,11 +1194,28 @@ pub async fn commit_staged_graph_delta(
             return Err("a staged commit replay probe unexpectedly committed fresh work".into());
         }
         if committed.record.result_msgpack.as_deref() != Some(result_msgpack.as_slice()) {
-            return Err("a staged commit receipt has a conflicting terminal result".to_string());
+            return Err("a staged commit receipt has a conflicting terminal result".into());
         }
         return Ok(committed);
     }
 
+    // A replace removes what the caller saw, so any other row stops it.
+    let untouched = |changed: &ChangedRows| {
+        !request.replace && !request.judged_whole && !request.segments.meets(changed)
+    };
+    let standing = request
+        .base
+        .compare(
+            request.state,
+            persistence,
+            request.graph,
+            &untouched,
+            request.writer_now,
+        )
+        .await?;
+    if request.replace {
+        standing.judge_clear(request.graph)?;
+    }
     let mut digest = SegmentDigest::new();
     let removals = if request.replace {
         let staging = persistence.staging_dir().ok_or_else(|| {
@@ -1213,7 +1242,7 @@ pub async fn commit_staged_graph_delta(
         // judging each segment here judges the commit.
         let delta = medulla_kernel::graph_delta::GraphRowDelta::from_msgpack(&segment)?;
         let rows = medulla_row_guards::sealed_guard::RowsOfWrites::read(
-            request.base_rows,
+            standing.rows(),
             delta.operations(),
         )?;
         medulla_row_guards::governance_guard::refuse_governance_segment(
@@ -1221,7 +1250,8 @@ pub async fn commit_staged_graph_delta(
             &rows,
             request.governance_system,
         )?;
-        crate::mutation::refuse_moved_states(request.base_rows, &rows, delta.operations())?;
+        crate::mutation::refuse_moved_states(standing.rows(), &rows, delta.operations())?;
+        standing.judge_rows(request.graph, &delta)?;
         if digest.bytes() > request.max_total_bytes {
             return Err(staged_refusal(
                 medulla_types_contract::contract::ServerErrorCode::StagedCommitTooLarge,
@@ -1229,7 +1259,8 @@ pub async fn commit_staged_graph_delta(
                     "a staged commit may hold {} bytes (knob graph.staged_commit_max_bytes)",
                     request.max_total_bytes
                 ),
-            ));
+            )
+            .into());
         }
     }
     drop(counted);
@@ -1239,7 +1270,8 @@ pub async fn commit_staged_graph_delta(
         return Err(staged_refusal(
             medulla_types_contract::contract::ServerErrorCode::RdfBulkCommitClusteredUnsupported,
             "a clustered deployment does not replicate a staged commit over the single-write budget",
-        ));
+        )
+.into());
     }
     let source_version = persistence
         .read_mutation_graph_version(&graph_fname)
@@ -1498,6 +1530,17 @@ mod tests {
         Arc::new(tokio::sync::RwLock::new(state))
     }
 
+    /// The rows as they stand, at the version the probe reports.
+    async fn base(
+        state: &tokio::sync::RwLock<medulla_server_api::state::ServerState>,
+    ) -> super::super::StagedBase {
+        let core = state.read().await.registry.get("staged-graph").map_or_else(
+            || Arc::new(GraphCore::new()),
+            |entry| Arc::clone(&entry.core),
+        );
+        super::super::StagedBase::of(core, Some(3))
+    }
+
     /// Staged segments held in memory; `opens` counts how often they were read.
     struct Segments {
         bytes: Vec<Vec<u8>>,
@@ -1520,6 +1563,16 @@ mod tests {
         fn open(&self) -> Result<Box<dyn StagedDeltaSource>, String> {
             self.opens.fetch_add(1, Ordering::SeqCst);
             Ok(Box::new(SegmentReader(self.bytes.clone().into_iter())))
+        }
+
+        fn meets(&self, changed: &ChangedRows) -> bool {
+            self.bytes.iter().any(|bytes| {
+                let delta = GraphRowDelta::from_msgpack(bytes).unwrap();
+                delta.operations().iter().any(|operation| {
+                    matches!(operation, Method::AddNode { node_id, .. }
+                        if changed.nodes.contains(node_id))
+                })
+            })
         }
     }
 
@@ -1597,6 +1650,7 @@ mod tests {
         max_total_bytes: u64,
     ) -> Result<MutationBatchCommit, String> {
         let persistence: Arc<dyn PersistenceBackend> = backend.clone();
+        let base = base(state).await;
         commit_staged_graph_delta(StagedGraphCommitRequest {
             persistence: Some(&persistence),
             state,
@@ -1613,9 +1667,12 @@ mod tests {
             clustered,
             max_total_bytes,
             governance_system: false,
-            base_rows: &GraphCore::new(),
+            base: &base,
+            writer_now: &writer,
+            judged_whole: false,
         })
         .await
+        .map_err(|refusal| refusal.to_string())
     }
 
     fn removed_ids(segment: &[u8]) -> Vec<String> {
@@ -1667,6 +1724,7 @@ mod tests {
 
         // Without `replace` the base is never read.
         let append = StagedProbe::new(vec![vec!["untouched".to_string()]]);
+        let state = serving_state();
         run(
             &append,
             &state,
@@ -1704,6 +1762,7 @@ mod tests {
         system: bool,
     ) -> Result<MutationBatchCommit, String> {
         let persistence: Arc<dyn PersistenceBackend> = backend.clone();
+        let base = base(state).await;
         commit_staged_graph_delta(StagedGraphCommitRequest {
             persistence: Some(&persistence),
             state,
@@ -1720,9 +1779,113 @@ mod tests {
             clustered: false,
             max_total_bytes: u64::MAX,
             governance_system: system,
-            base_rows: &GraphCore::new(),
+            base: &base,
+            writer_now: &writer,
+            judged_whole: false,
         })
         .await
+        .map_err(|refusal| refusal.to_string())
+    }
+
+    /// The writer of these commits, a System identity.
+    fn writer(
+        state: &medulla_server_api::state::ServerState,
+    ) -> Result<medulla_server_api_knob_config::caller_rows::StatementWriter, String> {
+        use medulla_server_api_knob_config::{authority_context, caller_rows, carrier};
+        let agent = "agent:staged-test";
+        let context = authority_context::VerifiedRequestContext::verified_for_test(agent);
+        Ok(caller_rows::StatementWriter {
+            authority: carrier::GraphReadAuthority::from_verified(&context, &state.isolation)?,
+            system: true,
+        })
+    }
+
+    /// The answer of a commit whose copy was taken before `change`.
+    async fn after_a_change(
+        replace: bool,
+        judged_whole: bool,
+        change: impl FnOnce(&GraphCore),
+        rights: Result<(), &'static str>,
+    ) -> Result<MutationBatchCommit, String> {
+        let (state, backend) = (serving_state(), StagedProbe::new(Vec::new()));
+        let segments = set(vec![staged_segment(0)]);
+        let persistence: Arc<dyn PersistenceBackend> = backend.clone();
+        let base = base(&state).await;
+        {
+            let state = state.read().await;
+            change(&state.registry.get("staged-graph").unwrap().core);
+        }
+        let result = commit_staged_graph_delta(StagedGraphCommitRequest {
+            persistence: Some(&persistence),
+            state: &state,
+            origin: super::super::CommitOrigin {
+                request_id: 1,
+                principal: Some("agent:staged-test"),
+            },
+            graph: "staged-graph",
+            tenant: "tenant-staged",
+            batch_id: "staged-batch-changed",
+            result: &ResultPayload::Bool(true),
+            segments: Box::new(&segments),
+            replace,
+            clustered: false,
+            max_total_bytes: u64::MAX,
+            governance_system: false,
+            base: &base,
+            writer_now: &move |state| {
+                rights?;
+                writer(state)
+            },
+            judged_whole,
+        })
+        .await
+        .map_err(|refusal| refusal.to_string());
+        assert_eq!(result.is_ok(), backend.commits.load(Ordering::SeqCst) == 1);
+        result
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R879.7
+    #[tokio::test]
+    async fn a_staged_commit_stands_on_the_rows_and_rights_of_its_commit() {
+        let write = |id: &'static str| {
+            move |core: &GraphCore| {
+                core.add_node(id.to_string(), rmp_serde::to_vec_named(&()).unwrap());
+                core.mark_dirty();
+            }
+        };
+        let id = {
+            let delta = GraphRowDelta::from_msgpack(&staged_segment(0)).unwrap();
+            let Some(Method::AddNode { node_id, .. }) = delta.operations().first() else {
+                panic!("a staged segment writes a node");
+            };
+            &*Box::leak(node_id.clone().into_boxed_str())
+        };
+        // A version without a changed row, and a row the commit neither reads nor writes.
+        after_a_change(true, false, GraphCore::mark_dirty, Ok(()))
+            .await
+            .unwrap();
+        after_a_change(false, true, GraphCore::mark_dirty, Ok(()))
+            .await
+            .unwrap();
+        after_a_change(false, false, write("other"), Ok(()))
+            .await
+            .unwrap();
+        for (replace, judged_whole, changed) in [
+            (false, false, id),
+            (false, true, "other"),
+            (true, false, "other"),
+            (true, false, id),
+        ] {
+            let refusal = after_a_change(replace, judged_whole, write(changed), Ok(()))
+                .await
+                .unwrap_err();
+            assert!(refusal.starts_with("WRITE_CONFLICT: "), "{refusal}");
+        }
+        // The rights of the writer are asked again once anything has changed.
+        let refusal = after_a_change(false, false, write("other"), Err("ACCESS_DENIED: now"))
+            .await
+            .unwrap_err();
+        assert_eq!(refusal, "ACCESS_DENIED: now");
     }
 
     // spec: MEDULLA-IDENTITY-R760.8
@@ -1802,6 +1965,7 @@ mod tests {
 
         // A refusal after the base was spilled removes the spill too.
         let failing = StagedProbe::new(vec![vec!["old".to_string()]]);
+        let state = serving_state();
         let error = run(&failing, &state, &staged, true, false, total - 1)
             .await
             .unwrap_err();

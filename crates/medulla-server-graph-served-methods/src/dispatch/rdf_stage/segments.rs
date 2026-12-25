@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use medulla_graph_core::graph::{GraphCore, GraphSnapshot};
+use medulla_graph_core::graph::{ChangedRows, GraphCore, GraphSnapshot};
 use medulla_kernel::graph_delta::{GraphRowDelta, StagedDeltaSource};
 use medulla_server_mutation::mutation_batch::StagedSegmentSet;
 
@@ -99,6 +99,18 @@ impl StagedSegmentSet for StagedGraphSegments {
             node_at: 0,
             edge_at: 0,
         }))
+    }
+
+    fn meets(&self, changed: &ChangedRows) -> bool {
+        let rows = &self.rows;
+        let node = |id: &String| changed.nodes.contains(id);
+        rows.changed_nodes
+            .iter()
+            .any(|at| node(&rows.after_nodes[*at].0))
+            || rows
+                .changed_edges
+                .iter()
+                .any(|key| changed.edges.contains(key) || node(&key.0) || node(&key.1))
     }
 }
 

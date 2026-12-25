@@ -17,6 +17,16 @@ impl KernelMetrics {
             .inc_by(rows);
     }
 
+    /// Count a staged commit that met a graph changed since it was prepared: it was prepared
+    /// again, or `refused`.
+    pub fn staged_commit_changed(&self, replace: bool, refused: bool) {
+        let mode = if replace { "replace" } else { "merge" };
+        let outcome = if refused { "refused" } else { "prepared_again" };
+        self.staged_commit_changed_total
+            .with_label_values(&[mode, outcome])
+            .inc();
+    }
+
     /// Publish where a consumer's stream head stands.
     pub fn set_outbox_head(&self, consumer: &str, topic: &str, age_ms: u64, attempt: u32) {
         let age = i64::try_from(age_ms).unwrap_or(i64::MAX);
@@ -33,5 +43,6 @@ impl KernelMetrics {
 #[allow(missing_docs)] // no-op shims; the metrics build documents the same functions
 impl KernelMetrics {
     pub fn outbox_dead_lettered(&self, _consumer: &str, _topic: &str, _cause: &str, _rows: u64) {}
+    pub fn staged_commit_changed(&self, _replace: bool, _refused: bool) {}
     pub fn set_outbox_head(&self, _consumer: &str, _topic: &str, _age_ms: u64, _attempt: u32) {}
 }

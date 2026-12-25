@@ -24,7 +24,72 @@ pub enum RowsImageRefusal {
     LedgerFull,
 }
 
+/// The rows of a graph that differ from an earlier copy of it.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ChangedRows {
+    pub nodes: std::collections::HashSet<String>,
+    pub edges: std::collections::HashSet<(String, String)>,
+}
+
+impl ChangedRows {
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty() && self.edges.is_empty()
+    }
+}
+
 impl GraphCore {
+    /// The rows that were added, changed or removed since `copy` was taken of this graph. `None`
+    /// when that can not be said: rows are out of memory, or the graph has another schema.
+    pub fn changed_since(&self, copy: &GraphSnapshot) -> Option<ChangedRows> {
+        use std::collections::HashMap;
+        let same = |now: &Arc<Vec<u8>>, then: &Arc<Vec<u8>>| Arc::ptr_eq(now, then) || now == then;
+        let _topo = self.topo.read();
+        if !self.holds_every_row() || *self.schema_sources.read() != copy.schema_sources {
+            return None;
+        }
+        let mut changed = ChangedRows::default();
+        let mut then: HashMap<&str, &Arc<Vec<u8>>> = copy
+            .nodes
+            .iter()
+            .map(|(id, row)| (id.as_str(), row))
+            .collect();
+        for row in &self.node_properties {
+            let before = then.remove(row.key().as_str());
+            if !before.is_some_and(|before| same(row.value(), before)) {
+                changed.nodes.insert(row.key().clone());
+            }
+        }
+        changed.nodes.extend(then.into_keys().map(str::to_string));
+        let mut then: HashMap<&str, HashMap<&str, Vec<&Arc<Vec<u8>>>>> = HashMap::new();
+        for (source, target, row) in &copy.edges {
+            let of_source = then.entry(source).or_default();
+            of_source.entry(target).or_default().push(row);
+        }
+        for rows in &self.edge_properties {
+            let (source, target) = rows.key();
+            let before = then
+                .get_mut(source.as_str())
+                .and_then(|of_source| of_source.remove(target.as_str()))
+                .unwrap_or_default();
+            let equal = before.len() == rows.value().len()
+                && rows
+                    .value()
+                    .iter()
+                    .zip(before)
+                    .all(|(now, then)| same(now, then));
+            if !equal {
+                changed.edges.insert(rows.key().clone());
+            }
+        }
+        for (source, targets) in then {
+            let gone = targets.into_keys();
+            changed
+                .edges
+                .extend(gone.map(|target| (source.to_string(), target.to_string())));
+        }
+        Some(changed)
+    }
+
     /// The rows `ids` that exist, the edges between them and their vectors, with the version they
     /// were read at. The ledger of the image has the length of the graph's and no content, so a
     /// row difference made from it continues the graph's own; the write may append at most
@@ -127,7 +192,7 @@ impl GraphCore {
     }
 
     /// Whether no row is out of memory, for a caller that holds the topology lock.
-    pub(super) fn holds_every_row(&self) -> bool {
+    pub fn holds_every_row(&self) -> bool {
         self.evictions() == self.evictions_reloaded.load(Ordering::Acquire)
     }
 

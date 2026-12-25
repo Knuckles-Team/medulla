@@ -404,6 +404,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T324 [US1] MEDULLA-DURABLE-KERNEL-R879.4 Refusal: a bulk commit in clustered mode refuses before any write.
 - [ ] T325 [US1] MEDULLA-DURABLE-KERNEL-R879.5 Recovery and replay: a restart sees the old version or the new one, and a replay answers the stored commit.
 - [ ] T326 [US1] MEDULLA-DURABLE-KERNEL-R879.6 Hot-path proof: a cut at every segment boundary leaves the old version, and memory stays bounded.
+- [ ] T3450 [US1] MEDULLA-DURABLE-KERNEL-R879.7 A staged commit stands on the graph and the rights of its commit.
 - [ ] T327 [US2] MEDULLA-DURABLE-KERNEL-R028.7 A claimed WorkItem answers the identity it was submitted with.
 - [ ] T329 [US6] MEDULLA-DURABLE-KERNEL-R083.9.1 Model: rendition precision and the attention report
 - [ ] T330 [US6] MEDULLA-DURABLE-KERNEL-R083.9.2 Behavior: the store keeps each rendition and serves the one a reader names

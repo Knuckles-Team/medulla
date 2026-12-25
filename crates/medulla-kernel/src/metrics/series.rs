@@ -249,6 +249,7 @@ pub struct KernelMetrics {
     pub(super) decision_threshold_assessments: IntCounterVec,
     pub(super) decision_latency: HistogramVec,
     pub(super) outbox_dead_lettered_total: IntCounterVec,
+    pub(super) staged_commit_changed_total: IntCounterVec,
     pub(super) outbox_head_age_ms: IntGaugeVec,
     pub(super) outbox_head_attempt: IntGaugeVec,
     pub(super) ingest_jobs_total: IntCounterVec,
@@ -751,6 +752,11 @@ impl KernelMetrics {
                 .expect("unique metric");
             metric
         },
+            staged_commit_changed_total: counter_vec(&registry,
+            "medulla_staged_commit_changed_total",
+            "Staged commits that met a graph changed since they were prepared, by mode and by whether they were prepared again or refused",
+            &["mode", "outcome"],
+        ),
             outbox_dead_lettered_total: counter_vec(&registry,
             "medulla_outbox_dead_lettered_total",
             "Outbox rows a consumer's stream dead-lettered, by consumer, topic and cause",
