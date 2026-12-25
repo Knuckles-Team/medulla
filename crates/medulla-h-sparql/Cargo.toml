@@ -91,7 +91,7 @@ security = ["redb", "medulla-graph-core/security", "medulla-isolation/security",
 shacl = ["rdf", "dep:medulla-shacl", "medulla-kernel/shacl", "medulla-server-api/shacl", "medulla-server-blob/shacl", "medulla-server-ops/shacl", "owl", "sparql"]
 shex = ["rdf", "dep:medulla-shex"]
 sparql = ["rdf", "dep:medulla-rdf", "medulla-kernel/sparql", "medulla-protocol-types/sparql", "medulla-rdf?/sparql", "medulla-server-api/sparql", "medulla-server-ops/sparql", "medulla-types/sparql", "medulla-virtual-graph/sparql"]
-sparql-fuseki = ["sparql"]
+sparql-fuseki = ["sparql", "medulla-server/sparql-fuseki"]
 sparql-service = ["federation", "medulla-federation/sparql-service", "medulla-server-api/sparql-service", "medulla-server-blob/sparql-service", "owl", "rdf", "security", "shacl", "sparql"]
 [dev-dependencies]
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
@@ -106,7 +106,7 @@ medulla-persistence-catalog-ledgers = { path = "../medulla-persistence-catalog-l
 medulla-server-ops = { path = "../medulla-server-ops", features = ["test-support"] }
 medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
 medulla-federation = { path = "../medulla-federation", features = ["test-support"] }
-medulla-server = { path = "../medulla-server", features = ["federation", "federation-search", "federation-sql", "full", "nl-query", "obda", "owl", "owl-plan", "query", "rdf", "redb", "result-cache", "security", "shacl", "shex", "sparql", "sparql-fuseki", "test-support"] }
+medulla-server = { path = "../medulla-server", features = ["federation", "federation-search", "federation-sql", "full", "nl-query", "obda", "owl", "owl-plan", "query", "rdf", "redb", "result-cache", "security", "shacl", "shex", "sparql", "test-support"] }
 medulla-server-blob = { path = "../medulla-server-blob", features = ["test-support"] }
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }

@@ -77,6 +77,6 @@ medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-work-types = { path = "../medulla-work-types", features = ["test-support"] }
 medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
-medulla-raft = { path = "../medulla-raft", features = ["harness", "test-support"] }
-medulla-raft-command = { path = "../medulla-raft-command", features = ["harness", "test-support"] }
+medulla-raft = { path = "../medulla-raft", features = ["test-support"] }
+medulla-raft-command = { path = "../medulla-raft-command", features = ["test-support"] }
 tracing-subscriber = "0.3"

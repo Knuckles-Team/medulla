@@ -63,12 +63,12 @@ medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-res
 [features]
 test-support = ["medulla-server-auth/test-support", "medulla-agent-types/test-support", "medulla-catalog-source-types/test-support", "medulla-catalog-types/test-support", "medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-work-types/test-support", "medulla-persistence-records/test-support", "medulla-persistence-catalog-ledgers/test-support", "medulla-server-ops/test-support", "medulla-server-blob/test-support", "medulla-server-mutation/test-support"]
 blob = ["redb", "shacl", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-server-blob/blob", "medulla-types/blob", "server"]
-compute-dist = ["raft", "medulla-persistence/compute-dist", "medulla-protocol-types/compute-dist", "medulla-server-api/compute-dist", "medulla-server-ops/compute-dist", "medulla-types/compute-dist", "server"]
+compute-dist = ["raft", "medulla-persistence/compute-dist", "medulla-protocol-types/compute-dist", "medulla-server-api/compute-dist", "medulla-server-ops/compute-dist", "medulla-types/compute-dist", "server", "medulla-server/compute-dist"]
 jobs = ["medulla-agent-types/jobs", "medulla-persistence/jobs", "medulla-protocol-types/jobs", "medulla-server-api/jobs", "medulla-server-mutation/jobs", "medulla-server-ops/jobs", "medulla-types/jobs", "medulla-work-types/jobs", "epistemic", "query", "redb", "server"]
 kv = ["redb", "medulla-kernel/kv", "medulla-persistence/kv", "medulla-protocol-types/kv", "medulla-server-api/kv", "medulla-server-blob/kv", "medulla-server-mutation/kv", "medulla-types/kv", "server"]
 matview = ["streaming", "medulla-server-ops/matview", "medulla-persistence/matview", "medulla-protocol-types/matview", "medulla-server-api/matview", "medulla-server-cdc/matview", "medulla-types/matview", "query", "redb", "server"]
 owl = ["dep:medulla-rdf", "medulla-rdf/owl", "medulla-persistence/owl", "medulla-protocol-types/owl", "medulla-reasoner/owl", "medulla-server-api/owl", "medulla-server-cdc/owl", "medulla-server-ops/owl", "medulla-types/owl", "rdf", "server", "sparql"]
-raft = ["redb", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-server-api/raft", "medulla-server-auth/raft", "medulla-server-mutation/raft", "server"]
+raft = ["redb", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-server-api/raft", "medulla-server-auth/raft", "medulla-server-mutation/raft", "server", "medulla-server/raft"]
 rdf = ["dep:medulla-rdf", "medulla-rdf/rdf", "medulla-kernel/rdf", "medulla-persistence-records/rdf", "medulla-persistence-catalog-ledgers/rdf", "medulla-persistence/rdf", "medulla-protocol-types/rdf", "medulla-reasoner/rdf", "medulla-server-api/rdf", "medulla-server-mutation/rdf", "medulla-types/rdf", "server"]
 redb = ["dep:medulla-storage-recovery", "medulla-kernel/redb", "medulla-persistence-records/redb", "medulla-persistence-catalog-ledgers/redb", "medulla-persistence/redb", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-server-mutation/redb", "medulla-server-ops/redb"]
 security = ["redb", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-blob/security", "medulla-server-cdc/security", "medulla-server-ops/security", "medulla-types/security", "medulla-server-mutation/security"]
@@ -83,7 +83,7 @@ numeric = ["medulla-kernel/numeric", "medulla-persistence/numeric", "medulla-ser
 query = ["medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-cdc/query", "medulla-server-mutation/query", "medulla-server-ops/query", "medulla-types/query", "redb"]
 knowledge-batch = ["medulla-kernel/knowledge-batch", "medulla-persistence/knowledge-batch", "medulla-protocol-types/knowledge-batch", "medulla-server-api/knowledge-batch", "medulla-server-ops/knowledge-batch", "medulla-types/knowledge-batch", "query", "redb"]
 cost-opt = ["medulla-server-api/cost-opt", "query", "redb"]
-par-runtime = ["medulla-server-api/par-runtime", "query", "redb"]
+par-runtime = ["medulla-server-api/par-runtime", "query", "redb", "medulla-server/par-runtime"]
 text = ["medulla-server-api/text", "medulla-server-ops/text", "medulla-types/text", "query", "redb"]
 federation = ["medulla-protocol-types/federation", "medulla-server-api/federation", "medulla-server-auth/federation", "medulla-server-ops/federation", "medulla-types/federation", "query", "redb", "server"]
 federation-sql = ["medulla-server-api/federation-sql", "medulla-server-ops/federation-sql", "federation", "query", "redb", "server"]
@@ -92,8 +92,8 @@ tensor = ["medulla-server-api/tensor", "medulla-types/tensor", "query", "redb"]
 stream = ["medulla-server-api/stream", "medulla-server-cdc/stream", "medulla-server-ops/stream", "medulla-types/stream", "query", "redb"]
 nl-query = ["medulla-server-api/nl-query", "medulla-server-blob/nl-query", "query", "redb", "server"]
 wasm-udf = ["medulla-protocol-types/wasm-udf", "medulla-server-api/wasm-udf", "medulla-server-auth/wasm-udf", "medulla-server-ops/wasm-udf", "medulla-types/wasm-udf", "server"]
-gpu = ["medulla-server-api/gpu", "query", "redb", "tensor"]
-gpu-cuda = ["medulla-reasoner/gpu-cuda", "medulla-server-api/gpu-cuda", "gpu", "query", "redb", "tensor"]
+gpu = ["medulla-server-api/gpu", "query", "redb", "tensor", "medulla-server/gpu"]
+gpu-cuda = ["medulla-reasoner/gpu-cuda", "medulla-server-api/gpu-cuda", "gpu", "query", "redb", "tensor", "medulla-server/gpu-cuda"]
 owl-plan = ["medulla-server-api/owl-plan", "medulla-types/owl-plan", "owl", "query", "rdf", "redb", "server", "sparql"]
 sparql = ["dep:medulla-rdf", "medulla-rdf/sparql", "medulla-kernel/sparql", "medulla-persistence/sparql", "medulla-protocol-types/sparql", "medulla-server-api/sparql", "medulla-server-ops/sparql", "medulla-types/sparql", "rdf", "server"]
 sparql-hash = ["dep:medulla-rdf", "medulla-rdf/sparql-hash", "medulla-persistence/sparql-hash", "medulla-server-api/sparql-hash", "rdf", "server", "sparql"]
@@ -119,7 +119,7 @@ medulla-persistence-catalog-ledgers = { path = "../medulla-persistence-catalog-l
 medulla-server-ops = { path = "../medulla-server-ops", features = ["test-support"] }
 medulla-server-blob = { path = "../medulla-server-blob", features = ["test-support"] }
 medulla-server-mutation = { path = "../medulla-server-mutation", features = ["test-support"] }
-medulla-server = { path = "../medulla-server", features = ["blob", "compute-dist", "cost-opt", "epistemic", "federation", "federation-sql", "full", "geo", "geosparql", "gpu", "gpu-cuda", "jobs", "json-ld", "knowledge-batch", "kv", "matview", "nl-query", "numeric", "owl", "owl-dl", "owl-plan", "par-runtime", "promql", "query", "raft", "rdf", "rdf-xml", "redb", "security", "server", "server-tls", "shacl", "sparql", "sparql-hash", "sparql-star", "stream", "streaming", "tensor", "test-support", "text", "traces", "tsdb", "wasm-udf"] }
+medulla-server = { path = "../medulla-server", features = ["blob", "cost-opt", "epistemic", "federation", "federation-sql", "full", "geo", "geosparql", "jobs", "json-ld", "knowledge-batch", "kv", "matview", "nl-query", "numeric", "owl", "owl-dl", "owl-plan", "promql", "query", "rdf", "rdf-xml", "redb", "security", "server", "server-tls", "shacl", "sparql", "sparql-hash", "sparql-star", "stream", "streaming", "tensor", "test-support", "text", "traces", "tsdb", "wasm-udf"] }
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 tempfile = "3"
