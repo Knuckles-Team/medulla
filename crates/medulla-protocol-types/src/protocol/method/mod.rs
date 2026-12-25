@@ -44,6 +44,8 @@ fn default_transition_page() -> u32 {
 
 mod carrier;
 mod families;
+mod handout;
+pub use handout::{method_hands_out_work, WORK_HANDOUTS};
 mod rows;
 pub use carrier::{CarrierRefusal, CARRIER_REFUSAL_CODE, ENGINE_INTERNAL_CODE};
 pub use families::MethodWriteFamily;

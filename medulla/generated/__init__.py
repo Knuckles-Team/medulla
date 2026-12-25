@@ -685,6 +685,7 @@ SEND_BY_METHOD: dict[str, Callable[..., Awaitable[Any]]] = {
     "ResolveViewportSelection": query.send_resolve_viewport_selection,
     "ResourceReservationStatus": coordination.send_resource_reservation_status,
     "ResourceStatsPage": coordination.send_resource_stats_page,
+    "ReleaseHold": storage.send_release_hold,
     "Restore": storage.send_restore,
     "RetireSealedRecord": coordination.send_retire_sealed_record,
     "RetrievalRound": query.send_retrieval_round,

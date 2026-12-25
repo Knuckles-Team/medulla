@@ -98,3 +98,53 @@ impl RedbBackend {
         Ok(())
     }
 }
+
+/// One administrative operation on the whole engine, for its audit rows.
+pub struct AdminAudit<'a> {
+    /// The verified tenant id, as `AuditList` looks the rows up.
+    pub tenant: &'a str,
+    /// The persistence id of the principal.
+    pub principal: &'a str,
+    pub op: &'static str,
+    /// The identity of the operation; a retry carries the same.
+    pub request_id: &'a str,
+    /// What the operation was asked for, bound by its digest.
+    pub asked: &'a str,
+}
+
+impl RedbBackend {
+    /// Append the reservation of an administrative operation, or with `finished` its outcome, to
+    /// the audit records of the common graph (`MEDULLA-DURABLE-KERNEL-R862.21`). A build without
+    /// the `security` feature keeps no audit chain.
+    pub async fn audit_admin(&self, entry: &AdminAudit<'_>, finished: bool) -> Result<(), String> {
+        #[cfg(feature = "security")]
+        {
+            use medulla_store::redb_store::{audit_machine, audit_status::AuditStatus};
+            let status = match finished {
+                true => AuditStatus::settled(audit_machine::AuditEvent::Succeed),
+                false => audit_machine::AUDIT_MACHINE.initial,
+            };
+            let event = medulla_store::redb_store::OperationAuditEvent {
+                tenant: entry.tenant.to_string(),
+                principal: entry.principal.to_string(),
+                op: entry.op.to_string(),
+                surface: "engine".to_string(),
+                params_sha256: hex::encode(sha2::Sha256::digest(entry.asked.as_bytes())),
+                status,
+                request_id: entry.request_id.to_string(),
+                audit_class: "event".to_string(),
+                subject_iri: None,
+                policy_iri: None,
+                evidence: Default::default(),
+            };
+            let chain = medulla_store::redb_store::read_audit_chain_scope(
+                entry.tenant,
+                &medulla_kernel::persist::sanitize("__commons__"),
+            );
+            self.audit_append(&chain, event).await?;
+        }
+        #[cfg(not(feature = "security"))]
+        let _ = (entry, finished);
+        Ok(())
+    }
+}

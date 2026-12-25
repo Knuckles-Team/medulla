@@ -299,6 +299,20 @@ impl Report {
         report
     }
 
+    /// Why the run did not leave every store current, if it did not.
+    pub(super) fn problem(&self) -> Option<String> {
+        let failed = self
+            .stores
+            .iter()
+            .find(|store| store.outcome == StoreStatus::Failed)
+            .map(|store| format!("{}: {}", store.file, store.detail));
+        self.reasons
+            .first()
+            .or(self.error.as_ref())
+            .cloned()
+            .or(failed)
+    }
+
     /// One line per store, then the single-line JSON summary as the last line.
     pub fn render(&self) -> String {
         let mut out = format!("store-upgrade {} {}\n", self.verb, self.data_dir);

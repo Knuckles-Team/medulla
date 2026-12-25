@@ -81,6 +81,56 @@ pub struct BackupReceipt {
     pub encrypted_recovery_plans: u64,
 }
 
+/// The outbox rows of one target that wait while the engine is held.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct HeldOutbox {
+    /// The graph whose events wait.
+    pub graph: String,
+    /// The consumer they wait for, as the ledger names it.
+    pub consumer: String,
+    /// The topic the consumer reads.
+    pub topic: String,
+    /// The rows that wait.
+    pub rows: u64,
+    /// More rows can wait than the count says.
+    #[serde(default)]
+    pub at_least: bool,
+    /// When the oldest of them was made, in Unix milliseconds.
+    pub oldest_ms: u64,
+}
+
+/// Result of `Method::ReleaseHold`: whether the engine is held, and what waits for its release.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct HoldReport {
+    /// The engine is held after this call.
+    pub held: bool,
+    /// This call released it.
+    pub released: bool,
+    /// Why the engine is or was held; absent when it was not held.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Since when, in Unix milliseconds; absent when it was not held.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_ms: Option<u64>,
+    /// Schedules with a time that passed and that nobody acted on. A release records these times
+    /// as missed and fires none of them.
+    pub schedules_due: u64,
+    /// The oldest of these times, in Unix milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedules_oldest_ms: Option<u64>,
+    /// The outbox rows that wait, by target.
+    pub outbox: Vec<HeldOutbox>,
+    /// The record of what an earlier release left out is lost, so the release has to name
+    /// `drop_before_ms`; 0 delivers every row that waits.
+    #[serde(default)]
+    pub drop_before_required: bool,
+    /// Rows made before this time are not delivered after the release, in Unix milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drop_before_ms: Option<u64>,
+}
+
 /// Result of `Method::Restore`: the opaque stage reference an operator swaps in, plus
 /// the import totals. Portable: no username or filesystem reference.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

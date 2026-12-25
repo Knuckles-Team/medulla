@@ -17,6 +17,7 @@ pub mod contract_catalog;
 pub mod corpus_retrieval;
 #[allow(missing_docs)]
 pub mod dashboard;
+pub mod engine_hold_machine;
 #[allow(missing_docs)]
 pub mod finance_accounting;
 #[allow(missing_docs)]

@@ -11424,3 +11424,142 @@
     :toState :MachineLifecycleMachine_Retired ;
     :guardedBy :MachineLifecycleMachine_Guard_RetireRequested ;
     :firedBy :MachineLifecycleMachine_Event_Retire .
+
+
+# spec: MEDULLA-DURABLE-KERNEL-R862.20
+# The engine hold machine. The Rust edge table ENGINE_HOLD_MACHINE is the same table; the
+# ontology test asserts equal edge sets.
+
+:EngineHoldState a owl:Class ;
+    rdfs:label "Engine hold State"@en ;
+    rdfs:comment "A state of the engine hold machine."@en ;
+    rdfs:subClassOf :State .
+
+:EngineHoldTerminalState a owl:Class ;
+    rdfs:label "Engine hold Terminal State"@en ;
+    rdfs:comment "A terminal state of the engine hold machine; the machine has none."@en ;
+    rdfs:subClassOf :TerminalState, :EngineHoldState .
+
+:EngineHoldTransition a owl:Class ;
+    rdfs:label "Engine hold Transition"@en ;
+    rdfs:comment "A transition of the engine hold machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:EngineHoldEvent a owl:Class ;
+    rdfs:label "Engine hold Event"@en ;
+    rdfs:comment "An event of the engine hold machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:EngineHoldGuard a owl:Class ;
+    rdfs:label "Engine hold Guard"@en ;
+    rdfs:comment "A guard of the engine hold machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:EngineHoldMachine a :StateMachine ;
+    rdfs:label "Engine hold machine"@en ;
+    :initialState :EngineHoldMachine_Serving ;
+    :hasState :EngineHoldMachine_Serving, :EngineHoldMachine_Held, :EngineHoldMachine_Released, :EngineHoldMachine_Retired .
+
+:EngineHoldMachine_Serving a :EngineHoldState ;
+    rdfs:label "Engine hold Serving"@en ;
+    rdfs:comment "The engine runs on the directory it was started on."@en ;
+    :storedForm "serving" .
+
+:EngineHoldMachine_Held a :EngineHoldState ;
+    rdfs:label "Engine hold Held"@en ;
+    rdfs:comment "The store was restored or copied, so another engine can still run on the same data."@en ;
+    :storedForm "held" .
+
+:EngineHoldMachine_Released a :EngineHoldState ;
+    rdfs:label "Engine hold Released"@en ;
+    rdfs:comment "A person ended the hold."@en ;
+    :storedForm "released" .
+
+:EngineHoldMachine_Retired a :EngineHoldState ;
+    rdfs:label "Engine hold Retired"@en ;
+    rdfs:comment "The engine was moved to another directory, and none starts here."@en ;
+    :storedForm "retired" .
+
+:EngineHoldMachine_Event_Duplicate a :EngineHoldEvent ;
+    rdfs:label "Engine hold Duplicate"@en ;
+    rdfs:comment "The store was made from a bundle or from another data directory."@en .
+
+:EngineHoldMachine_Event_Release a :EngineHoldEvent ;
+    rdfs:label "Engine hold Release"@en ;
+    rdfs:comment "An administrator ends the hold."@en .
+
+:EngineHoldMachine_Event_Arrive a :EngineHoldEvent ;
+    rdfs:label "Engine hold Arrive"@en ;
+    rdfs:comment "A move into the directory is complete."@en .
+
+:EngineHoldMachine_Event_Retire a :EngineHoldEvent ;
+    rdfs:label "Engine hold Retire"@en ;
+    rdfs:comment "The engine is moved to another directory."@en .
+
+:EngineHoldMachine_Guard_SourceRetired a :EngineHoldGuard ;
+    rdfs:label "Engine hold SourceRetired"@en ;
+    rdfs:comment "No engine can run on the source any more, and the source was not held."@en .
+
+:EngineHoldMachine_H01 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H01"@en ;
+    :edgeId "H01" ;
+    :fromState :EngineHoldMachine_Serving ;
+    :toState :EngineHoldMachine_Held ;
+    :firedBy :EngineHoldMachine_Event_Duplicate .
+
+:EngineHoldMachine_H02 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H02"@en ;
+    :edgeId "H02" ;
+    :fromState :EngineHoldMachine_Released ;
+    :toState :EngineHoldMachine_Held ;
+    :firedBy :EngineHoldMachine_Event_Duplicate .
+
+:EngineHoldMachine_H03 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H03"@en ;
+    :edgeId "H03" ;
+    :fromState :EngineHoldMachine_Retired ;
+    :toState :EngineHoldMachine_Held ;
+    :firedBy :EngineHoldMachine_Event_Duplicate .
+
+:EngineHoldMachine_H04 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H04"@en ;
+    :edgeId "H04" ;
+    :fromState :EngineHoldMachine_Held ;
+    :toState :EngineHoldMachine_Held ;
+    :firedBy :EngineHoldMachine_Event_Duplicate .
+
+:EngineHoldMachine_H05 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H05"@en ;
+    :edgeId "H05" ;
+    :fromState :EngineHoldMachine_Held ;
+    :toState :EngineHoldMachine_Released ;
+    :firedBy :EngineHoldMachine_Event_Release .
+
+:EngineHoldMachine_H06 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H06"@en ;
+    :edgeId "H06" ;
+    :fromState :EngineHoldMachine_Held ;
+    :toState :EngineHoldMachine_Serving ;
+    :guardedBy :EngineHoldMachine_Guard_SourceRetired ;
+    :firedBy :EngineHoldMachine_Event_Arrive .
+
+:EngineHoldMachine_H07 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H07"@en ;
+    :edgeId "H07" ;
+    :fromState :EngineHoldMachine_Serving ;
+    :toState :EngineHoldMachine_Retired ;
+    :firedBy :EngineHoldMachine_Event_Retire .
+
+:EngineHoldMachine_H08 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H08"@en ;
+    :edgeId "H08" ;
+    :fromState :EngineHoldMachine_Released ;
+    :toState :EngineHoldMachine_Retired ;
+    :firedBy :EngineHoldMachine_Event_Retire .
+
+:EngineHoldMachine_H09 a :EngineHoldTransition ;
+    rdfs:label "Engine hold H09"@en ;
+    :edgeId "H09" ;
+    :fromState :EngineHoldMachine_Held ;
+    :toState :EngineHoldMachine_Retired ;
+    :firedBy :EngineHoldMachine_Event_Retire .

@@ -46,6 +46,10 @@ use {
     medulla_h_admin_content::admin::saga::reshard_report,
 };
 
+/// The number of schedules with a time that passed and that nobody acted on, and the oldest of
+/// these times in Unix milliseconds. The caller counts them: the schedules belong to the jobs.
+pub type PassedSchedules = (u64, Option<u64>);
+
 /// Route an M3 admin method (CONCEPT:MEDULLA-KG.backend.m3-admin-dispatch). `Ok(resp)` = handled; `Err(method)` = not an
 /// admin method (unreachable — the dispatch arm only routes admin variants here).
 // Exists in every build: the three substrate-free reads below are part of the
@@ -61,6 +65,7 @@ pub async fn try_handle(
     req_id: u64,
     caller: Option<&str>,
     attempt_nonce: Option<Nonce>,
+    passed_schedules: PassedSchedules,
     method: Method,
 ) -> Result<Response, Method> {
     // The served contract read needs no durable substrates (MEDULLA-CONTRACT-R054):
@@ -146,6 +151,17 @@ pub async fn try_handle(
                 source,
                 target_shards,
             } => handle_restore(call, source, target_shards).await,
+            Method::ReleaseHold {
+                execute,
+                drop_before_ms,
+            } => Ok(super::release_hold::handle(
+                state,
+                call,
+                passed_schedules,
+                execute,
+                drop_before_ms,
+            )
+            .await),
             other => Err(other),
         }
     }
@@ -254,10 +270,10 @@ async fn handle_rebalance_plan(
 /// for which method, against which durable backend, under which retry nonce.
 #[cfg(feature = "redb")]
 #[derive(Clone, Copy)]
-struct AdminSagaCall<'a> {
-    req_id: u64,
+pub(super) struct AdminSagaCall<'a> {
+    pub(super) req_id: u64,
     caller: Option<&'a str>,
-    backend: &'a medulla_persistence::redb_backend::RedbBackend,
+    pub(super) backend: &'a medulla_persistence::redb_backend::RedbBackend,
     original_method: &'a Method,
     attempt_nonce: Option<Nonce>,
 }
@@ -267,7 +283,7 @@ impl AdminSagaCall<'_> {
     /// Begin this call's admin saga in `domain`. `Err` is already the finished
     /// response: the begin failure, or the durable answer of an earlier attempt
     /// that this one replays.
-    fn begin_saga(
+    pub(super) fn begin_saga(
         &self,
         domain: DurabilityDomain,
     ) -> Result<medulla_server_ops::api::admin::saga::AdminSaga, Box<Response>> {

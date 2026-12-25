@@ -80,6 +80,7 @@ if TYPE_CHECKING:
     FromMsgpackRequest = _models.MethodFromMsgpackParams
     ApplyLedgerRequest = _models.MethodApplyLedgerParams
     BackupRequest = _models.MethodBackupParams
+    ReleaseHoldRequest = _models.MethodReleaseHoldParams
     RestoreRequest = _models.MethodRestoreParams
     AgentLibraryRequest = _models.MethodAgentLibraryParams
     AgentGraphRequest = _models.MethodAgentGraphParams
@@ -349,6 +350,51 @@ async def send_backup(
 def decode_backup(result: OpaqueResult) -> _models.BackupReceipt:
     """Validate this method's result against its contract model."""
     return decode_result("Backup", models().BackupReceipt, result)
+
+
+async def send_release_hold(
+    client: Any,
+    params: dict[str, Any] | None = None,
+    graph: str | None = None,
+    *,
+    idempotency_key: str | None = None,
+) -> OpaqueResult:
+    """Send one engine-contract request.
+
+    Method:
+        ReleaseHold
+    Authorization:
+        admin:backup
+    Durability:
+        ControlRedb
+    Replay:
+        OperationIdentity
+    Result:
+        ResultPayload::Json
+    Result schema:
+        contract/schemas/result.storage.json
+        #/methods/ReleaseHold
+    Errors:
+        - INVALID_ARGUMENT
+        - ACCESS_DENIED
+        - CONFLICT
+        - IDEMPOTENCY_CONFLICT
+        - REDIRECTED
+        - READ_ONLY
+    """
+    models().MethodReleaseHoldParams.model_validate(params or {})
+    payload = await client._send(
+        "ReleaseHold",
+        params,
+        graph,
+        idempotency_key=idempotency_key,
+    )
+    return OpaqueResult("ReleaseHold", payload)
+
+
+def decode_release_hold(result: OpaqueResult) -> _models.HoldReport:
+    """Validate this method's result against its contract model."""
+    return decode_result("ReleaseHold", models().HoldReport, result)
 
 
 async def send_restore(
@@ -2777,6 +2823,7 @@ _REQUEST_METHODS = frozenset(
         "FromMsgpack",
         "ApplyLedger",
         "Backup",
+        "ReleaseHold",
         "Restore",
         "AgentLibrary",
         "AgentGraph",

@@ -480,6 +480,24 @@ pub fn layout_predecessors(layout: OwnerLayout) -> &'static [LayoutPredecessor] 
     }
 }
 
+/// The graph shard layouts of engines that kept no engine record in the data directory
+/// (`MEDULLA-DURABLE-KERNEL-R862.20`). The list is closed: a layout that is declared a predecessor
+/// from here on belongs to an engine that keeps the record.
+pub const GRAPH_SHARDS_WITHOUT_ENGINE_RECORD: [&LayoutPredecessor; 12] = [
+    &GRAPH_SHARD_BEFORE_STORAGE_SCRUB,
+    &GRAPH_SHARD_BEFORE_ENRICHMENT,
+    &GRAPH_SHARD_BEFORE_POLICY_REVISIONS,
+    &GRAPH_SHARD_BEFORE_AUDIT_REQUESTS,
+    &GRAPH_SHARD_BEFORE_CURRENT_PLANS,
+    &GRAPH_SHARD_BEFORE_RUN_CHECKPOINTS,
+    &GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS,
+    &GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES,
+    &GRAPH_SHARD_BEFORE_RESERVATION_TOMBSTONE_REMOVAL,
+    &GRAPH_SHARD_BEFORE_WRITE_LEDGER,
+    &GRAPH_SHARD_BEFORE_WORK_ITEM_TRANSITIONS,
+    &GRAPH_SHARD_BEFORE_OBSERVER_EVENTS,
+];
+
 /// Every layout, in registry order.
 pub const ALL_LAYOUTS: [OwnerLayout; 23] = [
     OwnerLayout::LedgerOnly,

@@ -356,6 +356,32 @@ with `MOVE_INCOMPLETE` and names the table and the graph. A graph with an explic
 `catalog.redb` lands on the shard where the engine will look for it. A store that was itself restored
 can be backed up and restored again.
 
+**After a restore the engine is held.** The engine the backup was made from can still run, so the
+restored one starts nothing by itself: no schedule fires, no outbox row is delivered, no worker gets
+work, and such calls are refused with `ENGINE_HELD`. People can read and write; new events wait. A
+restart does not end the hold. `Health` and `/readyz` list it as `engine_hold` with the state `held`
+and the reason. An administrator with `admin:backup` ends it:
+
+```jsonc
+// What waits: schedules with a passed time, and the outbox rows of each target.
+{ "ReleaseHold": {} }
+// Release. Without drop_before_ms every waiting row is delivered.
+{ "ReleaseHold": { "execute": true, "drop_before_ms": 1767225600000 } }
+```
+
+The state is in the file `ENGINE_STATE.json` of the data directory. When that file is lost or cannot be
+read, the engine is held as well and the reason says so. Nobody knows then what an earlier release left
+out, so the release must name `drop_before_ms` (`DROP_BEFORE_REQUIRED`). A release of an engine that is
+not held is refused with `TRANSITION_REFUSED`.
+
+Stop the old engine first, or make sure that both may act. The times a schedule missed are recorded
+as missed and do not fire. Analytics jobs are not in a bundle: a job from before the backup answers
+`JOB_NOT_FOUND` and must be submitted again.
+
+A copied data directory is held in the same way after `store-upgrade rebind`. When the engine moves,
+add `--retire-source`: the command then needs a stopped engine on the source, no engine starts there
+afterwards (`STORE_RETIRED`), and the new one works at once.
+
 A restore brings back the graph versions of the backup. The numbering then passes versions that clients
 read before the restore. After a restore, every client must read again before it sends a write that
 expects a version. Restart Arbora and all other clients of the store before they write.

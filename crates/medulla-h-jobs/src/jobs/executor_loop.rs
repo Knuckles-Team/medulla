@@ -100,6 +100,9 @@ pub(super) async fn worker_loop(
     .collect();
     let quota = tenant_worker_quota();
     loop {
+        if super::wait_while_held(&state, timing.poll_ms).await {
+            continue;
+        }
         // The heavy capabilities of this host come from its declaration in the commons graph,
         // read before every claim; a read error skips the poll rather than claiming without it
         // (MEDULLA-PLACEMENT-R004.3).

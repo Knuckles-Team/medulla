@@ -631,3 +631,92 @@ fn pre_effect_receipts_shard_upgrades_offline_and_old_layout_refuses_open() {
             .unwrap(),
     );
 }
+
+/// The reason a directory is held for, or none when its engine serves.
+fn held_reason(dir: &Path) -> Option<String> {
+    use medulla_direct_state::hold::EngineHold;
+    let lease = medulla_core_lifecycle::persist_lock::acquire(&dir.to_string_lossy()).unwrap();
+    admit_engine(dir, &lease).unwrap();
+    let hold = EngineHold::open(dir);
+    hold.held().map(|record| record.reason().to_string())
+}
+
+fn current_shard(dir: &Path) {
+    let path = dir.join(shard_filename(0));
+    drop(
+        StorageKernel::create_owner::<GraphShardOwner>(&path, identity(SHARD_PHYSICAL_STORE), None)
+            .unwrap(),
+    );
+}
+
+fn copied(copy: &Path, source: &Path) {
+    let options = RebindOptions {
+        copied_from: Some(source.to_path_buf()),
+        retire_source: false,
+        confirm: true,
+    };
+    let report = rebind(copy, &options);
+    assert_eq!(report.exit_code, 0, "{}", report.render());
+}
+
+/// The first engine of a directory serves, on no store and on the stores of an earlier engine,
+/// and its record is there before a store shows the layout of this build.
+// spec: MEDULLA-DURABLE-KERNEL-R862.20
+#[test]
+fn a_store_from_before_the_engine_record_serves() {
+    use medulla_direct_state::hold::ENGINE_RECORD_FILE;
+    let new = data_dir();
+    assert_eq!(held_reason(new.path()), None);
+    assert!(new.path().join(ENGINE_RECORD_FILE).is_file());
+
+    for by_the_command in [false, true] {
+        let earlier = data_dir();
+        old_graph_shard(earlier.path());
+        if by_the_command {
+            let report = apply(earlier.path(), &confirmed());
+            assert_eq!(report.outcome, "upgraded", "{}", report.render());
+            assert!(earlier.path().join(ENGINE_RECORD_FILE).is_file());
+        }
+        assert_eq!(held_reason(earlier.path()), None);
+    }
+}
+
+/// A hold does not end because its record is lost, and a copy without the record does not serve.
+// spec: MEDULLA-DURABLE-KERNEL-R862.20
+#[test]
+fn a_store_that_lost_its_engine_record_is_held() {
+    use medulla_direct_state::hold::{hold_restored, ENGINE_RECORD_FILE};
+    let held = data_dir();
+    current_shard(held.path());
+    hold_restored(held.path(), "restored", 1).unwrap();
+    std::fs::remove_file(held.path().join(ENGINE_RECORD_FILE)).unwrap();
+    let reason = held_reason(held.path()).expect("the store shows that it had a record");
+    assert!(reason.contains(ENGINE_RECORD_FILE), "{reason}");
+
+    let copy = data_dir();
+    for entry in std::fs::read_dir(held.path()).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_name().to_string_lossy().ends_with(".redb") {
+            std::fs::copy(entry.path(), copy.path().join(entry.file_name())).unwrap();
+        }
+    }
+    copied(copy.path(), held.path());
+    assert!(held_reason(copy.path()).is_some());
+    std::fs::remove_file(copy.path().join(ENGINE_RECORD_FILE)).unwrap();
+    assert!(held_reason(copy.path()).is_some());
+}
+
+/// A copy of a store of an earlier layout is held too, and losing its record does not end that.
+// spec: MEDULLA-DURABLE-KERNEL-R862.22
+#[test]
+fn a_copy_of_an_earlier_store_stays_held_without_its_record() {
+    use medulla_direct_state::hold::ENGINE_RECORD_FILE;
+    let source = data_dir();
+    let shard = old_graph_shard(source.path());
+    let copy = data_dir();
+    std::fs::copy(&shard, copy.path().join(shard_filename(0))).unwrap();
+    copied(copy.path(), source.path());
+    std::fs::remove_file(copy.path().join(ENGINE_RECORD_FILE)).unwrap();
+    assert!(held_reason(copy.path()).is_some());
+    assert_eq!(held_reason(source.path()), None, "the source goes on");
+}

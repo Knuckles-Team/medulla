@@ -30,6 +30,8 @@ pub const MAX_REWIND_STEPS_PER_CALL: u32 = 64;
 /// A read-only view of one consumer's stream.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OutboxView {
+    /// The status of every consumer subscribed on the scope.
+    Consumers,
     Status {
         consumer: String,
     },
@@ -43,6 +45,7 @@ pub enum OutboxView {
 /// What a view answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OutboxViewAnswer {
+    Consumers(Vec<OutboxStatus>),
     Status(MutationOutboxStatusView),
     DeadLetters(OutboxDeadLetterPage),
 }
@@ -79,6 +82,11 @@ pub fn read_outbox_view<D: OwnerDomain>(
     now_ms: u64,
 ) -> Result<OutboxViewAnswer, String> {
     match view {
+        OutboxView::Consumers => crate::outbox::stream::consumers_in_read(read)?
+            .iter()
+            .map(|consumer| crate::outbox::outbox_status(read, consumer, now_ms))
+            .collect::<Result<_, _>>()
+            .map(OutboxViewAnswer::Consumers),
         OutboxView::Status { consumer } => {
             let status = crate::outbox::outbox_status(read, consumer, now_ms)?;
             Ok(OutboxViewAnswer::Status(status_view(status)))

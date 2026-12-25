@@ -304,6 +304,14 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Files: `crates/medulla-storage/src/owner/sql_checkpoint_upgrade/preview.rs`, `crates/medulla-storage-tests/src/offline_upgrade_tests.rs`, `docs/operations/runbook.md`
 - [x] T3304 [US3] MEDULLA-DURABLE-KERNEL-R862.10.1 A backup and an online move of a graph refuse each other
   - Files: `crates/medulla-persistence-shardops/src/move_or_backup.rs`, `crates/medulla-persistence/src/redb_backend/backend_routing.rs`, `crates/medulla-persistence/src/redb_backend/backend_backup.rs`, `crates/medulla-persistence-tests/src/shard_migrate_tests/contents.rs`
+- [x] T3399 [US3] MEDULLA-DURABLE-KERNEL-R862.20 Hold an engine on a restored store
+  - Files: `crates/medulla-types-contract/src/engine_hold_machine.rs`, `crates/medulla-direct-state/src/hold.rs`, `crates/medulla-persistence-ops/src/store_upgrade/engine_record.rs`, `crates/medulla-storage/src/owner/lineage.rs`, `crates/medulla-persistence-shardops/src/restore_run.rs`, `crates/medulla-server-cdc/src/cdc.rs`, `crates/medulla-server/src/delivery_recovery.rs`, `crates/medulla-server-router/src/dispatch/router.rs`, `crates/medulla-protocol-types/src/protocol/method/handout.rs`, `crates/medulla-h-jobs/src/jobs/schedule_tick.rs`, `crates/medulla-types-contract/src/readiness_report.rs`
+- [x] T3400 [US3] MEDULLA-DURABLE-KERNEL-R862.21 Release the hold with one audited operation
+  - Files: `crates/medulla-h-admin/src/admin/release_hold.rs`, `crates/medulla-persistence/src/redb_backend/backend_effect_audit.rs`, `crates/medulla-h-jobs-executor-quality/src/mutation_outbox/memory_events.rs`, `medulla/client.py`
+- [x] T3401 [US3] MEDULLA-DURABLE-KERNEL-R862.22 Hold a copied store and retire a moved source
+  - Files: `crates/medulla-persistence-ops/src/store_upgrade/rebind.rs`, `src/operator_command.rs`, `crates/medulla-direct-state/src/hold.rs`, `docs/operations/runbook.md`
+- [x] T3404 [US3] MEDULLA-DURABLE-KERNEL-R862.24 Start schedules and job workers with the engine
+  - Files: `crates/medulla-server/src/server_startup.rs`, `src/main.rs`, `crates/medulla-jobs/src/store.rs`
 - [x] T3305 [US3] MEDULLA-DURABLE-KERNEL-R862.10.2 The same move again finishes a move that was cut off
   - Files: `crates/medulla-persistence-shardops/src/online_reshard.rs`, `crates/medulla-persistence/src/redb_backend/backend_routing.rs`, `docs/operations/runbook.md`
 - [x] T3306 [US3] MEDULLA-DURABLE-KERNEL-R086.12 A call waits a short time for its own graph
