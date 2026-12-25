@@ -303,10 +303,15 @@ impl<'a> NewWork<'a> {
 
 impl AgentLibraryStore {
     /// Refuse new work for `agent` when its system prompt was retired, or when the template of a
-    /// pack it was made of has become tighter since.
-    pub fn refuse_new_work(&self, agent: &AgentLibraryEntry) -> Result<(), String> {
+    /// pack it was made of has become tighter since. The refusal says what the template asks for
+    /// today when `names_limits`.
+    pub fn refuse_new_work(
+        &self,
+        agent: &AgentLibraryEntry,
+        names_limits: bool,
+    ) -> Result<(), String> {
         let tenant_id = agent.tenant_id.as_str();
-        refused(NewWork::new(self, tenant_id, true)?.stop_of(agent)?)
+        refused(NewWork::new(self, tenant_id, names_limits)?.stop_of(agent)?)
     }
 
     /// [`Self::refuse_new_work`] for every agent a graph runs, also in the graphs inside it. Each
@@ -315,8 +320,9 @@ impl AgentLibraryStore {
         &self,
         tenant_id: &str,
         shape: &AgentGraphShape,
+        names_limits: bool,
     ) -> Result<(), String> {
-        NewWork::new(self, tenant_id, true)?.refuse_graph(shape)
+        NewWork::new(self, tenant_id, names_limits)?.refuse_graph(shape)
     }
 
     /// The head of one agent, with the reason why it takes no new work, if so. The reason says

@@ -462,6 +462,32 @@ impl GraphReadAuthority {
         }
     }
 
+    /// The revision of the stored roles, grants and identities this authority judges by. `None`
+    /// when they have no store, so that nothing tells whether they changed.
+    pub fn policy_revision(&self) -> Option<u64> {
+        #[cfg(feature = "security")]
+        {
+            Some(self.isolation.policy_revision()).filter(|revision| *revision != 0)
+        }
+        #[cfg(not(feature = "security"))]
+        {
+            Some(0)
+        }
+    }
+
+    /// Whether `isolation` still holds the policy this authority judges by.
+    pub fn stands_in(&self, isolation: &IsolationLayer) -> bool {
+        #[cfg(feature = "security")]
+        {
+            self.policy_revision() == Some(isolation.policy_revision())
+        }
+        #[cfg(not(feature = "security"))]
+        {
+            let _ = isolation;
+            true
+        }
+    }
+
     /// This authority for a read whose result outlives the request, as a decision, a learned
     /// artefact or a bundle does: it holds no marking and names no principal, so nothing of a
     /// marked row but its id, and no row a principal keeps to itself, enters it, for a holder either

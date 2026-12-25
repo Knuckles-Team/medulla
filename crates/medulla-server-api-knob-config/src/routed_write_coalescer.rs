@@ -390,6 +390,23 @@ pub async fn with_graph_lane<F: Future>(graph: &str, work: F) -> F::Output {
     KEPT.scope(lock_stripe(graph), work).await
 }
 
+tokio::task_local! {
+    static BEFORE_THE_LANE: ();
+}
+
+/// Run `work`, whose envelopes are evaluated before the lane of their graph is taken, so that the
+/// other writers of the graph wait for the commit only. It is for a writer that comes again when
+/// it lost the race against another one: every other write is evaluated under the lane
+/// (MEDULLA-TYPED-PACKS-R106.19).
+pub async fn before_the_lane<F: Future>(work: F) -> F::Output {
+    BEFORE_THE_LANE.scope((), work).await
+}
+
+/// Whether this task runs inside [`before_the_lane`].
+pub fn is_before_the_lane() -> bool {
+    BEFORE_THE_LANE.try_with(|()| ()).is_ok()
+}
+
 /// The lanes of every graph in `graphs`, held together. They are taken in the order of their
 /// stripes, and two graphs of one stripe take it once, so two holders never wait for each other.
 /// The caller holds no other lane.

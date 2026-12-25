@@ -3,8 +3,9 @@
 //! The envelope kernel commits rows and a change cursor in one transaction; it does not read
 //! RDF. `AddTriples` and `RemoveTriples` are therefore evaluated here, against a copy of only the
 //! nodes and edges they name, and the envelope goes on with the row difference. The evaluation
-//! runs before the graph lock is taken; under it the result counts only when the graph is still
-//! the one it read, and is made again otherwise (MEDULLA-TYPED-PACKS-R106.19). The guards are
+//! runs under the graph lock. A writer that comes again when it lost a race has it made before
+//! the lock is taken; under it the result counts only when the graph and the rights of the writer
+//! are still the ones it was made with (MEDULLA-TYPED-PACKS-R106.19). The guards are
 //! the ones of the direct RDF write: the parse, the catalog guard, the integrity guard over the
 //! net change, the rows the caller may see and change (MEDULLA-IDENTITY-R760.9), and the writer's
 //! stamps.
@@ -98,14 +99,22 @@ pub struct Evaluated {
     core: Arc<GraphCore>,
     /// The version of the graph before any row of it was read.
     version: u64,
+    /// The revision of the policy the rows were judged by.
+    policy: Option<u64>,
     open: Vec<Unlowered>,
     rows: Result<Vec<GraphRowDelta>, (usize, String)>,
 }
 
 impl Evaluated {
-    /// Whether an evaluation of `open` over `core`, which nobody writes now, would give the same.
-    fn stands(&self, core: &Arc<GraphCore>, open: &[Unlowered]) -> bool {
-        Arc::ptr_eq(&self.core, core) && self.version == core.version() && self.open == open
+    /// Whether an evaluation of `open` over `core`, which nobody writes now, would give the same
+    /// under the policy of the revision `policy`. What a row says of its owner, its sharing and
+    /// its markings is a part of the graph. Without a revision nothing tells that it would.
+    fn stands(&self, core: &Arc<GraphCore>, policy: Option<u64>, open: &[Unlowered]) -> bool {
+        Arc::ptr_eq(&self.core, core)
+            && self.version == core.version()
+            && policy.is_some()
+            && self.policy == policy
+            && self.open == open
     }
 }
 
@@ -135,16 +144,27 @@ pub async fn evaluate_envelopes(
         }
         open.push(unlowered(write, index, envelope).await.ok()?);
     }
-    if open.is_empty() {
+    let policy = policy_of(write);
+    if open.is_empty() || policy.is_none() {
         return None;
     }
-    let rows = rows_of(write, envelopes, &open);
+    let rows = off_the_runtime(envelopes, || rows_of(write, envelopes, &open));
     Some(Evaluated {
         core: Arc::clone(write.core),
         version,
+        policy,
         open,
         rows,
     })
+}
+
+/// The revision of the policy the rows of `write` are judged by. Without an authority there is
+/// none that could change.
+fn policy_of(write: EnvelopeRdfWrite<'_>) -> Option<u64> {
+    match write.read_authority {
+        Some(authority) => authority.policy_revision(),
+        None => Some(0),
+    }
 }
 
 /// Rewrite the RDF operations of `envelopes`, one commit in this order, as rows, and answer the
@@ -195,8 +215,8 @@ pub async fn lower_envelopes(
         open.push(unlowered(write, index, envelope).await.map_err(refused)?);
     }
     let rows = match ahead {
-        Some(ahead) if ahead.stands(write.core, &open) => ahead.rows,
-        _ => rows_of(write, envelopes, &open),
+        Some(ahead) if ahead.stands(write.core, policy_of(write), &open) => ahead.rows,
+        _ => off_the_runtime(envelopes, || rows_of(write, envelopes, &open)),
     }?;
     put_rows(envelopes, &open, &rows)?;
     lowered.extend(open.iter().map(|one| one.index));
@@ -298,7 +318,9 @@ fn put_rows(
 /// the first wrong one in this order the one that is reported, whichever is evaluated first.
 ///
 /// An evaluation loads the rows its envelope names, and not those of the envelopes before it, so
-/// the time follows the size of the commit.
+/// the time follows the size of the commit. So does the memory: the rows the envelopes so far
+/// leave are held once, and they are the ones the commit names, whose number the bounds of an
+/// envelope and of a request limit.
 fn one_after_the_other(
     write: EnvelopeRdfWrite<'_>,
     envelopes: &[ChangeEnvelope],
@@ -380,28 +402,94 @@ fn depends(written: &RowsWritten, (_, read, result): &Alone) -> bool {
     read.changed_by(written) || (own.is_everything() && !written.is_empty())
 }
 
-/// `work` over all of `items`, on as many threads as the engine has cores, in their order.
+/// Run a large evaluation without keeping a thread of the runtime from the other tasks: they move
+/// to another one. It ends before this returns, so a request that is given up leaves none behind.
+fn off_the_runtime<R>(envelopes: &[ChangeEnvelope], work: impl FnOnce() -> R) -> R {
+    use tokio::runtime::{Handle, RuntimeFlavor};
+    /// Below this many bytes of RDF the change of the thread costs more than it gives.
+    const LARGE: usize = 64 * 1024;
+    let size = |envelope: &ChangeEnvelope| -> usize {
+        let operations = envelope.mutation.operations.iter();
+        operations.map(|one| size_of_rdf(&one.method)).sum()
+    };
+    let workers = Handle::try_current()
+        .is_ok_and(|runtime| runtime.runtime_flavor() == RuntimeFlavor::MultiThread);
+    if workers && envelopes.iter().map(size).sum::<usize>() >= LARGE {
+        tokio::task::block_in_place(work)
+    } else {
+        work()
+    }
+}
+
+fn size_of_rdf(method: &Method) -> usize {
+    match method {
+        Method::AddTriples {
+            turtle,
+            ntriples,
+            nquads,
+            trig,
+            ..
+        } => turtle.len() + ntriples.len() + nquads.len() + trig.len(),
+        Method::RemoveTriples { turtle, ntriples } => turtle.len() + ntriples.len(),
+        _ => 0,
+    }
+}
+
+/// How many threads help with evaluations now, in the whole process.
+static HELPERS: AtomicUsize = AtomicUsize::new(0);
+
+/// Threads that help with an evaluation, given back when it is dropped. All evaluations of the
+/// process together have one fewer than the engine has cores; one that gets none does its work on
+/// the thread that asked for it.
+pub struct Helpers(usize);
+
+impl Helpers {
+    /// Take up to `wanted` of them.
+    pub fn take(wanted: usize) -> Self {
+        let most = medulla_server_api::api::dispatch_support::reserved_cpus() - 1;
+        let mut taken = 0;
+        let more = |held: usize| {
+            taken = wanted.min(most.saturating_sub(held));
+            Some(held + taken)
+        };
+        let _ = HELPERS.fetch_update(Ordering::Relaxed, Ordering::Relaxed, more);
+        Self(taken)
+    }
+
+    /// How many were free.
+    pub fn count(&self) -> usize {
+        self.0
+    }
+}
+
+impl Drop for Helpers {
+    fn drop(&mut self) {
+        HELPERS.fetch_sub(self.0, Ordering::Relaxed);
+    }
+}
+
+/// `work` over all of `items` in their order, on this thread and on the [`Helpers`] that are free.
 fn side_by_side<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    let width = items
-        .len()
-        .min(medulla_server_api::api::dispatch_support::reserved_cpus());
-    if width < 2 {
+    let helpers = Helpers::take(items.len().saturating_sub(1));
+    if helpers.count() == 0 {
         return items.iter().map(work).collect();
     }
     let next = AtomicUsize::new(0);
     let done: Vec<Mutex<Option<R>>> = items.iter().map(|_| Mutex::new(None)).collect();
-    std::thread::scope(|scope| {
-        for _ in 0..width {
-            scope.spawn(|| {
-                while let Some((item, slot)) = {
-                    let at = next.fetch_add(1, Ordering::Relaxed);
-                    items.get(at).zip(done.get(at))
-                } {
-                    let result = work(item);
-                    *slot.lock_or_panic("the result of an evaluation") = Some(result);
-                }
-            });
+    let take_all = || {
+        while let Some((item, slot)) = {
+            let at = next.fetch_add(1, Ordering::Relaxed);
+            items.get(at).zip(done.get(at))
+        } {
+            let result = work(item);
+            *slot.lock_or_panic("the result of an evaluation") = Some(result);
         }
+    };
+    std::thread::scope(|scope| {
+        for _ in 0..helpers.count() {
+            scope.spawn(take_all);
+        }
+        take_all();
     });
     done.into_iter()
         .filter_map(|slot| slot.into_inner().unwrap_or_else(PoisonError::into_inner))
@@ -810,14 +898,17 @@ mod tests {
         let ahead = Evaluated {
             core: Arc::clone(&core),
             version: core.version(),
+            policy: Some(7),
             open: open(EntailmentFreshness::Fresh),
             rows: Ok(Vec::new()),
         };
         let fresh = open(EntailmentFreshness::Fresh);
-        assert!(ahead.stands(&core, &fresh));
-        assert!(!ahead.stands(&core, &open(EntailmentFreshness::Behind)));
-        assert!(!ahead.stands(&Arc::new(GraphCore::new()), &fresh));
+        assert!(ahead.stands(&core, Some(7), &fresh));
+        assert!(!ahead.stands(&core, Some(8), &fresh));
+        assert!(!ahead.stands(&core, None, &fresh));
+        assert!(!ahead.stands(&core, Some(7), &open(EntailmentFreshness::Behind)));
+        assert!(!ahead.stands(&Arc::new(GraphCore::new()), Some(7), &fresh));
         core.put_node("n".to_string(), Vec::new());
-        assert!(!ahead.stands(&core, &fresh));
+        assert!(!ahead.stands(&core, Some(7), &fresh));
     }
 }
