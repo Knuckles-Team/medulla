@@ -8,7 +8,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T002 [US1] MEDULLA-TYPED-PACKS-R001.2 Section and annotation types
 - [ ] T003 [US1] MEDULLA-TYPED-PACKS-R001.3 Pack and content operations
 - [ ] T004 [US1] MEDULLA-TYPED-PACKS-R001.4 Framed digest vectors
-- [ ] T005 [US1] MEDULLA-TYPED-PACKS-R001.5 The Python client matches the pack contract
+- [x] T005 [US1] MEDULLA-TYPED-PACKS-R001.5 The Python client matches the pack contract
 - [ ] T006 [US1] MEDULLA-TYPED-PACKS-R001.6 Versioned prompt graph identity
 - [ ] T007 [US1] MEDULLA-TYPED-PACKS-R001.7 Prompt payload validation
 - [ ] T008 [US1] MEDULLA-TYPED-PACKS-R001.8 Deterministic runtime rendering
