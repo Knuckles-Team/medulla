@@ -113,6 +113,12 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T102 [US5] MEDULLA-INGEST-WORKER-R903.4 Refusal
 - [ ] T103 [US5] MEDULLA-INGEST-WORKER-R903.5 Evidence: reconcile receipt
 - [ ] T104 [US5] MEDULLA-INGEST-WORKER-R903.6 Hot-path proof: reconcile at 1M identifiers
+- [ ] T3487 [US5] MEDULLA-INGEST-WORKER-R903.7 Take a delivered record out of the plan of the sweep
+  - Files: `crates/medulla-h-ingest-transcript/src/source_ingestion/sweep.rs`, `crates/medulla-h-ingest/src/source_ingestion.rs`.
+  - Outcome: the sweep deletes no record that its source delivered again
+  - Refusal triggers: SOURCE_RECONCILE_PLAN_INVALID.
+  - Release: 3.3.6.
+  - Accept: `cargo nextest run -p medulla-h-ingest-transcript sweep`.
 - [ ] T105 [US5] MEDULLA-INGEST-WORKER-R904.1 Model
 - [ ] T106 [US5] MEDULLA-INGEST-WORKER-R904.2 Behavior
 - [ ] T107 [US5] MEDULLA-INGEST-WORKER-R904.3 Wiring: containers batches and the record container edge

@@ -356,6 +356,9 @@ where
     if let Err(refusal) = medulla_graph_core::unreadable::refuse_commit() {
         return Response::err(ctx.req_id, refusal);
     }
+    if let Err(refusal) = super::planned_on::admit(ctx.graph_name, ctx.core) {
+        return Response::err(ctx.req_id, refusal);
+    }
 
     if matches!(plan.durability_domain, DurabilityDomain::None) {
         let response = match apply(ctx.core) {

@@ -333,7 +333,17 @@ pub async fn handle_retention_cleanup_run(ctx: &MutationCtx<'_>, method: &Method
             "INVALID_ARGUMENT: not a RetentionCleanupRun".to_string(),
         );
     };
-    let planned = match plan_step(ctx, request) {
+    if request.dry_run {
+        return match plan_step(ctx, request) {
+            Ok(planned) => answer(ctx.req_id, planned.wire),
+            Err(error) => Response::err(ctx.req_id, error),
+        };
+    }
+    // A hold, an owner or a reference that arrived while the step waited keeps its node.
+    let planned = medulla_server_ops::api::planned::under_lane(ctx.graph_name, ctx.core, || {
+        plan_step(ctx, request)
+    });
+    let (lane, planned) = match planned.await {
         Ok(planned) => planned,
         Err(error) => return Response::err(ctx.req_id, error),
     };
@@ -349,12 +359,17 @@ pub async fn handle_retention_cleanup_run(ctx: &MutationCtx<'_>, method: &Method
         operations_msgpack: operations_msgpack.clone(),
     };
     let plan = MutationPlan::for_method(&write);
-    let response =
-        medulla_server_ops::api::ingest::graph::commit_gateway(ctx, &plan, &write, move |core| {
+    let response = medulla_server_ops::api::ingest::graph::commit_gateway_under_lane(
+        ctx,
+        &lane,
+        &plan,
+        &write,
+        move |core| {
             medulla_graph_algos::algorithms::batch_update(core, &operations_msgpack)
                 .and_then(|_| payload(wire))
-        })
-        .await;
+        },
+    )
+    .await;
     // The counter moves only after the batch committed.
     if response.error.is_none() {
         let metrics = medulla_kernel::metrics::process();

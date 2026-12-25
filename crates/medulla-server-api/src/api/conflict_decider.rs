@@ -20,7 +20,8 @@ use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Refusal when no conflict decider is installed in this server build.
 pub const CONFLICT_DECIDER_MISSING: &str =
-    "UNAVAILABLE: the conflict decider is not installed in this server build";
+    "CONFLICT_DECIDER_MISSING: the conflict decider is not installed in this server build; nothing \
+     is merged";
 
 /// Decides one branch-merge conflict: a `Decide` with `QuestionKind::ResolveConflict` run under
 /// the caller's verified context. The decision writes nothing; the caller writes the resolution.

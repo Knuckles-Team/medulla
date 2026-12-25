@@ -428,6 +428,39 @@ pub async fn prepare(
     if let Some(marker) = reconciliation.marker.clone() {
         admitted.methods.push(marker);
     }
+    // A record the source delivers is not missing: it leaves the plan of the stream's sweep in
+    // the commit that stores it (MEDULLA-INGEST-WORKER-R903.7).
+    #[cfg(all(feature = "query", feature = "modality-serving"))]
+    if !batch.records.is_empty() {
+        let plan_id = sweep::plan_node_id(
+            ctx.tenant_scope,
+            batch.connector.as_str(),
+            batch.provider_checkpoint.stream.as_str(),
+        )?;
+        let plan = persistence
+            .read_node(&graph_fname, &plan_id)
+            .await?
+            .map(|bytes| {
+                rmp_serde::from_slice::<sweep::StoredPlan>(&bytes)
+                    .map_err(|error| format!("SOURCE_RECONCILE_PLAN_INVALID: {error}"))
+            })
+            .transpose()?;
+        let records = batch.records.iter();
+        let delivered = records.map(|r| (r.stream.as_str(), r.record_id.as_str()));
+        if let Some(method) = plan
+            .map(|plan| sweep::delivered_method(plan, delivered))
+            .transpose()?
+            .flatten()
+        {
+            admitted.methods.push(method);
+            admitted.policies.push(policy(
+                &plan_id,
+                ctx.tenant_scope,
+                &policy_subject,
+                reconciliation.entry_revision,
+            ));
+        }
+    }
     admitted.policies.push(policy(
         &reconciliation.marker_id,
         ctx.tenant_scope,

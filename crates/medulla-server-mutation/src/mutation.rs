@@ -110,6 +110,7 @@ mod commit_replay;
 mod conditional;
 mod context;
 pub mod plan;
+pub mod planned_on;
 mod row_write_guard;
 #[cfg(feature = "query")]
 mod stored_filter;

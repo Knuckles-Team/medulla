@@ -1,0 +1,236 @@
+//! MEDULLA-DURABLE-KERNEL-R956: a write that is planned from stored rows commits on the rows as
+//! they are when it is its turn. Each test queues another write in front of the planned one.
+
+use super::super::test_support::{durable_provisioned_state, send, verified};
+use medulla_identity_core_types::acl::{Grant, GrantEffect, RbacAction};
+use medulla_kernel::test_rendezvous::RENDEZVOUS_TIMEOUT;
+use medulla_mutation_types::branch::{branch_target_graph, BranchRef};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_server_api::state::ServerState;
+use std::sync::Arc;
+use tokio::sync::RwLock;
+
+type State = Arc<RwLock<ServerState>>;
+
+const WRITER: &str = "usr:planner";
+const GRAPH: &str = "__commons__";
+const TENANT: &str = "tenant-shared";
+
+fn state() -> State {
+    let state = durable_provisioned_state(&[WRITER]);
+    let dir = medulla_server_api::api::dispatch_support::unique_temp_dir("medulla-planned");
+    let store = medulla_persistence::redb_backend::RedbBackend::open(
+        dir.to_string_lossy().into_owned(),
+        256,
+    );
+    let backend = Arc::new(store.expect("open the test backend"));
+    {
+        let mut state = state.try_write().expect("a new state");
+        state.persistence = Some(backend);
+        state.persist_dir = Some(dir.to_string_lossy().into_owned());
+    }
+    state
+}
+
+async fn call(state: &State, method: Method) -> Response {
+    send(state, verified(WRITER, &["*"], &[]), method).await
+}
+
+async fn done(state: &State, method: Method) -> serde_json::Value {
+    let name = method.tag_name();
+    value_of(name, call(state, method).await)
+}
+
+fn value_of(name: String, answer: Response) -> serde_json::Value {
+    assert_eq!(answer.refusal_text(), None, "{name}");
+    match answer.result {
+        Some(ResultPayload::Json(value)) => value,
+        Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(&bytes).expect("a JSON answer"),
+        _ => serde_json::Value::Null,
+    }
+}
+
+fn node(id: &str, properties: serde_json::Value) -> Method {
+    Method::AddNode {
+        node_id: id.to_string(),
+        properties_msgpack: rmp_serde::to_vec_named(&properties).expect("encode"),
+    }
+}
+
+async fn row(state: &State, id: &str) -> Option<serde_json::Value> {
+    let state = state.read().await;
+    let entry = state.registry.get(GRAPH).expect("the shared graph");
+    let blob = entry.core.get_node_properties(id)?;
+    Some(medulla_types::msgpack::decode_property_value(&blob).expect("a stored row"))
+}
+
+/// Send `planned` so that it plans on the rows as they are now, and commits right after `first`.
+async fn overtaken_by(state: &State, first: Method, planned: Method) -> serde_json::Value {
+    let name = planned.tag_name();
+    let held = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(GRAPH).await;
+    let site = format!("lock_graph:{GRAPH}");
+    let mut sent = Vec::new();
+    for (waiting, method) in [(1, first), (2, planned)] {
+        let state = Arc::clone(state);
+        sent.push(tokio::spawn(async move { call(&state, method).await }));
+        tokio::time::timeout(RENDEZVOUS_TIMEOUT, async {
+            let waits = || {
+                let sites = medulla_observe::locks().snapshot();
+                let row = sites.iter().find(|row| row.name == site);
+                row.map_or(0, |row| row.waiters)
+            };
+            while waits() < waiting {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the write waits for the graph");
+    }
+    drop(held);
+    let mut answers = Vec::new();
+    for write in sent {
+        let answer = tokio::time::timeout(RENDEZVOUS_TIMEOUT, write)
+            .await
+            .expect("the write finishes once the graph is free")
+            .expect("the write did not panic");
+        answers.push(answer);
+    }
+    let planned = answers.pop().expect("the planned write answered");
+    assert_eq!(answers[0].refusal_text(), None, "the write in front");
+    value_of(name, planned)
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R956
+#[cfg(feature = "modality-serving")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_deletion_takes_the_chunk_that_was_derived_while_it_waited() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = state();
+    done(
+        &state,
+        node("doc:1", serde_json::json!({"type": "Document"})),
+    )
+    .await;
+    let derived = Method::BatchUpdate {
+        operations_msgpack: rmp_serde::to_vec_named(&serde_json::json!([
+            {"op": "add_node", "id": "doc:1:chunk", "properties": {"type": "DocumentChunk"}},
+            {"op": "add_edge", "source": "doc:1:chunk", "target": "doc:1",
+             "properties": {"relationship": "chunkOf"}},
+        ]))
+        .expect("encode"),
+    };
+    let request = medulla_query_types::document_ops::DocumentDeleteRequest {
+        tenant: TENANT.to_string(),
+        document_id: "doc:1".to_string(),
+        max_nodes: None,
+    };
+    let deletion = Method::DocumentDelete {
+        request: Box::new(request),
+    };
+    overtaken_by(&state, derived, deletion).await;
+    assert_eq!(row(&state, "doc:1").await, None);
+    assert_eq!(row(&state, "doc:1:chunk").await, None);
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R956
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cleanup_keeps_a_node_that_was_put_on_hold_while_it_waited() {
+    let _env = medulla_kernel::crypto::acquire_test_env_lock().await;
+    let policy = medulla_h_graph_gateway::graph_ops::retention_cleanup::POLICY_ENV;
+    std::env::set_var(policy, r#"{"age_ms":1,"batch":100,"holds":["legal_hold"]}"#);
+    let state = state();
+    let old = |id: &str| node(id, serde_json::json!({"type": "Document", "updated_at": 1}));
+    done(&state, old("aged:1")).await;
+    done(&state, old("aged:2")).await;
+    let hold = serde_json::json!({
+        "type": "Document", "updated_at": 1, "metadata": {"legal_hold": true}
+    });
+    let request = medulla_mutation_types::retention_cleanup::RetentionCleanupRunRequest {
+        graph: GRAPH.to_string(),
+        dry_run: false,
+        cursor: None,
+    };
+    let cleanup = Method::RetentionCleanupRun { request };
+    let report = overtaken_by(&state, node("aged:1", hold), cleanup).await;
+    std::env::remove_var(policy);
+    assert_eq!(report["held_legal_hold"], 1, "{report}");
+    assert!(row(&state, "aged:1").await.is_some(), "{report}");
+    assert_eq!(row(&state, "aged:2").await, None, "{report}");
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R956
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trust_flag_keeps_what_was_written_on_its_asset_while_it_waited() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = state();
+    let asset = "urn:asset:1";
+    done(&state, node(asset, serde_json::json!({"type": "Dataset"}))).await;
+    let shared = serde_json::json!({"type": "Dataset", "steward": "team:data"});
+    let flag = Method::Stewardship {
+        op: Box::new(
+            medulla_catalog_source_types::stewardship::StewardshipOp::SetTrustFlag {
+                asset: asset.to_string(),
+                flag: "warning".to_string(),
+                reason: "late".to_string(),
+            },
+        ),
+    };
+    overtaken_by(&state, node(asset, shared), flag).await;
+    let stored = row(&state, asset).await.expect("the asset");
+    assert_eq!(stored["steward"], "team:data", "{stored}");
+    assert_eq!(stored["flag"], serde_json::json!(["warning"]), "{stored}");
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R956
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merge_into_main_sees_the_row_that_main_changed_while_it_waited() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = state();
+    let version = |value: &str| node("n", serde_json::json!({"type": "Note", "text": value}));
+    done(&state, version("base")).await;
+    let (tenant, graph) = (TENANT.to_string(), GRAPH.to_string());
+    let branch = "feature/planned".to_string();
+    let created = Method::CreateBranch {
+        tenant: tenant.clone(),
+        graph: graph.clone(),
+        name: branch.clone(),
+        base_engine_version: None,
+    };
+    done(&state, created).await;
+    let of_the_branch = medulla_identity_core_types::acl::ResourceSelector::Graph(
+        branch_target_graph(&BranchRef {
+            tenant: tenant.clone(),
+            graph: graph.clone(),
+            name: branch.clone(),
+        }),
+    );
+    for action in [RbacAction::Read, RbacAction::Write] {
+        state.write().await.isolation.add_grant(Grant {
+            role: "shared-graph-member".to_string(),
+            resource: of_the_branch.clone(),
+            action,
+            effect: GrantEffect::Allow,
+        });
+    }
+    let written = Method::BranchWrite {
+        tenant: tenant.clone(),
+        graph: graph.clone(),
+        branch: branch.clone(),
+        mutation: Box::new(version("branch")),
+    };
+    done(&state, written).await;
+    let merge = Method::BranchMerge {
+        tenant,
+        graph,
+        source: branch,
+        target: medulla_mutation_types::branch::RESERVED_BRANCH_NAME.to_string(),
+        merge_base: None,
+        policy: None,
+    };
+    let receipt = overtaken_by(&state, version("main"), merge).await;
+    let conflicts = receipt["conflicts"].as_array().map_or(0, Vec::len);
+    assert_eq!(conflicts, 1, "both sides changed the row: {receipt}");
+    let stored = row(&state, "n").await.expect("the row");
+    assert_eq!(stored["text"], "main", "{stored}");
+}

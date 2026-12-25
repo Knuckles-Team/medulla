@@ -620,6 +620,40 @@ pub fn sweep_methods(
     Ok((methods, due.len() as u64))
 }
 
+fn stored_plan(
+    core: &medulla_graph_core::graph::GraphCore,
+    plan_id: &str,
+) -> Result<StoredPlan, String> {
+    let blob = core
+        .get_node_properties(plan_id)
+        .ok_or_else(|| format!("SOURCE_RECONCILE_PLAN_INVALID: {plan_id} is gone"))?;
+    rmp_serde::from_slice(&blob).map_err(|error| format!("SOURCE_RECONCILE_PLAN_INVALID: {error}"))
+}
+
+/// The write that takes delivered records out of `plan`: the source has them, so none of them is
+/// missing. `None` when the plan names none of them.
+pub fn delivered_method<'a>(
+    mut plan: StoredPlan,
+    delivered: impl Iterator<Item = (&'a str, &'a str)>,
+) -> Result<Option<Method>, String> {
+    let delivered: std::collections::HashSet<(&str, &str)> = delivered.collect();
+    let planned = plan.missing.len();
+    plan.missing.retain(|entry| {
+        !delivered.contains(&(
+            entry.record.stream.as_str(),
+            entry.record.record_id.as_str(),
+        ))
+    });
+    if plan.missing.len() == planned {
+        return Ok(None);
+    }
+    node_method(
+        plan_node_id(&plan.tenant, &plan.connector, &plan.stream)?,
+        &plan,
+    )
+    .map(Some)
+}
+
 /// One sweep pass over every resident graph; returns the records deleted.
 pub async fn reconcile_sweep(state: &Arc<RwLock<ServerState>>, now_ms: u64) -> Result<u64, String> {
     let (graphs, persistence) = {
@@ -639,14 +673,24 @@ pub async fn reconcile_sweep(state: &Arc<RwLock<ServerState>>, now_ms: u64) -> R
                 tracing::warn!(%graph, plan = %plan_id, "reconcile sweep: the plan does not decode");
                 continue;
             };
+            if split_due(&plan, now_ms).0.is_empty() {
+                continue;
+            }
             // A plan that meets a record it can not read deletes nothing; the other plans go on
-            // (MEDULLA-DURABLE-KERNEL-R086.13).
-            let planned = medulla_server_api::request_scope::refuse_unreadable(|| {
-                let planned = sweep_methods(&core, &plan, now_ms);
-                medulla_graph_core::unreadable::refuse_commit().map(|()| planned)
+            // (MEDULLA-DURABLE-KERNEL-R086.13). A delivery while the sweep waits takes its
+            // records out of the stored plan, so that is read with the rows.
+            let planned = medulla_server_ops::api::planned::under_lane(&graph, &core, || {
+                medulla_server_api::request_scope::refuse_unreadable(|| {
+                    let planned = stored_plan(&core, &plan_id).and_then(|plan| {
+                        let (methods, count) = sweep_methods(&core, &plan, now_ms)?;
+                        Ok((plan, methods, count))
+                    });
+                    medulla_graph_core::unreadable::refuse_commit().map(|()| planned)
+                })
+                .and_then(|planned| planned)
             });
-            let (methods, count) = match planned.and_then(|planned| planned) {
-                Ok(planned) => planned?,
+            let (lane, (plan, methods, count)) = match planned.await {
+                Ok((lane, planned)) => (lane, planned?),
                 Err(refusal) => {
                     tracing::warn!(%graph, run = %plan.run_id, "reconcile sweep: {refusal}");
                     continue;
@@ -657,7 +701,8 @@ pub async fn reconcile_sweep(state: &Arc<RwLock<ServerState>>, now_ms: u64) -> R
             }
             let batch_id = sweep_batch_id(&plan, now_ms)?;
             let result = ResultPayload::Json(serde_json::json!({ "deleted": count }));
-            medulla_server_mutation::mutation_batch::commit_internal_graph_methods_with_nonce(
+            medulla_server_mutation::mutation_batch::commit_internal_graph_methods_under_lane(
+                &lane,
                 medulla_server_mutation::mutation_batch::InternalGraphCommitRequest::new(
                     persistence.as_ref(),
                     &core,
@@ -954,6 +999,38 @@ mod tests {
             .filter(|l| !l.starts_with("//") && l.contains(needle.as_str()))
             .collect();
         assert_eq!(writes, vec!["self.state = self.state.apply(event)?;"]);
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R903.7
+    #[test]
+    fn a_delivered_record_leaves_the_plan_of_the_sweep() {
+        let missing = |id: &str| PlannedMissing {
+            record: entity(id),
+            due_ms: 1,
+        };
+        let plan = StoredPlan {
+            node_type: PLAN_NODE_TYPE.into(),
+            tenant: "tenant".into(),
+            connector: "wiki".into(),
+            stream: "items".into(),
+            run_id: "run-1".into(),
+            ids_digest: digest_of_run(&["kept"]),
+            missing: vec![missing("gone"), missing("back")],
+        };
+        let delivered = |ids: &[(&'static str, &'static str)]| {
+            delivered_method(plan.clone(), ids.iter().copied()).unwrap()
+        };
+        assert!(delivered(&[("items", "kept"), ("other", "back")]).is_none());
+        let Some(Method::AddNode {
+            node_id,
+            properties_msgpack,
+        }) = delivered(&[("items", "back")])
+        else {
+            panic!("the plan is written without the record");
+        };
+        assert_eq!(node_id, plan_node_id("tenant", "wiki", "items").unwrap());
+        let left: StoredPlan = rmp_serde::from_slice(&properties_msgpack).unwrap();
+        assert_eq!(left.missing, vec![missing("gone")]);
     }
 
     // spec: MEDULLA-INGEST-WORKER-R903.3
