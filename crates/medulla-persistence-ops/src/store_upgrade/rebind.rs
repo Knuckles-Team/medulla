@@ -23,6 +23,9 @@
 //! the lock of the source, which no running engine allows, and no engine starts there afterwards
 //! (MEDULLA-DURABLE-KERNEL-R862.22). `rebind` of a retired directory brings it back, held.
 //!
+//! A snapshot of a whole volume can keep the device and inode of every file. Nothing in it says that
+//! it is a copy, so the person who starts it says so with `--snapshot`, and it is held.
+//!
 //! A hold must survive the loss of its record, and a graph store of an earlier layout does not show
 //! that there was one. `rebind` therefore upgrades such a copy to the layout of this build.
 
@@ -55,6 +58,9 @@ pub struct RebindOptions {
     /// Retire the source, so that no engine starts on it any more. It must be readable, and no
     /// engine may run on it.
     pub retire_source: bool,
+    /// The directory lies on a snapshot of a volume. Its files can keep their device and inode, so
+    /// its stores look bound; the engine on it is held all the same.
+    pub snapshot: bool,
     /// The explicit confirmation. Without it nothing is opened.
     pub confirm: bool,
 }
@@ -170,7 +176,11 @@ fn rebind_stores(data_dir: &Path, options: &RebindOptions) -> Result<Vec<StoreRe
     let found = evidence(&data_dir)?;
     let before = copied_record(&data_dir, found != StoreEvidence::NoRecordYet);
     let was_held = before.state() == EngineHoldState::Held;
-    if let Some(place) = &moved_away {
+    if options.snapshot {
+        let reason = "its data directory lies on a snapshot, and the engine the snapshot was made \
+                      of can still run";
+        hold_copy(&data_dir, before, reason, now_ms())?;
+    } else if let Some(place) = &moved_away {
         let reason = format!("its engine was moved to {place} and can still run there");
         hold_copy(&data_dir, before, &reason, now_ms())?;
     } else if !pairs.is_empty() {
