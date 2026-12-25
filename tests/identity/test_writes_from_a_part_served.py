@@ -12,6 +12,7 @@ import uuid
 from collections.abc import Iterator
 from typing import Any
 
+import msgpack
 import pytest
 
 from medulla.client import EngineResponseError, SyncMedullaClient
@@ -27,6 +28,7 @@ from ._write_paths import (
     TEXT,
     Target,
     labelled,
+    send,
 )
 
 try:
@@ -112,6 +114,50 @@ def test_a_change_beside_a_staged_triple_is_not_lost(stored) -> None:
     client.nodes.compare_and_set(target.node, {}, {"title": "newer"})
     client.txn.commit(txn)
     assert _kept(client, target.node) == {**KEPT, "title": "newer"}
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R752.6")
+@pytest.mark.parametrize("over", ["main", "a second branch"])
+@pytest.mark.parametrize("way", ["upsert", "create-if-absent"])
+def test_a_merge_lays_the_part_a_branch_wrote_over_the_row(
+    stored, way: str, over: str
+) -> None:
+    """A branch starts empty, so it holds only the part. An import needs no such test: it
+    makes a new graph and never writes into a stored one."""
+    client, target, other = stored
+    scope = {"tenant": request_context()["tenant"], "graph": target.graph}
+    first, second = (f"feature/{name}-{uuid.uuid4().hex[:8]}" for name in "ab")
+    row = {"text": "changed"}
+
+    def write(branch: str, method: str, **params: Any) -> None:
+        mutation = {"method": method, "params": params}
+        send(client, "BranchWrite", {**scope, "branch": branch, "mutation": mutation})
+
+    for name in (first, second):
+        send(client, "CreateBranch", {**scope, "name": name})
+    if way == "upsert":
+        operation = {"op": "upsert_node", "id": target.node, "properties": row}
+        write(first, "BatchUpdate", operations_msgpack=msgpack.packb([operation]))
+    else:
+        packed = msgpack.packb(row)
+        write(
+            first,
+            "CreateNodeIfAbsent",
+            node_id=target.node,
+            properties_msgpack=packed,
+        )
+    source = first
+    if over != "main":
+        # Both branches moved, so the first merge publishes the rows it settled on.
+        note = msgpack.packb(labelled("Note"))
+        write(second, "AddNode", node_id="urn:beside", properties_msgpack=note)
+        send(client, "BranchMerge", {**scope, "source": first, "target": second})
+        source = second
+    send(client, "BranchMerge", {**scope, "source": source, "target": "main"})
+    assert _kept(client, target.node) == KEPT
+    text = "changed" if way == "upsert" else "original"
+    assert client.nodes.properties(target.node)["text"] == text
+    assert client.edges.properties(target.node, other) == [{"relationship": KNOWS}]
 
 
 @pytest.mark.spec("MEDULLA-ENGINE-PARITY-R009.5")
