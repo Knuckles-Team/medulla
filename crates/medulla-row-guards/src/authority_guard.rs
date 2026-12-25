@@ -29,6 +29,7 @@ use medulla_catalog_types::fleet_catalog::{
 };
 use medulla_graph_core::graph::{props_carry_label, NODE_LABEL_KEYS};
 use medulla_graph_core::rls::ACCESS_KEYS;
+use medulla_types_contract::transition_refused::MachineState;
 
 use crate::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
 use crate::protocol::Method;
