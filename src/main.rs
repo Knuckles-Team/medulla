@@ -419,6 +419,18 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
             std::process::exit(2);
         }
     }
+    // MEDULLA-FEDERATED-QUERY-R043.4: the credentials a source may use, each for one address.
+    match medulla_server_api_knob_config::knob_config::load_source_credentials(&args.knob, |name| {
+        std::env::var(name).ok()
+    }) {
+        Ok(credentials) => {
+            medulla_catalog_source_types::source_credentials::allow(credentials);
+        }
+        Err(refusal) => {
+            eprintln!("error: {refusal}");
+            std::process::exit(2);
+        }
+    }
     // MEDULLA-ORCH-VOCAB-R820.3: the text of the usage limit; an unset one stays unset.
     for key in medulla_server_api_knob_config::knob_config::USAGE_TEXT_KEYS {
         match medulla_server_api_knob_config::knob_config::load_usage_text(

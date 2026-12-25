@@ -1413,3 +1413,9 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Refusal triggers: ACCESS_DENIED for no credential, a wrong one, a token of another tenant and a token without a scope to read.
   - Release: 3.3.6.
   - Accept: `pytest tests/identity/test_http_person_reads_served.py -q`.
+- [x] T3537 [US1] MEDULLA-FEDERATED-QUERY-R043.4 Name the credentials of a source.
+  - Files: `crates/medulla-plan/src/clickhouse_connection.rs`, `crates/medulla-federation-engine/src/federation_ssrf.rs`, `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs`, `crates/medulla-server-ops/src/api/query_txn/inline_source.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, `src/main.rs`, new: `crates/medulla-catalog-source-types/src/source_credentials.rs`, `tests/test_source_credentials.py`.
+  - Outcome: The test must use a named credential, one named for another address, one named for another tenant and one that nobody named, at the registration and in a plan; the stand-in server receives only the first.
+  - Refusal triggers: OUTBOUND_TARGET_DENIED for every credential that is not named for the tenant and the address.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/test_source_credentials.py -q`.

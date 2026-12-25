@@ -6,6 +6,8 @@
 //! credentials. The SQL gate resolves and vets but cannot pin the address inside the SQL
 //! driver (residual resolve-then-connect window, documented in the federation design).
 
+use medulla_catalog_source_types::outbound_host;
+
 /// Existing federation SSRF opt-in, shared with the server's peer fan-out. Values are
 /// comma-separated exact bare hosts, `host:port` authorities, or origins. Wildcards and
 /// suffix matching are deliberately unsupported. A bare host is an explicit opt-in for
@@ -16,7 +18,11 @@ pub const HTTP_JSON_FEDERATION_ALLOW_ENV: &str = "MEDULLA_FEDERATION_ALLOW";
 /// carried as declared configuration. The default is empty: every internal destination is
 /// refused. A test supplies its own list; nothing reads the process environment per call.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct OutboundAllow(std::sync::Arc<[String]>);
+pub struct OutboundAllow {
+    entries: std::sync::Arc<[String]>,
+    /// The verified tenant whose sources are read; without one no credential is used.
+    tenant_scope: Option<std::sync::Arc<str>>,
+}
 
 impl OutboundAllow {
     /// The list of exact entries (bare hosts, `host:port` authorities or origins).
@@ -25,12 +31,29 @@ impl OutboundAllow {
         I: IntoIterator<Item = S>,
         S: Into<String>,
     {
-        Self(entries.into_iter().take(1024).map(Into::into).collect())
+        Self {
+            entries: entries.into_iter().take(1024).map(Into::into).collect(),
+            tenant_scope: None,
+        }
+    }
+
+    /// The same destinations for the sources of the verified tenant `tenant_scope`, which may use
+    /// the credentials the operator gave it (MEDULLA-FEDERATED-QUERY-R043.4).
+    pub fn for_tenant(&self, tenant_scope: &str) -> Self {
+        Self {
+            entries: self.entries.clone(),
+            tenant_scope: Some(tenant_scope.into()),
+        }
+    }
+
+    /// The verified tenant, when the list was made for one.
+    pub fn tenant_scope(&self) -> Option<&str> {
+        self.tenant_scope.as_deref()
     }
 
     /// The entries.
     pub fn entries(&self) -> &[String] {
-        &self.0
+        &self.entries
     }
 }
 
@@ -92,7 +115,7 @@ pub fn validate_outbound_http_target(
 
     let default_port = if is_https { 443 } else { 80 };
     let (host, port) = parse_http_authority(authority, default_port)?;
-    let host = normalize_http_host(host)?;
+    let host = outbound_host::normalize(host)?;
     let allowlisted = target_allowlisted(&host, port, is_https, allow);
     if matches!(policy, OutboundAllowPolicy::ExplicitOnly) && !allowlisted {
         return Err("federation: destination is not allowed".to_string());
@@ -261,29 +284,6 @@ fn parse_http_port(raw: &str) -> Result<u16, String> {
         .ok_or_else(|| "federation: invalid HTTP JSON URL port".to_string())
 }
 
-fn normalize_http_host(host: &str) -> Result<String, String> {
-    let host = host.trim_end_matches('.').to_ascii_lowercase();
-    if host.is_empty() || host.len() > 253 || !host.is_ascii() {
-        return Err("federation: invalid HTTP JSON URL host".to_string());
-    }
-    if host.parse::<std::net::IpAddr>().is_ok() {
-        return Ok(host);
-    }
-    let valid = host.split('.').all(|label| {
-        !label.is_empty()
-            && label.len() <= 63
-            && !label.starts_with('-')
-            && !label.ends_with('-')
-            && label
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-    });
-    if !valid {
-        return Err("federation: invalid HTTP JSON URL host".to_string());
-    }
-    Ok(host)
-}
-
 /// Exact allowlist matching only: no substrings, suffixes, globs, regexes, or CIDRs.
 fn http_json_target_allowlisted(
     host: &str,
@@ -413,7 +413,7 @@ pub fn check_metastore_endpoint(
 ) -> Result<Vec<std::net::SocketAddr>, String> {
     const REFUSED: &str = "federation: metastore destination is not allowed";
     let (host, port) = parse_http_authority(endpoint, 9083).map_err(|_| REFUSED.to_string())?;
-    let host = normalize_http_host(host).map_err(|_| REFUSED.to_string())?;
+    let host = outbound_host::normalize(host).map_err(|_| REFUSED.to_string())?;
     let allowlisted = http_json_target_allowlisted(&host, port, true, allow)
         || http_json_target_allowlisted(&host, port, false, allow);
     resolve_http_json_addresses(&host, port)
@@ -443,7 +443,7 @@ pub(crate) fn check_sql_host(
     lookup: impl FnOnce(&str, u16) -> Result<Vec<std::net::SocketAddr>, String>,
 ) -> Result<Vec<std::net::SocketAddr>, String> {
     let (host, port) = parse_http_authority(host_port, default_port)?;
-    let host = normalize_http_host(host)?;
+    let host = outbound_host::normalize(host)?;
     let allowlisted = http_json_target_allowlisted(&host, port, true, allow)
         || http_json_target_allowlisted(&host, port, false, allow);
     admit_answer(bounded_answer(lookup(&host, port)?)?, allowlisted)

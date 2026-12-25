@@ -14,27 +14,27 @@ use medulla_federation_engine::federation_ssrf::{check_metastore_endpoint, Outbo
 use medulla_lake::metastore::orc::LocalFileBytes;
 use medulla_lake::metastore::scan::ScanLimits;
 use medulla_lake::metastore::thrift::HmsClient;
-use medulla_lake::metastore::MetastoreError;
+use medulla_lake::metastore::{MetastoreCatalogSpec, MetastoreError};
 use medulla_query_types::wire::ForeignSourceSpec;
 use medulla_server_api_knob_config::knob_config::{allowed_roots, FOREIGN_METASTORE_ALLOWED_ROOTS};
 use medulla_sql::sql::metastore_federation::{HiveSource, HiveSources};
 
 /// The metastore client of one registered source, timeout from `metastore.timeout_ms`. The
-/// endpoint passes the outbound gate here, before any connection of a registration, a discovery
-/// or a query, and the client dials only the addresses the gate admitted.
+/// spec and its endpoint are judged here, before any connection of a registration, a discovery or
+/// a query, and the client dials only the addresses the gate admitted.
 pub fn hms_client(
     label: &str,
-    endpoint: &str,
-    database_filter: Option<String>,
+    spec: &MetastoreCatalogSpec,
     allow: &OutboundAllow,
 ) -> Result<HmsClient, MetastoreError> {
+    spec.validate()?;
     let addresses =
-        check_metastore_endpoint(endpoint, allow).map_err(MetastoreError::SpecInvalid)?;
+        check_metastore_endpoint(&spec.endpoint, allow).map_err(MetastoreError::SpecInvalid)?;
     let timeout_ms = medulla_server_api_knob_config::knob_config::knobs().metastore_timeout_ms;
     Ok(HmsClient::new(
         addresses,
         label,
-        database_filter,
+        spec.database_filter.clone(),
         Duration::from_millis(timeout_ms),
         allowed_roots(FOREIGN_METASTORE_ALLOWED_ROOTS).to_vec(),
     ))
@@ -42,7 +42,7 @@ pub fn hms_client(
 
 /// The metastore sources one caller may name, by registered name.
 pub struct OwnedHiveSources {
-    sources: Vec<(String, String, Option<String>)>,
+    sources: Vec<(String, MetastoreCatalogSpec)>,
     allow: OutboundAllow,
 }
 
@@ -59,8 +59,15 @@ impl OwnedHiveSources {
                 ForeignSourceSpec::Metastore {
                     endpoint,
                     database_filter,
-                    ..
-                } => Some((name.to_string(), endpoint.clone(), database_filter.clone())),
+                    auth_ref,
+                } => Some((
+                    name.to_string(),
+                    MetastoreCatalogSpec {
+                        endpoint: endpoint.clone(),
+                        database_filter: database_filter.clone(),
+                        auth_ref: auth_ref.clone(),
+                    },
+                )),
                 _ => None,
             })
             .collect();
@@ -71,8 +78,8 @@ impl OwnedHiveSources {
 
 impl HiveSources for OwnedHiveSources {
     fn resolve(&self, source: Option<&str>) -> Result<HiveSource, MetastoreError> {
-        let (name, endpoint, filter) = match (source, self.sources.as_slice()) {
-            (Some(name), all) => all.iter().find(|(n, _, _)| n == name).ok_or_else(|| {
+        let (name, spec) = match (source, self.sources.as_slice()) {
+            (Some(name), all) => all.iter().find(|(n, _)| n == name).ok_or_else(|| {
                 MetastoreError::SpecInvalid(format!("metastore source {name} is not registered"))
             })?,
             (None, [only]) => only,
@@ -89,7 +96,7 @@ impl HiveSources for OwnedHiveSources {
         let knobs = medulla_server_api_knob_config::knob_config::knobs();
         Ok(HiveSource {
             label: name.clone(),
-            client: Arc::new(hms_client(name, endpoint, filter.clone(), &self.allow)?),
+            client: Arc::new(hms_client(name, spec, &self.allow)?),
             bytes: Arc::new(LocalFileBytes {
                 source_label: name.clone(),
                 allowed_roots: allowed_roots(FOREIGN_METASTORE_ALLOWED_ROOTS).to_vec(),
