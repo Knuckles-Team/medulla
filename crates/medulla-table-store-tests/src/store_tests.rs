@@ -805,6 +805,7 @@ fn remint_sql_envelope(batch: &mut MutationBatch, actor: &str) {
             canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
                 [0_u8; 32],
             ),
+            outbox_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
         },
     )
     .unwrap();
@@ -840,6 +841,7 @@ fn sql_test_envelope(identity: &MutationScopeIdentity, batch_id: &str) -> Mutati
             canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
             ),
+            outbox_digest: medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]),
         },
     )
     .unwrap()
@@ -1040,7 +1042,14 @@ fn the_kernel_replay_rule_covers_the_complete_batch_identity() {
     for (label, mutate) in [
         (
             "outbox",
-            Box::new(|b: &mut MutationBatch| b.outbox.clear()) as Box<dyn Fn(&mut MutationBatch)>,
+            Box::new(|b: &mut MutationBatch| {
+                b.outbox.push(MutationOutboxIntent {
+                    topic: "caller.event".to_string(),
+                    key: "another".to_string(),
+                    payload: vec![2],
+                    headers: Default::default(),
+                })
+            }) as Box<dyn Fn(&mut MutationBatch)>,
         ),
         (
             "operations",

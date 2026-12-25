@@ -93,6 +93,9 @@ impl OperationReplayIdentity {
         )
     }
 
+    /// What two attempts of one request have in common. The digests of the method catalog and of
+    /// the request schema say which version of the server answered, so they are no part of it: a
+    /// repeat after an upgrade is the same request (MEDULLA-DURABLE-KERNEL-R909).
     pub fn digest(&self) -> Result<Digest256, String> {
         self.validate()?;
         let scope_digest = self.authority_scope.digest()?;
@@ -108,7 +111,6 @@ impl OperationReplayIdentity {
             &[
                 self.schema_version.as_str().as_bytes(),
                 self.protocol_id.as_str().as_bytes(),
-                self.catalog_digest.as_bytes(),
                 self.tenant.as_str().as_bytes(),
                 self.actor.as_str().as_bytes(),
                 self.audience.as_str().as_bytes(),
@@ -117,7 +119,6 @@ impl OperationReplayIdentity {
                 purpose_digest.as_bytes(),
                 self.method.as_str().as_bytes(),
                 self.method_schema_id.as_str().as_bytes(),
-                self.method_schema_digest.as_bytes(),
                 self.canonical_payload_digest.as_bytes(),
                 self.policy_revision.as_str().as_bytes(),
                 &policy_epoch,

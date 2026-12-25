@@ -26016,6 +26016,7 @@ class OperationEnvelope(BaseModel):
 
     authority: AuthorityContext
     canonical_payload_digest: Digest256
+    outbox_digest: Digest256
     method: str
     method_schema_digest: Digest256
     method_schema_id: str

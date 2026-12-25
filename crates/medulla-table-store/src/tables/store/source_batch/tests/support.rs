@@ -254,6 +254,7 @@ pub(super) fn batch_in_tenant(
             method,
             method_schema_digest: Digest256::from_bytes([0; 32]),
             canonical_payload_digest: Digest256::from_bytes([1; 32]),
+            outbox_digest: Digest256::from_bytes([1; 32]),
         },
     )
     .unwrap();

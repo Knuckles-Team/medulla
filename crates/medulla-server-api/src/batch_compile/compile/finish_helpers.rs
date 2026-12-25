@@ -244,8 +244,7 @@ pub(super) fn memory_snapshot_intents(
         .collect()
 }
 
-/// The topic of the projection wake-up every compiled batch carries.
-pub(super) const PROJECTION_TOPIC: &str = "engine.projection.rebuild";
+pub(super) use medulla_protocol_types::mutation_batch::PROJECTION_TOPIC;
 
 /// Construct every intent before minting the envelope that covers their bytes.
 pub(super) fn compiled_outbox(
@@ -256,6 +255,17 @@ pub(super) fn compiled_outbox(
     actor: &str,
     batch_id: &str,
 ) -> Result<Vec<MutationOutboxIntent>, String> {
+    // These events are no part of the identity of the request, so a caller cannot send them.
+    if let Some(intent) = outbox_plan
+        .extra
+        .iter()
+        .find(|intent| medulla_protocol_types::mutation_batch::is_engine_event(&intent.topic))
+    {
+        return Err(format!(
+            "INVALID_ARGUMENT: only the engine adds an event of topic '{}'",
+            intent.topic
+        ));
+    }
     let terminal_outcome = outbox_plan
         .extra
         .iter()

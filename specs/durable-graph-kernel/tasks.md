@@ -1449,12 +1449,12 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: n/a: the row states no refusal.
   - Release: 3.3.7.
   - Accept: `pytest tests/test_job_submit_under_load_served.py::test_four_hundred_submits_beside_running_workers -q`.
-- [ ] T3175 [US1] MEDULLA-DURABLE-KERNEL-R909 Take the method catalog out of the identity of a request.
-  - Files: `crates/medulla-protocol-types/src/protocol/method/mod.rs`, new: `tests/test_idempotent_repeat_after_upgrade.py`.
+- [x] T3175 [US1] MEDULLA-DURABLE-KERNEL-R909 Take the method catalog out of the identity of a request.
+  - Files: `crates/medulla-identity-core-types-relations/src/authority/replay.rs`, `crates/medulla-protocol-types/src/mutation_batch/model/envelope.rs`.
   - Outcome: The test must write with one method catalog and repeat with another.
   - Refusal triggers: IDEMPOTENCY_CONFLICT.
-  - Release: 3.3.7.
-  - Accept: `pytest tests/test_idempotent_repeat_after_upgrade.py::test_the_same_call_after_an_upgrade_returns_the_first_answer -q`.
+  - Release: 3.3.6.
+  - Accept: `cargo nextest run --locked --all-features -p medulla-server-store-tests a_changed_method_catalog_refuses_no_repeat`.
 - [ ] T3176 [US1] MEDULLA-DURABLE-KERNEL-R910 Keep the validation of a store until its next commit.
   - Files: `crates/medulla-storage/src/owner/registry.rs`, new: `tests/test_idle_cpu.py`.
   - Outcome: The measurement must use a release build.

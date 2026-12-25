@@ -68,7 +68,7 @@ pub const CONSUMER: &str = "reasoning-projection-v1";
 /// committed stream rather than a slice of it -- and it is where the filtering
 /// the retired path did after claiming now happens, one index scan earlier.
 #[cfg(feature = "redb")]
-const TOPIC: &str = "engine.projection.rebuild";
+const TOPIC: &str = medulla_protocol_types::mutation_batch::PROJECTION_TOPIC;
 
 /// Rows one sweep may claim across every graph it visits.
 ///
@@ -2166,6 +2166,7 @@ mod tests {
                     .expect("compiled batch schema id"),
                     method_schema_digest: schema_digest,
                     canonical_payload_digest: Digest256::from_bytes([2_u8; 32]),
+                    outbox_digest: Digest256::from_bytes([2_u8; 32]),
                 },
             )
             .expect("test batch envelope"),

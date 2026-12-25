@@ -97,12 +97,15 @@ pub struct OperationEnvelope {
     pub method: MethodId,
     pub method_schema_id: SchemaId,
     pub method_schema_digest: Digest256,
-    /// A digest over the operation CONTENT alone -- scope, operations, outbox
-    /// intents and any authoritative-state digest. It deliberately excludes the
+    /// A digest over the operation CONTENT alone -- scope, operations, the events its
+    /// caller asked for and any authoritative-state digest. It deliberately excludes the
     /// OCC expectation, the route (placement epoch / fencing token), the batch
     /// id, timestamps and the request/trace ids, because a second attempt of the
     /// same operation legitimately re-observes all of them.
     pub canonical_payload_digest: Digest256,
+    /// The seal over every outbox intent, those the engine adds to a batch included. It is not
+    /// part of the identity of the operation (MEDULLA-DURABLE-KERNEL-R909.1).
+    pub outbox_digest: Digest256,
     /// The principal the COMMITTING LEDGER requires -- for every domain, the
     /// store's serving principal (RF-RULING-004 application note). Caller
     /// attribution is the outbox `actor` header and lives nowhere else.
@@ -212,6 +215,7 @@ pub struct CompiledEnvelope {
     pub method_schema_id: SchemaId,
     pub method_schema_digest: Digest256,
     pub canonical_payload_digest: Digest256,
+    pub outbox_digest: Digest256,
     pub verified_capabilities: BTreeSet<MutationCapability>,
 }
 
@@ -242,6 +246,7 @@ pub struct CompiledOperation {
     pub method_schema_id: SchemaId,
     pub method_schema_digest: Digest256,
     pub canonical_payload_digest: Digest256,
+    pub outbox_digest: Digest256,
 }
 
 impl CompiledEnvelope {
@@ -274,6 +279,7 @@ impl CompiledEnvelope {
             method_schema_id: operation.method_schema_id,
             method_schema_digest: operation.method_schema_digest,
             canonical_payload_digest: operation.canonical_payload_digest,
+            outbox_digest: operation.outbox_digest,
             verified_capabilities: BTreeSet::new(),
         })
     }
@@ -415,140 +421,34 @@ pub fn batch_method_id(
 ///
 /// INCLUDED, and why: the scope (two tenants' identical effects are different
 /// operations); every operation's ordinal, surface, domain and canonical bytes;
-/// every outbox intent's topic, key, payload digest and sorted headers; and the
-/// authoritative-state digest, because a state-backed batch's payload IS its
-/// snapshot.
+/// the topic, key, payload digest and sorted headers of every outbox intent the caller or its
+/// operation asked for; and the authoritative-state digest, because a state-backed batch's
+/// payload IS its snapshot.
 ///
 /// EXCLUDED, and why: `batch_id` (a derived name, not content), `created_at_ms`
 /// (wall clock), `placement_epoch` and `fencing_token` (route, re-observed per
 /// attempt), `version_expectation` (an OCC observation, re-taken per attempt --
 /// this is the exclusion that makes a crash-retry a replay instead of a
-/// conflict), the state descriptor's source/target graph versions (OCC again),
+/// conflict), the two events the engine adds to a batch on its own ([`is_engine_event`]; the
+/// envelope seals them in `outbox_digest`), the state descriptor's source/target graph versions (OCC again),
 /// the request and trace ids (attempt metadata), and the engine-assigned `tx_from`
 /// of the nodes a write creates (MEDULLA-DURABLE-KERNEL-R078.1). Every one of those
 /// legitimately differs between two attempts of the SAME operation, which is
 /// exactly why the whole-batch byte comparison this replaces could never accept
 /// a legitimate retry.
-///
-/// This is the one MINT form: every new envelope is sealed with it. Stored
-/// records are checked by `canonical_payload_digest_matches_record`, because a
-/// record minted by a release through v3.3.5 carries the digest of the form that
-/// release minted with.
 pub fn canonical_payload_digest(
     identity: &MutationScopeIdentity,
     operations: &[MutationOperation],
     outbox: &[MutationOutboxIntent],
     authoritative_state: Option<&MutationStateDescriptor>,
 ) -> Result<Digest256, String> {
-    canonical_payload_digest_in_form(
-        identity,
-        operations,
-        outbox,
-        authoritative_state,
-        OperationByteForm::Canonical,
-    )
-}
-
-/// Does a stored record's digest equal the digest of this batch under a form it
-/// could have been minted with?
-///
-/// A record minted by a release through v3.3.5 carries the digest of the form
-/// that release minted with -- the method's msgpack bytes as they are
-/// ([`OperationByteForm::DirectMsgpack`]). Verification accepts that form so
-/// those records keep opening; the same ruling MEDULLA-DURABLE-KERNEL-R070.3
-/// made for the authority protocol id: a stored record validates under the form
-/// it was minted with, while a new write stays strict under
-/// [`canonical_payload_digest`].
-///
-/// A canonical record that covers the `tx_from` of its nodes as stored
-/// ([`OperationByteForm::CanonicalWithNodeTxFrom`]) is accepted for the same reason.
-pub(crate) fn canonical_payload_digest_matches_record(
-    stored: Digest256,
-    identity: &MutationScopeIdentity,
-    operations: &[MutationOperation],
-    outbox: &[MutationOutboxIntent],
-    authoritative_state: Option<&MutationStateDescriptor>,
-) -> Result<bool, String> {
-    // The mint form is tried first: every new batch carries it and is hashed once.
-    for form in [
-        OperationByteForm::Canonical,
-        OperationByteForm::DirectMsgpack,
-        OperationByteForm::CanonicalWithNodeTxFrom,
-    ] {
-        if canonical_payload_digest_in_form(
-            identity,
-            operations,
-            outbox,
-            authoritative_state,
-            form,
-        )? == stored
-        {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-/// Test seam: the record form's payload digest, so a white-box test can mint a
-/// record the way the releases through v3.3.5 did. Validation accepts the record
-/// form via `canonical_payload_digest_matches_record`.
-#[cfg(any(test, feature = "test-support"))]
-pub fn canonical_payload_digest_in_direct_msgpack_form_for_test(
-    identity: &MutationScopeIdentity,
-    operations: &[MutationOperation],
-    outbox: &[MutationOutboxIntent],
-    authoritative_state: Option<&MutationStateDescriptor>,
-) -> Result<Digest256, String> {
-    canonical_payload_digest_in_form(
-        identity,
-        operations,
-        outbox,
-        authoritative_state,
-        OperationByteForm::DirectMsgpack,
-    )
-}
-
-/// Test seam: the payload digest of a canonical record that covers the `tx_from` of its nodes,
-/// so a white-box test can mint one.
-#[cfg(any(test, feature = "test-support"))]
-pub fn canonical_payload_digest_with_node_tx_from_for_test(
-    identity: &MutationScopeIdentity,
-    operations: &[MutationOperation],
-    outbox: &[MutationOutboxIntent],
-    authoritative_state: Option<&MutationStateDescriptor>,
-) -> Result<Digest256, String> {
-    canonical_payload_digest_in_form(
-        identity,
-        operations,
-        outbox,
-        authoritative_state,
-        OperationByteForm::CanonicalWithNodeTxFrom,
-    )
-}
-
-/// Test seam: the canonical bytes of `method` as they are written, and as the encoded value tree
-/// that defines them.
-#[cfg(any(test, feature = "test-support"))]
-pub fn canonical_method_bytes_for_test(
-    method: &crate::protocol::Method,
-) -> Result<(Vec<u8>, Vec<u8>), String> {
-    let tree = medulla_types_contract::contract::canonical_value_of(method)?;
-    Ok((
-        medulla_protocol_types_result_contract::canonical_msgpack::canonical_msgpack(method)?,
-        rmp_serde::to_vec_named(&tree).map_err(|error| error.to_string())?,
-    ))
-}
-
-fn canonical_payload_digest_in_form(
-    identity: &MutationScopeIdentity,
-    operations: &[MutationOperation],
-    outbox: &[MutationOutboxIntent],
-    authoritative_state: Option<&MutationStateDescriptor>,
-    form: OperationByteForm,
-) -> Result<Digest256, String> {
     let scope = authority_scope_for_bound_identity(identity)?.digest()?;
-    let operations = digest_operations(operations, form)?;
-    let outbox = digest_outbox(outbox)?;
+    let operations = digest_operations(operations)?;
+    let outbox = digest_outbox(
+        outbox
+            .iter()
+            .filter(|intent| !is_engine_event(&intent.topic)),
+    )?;
     let state = match authoritative_state {
         Some(state) => Digest256::framed(
             b"eg/canonical-payload-state/v1",
@@ -565,6 +465,34 @@ fn canonical_payload_digest_in_form(
             state.as_bytes(),
         ],
     )
+}
+
+/// The topic of the wake-up of the projections that every compiled batch carries.
+pub const PROJECTION_TOPIC: &str = "engine.projection.rebuild";
+
+/// Whether the engine alone adds events of this topic to a batch: they follow from its operations,
+/// so they say nothing about which operation it is.
+pub fn is_engine_event(topic: &str) -> bool {
+    topic == PROJECTION_TOPIC
+        || topic == medulla_index_types::semantic_index::SEMANTIC_SOURCE_DIRTY_TOPIC
+}
+
+/// The seal over every outbox intent of a batch.
+pub fn outbox_digest(outbox: &[MutationOutboxIntent]) -> Result<Digest256, String> {
+    digest_outbox(outbox.iter())
+}
+
+/// Test seam: the canonical bytes of `method` as they are written, and as the encoded value tree
+/// that defines them.
+#[cfg(any(test, feature = "test-support"))]
+pub fn canonical_method_bytes_for_test(
+    method: &crate::protocol::Method,
+) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let tree = medulla_types_contract::contract::canonical_value_of(method)?;
+    Ok((
+        medulla_protocol_types_result_contract::canonical_msgpack::canonical_msgpack(method)?,
+        rmp_serde::to_vec_named(&tree).map_err(|error| error.to_string())?,
+    ))
 }
 
 /// Blank the AUTHORITY-STAMPED clock a dispatch writes into a request body.
@@ -680,50 +608,15 @@ fn clock_normalized_method(
     Cow::Owned(owned)
 }
 
-/// The byte forms a batch's operations have been digested under.
-///
-/// [`OperationByteForm::Canonical`] is the current mint form: every method goes
-/// through `canonical_msgpack`, so the nested `serde_json::Value` parts no
-/// longer depend on the order a client wrote their keys, while struct fields keep
-/// their declared order. [`OperationByteForm::DirectMsgpack`] is the form every
-/// release through v3.3.5 minted with: the method's msgpack bytes as they are.
-/// Those bytes carry sorted `Value` keys, because `serde_json` holds an object in a
-/// sorted map, so a stored record's digest reproduces under this form alone -- which is why verification accepts it for stored records and
-/// new writes never use it. [`OperationByteForm::CanonicalWithNodeTxFrom`] is the
-/// canonical form over node writes that still hold their `tx_from`; it too is only
-/// accepted for stored records.
-#[derive(Clone, Copy)]
-enum OperationByteForm {
-    Canonical,
-    DirectMsgpack,
-    CanonicalWithNodeTxFrom,
-}
-
-fn digest_operations(
-    operations: &[MutationOperation],
-    form: OperationByteForm,
-) -> Result<Digest256, String> {
+fn digest_operations(operations: &[MutationOperation]) -> Result<Digest256, String> {
     let mut folded = Digest256::framed(b"eg/canonical-payload-operations/v1", &[])?;
     for operation in operations {
-        let normalized = match form {
-            OperationByteForm::Canonical => identity_normalized_method(&operation.method)?,
-            OperationByteForm::DirectMsgpack | OperationByteForm::CanonicalWithNodeTxFrom => {
-                clock_normalized_method(&operation.method)
-            }
-        };
-        let method = match form {
-            OperationByteForm::Canonical | OperationByteForm::CanonicalWithNodeTxFrom => {
-                // A method embeds `serde_json::Value` fields. The canonical form sorts them
-                // itself, whatever the build, so a retry whose client wrote nested keys in
-                // another order is a replay, not a conflict.
-                medulla_protocol_types_result_contract::canonical_msgpack::canonical_msgpack(
-                    normalized.as_ref(),
-                )?
-            }
-            OperationByteForm::DirectMsgpack => {
-                rmp_serde::to_vec_named(normalized.as_ref()).map_err(|e| e.to_string())?
-            }
-        };
+        // A method embeds `serde_json::Value` fields. The canonical form sorts them itself,
+        // whatever the build, so a retry whose client wrote nested keys in another order is a
+        // replay, not a conflict.
+        let method = medulla_protocol_types_result_contract::canonical_msgpack::canonical_msgpack(
+            identity_normalized_method(&operation.method)?.as_ref(),
+        )?;
         let ordinal = operation.ordinal.to_be_bytes();
         folded = Digest256::framed(
             b"eg/canonical-payload-operation/v1",
@@ -739,7 +632,9 @@ fn digest_operations(
     Ok(folded)
 }
 
-fn digest_outbox(outbox: &[MutationOutboxIntent]) -> Result<Digest256, String> {
+fn digest_outbox<'a>(
+    outbox: impl Iterator<Item = &'a MutationOutboxIntent>,
+) -> Result<Digest256, String> {
     let mut folded = Digest256::framed(b"eg/canonical-payload-outbox/v1", &[])?;
     for intent in outbox {
         let payload = Digest256::framed(b"eg/canonical-payload-intent/v1", &[&intent.payload])?;
@@ -825,6 +720,7 @@ impl CompiledOperation {
                 content.outbox,
                 content.authoritative_state,
             )?,
+            outbox_digest: outbox_digest(content.outbox)?,
         })
     }
 }
@@ -883,6 +779,7 @@ impl MutationEnvelope {
             method_schema_id: parts.method_schema_id,
             method_schema_digest: parts.method_schema_digest,
             canonical_payload_digest: parts.canonical_payload_digest,
+            outbox_digest: parts.outbox_digest,
             serving_principal: parts.serving_principal,
             verified_capabilities: parts.verified_capabilities,
             record_writes: RecordWritesMark::default(),
@@ -1121,8 +1018,8 @@ mod operations_digest_tests {
         let a = call(r#"{"p":{"x":1,"y":[{"b":2,"a":1}],"z":"é"},"q":3}"#);
         let b = call(r#"{"q":3,"p":{"z":"é","y":[{"a":1,"b":2}],"x":1}}"#);
         assert_eq!(
-            digest_operations(&a, OperationByteForm::Canonical).unwrap(),
-            digest_operations(&b, OperationByteForm::Canonical).unwrap()
+            digest_operations(&a).unwrap(),
+            digest_operations(&b).unwrap()
         );
     }
 
@@ -1131,36 +1028,8 @@ mod operations_digest_tests {
         let a = call(r#"{"p":{"x":1,"y":2}}"#);
         let changed = call(r#"{"p":{"y":2,"x":9}}"#);
         assert_ne!(
-            digest_operations(&a, OperationByteForm::Canonical).unwrap(),
-            digest_operations(&changed, OperationByteForm::Canonical).unwrap()
-        );
-    }
-
-    /// The record form hashes the method's msgpack bytes as they are. A JSON object is
-    /// held with its keys sorted, so two clients that wrote the keys in another order
-    /// give one digest under this form too. A build in which `serde_json` keeps the
-    /// written order fails here.
-    #[test]
-    fn the_direct_msgpack_form_holds_json_objects_sorted() {
-        let a = call(r#"{"p":{"x":1,"y":2}}"#);
-        let b = call(r#"{"p":{"y":2,"x":1}}"#);
-        assert_eq!(
-            digest_operations(&a, OperationByteForm::DirectMsgpack).unwrap(),
-            digest_operations(&b, OperationByteForm::DirectMsgpack).unwrap()
-        );
-    }
-
-    /// The two forms are different byte strings even for one identical batch:
-    /// the record form hashes the method's msgpack as it is (struct fields in
-    /// declared order), the canonical form sorts every object key including the
-    /// struct's own. A record minted under one form never validates under the
-    /// other, which is why verification has to try both.
-    #[test]
-    fn the_two_forms_disagree_on_one_identical_batch() {
-        let ops = call(r#"{"a":1}"#);
-        assert_ne!(
-            digest_operations(&ops, OperationByteForm::Canonical).unwrap(),
-            digest_operations(&ops, OperationByteForm::DirectMsgpack).unwrap()
+            digest_operations(&a).unwrap(),
+            digest_operations(&changed).unwrap()
         );
     }
 }
