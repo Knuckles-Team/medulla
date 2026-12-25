@@ -963,6 +963,24 @@ under `warmups` as `foreign_sources`.
   login for the tenant and the address of the source: `TENANT/NAME@host:port`. Without the entry it is
   refused with `OUTBOUND_TARGET_DENIED`. See
   [Credentials of ClickHouse sources](docs/interfaces/connecting.md#clickhouse-credentials).
+- **Hive metastores are read without a login.** A Hive source that gives an `auth_ref` is refused by name.
+
+---
+
+## Changed (3.3.6): a decision is written by its operation, and a part of a row keeps the rest
+
+- The record of a decision is written by the operation that takes it, by the ingest that brings it in, or by
+  an administrator. That holds for an ontology proposal, a policy candidate, a gate decision, a decided
+  approval request and an action record. Another write is refused with `ACCESS_DENIED`
+  (MEDULLA-IDENTITY-R760.32).
+- A node with `legal_hold` keeps the hold and is not removed but by an administrator or the ingest of a
+  source (MEDULLA-IDENTITY-R760.32).
+- A merge that changes such a record is refused with `ACCESS_DENIED`. The answer names the records the caller
+  may read and says that an administrator merges the branch.
+- A merge of a branch lays what the branch wrote of a node over the stored node, so its other properties stay
+  (MEDULLA-FEDERATED-QUERY-R752.6).
+- A description that a review approved stays when its source is synchronised again. The text of the source
+  stands beside it as `source_description` (MEDULLA-TYPED-PACKS-R801.7).
 
 ---
 
