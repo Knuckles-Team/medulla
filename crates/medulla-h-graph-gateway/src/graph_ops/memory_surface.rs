@@ -1054,7 +1054,7 @@ pub async fn handle_remember(
     // the batch, so two concurrent writes must not both start from the same total.
     let tenant_gate = tenant_gate(ctx.tenant_scope);
     let _held = tenant_gate.lock().await;
-    let engine = mutation::writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous);
+    let engine = mutation::writer_is_system(ctx.isolation, ctx.caller);
     let reads = |id: &str| mutation::reads_row(ctx, id);
     let who = Rememberer {
         tenant: ctx.tenant_scope,

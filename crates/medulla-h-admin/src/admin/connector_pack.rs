@@ -835,9 +835,6 @@ async fn require_pack_admin(
     verified: &VerifiedRequestContext,
 ) -> Result<(), String> {
     let state = state.read().await;
-    if state.local_anonymous {
-        return Ok(());
-    }
     crate::connector_pack_projection::pack_admin::require_pack_admin(
         &state.isolation,
         verified.agent_id(),

@@ -322,9 +322,7 @@ async fn refuse_owner_of_other_rows(
     let administers = {
         let state = state.read().await;
         let agent = target.verified.agent_id();
-        state.local_anonymous
-            || state.isolation.is_system(agent)
-            || state.isolation.has_admin_capability(agent)
+        state.isolation.is_system(agent) || state.isolation.has_admin_capability(agent)
     };
     if administers {
         return Ok(());

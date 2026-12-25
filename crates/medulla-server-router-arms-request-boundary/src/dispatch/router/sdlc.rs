@@ -979,13 +979,13 @@ async fn callers_approval(
     let (principal, agent) = (target.verified.principal(), target.verified.agent_id());
     let (local, administers) = {
         let state = timed_read(state).await;
-        let local = state.local_anonymous;
-        let system = medulla_server_mutation::mutation::writer_is_system(
-            &state.isolation,
-            Some(agent),
-            local,
-        );
-        (local, system || state.isolation.has_admin_capability(agent))
+        let system =
+            medulla_server_mutation::mutation::writer_is_system(&state.isolation, Some(agent));
+        // The owner of an instance without sign-in acts for the person who approves.
+        (
+            state.local_anonymous && system,
+            system || state.isolation.has_admin_capability(agent),
+        )
     };
     if !local && ![principal, agent].contains(&given.approver.as_str()) {
         return Err("the approver of a change is the caller that sends it".to_string());

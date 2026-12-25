@@ -629,7 +629,6 @@ async fn build_sparql_update_plan(
             system: medulla_server_mutation::mutation::writer_is_system(
                 &current.isolation,
                 Some(coord.verified_actor),
-                current.local_anonymous,
             ),
         }
     };

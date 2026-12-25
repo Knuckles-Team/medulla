@@ -663,17 +663,13 @@ async fn admit_envelope_rows(
                 .get(&graph)
                 .and_then(|entry| entry.owner.clone()),
             current.local_anonymous,
-            medulla_server_mutation::mutation::writer_is_system(
-                &current.isolation,
-                caller,
-                current.local_anonymous,
-            ),
+            medulla_server_mutation::mutation::writer_is_system(&current.isolation, caller),
             current.isolation.clone(),
         )
     };
     let writer = match caller {
-        // The one owner of an anonymous local store writes every row.
-        _ if anonymous => None,
+        // The owner of an instance without sign-in writes every row.
+        _ if anonymous && system => None,
         Some(agent) => Some(RowWriter {
             isolation: &isolation,
             agent,

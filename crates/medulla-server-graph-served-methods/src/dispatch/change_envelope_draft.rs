@@ -206,7 +206,6 @@ pub async fn compile_change_envelope_drafts<'a>(
         medulla_server_mutation::mutation::writer_is_system(
             &state.isolation,
             Some(verified.agent_id()),
-            state.local_anonymous,
         )
     };
     let authority = DraftAuthority {
