@@ -842,19 +842,22 @@ async fn review_description(
     }
     let mut written = 1;
     if approve {
-        let mut subject_properties = read_node(state, target, subject)
-            .await?
-            .ok_or_else(|| invalid(format!("target '{subject}' no longer exists")))?;
-        subject_properties.insert("description".into(), description.into());
-        write(
+        // One field: what else the row says, and what changes beside it, stays.
+        let mut updates = Properties::new();
+        updates.insert("description".into(), description.into());
+        let described = write(
             state,
             target,
-            Method::AddNode {
+            Method::CompareAndSetNodeFields {
                 node_id: subject.to_string(),
-                properties_msgpack: encode(&subject_properties)?,
+                conditions_msgpack: encode(&Properties::new())?,
+                updates_msgpack: encode(&updates)?,
             },
         )
         .await?;
+        if !took_effect(&described) {
+            return Err(invalid(format!("target '{subject}' no longer exists")));
+        }
         written += 1;
     }
     Ok(GlossaryReceipt {
