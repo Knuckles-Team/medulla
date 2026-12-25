@@ -579,11 +579,20 @@ impl ConnectorPackProjectionRetryExt for AgentLibraryStore {
         let heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
         let mut due = Vec::new();
         let mut next_ms = u64::MAX;
-        for (connector, head) in super::undecodable::tenant_heads(&heads, tenant_id)? {
+        let heads = super::undecodable::tenant_heads(&heads, tenant_id)?;
+        let names: Vec<ResourceId> = heads.iter().map(|(name, _)| name.clone()).collect();
+        for (connector, head) in heads {
             // A head that does not decode is replaced by an import, not projected again.
             let Ok(head) = head else {
                 continue;
             };
+            let catalog = head.catalog.as_ref();
+            if catalog.is_some_and(|state| {
+                state.outdated_by(&head.head, names.iter().map(ResourceId::as_str))
+            }) {
+                due.push(connector);
+                continue;
+            }
             let of_catalog = head.catalog.as_ref().and_then(|state| state.retry());
             let retries = head.graph_retry().into_iter().chain(of_catalog);
             let earliest = retries
