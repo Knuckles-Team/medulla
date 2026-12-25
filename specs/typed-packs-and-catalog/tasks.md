@@ -244,6 +244,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [x] T202 [US4] MEDULLA-TYPED-PACKS-R106.5 Evidence
 - [ ] T203 [US4] MEDULLA-TYPED-PACKS-R106.6 Hot-path proof
 - [x] T204 [US4] MEDULLA-TYPED-PACKS-R106.7 Competency queries
+- [ ] T3446 [US4] MEDULLA-TYPED-PACKS-R106.13 The catalogs of several connectors are evaluated side by side for one commit
 - [ ] T205 [US4] MEDULLA-TYPED-PACKS-R107.1 Model
 - [ ] T206 [US4] MEDULLA-TYPED-PACKS-R107.2 Behavior
 - [x] T207 [US4] MEDULLA-TYPED-PACKS-R107.3 Wiring
