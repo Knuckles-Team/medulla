@@ -84,6 +84,7 @@ pub async fn assemble_for(
     };
 
     use {
+        medulla_h_decide_base::decide::family::support::scoped_tool_set,
         medulla_h_decide_base::decide::telemetry, medulla_h_decide_base::decide::telemetry::Stage,
     };
     const FAMILY: &str = "assembly";
@@ -117,8 +118,10 @@ pub async fn assemble_for(
     telemetry::stage(Stage::Candidates, FAMILY, tenant, || {
         resolve_template_key(&store, &mut request)
     })?;
+    let asked = request.tool_set.as_ref();
+    let set = scoped_tool_set(state, verified, &request.candidates, asked).await?;
     let entries = telemetry::stage(Stage::Candidates, FAMILY, tenant, || {
-        store.assembly_candidates(&request.tenant_id, &request.candidates)
+        store.assembly_candidates(&request.tenant_id, &request.candidates, &set)
     })?;
     telemetry::stage_async(
         Stage::Visibility,

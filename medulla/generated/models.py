@@ -54,6 +54,7 @@ from ._shared import (
     AgentLibraryLifecycle,
     AgentLibraryMutationContext,
     Algorithm,
+    AskedTools,
     AssemblyConstraints,
     AssemblyRequest,
     AssemblyRequirements,
@@ -2451,6 +2452,7 @@ class CapabilityCoverageRequest(BaseModel):
     candidates: LibraryCandidateScope
     requirements: AssemblyRequirements
     tenant_id: str
+    tool_set: AskedTools | None = None
 
 
 class CapabilityCoverageResult(BaseModel):
@@ -34541,13 +34543,6 @@ class ThoughtNode(BaseModel):
     score: QuantisedValue
     state_digest: str
     tokens: Annotated[int, Field(ge=0)]
-
-
-class AskedTools(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
-
-    servers: BoundedVec_string_1024 | None = Field(default=None)
-    tools: BoundedVec_string_4096 | None = Field(default=None)
 
 
 class ToolAssignmentRequest(BaseModel):

@@ -407,6 +407,7 @@ async fn coverage_answer(
             tenant_id: request.assembly.tenant_id.clone(),
             requirements: request.assembly.requirements.clone(),
             candidates: request.assembly.candidates.clone(),
+            tool_set: request.assembly.tool_set.clone(),
         },
     )
     .await

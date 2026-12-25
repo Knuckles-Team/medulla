@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Security (3.3.6): an assembly and a coverage question name the tools they read
+
+`AgentAssemble`, `AgentExecutionAnswer` and `CapabilityCoverage` take the servers and tools of the asker in
+`tool_set` and refuse `TOOL_SET_REQUIRED` without it, except for the System identity. A tenant with more
+than 4,096 components is no longer refused (MEDULLA-DECISION-ENGINE-R134.110.8).
+
 ## Security (3.3.6): the address of a resource is stored without its secrets
 
 The user of a host, the values of a query and host paths in the address or the name of a pack member no
