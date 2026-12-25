@@ -2430,14 +2430,16 @@ impl WireSession {
         // row-level security applied inside the probe.
         let (authority, persist_dir) = self.catalog_authority().await?;
         // EH-066: the caller's decision record views, when the statement can see them.
-        let read_only = match medulla_server_ops::api::admin::decide_seam(&self.state).await {
-            Some(decide) => {
-                decide
-                    .read_only_relations(&self.state, &authority, &sql)
-                    .await
-            }
-            None => None,
-        };
+        let (read_only, system) =
+            match medulla_server_ops::api::admin::decide_seam(&self.state).await {
+                Some(decide) => (
+                    decide
+                        .read_only_relations(&self.state, &authority, &sql)
+                        .await,
+                    decide.system_relations(&self.state, &authority).await,
+                ),
+                None => (None, None),
+            };
         let statement = sql.clone();
         let request_graph = medulla_server_auth::sql_catalog_acl::RequestGraph {
             name: graph.to_string(),
@@ -2452,6 +2454,7 @@ impl WireSession {
                 &request_graph,
                 None,
             )
+            .map(|store| store.with_system_relations(system))
         })
         .await
         .map_err(|error| user_err(format!("authorized read-store build task failed: {error}")))?

@@ -2199,13 +2199,28 @@ pub const READ_ONLY_RELATION_NAMES: &[&str] = &[
     "reputation",
 ];
 
+/// The relations the engine answers from the records of the connector packs, one row for each
+/// connector, member and agent template (MEDULLA-TYPED-PACKS-R106.17). Reserved like the ones
+/// above; a statement that names none of them reads nothing of them.
+pub const CATALOG_RELATION_NAMES: &[&str] = &[
+    "connectors",
+    "connector_tools",
+    "connector_prompts",
+    "connector_resources",
+    "connector_skills",
+    "agent_templates",
+    "agent_template_tools",
+];
+
 /// `nodes`/`edges` are the graph projection's reserved table names — a user
 /// `CREATE TABLE`/DML cannot use them, and DML routing sends them to the graph path —
-/// and [`READ_ONLY_RELATION_NAMES`] are reserved for the served read-only relations.
+/// and [`READ_ONLY_RELATION_NAMES`] and [`CATALOG_RELATION_NAMES`] are reserved for the served
+/// read-only relations.
 fn is_reserved_table(leaf: &str) -> bool {
     ["nodes", "edges"]
         .iter()
         .chain(READ_ONLY_RELATION_NAMES)
+        .chain(CATALOG_RELATION_NAMES)
         .any(|name| leaf.eq_ignore_ascii_case(name))
 }
 
@@ -4769,7 +4784,10 @@ mod tests {
     /// EH-066: the decision record views' names are reserved like `nodes`/`edges`.
     #[test]
     fn read_only_relation_names_are_reserved() {
-        for name in READ_ONLY_RELATION_NAMES {
+        for name in READ_ONLY_RELATION_NAMES
+            .iter()
+            .chain(CATALOG_RELATION_NAMES)
+        {
             let upper = name.to_ascii_uppercase();
             for sql in [
                 format!("CREATE TABLE {upper} (id TEXT)"),

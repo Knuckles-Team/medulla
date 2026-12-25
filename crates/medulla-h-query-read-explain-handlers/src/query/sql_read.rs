@@ -782,9 +782,12 @@ pub async fn catalog_sql_response(
     } else {
         query
     };
-    let read_only = match medulla_server_ops::api::admin::decide_seam(state).await {
-        Some(decide) => decide.read_only_relations(state, &authority, &query).await,
-        None => None,
+    let (read_only, system) = match medulla_server_ops::api::admin::decide_seam(state).await {
+        Some(decide) => (
+            decide.read_only_relations(state, &authority, &query).await,
+            decide.system_relations(state, &authority).await,
+        ),
+        None => (None, None),
     };
     // MEDULLA-UNIFIED-DATA-PLANE-R038.4.3: the metastore sources this caller may name, built
     // from the caller's own registry, and the receipts their scans return as warnings.
@@ -808,7 +811,8 @@ pub async fn catalog_sql_response(
             read_only.as_deref(),
             &graph,
             nearest.as_ref(),
-        )?;
+        )?
+        .with_system_relations(system);
         let store = authorized.store();
         let mut typed = match &governed {
             Some(read) => {

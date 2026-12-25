@@ -2211,7 +2211,20 @@ impl AuthorizedReadStore {
     pub fn store(&self) -> &TableStore {
         &self.store
     }
+
+    /// This view, with the relations the engine answers this caller from its own records.
+    #[must_use]
+    pub fn with_system_relations(mut self, relations: Option<SharedSystemRelations>) -> Self {
+        if let Some(relations) = relations {
+            self.store = self.store.with_system_relations(relations);
+        }
+        self
+    }
 }
+
+/// The relations of the engine for one caller and one statement.
+pub type SharedSystemRelations =
+    std::sync::Arc<dyn medulla_tables::system_relation::SystemRelations>;
 
 /// Build the single shared authorized SQL projection used by every served SQL
 /// surface. Tables carry RLS-filtered rows; property graphs are re-admitted

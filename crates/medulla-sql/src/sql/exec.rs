@@ -68,6 +68,11 @@ enum UserTable {
     /// table scan (see that type's own module doc for exactly what still falls
     /// back to a scan). Every table starts here.
     Lazy(String, TableSchema, Box<TableStore>),
+    /// A relation the engine answers from its own records (MEDULLA-TYPED-PACKS-R106.17).
+    System(
+        TableSchema,
+        Arc<dyn medulla_tables::system_relation::SystemRelations>,
+    ),
 }
 
 /// Register the CONCEPT:MEDULLA-KG.query.greatest-least-int4range-tsrange Postgres common-function surface — `greatest`/`least`,
@@ -290,6 +295,10 @@ fn materialize_user_tables(store: &TableStore) -> Result<Vec<UserTable>, String>
         if let Some(schema) = store.get_schema(&name)? {
             out.push(UserTable::Lazy(name, schema, Box::new(store.clone())));
         }
+    }
+    if let Some(relations) = store.system_relations() {
+        let schemas = relations.schemas().into_iter();
+        out.extend(schemas.map(|schema| UserTable::System(schema, Arc::clone(relations))));
     }
     Ok(out)
 }
@@ -1089,6 +1098,13 @@ fn build_ctx_with(
                 ctx.register_table(name.as_str(), Arc::new(table))
                     .map_err(|e| format!("register user table `{name}`: {e}"))?;
                 user_relations.push((name, arrow_schema));
+            }
+            UserTable::System(schema, relations) => {
+                let name = schema.name.clone();
+                let table = super::system_relations::SystemRelation::new(schema, relations);
+                user_relations.push((name.clone(), table.schema()));
+                ctx.register_table(name.as_str(), Arc::new(table))
+                    .map_err(|e| format!("register system relation `{name}`: {e}"))?;
             }
         }
     }

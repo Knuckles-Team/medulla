@@ -6917,6 +6917,7 @@ dependencies = [
  "medulla-statechart",
  "medulla-storage",
  "medulla-store",
+ "medulla-tables",
  "medulla-test-ambient-auth",
  "medulla-transaction",
  "medulla-types",
