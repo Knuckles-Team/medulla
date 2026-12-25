@@ -488,6 +488,27 @@ only admitted mutation is a trusted-signer-backed `RegisterIdentity` in
 `security:bootstrap` scope. After that first rule commits, all identity and RBAC
 administration requires the normal durable admin policy.
 
+### Who may change the identity store
+
+A scope in the token is needed and is never enough alone. A caller administers, brokers sign-ins,
+provisions people or does the first setup when one of these is true as well:
+
+- a role of the identity store gives it the scope, directly, by a group or by a mapping rule;
+- it is the System identity of the engine;
+- it holds Admin on the engine by a role of its own.
+
+Before the System identity is registered the first setup is open, and never again after that. So register
+the broker of a host as a service principal with a role that holds `identity:authenticate`; without it a
+sign-in is refused with `IDENTITY_NOT_AUTHORIZED`. The audit trail says in `admitted_by` what let each
+caller in.
+
+A directory may provision people for the one provider whose setting names it. It chooses the names of its
+groups, so **whoever runs a provider with a mapping rule for an administrating group decides who
+administers**. No operation takes the last active administrator away.
+
+`config_json` of a provider is shown to everybody who reads the directory. Keep a secret in the secrets
+backend and name it in `secret_ref`; a setting that holds one is refused by its name.
+
 ## 6. Security-at-rest, RLS & audit (CONCEPT:MEDULLA-KG.sharding.row-level-security, feature `security`)
 
 | Capability | Enable | Notes |

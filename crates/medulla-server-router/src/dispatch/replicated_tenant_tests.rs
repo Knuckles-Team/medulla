@@ -74,7 +74,7 @@ fn create_user(layer: &mut IsolationLayer, principal: &str, index: usize) {
                 must_change: false,
             },
         }),
-        BOOTSTRAP_PRINCIPAL,
+        "synthetic-engine-root",
         IDENTITY_ADMIN_SCOPE,
     );
 }
@@ -98,7 +98,7 @@ fn durable_state(dir: &Path, principals: &[&str]) -> Arc<RwLock<ServerState>> {
                 admin_password: Secret::default(),
             },
         }),
-        "synthetic-broker",
+        "synthetic-engine-root",
         IDENTITY_AUTHENTICATE_SCOPE,
     );
     for (index, principal) in principals.iter().enumerate() {
@@ -218,7 +218,7 @@ fn issue_membership(layer: &mut IsolationLayer, principal: &str) {
                 change: BindingChange::Add,
             },
         }),
-        BOOTSTRAP_PRINCIPAL,
+        "synthetic-engine-root",
         IDENTITY_ADMIN_SCOPE,
     );
 }
@@ -234,7 +234,7 @@ fn refresh(layer: &mut IsolationLayer, principal: &str) {
                 email: None,
             },
         }),
-        BOOTSTRAP_PRINCIPAL,
+        "synthetic-engine-root",
         IDENTITY_ADMIN_SCOPE,
     );
 }

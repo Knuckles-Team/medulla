@@ -46,9 +46,6 @@ const NEXT_STEPS: &str = "  there is no way back: a converted store never starts
   the first administrator may do it (usr:bootstrap, with the scope identity:admin in the token)
 ";
 
-/// The principal an offline conversion acts as.
-const OFFLINE_PRINCIPAL: &str = "operator:offline";
-
 /// What one `identity-mode set` run did.
 #[derive(Debug, serde::Serialize)]
 pub struct IdentityModeReport {
@@ -205,8 +202,9 @@ fn initialize_local(
         admin_username: Some(admin_username.to_string()),
         admin_password,
     };
+    // The person the store is taken from sets up the accounts: `anonymous` is its System identity.
     let mut stamp = IdentityStamp::for_actor(IdentityActor {
-        principal_id: OFFLINE_PRINCIPAL.to_string(),
+        principal_id: ANONYMOUS_AGENT_ID.to_string(),
         delegated: false,
         scopes: BTreeSet::from(["identity:admin".to_string()]),
     });
@@ -216,7 +214,7 @@ fn initialize_local(
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as u64);
     isolation
-        .try_apply_identity(
+        .try_apply_identity_offline(
             &IdentityOp::Config(ConfigOp::Initialize { request }),
             &stamp,
             now_ms,
@@ -281,6 +279,9 @@ mod tests {
             assert!(!layer.is_registered(ANONYMOUS_AGENT_ID));
             let config = layer.rbac().identity_store().config().unwrap();
             assert_eq!(config.mode, AuthMode::Local);
+            let trail = layer.rbac().identity_store().audit_trail();
+            let set_up = trail.entries().next().unwrap();
+            assert_eq!(set_up.detail, "admitted_by=offline_command");
         }
     }
 }

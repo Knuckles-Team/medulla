@@ -254,7 +254,7 @@ def test_local_external_round_trip(tmp_path):
             socket_path=socket_path,
             auth_secret=AUTH_SECRET,
             verified_context=request_context(
-                agent_id="mode-admin",
+                agent_id=TEST_AGENT_ID,
                 scopes=["identity:admin", "identity:authenticate", "identity:read"],
             ),
         )

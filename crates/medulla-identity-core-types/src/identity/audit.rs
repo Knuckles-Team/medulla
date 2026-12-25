@@ -192,9 +192,18 @@ impl IdentityAuditEntry {
 pub struct AuditTrail {
     entries: std::collections::VecDeque<IdentityAuditEntry>,
     next_seq: u64,
+    /// By what the caller of the operation that writes now was admitted; every entry of the
+    /// operation says it. Never stored by itself.
+    #[serde(skip)]
+    admitted_by: Option<&'static str>,
 }
 
 impl AuditTrail {
+    /// Let every entry say by what the caller of its operation was admitted, until `None`.
+    pub fn set_admitted_by(&mut self, admitted_by: Option<&'static str>) {
+        self.admitted_by = admitted_by;
+    }
+
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -246,7 +255,11 @@ impl AuditTrail {
             event: record.event,
             target: record.target,
             ip_prefix: record.ip_prefix,
-            detail: record.detail,
+            detail: match (self.admitted_by, record.detail.is_empty()) {
+                (Some(admitted_by), true) => admitted_by.to_string(),
+                (Some(admitted_by), false) => format!("{} {admitted_by}", record.detail),
+                (None, _) => record.detail,
+            },
             prev,
             chain: String::new(),
             tenant: record.tenant,

@@ -196,7 +196,7 @@ impl IdentityStore {
     ) -> Result<IdentityReply, IdentityRefusal> {
         let now_ms = ctx.now_ms;
         let actor = &stamp.actor;
-        let admin = self.administers(actor, ctx.classifier);
+        let admin = self.administers(actor, ctx.classifier, ctx.engine);
         let owner = self
             .webauthn
             .get(&request.id)

@@ -25,7 +25,7 @@ fn engine() -> Arc<RwLock<ServerState>> {
         })
         .expect("a fresh layer bootstraps its System identity");
     let mut stamp = IdentityStamp::for_actor(IdentityActor {
-        principal_id: "svc:graph-os".to_string(),
+        principal_id: "root".to_string(),
         delegated: false,
         scopes: [IDENTITY_AUTHENTICATE_SCOPE.to_string()].into(),
     });

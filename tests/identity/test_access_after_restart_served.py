@@ -313,7 +313,7 @@ def _facts(socket_path: str, people: dict[str, str], tokens: dict[str, str]) -> 
         )
         for name, principal in people.items():
             facts[f"identity of {name}"] = system.consensus.get_identity(principal)
-    with _client(socket_path, "restart-admin", scopes=SETUP_SCOPES) as admin:
+    with _client(socket_path, TEST_AGENT_ID, scopes=SETUP_SCOPES) as admin:
         for family, op in (
             ("config", "get"),
             ("access", "list_roles"),
@@ -374,7 +374,7 @@ def _writes_as_before(socket_path: str, people: dict[str, str]) -> None:
 def _settle(socket_path: str) -> tuple[dict, dict, dict, dict]:
     """People with every kind of right: ids, tokens, the facts and what each reads."""
     _bootstrap(socket_path)
-    with _client(socket_path, "restart-admin", scopes=SETUP_SCOPES) as admin:
+    with _client(socket_path, TEST_AGENT_ID, scopes=SETUP_SCOPES) as admin:
         _install(admin)
         tokens = {
             name: _sign_in(admin, name, member=name in ("ann", "ben", "eve"))
@@ -401,7 +401,7 @@ def _settle(socket_path: str) -> tuple[dict, dict, dict, dict]:
         ann.rbac.share_grant("withdrawn", "tenant")
         ann.rbac.share_revoke("withdrawn")
     assert _sight(socket_path, {"eve": people["eve"]}) == {"eve": ["shared"]}
-    with _client(socket_path, "restart-admin", scopes=SETUP_SCOPES) as admin:
+    with _client(socket_path, TEST_AGENT_ID, scopes=SETUP_SCOPES) as admin:
         tokens["eve"] = _sign_in(admin, "eve", member=False)
     before = _facts(socket_path, people, tokens)
     assert '"totp_enrolled": true' in json.dumps(before["user ben"])

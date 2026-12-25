@@ -149,12 +149,9 @@ def _register_peer(served: Engine) -> None:
     A subject that resolves but is not the writer is refused `ACCESS_DENIED`;
     one that does not resolve is `METADATA_PRINCIPAL_UNKNOWN`.
     """
-    # Creating a user is a direct-only identity administration: the admin acts as
-    # itself (no delegation chain), so it is registered as its own agent first.
-    register_commons_agents(
-        "usr:admin", socket_path=served.socket_path, auth_secret=SECRET
-    )
-    context = request_context(agent_id="usr:admin", scopes=["identity:admin"])
+    # Creating a user is a direct-only identity administration: the System identity
+    # acts as itself (no delegation chain).
+    context = request_context(agent_id=TEST_AGENT_ID, scopes=["identity:admin"])
     admin = SyncMedullaClient.connect(
         socket_path=served.socket_path, auth_secret=SECRET, verified_context=context
     )

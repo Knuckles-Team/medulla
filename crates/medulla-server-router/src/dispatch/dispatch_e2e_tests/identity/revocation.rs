@@ -129,7 +129,10 @@ async fn a_removed_administrators_previous_token_is_refused() {
 
 #[tokio::test]
 async fn first_administrator_setup_needs_no_store_record() {
-    for first in [broker(), context("usr:operator", &[IDENTITY_ADMIN_SCOPE])] {
+    let stranger = context("usr:operator", &[IDENTITY_ADMIN_SCOPE]);
+    let refused = send(&state(), stranger, initialize(PASSWORD)).await;
+    assert!(not_authorized(&refused), "{refused:?}");
+    for first in [broker(), context("engine-root", &[IDENTITY_ADMIN_SCOPE])] {
         let state = state();
         let response = send(&state, first, initialize(PASSWORD)).await;
         assert!(response.error.is_none(), "{:?}", response.error);

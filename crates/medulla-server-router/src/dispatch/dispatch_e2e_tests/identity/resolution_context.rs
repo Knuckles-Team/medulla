@@ -409,7 +409,7 @@ async fn ready_engine() -> Arc<RwLock<ServerState>> {
     let state = bootstrapped_state();
     let initialized = send_op(
         &state,
-        live_broker(),
+        verified("engine-root", &[IDENTITY_AUTHENTICATE_SCOPE], &[]),
         IdentityOp::Config(ConfigOp::Initialize {
             request: InitializeRequest {
                 mode: AuthMode::Local,

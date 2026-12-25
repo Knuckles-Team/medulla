@@ -292,7 +292,7 @@ fn a_person_records_an_agent_run_delegation_of_their_own_rights_and_nothing_wide
     );
     let no_scope = IdentityStamp::for_actor(actor(&alice, &[]));
     assert_eq!(
-        store.authorize(&record("d:x", own(&|_| {})), &no_scope, &TestRegistry),
+        store.authorize(&record("d:x", own(&|_| {})), &no_scope, &TestRegistry, None),
         Err(IdentityRefusal::NotAuthorized),
         "a caller without identity:self or identity:admin is refused"
     );

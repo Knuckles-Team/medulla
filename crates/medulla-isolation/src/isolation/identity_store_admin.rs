@@ -28,6 +28,7 @@ use {
     medulla_identity_core_types::identity::ScopeClassifier,
     medulla_identity_core_types::identity::RBAC_ROLE_PREFIX,
     medulla_identity_core_types_relations::denials::DenialSample,
+    medulla_identity_core_types_store::store::authority::AdmittedBy,
     medulla_identity_core_types_store::store::ApplyContext,
     medulla_identity_core_types_store::store::IdentityStore,
 };
@@ -123,6 +124,22 @@ impl IsolationLayer {
         self.apply_identity_image(op, stamp, now_ms, classifier)
     }
 
+    /// [`Self::try_apply_identity`] for a command that holds the lock of a stopped store and acts
+    /// as an identity of that store. It admits nobody more; the audit entry says that the
+    /// operation came from the command and not from a caller of a running engine.
+    pub fn try_apply_identity_offline(
+        &mut self,
+        op: &IdentityOp,
+        stamp: &IdentityStamp,
+        now_ms: u64,
+        classifier: &dyn ScopeClassifier,
+    ) -> Result<IdentityReply, IdentityStoreError> {
+        let engine = self
+            .identity_standing(&stamp.actor.principal_id)
+            .map(|_| AdmittedBy::OfflineCommand);
+        self.apply_identity_image_as(op, stamp, now_ms, classifier, engine)
+    }
+
     pub(super) fn apply_identity_image(
         &mut self,
         op: &IdentityOp,
@@ -130,8 +147,24 @@ impl IsolationLayer {
         now_ms: u64,
         classifier: &dyn ScopeClassifier,
     ) -> Result<IdentityReply, IdentityStoreError> {
+        let engine = self.identity_standing(&stamp.actor.principal_id);
+        self.apply_identity_image_as(op, stamp, now_ms, classifier, engine)
+    }
+
+    fn apply_identity_image_as(
+        &mut self,
+        op: &IdentityOp,
+        stamp: &IdentityStamp,
+        now_ms: u64,
+        classifier: &dyn ScopeClassifier,
+        engine: Option<AdmittedBy>,
+    ) -> Result<IdentityReply, IdentityStoreError> {
         let mut next = self.rbac.identity_store().clone();
-        let ctx = ApplyContext { now_ms, classifier };
+        let ctx = ApplyContext {
+            now_ms,
+            classifier,
+            engine,
+        };
         let reply = next
             .apply(op, stamp, &ctx)
             .map_err(IdentityStoreError::Refused)?;
@@ -166,6 +199,26 @@ impl IsolationLayer {
             return Err(IdentityStoreError::Persist(error));
         }
         Ok(reply)
+    }
+
+    /// The standing `principal` has in the engine itself for the operations of the identity store
+    /// that need more than a scope: the first setup while the one-time System bootstrap has not
+    /// run, the System role, or Admin on the engine by a role of its own (the same right that
+    /// creates `__control__`). `None` without any of them, whatever its token says
+    /// (MEDULLA-IDENTITY-R765.12).
+    pub fn identity_standing(&self, principal: &str) -> Option<AdmittedBy> {
+        if self.identity_bootstrap == crate::rbac_persist::IdentityBootstrapState::Pending {
+            return Some(AdmittedBy::FirstSetup);
+        }
+        if self.is_system(principal) {
+            return Some(AdmittedBy::System);
+        }
+        self.holds_standing_right(
+            principal,
+            "__control__",
+            medulla_identity_core_types::acl::RbacAction::Admin,
+        )
+        .then_some(AdmittedBy::EngineAdmin)
     }
 
     /// Ordering: until the engine's System identity bootstrapped, the store

@@ -87,7 +87,7 @@ impl IdentityStore {
             }
             DelegationKind::AgentRun => agent_run_shape(record, now_ms)?,
         }
-        if !self.administers(&stamp.actor, ctx.classifier) {
+        if !self.administers(&stamp.actor, ctx.classifier, ctx.engine) {
             self.self_delegation_bounds(record, stamp, ctx)?;
         }
         if self.delegations.contains_key(&request.work_item_id) {
