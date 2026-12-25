@@ -789,30 +789,6 @@ def _provision_declared_types(graph, tag: str) -> dict[str, tuple[int, bool]]:
         f"dw:q11-{tag}-low": (10, True),
         f"dw:q11-{tag}-blocked": (20, False),
     }
-    for iri, (priority, holds) in types.items():
-        graph.nodes.add(
-            iri,
-            {
-                "type": "JobType",
-                "intent": "plan_evolution",
-                "priority": priority,
-                "windowKind": "declared",
-                "windowStartMs": 0,
-                "windowEndMs": _FAR_FUTURE_MS,
-            },
-        )
-        graph.nodes.add(
-            f"{iri}-budget", {"type": "Budget", "cpuMs": 50, "memoryBytes": 1048576}
-        )
-        graph.edges.add(iri, f"{iri}-budget", {"relationship": "hasBudget"})
-        graph.nodes.add(
-            f"{iri}-precondition",
-            {
-                "type": "Precondition",
-                "query": "ASK { }" if holds else "ASK { FILTER(false) }",
-            },
-        )
-        graph.edges.add(iri, f"{iri}-precondition", {"relationship": "hasPrecondition"})
     now_ms = int(time.time() * 1000)
     for cell_id, resource_class, capacity in (
         ("downtime:cpu", "cpu", 1_000_000),
@@ -834,6 +810,34 @@ def _provision_declared_types(graph, tag: str) -> dict[str, tuple[int, bool]]:
                 "now_ms": now_ms,
             }
         )
+    # The three types come in one commit, after the cells: a tick between two writes would
+    # lease the types that are complete, and a leased type is in no selection for a minute.
+    operations: list[dict[str, Any]] = []
+
+    def node(node_id: str, **properties: Any) -> None:
+        operations.append({"op": "add_node", "id": node_id, "properties": properties})
+
+    for iri, (priority, holds) in types.items():
+        node(
+            iri,
+            type="JobType",
+            intent="plan_evolution",
+            priority=priority,
+            windowKind="declared",
+            windowStartMs=0,
+            windowEndMs=_FAR_FUTURE_MS,
+        )
+        node(f"{iri}-budget", type="Budget", cpuMs=50, memoryBytes=1048576)
+        asked = "ASK { }" if holds else "ASK { FILTER(false) }"
+        node(f"{iri}-precondition", type="Precondition", query=asked)
+        for part, relation in (
+            ("budget", "hasBudget"),
+            ("precondition", "hasPrecondition"),
+        ):
+            edge = {"source": iri, "target": f"{iri}-{part}"}
+            edge["properties"] = {"relationship": relation}
+            operations.append({"op": "add_edge", **edge})
+    graph.lifecycle.batch_update(operations)
     return types
 
 
@@ -843,9 +847,6 @@ def test_q11_downtime_next(clean_graph) -> None:
     tag = uuid.uuid4().hex[:8]
     types = _provision_declared_types(clean_graph, tag)
     mine = {iri for iri in types}
-    # A tick that ran while the types were still being written saw some of them without their
-    # budgets, preconditions or capacity cells; only a tick after the last write counts.
-    provisioned_at_ms = int(time.time() * 1000)
 
     # The served read is empty until a tick records a selection, and then the answer
     # names the premise: nothing has been decided yet.
@@ -859,8 +860,6 @@ def test_q11_downtime_next(clean_graph) -> None:
     while time.monotonic() < deadline:
         page = clean_graph.work_items.downtime_selections(limit=20)
         for candidate in page["selections"]:
-            if candidate["at_ms"] < provisioned_at_ms:
-                continue
             # The engine answers each job type under the downtime-work namespace.
             entries = {
                 item["iri"].removeprefix(_DW)

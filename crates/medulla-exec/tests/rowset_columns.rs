@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 
 use medulla_exec::exec::apply;
 use medulla_exec_incremental::exec::PlanCtx;
-use medulla_exec_incremental::rowset::{Cell, Column, ColumnType, RowSet, ID_COLUMN, SCORE_COLUMN};
+use medulla_exec_incremental::rowset::{
+    Cell, Column, ColumnType, RowSet, StageInput, ID_COLUMN, SCORE_COLUMN,
+};
 use medulla_graph_core::graph::GraphCore;
 use medulla_query_types::wire::{GroupAgg, GroupAggFunc, Op};
 use medulla_semantic_index::semantic::SemanticStore;
@@ -54,7 +56,7 @@ fn group_and_projection_share_one_typed_row_shape() {
                 },
             ],
         },
-        input.clone(),
+        StageInput::Rows(input.clone()),
         &ctx,
     )
     .unwrap();
@@ -104,7 +106,10 @@ fn group_and_projection_share_one_typed_row_shape() {
         &Op::Project {
             channels: vec!["v1".into()],
         },
-        RowSet::from_scored([("a".to_string(), 0.9), ("b".to_string(), 0.1)]).with_values(values),
+        StageInput::Rows(
+            RowSet::from_scored([("a".to_string(), 0.9), ("b".to_string(), 0.1)])
+                .with_values(values),
+        ),
         &ctx,
     )
     .unwrap();

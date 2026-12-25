@@ -30,12 +30,13 @@ mod proof;
 use medulla_exec::cost::{Cardinality, ModalityCardinality, PlanStats};
 use medulla_exec::exec::{apply, apply_with_channels, plan_optimize, StageChannels};
 use medulla_exec_incremental::exec::PlanCtx;
-use medulla_exec_incremental::rowset::RowSet;
+use medulla_exec_incremental::rowset::{RowSet, StageInput};
 
 // UQL-12, read-only by construction: the op dispatch every stage runs through takes the
 // snapshot context by SHARED reference and returns a new RowSet — it has no path to a
 // graph write. (The capability policy side is `medulla-capabilities`' `uql_surfaces_are_read_only`.)
-const _READ_ONLY_DISPATCH: for<'a> fn(&Op, RowSet, &PlanCtx<'a>) -> Result<RowSet, String> = apply;
+const _READ_ONLY_DISPATCH: for<'a> fn(&Op, StageInput, &PlanCtx<'a>) -> Result<RowSet, String> =
+    apply;
 
 /// Row id → channel → value.
 type ChannelTable = BTreeMap<String, BTreeMap<String, f64>>;
@@ -322,25 +323,31 @@ struct Traced {
 
 fn traced(plan: &Plan, ctx: &PlanCtx) -> Result<Traced, String> {
     let optimized = plan_optimize(plan.clone(), ctx);
-    let mut cur = RowSet::new();
+    let mut cur = StageInput::NoneYet;
     let mut table = ChannelTable::new();
     let mut stages = Vec::with_capacity(optimized.ops.len());
     let mut risks = Vec::new();
     let mut warnings = Vec::new();
     for op in &optimized.ops {
         let started = Instant::now();
+        let none = RowSet::new();
+        let given = match &cur {
+            StageInput::NoneYet => &none,
+            StageInput::Rows(rows) => rows,
+        };
         if let Some((stage_risks, stage_warnings)) =
-            medulla_exec::exec::propagate_history::stage_report(op, &cur, ctx)?
+            medulla_exec::exec::propagate_history::stage_report(op, given, ctx)?
         {
             risks.extend(stage_risks);
             warnings.extend(stage_warnings);
         }
         let (next, extra) = apply_with_channels(op, cur, ctx)?;
-        cur = next;
         let micros = micros_since(started);
-        record_channel(op, &cur, &extra, &mut table);
-        stages.push((op.clone(), cur.len() as u64, micros));
+        record_channel(op, &next, &extra, &mut table);
+        stages.push((op.clone(), next.len() as u64, micros));
+        cur = StageInput::Rows(next);
     }
+    let cur = cur.into_rows();
     ctx.budget.check_result(cur.len())?;
     Ok(Traced {
         rows: cur,

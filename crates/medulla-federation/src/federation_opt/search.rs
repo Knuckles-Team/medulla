@@ -222,10 +222,9 @@ pub(crate) fn search_scan(
             .unwrap_or_else(|| DEFAULT_SEARCH_K.min(capability.max_k)),
         ..SearchPush::default()
     };
-    let joined = join && !input.is_empty();
     let keep = input.id_set();
     let outcome = fetch_top_k(session, remote, &wanted, &|hit| {
-        !joined || keep.contains(hit.id.as_str())
+        !join || keep.contains(hit.id.as_str())
     })?;
     let mut hits = outcome.hits;
     // Scored hits first by descending score; a hit the source left unscored (an opaque

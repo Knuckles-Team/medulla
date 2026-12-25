@@ -147,9 +147,7 @@ fn source_times_transform_matrix_base_query() {
 }
 
 /// Edge case — EMPTY source: a `Scan` of a non-existent label yields an empty RowSet,
-/// and EVERY transform on the empty set is a no-op that still produces a valid (empty or
-/// source-mode) RowSet without panicking. (Note: `AsOf`/`Reason` act as SOURCES on empty
-/// input, so they may re-seed — still sane.)
+/// and EVERY transform on the empty set answers an empty one without panicking.
 #[test]
 fn empty_source_every_transform_is_safe() {
     let (view, semantic) = build_docs();
@@ -187,15 +185,13 @@ fn empty_source_every_transform_is_safe() {
             &view,
             &semantic,
         );
-        assert_sane(&rs, None); // may be empty; must not panic and must stay well-formed.
+        assert_eq!(assert_sane(&rs, None), 0);
     }
 }
 
 /// Edge case — SINGLE ROW: a filter that selects exactly one row (`old`, the only Doc
 /// with year < 2021) composes through a rank + limit and stays a singleton without
-/// panic. (NB: the engine's convention is "empty candidate set ⇒ a downstream FILTER/AsOf
-/// re-seeds as a SOURCE", so this test keeps the candidate set NON-empty end-to-end — the
-/// single row carries an embedding, so the vector RANK retains it.)
+/// panic. (The single row carries an embedding, so the vector RANK retains it.)
 #[test]
 fn single_row_source_chains_cleanly() {
     let (view, semantic) = build_docs();

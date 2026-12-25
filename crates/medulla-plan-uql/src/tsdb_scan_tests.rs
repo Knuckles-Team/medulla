@@ -147,11 +147,12 @@ fn reason_mid_pipeline() {
     );
 }
 
-/// REGRESSION: an EMPTY-input `Reason` (as a leaf SOURCE) still yields exactly the inferred
-/// member set — the mid-pipeline change must not disturb the source path.
+/// `Reason` as the first step yields exactly the inferred member set; behind a step that left
+/// nothing it yields nothing.
+// spec: MEDULLA-FEDERATED-QUERY-R022
 #[cfg(feature = "owl")]
 #[test]
-fn reason_empty_input_is_source() {
+fn a_first_reason_is_the_source_and_a_later_one_is_not() {
     use medulla_exec::exec::execute;
     use medulla_exec_incremental::exec::PlanCtx;
     use medulla_query_types::wire::{Op, Plan};
@@ -173,12 +174,17 @@ fn reason_empty_input_is_source() {
     .into_iter()
     .map(String::from)
     .collect();
-    assert_eq!(
-        got, want,
-        "empty-input Reason must still SOURCE all inferred members"
-    );
+    assert_eq!(got, want, "a first Reason must SOURCE all inferred members");
     // The non-member Topic is not sourced.
     assert!(!got.contains("<http://example.org/p3>"));
+    let mut behind = plan.clone();
+    behind.ops.insert(
+        0,
+        Op::Scan {
+            label: "NoSuchLabel".into(),
+        },
+    );
+    assert!(execute(&behind, &ctx).unwrap().is_empty());
 }
 
 // ── native TSDB SOURCE scan (timeseries) ─────────────────────────────────────────

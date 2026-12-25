@@ -6,7 +6,7 @@ use medulla_catalog_source_types::source_refusals::with_source;
 use medulla_exec_incremental::budget::FederationBudget;
 use medulla_exec_incremental::exec::foreign::{ForeignExecutor, ForeignFragmentReport};
 use medulla_exec_incremental::exec::PlanCtx;
-use medulla_exec_incremental::rowset::RowSet;
+use medulla_exec_incremental::rowset::{RowSet, StageInput};
 use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_federation_engine::federation_opt::session::FederationSession;
 use medulla_federation_engine::federation_opt::trace::{redacted_label, EstimateProvenance};
@@ -103,7 +103,7 @@ impl ForeignExecutor for FederatedExec<'_> {
     fn foreign_scan(
         &self,
         op: &Op,
-        input: RowSet,
+        input: StageInput,
         source: &ForeignSourceSpec,
         join: bool,
         _ctx: &PlanCtx,
@@ -111,6 +111,11 @@ impl ForeignExecutor for FederatedExec<'_> {
         if !self.admits(source) {
             return Err(inline_source::refusal());
         }
+        let (input, join) = match input {
+            StageInput::NoneYet => (RowSet::new(), false),
+            StageInput::Rows(rows) if join && rows.is_empty() => return Ok(rows),
+            StageInput::Rows(rows) => (rows, join),
+        };
         super::run::foreign_scan(
             op,
             input,

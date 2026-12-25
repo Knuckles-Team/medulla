@@ -34,7 +34,7 @@
 
 use crate::exec::{apply, PlanCtx};
 use medulla_exec_incremental::dag::{JoinKind, NodeId, PlanDag, PlanNode};
-use medulla_exec_incremental::rowset::RowSet;
+use medulla_exec_incremental::rowset::{RowSet, StageInput};
 use std::collections::HashSet;
 
 /// Execute `dag` over `ctx`, returning the `RowSet` of its single sink node
@@ -86,7 +86,7 @@ pub fn execute_dag_with<F>(
     mut override_node: F,
 ) -> Result<RowSet, String>
 where
-    F: FnMut(NodeId, &PlanNode, &RowSet, &PlanCtx) -> Result<Option<RowSet>, String>,
+    F: FnMut(NodeId, &PlanNode, &StageInput, &PlanCtx) -> Result<Option<RowSet>, String>,
 {
     if dag.is_empty() {
         return Ok(RowSet::new());
@@ -126,10 +126,12 @@ where
     let mut outputs: Vec<Option<RowSet>> = vec![None; dag.len()];
     for id in order {
         let node = &dag.nodes[id];
-        let mut input = join_inputs(node, &outputs)?;
-        if !node.aliases.is_empty() {
-            input = input.with_cell_aliases(&node.aliases);
-        }
+        let input = match join_inputs(node, &outputs)? {
+            StageInput::Rows(rows) if !node.aliases.is_empty() => {
+                StageInput::Rows(rows.with_cell_aliases(&node.aliases))
+            }
+            input => input,
+        };
         let pinned;
         let node_ctx: &PlanCtx = match pins[id] {
             Some(pin) if Some(pin) != caller_pin => {
@@ -150,25 +152,28 @@ where
 }
 
 /// Resolve one node's input `RowSet` from its already-computed parents
-/// (CONCEPT:MEDULLA-KG.query.dag-multi-branch-join): empty ⇒ a fresh seed (a source op),
+/// (CONCEPT:MEDULLA-KG.query.dag-multi-branch-join): none ⇒ [`StageInput::NoneYet`] (a source op),
 /// one ⇒ that parent's output verbatim, many ⇒ the id-intersection of every parent's
 /// output, preserving the FIRST parent's order.
-pub(crate) fn join_inputs(node: &PlanNode, outputs: &[Option<RowSet>]) -> Result<RowSet, String> {
+pub(crate) fn join_inputs(
+    node: &PlanNode,
+    outputs: &[Option<RowSet>],
+) -> Result<StageInput, String> {
     let parent = |id: NodeId| -> Result<&RowSet, String> {
         outputs[id]
             .as_ref()
             .ok_or_else(|| format!("dag_exec: node {id} consumed before it was computed"))
     };
-    match node.inputs.as_slice() {
-        [] => Ok(RowSet::new()),
-        [only] => Ok(parent(*only)?.clone()),
+    let rows = match node.inputs.as_slice() {
+        [] => return Ok(StageInput::NoneYet),
+        [only] => parent(*only)?.clone(),
         [first, rest @ ..] if node.join == JoinKind::Inner => {
             let mut acc = parent(*first)?.clone();
             for &id in rest {
                 let keep = parent(id)?.id_set();
                 acc = acc.intersect_keep_order(&keep);
             }
-            Ok(acc)
+            acc
         }
         [first, rest @ ..] => {
             let mut sides: Vec<(String, HashSet<&str>)> = Vec::with_capacity(rest.len());
@@ -180,9 +185,10 @@ pub(crate) fn join_inputs(node: &PlanNode, outputs: &[Option<RowSet>]) -> Result
                     .unwrap_or_else(|| format!("s{}", k + 1));
                 sides.push((name, parent(id)?.id_set()));
             }
-            Ok(unmatched_join(parent(*first)?.clone(), node.join, &sides))
+            unmatched_join(parent(*first)?.clone(), node.join, &sides)
         }
-    }
+    };
+    Ok(StageInput::Rows(rows))
 }
 
 /// `LEFT JOIN` and `ANTI JOIN` (MEDULLA-FEDERATED-QUERY-R758.1, R758.2): the rows of the first
@@ -437,7 +443,7 @@ mod tests {
         let mut node = PlanNode::new(Op::Limit { k: 100 }, (0..outputs.len()).collect());
         node.join = kind;
         node.labels = labels.iter().map(|label| label.to_string()).collect();
-        join_inputs(&node, &outputs).unwrap()
+        join_inputs(&node, &outputs).unwrap().into_rows()
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R758.1

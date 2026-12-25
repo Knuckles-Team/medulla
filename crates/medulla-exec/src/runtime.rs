@@ -45,7 +45,7 @@
 //!    footprint exceeds it spill through a disk round-trip.
 
 use crate::exec::{Driver, PlanCtx, SerialDriver};
-use medulla_exec_incremental::rowset::RowSet;
+use medulla_exec_incremental::rowset::{RowSet, StageInput};
 use medulla_query_types::wire::Op;
 
 /// Dispatch an (already `plan_optimize`-d) op list to a physical [`Driver`] chosen from the
@@ -203,11 +203,19 @@ fn run_pipeline(cfg: &RuntimeConfig, ops: &[Op], ctx: &PlanCtx) -> Result<RowSet
 /// the serial physical fn [`crate::exec::apply`] unchanged. Either way the RESULT is
 /// byte-for-byte the serial application (see the module docs).
 #[cfg(feature = "par-runtime")]
-fn exec_op(cfg: &RuntimeConfig, op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<RowSet, String> {
-    if cfg.threads > 1 && input.len() >= MORSEL_MIN && is_row_parallel(op) {
-        exec_row_parallel(cfg, op, input, ctx)
-    } else {
-        crate::exec::apply(op, input, ctx)
+fn exec_op(
+    cfg: &RuntimeConfig,
+    op: &Op,
+    input: StageInput,
+    ctx: &PlanCtx,
+) -> Result<RowSet, String> {
+    match input {
+        StageInput::Rows(rows)
+            if cfg.threads > 1 && rows.len() >= MORSEL_MIN && is_row_parallel(op) =>
+        {
+            exec_row_parallel(cfg, op, rows, ctx)
+        }
+        input => crate::exec::apply(op, input, ctx),
     }
 }
 
@@ -215,11 +223,11 @@ fn exec_op(cfg: &RuntimeConfig, op: &Op, input: RowSet, ctx: &PlanCtx) -> Result
 /// morsel-splitting the input and concatenating the per-morsel outputs in order reproduces
 /// the whole-input result EXACTLY?
 ///
-/// Conservatively true for ONLY [`Op::AsOf`] with a non-empty input: it keeps each incoming
+/// Conservatively true for ONLY [`Op::AsOf`] behind another stage: it keeps each incoming
 /// row iff its fact is live at the instant (a pure per-row blob predicate) and preserves the
 /// incoming order/scores via `intersect_keep_order`, with NO cross-row state, NO reduction,
-/// NO re-ranking, and NO source-reseed (that path is the EMPTY-input branch, which never
-/// reaches here because a morsel is non-empty). Ranking ops (`Rank`, rerankers, RRF, MMR),
+/// NO re-ranking, and no source read (only the first stage of a plan reads one, and it
+/// never reaches here). Ranking ops (`Rank`, rerankers, RRF, MMR),
 /// graph `Traverse` (BFS over the whole seed set), and relational `Filter` (one DataFusion
 /// pass; splitting would multiply passes, not speed them) are all cross-row and stay serial.
 /// The whitelist is deliberately tiny — a future op earns a slot only with an equivalence
@@ -233,8 +241,8 @@ fn is_row_parallel(op: &Op) -> bool {
 /// in-order chunks, running [`crate::exec::apply`] on each chunk in PARALLEL over the rayon
 /// pool, and concatenating the per-chunk outputs IN CHUNK ORDER. rayon's indexed `collect`
 /// preserves chunk order; chunks are a disjoint in-order partition of an already-unique
-/// `RowSet`; each chunk is non-empty (so a per-row op keeps its FILTER semantics, never
-/// reseeding as a source) — therefore the concatenation is byte-for-byte the whole-input
+/// `RowSet`; each chunk is rows given to the op (so it keeps its FILTER semantics, never
+/// reading a source) — therefore the concatenation is byte-for-byte the whole-input
 /// serial application.
 #[cfg(feature = "par-runtime")]
 fn exec_row_parallel(
@@ -254,7 +262,10 @@ fn exec_row_parallel(
 
     let parts: Vec<RowSet> = rows
         .par_chunks(morsel)
-        .map(|chunk| crate::exec::apply(op, RowSet::from_rows(chunk.iter().cloned()), ctx))
+        .map(|chunk| {
+            let rows = RowSet::from_rows(chunk.iter().cloned());
+            crate::exec::apply(op, StageInput::Rows(rows), ctx)
+        })
         .collect::<Result<Vec<_>, String>>()?;
 
     // Concatenate the per-morsel outputs in order. `from_rows` dedups by id, but the morsels

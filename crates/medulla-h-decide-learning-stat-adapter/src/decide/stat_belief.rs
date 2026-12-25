@@ -106,8 +106,7 @@ pub(super) fn belief_rows_at(
     as_of_ms: u64,
 ) -> Result<Vec<String>, String> {
     let mut plan = plan.clone();
-    // BELIEF AS OF over an empty input is a source of every live row; the
-    // candidate plan's own rows are the only ones a slice may read.
+    // The candidate plan's own rows are the only ones a slice may read.
     plan.ops.push(medulla_query_types::wire::Op::BeliefAsOf {
         ts: as_of_ms as f64,
     });

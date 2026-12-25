@@ -182,6 +182,27 @@ pub struct RowSet {
     ann_visits: Option<medulla_types::retrieval::TraceAnn>,
 }
 
+/// What a stage of a plan is given. Whether a stage reads a source is decided by its place in
+/// the plan and never by the number of rows: an empty set of rows stays empty
+/// (MEDULLA-FEDERATED-QUERY-R706.13).
+#[derive(Clone, Debug, PartialEq)]
+pub enum StageInput {
+    /// Nothing stands before the stage: one that can read a source reads it.
+    NoneYet,
+    /// The rows of the stage before, possibly none.
+    Rows(RowSet),
+}
+
+impl StageInput {
+    /// The rows given, for a stage that reads no source; a first stage is given none.
+    pub fn into_rows(self) -> RowSet {
+        match self {
+            Self::NoneYet => RowSet::new(),
+            Self::Rows(rows) => rows,
+        }
+    }
+}
+
 impl RowSet {
     pub fn new() -> Self {
         Self::default()

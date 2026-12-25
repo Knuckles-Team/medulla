@@ -49,7 +49,7 @@ pub(crate) fn is_epistemic_op(op: &Op) -> bool {
 /// Grouped by theme into the tier functions below purely to keep each match's own arm
 /// count under the complexity cap — [`Op`] itself, and every arm's behavior, is
 /// unchanged; each tier is exactly the arms that theme always had.
-pub fn apply(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<RowSet, String> {
+pub fn apply(op: &Op, input: StageInput, ctx: &PlanCtx) -> Result<RowSet, String> {
     match op {
         Op::Scan { .. }
         | Op::ScanAll {}
@@ -117,7 +117,7 @@ pub fn apply(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<RowSet, String> {
         | Op::Reproject { .. }
         | Op::SpatialOp { .. }
         | Op::TensorScan { .. }
-        | Op::TensorOp { .. } => apply_geo_and_tensor(op, input, ctx),
+        | Op::TensorOp { .. } => apply_geo_and_tensor(op, input.into_rows(), ctx),
 
         // SOURCE/FILTER/TRANSFORM (epistemic, CONCEPT:MEDULLA-KG.epistemic.epistemic-substrate, E2):
         // evidence for/against a claim, belief-confidence re-scoring and time-pinning, source
@@ -150,21 +150,21 @@ pub fn apply(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<RowSet, String> {
         | Op::Derive { .. }
         | Op::Skill { .. }
         | Op::Motif { .. }
-        | Op::Events { .. } => apply_timeseries(op, input, ctx),
+        | Op::Events { .. } => apply_timeseries(op, input.into_rows(), ctx),
 
         // `EVALUATE` (MEDULLA-FEDERATED-QUERY-R726 grammar,
         // MEDULLA-FINANCE-PRIMITIVES-R002.2.3.15 executor): one numeric kernel over the
         // named channels of each series, through the registry of R002.2.5.
         #[cfg(feature = "timeseries")]
         Op::Evaluate { spec } => {
-            medulla_exec_incremental::exec::evaluate::evaluate_op(input, spec, ctx.budget.max_series_work)
+            medulla_exec_incremental::exec::evaluate::evaluate_op(input.into_rows(), spec, ctx.budget.max_series_work)
         }
 
         // `EVALUATE RULE` (MEDULLA-BUSINESS-OPS-R002.7): one stored rule evaluated over the
         // rows it is given by medulla-numeric's business registry. Parsed and printed in every
         // build; a build without `numeric` has no registry and refuses the stage.
         #[cfg(feature = "numeric")]
-        Op::EvaluateRule { spec } => medulla_exec_incremental::exec::evaluate_rule::apply(spec, input, ctx),
+        Op::EvaluateRule { spec } => medulla_exec_incremental::exec::evaluate_rule::apply(spec, input.into_rows(), ctx),
         #[cfg(not(feature = "numeric"))]
         Op::EvaluateRule { .. } => Err(UNSUPPORTED_MODALITY_OP.into()),
 
@@ -224,7 +224,7 @@ pub type StageChannels = Vec<(&'static str, Vec<(String, f32)>)>;
 /// every other stage is exactly `apply`.
 pub fn apply_with_channels(
     op: &Op,
-    input: RowSet,
+    input: StageInput,
     ctx: &PlanCtx,
 ) -> Result<(RowSet, StageChannels), String> {
     if let Op::Attribute {
@@ -233,8 +233,11 @@ pub fn apply_with_channels(
         method,
     } = op
     {
-        let attributed =
-            super::attribution::attribute(ctx, input, attribute_spec(players, *value, method))?;
+        let attributed = super::attribution::attribute(
+            ctx,
+            input.into_rows(),
+            attribute_spec(players, *value, method),
+        )?;
         let channels = vec![(
             medulla_query_types::wire::ATTRIBUTION_EXTRA_CHANNELS[0],
             attributed.half_widths,
@@ -243,11 +246,16 @@ pub fn apply_with_channels(
     }
     #[cfg(feature = "epistemic")]
     if let Op::SourceReliability { source_id } = op {
-        return reliability_with_channels(ctx, input, source_id);
+        return reliability_with_channels(ctx, input.into_rows(), source_id);
     }
     // MEDULLA-FEDERATED-QUERY-R032.100: a `PROPAGATE ... RISK HISTORY` stage adds the
     // `history_risk` channel; its `impact` rows are exactly those of the plain stage.
-    if let Some((risks, _warnings)) = super::propagate_history::stage_report(op, &input, ctx)? {
+    if matches!(op, Op::Propagate { .. }) {
+        let input = input.into_rows();
+        let Some((risks, _warnings)) = super::propagate_history::stage_report(op, &input, ctx)?
+        else {
+            return Ok((super::propagate::apply(op, &input, ctx)?, Vec::new()));
+        };
         let channels = vec![(
             medulla_query_types::wire::PROPAGATE_EXTRA_CHANNELS[0],
             super::propagate_history::history_channel(&risks),
@@ -310,10 +318,9 @@ fn apply_graph_scan(op: &Op, ctx: &PlanCtx) -> RowSet {
     }
 }
 
-/// Relational filtering and graph navigation share the same incoming rows.
+/// Graph navigation from the incoming rows.
 fn apply_graph_navigation(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<RowSet, String> {
     match op {
-        Op::Filter { preds } => filter_op(ctx, preds, input),
         Op::Traverse { rel, min, max } => traverse_op(ctx, rel, *min, *max, input),
         Op::Expand {
             rel,
@@ -336,7 +343,17 @@ fn apply_graph_navigation(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<RowSe
 /// SOURCE (`Scan`) and FILTER (`Filter`/`Traverse`), the RANK family, and TIME
 /// (`AsOf`/`Window`/`WindowAgg`) + FEDERATION marker (`Foreign`) + `Limit` — every
 /// always-on tier. The lexical `RankText` lives in [`apply_text_and_owl`].
-pub(super) fn apply_core_ops(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<RowSet, String> {
+pub(super) fn apply_core_ops(op: &Op, input: StageInput, ctx: &PlanCtx) -> Result<RowSet, String> {
+    // These two read the graph as the first stage of a plan and narrow behind another one.
+    match op {
+        Op::Filter { preds } => return filter_op(ctx, preds, input),
+        // TIME — `AS OF [TX] @<ts>` is a real RowSet-narrowing temporal filter
+        // (CONCEPT:AU-KG.compute.kg-2): drop rows whose fact is not live at `ts` on the chosen
+        // timeline. Dep-free blob scan (no DataFusion), so it runs in the Pi tier.
+        Op::AsOf { ts, axis } => return Ok(as_of_filter(ctx.view, input, *ts, *axis)),
+        _ => {}
+    }
+    let input = input.into_rows();
     match op {
         // MEDULLA-FEDERATED-QUERY-R078.6: the plan scope's allow set at the scan leaves.
         Op::Scan { .. } | Op::ScanAll {} => {
@@ -353,7 +370,6 @@ pub(super) fn apply_core_ops(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<Ro
                 apply_graph_navigation(op, input, ctx)?,
             )
         }
-        Op::Filter { .. } => apply_graph_navigation(op, input, ctx),
         Op::Propagate { .. } => super::propagate::apply(op, &input, ctx),
         // PROJECT narrows the one typed tabular channel to the named columns
         // (MEDULLA-FEDERATED-QUERY-R737); rows pass through, and the encoder selects the
@@ -394,11 +410,9 @@ pub(super) fn apply_core_ops(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<Ro
         | Op::RankNodeDistance { .. }
         | Op::RankMentions {}
         | Op::RankMmr { .. } => apply_ranking(op, input, ctx),
-        Op::AsOf { .. }
-        | Op::Window { .. }
-        | Op::WindowAgg { .. }
-        | Op::Foreign { .. }
-        | Op::Limit { .. } => apply_temporal_and_limit(op, input, ctx),
+        Op::Window { .. } | Op::WindowAgg { .. } | Op::Foreign { .. } | Op::Limit { .. } => {
+            apply_temporal_and_limit(op, input, ctx)
+        }
         _ => unreachable!("apply routed a non core Op here"),
     }
 }
@@ -419,10 +433,14 @@ fn apply_ranking(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<RowSet, String
 /// SHACL shape filter under `owl`. Two independent feature gates share one tier; every
 /// arm keeps its own `#[cfg]` exactly as it had at the top level.
 #[cfg(any(feature = "text", feature = "owl"))]
-pub(super) fn apply_text_and_owl(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<RowSet, String> {
+pub(super) fn apply_text_and_owl(
+    op: &Op,
+    input: StageInput,
+    ctx: &PlanCtx,
+) -> Result<RowSet, String> {
     match op {
         #[cfg(feature = "text")]
-        Op::RankText { query } => Ok(rank_text(ctx, &input, query)),
+        Op::RankText { query } => Ok(rank_text(ctx, &input.into_rows(), query)),
         #[cfg(feature = "text")]
         Op::FuseRrf { branches, k } => fuse_rrf(ctx, &input, branches, *k),
         #[cfg(feature = "owl")]
@@ -441,7 +459,7 @@ pub(super) fn apply_text_and_owl(op: &Op, input: RowSet, ctx: &PlanCtx) -> Resul
             fail_on_fatal,
         } => shape::validate_shape(
             ctx,
-            input,
+            input.into_rows(),
             shape,
             shapes,
             projection_base,
@@ -469,21 +487,21 @@ pub(super) fn apply_text_and_owl(op: &Op, input: RowSet, ctx: &PlanCtx) -> Resul
 ))]
 pub(super) fn apply_single_feature_ops(
     op: &Op,
-    input: RowSet,
+    input: StageInput,
     ctx: &PlanCtx,
 ) -> Result<RowSet, String> {
     match op {
         #[cfg(feature = "wasm-udf")]
-        Op::Udf { id } => udf_transform(ctx, &input, id),
+        Op::Udf { id } => udf_transform(ctx, &input.into_rows(), id),
         #[cfg(feature = "federation")]
         Op::ForeignScan { source, join } => match ctx.federation {
             Some(foreign) => foreign.foreign_scan(op, input, source, *join, ctx),
             None => Err(unbound_foreign_scan(source)),
         },
         #[cfg(feature = "probabilistic")]
-        Op::Probabilistic { query } => Ok(probabilistic_op(ctx.view, input, query)),
+        Op::Probabilistic { query } => Ok(probabilistic_op(ctx.view, input.into_rows(), query)),
         #[cfg(feature = "stream")]
-        Op::Cep { pattern } => Ok(cep_op(ctx.view, input, pattern)),
+        Op::Cep { pattern } => Ok(cep_op(ctx.view, input.into_rows(), pattern)),
         // See `apply_text_and_owl`'s fallback for why `input` is bound explicitly here.
         #[allow(unreachable_patterns)]
         _ => {
@@ -493,14 +511,10 @@ pub(super) fn apply_single_feature_ops(
     }
 }
 
-/// TIME (`AsOf`/`Window`/`WindowAgg`), FEDERATION marker (`Foreign`) and `Limit` — the
+/// TIME (`Window`/`WindowAgg`), FEDERATION marker (`Foreign`) and `Limit` — the
 /// always-on temporal/row-budget tier.
 fn apply_temporal_and_limit(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<RowSet, String> {
     match op {
-        // TIME — `AS OF [TX] @<ts>` is a real RowSet-narrowing temporal filter
-        // (CONCEPT:AU-KG.compute.kg-2): drop rows whose fact is not live at `ts` on the chosen
-        // timeline. Dep-free blob scan (no DataFusion), so it runs in the Pi tier.
-        Op::AsOf { ts, axis } => Ok(as_of_filter(ctx.view, input, *ts, *axis)),
         // TIME (`WINDOW <dur>`, CONCEPT:MEDULLA-KG.query.streaming-execution) — a REAL windowed
         // aggregate via medulla-tsdb's Pi-path `time_bucket`; [`window_op`] itself either runs the
         // native aggregate (`timeseries`) or passes the rows through (no feature).
@@ -560,18 +574,18 @@ pub(super) fn apply_geo_and_tensor(
 /// justification-tree flattening. Every arm shares the single `epistemic` gate, so the
 /// tier is exhaustive over its own scope with no fallback needed.
 #[cfg(feature = "epistemic")]
-pub(super) fn apply_epistemic(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<RowSet, String> {
+pub(super) fn apply_epistemic(op: &Op, input: StageInput, ctx: &PlanCtx) -> Result<RowSet, String> {
     match op {
         Op::EvidenceFor { claim_id } => Ok(evidence_for_op(ctx.view, input, claim_id)),
-        Op::EvidenceForEach => Ok(evidence_for_each_op(ctx.view, input)),
+        Op::EvidenceForEach => Ok(evidence_for_each_op(ctx.view, input.into_rows())),
         Op::Contradicts { node_id } => Ok(contradicts_op(ctx.view, input, node_id)),
-        Op::ContradictsEach => Ok(contradicts_each_op(ctx.view, input)),
+        Op::ContradictsEach => Ok(contradicts_each_op(ctx.view, input.into_rows())),
         Op::SupportedBy { node_id } => Ok(supported_by_op(ctx.view, input, node_id)),
         Op::BeliefAsOf { ts } => Ok(belief_as_of_op(ctx, input, *ts)),
         Op::SourceReliability { source_id } => {
-            super::reliability::source_reliability_op(ctx, input, source_id)
+            super::reliability::source_reliability_op(ctx, input.into_rows(), source_id)
         }
-        Op::ConfidenceOp { threshold } => Ok(confidence_op(ctx, input, *threshold)),
+        Op::ConfidenceOp { threshold } => Ok(confidence_op(ctx, input.into_rows(), *threshold)),
         Op::ExplainBelief { node_id } => Ok(explain_belief_op(ctx, input, node_id)),
         _ => unreachable!("apply routed a non epistemic Op here"),
     }

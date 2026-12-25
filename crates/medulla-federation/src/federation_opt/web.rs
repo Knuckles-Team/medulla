@@ -220,7 +220,7 @@ pub(crate) fn web_scan(
         session,
         medulla_federation_engine::federation_opt::cache::now_ms(),
     )?;
-    if join && !input.is_empty() {
+    if join {
         let keep = input.id_set();
         return Ok(rows.intersect_keep_order(&keep));
     }

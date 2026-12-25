@@ -30,7 +30,7 @@ use medulla_federation_engine::federation_opt::stats;
 use medulla_federation_engine::federation_opt::trace::{FetchStrategy, FragmentTrace};
 use medulla_query_types::wire::{Op, Pred};
 
-/// `Op::ForeignScan { source, join }`: a source read (`join == false`, or an empty input) or
+/// `Op::ForeignScan { source, join }`: a source read (`join == false`) or
 /// a foreign∩local join, optimized unless `MEDULLA_FEDERATION_OPT=0`.
 pub(crate) fn foreign_scan(
     op: &Op,
@@ -101,7 +101,7 @@ fn scan_remote(
     let mut fragment = Fragment::new(remote, session);
     fragment.bind_snapshot(source)?;
     fragment.kept = kept_for(session, remote);
-    if join && !input.is_empty() {
+    if join {
         let mut fetched = fragment.join(&input)?;
         fetched.trace.filter_pushed = super::filter::columns_of(filter);
         fetched.replay = Some(replay_of(session, source, filter, None, Some(&input)));
