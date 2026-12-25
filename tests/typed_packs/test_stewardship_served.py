@@ -346,6 +346,79 @@ def test_only_a_scope_that_holds_the_target_names_reviewers(served) -> None:
         assigner.close()
 
 
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.10")
+def test_who_no_longer_governs_a_target_decides_nothing(served) -> None:
+    """A steward whose role was revoked, or whose domain no longer holds the target, neither
+    approves, rejects nor applies a request that still names them."""
+    graph, client = served
+    support.register_agents(graph, STRANGER)
+    relation = "https://knuckles-team.github.io/ontology/catalog#inBusinessDomain"
+    article, domain = "<urn:article:left>", "<urn:domain:left>"
+    held = {"scope": {"kind": "asset", "id": ASSET}, "role": "steward"}
+    owner = support.connect(graph, agent_id=STRANGER)
+    reviewer = support.connect(graph, agent_id=REVIEWER)
+    assigner = support.assigner(graph)
+
+    def verdict(request_id: str, approve: bool) -> Any:
+        op = {"op": "review", "request_id": request_id, "approve": approve}
+        return support.stewardship(reviewer, graph, op)
+
+    def state(request_id: str) -> str:
+        row = client._send("GetNodeProperties", {"node_id": request_id}, graph)
+        return _decode(row)["state"]
+
+    try:
+        support.assign_stewards(assigner, graph, ASSET, support.principal(REVIEWER))
+        waiting = support.open_request(assigner, graph, ASSET)
+        approved = support.open_request(assigner, graph, ASSET, "sha256:" + "ef" * 32)
+        assert verdict(approved, True)["change_request"]["state"] == "approved"
+        owner.rdf.add_triples(turtle=f"{article} <{relation}> {domain} .")
+        _steward_of(assigner, graph, "domain", domain, support.principal(REVIEWER))
+        op = {
+            "op": "open_change_request",
+            "target": article,
+            "proposed_digest": DIGEST,
+            "scopes": {"domain": domain},
+        }
+        in_domain = support.stewardship(assigner, graph, op)["id"]
+        # What a request says of itself changes through a review alone.
+        decided = {"state": "approved", "reviewers": [support.principal(REVIEWER)]}
+        for request_id in (waiting, in_domain):
+            with pytest.raises(Exception, match="ACCESS_DENIED.*confers authority"):
+                reviewer._send(
+                    "CompareAndSetNodeFields",
+                    {
+                        "node_id": request_id,
+                        "conditions_msgpack": msgpack.packb({}),
+                        "updates_msgpack": msgpack.packb(decided, use_bin_type=True),
+                    },
+                    graph,
+                )
+        assignment = {**held, "principal": support.principal(REVIEWER)}
+        support.stewardship(
+            assigner, graph, {"op": "revoke", "assignment": assignment}
+        )
+        owner._send("RemoveEdge", {"source_id": article, "target_id": domain}, graph)
+        for request_id in (waiting, in_domain):
+            for approve in (True, False):
+                with pytest.raises(Exception, match="STEWARD_ROLE_MISSING"):
+                    verdict(request_id, approve)
+        with pytest.raises(Exception, match="STEWARD_ROLE_MISSING"):
+            support.stewardship(
+                reviewer, graph, {"op": "apply", "request_id": approved}
+            )
+        assert [state(r) for r in (waiting, in_domain)] == ["open", "open"]
+        assert state(approved) == "approved"
+        # Assigned again, the same reviewer decides.
+        support.stewardship(
+            assigner, graph, {"op": "assign", "assignment": assignment}
+        )
+        assert verdict(waiting, True)["change_request"]["state"] == "approved"
+    finally:
+        for by in (owner, reviewer, assigner):
+            by.close()
+
+
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.11")
 def test_only_the_owner_of_a_row_puts_it_into_a_domain(served) -> None:
     """An edge, a batch and an RDF write that put a row of somebody else into a domain are

@@ -279,6 +279,9 @@ pub fn refuse_authority_forgery(
         if let Some(why) = landing_refusal(write.node_id(), current.as_ref(), after.as_ref()) {
             return denied(why);
         }
+        if changes_a_review(current.as_ref(), after.as_ref()) {
+            return denied("only the stewardship opens and decides a change request");
+        }
         if let Some(why) = settings_refusal(
             write.node_id(),
             current.as_ref(),
@@ -332,6 +335,36 @@ pub fn refuse_authority_forgery(
         }
     }
     Ok(())
+}
+
+/// What a change request says: its subject, who may decide on it and what was decided.
+const REVIEW_KEYS: [&str; 11] = [
+    "request_id",
+    "target",
+    "state",
+    "proposed_digest",
+    "opened_by",
+    "reviewers",
+    "scopes",
+    "verdicts",
+    "digest_before",
+    "tenant_id",
+    "type",
+];
+
+/// Whether a write makes a row a change request or changes what one says, outside the operation
+/// that judged who may (MEDULLA-TYPED-PACKS-R802.10). A request that is removed decides nothing.
+fn changes_a_review(current: Option<&Row>, after: Option<&Row>) -> bool {
+    let is_request =
+        |row: &Row| is_any(row, &["CatalogChangeRequest"]) && row.contains_key("request_id");
+    let Some(now) = after else {
+        return false;
+    };
+    (is_request(now) || current.is_some_and(is_request))
+        && REVIEW_KEYS
+            .iter()
+            .any(|key| current.and_then(|row| row.get(*key)) != now.get(*key))
+        && marked_row_work() != Some(MarkedRowWork::ReviewRecord)
 }
 
 /// Whether `row` is a promoted classification claim, which says that a query policy holds for a

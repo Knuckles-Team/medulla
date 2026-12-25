@@ -431,25 +431,42 @@ async fn scopes_holding(
     if let Some(other) = named.asset.as_deref().filter(|id| *id != asset) {
         return foreign("asset", other);
     }
-    let mut scopes = TargetScopes {
-        asset: Some(asset.to_string()),
-        concept_scheme: None,
-        domain: None,
-    };
-    if !asset.starts_with(PACK_TARGET_PREFIX) {
-        scopes.concept_scheme = scheme_of(state, target, asset).await?;
-        if let Some(domain) = &named.domain {
-            if domain == asset || in_domain(state, target, asset, domain).await? {
-                scopes.domain = Some(domain.clone());
-            }
-        }
-    }
+    let scopes = scopes_now(state, target, asset, named.domain.as_deref()).await?;
     match (&named.concept_scheme, &named.domain) {
         (Some(id), _) if scopes.concept_scheme.as_ref() != Some(id) => {
             foreign("concept_scheme", id)
         }
         (_, Some(id)) if scopes.domain.is_none() => foreign("domain", id),
         _ => Ok(scopes),
+    }
+}
+
+/// The scopes that hold `asset` as the graph is now; `domain` only while the asset is in it.
+async fn scopes_now(
+    state: &Arc<RwLock<ServerState>>,
+    target: &GraphTarget<'_>,
+    asset: &str,
+    domain: Option<&str>,
+) -> Result<TargetScopes, String> {
+    let mut scopes = asset_scope(asset);
+    if asset.starts_with(PACK_TARGET_PREFIX) {
+        return Ok(scopes);
+    }
+    scopes.concept_scheme = scheme_of(state, target, asset).await?;
+    if let Some(domain) = domain {
+        if domain == asset || in_domain(state, target, asset, domain).await? {
+            scopes.domain = Some(domain.to_string());
+        }
+    }
+    Ok(scopes)
+}
+
+/// The scope of `asset` alone.
+fn asset_scope(asset: &str) -> TargetScopes {
+    TargetScopes {
+        asset: Some(asset.to_string()),
+        concept_scheme: None,
+        domain: None,
     }
 }
 
@@ -516,7 +533,9 @@ async fn open(
     let assignments = load_assignments(state, target).await?;
     let request = open_change_request(asset, proposed_digest, &assignments, &scopes)
         .map_err(|error| role_missing(&error.to_string()))?;
-    let (id, request) = persist_request(state, target, asset, proposed_digest, request).await?;
+    let governed = std::slice::from_ref(&scopes);
+    let (id, request) =
+        persist_request(state, target, asset, proposed_digest, request, governed).await?;
     receipt(state, target, id, &scopes, Some(request), None).await
 }
 
@@ -527,6 +546,7 @@ async fn persist_request(
     asset: &str,
     proposed_digest: &str,
     request: ChangeRequest,
+    scopes: &[TargetScopes],
 ) -> Result<(String, ChangeRequest), String> {
     let tenant = target.verified.tenant();
     let id = request_id(tenant, asset, proposed_digest);
@@ -536,19 +556,16 @@ async fn persist_request(
     }
     let mut properties = request_properties(tenant, &id, &request, target.verified.agent_id())?;
     properties.insert("verdicts".into(), serde_json::json!([]));
+    properties.insert("scopes".into(), scopes.iter().map(scopes_value).collect());
     properties.insert(
         "digest_before".into(),
         target_digest(state, target, asset).await?.into(),
     );
-    write(
-        state,
-        target,
-        Method::CreateNodeIfAbsent {
-            node_id: id.clone(),
-            properties_msgpack: encode(&properties)?,
-        },
-    )
-    .await?;
+    let create = Method::CreateNodeIfAbsent {
+        node_id: id.clone(),
+        properties_msgpack: encode(&properties)?,
+    };
+    with_marked_row_work(MarkedRowWork::ReviewRecord, write(state, target, create)).await?;
     Ok((id, request))
 }
 
@@ -563,21 +580,8 @@ pub async fn open_governed_change(
     datasets: &[String],
 ) -> Result<Option<String>, String> {
     let assignments = load_assignments(state, target).await?;
-    let mut reviewers_of_datasets: Vec<String> = datasets
-        .iter()
-        .flat_map(|dataset| {
-            reviewers(
-                &assignments,
-                &TargetScopes {
-                    asset: Some(dataset.clone()),
-                    concept_scheme: None,
-                    domain: None,
-                },
-            )
-        })
-        .collect();
-    reviewers_of_datasets.sort();
-    reviewers_of_datasets.dedup();
+    let scopes: Vec<TargetScopes> = datasets.iter().map(|id| asset_scope(id)).collect();
+    let reviewers_of_datasets = reviewers_of(&assignments, &scopes);
     if reviewers_of_datasets.is_empty() {
         return Ok(None);
     }
@@ -588,8 +592,86 @@ pub async fn open_governed_change(
         reviewers: reviewers_of_datasets,
     };
     request.validate().map_err(invalid)?;
-    let (id, _) = persist_request(state, target, product, proposed_digest, request).await?;
+    let (id, _) =
+        persist_request(state, target, product, proposed_digest, request, &scopes).await?;
     Ok(Some(id))
+}
+
+/// Everybody who governs one of `scopes`, each once.
+fn reviewers_of(assignments: &[StewardshipAssignment], scopes: &[TargetScopes]) -> Vec<String> {
+    let mut found: Vec<String> = scopes
+        .iter()
+        .flat_map(|scopes| reviewers(assignments, scopes))
+        .collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// The one answer to who still governs what a request was opened for (MEDULLA-TYPED-PACKS-R802.10):
+/// the owners and stewards by the assignments and the memberships the graph holds now. `opened_for`
+/// are the scopes the request was opened with; a request that names none is judged by its target.
+async fn governing_now(
+    state: &Arc<RwLock<ServerState>>,
+    target: &GraphTarget<'_>,
+    subject: &str,
+    opened_for: &[TargetScopes],
+) -> Result<Vec<String>, String> {
+    let assignments = load_assignments(state, target).await?;
+    let mut scopes = Vec::with_capacity(opened_for.len().max(1));
+    for opened in opened_for {
+        scopes.push(match opened.asset.as_deref() {
+            Some(asset) if asset != subject => asset_scope(asset),
+            _ => scopes_now(state, target, subject, opened.domain.as_deref()).await?,
+        });
+    }
+    if scopes.is_empty() {
+        scopes.push(asset_scope(subject));
+    }
+    Ok(reviewers_of(&assignments, &scopes))
+}
+
+/// Refuse a caller who no longer governs what `stored` was opened for: whoever lost the role
+/// decides nothing, whatever the request says of its reviewers.
+pub(super) async fn require_governing(
+    state: &Arc<RwLock<ServerState>>,
+    target: &GraphTarget<'_>,
+    stored: &StoredRequest,
+) -> Result<(), String> {
+    let governing = governing_now(state, target, &stored.request.target, &stored.scopes).await?;
+    let caller = target.verified.agent_id();
+    if governing.iter().any(|reviewer| reviewer == caller) {
+        return Ok(());
+    }
+    Err(role_missing(&ReviewRefusal::RoleMissing.to_string()))
+}
+
+/// The stored form of the scopes a request was opened for.
+fn scopes_value(scopes: &TargetScopes) -> serde_json::Value {
+    let mut value = Properties::new();
+    let named = [
+        ("asset", &scopes.asset),
+        ("concept_scheme", &scopes.concept_scheme),
+        ("domain", &scopes.domain),
+    ];
+    for (key, id) in named {
+        if let Some(id) = id {
+            value.insert(key.into(), id.clone().into());
+        }
+    }
+    serde_json::Value::Object(value)
+}
+
+fn scopes_from(value: &serde_json::Value) -> TargetScopes {
+    let id = |key: &str| {
+        let id = value.get(key).and_then(serde_json::Value::as_str);
+        id.map(str::to_string)
+    };
+    TargetScopes {
+        asset: id("asset"),
+        concept_scheme: id("concept_scheme"),
+        domain: id("domain"),
+    }
 }
 
 fn request_properties(
@@ -636,6 +718,8 @@ fn state_from(name: &str) -> Option<ChangeRequestState> {
 pub(super) struct StoredRequest {
     pub(super) request: ChangeRequest,
     verdicts: Vec<serde_json::Value>,
+    /// The scopes the request was opened for.
+    scopes: Vec<TargetScopes>,
     opened_by: String,
     /// The target's content digest when the request was opened; empty when it had none.
     digest_before: String,
@@ -714,9 +798,15 @@ pub(super) async fn stored_request(
         .and_then(serde_json::Value::as_array)
         .cloned()
         .unwrap_or_default();
+    let scopes = properties
+        .get("scopes")
+        .and_then(serde_json::Value::as_array)
+        .map(|scopes| scopes.iter().map(scopes_from).collect())
+        .unwrap_or_default();
     Ok(StoredRequest {
         request,
         verdicts,
+        scopes,
         opened_by: text("opened_by").unwrap_or_default().to_string(),
         digest_before: text("digest_before").unwrap_or_default().to_string(),
     })
@@ -740,16 +830,13 @@ async fn move_request(
     conditions.insert(TENANT_PROPERTY.into(), target.verified.tenant().into());
     let mut updates = extra;
     updates.insert("state".into(), state_name(next).into());
-    let committed = write(
-        state,
-        target,
-        Method::CompareAndSetNodeFields {
-            node_id: id.to_string(),
-            conditions_msgpack: encode(&conditions)?,
-            updates_msgpack: encode(&updates)?,
-        },
-    )
-    .await?;
+    let update = Method::CompareAndSetNodeFields {
+        node_id: id.to_string(),
+        conditions_msgpack: encode(&conditions)?,
+        updates_msgpack: encode(&updates)?,
+    };
+    let committed =
+        with_marked_row_work(MarkedRowWork::ReviewRecord, write(state, target, update)).await?;
     if !took_effect(&committed) {
         return Err(invalid(format!(
             "change request '{id}' changed since it was read"
@@ -780,12 +867,8 @@ async fn authorize(
     let current = target_digest(state, target, &request.target).await?;
     if request.target.starts_with(PACK_TARGET_PREFIX) {
         opened_at = "";
-        // Who no longer governs the pack no longer decides on it.
-        let governing = reviewers_of_pack(state, target, &request.target).await?;
-        if !governing.iter().any(|reviewer| reviewer == principal) {
-            return Err(role_missing(&ReviewRefusal::RoleMissing.to_string()));
-        }
     }
+    require_governing(state, target, stored).await?;
     let judged = if step == Step::Apply {
         let approved_by = stored.last_verdict(true);
         authorize_apply(
@@ -840,11 +923,7 @@ async fn review(
         ChangeRequestState::Rejected
     };
     let request = move_request(state, target, id, &stored, to, extra).await?;
-    let scopes = TargetScopes {
-        asset: Some(request.target.clone()),
-        concept_scheme: None,
-        domain: None,
-    };
+    let scopes = asset_scope(&request.target);
     receipt(state, target, id.to_string(), &scopes, Some(request), None).await
 }
 
@@ -872,11 +951,7 @@ async fn apply(
         extra,
     )
     .await?;
-    let scopes = TargetScopes {
-        asset: Some(request.target.clone()),
-        concept_scheme: None,
-        domain: None,
-    };
+    let scopes = asset_scope(&request.target);
     receipt(state, target, id.to_string(), &scopes, Some(request), None).await
 }
 
@@ -937,13 +1012,7 @@ pub async fn reviewers_of_pack(
     target: &GraphTarget<'_>,
     pack: &str,
 ) -> Result<Vec<String>, String> {
-    let assignments = load_assignments(state, target).await?;
-    let scopes = TargetScopes {
-        asset: Some(pack.to_string()),
-        concept_scheme: None,
-        domain: None,
-    };
-    Ok(reviewers(&assignments, &scopes))
+    governing_now(state, target, pack, &[]).await
 }
 
 /// The id under which a change request of `tenant` for `asset` and `digest` is stored.
@@ -957,11 +1026,7 @@ async fn certify_asset(
     asset: &str,
     level: &str,
 ) -> Result<StewardshipReceipt, String> {
-    let scopes = TargetScopes {
-        asset: Some(asset.to_string()),
-        concept_scheme: None,
-        domain: None,
-    };
+    let scopes = asset_scope(asset);
     if !holds_review_role(state, target, &scopes).await? {
         return Err(role_missing(
             "certifying needs the steward or owner role of the asset",
@@ -1069,11 +1134,7 @@ async fn mark_critical(
     if element.trim().is_empty() {
         return Err(invalid("a critical element names its term or column"));
     }
-    let scopes = TargetScopes {
-        asset: Some(element.to_string()),
-        concept_scheme: None,
-        domain: None,
-    };
+    let scopes = asset_scope(element);
     let assignments = load_assignments(state, target).await?;
     let principal = target.verified.agent_id();
     if !reviewers(&assignments, &scopes)
@@ -1269,11 +1330,7 @@ async fn set_trust_flag(
         }
     }
     let id = stored.ok_or_else(|| ROWS_CHANGED.to_string())?;
-    let scopes = TargetScopes {
-        asset: Some(asset.to_string()),
-        concept_scheme: None,
-        domain: None,
-    };
+    let scopes = asset_scope(asset);
     receipt(state, target, id, &scopes, None, None).await
 }
 

@@ -47,7 +47,7 @@ use {
     medulla_catalog_source_types::glossary::SKOS_IN_SCHEME,
 };
 
-use super::stewardship::stored_request;
+use super::stewardship::{require_governing, stored_request};
 use medulla_server_graph::dispatch::graph_client::{
     encode, read_node, took_effect, write, write_batch, GraphTarget, Properties, TENANT_PROPERTY,
 };
@@ -704,6 +704,7 @@ async fn review_description(
             ServerErrorCode::StewardRoleMissing.as_str()
         ));
     }
+    require_governing(state, target, &stored).await?;
     if approve {
         require_review(subject, Some(&stored.request)).map_err(glossary_refusal)?;
         // The reviewers approved this text, not another one for the same subject.
