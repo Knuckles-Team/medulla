@@ -29,7 +29,7 @@ use medulla_storage_backend_spec::{BackendSpecRefusal, DurabilityClass, StorageB
 #[cfg(feature = "redb")]
 use medulla_storage_recovery::object::commit::{compare_root, RootComparison};
 use medulla_storage_recovery::object::commit::{
-    CommitRefusal, GraphBootstrap, ObjectPublisher, RootBase,
+    CommitRefusal, GraphBootstrap, ObjectPublisher,
 };
 use medulla_storage_recovery::object::fetch::{
     CommitName, ObjectFetcher, ObjectHead, ObjectReadRefusal, VersionManifest,
@@ -48,6 +48,7 @@ pub use client::{
 };
 #[cfg(feature = "redb")]
 mod shard_publisher;
+pub use shard_publisher::CommittingStore;
 #[cfg(feature = "redb")]
 pub(crate) use shard_publisher::{attach_shard_publishers, ObjectRoot};
 
@@ -282,7 +283,8 @@ impl ObjectStoreBackend {
     /// the local store by the path the original took. A lost fence is
     /// `OBJECT_PUBLISH_STALE`; so is a root that another engine moved, for every
     /// commit of that graph until the node reopens from the root.
-    /// `base` is what a root of the graph starts from, read only when one starts.
+    /// `store` is the store that commits: it tells whether it has the last commit of the root,
+    /// and what a root of the graph starts from, which is read only when one starts.
     /// `seal_key_id` is the id of the key that seals this store's values (`None`
     /// with at-rest encryption off); the root's first manifest records it.
     /// `left_behind_at` is the version of a root that this store went past while it
@@ -290,13 +292,23 @@ impl ObjectStoreBackend {
     pub async fn publish_commit(
         &self,
         commit: &medulla_store::redb_store::commit_publish::PublishedCommit<'_>,
-        base: &(dyn Fn() -> Result<RootBase, String> + Sync),
+        store: &dyn CommittingStore,
         seal_key_id: Option<String>,
         left_behind_at: Option<u64>,
     ) -> Result<ObjectHead, String> {
         let segment = rmp_serde::to_vec_named(&vec![commit.entry])
             .map_err(|error| format!("OBJECT_HEAD_MISSING: batch segment encode: {error}"))?;
-        let base = || base().map_err(|detail| CommitRefusal::Remote { detail });
+        let remote = |detail| CommitRefusal::Remote { detail };
+        let base = || {
+            store
+                .root_base(commit.graph_fname, commit.prior_graph_version)
+                .map_err(remote)
+        };
+        let holds = |version, name: &CommitName| {
+            store
+                .holds(commit.graph_fname, version, name)
+                .map_err(remote)
+        };
         let root = GraphBootstrap {
             graph_name: commit.catalog.name.clone(),
             graph_type: commit.catalog.graph_type,
@@ -306,6 +318,8 @@ impl ObjectStoreBackend {
             graph_version: commit.prior_graph_version,
             left_behind_at,
             seal_key_id,
+            commit: CommitName::of(&commit.entry.record),
+            holds: &holds,
             base: &base,
         };
         self.commit_mutation_batch(
@@ -324,7 +338,7 @@ impl ObjectStoreBackend {
 
     /// The head of every graph in the root with the last commit that it holds.
     #[cfg(feature = "redb")]
-    pub async fn heads(&self) -> Result<Vec<RootHead>, String> {
+    pub async fn heads(&self) -> Result<Vec<VersionManifest>, String> {
         let read = |refusal: ObjectReadRefusal| format!("{}: {refusal:?}", refusal.wire_code());
         let graphs = self.fetcher.graphs(OBJECT_ROOT_TENANT).await;
         let mut heads = Vec::new();
@@ -340,18 +354,7 @@ impl ObjectStoreBackend {
                 .manifest(OBJECT_ROOT_TENANT, &graph, head.version)
                 .await;
             let manifest = manifest.map_err(read)?;
-            let last = match manifest.state {
-                ObjectRootState::Live => self
-                    .fetcher
-                    .last_batch(OBJECT_ROOT_TENANT, &graph, &manifest)
-                    .await
-                    .map_err(read)?,
-                ObjectRootState::Retired => Vec::new(),
-            };
-            heads.push(RootHead {
-                last_commit: last_commit(&last)?.or_else(|| manifest.base_commit.clone()),
-                manifest,
-            });
+            heads.push(manifest);
         }
         Ok(heads)
     }
@@ -793,28 +796,6 @@ const MOVED_ADVICE: &str =
     with an empty data directory to take the content of the object root, or configure another \
     object root to keep the content of this store";
 
-/// The head of a graph in the root.
-#[cfg(feature = "redb")]
-pub struct RootHead {
-    pub(crate) manifest: VersionManifest,
-    /// The last commit in the root; none in a retired root or one at version zero.
-    last_commit: Option<CommitName>,
-}
-
-/// The last commit in the bytes of a batch segment.
-#[cfg(feature = "redb")]
-fn last_commit(segment: &[u8]) -> Result<Option<CommitName>, String> {
-    use medulla_storage_recovery::object::rows::is_row_page_segment;
-    use medulla_store::redb_store::commit_publish::BatchSegmentEntry;
-    if segment.is_empty() || is_row_page_segment(segment) {
-        return Ok(None);
-    }
-    let mut entries: Vec<BatchSegmentEntry> = rmp_serde::from_slice(segment).map_err(|error| {
-        format!("OBJECT_SEGMENT_MISSING: the last batch does not decode: {error}")
-    })?;
-    Ok(entries.pop().map(|entry| CommitName::of(&entry.record)))
-}
-
 /// What the object root has that this store does not (`MEDULLA-DURABLE-KERNEL-R862.26`).
 #[cfg(feature = "redb")]
 #[derive(Default)]
@@ -832,14 +813,10 @@ pub(crate) struct RootDifference {
 pub(crate) async fn compare_with_root(
     redb: &crate::redb_backend::RedbBackend,
     hold: &EngineHold,
-    heads: &[RootHead],
+    heads: &[VersionManifest],
 ) -> Result<RootDifference, String> {
     let mut found = RootDifference::default();
-    for RootHead {
-        manifest: head,
-        last_commit,
-    } in heads
-    {
+    for head in heads {
         let name = &head.graph_name;
         let Some((_, _, local)) = redb.graph_identity(&head.graph)? else {
             if head.state == ObjectRootState::Live {
@@ -849,7 +826,7 @@ pub(crate) async fn compare_with_root(
             }
             continue;
         };
-        let here = match last_commit {
+        let here = match &head.last_commit {
             Some(last) => Some(
                 redb.holds_published_commit(&head.graph, head.graph_version, last)
                     .await?,

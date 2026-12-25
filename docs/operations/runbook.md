@@ -434,8 +434,14 @@ own.
 the running engine does not know. Either another engine wrote there, or the connection broke after a
 commit of this engine had landed. A commit whose answer is lost reads `HEAD` once more and recognises
 itself. The refusal remains when that read fails too, and when the store writes `HEAD` only after it was
-read. Look for a second engine on the same root and stop it. Then restart this one: it takes the commits of the root over and accepts writes again. The write that
-was answered with an error is then in the graph, so read before you send it again.
+read. Look for a second engine on the same root and stop it. Then restart this one: it takes the commits
+of the root over and accepts writes again, or the start is refused because this store has commits of its
+own, with the two ways on that are named above. The write that was answered with an error is then in the
+graph, so read before you send it again.
+
+**A graph directory with `manifests/00000000000000000000.json` and without `HEAD`** is what an engine left
+that stopped while it began the root of the graph. No start reads it. The next commit of the graph puts
+its own first manifest in that place and writes `HEAD`; nothing has to be deleted.
 
 **When audited reads are refused with `AUDIT_UNAVAILABLE`,** look at the entry `audit_chain` in `Health`
 or `/readyz`. In the state `failed` it names the store files that do not take their audit lines and the code

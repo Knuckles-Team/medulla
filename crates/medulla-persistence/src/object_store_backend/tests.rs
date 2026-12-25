@@ -45,7 +45,16 @@ fn bootstrap() -> GraphBootstrap<'static> {
         graph_version: 0,
         left_behind_at: None,
         seal_key_id: None,
+        commit: named(1),
+        holds: &|_, _| Ok(true),
         base: &|| Ok(RootBase::default()),
+    }
+}
+
+fn named(version: u64) -> CommitName {
+    CommitName {
+        batch_id: format!("commit-{version}"),
+        committed_at_ms: version,
     }
 }
 
@@ -83,6 +92,8 @@ struct CrashyStore {
     fail_head: bool,
     /// The put of `HEAD` lands, and only its answer is lost.
     head_lands: bool,
+    /// The first commit after the bootstrap stops at its manifest.
+    fail_first_commit: bool,
 }
 
 fn crash_error() -> object_store::Error {
@@ -100,6 +111,7 @@ impl CrashyStore {
             fail_manifest,
             fail_head,
             head_lands: false,
+            fail_first_commit: false,
         })
     }
 
@@ -110,6 +122,7 @@ impl CrashyStore {
             fail_manifest: false,
             fail_head: true,
             head_lands: true,
+            fail_first_commit: false,
         })
     }
 
@@ -139,7 +152,8 @@ impl ObjectStore for CrashyStore {
         let p = location.as_ref();
         if self.fault.load(Ordering::SeqCst)
             && ((self.fail_head && p.ends_with("HEAD"))
-                || (self.fail_manifest && p.contains("manifests/")))
+                || (self.fail_manifest && p.contains("manifests/"))
+                || (self.fail_first_commit && p.ends_with("1.json")))
         {
             if self.head_lands {
                 self.inner.put_opts(location, payload, options).await?;
@@ -218,6 +232,7 @@ fn manifest_bytes(v: u64, parent: Option<u64>, batches: Vec<SegmentHeader>) -> V
         graph_version: v,
         seal_key_id: None,
         base_commit: None,
+        last_commit: (v > 0).then(|| named(v)),
         snapshot: SegmentHeader {
             key: EMPTY_SHA256.to_string(),
             sha256: EMPTY_SHA256.to_string(),
@@ -658,6 +673,8 @@ async fn bootstrap_writes_the_snapshot_the_graph_type_and_the_graph_version() {
         graph_version: 7,
         left_behind_at: None,
         seal_key_id: None,
+        commit: named(1),
+        holds: &|_, _| Ok(true),
         base: &|| {
             Ok(RootBase {
                 rows: snapshot.clone(),
@@ -702,6 +719,8 @@ async fn restore_refuses_a_root_sealed_under_a_key_the_store_lacks() {
         graph_version: 0,
         left_behind_at: None,
         seal_key_id: Some("key-a".to_string()),
+        commit: named(1),
+        holds: &|_, _| Ok(true),
         base: &|| Ok(RootBase::default()),
     };
     backend
@@ -1042,6 +1061,8 @@ async fn first_commit_bootstraps_head_and_later_commits_publish() {
         graph_version: 0,
         left_behind_at: None,
         seal_key_id: None,
+        commit: named(1),
+        holds: &|_, _| Ok(true),
         base: &|| {
             Ok(RootBase {
                 rows: snapshot.clone(),
@@ -1406,9 +1427,16 @@ async fn a_root_of_another_owner_does_not_replace_a_local_graph() {
 /// A local store with one graph under one incarnation, as a copy has it, and `nodes` of its rows.
 #[cfg(feature = "redb")]
 async fn copied(dir: &std::path::Path, nodes: u64) -> crate::redb_backend::RedbBackend {
-    use medulla_server_api::api::persistence::PersistenceBackend;
     let redb = crate::redb_backend::RedbBackend::open(dir.to_string_lossy().to_string(), 64);
-    let redb = redb.unwrap();
+    filled(redb.unwrap(), nodes).await
+}
+
+#[cfg(feature = "redb")]
+async fn filled(
+    redb: crate::redb_backend::RedbBackend,
+    nodes: u64,
+) -> crate::redb_backend::RedbBackend {
+    use medulla_server_api::api::persistence::PersistenceBackend;
     redb.register_owned_graph(
         GRAPH_FNAME,
         GRAPH_FNAME,
@@ -1798,4 +1826,102 @@ async fn a_root_that_begins_with_rows_is_only_taken_by_a_store_that_has_them_or_
         .await
         .unwrap();
     assert_eq!(restart(&store, &stopped, &hold).await, Ok(1));
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R862.26
+// Two copies of one engine wrote apart from each other when they get the same empty root. One
+// begins it. The other one is refused at each commit: at the version the root began at, and at
+// the version of the first commit after it.
+#[cfg(feature = "redb")]
+#[tokio::test]
+async fn two_copies_at_one_version_do_not_mix_in_an_empty_root() {
+    for (own, began_only) in [(1, true), (2, false)] {
+        let store = Arc::new(CrashyStore {
+            inner: InMemory::new(),
+            fault: AtomicBool::new(began_only),
+            fail_manifest: false,
+            fail_head: false,
+            head_lands: false,
+            fail_first_commit: true,
+        });
+        let dirs = [(); 2].map(|()| tempfile::tempdir().unwrap());
+        let mut one = copied(dirs[0].path(), 1).await;
+        add(&one, 1).await.unwrap();
+        let mut other = copied(dirs[1].path(), 1).await;
+        for index in 0..own {
+            add(&other, 7 + index).await.unwrap();
+        }
+        for copy in [&mut one, &mut other] {
+            copy.attach_object_store(Arc::new(backend(store.clone())), Arc::default())
+                .unwrap();
+        }
+        assert_eq!(add(&one, 2).await.is_err(), began_only);
+        store.disarm();
+        for _again in 0..2 {
+            let refused = add(&other, 9).await.unwrap_err();
+            assert!(refused.contains("OBJECT_PUBLISH_STALE: "), "{refused}");
+            assert!(refused.contains("not in this store"), "{refused}");
+        }
+        add(&one, 3).await.unwrap();
+    }
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R862.26
+// A copy stops after the first manifest of a root and before its `HEAD`. Another copy at the same
+// version begins the root with its own rows, and a store that opens it gets those.
+#[cfg(feature = "redb")]
+#[tokio::test]
+async fn a_first_manifest_without_a_head_is_replaced_by_the_store_that_begins_the_root() {
+    let store = CrashyStore::new(false, true);
+    let dirs = [(); 3].map(|()| tempfile::tempdir().unwrap());
+    let mut stopped = copied(dirs[0].path(), 1).await;
+    add(&stopped, 1).await.unwrap();
+    stopped
+        .attach_object_store(Arc::new(backend(store.clone())), Arc::default())
+        .unwrap();
+    store.arm();
+    add(&stopped, 7).await.unwrap_err();
+    store.disarm();
+
+    let mut other = copied(dirs[1].path(), 1).await;
+    add(&other, 8).await.unwrap();
+    other
+        .attach_object_store(Arc::new(backend(store.clone())), Arc::default())
+        .unwrap();
+    add(&other, 9).await.unwrap();
+
+    let empty = copied(dirs[2].path(), 0).await;
+    let hold = EngineHold::default();
+    let taken = backend(store.clone()).restore_into(&empty, &hold).await;
+    assert_eq!(taken, Ok(1));
+    let last = other.commit_at(GRAPH_FNAME, 2).await.unwrap();
+    assert!(empty
+        .holds_published_commit(GRAPH_FNAME, 2, &last)
+        .await
+        .unwrap());
+    let refused = add(&stopped, 7).await.unwrap_err();
+    assert!(refused.contains("OBJECT_PUBLISH_STALE: "), "{refused}");
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R862.26
+// A move between shard files counts the graph's version on. A root that begins after it names the
+// commit of the move, so the next commit and a start find it.
+#[cfg(feature = "redb")]
+#[tokio::test]
+async fn a_graph_that_was_moved_begins_a_root() {
+    let store = Arc::new(InMemory::new());
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().to_string_lossy().to_string();
+    let redb = crate::redb_backend::RedbBackend::open_with_shards(folder, 64, 2).unwrap();
+    let mut redb = filled(redb, 2).await.with_catalog(Arc::new(
+        medulla_persistence_shardops::tenant_catalog::TenantCatalog::in_memory(),
+    ));
+    let to = (redb.shard_of(GRAPH_FNAME) + 1) % 2;
+    redb.reshard_graph(GRAPH_FNAME, to as u32).await.unwrap();
+    assert_eq!(redb.shard_of(GRAPH_FNAME), to);
+    redb.attach_object_store(Arc::new(backend(store.clone())), Arc::default())
+        .unwrap();
+    add(&redb, 5).await.unwrap();
+    add(&redb, 6).await.unwrap();
+    assert_eq!(restart(&store, &redb, &EngineHold::default()).await, Ok(0));
 }

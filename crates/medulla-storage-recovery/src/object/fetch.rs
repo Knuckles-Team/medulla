@@ -125,6 +125,10 @@ pub struct VersionManifest {
     /// began at version zero.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_commit: Option<CommitName>,
+    /// The commit that left the graph at `graph_version`: that of the last batch, or else
+    /// `base_commit`. Absent only at version zero and in a retired root.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_commit: Option<CommitName>,
     /// The owner-table snapshot segment of the declared owner tables.
     pub snapshot: SegmentHeader,
     /// The replayed batch segments, in commit order.
@@ -280,21 +284,6 @@ impl ObjectFetcher {
                 detail: e.to_string(),
             }),
         }
-    }
-
-    /// The bytes of the last batch segment of a graph's `manifest`; empty when it has none.
-    pub async fn last_batch(
-        &self,
-        tenant: &str,
-        graph: &str,
-        manifest: &VersionManifest,
-    ) -> Result<Vec<u8>, ObjectReadRefusal> {
-        let Some(header) = manifest.batches.last() else {
-            return Ok(Vec::new());
-        };
-        self.verified_segment(tenant, graph, manifest.version, header)
-            .await
-            .map(|segment| segment.bytes)
     }
 
     /// Fetch and verify one content-addressed segment.

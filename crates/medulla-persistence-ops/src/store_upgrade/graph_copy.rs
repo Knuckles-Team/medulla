@@ -280,6 +280,7 @@ pub async fn copy_graph(
             graph_version,
             seal_key_id: seal_key_id.clone(),
             base_commit: base_commit.clone(),
+            last_commit: base_commit.clone(),
             snapshot: SegmentHeader {
                 key: EMPTY_SHA256.to_string(),
                 sha256: EMPTY_SHA256.to_string(),

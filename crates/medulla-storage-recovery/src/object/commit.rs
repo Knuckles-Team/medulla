@@ -57,6 +57,10 @@ pub struct GraphBootstrap<'a> {
     /// The id of the key that seals the stored values of the graph's table
     /// pages; `None` when at-rest encryption is off.
     pub seal_key_id: Option<String>,
+    /// The commit itself, by which the root is known afterwards.
+    pub commit: CommitName,
+    /// Whether this store got to a version by the commit that the root names there.
+    pub holds: &'a (dyn Fn(u64, &CommitName) -> Result<bool, CommitRefusal> + Sync),
     /// What a root of the graph starts from.
     pub base: &'a (dyn Fn() -> Result<RootBase, CommitRefusal> + Sync),
 }
@@ -77,7 +81,8 @@ impl GraphBootstrap<'_> {
     }
 
     /// What this commit does to the root `prior`, or why it belongs to another engine: a root
-    /// that this store did not write last holds commits that this store does not have.
+    /// that this store did not write last holds commits that this store does not have. The
+    /// version alone does not tell: another copy of this store counts from the same one.
     fn event_on(&self, prior: &VersionManifest) -> Result<ObjectRootEvent, CommitRefusal> {
         match compare_root(
             prior,
@@ -87,10 +92,29 @@ impl GraphBootstrap<'_> {
             RootComparison::Moved(detail) => Err(CommitRefusal::Diverged {
                 detail: format!("{detail}. {MOVED_WHILE_OPEN}"),
             }),
+            RootComparison::Same if !self.has_last_commit_of(prior)? => {
+                Err(CommitRefusal::Diverged {
+                    detail: format!(
+                        "graph {} has a commit in the object root, at version {}, that is not in \
+                         this store. {MOVED_WHILE_OPEN}",
+                        prior.graph_name, prior.graph_version
+                    ),
+                })
+            }
             RootComparison::Same | RootComparison::OfAnEarlierGraph => Ok(match self.event {
                 ObjectRootEvent::Commit if !self.continues(prior) => ObjectRootEvent::Begin,
                 event => event,
             }),
+        }
+    }
+}
+
+impl GraphBootstrap<'_> {
+    /// Whether this store has the commit that the live root `prior` is at.
+    fn has_last_commit_of(&self, prior: &VersionManifest) -> Result<bool, CommitRefusal> {
+        match &prior.last_commit {
+            Some(last) => (self.holds)(prior.graph_version, last),
+            None => Ok(prior.graph_version == 0),
         }
     }
 }
@@ -373,8 +397,10 @@ impl ObjectPublisher {
     /// Bootstrap version zero of a graph that has no `HEAD`: its snapshot (empty
     /// for a graph with no data, its row pages otherwise), the manifest of
     /// version zero (create-only) and `HEAD` (create-only). The manifest records
-    /// the graph's name, type and version. A concurrent bootstrap that loses a
-    /// create-only put is not an error: the root already holds a version zero.
+    /// the graph's name, type and version. A `HEAD` that another bootstrap wrote
+    /// first stays: the publish after this one compares it with this store. A manifest of
+    /// version zero without a `HEAD` is what a bootstrap left that stopped between the two. No
+    /// root names it, so this one takes its place.
     pub async fn bootstrap(
         &self,
         tenant: &str,
@@ -395,6 +421,7 @@ impl ObjectPublisher {
             state: OBJECT_ROOT_MACHINE.initial,
             graph_version: bootstrap.graph_version,
             seal_key_id: bootstrap.seal_key_id.clone(),
+            last_commit: base_commit.clone(),
             base_commit,
             snapshot,
             batches: Vec::new(),
@@ -416,14 +443,17 @@ impl ObjectPublisher {
                 detail: other.to_string(),
             }),
         };
-        created(
-            self.put_opts(
-                &self.manifest_path(tenant, graph, 0),
-                serde_json::to_vec(&manifest).map_err(remote)?,
-                create(),
-            )
-            .await,
-        )?;
+        let first = self.manifest_path(tenant, graph, 0);
+        let bytes = serde_json::to_vec(&manifest).map_err(remote)?;
+        match self.put_opts(&first, bytes.clone(), create()).await {
+            Err(object_store::Error::AlreadyExists { .. }) => {
+                if self.fence_head(tenant, graph).await?.is_some() {
+                    return Ok(());
+                }
+                self.replace_left_manifest(&first, bytes).await?;
+            }
+            other => created(other)?,
+        }
         let head = ObjectHead {
             version: 0,
             manifest: format!("manifests/{:020}.json", 0),
@@ -436,6 +466,35 @@ impl ObjectPublisher {
             )
             .await,
         )
+    }
+
+    /// Put `manifest` in the place of the one a stopped bootstrap left at `path`. The put is
+    /// conditional on what was read there. When another bootstrap is faster, its `HEAD` and the
+    /// comparison of the publish decide.
+    async fn replace_left_manifest(
+        &self,
+        path: &ObjPath,
+        manifest: Vec<u8>,
+    ) -> Result<(), CommitRefusal> {
+        let remote = |error: object_store::Error| CommitRefusal::Remote {
+            detail: error.to_string(),
+        };
+        let left = self.store.get(path).await.map_err(remote)?;
+        let seen = object_store::UpdateVersion {
+            e_tag: left.meta.e_tag.clone(),
+            version: left.meta.version.clone(),
+        };
+        if left.bytes().await.map_err(remote)? == manifest {
+            return Ok(());
+        }
+        let options = PutOptions {
+            mode: PutMode::Update(seen),
+            ..PutOptions::default()
+        };
+        match self.put_opts(path, manifest, options).await {
+            Ok(()) | Err(object_store::Error::Precondition { .. }) => Ok(()),
+            Err(error) => Err(remote(error)),
+        }
     }
 
     /// Steps 2–4: upload this commit's `BatchSegment` as an immutable,
@@ -538,6 +597,7 @@ impl ObjectPublisher {
             graph_version: graph_version.unwrap_or(base_version),
             seal_key_id,
             base_commit,
+            last_commit: (event != ObjectRootEvent::Retire).then(|| root.commit.clone()),
             snapshot,
             batches,
             digest: String::new(),

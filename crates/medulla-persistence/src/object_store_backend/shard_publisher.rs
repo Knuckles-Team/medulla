@@ -9,6 +9,7 @@
 use std::sync::{Arc, Weak};
 
 use medulla_storage_recovery::object::commit::RootBase;
+use medulla_storage_recovery::object::fetch::{CommitName, VersionManifest};
 use medulla_storage_recovery::object::rows::{
     append_row_page, table_row_pages, RowBatch, BATCH_ROWS,
 };
@@ -19,7 +20,7 @@ use medulla_store_apply::redb_store::dump::{
     read_graph_dump_page, read_graph_table_rows, PageCursorRef,
 };
 
-use super::{ObjectStoreBackend, RootHead};
+use super::ObjectStoreBackend;
 use medulla_direct_state::hold::EngineHold;
 use medulla_types_contract::engine_hold_machine::EngineWork;
 
@@ -79,7 +80,7 @@ impl ObjectRoot {
     }
 
     /// The head of every graph in the root. Blocks; not for an async worker.
-    pub(crate) fn heads(&self) -> Result<Vec<RootHead>, String> {
+    pub(crate) fn heads(&self) -> Result<Vec<VersionManifest>, String> {
         self.runtime.block_on(self.backend.heads())
     }
 }
@@ -91,28 +92,50 @@ pub(crate) type ShardCipher = Option<medulla_kernel::crypto::ValueCipher>;
 #[cfg(not(feature = "security"))]
 pub(crate) type ShardCipher = ();
 
+/// The store whose commit is published.
+pub trait CommittingStore: Sync {
+    /// What a root of `graph` starts from: its rows, and the commit that left it at `version`.
+    fn root_base(&self, graph: &str, version: u64) -> Result<RootBase, String>;
+
+    /// Whether this store got to `version` of `graph` by the commit `name`.
+    fn holds(&self, graph: &str, version: u64, name: &CommitName) -> Result<bool, String>;
+}
+
 struct ShardCommitPublisher {
     root: Arc<ObjectRoot>,
     shard: Weak<Shard>,
     cipher: ShardCipher,
 }
 
-impl ShardCommitPublisher {
-    /// What a root of the graph starts from: its rows, and the commit that left it at `version`.
+impl CommittingStore for ShardCommitPublisher {
     /// A graph without data starts empty.
     fn root_base(&self, graph: &str, version: u64) -> Result<RootBase, String> {
         if version == 0 {
             return Ok(RootBase::default());
         }
-        let shard = self
-            .shard
-            .upgrade()
-            .ok_or_else(|| "redb writer thread is gone".to_string())?;
-        let commit = medulla_store::redb_store::store_read::read_commit_at(&shard, graph, version)?;
+        let commit =
+            medulla_store::redb_store::store_read::read_commit_at(&*self.shard()?, graph, version)?;
         Ok(RootBase {
             rows: self.graph_snapshot(graph)?,
             commit: Some(commit),
         })
+    }
+
+    fn holds(&self, graph: &str, version: u64, name: &CommitName) -> Result<bool, String> {
+        medulla_store::redb_store::store_read::holds_published_commit(
+            &*self.shard()?,
+            graph,
+            version,
+            name,
+        )
+    }
+}
+
+impl ShardCommitPublisher {
+    fn shard(&self) -> Result<Arc<Shard>, String> {
+        self.shard
+            .upgrade()
+            .ok_or_else(|| "redb writer thread is gone".to_string())
     }
 
     /// The version-zero snapshot of one graph: its row pages, the paged export
@@ -120,10 +143,7 @@ impl ShardCommitPublisher {
     /// concatenated in key order. Read from the
     /// committed state the open commit builds on.
     fn graph_snapshot(&self, graph: &str) -> Result<Vec<u8>, String> {
-        let shard = self
-            .shard
-            .upgrade()
-            .ok_or_else(|| "redb writer thread is gone".to_string())?;
+        let shard = self.shard()?;
         #[cfg(feature = "security")]
         let crypto = DurableCrypto::new(self.cipher.as_ref());
         #[cfg(not(feature = "security"))]
@@ -198,7 +218,6 @@ impl CommitPublisher for ShardCommitPublisher {
         if !hold.allows(EngineWork::ObjectRoot) {
             return self.keep_here(commit);
         }
-        let base = || self.root_base(commit.graph_fname, commit.prior_graph_version);
         #[cfg(feature = "security")]
         let seal_key_id = self
             .cipher
@@ -207,7 +226,7 @@ impl CommitPublisher for ShardCommitPublisher {
         #[cfg(not(feature = "security"))]
         let seal_key_id = None;
         let left_behind_at = hold.root_version(commit.graph_fname);
-        runtime.block_on(backend.publish_commit(commit, &base, seal_key_id, left_behind_at))?;
+        runtime.block_on(backend.publish_commit(commit, self, seal_key_id, left_behind_at))?;
         match left_behind_at {
             Some(_) => hold.forget_root_version(commit.graph_fname),
             None => Ok(()),

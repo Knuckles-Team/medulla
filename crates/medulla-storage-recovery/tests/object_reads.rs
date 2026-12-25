@@ -47,6 +47,7 @@ impl VersionWriteSet {
             graph_version: self.version,
             seal_key_id: None,
             base_commit: None,
+            last_commit: None,
             snapshot: seg(&self.snapshot_bytes),
             batches: self.batches.iter().map(|b| seg(b)).collect(),
             digest: String::new(),
