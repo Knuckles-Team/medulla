@@ -256,6 +256,96 @@ def test_change_request_journey_is_tenant_scoped(served) -> None:
         foreign.close()
 
 
+def _open_with(client: Any, graph: str, target: str, **scopes: str) -> list[str]:
+    """Open a change request for `target` under `scopes`; answers its reviewers."""
+    opened = support.stewardship(
+        client,
+        graph,
+        {
+            "op": "open_change_request",
+            "target": target,
+            "proposed_digest": "sha256:" + uuid.uuid4().hex * 2,
+            "scopes": scopes,
+        },
+    )
+    return opened["change_request"]["reviewers"]
+
+
+def _steward_of(client: Any, graph: str, kind: str, scope_id: str, who: str) -> None:
+    assignment = {
+        "scope": {"kind": kind, "id": scope_id},
+        "role": "steward",
+        "principal": who,
+    }
+    _op(client, graph, {"op": "assign", "assignment": assignment})
+
+
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.9")
+def test_only_a_scope_that_holds_the_target_names_reviewers(served) -> None:
+    """The stewards of an asset, a scheme or a domain review what lies in it, and no
+    request makes them reviewers of something else."""
+    graph, client = served
+    mine, theirs = support.principal(STRANGER), support.principal(REVIEWER)
+    catalog = "https://knuckles-team.github.io/ontology/catalog#"
+    term, scheme = "https://example.org/terms/net", "https://example.org/terms"
+    article = "<urn:article:net>"
+    domains = {"held": "<urn:domain:finance>", "foreign": "<urn:domain:mine>"}
+    entry = {
+        "iri": term,
+        "term": {
+            "scheme": scheme,
+            "pref_label": "Net revenue",
+            "alt_labels": [],
+            "definition": "Revenue after returns.",
+            "broader": [],
+            "related": [],
+            "status": "draft",
+            "replaced_by": None,
+        },
+    }
+    put = {"op": "put_scheme", "scheme": scheme, "terms": [entry]}
+    # An agent writes the rows: those of the system answer the opener as absent.
+    author = support.connect(graph, agent_id=REVIEWER)
+    try:
+        _decode(author._send("Glossary", {"op": put}, graph))
+        author.rdf.add_triples(
+            turtle=f"{article} <{catalog}inBusinessDomain> {domains['held']} ; "
+            f"<{catalog}aboutAsset> {domains['foreign']} ."
+        )
+        author.nodes.add("mine", {"type": "Dataset"})
+        author.nodes.add(ASSET, {"type": "Dataset"})
+    finally:
+        author.close()
+    assigner = support.assigner(graph)
+    try:
+        for kind, held, foreign in (
+            ("asset", ASSET, "mine"),
+            ("concept_scheme", scheme, "https://example.org/mine"),
+            ("domain", domains["held"], domains["foreign"]),
+        ):
+            _steward_of(assigner, graph, kind, held, theirs)
+            _steward_of(assigner, graph, kind, foreign, mine)
+        for target, scopes in (
+            (ASSET, {"asset": "mine"}),
+            (term, {"concept_scheme": "https://example.org/mine"}),
+            (ASSET, {"concept_scheme": scheme}),
+            (article, {"domain": domains["foreign"]}),
+            (ASSET, {"asset": ASSET, "domain": domains["held"]}),
+        ):
+            with pytest.raises(Exception, match="does not hold the target"):
+                _open_with(assigner, graph, target, **scopes)
+        for target, scopes in (
+            (ASSET, {"asset": ASSET}),
+            (term, {"concept_scheme": scheme}),
+            # The stored scheme decides though the request does not name it.
+            (term, {"asset": term}),
+            (article, {"domain": domains["held"]}),
+        ):
+            assert _open_with(assigner, graph, target, **scopes) == [theirs]
+    finally:
+        assigner.close()
+
+
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R822")
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.8")
 def test_critical_element_gaps_reported(served) -> None:

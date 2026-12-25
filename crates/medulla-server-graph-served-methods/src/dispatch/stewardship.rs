@@ -37,6 +37,7 @@ use medulla_types::change_request_machine::ChangeRequestState;
 use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
 use {
+    medulla_catalog_source_types::glossary::CAT_GLOSSARY_TERM,
     medulla_catalog_source_types::stewardship::ChangeRequest,
     medulla_catalog_source_types::stewardship::StewardRole,
     medulla_catalog_source_types::stewardship::StewardshipAssignment,
@@ -44,6 +45,7 @@ use {
     medulla_catalog_source_types::stewardship::StewardshipReceipt,
     medulla_catalog_source_types::stewardship::StewardshipScope,
     medulla_catalog_source_types::stewardship::StewardshipTarget,
+    medulla_catalog_source_types::stewardship::PACK_TARGET_PREFIX,
 };
 
 use medulla_server_graph::dispatch::graph_client::{
@@ -412,6 +414,103 @@ pub(super) fn request_id(tenant: &str, asset: &str, digest: &str) -> String {
     format!("change_request:{tenant}:{asset}:{digest}")
 }
 
+/// The relations that put a catalog asset into a business domain.
+const DOMAIN_RELATIONS: [&str; 2] = ["inBusinessDomain", "metricDomain"];
+
+/// The scopes `asset` belongs to by what the graph stores, for a request that names `named`
+/// (MEDULLA-TYPED-PACKS-R802.9). The asset scope is the target itself and the concept scheme is
+/// that of the stored term, named or not, so a more specific assignment always decides. A scope
+/// that does not hold the target is refused: whoever governs it does not govern the target. A
+/// pack has the asset scope alone, because only an administrator names its stewards.
+async fn scopes_holding(
+    state: &Arc<RwLock<ServerState>>,
+    target: &GraphTarget<'_>,
+    asset: &str,
+    named: &StewardshipTarget,
+) -> Result<TargetScopes, String> {
+    let foreign = |kind: &str, id: &str| {
+        Err(invalid(format!(
+            "the {kind} scope '{id}' does not hold the target '{asset}'"
+        )))
+    };
+    if let Some(other) = named.asset.as_deref().filter(|id| *id != asset) {
+        return foreign("asset", other);
+    }
+    let mut scopes = TargetScopes {
+        asset: Some(asset.to_string()),
+        concept_scheme: None,
+        domain: None,
+    };
+    if !asset.starts_with(PACK_TARGET_PREFIX) {
+        scopes.concept_scheme = scheme_of(state, target, asset).await?;
+        if let Some(domain) = &named.domain {
+            if domain == asset || in_domain(state, target, asset, domain).await? {
+                scopes.domain = Some(domain.clone());
+            }
+        }
+    }
+    match (&named.concept_scheme, &named.domain) {
+        (Some(id), _) if scopes.concept_scheme.as_ref() != Some(id) => {
+            foreign("concept_scheme", id)
+        }
+        (_, Some(id)) if scopes.domain.is_none() => foreign("domain", id),
+        _ => Ok(scopes),
+    }
+}
+
+/// The concept scheme of `asset`: that of a stored glossary term, or the scheme itself.
+async fn scheme_of(
+    state: &Arc<RwLock<ServerState>>,
+    target: &GraphTarget<'_>,
+    asset: &str,
+) -> Result<Option<String>, String> {
+    let Some(row) = read_node(state, target, asset).await? else {
+        return Ok(None);
+    };
+    let text = |key: &str| row.get(key).and_then(serde_json::Value::as_str);
+    if text(TENANT_PROPERTY) != Some(target.verified.tenant()) {
+        return Ok(None);
+    }
+    Ok(match text("type") {
+        Some(CAT_GLOSSARY_TERM) => text("scheme").map(str::to_string),
+        Some(super::glossary::SCHEME_CLASS) => Some(asset.to_string()),
+        _ => None,
+    })
+}
+
+/// Whether the graph stores that `asset` belongs to the business domain `domain`.
+async fn in_domain(
+    state: &Arc<RwLock<ServerState>>,
+    target: &GraphTarget<'_>,
+    asset: &str,
+    domain: &str,
+) -> Result<bool, String> {
+    let response = medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op(
+        state,
+        target.graph,
+        target.req_id,
+        target.caller,
+        target.verified,
+        Method::GetEdgeProperties {
+            source_id: asset.to_string(),
+            target_id: domain.to_string(),
+        },
+    )
+    .await;
+    if let Some(refusal) = response.refusal_text() {
+        return Err(refusal);
+    }
+    let Some(ResultPayload::Json(edges)) = response.result else {
+        return Ok(false);
+    };
+    Ok(edges.as_array().into_iter().flatten().any(|edge| {
+        edge.get("relationship")
+            .and_then(serde_json::Value::as_str)
+            .and_then(|relation| relation.strip_prefix(medulla_source_types::catalog_queries::CAT))
+            .is_some_and(|local| DOMAIN_RELATIONS.contains(&local))
+    }))
+}
+
 async fn open(
     state: &Arc<RwLock<ServerState>>,
     target: &GraphTarget<'_>,
@@ -419,8 +518,8 @@ async fn open(
     proposed_digest: &str,
     scopes: &StewardshipTarget,
 ) -> Result<StewardshipReceipt, String> {
+    let scopes = scopes_holding(state, target, asset, scopes).await?;
     let assignments = load_assignments(state, target).await?;
-    let scopes = TargetScopes::of_target(scopes);
     let request = open_change_request(asset, proposed_digest, &assignments, &scopes)
         .map_err(|error| role_missing(&error.to_string()))?;
     let (id, request) = persist_request(state, target, asset, proposed_digest, request).await?;
@@ -558,12 +657,16 @@ impl StoredRequest {
     }
 }
 
-/// The content digest of `asset` now; empty when the asset has none.
+/// The content digest of `asset` now; empty when the asset has none. A pack has none: a row of
+/// its name is anybody's, and the held release binds the digest (MEDULLA-TYPED-PACKS-R107.7).
 async fn target_digest(
     state: &Arc<RwLock<ServerState>>,
     target: &GraphTarget<'_>,
     asset: &str,
 ) -> Result<String, String> {
+    if asset.starts_with(PACK_TARGET_PREFIX) {
+        return Ok(String::new());
+    }
     Ok(read_node(state, target, asset)
         .await?
         .and_then(|properties| {
@@ -678,9 +781,17 @@ async fn authorize(
     stored: &StoredRequest,
     step: Step,
 ) -> Result<(), String> {
-    let current = target_digest(state, target, &stored.request.target).await?;
     let (request, opened_by) = (&stored.request, stored.opened_by.as_str());
-    let (principal, opened_at) = (target.verified.agent_id(), stored.digest_before.as_str());
+    let (principal, mut opened_at) = (target.verified.agent_id(), stored.digest_before.as_str());
+    let current = target_digest(state, target, &request.target).await?;
+    if request.target.starts_with(PACK_TARGET_PREFIX) {
+        opened_at = "";
+        // Who no longer governs the pack no longer decides on it.
+        let governing = reviewers_of_pack(state, target, &request.target).await?;
+        if !governing.iter().any(|reviewer| reviewer == principal) {
+            return Err(role_missing(&ReviewRefusal::RoleMissing.to_string()));
+        }
+    }
     let judged = if step == Step::Apply {
         let approved_by = stored.last_verdict(true);
         authorize_apply(
@@ -826,14 +937,19 @@ pub async fn request_is_gone(
     }
 }
 
-/// The reviewers the stored assignments name for `scopes` now.
-pub async fn current_reviewers(
+/// The reviewers the stored assignments name for the pack asset `pack` now.
+pub async fn reviewers_of_pack(
     state: &Arc<RwLock<ServerState>>,
     target: &GraphTarget<'_>,
-    scopes: &StewardshipTarget,
+    pack: &str,
 ) -> Result<Vec<String>, String> {
     let assignments = load_assignments(state, target).await?;
-    Ok(reviewers(&assignments, &TargetScopes::of_target(scopes)))
+    let scopes = TargetScopes {
+        asset: Some(pack.to_string()),
+        concept_scheme: None,
+        domain: None,
+    };
+    Ok(reviewers(&assignments, &scopes))
 }
 
 /// The id under which a change request of `tenant` for `asset` and `digest` is stored.

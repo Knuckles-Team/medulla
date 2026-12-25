@@ -86,14 +86,13 @@ async fn open(served: Served<'_>, op: StewardshipOp) -> Result<Response, String>
     let StewardshipOp::OpenChangeRequest {
         target: pack,
         proposed_digest,
-        scopes,
+        ..
     } = &op
     else {
         return Ok(dispatch_stewardship(state, served.target(&req.graph), op).await);
     };
     admin::require_release_requester(state, verified).await?;
     let request_id = stewardship::change_request_id(verified.tenant(), pack, proposed_digest);
-    let scopes = scopes.clone();
     // The request of another graph is only replaced when it is gone.
     let awaited = admin::awaited_request(state, verified, pack, proposed_digest).await?;
     let elsewhere = awaited.filter(|awaited| {
@@ -133,7 +132,7 @@ async fn open(served: Served<'_>, op: StewardshipOp) -> Result<Response, String>
     }
     // The request may have been stored before. Then its caller vouches only for its own, that
     // nobody judged yet and that names the reviewers of today.
-    let reviewers = stewardship::current_reviewers(state, &target, &scopes).await?;
+    let reviewers = stewardship::reviewers_of_pack(state, &target, &stored.request.target).await?;
     if request.opened_by != verified.agent_id()
         || stored.request.state != ChangeRequestState::Open
         || request.reviewers != reviewers

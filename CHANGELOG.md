@@ -124,6 +124,14 @@ is now withheld by its own id as well, as in a query.
   decides it: a request in another graph, or a refused review, neither installs nor rejects the release.
   Only an administrator names the stewards of a pack. For a release held before the upgrade, open the
   change request once more (MEDULLA-TYPED-PACKS-R107.7).
+  After the upgrade an administrator checks the stewardship assignments on assets
+  `pack:<connector>` that somebody else made.
+- `Stewardship.open_change_request` refuses a scope that does not hold the target, and the asset and the
+  scheme of the target count even when the request does not name them (MEDULLA-TYPED-PACKS-R802.9).
+- Shapes that select their nodes with `sh:target` are refused by name; they were accepted and never
+  checked (MEDULLA-UNIFIED-DATA-PLANE-R794.4).
+- A policy with `inferences` uses no stored derived fact while the reasoning projection is behind the graph.
+  A write that needs one is refused and can be repeated (MEDULLA-UNIFIED-DATA-PLANE-R796.3).
 - A large pack import that waits for its tenant no longer holds up the imports of other tenants
   (MEDULLA-TYPED-PACKS-R041.6).
 - The reasoning projection of a graph whose rows another process still held repeated the same refused

@@ -587,6 +587,85 @@ def test_a_held_release_waits_for_one_request() -> None:
             reviewer.close()
 
 
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R107.7")
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.9")
+def test_only_the_stewards_of_a_pack_review_its_release() -> None:
+    """The steward of another asset, scheme or domain is no reviewer of a pack, and the
+    steward whose role was revoked decides nothing."""
+    with _held_release("contract-scope") as (connector, digest, graph):
+        target = f"pack:{connector}"
+        before = asyncio.run(_active_head(connector))
+        steward = support.principal(support.REVIEWER)
+        opener = support.assigner(graph)
+        reviewer = support.connect(graph, agent_id=support.REVIEWER)
+        try:
+            reviewer.nodes.add("mine", {"type": "Dataset"})
+            for kind in ("asset", "concept_scheme", "domain"):
+                assignment = {
+                    "scope": {"kind": kind, "id": "mine"},
+                    "role": "steward",
+                    "principal": steward,
+                }
+                support.stewardship(
+                    opener, graph, {"op": "assign", "assignment": assignment}
+                )
+                request = {
+                    "op": "open_change_request",
+                    "target": target,
+                    "proposed_digest": digest,
+                    "scopes": {kind: "mine"},
+                }
+                refused = _refusal_of(
+                    lambda op=request: support.stewardship(opener, graph, op)
+                )
+                assert "does not hold the target" in refused, refused
+            support.assign_stewards(opener, graph, target, steward, "somebody-else")
+            request_id = support.open_request(opener, graph, target, digest)
+            role = {
+                "scope": {"kind": "asset", "id": target},
+                "role": "steward",
+                "principal": steward,
+            }
+            support.stewardship(opener, graph, {"op": "revoke", "assignment": role})
+            verdict = {"op": "review", "request_id": request_id, "approve": True}
+            refused = _refusal_of(lambda: support.stewardship(reviewer, graph, verdict))
+            assert "STEWARD_ROLE_MISSING" in refused, refused
+        finally:
+            opener.close()
+            reviewer.close()
+        assert asyncio.run(_active_head(connector)) == before
+        assert asyncio.run(_held_statuses(connector)) == ["pending"]
+
+
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R107.7")
+def test_a_row_named_like_the_pack_does_not_block_its_release() -> None:
+    """Whoever may write in the graph of the request can make a row of the pack's name.
+    Its digest says nothing about the release."""
+    with _held_release("contract-row") as (connector, digest, graph):
+        target = f"pack:{connector}"
+        before = asyncio.run(_active_head(connector))
+        opener = support.assigner(graph)
+        reviewer = support.connect(graph, agent_id=support.REVIEWER)
+        stranger = support.connect(graph, agent_id=support.STRANGER)
+        try:
+            support.assign_stewards(
+                opener, graph, target, support.principal(support.REVIEWER)
+            )
+            request_id = support.open_request(opener, graph, target, digest)
+            for op, content in (
+                ({"op": "review", "request_id": request_id, "approve": True}, "one"),
+                ({"op": "apply", "request_id": request_id}, "two"),
+            ):
+                stranger.nodes.add(
+                    target, {"type": "Dataset", "content_digest": content}
+                )
+                support.stewardship(reviewer, graph, op)
+        finally:
+            for client in (opener, reviewer, stranger):
+                client.close()
+        assert asyncio.run(_active_head(connector)) != before
+
+
 async def _active_head(connector: str) -> tuple[int, str]:
     admin = await connect()
     try:

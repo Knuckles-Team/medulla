@@ -54,7 +54,7 @@ use medulla_server_graph::dispatch::graph_client::{
 use medulla_server_graph_request_boundary::dispatch::shared::typed_response;
 
 /// The class of a concept scheme node.
-const SCHEME_CLASS: &str = "http://www.w3.org/2004/02/skos/core#ConceptScheme";
+pub(super) const SCHEME_CLASS: &str = "http://www.w3.org/2004/02/skos/core#ConceptScheme";
 /// The property holding the serialized term.
 const RECORD_PROPERTY: &str = "record";
 /// Node label of one status move of a term: the supersession chain a term's history reads from.
