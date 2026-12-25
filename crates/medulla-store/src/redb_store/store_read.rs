@@ -485,15 +485,30 @@ pub fn read_one_node(
     node_id: &str,
     crypto: DurableCrypto<'_>,
 ) -> Result<Option<Vec<u8>>, String> {
+    Ok(read_nodes(shard, graph, &[node_id], crypto)?
+        .pop()
+        .flatten())
+}
+
+/// Point-read the stored properties of `node_ids`, in their order, against one MVCC snapshot.
+/// Opening a snapshot proves the store and its scope again, which costs many times a read.
+pub fn read_nodes(
+    shard: &Shard,
+    graph: &str,
+    node_ids: &[&str],
+    crypto: DurableCrypto<'_>,
+) -> Result<Vec<Option<Vec<u8>>>, String> {
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
     let nodes = read.scoped_owner_table(NODES).map_err(|e| e.to_string())?;
-    let v = nodes
-        .get((graph, node_id))
-        .map_err(|e| e.to_string())?
-        .map(|g| crypto.unseal_node(graph, node_id, g.value()))
-        .transpose()?;
-    Ok(v)
+    node_ids
+        .iter()
+        .map(|node_id| {
+            let row = nodes.get((graph, *node_id)).map_err(|e| e.to_string())?;
+            let row = row.map(|row| crypto.unseal_node(graph, node_id, row.value()));
+            Ok(row.transpose()?)
+        })
+        .collect()
 }
 
 /// Test a batch of node ids against one MVCC snapshot. Eviction needs presence,

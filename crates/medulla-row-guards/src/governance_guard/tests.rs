@@ -608,7 +608,7 @@ fn a_segment_of_a_large_load_is_judged_as_the_rows_it_writes() {
             },
         )
         .unwrap();
-        delta.to_msgpack().unwrap()
+        crate::graph_delta::GraphRowDelta::from_msgpack(&delta.to_msgpack().unwrap()).unwrap()
     };
     let forged = segment(Box::new(|c| {
         c.add_node(
@@ -616,16 +616,16 @@ fn a_segment_of_a_large_load_is_judged_as_the_rows_it_writes() {
             props(serde_json::json!({"type": "http://x/ApprovalReceipt"})),
         );
     }));
-    let error = refuse_governance_segment(&forged, &stored(), false).unwrap_err();
+    let error = refuse_governance_segment(forged.operations(), &stored(), false).unwrap_err();
     assert!(
         error.starts_with("POLICY_DENIED") && error.contains("ApprovalReceipt"),
         "{error}"
     );
-    refuse_governance_segment(&forged, &stored(), true).unwrap();
+    refuse_governance_segment(forged.operations(), &stored(), true).unwrap();
     let ordinary = segment(Box::new(|c| {
         c.add_node("note-9".into(), props(serde_json::json!({"type": "Note"})));
     }));
-    refuse_governance_segment(&ordinary, &stored(), false).unwrap();
+    refuse_governance_segment(ordinary.operations(), &stored(), false).unwrap();
     // A removal of a stored record is judged by its row as well as by its id.
     let blob = receipt();
     assert!(refuse_governance_removal("some-id", &blob, false).is_err());

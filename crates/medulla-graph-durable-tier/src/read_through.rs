@@ -72,6 +72,12 @@ impl std::error::Error for ReadThroughError {}
 pub trait ReadThrough: std::fmt::Debug + Send + Sync {
     /// Point-read the node's stored property blob from the durable tier.
     fn read_node_blob(&self, node_id: &str) -> NodeReadOutcome;
+
+    /// The answers for `node_ids`, in their order. A tier that opens a view of the store for each
+    /// read opens one for all of them.
+    fn read_node_blobs(&self, node_ids: &[&str]) -> Vec<NodeReadOutcome> {
+        node_ids.iter().map(|id| self.read_node_blob(id)).collect()
+    }
 }
 
 /// Builds a per-graph [`ReadThrough`] for a logical graph name. One factory is set

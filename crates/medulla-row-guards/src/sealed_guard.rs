@@ -34,9 +34,59 @@ type NodeMap = serde_json::Map<String, serde_json::Value>;
 pub trait StoredNodeRows {
     /// The stored property blob of `node_id` (plaintext), if the row exists.
     fn stored(&self, node_id: &str) -> Result<Option<Vec<u8>>, String>;
+
+    /// [`Self::stored`] of `node_ids`, in their order.
+    fn stored_all(&self, node_ids: &[&str]) -> Result<Vec<Option<Vec<u8>>>, String> {
+        node_ids.iter().map(|id| self.stored(id)).collect()
+    }
+}
+
+/// The stored rows that the writes of some methods meet, read at once: a rule asks for each row,
+/// and a row that is not in memory is a read of the store.
+pub struct RowsOfWrites<'a> {
+    stored: &'a dyn StoredNodeRows,
+    read: std::collections::HashMap<String, Option<Vec<u8>>>,
+}
+
+impl<'a> RowsOfWrites<'a> {
+    /// Read the rows that `methods` write and the ends of the edges they write.
+    pub fn read<'m>(
+        stored: &'a dyn StoredNodeRows,
+        methods: impl IntoIterator<Item = &'m Method>,
+    ) -> Result<Self, String> {
+        let mut ids = std::collections::BTreeSet::new();
+        for method in methods {
+            if let Method::CreateNodeIfAbsent { node_id, .. } = method {
+                ids.insert(node_id.clone());
+            }
+            let writes = node_writes(method)?;
+            ids.extend(writes.iter().map(|write| write.node_id().to_string()));
+            ids.extend(crate::governance_guard::edge_endpoints(method)?);
+        }
+        let named: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let rows = stored.stored_all(&named)?;
+        Ok(Self {
+            stored,
+            read: ids.into_iter().zip(rows).collect(),
+        })
+    }
+}
+
+impl StoredNodeRows for RowsOfWrites<'_> {
+    fn stored(&self, node_id: &str) -> Result<Option<Vec<u8>>, String> {
+        match self.read.get(node_id) {
+            Some(row) => Ok(row.clone()),
+            None => self.stored.stored(node_id),
+        }
+    }
 }
 
 impl StoredNodeRows for GraphCore {
+    fn stored_all(&self, node_ids: &[&str]) -> Result<Vec<Option<Vec<u8>>>, String> {
+        self.get_nodes_properties_checked(node_ids)
+            .map_err(|_| "DURABLE_READ_UNAVAILABLE".to_string())
+    }
+
     fn stored(&self, node_id: &str) -> Result<Option<Vec<u8>>, String> {
         // A row that can not be read is not an absent one (MEDULLA-DURABLE-KERNEL-R086.1).
         self.get_node_properties_checked(node_id)

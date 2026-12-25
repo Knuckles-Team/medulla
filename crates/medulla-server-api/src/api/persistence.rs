@@ -757,6 +757,16 @@ pub trait PersistenceBackend: Send + Sync {
         Ok(None)
     }
 
+    /// The stored properties of `node_ids`, in their order, as one read of the store.
+    fn read_nodes_blocking(
+        &self,
+        graph_fname: &str,
+        node_ids: &[&str],
+    ) -> Result<Vec<Option<Vec<u8>>>, String> {
+        let read = |id: &&str| self.read_node_blocking(graph_fname, id);
+        node_ids.iter().map(read).collect()
+    }
+
     /// SYNC durable-material fetch for a lazy first-open (CONCEPT:MEDULLA-KG.sharding.lazy-graph-catalog,
     /// DIST-P2-3): the WHOLE graph's nodes/edges/semantic-store blob, replayed into
     /// a freshly constructed `GraphCore` on catalog-only → resident promotion

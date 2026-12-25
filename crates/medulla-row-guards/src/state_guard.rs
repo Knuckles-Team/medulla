@@ -216,6 +216,68 @@ mod tests {
         assert!(judged(Some(item("ready")), &remove).is_ok());
     }
 
+    /// A commit of many rows whose stored rows are read at once refuses what single reads refuse,
+    /// wherever the forbidden write stands.
+    // spec: MEDULLA-IDENTITY-R760.24, MEDULLA-FEDERATED-QUERY-R747.6
+    #[test]
+    fn rows_read_at_once_refuse_what_single_reads_refuse() {
+        use crate::governance_guard::refuse_governance_segment;
+        use crate::sealed_guard::RowsOfWrites;
+
+        /// `proposal:held` and `free` are stored, and nothing else is.
+        struct Stored;
+        impl StoredNodeRows for Stored {
+            fn stored(&self, node_id: &str) -> Result<Option<Vec<u8>>, String> {
+                Ok(match node_id {
+                    "proposal:held" => Some(blob(row("proposed"))),
+                    "free" => Some(blob(serde_json::json!({"node_type": "WorkItem"}))),
+                    "record" => Some(blob(serde_json::json!({"type": "ApprovalReceipt"}))),
+                    _ => None,
+                })
+            }
+        }
+        let put = |id: &str, row: serde_json::Value| Method::AddNode {
+            node_id: id.into(),
+            properties_msgpack: blob(row),
+        };
+        let note = || serde_json::json!({"type": "Note"});
+        let cases = [
+            // Forbidden by the stored row alone, by the new row alone, and by both.
+            (
+                put("free", note()),
+                Err("only the operations on work items"),
+            ),
+            (put("proposal:new", row("approved")), Err("ProposalMachine")),
+            (
+                put("proposal:held", row("approved")),
+                Err("ProposalMachine"),
+            ),
+            (put("record", note()), Err("ApprovalReceipt")),
+            (put("proposal:held", row("proposed")), Ok(())),
+        ];
+        let judge = |methods: &[Method], rows: &dyn StoredNodeRows| {
+            refuse_moved_state(methods, rows, record_writes())?;
+            refuse_governance_segment(methods, rows, false)
+        };
+        const ROWS: usize = 41;
+        for (write, wanted) in cases {
+            for at in [0, ROWS / 2, ROWS - 1] {
+                let mut segment: Vec<Method> = (0..ROWS)
+                    .map(|index| put(&format!("note:{index}"), note()))
+                    .collect();
+                segment[at] = write.clone();
+                let at_once = RowsOfWrites::read(&Stored, &segment).unwrap();
+                let answer = judge(&segment, &at_once);
+                assert_eq!(answer, judge(&segment, &Stored), "at {at}");
+                match (&answer, wanted) {
+                    (Ok(()), Ok(())) => {}
+                    (Err(refusal), Err(named)) => assert!(refusal.contains(named), "{refusal}"),
+                    _ => panic!("at {at}: {answer:?}, wanted {wanted:?}"),
+                }
+            }
+        }
+    }
+
     // spec: MEDULLA-IDENTITY-R760.24
     #[tokio::test]
     async fn the_state_of_a_record_moves_through_its_machine_only() {

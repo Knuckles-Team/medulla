@@ -99,6 +99,15 @@ macro_rules! persistence_graph {
             graph_fname: &str,
             node_id: &str,
         ) -> Result<Option<Vec<u8>>, String> {
+            let mut rows = self.read_nodes_blocking(graph_fname, &[node_id])?;
+            Ok(rows.pop().flatten())
+        }
+
+        fn read_nodes_blocking(
+            &self,
+            graph_fname: &str,
+            node_ids: &[&str],
+        ) -> Result<Vec<Option<Vec<u8>>>, String> {
             // CONCEPT:MEDULLA-KG.storage.snapshot-read-off-writer — SNAPSHOT READ OFF THE WRITER. The read-through point-read
             // (only hit on a RAM miss, CONCEPT:MEDULLA-KG.storage.read-through-seam-exercised) now serves the node DIRECTLY from
             // a kernel-issued MVCC snapshot on the TARGET SHARD's shared `Shard`
@@ -126,7 +135,7 @@ macro_rules! persistence_graph {
             let crypto = medulla_store::redb_store::DurableCrypto::new(writer.cipher.as_ref());
             #[cfg(not(feature = "security"))]
             let crypto = medulla_store::redb_store::DurableCrypto::none();
-            read_one_node(&shard, graph_fname, node_id, crypto)
+            read_nodes(&shard, graph_fname, node_ids, crypto)
         }
 
         fn shutdown(&self) {
