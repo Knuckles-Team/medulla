@@ -1702,25 +1702,18 @@ pub async fn capacity_sweep_tick(state: SharedState) {
         )
         .await
         {
-            Ok(Ok(answer)) => {
+            Ok(Ok(_)) => {
                 // Account the admitted maintenance batch in the serving
                 // projection, exactly like the served AuditAppend (R031.1):
                 // after the commit the serving write version equals the
-                // authoritative scope version. A timed-out commit stays
-                // unaccounted for the next authoritative read to reconcile
-                // (R031.2). An idle sweep (R031.5) admitted no batch, so there
-                // is nothing to account.
-                let idle = rmp_serde::from_slice::<
-                    medulla_work_types_orchestration::native_control::CapacityReclaimResult,
-                >(&answer)
-                .is_ok_and(|result| result.reclaimed_lease_ids.is_empty());
-                if !idle {
-                    // Publish at the version the batch made authoritative.
-                    match backend.read_mutation_graph_version(&fname).await {
-                        Ok(Some(version)) => {
-                            core.mark_dirty_at(version);
-                        }
-                        _ => core.mark_dirty(),
+                // authoritative scope version. The version says whether the
+                // sweep committed; its answer does not, because a sweep that
+                // expires nothing may still store its own state. An idle sweep
+                // (R031.5) leaves both equal. An unread version stays for the
+                // next authoritative read to reconcile (R031.2).
+                if let Ok(Some(version)) = backend.read_mutation_graph_version(&fname).await {
+                    if version != core.version() {
+                        core.mark_dirty_at(version);
                     }
                 }
             }
@@ -2192,7 +2185,7 @@ mod sweep_lane_tests {
 
     /// Declare one capacity cell and acquire a one-second lease on it at
     /// `now_ms = 1`, so the lease's deadline is long past for the sweep.
-    async fn seed_expired_lease(backend: &medulla_persistence::redb_backend::RedbBackend) {
+    async fn seed_expired_lease(backend: &dyn PersistenceBackend) {
         use medulla_mutation_types::capacity_lease::{
             CapacityCell, CapacityResourceClass, LeasePriority,
         };
@@ -2316,6 +2309,14 @@ mod sweep_lane_tests {
                 .expect("the authoritative read");
         assert_eq!(after, before, "an idle sweep advanced the scope");
         assert_eq!(core.version(), after);
+
+        // A commit nobody published does not stay ahead of the serving version.
+        seed_expired_lease(backend.as_ref()).await;
+        let stored = backend.read_mutation_graph_version(&fname).await;
+        assert!(stored.unwrap().unwrap() > core.version());
+        capacity_sweep_tick(Arc::clone(&shared)).await;
+        let stored = backend.read_mutation_graph_version(&fname).await;
+        assert_eq!(stored.unwrap(), Some(core.version()));
     }
 
     /// spec: MEDULLA-DURABLE-KERNEL-R031.4

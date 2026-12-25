@@ -413,9 +413,7 @@ impl CoreIcvGuard<'_> {
             .map_err(|mut rejection| {
                 rejection.message.push_str(match freshness {
                     Some(EntailmentFreshness::Stale) => " (entailments stale)",
-                    Some(EntailmentFreshness::Behind) => {
-                        " (entailments behind the graph; repeat the write when they caught up)"
-                    }
+                    Some(EntailmentFreshness::Behind) => BEHIND_THE_GRAPH,
                     Some(EntailmentFreshness::Fresh) | None => "",
                 });
                 rejection
@@ -869,14 +867,27 @@ fn name_first_violation(
     rejection
 }
 
+/// What ends the text of a refusal that a projection behind the graph may have caused.
+const BEHIND_THE_GRAPH: &str =
+    " (entailments behind the graph; repeat the write when they caught up)";
+
+/// Whether the refused write may pass when it is repeated: the check could use no stored
+/// entailment, because the projection was behind the graph (MEDULLA-UNIFIED-DATA-PLANE-R796.3).
+pub fn may_pass_when_repeated(rejection: &GuardRejection) -> bool {
+    rejection.message.ends_with(BEHIND_THE_GRAPH)
+}
+
 /// The wire refusal of `operation` by the integrity guard (MEDULLA-UNIFIED-DATA-PLANE-R794.3).
 /// It leads with the declared SHACL-violation code, also when the guard's own text names a
-/// narrower one.
+/// narrower one, and with the retryable `ENTAILMENTS_BEHIND` when the write may pass later.
 pub fn shape_refusal(operation: &str, rejection: &GuardRejection) -> String {
-    format!(
-        "{}: {operation} rejected: {rejection}",
-        medulla_types_contract::contract::ServerErrorCode::ShaclViolation.as_str()
-    )
+    use medulla_types_contract::contract::ServerErrorCode;
+    let code = if may_pass_when_repeated(rejection) {
+        ServerErrorCode::EntailmentsBehind
+    } else {
+        ServerErrorCode::ShaclViolation
+    };
+    format!("{}: {operation} rejected: {rejection}", code.as_str())
 }
 
 /// The wire refusal of a SPARQL update: [`shape_refusal`] for the integrity guard; every other
@@ -2487,7 +2498,7 @@ ex:OwnerShape a sh:NodeShape ;
         ];
         assert!(add(&owns, EntailmentFreshness::Fresh).is_ok());
         let refused = add(&owns, EntailmentFreshness::Behind).unwrap_err();
-        assert!(refused.message.contains("behind the graph"), "{refused}");
+        assert!(shape_refusal("AddTriples", &refused).starts_with("ENTAILMENTS_BEHIND: "));
     }
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R794.4

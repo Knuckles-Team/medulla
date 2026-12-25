@@ -171,16 +171,19 @@ impl<'w, 's> LeaseRows<'w, 's> {
     }
 }
 
-/// The open leases in a read, or nothing when the graph has no complete entries. A damaged one has
-/// no deadline to judge and is left out; the issue of a lease names it.
+/// The open leases in a read, or nothing when the graph has leases without entries, from an earlier
+/// release. A graph without a lease has none open. A damaged one has no deadline to judge and is
+/// left out; the issue of a lease names it.
 pub fn snapshot(
     read: &medulla_storage::ScopedRead<'_, medulla_storage::GraphShardOwner>,
     graph: &str,
     crypto: DurableCrypto<'_>,
 ) -> Option<Vec<CapacityLease>> {
     let entries = read.scoped_owner_table(IDEMPOTENCY).ok()?;
-    entries.get((graph, OPEN, "")).ok()??;
     let leases = read.scoped_owner_table(LEASES).ok()?;
+    if entries.get((graph, OPEN, "")).ok()?.is_none() {
+        return leases.scope_rows().ok()?.next().is_none().then(Vec::new);
+    }
     let mut open = Vec::new();
     for row in entries
         .range_inclusive((graph, OPEN, ""), (graph, OPEN_END, ""))

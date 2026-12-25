@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import time
+from collections.abc import Iterator
 
 import pytest
 from conftest import register_commons_agents, request_context
@@ -28,6 +29,15 @@ ex:OwnerShape a sh:NodeShape ;
     sh:targetSubjectsOf ex:owns ;
     sh:property [ sh:path ex:owns ; sh:class ex:Animal ] .
 """
+
+
+@pytest.fixture(autouse=True)
+def _no_inferences_afterwards(clean_graph) -> Iterator[None]:
+    """The tests share one graph, and a policy outlives the rows `clear` removes."""
+    yield
+    clean_graph.rdf.icv_configure(SHAPES)
+
+
 TBOX = f"<{EX}Dog> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <{EX}Animal> ."
 WRITE = f"<{EX}a> <{EX}owns> <{EX}rex> .\n<{EX}rex> {RDF_TYPE} <{EX}Dog> ."
 
@@ -154,6 +164,6 @@ def _write_beside_the_projection(client: SyncMedullaClient) -> None:
                 rdf.add_triples(ntriples=f"<{EX}b{number}> <{EX}owns> <{EX}rex> .")
                 break
             except EngineResponseError as refusal:
-                assert "entailments behind the graph" in str(refusal), refusal
+                assert refusal.code == "ENTAILMENTS_BEHIND", refusal
                 assert time.monotonic() < deadline, refusal
             time.sleep(0.05)

@@ -530,6 +530,21 @@ fn finished_leases_never_fill_the_bound() {
     assert_eq!(expired.reclaimed_lease_ids, [waiting.lease_id]);
 }
 
+// spec: MEDULLA-DURABLE-KERNEL-R031.5
+/// A graph that never had a lease, or was cleared, has nothing to expire: its first sweep admits
+/// no batch either, so it refuses no write that read the version before it.
+#[test]
+fn the_first_sweep_of_a_graph_without_leases_admits_no_batch() {
+    let mut harness = Harness::open("first-sweep");
+    harness.declare(1, 0);
+    assert!(harness.sweep(1_000).reclaimed_lease_ids.is_empty());
+    let handle = harness.shard.graph(GRAPH).unwrap();
+    let read = harness.shard.read(&handle).unwrap();
+    let entries = read.scoped_owner_table(super::IDEMPOTENCY).unwrap();
+    // A sweep that commits stores the state of the entries.
+    assert!(entries.get((GRAPH, "\0open", "")).unwrap().is_none());
+}
+
 /// The open leases by the entries, and by a reading of every row.
 fn open_both_ways(harness: &Harness) -> [Vec<String>; 2] {
     let handle = harness.shard.graph(GRAPH).unwrap();
