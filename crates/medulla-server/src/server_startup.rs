@@ -1990,8 +1990,13 @@ pub fn prepare_auth_store(mode: &str, dir: &str) -> Result<(), BoxError> {
     if mode != "none" {
         return Ok(());
     }
+    // A first start takes the lock and writes its record before the first store. The record of a
+    // held, copied, restored or retired store is another one.
+    let first = medulla_direct_state::hold::FoundRecord::read(root).is_first();
     for entry in std::fs::read_dir(root)? {
-        if entry?.file_name() != "engine.lock" {
+        let name = entry?.file_name();
+        let record = name == medulla_direct_state::hold::ENGINE_RECORD_FILE;
+        if name != "engine.lock" && !(record && first) {
             return Err(
                 "anonymous mode refuses an existing unmarked store; select a fresh directory"
                     .into(),
@@ -2204,6 +2209,9 @@ mod anonymous_store_tests {
     fn anonymous_store_mode_is_explicit_and_restart_stable() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().to_str().unwrap();
+        // The start takes the lock and writes the engine's record first.
+        std::fs::write(dir.path().join("engine.lock"), b"").unwrap();
+        medulla_direct_state::hold::write_first_record(dir.path(), 1, None).unwrap();
         prepare_auth_store("none", root).unwrap();
         std::fs::write(dir.path().join("real-engine-state"), b"data").unwrap();
         prepare_auth_store("none", root).unwrap();
@@ -2218,6 +2226,19 @@ mod anonymous_store_tests {
         assert!(prepare_auth_store("none", dir.path().to_str().unwrap()).is_err());
         assert!(!dir.path().join("anonymous-store-v1").exists());
         prepare_auth_store("authenticated", dir.path().to_str().unwrap()).unwrap();
+    }
+
+    // spec: MEDULLA-IDENTITY-R003.1
+    #[test]
+    fn anonymous_refuses_a_store_whose_record_is_not_the_first_one() {
+        use medulla_direct_state::hold::{write_first_record, ENGINE_RECORD_FILE};
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_str().unwrap();
+        write_first_record(dir.path(), 1, Some("a copy".into())).unwrap();
+        assert!(prepare_auth_store("none", root).is_err());
+        std::fs::write(dir.path().join(ENGINE_RECORD_FILE), b"{}").unwrap();
+        assert!(prepare_auth_store("none", root).is_err());
+        assert!(!dir.path().join("anonymous-store-v1").exists());
     }
 
     #[test]

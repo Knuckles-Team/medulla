@@ -3,6 +3,7 @@
 import contextlib
 import json
 import os
+import shutil
 import socket
 import subprocess
 import time
@@ -280,6 +281,51 @@ def test_anonymous_refuses_unsafe_startup(tmp_path, extra, env):
     )
     assert result.returncode != 0
     assert not (tmp_path / "data" / "anonymous-store-v1").exists()
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R003.1")
+@pytest.mark.parametrize("folder", ["absent", "empty", "first-start-died"])
+def test_anonymous_starts_on_a_new_folder_and_starts_again(tmp_path, folder):
+    store = tmp_path / "data"
+    if folder == "empty":
+        store.mkdir()
+    if folder == "first-start-died":
+        # The engine writes its record before it marks the store as anonymous.
+        _leave_only_the_record(tmp_path, {})
+    with server(tmp_path) as sock:
+        ok(rpc(sock, "AddNode", node_params(), key="first-write"))
+    with server(tmp_path) as sock:
+        assert ok(rpc(sock, "HasNode", {"node_id": "anonymous-proof"})) is True
+
+
+def _leave_only_the_record(tmp_path, changes):
+    """A folder as a first start leaves it that ended before the first store."""
+    store = tmp_path / "data"
+    with server(tmp_path):
+        record = json.loads((store / "ENGINE_STATE.json").read_text())
+    shutil.rmtree(store)
+    store.mkdir()
+    (store / "engine.lock").touch()
+    left = json.dumps(record | changes)
+    (store / "ENGINE_STATE.json").write_text(left)
+    return store, left
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R003.1")
+def test_anonymous_refuses_a_store_that_is_held(tmp_path):
+    held = {"state": "held", "origin": "copy", "reason": "copied"}
+    store, left = _leave_only_the_record(tmp_path, held)
+    result = subprocess.run(
+        [binary(), "--auth-mode", "none", "--persist-dir", str(store)],
+        env=clean_env(),
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode != 0
+    assert "refuses an existing unmarked store" in result.stderr + result.stdout
+    assert (store / "ENGINE_STATE.json").read_text() == left
+    assert not (store / "anonymous-store-v1").exists()
 
 
 def test_anonymous_refuses_preexisting_unmarked_data(tmp_path):

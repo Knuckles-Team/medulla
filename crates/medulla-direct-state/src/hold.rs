@@ -190,6 +190,12 @@ impl FoundRecord {
         }
     }
 
+    /// Whether it is the record a first start writes, with nothing after it.
+    #[must_use]
+    pub fn is_first(&self) -> bool {
+        matches!(self, Self::Known(record) if *record == EngineRecord::first(record.since_ms))
+    }
+
     /// The record an engine runs with: without one that can be read, the engine is held.
     fn or_lost(self) -> EngineRecord {
         match self {
