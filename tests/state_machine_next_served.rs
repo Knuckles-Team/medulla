@@ -69,51 +69,17 @@ async fn served() -> test_support::SharedState {
     state
 }
 
-/// One seeded work item in `status`.
-async fn seed_work_item(state: &test_support::SharedState, id: u64, node: &str, status: &str) {
-    let props = serde_json::json!({
-        "node_type": "WorkItem",
-        "status": status,
-        "kind": "next-events",
-    });
-    ok(
-        state,
-        id,
-        GRAPH,
-        Method::AddNode {
-            node_id: node.to_string(),
-            properties_msgpack: test_support::json_bytes(props),
-        },
-    )
-    .await;
+/// One submitted work item, which is `ready`.
+async fn submit_work_item(state: &test_support::SharedState, node: &str) {
+    let submit = test_support::submit_work_item(GRAPH, node, 5);
+    ok(state, 3, GRAPH, submit).await;
 }
 
-/// One work item that reached `succeeded` through the native lifecycle: admitted `ready`,
-/// claimed by a worker, committed. A terminal status is never written through a generic
-/// `AddNode` (MEDULLA-ORCH-VOCAB-R812.6 admits a submission only as `submitted` or `ready`),
-/// so the terminal state is driven through the WorkItem handlers themselves.
+/// One work item that reached `succeeded` through the native lifecycle: submitted, claimed by
+/// a worker, committed.
 async fn seed_terminal_work_item(state: &test_support::SharedState, node: &str) {
     let worker = "next-events-worker";
-    let props = serde_json::json!({
-        "node_type": "WorkItem",
-        "tenant": common::TEST_TENANT,
-        "status": "ready",
-        "max_attempts": 5,
-        "next_retry_at": 0.0,
-        "prio_bucket": 0,
-        "kind": "next-events",
-        "payload_ref": "next-events-payload",
-    });
-    ok(
-        state,
-        3,
-        GRAPH,
-        Method::AddNode {
-            node_id: node.to_string(),
-            properties_msgpack: test_support::json_bytes(props),
-        },
-    )
-    .await;
+    submit_work_item(state, node).await;
     let claimed = ok(
         state,
         6,
@@ -224,7 +190,7 @@ fn plain(cell: &Option<SparqlTerm>) -> String {
 #[tokio::test(flavor = "multi_thread")]
 async fn ready_work_item_lists_claim_and_cancel() {
     let state = served().await;
-    seed_work_item(&state, 3, "wi-ready", "ready").await;
+    submit_work_item(&state, "wi-ready").await;
     let status = status_of(&state, 4, "wi-ready").await;
     let rows = sparql(
         &state,

@@ -2,6 +2,9 @@
 //! so rustc and the linker run once instead of once per file (MEDULLA-CONTRACT-R074).
 #![recursion_limit = "256"]
 
+// Names the writes a test makes on its own thread.
+use medulla_test_own_writes as _;
+
 // Helpers shared by several modules below: each file is declared once, here.
 #[cfg(feature = "bolt-wire")]
 #[path = "common/bolt_client.rs"]

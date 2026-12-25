@@ -736,6 +736,59 @@ pub async fn store_row(state: &SharedState, graph: &str, node_id: &str, blob: Ve
     .expect("the row commits durably");
 }
 
+/// The submission of the work item `id`, which the caller of [`super::common::signed_request`]
+/// sends to `graph`: only the operations on work items write one.
+pub fn submit_work_item(graph: &str, id: &str, max_attempts: u64) -> Method {
+    use medulla_result_types::epistemic_operations::{
+        RequestContext, RequestContextAuthenticationMethod, RequestContextSchemaVersion,
+    };
+    use medulla_work_types_orchestration::native_control::{
+        NativeControlSchemaVersion, SubmitWorkItemRequest,
+    };
+    let context = RequestContext {
+        schema_version: RequestContextSchemaVersion::V2,
+        request_id: format!("submit-{id}"),
+        subject_id: super::common::TEST_AGENT.to_string(),
+        tenant_id: super::common::TEST_TENANT.to_string(),
+        agent_id: super::common::TEST_AGENT.to_string(),
+        scopes: vec!["*".to_string()],
+        audience: "medulla-integration-tests".to_string(),
+        authentication_method: RequestContextAuthenticationMethod::WorkloadIdentity,
+        policy_version: "integration-test-policy-v1".to_string(),
+        graph: graph.to_string(),
+        placement_epoch: Some(0),
+        trace_id: format!("submit-{id}"),
+        issued_at_ms: 1_000,
+        expires_at_ms: 61_000,
+    };
+    Method::SubmitWorkItem {
+        request: Box::new(SubmitWorkItemRequest {
+            conversation: None,
+            run_id: None,
+            child_input: None,
+            workflow: None,
+            submitter: None,
+            schema_version: NativeControlSchemaVersion::V1,
+            context,
+            work_item_id: Some(id.to_string()),
+            idempotency_key: format!("submit-{id}"),
+            command_digest: "a".repeat(64),
+            kind: "authenticated-replay-test".to_string(),
+            priority: 0,
+            depends_on: Vec::new(),
+            input_ref: format!("input:{id}"),
+            policy_digest: "b".repeat(64),
+            catalog_digest: "c".repeat(64),
+            model_digest: "d".repeat(64),
+            max_attempts,
+            deadline_unix: None,
+            metadata: Default::default(),
+            provenance_refs: Vec::new(),
+            max_tenant_in_flight: 64,
+        }),
+    }
+}
+
 pub async fn dispatch(
     state: &SharedState,
     request: Request,
