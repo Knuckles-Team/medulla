@@ -6,6 +6,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use medulla_core::registry::{GraphMaterial, GraphMaterializer, MaterialPage, MaterializeCursor};
+use medulla_graph_durable_tier::read_through::{NodeReadOutcome, ReadThrough, ReadThroughFactory};
 use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_observe::lifecycle::Lifecycle;
@@ -356,4 +357,92 @@ async fn a_feed_of_a_graph_that_is_not_loaded_is_never_answered_as_absent() {
     assert_eq!(code(denied).as_deref(), Some("ACCESS_DENIED"));
     let absent = connection.send(ROOT, OTHER, feed("never")).await.unwrap();
     assert_eq!(code(absent).as_deref(), Some("GRAPH_NOT_FOUND"));
+}
+
+/// The store's point reads, counted.
+#[derive(Clone)]
+struct Counted {
+    store: Arc<BackendReadThroughFactory>,
+    reads: Arc<AtomicU64>,
+}
+
+#[derive(Debug)]
+struct CountedReads {
+    store: Arc<dyn ReadThrough>,
+    reads: Arc<AtomicU64>,
+}
+
+impl ReadThroughFactory for Counted {
+    fn for_graph(&self, graph: &str) -> Arc<dyn ReadThrough> {
+        Arc::new(CountedReads {
+            store: self.store.for_graph(graph),
+            reads: self.reads.clone(),
+        })
+    }
+}
+
+impl ReadThrough for CountedReads {
+    fn read_node_blob(&self, node_id: &str) -> NodeReadOutcome {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        self.store.read_node_blob(node_id)
+    }
+}
+
+/// The store of a new graph holds nothing, so its absent rows are not looked up there. The rows
+/// it gets are found again after it left memory, and a graph created again under the same name
+/// has none of the earlier ones.
+// spec: MEDULLA-DURABLE-KERNEL-R086.16
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_graph_does_not_ask_its_store_for_rows_it_never_had() {
+    const NEW: &str = "opening-new";
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let (state, gate, _release) = evicted().await;
+    gate.set(true);
+    let counted = {
+        let mut s = state.write().await;
+        let backend = s.persistence.clone().unwrap();
+        let counted = Counted {
+            store: Arc::new(BackendReadThroughFactory::new(backend)),
+            reads: Arc::default(),
+        };
+        s.registry
+            .set_read_through_factory(Arc::new(counted.clone()));
+        counted
+    };
+    let connection = Connection::new(&state);
+    let create = || Method::CreateGraph {
+        graph_name: NEW.into(),
+        graph_type: GraphType::Global,
+    };
+    let holds = |id: &'static str| {
+        let state = state.clone();
+        async move {
+            let s = state.read().await;
+            let core = &s.registry.get(NEW).unwrap().core;
+            core.get_node_properties(id).is_some()
+        }
+    };
+
+    connection.accept(NEW, create()).await;
+    for id in ["one", "two", "three"] {
+        connection.accept(NEW, node(id)).await;
+    }
+    assert!(holds("one").await && !holds("never").await);
+    assert_eq!(counted.reads.load(Ordering::SeqCst), 0);
+
+    connection
+        .accept(NEW, Method::EvictLRU { max_nodes: 1 })
+        .await;
+    assert!(!state.read().await.registry.is_resident(NEW));
+    connection.accept(NEW, Method::NodeCount).await;
+    assert!(holds("one").await && holds("three").await);
+
+    let delete = Method::DeleteGraph {
+        graph_name: NEW.into(),
+    };
+    connection.accept(NEW, delete).await;
+    connection.accept(NEW, create()).await;
+    let before = counted.reads.load(Ordering::SeqCst);
+    assert!(!holds("one").await);
+    assert_eq!(counted.reads.load(Ordering::SeqCst), before);
 }

@@ -12278,6 +12278,7 @@ dependencies = [
  "medulla-federation",
  "medulla-finance-types",
  "medulla-graph-core",
+ "medulla-graph-durable-tier",
  "medulla-graph-neighborhood",
  "medulla-graphql",
  "medulla-h-admin",
