@@ -125,46 +125,86 @@ pub fn ignored_settings_entry() -> Option<Warmup> {
     })
 }
 
-/// The name the report lists the audit lines that were not written under.
-pub const UNWRITTEN_AUDITS_NAME: &str = "audit_chain";
+/// The name the report lists refused audit lines under.
+pub const REFUSED_AUDITS_NAME: &str = "audit_chain";
 
-/// How many audit lines were not written since the start, the time of the first and the refusal
-/// of the last.
-static UNWRITTEN_AUDITS: std::sync::Mutex<Option<(u64, u64, String)>> = std::sync::Mutex::new(None);
-
-const UNWRITTEN_AUDITS_POISONED: &str = "the count of unwritten audit lines is poisoned";
-
-/// Note an audit line that the store did not take, with its refusal and the time.
-pub fn note_audit_unwritten(refusal: &str, at_unix_ms: u64) {
-    let code = refusal.split(':').next().unwrap_or_default().to_string();
-    let mut noted = UNWRITTEN_AUDITS.lock().expect(UNWRITTEN_AUDITS_POISONED);
-    let (count, since) = noted
-        .as_ref()
-        .map_or((0, at_unix_ms), |(count, since, _)| (*count, *since));
-    *noted = Some((count + 1, since, code));
+/// The audit lines the store refused since the start.
+#[derive(Clone)]
+struct RefusedAudits {
+    count: u64,
+    /// The time of the first refusal after the last line that was written.
+    since_unix_ms: u64,
+    /// The code of the last refusal.
+    code: String,
+    /// No line was written since.
+    refused_now: bool,
 }
 
-/// The failed entry that counts the audit lines that were not written, or `None`. A line that is
-/// missing stays missing, so the entry stays until the engine starts again. It does not make the
-/// engine not ready (MEDULLA-IDENTITY-R610.5).
-pub fn unwritten_audits_entry() -> Option<Warmup> {
-    let noted = UNWRITTEN_AUDITS
-        .lock()
-        .expect(UNWRITTEN_AUDITS_POISONED)
-        .clone();
-    noted.map(|(count, since_unix_ms, code)| Warmup {
-        name: UNWRITTEN_AUDITS_NAME.to_string(),
-        state_text: "failed".to_string(),
+static REFUSED_AUDITS: std::sync::Mutex<Option<RefusedAudits>> = std::sync::Mutex::new(None);
+
+const REFUSED_AUDITS_POISONED: &str = "the count of refused audit lines is poisoned";
+
+/// Note that the store refused an audit line, with its refusal and the time.
+pub fn note_audit_refused(refusal: &str, at_unix_ms: u64) {
+    let code = refusal.split(':').next().unwrap_or_default().to_string();
+    let mut noted = REFUSED_AUDITS.lock().expect(REFUSED_AUDITS_POISONED);
+    let (count, since_unix_ms) = match noted.as_ref() {
+        Some(known) if known.refused_now => (known.count, known.since_unix_ms),
+        Some(known) => (known.count, at_unix_ms),
+        None => (0, at_unix_ms),
+    };
+    *noted = Some(RefusedAudits {
+        count: count + 1,
         since_unix_ms,
-        took_ms: None,
-        waiting: 0,
-        waited_calls: 0,
-        waited_ms: 0,
-        gave_up: 0,
-        reason: Some(format!(
-            "audit lines that were not written since the start: {count}; the last refusal: \
-             {code}. The log names each one"
-        )),
+        code,
+        refused_now: true,
+    });
+}
+
+/// Note that the store took an audit line.
+pub fn note_audit_written() {
+    let mut noted = REFUSED_AUDITS.lock().expect(REFUSED_AUDITS_POISONED);
+    if let Some(known) = noted.as_mut() {
+        known.refused_now = false;
+    }
+}
+
+/// Whether the store refused the last audit line. No audited read is taken then
+/// (MEDULLA-IDENTITY-R610.5).
+pub fn audit_is_refused() -> bool {
+    let noted = REFUSED_AUDITS.lock().expect(REFUSED_AUDITS_POISONED);
+    noted.as_ref().is_some_and(|known| known.refused_now)
+}
+
+/// The entry that counts the refusals of audit lines in this run of the engine, or `None`: failed
+/// while audited reads are refused, ready after the store took a line again. It does not make the
+/// engine not ready (MEDULLA-IDENTITY-R610.5).
+pub fn refused_audits_entry() -> Option<Warmup> {
+    let noted = REFUSED_AUDITS
+        .lock()
+        .expect(REFUSED_AUDITS_POISONED)
+        .clone();
+    noted.map(|known| {
+        let (state, now) = if known.refused_now {
+            ("failed", "Audited reads are refused until it takes one")
+        } else {
+            ("ready", "It has taken every line since")
+        };
+        Warmup {
+            name: REFUSED_AUDITS_NAME.to_string(),
+            state_text: state.to_string(),
+            since_unix_ms: known.since_unix_ms,
+            took_ms: None,
+            waiting: 0,
+            waited_calls: 0,
+            waited_ms: 0,
+            gave_up: 0,
+            reason: Some(format!(
+                "the store refused an audit line; refusals since this start: {}, the last one: \
+                 {}. {now}",
+                known.count, known.code
+            )),
+        }
     })
 }
 

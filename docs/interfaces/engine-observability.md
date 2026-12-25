@@ -64,13 +64,21 @@ report is built without the server state lock, so `Health` answers within
 `STATE_LOCK_BUSY`. The observability listener serves the same report on `GET /readyz`: 200 when
 ready, 503 with the blockers otherwise. `GET /healthz` stays liveness.
 
-### Audit lines that were not written
+### Audit lines that the store refuses
 
-The line of an audited read is written after the read was admitted. When the store does not take the
-line, `Health` and `/readyz` list the entry `audit_chain` under `warmups` with the state `failed`: how
-many lines are missing since the start, the time of the first and the refusal code of the last. The log
-names each one. The engine stays ready. The entry goes with the next start, but the missing lines do not
-come back: note the time and repair the cause.
+The line of an audited read is queued when the read is admitted and written shortly after. When the
+store refuses a line, audited reads and requests under a delegation are refused with
+`AUDIT_UNAVAILABLE`. Writes, and reads that are not audited, go on. The engine tries the line again by
+itself, first after 250 milliseconds and then at most every 30 seconds, and takes audited reads again as
+soon as the store has the line. No line is left out.
+
+`Health` and `/readyz` list the entry `audit_chain` under `warmups`: `failed` while audited reads are
+refused, `ready` afterwards, with the number of refusals and the code of the last one. The engine stays
+ready. The number counts this run only: the next start begins without the entry.
+
+A normal stop writes the queued lines before the stores close. It gives up after 10 seconds when the
+store refuses them, and the log then says how many are missing. When the process ends without a stop,
+the queued lines are lost, at most `identity.read_audit_queue_depth` (4,096 by default).
 
 ### A store that takes no more writes
 

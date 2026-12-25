@@ -121,12 +121,33 @@ pub struct VersionManifest {
     /// Absent when the values are plaintext.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seal_key_id: Option<String>,
+    /// The commit that left the graph version the root began at. Absent only in a root that
+    /// began at version zero.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_commit: Option<CommitName>,
     /// The owner-table snapshot segment of the declared owner tables.
     pub snapshot: SegmentHeader,
     /// The replayed batch segments, in commit order.
     pub batches: Vec<SegmentHeader>,
     /// Digest over the manifest body with `digest` empty.
     pub digest: String,
+}
+
+/// One commit as every store that has it records it. A client chooses the id of its batch, so two
+/// engines can have committed the same id; the time tells them apart.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommitName {
+    pub batch_id: String,
+    pub committed_at_ms: u64,
+}
+
+impl CommitName {
+    pub fn of(record: &medulla_protocol_types::mutation_batch::MutationBatchRecord) -> Self {
+        Self {
+            batch_id: record.batch.batch_id.clone(),
+            committed_at_ms: record.committed_at_ms,
+        }
+    }
 }
 
 fn is_live(state: &ObjectRootState) -> bool {
@@ -179,6 +200,7 @@ pub struct MaterializedVersion {
     pub state: ObjectRootState,
     pub graph_version: u64,
     pub seal_key_id: Option<String>,
+    pub base_commit: Option<CommitName>,
     pub snapshot: SegmentRef,
     pub batches: Vec<SegmentRef>,
 }
@@ -417,6 +439,7 @@ impl ObjectFetcher {
             state: manifest.state,
             graph_version: manifest.graph_version,
             seal_key_id: manifest.seal_key_id,
+            base_commit: manifest.base_commit,
             snapshot,
             batches,
         })

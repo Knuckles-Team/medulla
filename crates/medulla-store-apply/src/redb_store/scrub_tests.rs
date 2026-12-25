@@ -51,7 +51,13 @@ fn plant_unreadable_row(shard: &Shard) {
         &[(CORRUPT.to_string(), payload(CORRUPT))],
         &[],
         &[],
-        1,
+        (
+            1,
+            &medulla_storage_recovery::object::fetch::CommitName {
+                batch_id: "batch:last".to_string(),
+                committed_at_ms: 1,
+            },
+        ),
         DurableCrypto::new(Some(&cipher)),
     )
     .expect("the row is stored under its own key");

@@ -97,6 +97,24 @@ pub fn read_batches<D: OwnerDomain>(
     read_batches_under(read, "")
 }
 
+/// The first persisted batch receipt of the read's bound scope that `wanted` accepts, in key
+/// order. It holds one receipt at a time, so the length of the ledger costs time only.
+pub fn find_batch<D: OwnerDomain>(
+    read: &ScopedRead<'_, D>,
+    wanted: impl Fn(&MutationBatchRecord) -> bool,
+) -> Result<Option<MutationBatchRecord>, String> {
+    let key = ledger_scope_key(read.scope());
+    let table = read.scoped_table(BATCHES)?;
+    for row in table.range_inclusive((key.as_str(), ""), (key.as_str(), MAX_BATCH_ID_SENTINEL))? {
+        let (_, value) = row.map_err(|error| error.to_string())?;
+        let record = decode_batch_record(value.value())?;
+        if wanted(&record) {
+            return Ok(Some(record));
+        }
+    }
+    Ok(None)
+}
+
 /// The persisted batch receipts of the read's bound scope whose id begins with `prefix`, in key
 /// order.
 pub fn read_batches_under<D: OwnerDomain>(

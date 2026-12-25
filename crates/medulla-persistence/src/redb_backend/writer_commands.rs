@@ -61,7 +61,7 @@ macro_rules! writer_command_arms {
             nodes,
             edges,
             tables,
-            graph_version,
+            stands_for,
             done,
         } => {
             flush(pending);
@@ -71,7 +71,7 @@ macro_rules! writer_command_arms {
                 &nodes,
                 &edges,
                 &tables,
-                graph_version,
+                (stands_for.0, &stands_for.1),
                 crypto,
             ));
             false

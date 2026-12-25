@@ -25,13 +25,14 @@ use medulla_direct_state::hold::EngineHold;
 #[cfg(feature = "redb")]
 use medulla_mutation_types::governance_record::RecordWrites;
 #[cfg(feature = "redb")]
-use medulla_protocol_types::mutation_batch::MutationBatchRecord;
 use medulla_storage_backend_spec::{BackendSpecRefusal, DurabilityClass, StorageBackendSpec};
 #[cfg(feature = "redb")]
 use medulla_storage_recovery::object::commit::{compare_root, RootComparison};
-use medulla_storage_recovery::object::commit::{CommitRefusal, GraphBootstrap, ObjectPublisher};
+use medulla_storage_recovery::object::commit::{
+    CommitRefusal, GraphBootstrap, ObjectPublisher, RootBase,
+};
 use medulla_storage_recovery::object::fetch::{
-    ObjectFetcher, ObjectHead, ObjectReadRefusal, VersionManifest,
+    CommitName, ObjectFetcher, ObjectHead, ObjectReadRefusal, VersionManifest,
 };
 #[cfg(feature = "redb")]
 use medulla_types_contract::contract::ServerErrorCode;
@@ -281,29 +282,21 @@ impl ObjectStoreBackend {
     /// the local store by the path the original took. A lost fence is
     /// `OBJECT_PUBLISH_STALE`; so is a root that another engine moved, for every
     /// commit of that graph until the node reopens from the root.
-    /// `graph_snapshot` is the graph's row pages, read only when a root starts for a
-    /// graph that already holds data. `seal_key_id` is the id of the key that
-    /// seals this store's values (`None` with at-rest encryption off); the root's
-    /// first manifest records it. `left_behind_at` is the version of a root that
-    /// this store went past while it was held; the commit begins that root anew.
+    /// `base` is what a root of the graph starts from, read only when one starts.
+    /// `seal_key_id` is the id of the key that seals this store's values (`None`
+    /// with at-rest encryption off); the root's first manifest records it.
+    /// `left_behind_at` is the version of a root that this store went past while it
+    /// was held; the commit begins that root anew.
     pub async fn publish_commit(
         &self,
         commit: &medulla_store::redb_store::commit_publish::PublishedCommit<'_>,
-        graph_snapshot: &(dyn Fn() -> Result<Vec<u8>, String> + Sync),
+        base: &(dyn Fn() -> Result<RootBase, String> + Sync),
         seal_key_id: Option<String>,
         left_behind_at: Option<u64>,
     ) -> Result<ObjectHead, String> {
         let segment = rmp_serde::to_vec_named(&vec![commit.entry])
             .map_err(|error| format!("OBJECT_HEAD_MISSING: batch segment encode: {error}"))?;
-        // A graph that already holds data starts its root from its row pages; a graph
-        // with none starts empty.
-        let snapshot = || {
-            if commit.prior_graph_version > 0 {
-                graph_snapshot().map_err(|detail| CommitRefusal::Remote { detail })
-            } else {
-                Ok(Vec::new())
-            }
-        };
+        let base = || base().map_err(|detail| CommitRefusal::Remote { detail });
         let root = GraphBootstrap {
             graph_name: commit.catalog.name.clone(),
             graph_type: commit.catalog.graph_type,
@@ -313,7 +306,7 @@ impl ObjectStoreBackend {
             graph_version: commit.prior_graph_version,
             left_behind_at,
             seal_key_id,
-            snapshot: &snapshot,
+            base: &base,
         };
         self.commit_mutation_batch(
             OBJECT_ROOT_TENANT,
@@ -356,7 +349,7 @@ impl ObjectStoreBackend {
                 ObjectRootState::Retired => Vec::new(),
             };
             heads.push(RootHead {
-                last_commit: last_commit(&last)?,
+                last_commit: last_commit(&last)?.or_else(|| manifest.base_commit.clone()),
                 manifest,
             });
         }
@@ -403,9 +396,11 @@ impl ObjectStoreBackend {
     /// moves the version by exactly one. The entries then re-commit, in order,
     /// through the local store by the path each was first committed through, and
     /// an entry whose version the local graph already holds is skipped. The last one
-    /// skipped must be a commit of this store: at the same version another engine can
-    /// have committed something else, and then the graph refuses with
-    /// `OBJECT_PUBLISH_STALE`. A read never writes to the root. A graph whose local version ends past the head's
+    /// skipped, or else the commit the row pages stand for, must be a commit of this store:
+    /// at the same version another engine can have committed something else, and then the
+    /// graph refuses with `OBJECT_PUBLISH_STALE`. So does a graph with commits of its own
+    /// below the row pages, which would replace them. A read never writes to the root. A
+    /// graph whose local version ends past the head's
     /// refuses with `OBJECT_LOCAL_AHEAD`; one that ends before it refuses with
     /// `OBJECT_SEGMENT_MISSING`. Returns the number of entries applied.
     #[cfg(feature = "redb")]
@@ -530,14 +525,36 @@ impl ObjectStoreBackend {
                 ));
             }
             let mut local = local_version(&graph_fname)?;
-            if base > 0 && local < base {
+            let not_ours = |at: u64| {
+                format!(
+                    "{}: {}. {MOVED_ADVICE}",
+                    ServerErrorCode::ObjectPublishStale.as_str(),
+                    not_in_this_store(&version.graph_name, at)
+                )
+            };
+            let base_commit = match &version.base_commit {
+                Some(commit) => Some(commit),
+                None if base == 0 => None,
+                None => {
+                    return Err(format!(
+                        "OBJECT_SEGMENT_MISSING: the root of graph {graph_fname} does not name the \
+                         commit that its rows at version {base} stand for"
+                    ))
+                }
+            };
+            // The rows replace what the graph holds, so they only go into a graph without
+            // commits. What a store below them has committed is not known to the root.
+            if 0 < local && local < base {
+                return Err(not_ours(base));
+            }
+            if let Some(commit) = base_commit.filter(|_| local < base) {
                 let (mut nodes, mut edges, mut tables) = (Vec::new(), Vec::new(), Vec::new());
                 for page in pages {
                     nodes.extend(page.nodes);
                     edges.extend(page.edges);
                     tables.extend(page.tables);
                 }
-                redb.restore_graph_rows(&graph_fname, nodes, edges, tables, base)
+                redb.restore_graph_rows(&graph_fname, nodes, edges, tables, (base, commit.clone()))
                     .await?;
                 local = local_version(&graph_fname)?;
                 if local != base {
@@ -547,18 +564,18 @@ impl ObjectStoreBackend {
                 }
             }
             // Each store takes the commits of the root in their order, so the last one it
-            // already has stands for those before it.
+            // already has stands for those before it: an entry, or else the last commit before
+            // the entries.
             let held = usize::try_from(local.saturating_sub(base)).unwrap_or(usize::MAX);
-            if let Some(last) = entries[..entries.len().min(held)].last() {
-                if !redb
-                    .holds_published_commit(&graph_fname, &last.record)
-                    .await?
-                {
-                    return Err(format!(
-                        "{}: {}. {MOVED_ADVICE}",
-                        ServerErrorCode::ObjectPublishStale.as_str(),
-                        not_in_this_store(&version.graph_name, local.min(version.graph_version))
-                    ));
+            let held = &entries[..entries.len().min(held)];
+            let last = match held.last() {
+                Some(entry) => Some(CommitName::of(&entry.record)),
+                None => base_commit.cloned(),
+            };
+            if let Some(last) = last {
+                let at = base + held.len() as u64;
+                if !redb.holds_published_commit(&graph_fname, at, &last).await? {
+                    return Err(not_ours(at));
                 }
             }
             for (index, entry) in entries.iter().enumerate() {
@@ -779,13 +796,13 @@ const MOVED_ADVICE: &str =
 #[cfg(feature = "redb")]
 pub struct RootHead {
     pub(crate) manifest: VersionManifest,
-    /// The last commit in the root; none in a root that `store-upgrade graph-copy` wrote.
-    last_commit: Option<MutationBatchRecord>,
+    /// The last commit in the root; none in a retired root or one at version zero.
+    last_commit: Option<CommitName>,
 }
 
 /// The last commit in the bytes of a batch segment.
 #[cfg(feature = "redb")]
-fn last_commit(segment: &[u8]) -> Result<Option<MutationBatchRecord>, String> {
+fn last_commit(segment: &[u8]) -> Result<Option<CommitName>, String> {
     use medulla_storage_recovery::object::rows::is_row_page_segment;
     use medulla_store::redb_store::commit_publish::BatchSegmentEntry;
     if segment.is_empty() || is_row_page_segment(segment) {
@@ -794,7 +811,7 @@ fn last_commit(segment: &[u8]) -> Result<Option<MutationBatchRecord>, String> {
     let mut entries: Vec<BatchSegmentEntry> = rmp_serde::from_slice(segment).map_err(|error| {
         format!("OBJECT_SEGMENT_MISSING: the last batch does not decode: {error}")
     })?;
-    Ok(entries.pop().map(|entry| entry.record))
+    Ok(entries.pop().map(|entry| CommitName::of(&entry.record)))
 }
 
 /// What the object root has that this store does not (`MEDULLA-DURABLE-KERNEL-R862.26`).
@@ -832,7 +849,10 @@ pub(crate) async fn compare_with_root(
             continue;
         };
         let here = match last_commit {
-            Some(last) => Some(redb.holds_published_commit(&head.graph, last).await?),
+            Some(last) => Some(
+                redb.holds_published_commit(&head.graph, head.graph_version, last)
+                    .await?,
+            ),
             None => None,
         };
         let at = match here {

@@ -149,7 +149,8 @@ pub enum Cmd {
         nodes: Vec<(String, Vec<u8>)>,
         edges: Vec<(String, String, Vec<u8>)>,
         tables: Vec<medulla_storage_recovery::tables::TableRows>,
-        graph_version: u64,
+        /// The graph version the rows stand for and the commit that left it.
+        stands_for: (u64, medulla_storage_recovery::object::fetch::CommitName),
         done: oneshot::Sender<Result<(), String>>,
     },
     /// Replay one published drain: the methods one graph member applied in a

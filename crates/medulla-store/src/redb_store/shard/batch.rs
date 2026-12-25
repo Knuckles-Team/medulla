@@ -16,6 +16,7 @@ use medulla_protocol_types::{
     mutation_batch::MutationOperation, mutation_batch::VersionExpectation,
 };
 use medulla_storage::{GraphShardOwner, OwnedStoreHandle, GRAPH_SHARD_TENANT};
+use medulla_storage_recovery::object::fetch::CommitName;
 
 use super::graph_scope_identity;
 
@@ -72,15 +73,16 @@ pub fn replayed_batch_id(graph: &str, published: &str) -> String {
     drain_batch_id(graph, &replay_drain_id(published))
 }
 
-/// How the batch ids begin under which release 3.3.5 and earlier applied a drain or a version
-/// bump of an object root to `graph`. They do not name the commit.
-pub fn unnamed_replay_ids(graph: &str) -> [String; 2] {
-    ["replay_drain/", "replay_version_bump/"].map(|label| drain_batch_id(graph, label))
+/// The drain id under which a store takes the rows an object root begins with, up to `commit`.
+pub fn restored_rows_id(commit: &CommitName) -> String {
+    use sha2::{Digest, Sha256};
+    let name = format!("{}\0{}", commit.committed_at_ms, commit.batch_id);
+    format!("restore/{}", hex::encode(Sha256::digest(name)))
 }
 
-/// Whether `batch_id` is that of a drain or a maintenance write of a shard.
-pub fn is_drain_batch_id(batch_id: &str) -> bool {
-    batch_id.starts_with("shard_drain/")
+/// How the batch id begins under which `graph` took the rows an object root begins with.
+pub fn restored_batch_id(graph: &str, commit: &CommitName) -> String {
+    drain_batch_id(graph, &restored_rows_id(commit))
 }
 
 /// The shard's own batch for one scope of one drain, at that scope's in-lock

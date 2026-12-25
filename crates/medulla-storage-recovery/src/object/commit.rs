@@ -26,7 +26,16 @@ use medulla_types_contract::object_root_machine::{
     ObjectRootEvent, ObjectRootState, OBJECT_ROOT_MACHINE,
 };
 
-use super::fetch::{ObjectHead, SegmentHeader, VersionManifest};
+use super::fetch::{CommitName, ObjectHead, SegmentHeader, VersionManifest};
+
+/// What a root starts from.
+#[derive(Debug, Clone, Default)]
+pub struct RootBase {
+    /// The row pages of a graph that already holds data, empty for one without.
+    pub rows: Vec<u8>,
+    /// The commit that left the graph at the version the rows stand for; `None` at version zero.
+    pub commit: Option<CommitName>,
+}
 
 /// The graph a publish names, as the store that commits records it: its identity,
 /// its authoritative version before the commit and the row pages of that one graph
@@ -48,8 +57,8 @@ pub struct GraphBootstrap<'a> {
     /// The id of the key that seals the stored values of the graph's table
     /// pages; `None` when at-rest encryption is off.
     pub seal_key_id: Option<String>,
-    /// The row pages of a graph that already holds data, empty for one without.
-    pub snapshot: &'a (dyn Fn() -> Result<Vec<u8>, CommitRefusal> + Sync),
+    /// What a root of the graph starts from.
+    pub base: &'a (dyn Fn() -> Result<RootBase, CommitRefusal> + Sync),
 }
 
 impl GraphBootstrap<'_> {
@@ -336,28 +345,29 @@ impl ObjectPublisher {
     }
 
     /// Upload the snapshot a root of `root`'s graph starts from; a graph with no
-    /// data has the implicit empty one.
+    /// data has the implicit empty one. Returns it with the commit it stands for.
     async fn put_snapshot(
         &self,
         tenant: &str,
         graph: &str,
         root: &GraphBootstrap<'_>,
-    ) -> Result<SegmentHeader, CommitRefusal> {
-        let snapshot = (root.snapshot)()?;
-        if snapshot.is_empty() {
-            return Ok(SegmentHeader::empty());
+    ) -> Result<(SegmentHeader, Option<CommitName>), CommitRefusal> {
+        let RootBase { rows, commit } = (root.base)()?;
+        if rows.is_empty() {
+            return Ok((SegmentHeader::empty(), commit));
         }
-        let key = hex_digest(&snapshot);
+        let key = hex_digest(&rows);
         self.store
-            .put(&self.segment_path(tenant, graph, &key), snapshot.into())
+            .put(&self.segment_path(tenant, graph, &key), rows.into())
             .await
             .map_err(|e| CommitRefusal::Remote {
                 detail: e.to_string(),
             })?;
-        Ok(SegmentHeader {
+        let header = SegmentHeader {
             key: key.clone(),
             sha256: key,
-        })
+        };
+        Ok((header, commit))
     }
 
     /// Bootstrap version zero of a graph that has no `HEAD`: its snapshot (empty
@@ -371,7 +381,7 @@ impl ObjectPublisher {
         graph: &str,
         bootstrap: &GraphBootstrap<'_>,
     ) -> Result<(), CommitRefusal> {
-        let snapshot = self.put_snapshot(tenant, graph, bootstrap).await?;
+        let (snapshot, base_commit) = self.put_snapshot(tenant, graph, bootstrap).await?;
         let mut manifest = VersionManifest {
             schema_version: self.schema_version,
             tenant: tenant.to_string(),
@@ -385,6 +395,7 @@ impl ObjectPublisher {
             state: OBJECT_ROOT_MACHINE.initial,
             graph_version: bootstrap.graph_version,
             seal_key_id: bootstrap.seal_key_id.clone(),
+            base_commit,
             snapshot,
             batches: Vec::new(),
             digest: String::new(),
@@ -483,15 +494,18 @@ impl ObjectPublisher {
             .map_err(|refused| CommitRefusal::Remote {
                 detail: refused.to_string(),
             })?;
-        let (snapshot, batches, seal_key_id, base_version) = match event {
-            ObjectRootEvent::Retire => {
-                (SegmentHeader::empty(), Vec::new(), None, root.graph_version)
-            }
+        let ((snapshot, base_commit), batches, seal_key_id, base_version) = match event {
+            ObjectRootEvent::Retire => (
+                (SegmentHeader::empty(), None),
+                Vec::new(),
+                None,
+                root.graph_version,
+            ),
             ObjectRootEvent::Commit => {
                 let mut batches = prior.batches;
                 batches.push(segment);
                 (
-                    prior.snapshot,
+                    (prior.snapshot, prior.base_commit),
                     batches,
                     prior.seal_key_id,
                     prior.graph_version,
@@ -523,6 +537,7 @@ impl ObjectPublisher {
             state,
             graph_version: graph_version.unwrap_or(base_version),
             seal_key_id,
+            base_commit,
             snapshot,
             batches,
             digest: String::new(),

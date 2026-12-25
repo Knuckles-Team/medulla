@@ -36,7 +36,13 @@ fn plant_unreadable_row(backend: &RedbBackend) {
         &[(CORRUPT.to_string(), payload(CORRUPT))],
         &[],
         &[],
-        1,
+        (
+            1,
+            &medulla_storage_recovery::object::fetch::CommitName {
+                batch_id: "batch:last".to_string(),
+                committed_at_ms: 1,
+            },
+        ),
         medulla_store::redb_store::DurableCrypto::new(Some(&cipher)),
     )
     .expect("the row is stored under its own key");
