@@ -653,6 +653,7 @@ fn copied(copy: &Path, source: &Path) {
     let options = RebindOptions {
         copied_from: Some(source.to_path_buf()),
         retire_source: false,
+        snapshot: false,
         confirm: true,
     };
     let report = rebind(copy, &options);
@@ -688,7 +689,7 @@ fn a_store_that_lost_its_engine_record_is_held() {
     use medulla_direct_state::hold::{hold_restored, ENGINE_RECORD_FILE};
     let held = data_dir();
     current_shard(held.path());
-    hold_restored(held.path(), "restored", 1).unwrap();
+    hold_restored(held.path(), "restored", 1, 1).unwrap();
     std::fs::remove_file(held.path().join(ENGINE_RECORD_FILE)).unwrap();
     let reason = held_reason(held.path()).expect("the store shows that it had a record");
     assert!(reason.contains(ENGINE_RECORD_FILE), "{reason}");
@@ -719,4 +720,32 @@ fn a_copy_of_an_earlier_store_stays_held_without_its_record() {
     std::fs::remove_file(copy.path().join(ENGINE_RECORD_FILE)).unwrap();
     assert!(held_reason(copy.path()).is_some());
     assert_eq!(held_reason(source.path()), None, "the source goes on");
+}
+
+/// The files of a snapshot keep their identity, so only the person can say that it is one.
+// spec: MEDULLA-DURABLE-KERNEL-R862.22
+#[test]
+fn a_snapshot_whose_stores_look_bound_is_held_when_it_is_named() {
+    let options = |snapshot| RebindOptions {
+        copied_from: None,
+        retire_source: false,
+        snapshot,
+        confirm: true,
+    };
+    for earlier in [false, true] {
+        let store = data_dir();
+        if earlier {
+            old_graph_shard(store.path());
+        } else {
+            assert_eq!(held_reason(store.path()), None);
+            current_shard(store.path());
+            let report = rebind(store.path(), &options(false));
+            assert_eq!(report.exit_code, 0, "{}", report.render());
+            assert_eq!(held_reason(store.path()), None, "its stores are bound here");
+        }
+        let report = rebind(store.path(), &options(true));
+        assert_eq!(report.exit_code, 0, "{}", report.render());
+        let reason = held_reason(store.path()).unwrap();
+        assert!(reason.contains("snapshot"), "{reason}");
+    }
 }
