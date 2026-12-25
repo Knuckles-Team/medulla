@@ -1398,7 +1398,7 @@ R068.4 releases by one served method with `list`, `retry` and `abandon` instead 
 - Committed graph change feed: `MEDULLA-DURABLE-KERNEL-R043.100` provides, `ARBORA-OPS-R062` consumes. Contract: [graph-change-feed.md](contracts/graph-change-feed.md).
 - Run checkpoint and memory references: `MEDULLA-DURABLE-KERNEL-R028.1` provides, `ARBORA-A2A-R001.2` consumes. Contract: [run-checkpoint.md](contracts/run-checkpoint.md).
 - Host-start grant: `MEDULLA-DURABLE-KERNEL-R030.1` provides, `ARBORA-HOST-R010.7.1` consumes. Contract: [host-start-grant.md](contracts/host-start-grant.md).
-- Work halt: `MEDULLA-DURABLE-KERNEL-R956.1`, `MEDULLA-DURABLE-KERNEL-R956.3`, `MEDULLA-DURABLE-KERNEL-R956.5` and `MEDULLA-DURABLE-KERNEL-R956.6` provide, `ARBORA-OPS-R022.2.24` and its following rows consume. Contract: [work-halt.md](contracts/work-halt.md).
+- Work halt: `MEDULLA-DURABLE-KERNEL-R956.1`, `MEDULLA-DURABLE-KERNEL-R956.3`, `MEDULLA-DURABLE-KERNEL-R956.5` and `MEDULLA-DURABLE-KERNEL-R956.6` provide, the task worker of `ARBORA-OPS-R022.2.16` consumes: its claims are refused while a halt is held. The arbora rows for the operations name these rows in their own contract. Contract: [work-halt.md](contracts/work-halt.md).
 - KV renditions and attention-guided promotion: `MEDULLA-DURABLE-KERNEL-R083.9` provides, `SCION-CONNECTOR-CONTROL-R937` consumes. Contract: [kv-renditions-and-promotion.md](contracts/kv-renditions-and-promotion.md).
 - KV recall of cold history: `MEDULLA-DURABLE-KERNEL-R083.10` provides, `SCION-CONNECTOR-CONTROL-R937` consumes. Contract: [kv-recall.md](contracts/kv-recall.md).
 

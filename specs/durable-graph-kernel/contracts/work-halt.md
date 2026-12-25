@@ -4,12 +4,7 @@ Provider: medulla MEDULLA-DURABLE-KERNEL-R956.1
 Provider: medulla MEDULLA-DURABLE-KERNEL-R956.3
 Provider: medulla MEDULLA-DURABLE-KERNEL-R956.5
 Provider: medulla MEDULLA-DURABLE-KERNEL-R956.6
-Consumer: arbora ARBORA-OPS-R022.2.24
-Consumer: arbora ARBORA-OPS-R022.2.25
-Consumer: arbora ARBORA-OPS-R022.2.26
-Consumer: arbora ARBORA-OPS-R022.2.30
-Consumer: arbora ARBORA-OPS-R022.2.31
-Consumer: arbora ARBORA-OPS-R022.2.32
+Consumer: arbora ARBORA-OPS-R022.2.16
 
 ## Wire shape
 
