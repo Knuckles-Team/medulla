@@ -20,9 +20,9 @@ use medulla_catalog::connector::{
     connector_catalog, connector_node, owns_node, prompt_targets, AssetKind, ConnectorSurface,
     Member, MemberKind, Template, ToolAction, CP,
 };
-use medulla_catalog::emit::CAT;
+use medulla_catalog::emit::{Object, CAT};
 use medulla_catalog_types::connector_pack::describe::StatedEffect;
-use medulla_catalog_types::connector_pack::overview::PackCatalogProgress;
+use medulla_catalog_types::connector_pack::overview::{PackCatalogProgress, RedactedTexts};
 use medulla_catalog_types::connector_pack::PackEntryKind;
 use medulla_kernel::lock_recovery::LockRecovery;
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
@@ -41,7 +41,8 @@ use medulla_persistence_records::connector_pack_rows::{
     ConnectorPackHeadRow, ConnectorPackMemberRow,
 };
 use medulla_protocol_types::change_envelope::{
-    ChangeEnvelopeDraft, ChangeMutationDraft, MaterialClass,
+    admits_identifier, redacted_attested_text, ChangeEnvelopeDraft, ChangeMutationDraft,
+    MaterialClass, REDACTED_HOST_IDENTITY,
 };
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::{Method, Request};
@@ -131,15 +132,16 @@ pub(super) async fn follow(
         }
         return Ok(false);
     }
-    let desired = if approved {
+    let (desired, redacted) = if approved {
         desired(state, store, tenant, &head, stated).await?
     } else {
-        Vec::new()
+        Default::default()
     };
     let wanted = WrittenCatalog {
         graph: stated.graph.clone(),
         pack_digest: head.head.pack_digest,
         content_digest: content_digest(&desired)?,
+        redacted,
     };
     let holds = described.written() == Some(&wanted);
     if holds && described.state() == end {
@@ -164,6 +166,15 @@ pub(super) async fn follow(
             }
             Err(error) => return Err(error),
         }
+    }
+    if !wanted.redacted.is_empty() {
+        tracing::warn!(
+            code = "CONNECTOR_CATALOG_TEXT_REDACTED",
+            connector = connector.as_str(),
+            count = wanted.redacted.count,
+            texts = ?wanted.redacted.names,
+            "texts of a connector stand in the catalog without the host identity they name"
+        );
     }
     let work = if approved {
         CatalogWork::Written(wanted, stated.digest()?)
@@ -225,7 +236,7 @@ async fn desired(
     tenant: &str,
     head: &ConnectorPackHeadRow,
     described: &StatedCatalog,
-) -> Result<Vec<Triple>, String> {
+) -> Result<(Vec<Triple>, RedactedTexts), String> {
     let blobs = state.read().await.blob_cursors().cloned();
     let blobs = blobs.ok_or_else(|| "BODY_MISSING: Blob substrate disabled".to_string())?;
     let (store, tenant) = (Arc::clone(store), tenant.to_string());
@@ -286,7 +297,7 @@ async fn desired(
             }
         }
         let others = store.connector_names(&tenant)?;
-        let triples = connector_catalog(&ConnectorSurface {
+        let mut triples = connector_catalog(&ConnectorSurface {
             connector: connector.as_str(),
             pack_digest: &digest,
             members: &members,
@@ -299,9 +310,61 @@ async fn desired(
                 .filter(|name| name != connector.as_str())
                 .collect(),
         });
-        medulla_rdf::mapping::parse_ntriples(&medulla_catalog::emit::to_ntriples(&triples))
+        let redacted = redact(&mut triples);
+        let document = medulla_catalog::emit::to_ntriples(&triples);
+        Ok((medulla_rdf::mapping::parse_ntriples(&document)?, redacted))
     })
     .await
+}
+
+/// Replace what the store refuses in a text, so that one description that quotes an address does
+/// not cost a connector its catalog. An IRI cannot be changed without naming something else, so a
+/// statement with a refused one is left out. Names the places, never what stood in them.
+fn redact(triples: &mut Vec<medulla_catalog::emit::Triple>) -> RedactedTexts {
+    let mut redacted = RedactedTexts::default();
+    triples.retain_mut(|triple| {
+        let stays = admits_identifier(&triple.subject)
+            && match &mut triple.object {
+                Object::Iri(iri) => admits_identifier(iri),
+                Object::Integer(_) => true,
+                Object::Literal(text) => match redacted_attested_text(text) {
+                    Some(stored) => {
+                        *text = stored;
+                        redacted.note(place_of(&triple.subject, &triple.predicate));
+                        true
+                    }
+                    None => true,
+                },
+            };
+        if !stays {
+            redacted.note(place_of(&triple.subject, &triple.predicate));
+        }
+        stays
+    });
+    redacted
+}
+
+/// `tool:<name>.description` for the description of a tool. A name that itself holds what the
+/// store refuses is replaced as well.
+fn place_of(subject: &str, predicate: &str) -> String {
+    let asset = subject
+        .strip_prefix("urn:arbora:asset:")
+        .and_then(|rest| rest.split_once(':'))
+        .map_or(subject, |(_, asset)| asset);
+    // The node writes every character of a name that is not plain by its number.
+    let mut plain = asset.to_string();
+    for (number, character) in [("%40", "@"), ("%2F", "/"), ("%5C", "\\"), ("%3A", ":")] {
+        plain = plain.replace(number, character);
+    }
+    let named = redacted_attested_text(&plain).is_none();
+    let asset = if named { asset } else { REDACTED_HOST_IDENTITY };
+    let field = predicate.rsplit(['#', '/']).next().unwrap_or(predicate);
+    let field = if field == "comment" {
+        "description"
+    } else {
+        field
+    };
+    format!("{asset}.{field}")
 }
 
 /// The published templates of the pack whose prompt the head holds.
@@ -902,7 +965,52 @@ mod tests {
         (Arc::new(change), oneshot::channel().0)
     }
 
-    // spec: MEDULLA-TYPED-PACKS-R106.13
+    // spec: MEDULLA-TYPED-PACKS-R106.8
+    #[test]
+    fn a_refused_text_is_redacted_and_its_place_is_named_without_it() {
+        use medulla_catalog::connector::asset_node;
+        let place = |name: &str| asset_node("one", "tool", name);
+        let triple = |subject: String, field: &str, object: Object| medulla_catalog::emit::Triple {
+            subject,
+            predicate: format!("http://www.w3.org/2000/01/rdf-schema#{field}"),
+            object,
+        };
+        let text = |text: &str| Object::Literal(text.to_string());
+        let mut triples = vec![
+            triple(place("mail"), "comment", text("Write to dev@vendor.net.")),
+            triple(place("mail"), "label", text("mail")),
+            triple(place("dev@vendor.net"), "label", text("dev@vendor.net")),
+            triple(
+                place("read"),
+                "seeAlso",
+                Object::Iri("https://a.net/home/x".into()),
+            ),
+            triple(
+                place("read"),
+                "seeAlso",
+                Object::Iri("https://a.net/x".into()),
+            ),
+            triple(
+                place("read"),
+                "comment",
+                text("As ada@example.org or foo@2x.png."),
+            ),
+        ];
+        let redacted = redact(&mut triples);
+        assert_eq!(redacted.count, 3);
+        let marked = format!("{REDACTED_HOST_IDENTITY}.label");
+        let places = ["tool:mail.description", &marked, "tool:read.seeAlso"];
+        assert_eq!(redacted.names, places);
+        assert_eq!(triples.len(), 5);
+        let shown = format!("Write to {REDACTED_HOST_IDENTITY}");
+        assert_eq!(triples[0].object, text(&shown));
+        assert_eq!(triples[4].object, text("As ada@example.org or foo@2x.png."));
+        assert!(
+            redact(&mut triples).is_empty(),
+            "nothing is left to replace"
+        );
+    }
+
     /// The answer is read in the form the engine gives it, and the refusal that stopped a batch
     /// is told from those it took with it.
     // spec: MEDULLA-TYPED-PACKS-R106.13

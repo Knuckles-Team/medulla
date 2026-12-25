@@ -208,6 +208,9 @@ pub struct PackProjectionRetry {
     pub next_attempt_ms: u64,
     /// The last refusal code.
     pub code: String,
+    /// What went wrong, in words that name the place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
     /// Where the retry stands: `retrying` while attempts remain, `failed` once
     /// they do not.
     pub phase: ProjectionPhase,
@@ -287,6 +290,7 @@ pub(super) fn next_retry(
         attempt,
         next_attempt_ms: failed.now_ms.saturating_add(delay),
         code: failed.code.clone(),
+        detail: failed.detail.clone(),
         phase,
     })
 }

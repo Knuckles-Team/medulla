@@ -55,6 +55,37 @@ pub enum PackCatalogProgress {
     Withdrawn,
 }
 
+/// How many names of [`RedactedTexts`] are kept.
+pub const MAX_REDACTED_NAMES: usize = 32;
+
+/// The texts of a catalog in which a host path, a file address or an e-mail address was replaced
+/// by a fixed mark, because no graph stores one (MEDULLA-DURABLE-KERNEL-R043.7). The pack itself
+/// keeps the text as it was sent.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct RedactedTexts {
+    /// How many there are.
+    pub count: u64,
+    /// The first [`MAX_REDACTED_NAMES`] of them, as `tool:<name>.description`.
+    pub names: Vec<String>,
+}
+
+impl RedactedTexts {
+    /// Whether every text is stored as it was sent.
+    pub fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
+    /// Take one more into account.
+    pub fn note(&mut self, name: String) {
+        self.count += 1;
+        if self.names.len() < MAX_REDACTED_NAMES {
+            self.names.push(name);
+        }
+    }
+}
+
 /// What the engine holds of one connector.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -79,6 +110,12 @@ pub struct HeldPack {
     /// The code of the last failed attempt that nothing has made good since.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed_attempt: Option<String>,
+    /// What went wrong then, in words that name the place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_detail: Option<String>,
+    /// The texts of the written catalog that lack what the graph refuses to store.
+    #[serde(default, skip_serializing_if = "RedactedTexts::is_empty")]
+    pub redacted: RedactedTexts,
     /// The digest of the evidence the host named in its last statement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence_digest: Option<Digest256>,
