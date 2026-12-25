@@ -53,10 +53,12 @@ async fn make_state_with_backend(
     dir: &str,
     backend: Arc<dyn PersistenceBackend>,
 ) -> Arc<RwLock<ServerState>> {
-    backend
-        .register_graph("__commons__", "__commons__", GraphType::Commons)
-        .await
-        .expect("register mandatory commons graph");
+    medulla_server_api::request_scope::engine_work(
+        "cluster test set-up",
+        backend.register_graph("__commons__", "__commons__", GraphType::Commons),
+    )
+    .await
+    .expect("register mandatory commons graph");
     let state = medulla_raft_xshard::harness_support::make_state_with_cdc(
         dir,
         backend,
@@ -290,8 +292,7 @@ async fn three_node_cluster_replicates_and_survives_leader_failover() {
             )
             .unwrap(),
         };
-        leader
-            .client_write(req)
+        medulla_raft_xshard::harness::cluster::proposed(&leader, req)
             .await
             .unwrap_or_else(|e| panic!("write {k} via leader failed: {e}"));
     }
@@ -349,11 +350,7 @@ async fn three_node_cluster_replicates_and_survives_leader_failover() {
         )
         .unwrap(),
     };
-    nodes
-        .get(&new_leader)
-        .unwrap()
-        .handle
-        .client_write(post)
+    medulla_raft_xshard::harness::cluster::proposed(&nodes.get(&new_leader).unwrap().handle, post)
         .await
         .expect("the new leader must accept writes (cluster is live)");
     assert_eq!(
@@ -1274,6 +1271,217 @@ mod placement_admin_wire_rpc {
             }
         }
         assert!(open.is_empty(), "{open:#?}");
+        for (_, node) in replicas.nodes {
+            node.multi.stop_listener();
+            let _ = node.handle.raft.shutdown().await;
+        }
+        let _ = std::fs::remove_dir_all(&replicas.root);
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.29
+    /// A caller that lost its right while it waited proposes nothing; one that still holds it is
+    /// named by the entry on every replica.
+    #[cfg(feature = "security")]
+    #[test]
+    fn a_right_lost_before_the_proposal_proposes_nothing() {
+        let driver = medulla_server::spawn_engine_driver(|| {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(4)
+                .thread_stack_size(medulla_server::ENGINE_WORKER_STACK_BYTES)
+                .enable_all()
+                .build()
+                .expect("build engine-contract runtime");
+            runtime.block_on(rights_before_a_proposal_on_three_replicas());
+        });
+        let driver = driver.expect("spawn the engine test driver thread");
+        if let Err(error) = medulla_kernel::bounded_join::join_within(
+            driver,
+            "rights before a proposal three-node cluster test driver",
+            PLACEMENT_ADMIN_SCENARIO_TIMEOUT,
+        ) {
+            panic!("{error}");
+        }
+    }
+
+    #[cfg(feature = "security")]
+    const HOLDER: &str = "holder";
+
+    /// Give the holder these roles in the stored policy.
+    #[cfg(feature = "security")]
+    async fn hold_roles(state: &Arc<RwLock<ServerState>>, roles: &[&str]) {
+        let holder = AgentIdentity {
+            agent_id: HOLDER.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: roles.iter().map(|role| (*role).to_string()).collect(),
+        };
+        let mut state = state.write().await;
+        state
+            .isolation
+            .try_register_agent(holder)
+            .expect("the roles of the holder are stored");
+    }
+
+    /// Answer the write of `node` by the holder as the server answers a request, with `waited`
+    /// between its admission and its proposal.
+    #[cfg(feature = "security")]
+    async fn proposed_after(
+        replicas: &Replicas,
+        node: &str,
+        request_id: u64,
+        waited: impl std::future::Future<Output = ()>,
+    ) -> Response {
+        use medulla_server_router_arms_request_boundary::dispatch::request_boundary::in_scope;
+        type Context = medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+        let caller = Context::verified_for_test_as_principal(HOLDER, TENANT, &["*"]);
+        let authority =
+            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&caller)
+                .expect("the scopes of the caller");
+        let add = Method::AddNode {
+            node_id: node.to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"type": "Note"}))
+                .unwrap(),
+        };
+        let mut request = RaftRequest {
+            graph_fname: medulla_kernel::persist::sanitize(GRAPH),
+            graph_name: GRAPH.to_string(),
+            graph_type: GraphType::Global,
+            committed_at_ms: 1,
+            mutation: medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
+                format!("batch-of-{node}"),
+                request_id,
+                None,
+                authority.tenant_scope(),
+                caller.principal_persistence_id(),
+                false,
+                medulla_server_api_knob_config::RaftMutationTiming {
+                    placement_epoch: 0,
+                    fencing_token: None,
+                    created_at_ms: 1,
+                },
+            )
+            .expect("the context of the entry"),
+            command: medulla_raft_command::command::ReplicatedMutation::caller_graph(add, SECRET)
+                .expect("the command of the entry"),
+        };
+        request
+            .bind_graph_command(SECRET, medulla_direct_state::direct_state::DEFAULT_GROUP)
+            .expect("the entry names its graph");
+        let handle = &replicas.nodes[&replicas.first].handle;
+        let answer = async {
+            waited.await;
+            match handle.client_write(request).await {
+                Ok(response) => match response.native_error {
+                    Some(error) => Response::err(request_id, error),
+                    None => Response::ok(request_id, ResultPayload::Bool(true)),
+                },
+                Err(error) => Response::err(request_id, error),
+            }
+        };
+        let write = in_scope::Admission::ToWrite;
+        in_scope::answered(
+            &replicas.leader,
+            request_id,
+            &caller,
+            write,
+            Some(GRAPH),
+            answer,
+        )
+        .await
+    }
+
+    #[cfg(feature = "security")]
+    async fn rights_before_a_proposal_on_three_replicas() {
+        use medulla_identity_core_types::acl::{
+            Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+        };
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let replicas = three_replicas("rights-before-a-proposal").await;
+        let leader = &replicas.leader;
+        {
+            let store = medulla_isolation::test_scope_grant::open_rbac_store(format!(
+                "{}/policy",
+                replicas.root
+            ))
+            .expect("open the policy store");
+            let mut layer =
+                medulla_isolation::isolation::IsolationLayer::with_policy_store(Arc::new(store))
+                    .expect("an empty policy loads");
+            layer
+                .try_bootstrap_system_identity(AgentIdentity {
+                    agent_id: "engine-root".to_string(),
+                    role: AgentRole::System,
+                    teams: Vec::new(),
+                    roles: Vec::new(),
+                })
+                .expect("the first identity");
+            layer.add_role(Role::new("writer"));
+            layer.add_grant(Grant {
+                role: "writer".to_string(),
+                resource: ResourceSelector::Graph(GRAPH.to_string()),
+                action: RbacAction::Write,
+                effect: GrantEffect::Allow,
+            });
+            leader.write().await.isolation = layer;
+        }
+        let proposed = || {
+            let raft = replicas.nodes[&replicas.first].handle.raft.clone();
+            let metrics = raft.metrics();
+            let index = metrics.borrow_watched().last_log_index;
+            index
+        };
+        let held = |node: &'static str| {
+            let states: Vec<_> = replicas.states.values().cloned().collect();
+            async move {
+                let mut held = 0;
+                for state in states {
+                    let state = state.read().await;
+                    let entry = state.registry.get(GRAPH);
+                    held += usize::from(entry.is_some_and(|entry| entry.core.has_node(node)));
+                }
+                held
+            }
+        };
+
+        hold_roles(leader, &["writer"]).await;
+        let before = proposed();
+        let lost = async { hold_roles(leader, &[]).await };
+        let refused = proposed_after(&replicas, "too-late", 41, lost).await;
+        let refusal = refused.refusal_text().unwrap_or_default();
+        assert!(refusal.starts_with("ACCESS_DENIED"), "{refused:?}");
+        assert_eq!(proposed(), before, "a refused write entered the log");
+        assert_eq!(held("too-late").await, 0);
+
+        // The same write goes through on the rights it was admitted on.
+        hold_roles(leader, &["writer"]).await;
+        let kept = proposed_after(&replicas, "in-time", 42, async {}).await;
+        assert_eq!(kept.refusal_text(), None);
+        assert!(proposed() > before);
+        wait_until(Duration::from_secs(10), || async {
+            held("in-time").await == replicas.states.len()
+        })
+        .await
+        .expect("every replica applies the entry");
+
+        // A right that ends now does not take the entry back, and each replica names who wrote.
+        hold_roles(leader, &[]).await;
+        assert_eq!(held("in-time").await, replicas.states.len());
+        let person = medulla_server_api_knob_config::authority_context::VerifiedRequestContext::persistence_id_of(HOLDER);
+        for (id, state) in &replicas.states {
+            let store = state.read().await.persistence.clone().expect("a store");
+            let fname = medulla_kernel::persist::sanitize(GRAPH);
+            let record = store
+                .read_mutation_batch(&fname, "batch-of-in-time")
+                .await
+                .expect("the record can be read")
+                .unwrap_or_else(|| panic!("replica {id} has no record of the write"));
+            let actor = medulla_server_api::batch_compile::batch_actor(&record.batch);
+            assert_eq!(actor, Some(person.as_str()), "replica {id}");
+            let request =
+                medulla_protocol_types::mutation_batch::batch_request_number(&record.batch);
+            assert_eq!(request, Some(42), "replica {id}");
+        }
+        assert_eq!(held("too-late").await, 0);
         for (_, node) in replicas.nodes {
             node.multi.stop_listener();
             let _ = node.handle.raft.shutdown().await;

@@ -536,7 +536,12 @@ impl RaftHandle {
     /// FOLLOWER, openraft returns a `ForwardToLeader` error carrying the current
     /// leader id, which the caller surfaces so the client retries against the
     /// leader. Returns `Ok` only after the entry is committed AND applied here.
+    ///
+    /// The rights of the caller are asked here, after everything it waited for: a caller that
+    /// lost one proposes nothing. A right that ends later does not stop the entry
+    /// (MEDULLA-IDENTITY-R760.29).
     pub async fn client_write(&self, req: RaftRequest) -> Result<RaftResponse, String> {
+        medulla_server_api::request_scope::admit_rights()?;
         propose(&self.raft, req).await
     }
 

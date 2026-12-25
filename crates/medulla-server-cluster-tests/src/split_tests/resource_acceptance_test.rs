@@ -115,7 +115,7 @@ where
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock_blocking();
     medulla_raft_xshard::harness::trace_capture::init();
     let scenario_thread = std::thread::Builder::new()
-        .name(name.to_string())
+        .name(format!("test::{name}"))
         .stack_size(CLUSTER_ACCEPTANCE_STACK_BYTES)
         .spawn(move || {
             let runtime = tokio::runtime::Builder::new_multi_thread()

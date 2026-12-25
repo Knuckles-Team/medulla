@@ -51,13 +51,24 @@ pub enum Admitted {
     Replicated,
 }
 
+/// The name a replica writes under while it applies a committed entry of the consensus log.
+const REPLICATED_APPLY: &str = "replicated apply";
+
+/// Run `apply`, which applies committed entries of the consensus log. The rights of a proposer
+/// are asked before its entry is proposed; afterwards every replica stores the entry alike
+/// (MEDULLA-IDENTITY-R760.29). Nothing a client sends may choose this: only the state machine
+/// calls it, and `governance_guard` counts its callers.
+pub async fn apply_of_the_log<F: Future>(apply: F) -> F::Output {
+    engine_work(REPLICATED_APPLY, apply).await
+}
+
 /// [`watched`], with every commit of `request` held against what it was admitted to.
 pub async fn watched_as<F: Future>(admitted: Admitted, request: F) -> (F::Output, bool) {
     use medulla_semantic_index::unreadable::Watched;
     match admitted {
         Admitted::ToWrite(rights) => Watched::new(request).on_rights(rights).await,
         Admitted::ToRead => Watched::new(request).on_reading().await,
-        Admitted::Replicated => Watched::engine("replicated apply", request).await,
+        Admitted::Replicated => Watched::engine(REPLICATED_APPLY, request).await,
     }
 }
 
