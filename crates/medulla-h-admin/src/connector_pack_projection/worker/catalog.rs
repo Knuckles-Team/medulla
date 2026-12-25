@@ -273,7 +273,7 @@ async fn desired(
             let kind = match asset.kind {
                 MemberKind::Tool(_) => Some(AssetKind::Tool),
                 MemberKind::Skill => Some(AssetKind::Skill),
-                MemberKind::Prompt(_) => None,
+                MemberKind::Prompt(_) | MemberKind::Resource => None,
             };
             if let Some(kind) = kind {
                 names.insert(member.component_id, (kind, asset.name.clone()));
@@ -428,10 +428,15 @@ fn asset(
     targets: Vec<String>,
     stricter: &BTreeMap<&str, ToolAction>,
 ) -> Result<Member, String> {
-    let name = member_name(member.kind, &member.uri)?;
+    // A resource is asked for by its whole URI.
+    let name = match member.kind {
+        PackEntryKind::Resource => member.uri.clone(),
+        kind => member_name(kind, &member.uri)?,
+    };
     let kind = match member.kind {
         PackEntryKind::Prompt => MemberKind::Prompt(targets),
         PackEntryKind::Skill => MemberKind::Skill,
+        PackEntryKind::Resource => MemberKind::Resource,
         _ => {
             let stated = stricter.get(name.as_str()).copied();
             MemberKind::Tool(action(effect_of_pack(entry)).stricter(stated))

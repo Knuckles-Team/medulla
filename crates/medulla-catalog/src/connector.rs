@@ -74,9 +74,11 @@ pub enum MemberKind {
     Prompt(Vec<String>),
     /// A skill.
     Skill,
+    /// A resource the server hands out under a URI, which is its name here.
+    Resource,
 }
 
-/// One tool, prompt or skill the current head of the pack publishes.
+/// One tool, prompt, skill or resource the current head of the pack publishes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
     /// What it is.
@@ -311,6 +313,8 @@ impl Catalog<'_> {
             MemberKind::Tool(_) => ("tool", "ToolAsset"),
             MemberKind::Prompt(_) => ("prompt", "PromptAsset"),
             MemberKind::Skill => ("skill", "SkillAsset"),
+            // Not `resource`: that is a source of records, which has fields and a key.
+            MemberKind::Resource => ("mcp-resource", "ResourceAsset"),
         };
         let node = self.asset(kind, class, &member.name, &member.digest);
         self.comment(&node, member.description.as_deref());
@@ -321,7 +325,7 @@ impl Catalog<'_> {
                 self.cat(&connector, "lineageTo", &node);
             }
             MemberKind::Prompt(targets) => self.prompt_targets(&node, targets),
-            MemberKind::Skill => {}
+            MemberKind::Skill | MemberKind::Resource => {}
         }
     }
 
@@ -648,12 +652,19 @@ mod tests {
                 digest: "s".into(),
                 description: None,
             },
+            Member {
+                kind: MemberKind::Resource,
+                name: "data://demo/orders".into(),
+                digest: "r".into(),
+                description: None,
+            },
         ];
         let triples = catalog(&members, &Value::Null, &[]);
         for (kind, name, digest) in [
             ("tool", "list orders", "digest-of-list orders"),
             ("prompt", "triage", "p"),
             ("skill", "refund", "s"),
+            ("mcp-resource", "data://demo/orders", "r"),
         ] {
             let node = asset_node("demo", kind, name);
             let one = |local: &str| values(&triples, &node, &format!("{CP}{local}"));

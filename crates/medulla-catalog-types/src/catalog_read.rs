@@ -22,13 +22,14 @@ pub const CATALOG_INVALID_ARGUMENT: &str = "INVALID_ARGUMENT";
 
 /// The kinds of catalog asset a browse or a search may name: the local names of the classes
 /// below `cat:Asset` in the catalog ontology.
-pub const CATALOG_ASSET_KINDS: [&str; 26] = [
+pub const CATALOG_ASSET_KINDS: [&str; 27] = [
     "Catalog",
     "DataResource",
     "Field",
     "ToolAsset",
     "PromptAsset",
     "SkillAsset",
+    "ResourceAsset",
     "AgentAsset",
     "AgentTemplateAsset",
     "A2AAgentAsset",

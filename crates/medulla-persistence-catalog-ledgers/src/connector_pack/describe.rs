@@ -56,7 +56,7 @@ pub trait ConnectorPackDescribeExt {
     /// Every connector of the tenant that has a pack.
     fn connector_names(&self, tenant_id: &str) -> Result<Vec<String>, String>;
 
-    /// The published tools, prompts and skills of the current head with their components.
+    /// The published tools, prompts, skills and resources of the current head with their components.
     fn published_pack_assets(
         &self,
         tenant_id: &str,
@@ -206,7 +206,10 @@ impl ConnectorPackDescribeExt for AgentLibraryStore {
         for member in self.connector_pack_members(tenant_id, connector)? {
             let asset = matches!(
                 member.kind,
-                PackEntryKind::Tool | PackEntryKind::Prompt | PackEntryKind::Skill
+                PackEntryKind::Tool
+                    | PackEntryKind::Prompt
+                    | PackEntryKind::Skill
+                    | PackEntryKind::Resource
             );
             if !asset || member.lifecycle != AgentLibraryLifecycle::Published {
                 continue;
