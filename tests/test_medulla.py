@@ -211,6 +211,14 @@ def test_vf2_subgraph_match(clean_graph):
     pattern.nodes.add("P2", {"type": "function"})
     pattern.edges.add("P1", "P2", {})
 
+    # An edge without a time of its own holds from the time it was written.
+    for stored in (
+        clean_graph.edges.properties("A", "B"),
+        pattern.edges.properties("P1", "P2"),
+    ):
+        (edge,) = stored if isinstance(stored, list) else [stored]
+        assert edge["valid_from"] == edge["tx_from"]
+
     # Pass the pattern client to vf2_subgraph_match (client handles sending
     # pattern_graph_name)
     result = clean_graph.graph.vf2_subgraph_match(pattern)
