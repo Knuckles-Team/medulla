@@ -241,7 +241,8 @@ impl VersionState {
                             })
                             .unwrap_or_else(|| properties_msgpack.clone())
                     };
-                    let part = (upsert && self.lacks_the_row(&id)).then(|| over(self.parts.get(&id)));
+                    let part =
+                        (upsert && self.lacks_the_row(&id)).then(|| over(self.parts.get(&id)));
                     let row = if upsert {
                         over(self.nodes.get(&id))
                     } else {
@@ -1330,7 +1331,8 @@ mod tests {
         let upsert = |id: &str, value: &str| {
             batch(serde_json::json!([{"op": "upsert_node", "id": id, "properties": text(value)}]))
         };
-        let row = |title: &str| rmp_serde::to_vec_named(&serde_json::json!({"title": title})).unwrap();
+        let row =
+            |title: &str| rmp_serde::to_vec_named(&serde_json::json!({"title": title})).unwrap();
         let add = |id: &str| Method::AddNode {
             node_id: id.into(),
             properties_msgpack: row("whole"),
@@ -1367,7 +1369,10 @@ mod tests {
             ("new", serde_json::json!({"title": "created"})),
             ("part", serde_json::json!({"title": "base", "text": "two"})),
             ("removed", text("four")),
-            ("replaced", serde_json::json!({"title": "whole", "text": "three"})),
+            (
+                "replaced",
+                serde_json::json!({"title": "whole", "text": "three"}),
+            ),
             ("there", serde_json::json!({"title": "base"})),
         ];
         assert_eq!(rows, expected.map(|(id, row)| (id.to_string(), row)));
