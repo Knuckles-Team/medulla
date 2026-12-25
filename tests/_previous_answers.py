@@ -28,12 +28,13 @@ def installed_answers() -> dict[str, Schema]:
     import medulla.generated as generated
     from medulla.generated import _runtime, models
 
+    every_model = {name: getattr(models, name) for name in dir(models)}
     answers: dict[str, Schema] = {}
     for module_info in pkgutil.iter_modules(generated.__path__):
         if module_info.name == "models":
             continue
         module = importlib.import_module(f"medulla.generated.{module_info.name}")
-        names = {**vars(models), "_models": models, **vars(module)}
+        names = {**every_model, "_models": models, **vars(module)}
         for name, function in vars(module).items():
             if not inspect.isfunction(function) or not name.startswith(
                 ("send_", "decode_")

@@ -79,8 +79,8 @@ def _rust_enums() -> dict[str, list[set[str]]]:
 
 def _python_enums() -> list[tuple[str, type[enum.Enum]]]:
     out = []
-    for info in pkgutil.iter_modules(generated_pkg.__path__):
-        module = importlib.import_module(f"medulla.generated.{info.name}")
+    for info in pkgutil.walk_packages(generated_pkg.__path__, "medulla.generated."):
+        module = importlib.import_module(info.name)
         for name, obj in vars(module).items():
             if (
                 isinstance(obj, type)
