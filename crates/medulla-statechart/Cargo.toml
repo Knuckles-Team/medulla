@@ -29,6 +29,7 @@ medulla-types = { path = "../medulla-types" }
 # Unconditional for the same reason `redb` is: durability is this crate's reason
 # to exist, so there is no configuration that ships without them.
 medulla-storage = { path = "../medulla-storage" }
+medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-transaction = { path = "../medulla-transaction" }
 
 serde = { version = "1.0", features = ["derive"] }

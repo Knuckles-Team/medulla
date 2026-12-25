@@ -148,6 +148,8 @@ mod identity_bootstrap_tests;
 #[cfg(all(test, feature = "security"))]
 mod identity_store_tests;
 #[cfg(all(test, feature = "security"))]
+mod kept_rights_tests;
+#[cfg(all(test, feature = "security"))]
 mod structure_tests;
 
 /// Isolation policy engine.

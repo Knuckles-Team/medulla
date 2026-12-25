@@ -66,8 +66,10 @@ macro_rules! persistence_native {
             done,
         };
         self.enqueue(graph_fname, cmd, "claim-capability mint").await?;
-        rx.await
-            .map_err(|_| "redb writer dropped claim-capability mint completion".to_string())?
+        let committed = rx
+            .await
+            .map_err(|_| "redb writer dropped claim-capability mint completion".to_string())?;
+        noted(graph_fname, committed)
     }
 
     /// Execute the linearizable native WorkItem claim-capability verification
@@ -108,8 +110,10 @@ macro_rules! persistence_native {
             done,
         };
         self.enqueue(graph_fname, cmd, "development-lane commit").await?;
-        rx.await
-            .map_err(|_| "redb writer dropped development-lane commit completion".to_string())?
+        let committed = rx
+            .await
+            .map_err(|_| "redb writer dropped development-lane commit completion".to_string())?;
+        noted(graph_fname, committed)
     }
 
     async fn commit_capacity_lease(
@@ -124,8 +128,10 @@ macro_rules! persistence_native {
             done,
         };
         self.enqueue(graph_fname, cmd, "capacity lease commit").await?;
-        rx.await
-            .map_err(|_| "redb writer dropped capacity lease completion".to_string())?
+        let committed = rx
+            .await
+            .map_err(|_| "redb writer dropped capacity lease completion".to_string())?;
+        noted(graph_fname, committed)
     }
 
     async fn read_capacity_status(

@@ -444,6 +444,12 @@ pub enum Cmd {
         write: Box<medulla_transaction::OutboxWrite>,
         done: oneshot::Sender<Result<medulla_transaction::OutboxWriteReply, String>>,
     },
+    /// A write of a request. The writer asks the rights of its caller when the write is its turn
+    /// (MEDULLA-IDENTITY-R760.29).
+    Held {
+        rights: medulla_semantic_index::commit_rights::RightsAtCommit,
+        write: Box<Cmd>,
+    },
     /// Commit what is buffered and end the writer thread.
     Shutdown,
     // ── Raft log/meta (CONCEPT:MEDULLA-KG.storage.one-fsync-covers-raft) — all on the writer thread because redb
@@ -629,4 +635,79 @@ pub enum Cmd {
         cursor: medulla_store_apply::redb_store::scrub::ScrubCursor,
         done: oneshot::Sender<Result<(), String>>,
     },
+}
+
+impl Cmd {
+    /// This command with the rights of the running request, when the request stores with it what
+    /// its caller sent. The records of the engine about a request and a replicated apply go
+    /// without.
+    pub(super) fn held(self) -> Self {
+        #[cfg(feature = "raft")]
+        if medulla_kernel::kernel::dispatch_support::is_replicated_apply() {
+            return self;
+        }
+        let rights = medulla_semantic_index::unreadable::rights_at_commit();
+        let sent_by_the_caller = match &self {
+            Self::Mutation { .. }
+            | Self::RegisterGraph { .. }
+            | Self::CrossModalCommit { .. }
+            | Self::CrossModalBatchCommit { .. }
+            | Self::MutationBatchCommit { .. }
+            | Self::ChangeEnvelopeCommit { .. }
+            | Self::ChangeEnvelopesCommit { .. }
+            | Self::MintWorkItemClaimCapability { .. }
+            | Self::VerifyWorkItemClaimCapability { .. }
+            | Self::CommitDevelopmentLane { .. }
+            | Self::CommitCapacityLease { .. }
+            | Self::MutationOutboxSubscribe { .. }
+            | Self::MutationOutboxClaim { .. }
+            | Self::MutationOutboxAck { .. }
+            | Self::MutationOutboxRelease { .. }
+            | Self::MutationOutboxWrite { .. } => true,
+            #[cfg(feature = "compute-dist")]
+            Self::MatViewPut { .. } => true,
+            #[cfg(feature = "matview")]
+            Self::PlanMatViewPut { .. } | Self::PlanMatViewDelete { .. } => true,
+            _ => false,
+        };
+        if rights.is_empty() || !sent_by_the_caller {
+            return self;
+        }
+        Self::Held {
+            rights,
+            write: Box::new(self),
+        }
+    }
+
+    /// Answer a held write with `refusal`. A caller that is gone takes no answer.
+    pub(super) fn refuse(self, refusal: String) {
+        match self {
+            Self::Mutation { done, .. }
+            | Self::RegisterGraph { done, .. }
+            | Self::CrossModalCommit { done, .. }
+            | Self::MutationOutboxSubscribe { done, .. }
+            | Self::MutationOutboxRelease { done, .. } => drop(done.send(Err(refusal))),
+            #[cfg(feature = "compute-dist")]
+            Self::MatViewPut { done, .. } => drop(done.send(Err(refusal))),
+            #[cfg(feature = "matview")]
+            Self::PlanMatViewPut { done, .. } | Self::PlanMatViewDelete { done, .. } => {
+                drop(done.send(Err(refusal)));
+            }
+            Self::CrossModalBatchCommit { done, .. } | Self::MutationBatchCommit { done, .. } => {
+                drop(done.send(Err(refusal)));
+            }
+            Self::ChangeEnvelopeCommit { done, .. } => drop(done.send(Err(refusal))),
+            Self::ChangeEnvelopesCommit { done, .. } => drop(done.send(Err((0, refusal)))),
+            Self::MintWorkItemClaimCapability { done, .. }
+            | Self::VerifyWorkItemClaimCapability { done, .. } => drop(done.send(Err(refusal))),
+            Self::CommitDevelopmentLane { done, .. } | Self::CommitCapacityLease { done, .. } => {
+                drop(done.send(Err(refusal)));
+            }
+            Self::MutationOutboxClaim { done, .. } => drop(done.send(Err(refusal))),
+            Self::MutationOutboxAck { done, .. } => drop(done.send(Err(refusal))),
+            Self::MutationOutboxWrite { done, .. } => drop(done.send(Err(refusal))),
+            // `held` wraps no other command; dropping one answers its waiter with an error.
+            other => drop(other),
+        }
+    }
 }

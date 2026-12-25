@@ -32,6 +32,8 @@ mod client_session;
 mod data_product;
 mod delegation_record;
 mod governance_record;
+#[cfg(feature = "redb")]
+mod kept_rights;
 mod mfa_totp;
 mod policy_bundle;
 mod refusal_contract;

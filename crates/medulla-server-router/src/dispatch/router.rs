@@ -1,4 +1,5 @@
 use crate::dispatch::*;
+use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_server_api::handlers::{
     DispatchCtx, DispatchHeader, HandlerFuture, HandlerRegistry, MethodHandler,
 };
@@ -377,6 +378,30 @@ fn analytical_query_job(
     method
 }
 
+/// The answer to a write that `refusal` stopped because its caller lost a right while it waited
+/// (MEDULLA-IDENTITY-R760.29). When the caller no longer writes `graph`, sending the request again
+/// can not help, so it is told that instead.
+async fn lost_right(
+    state: &RwLock<ServerState>,
+    caller: Option<&str>,
+    graph: Option<&str>,
+    refusal: String,
+) -> String {
+    use medulla_server_api::request_scope::JUDGED_ANEW;
+    let Some(graph) = graph.filter(|_| refusal.contains(JUDGED_ANEW)) else {
+        return refusal;
+    };
+    let write = medulla_isolation::isolation::AccessLevel::Write;
+    let state = state.read().await;
+    let denied = medulla_server_auth::access::graph_denial(&state, caller, graph, write);
+    match (denied, refusal.split_once(": ")) {
+        (Some(denied), Some((_, reason))) => {
+            format!("{denied}: {}", reason.replace(JUDGED_ANEW, ""))
+        }
+        _ => refusal,
+    }
+}
+
 async fn dispatch_request_method_inner(
     state: &Arc<RwLock<ServerState>>,
     req: Judged<'_>,
@@ -418,46 +443,27 @@ async fn dispatch_request_method_inner(
             retargeted = Some(target.clone());
         }
     }
-    // MEDULLA-FEDERATED-QUERY-R752.1: an N-Quads or TriG body that names other graphs commits as
-    // one atomic write across those graphs, through the SPARQL update coordinator.
-    #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
-    if let Method::AddTriples {
-        turtle,
-        ntriples,
-        nquads,
-        trig,
-        replace_named,
-    } = &method
-    {
-        if let Some(response) =
-            medulla_server_graph_served_methods::dispatch::sparql_update::coordinated_dataset_add_triples(
-                state,
-                req.id,
-                verified_context,
-                &req.graph,
-                [
-                    turtle.as_str(),
-                    ntriples.as_str(),
-                    nquads.as_str(),
-                    trig.as_str(),
-                ],
-                *replace_named,
-            )
-            .await
-        {
-            return response;
-        }
-    }
     // Every counted write names its verified principal to the durable commit it makes
     // (MEDULLA-IDENTITY-R700.7), whichever plane handles it: graph, change-envelope and
     // cross-modal commits all read the scope where they commit.
     let counts_as_write = medulla_server_auth::access::requires_write(&method);
+    let writes_the_graph = counts_as_write
+        && matches!(
+            medulla_server_api_knob_config::batch_compile::canonical::domain_for(
+                &method,
+                medulla_mutation_types::mutation_scope::MutationSurface::Graph
+            ),
+            DurabilityDomain::GraphRows
+                | DurabilityDomain::GraphSnapshot
+                | DurabilityDomain::RdfDataset
+                | DurabilityDomain::CrossModal
+        );
     let req = DispatchHeader {
         id: req.id,
         graph: retargeted.unwrap_or(req.graph),
         agent_id: req.agent_id,
     };
-    let dispatch = async {
+    let dispatch = medulla_server_api::request_scope::hop(|| async {
         let ctx = DispatchCtx {
             state,
             req: &req,
@@ -465,6 +471,37 @@ async fn dispatch_request_method_inner(
             state_machine_authorized: authority.state_machine_authorized(),
             identity_bootstrap: authority.identity_bootstrap(),
         };
+        // MEDULLA-FEDERATED-QUERY-R752.1: an N-Quads or TriG body that names other graphs commits as
+        // one atomic write across those graphs, through the SPARQL update coordinator.
+        #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+        if let Method::AddTriples {
+            turtle,
+            ntriples,
+            nquads,
+            trig,
+            replace_named,
+        } = &method
+        {
+            use medulla_server_graph_served_methods::dispatch::sparql_update::coordinated_dataset_add_triples;
+            let several = medulla_server_api::request_scope::hop(|| {
+                coordinated_dataset_add_triples(
+                    state,
+                    req.id,
+                    verified_context,
+                    &req.graph,
+                    [
+                        turtle.as_str(),
+                        ntriples.as_str(),
+                        nquads.as_str(),
+                        trig.as_str(),
+                    ],
+                    *replace_named,
+                )
+            });
+            if let Some(response) = several.await {
+                return response;
+            }
+        }
         let method = match method_handler_registry().dispatch(ctx, method).await {
             ControlFlow::Break(response) => return response,
             ControlFlow::Continue(method) => method,
@@ -491,8 +528,20 @@ async fn dispatch_request_method_inner(
             method,
         ))
         .await
+    });
+    // MEDULLA-IDENTITY-R760.29: the store asks these again when the write is its turn. A
+    // replicated apply was admitted where it was proposed.
+    let rights = if counts_as_write && !authority.state_machine_authorized() {
+        medulla_server_api::request_scope::admitted_rights(
+            state,
+            verified_context.agent_id(),
+            Some(verified_context),
+        )
+        .await
+    } else {
+        None
     };
-    let (response, unreadable) = medulla_server_api::request_scope::watched(async {
+    let (response, unreadable) = medulla_server_api::request_scope::watched_on(rights, async {
         let response = if counts_as_write {
             medulla_server_api::request_scope::with_writer(
                 verified_context.principal().to_string(),
@@ -504,7 +553,16 @@ async fn dispatch_request_method_inner(
         };
         // MEDULLA-DURABLE-KERNEL-R086.13: a commit refused for an unreadable row answers with
         // that refusal, also when a handler wrapped it.
-        match medulla_server_api::request_scope::refused_for_rows() {
+        let refused = medulla_server_api::request_scope::refused_for_rows().map(str::to_string);
+        let refused = match medulla_server_api::request_scope::refused_for_rights() {
+            Some(refusal) if refused.is_none() && response.error.is_some() => {
+                let caller = Some(verified_context.agent_id());
+                let graph = writes_the_graph.then_some(req.graph.as_str());
+                Some(lost_right(state, caller, graph, refusal).await)
+            }
+            _ => refused,
+        };
+        match refused {
             Some(refusal) if response.error.is_some() => Response::err(req.id, refusal),
             _ => response,
         }

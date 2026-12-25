@@ -212,3 +212,83 @@ fn concurrent_cas_has_exactly_one_winner() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+struct Lost(std::sync::atomic::AtomicBool);
+
+impl medulla_semantic_index::commit_rights::CommitRights for Lost {
+    fn still_stand(&self) -> Result<(), String> {
+        match self.0.load(std::sync::atomic::Ordering::Acquire) {
+            true => Err("WRITE_CONFLICT: lost".to_string()),
+            false => Ok(()),
+        }
+    }
+}
+
+/// A write that waits behind another writer of the file is asked for its rights when it is its
+/// turn, not before the wait.
+// spec: MEDULLA-IDENTITY-R760.29
+#[test]
+fn a_key_written_after_a_wait_needs_the_rights_its_caller_holds_then() {
+    use medulla_kernel::test_rendezvous::recv_within;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+
+    let dir = tmp_dir("kept-rights");
+    let store = KvStore::open(Some(dir.to_str().unwrap())).unwrap();
+    let Backend::Redb(durable) = &store.backend else {
+        panic!("the store is durable");
+    };
+    let batch = |namespace: &str| {
+        let context = VerifiedRequestContext::verified_for_test_in_tenant("alice", "acme");
+        let authority = CarrierAuthority::from_verified(&context).unwrap();
+        let method = Method::KvPut {
+            namespace: namespace.to_string(),
+            key: "k".to_string(),
+            value: b"v".to_vec(),
+            shared: false,
+        };
+        compile_kv_batch(&store, 1, &authority, ("owner", namespace), &method).unwrap()
+    };
+    let (first, second) = (batch("first"), batch("second"));
+    let put_second = || {
+        durable.admit_batch(&second.0, second.1, |write| {
+            write_kv_row(write, "second", "k", Some(b"v"))
+        })
+    };
+    let rights = Arc::new(Lost(std::sync::atomic::AtomicBool::new(false)));
+    let (inside, entered) = std::sync::mpsc::sync_channel(1);
+    let (release, released) = std::sync::mpsc::sync_channel::<()>(1);
+    let first = &first;
+    let refused = std::thread::scope(|scope| {
+        scope.spawn(move || {
+            durable
+                .admit_batch(&first.0, first.1, |write| {
+                    inside.send(()).unwrap();
+                    recv_within(&released, "the test releasing the first writer");
+                    write_kv_row(write, "first", "k", Some(b"v"))
+                })
+                .unwrap();
+        });
+        recv_within(&entered, "the first writer holding the file");
+        let waiting = scope.spawn(|| {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap();
+            let write =
+                medulla_server_api::request_scope::watched_on(Some(rights.clone()), async {
+                    put_second()
+                });
+            runtime.block_on(write).0
+        });
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        rights.0.store(true, std::sync::atomic::Ordering::Release);
+        release.send(()).unwrap();
+        waiting.join().unwrap()
+    });
+    assert_eq!(refused, Err("WRITE_CONFLICT: lost".to_string()));
+    assert_eq!(store.get("second", "k").unwrap(), None);
+    assert_eq!(store.get("first", "k").unwrap(), Some(b"v".to_vec()));
+    // The refusal is no answer the store keeps: the same write stands once it is allowed.
+    put_second().unwrap();
+    assert_eq!(store.get("second", "k").unwrap(), Some(b"v".to_vec()));
+    let _ = std::fs::remove_dir_all(&dir);
+}

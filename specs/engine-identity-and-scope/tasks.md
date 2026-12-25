@@ -533,3 +533,9 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: ACCESS_DENIED.
   - Release: 3.3.7.
   - Accept: `pytest tests/identity/test_cluster_row_judgement_served.py`.
+- [ ] T3485 [US1] MEDULLA-IDENTITY-R760.29 Ask the rights of a caller again when its write is its turn
+  - Files: `crates/medulla-semantic-index/src/commit_rights.rs`, `crates/medulla-isolation/src/rbac_persist/kept_rights.rs`, `crates/medulla-server-router/src/dispatch/dispatch_e2e_tests/identity/kept_rights.rs`.
+  - Outcome: a write that waited stores nothing for a caller that lost a right
+  - Refusal triggers: WRITE_CONFLICT, ACCESS_DENIED, DELEGATION_INVALID, ENGINE_UNAVAILABLE.
+  - Release: 3.3.6.
+  - Accept: `cargo nextest run -p medulla-server-router kept_rights`.

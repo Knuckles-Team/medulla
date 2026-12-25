@@ -71,6 +71,12 @@ fn names_a_held_tenant(held: &HashSet<String>, role: &str) -> bool {
         .any(|name| is_one_tenant_role(store_role_id(name), denied))
 }
 
+/// Whether `grant` speaks of a holder of the expanded roles `held`.
+fn names(held: &HashSet<String>, grant: &Grant) -> bool {
+    held.contains(&grant.role)
+        || (grant.effect == GrantEffect::Deny && names_a_held_tenant(held, &grant.role))
+}
+
 /// Whether two tenant roles are the role of one tenant: the same id, the plain id and the digest
 /// of one tenant, or the id and the verified scope of one tenant.
 fn is_one_tenant_role(left: &str, right: &str) -> bool {
@@ -193,6 +199,24 @@ impl RbacPolicy {
         out
     }
 
+    /// Whether a holder of `role_names` keeps under `later` everything this policy gave: every
+    /// role it reached, every Allow that named it, and no Deny that is new.
+    pub(crate) fn kept_by<S: AsRef<str>>(&self, later: &Self, role_names: &[S]) -> bool {
+        let held = self.expand_roles(role_names);
+        let reached = later.expand_roles(role_names);
+        held.is_subset(&reached)
+            && self
+                .grants
+                .iter()
+                .filter(|grant| grant.effect == GrantEffect::Allow && names(&held, grant))
+                .all(|grant| later.grants.contains(grant))
+            && !later.grants.iter().any(|grant| {
+                grant.effect == GrantEffect::Deny
+                    && names(&reached, grant)
+                    && !self.grants.contains(grant)
+            })
+    }
+
     /// Evaluate the policy for an agent's `role_names` against `(resource, action)`.
     /// Returns the winning [`GrantEffect`], or `None` when NO grant applies (the
     /// caller treats `None` as deny — rule 1, default-deny).
@@ -209,9 +233,7 @@ impl RbacPolicy {
             if g.action != action || !g.resource.matches(resource) {
                 continue;
             }
-            let named = expanded.contains(&g.role)
-                || (g.effect == GrantEffect::Deny && names_a_held_tenant(&expanded, &g.role));
-            if !named {
+            if !names(&expanded, g) {
                 continue;
             }
             let spec = g.resource.specificity();

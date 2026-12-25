@@ -568,6 +568,11 @@ impl StatechartStore {
                 Ok((replayed, true))
             }
             Begin::Apply { source_version } => {
+                // MEDULLA-IDENTITY-R760.29: the write is its turn now.
+                if let Err(refusal) = medulla_semantic_index::unreadable::admit_rights() {
+                    write.abort().map_err(redb_err)?;
+                    return Err(redb_err(refusal));
+                }
                 let owner_write = write.owner_rows(&self.owner, batch).map_err(redb_err)?;
                 {
                     let mut table = owner_write.open_table(INSTANCES).map_err(redb_err)?;
@@ -584,6 +589,7 @@ impl StatechartStore {
                     )
                     .map_err(redb_err)?;
                 self.mutations.commit(write, batch).map_err(redb_err)?;
+                medulla_semantic_index::unreadable::note_stored("statecharts");
                 Ok((instance.clone(), false))
             }
         }

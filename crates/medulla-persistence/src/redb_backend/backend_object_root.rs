@@ -124,7 +124,8 @@ impl RedbBackend {
             owner,
             incarnation,
             done,
-        };
+        }
+        .held();
         let tx = self.shard_for(graph_fname).tx.clone();
         tokio::task::spawn_blocking(move || tx.send(cmd).map_err(|_| ()))
             .await
