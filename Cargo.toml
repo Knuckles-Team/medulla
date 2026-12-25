@@ -2755,6 +2755,14 @@ codegen-units = 16
 opt-level = "s"
 panic = "unwind"
 
+# The engine module of the wheel (`medulla.engine`, MEDULLA-CONTRACT-R053.8.1). It answers tables,
+# signs requests and encodes them, so it is built for size. At level 3 with one unit a single
+# compiler needs 7 to 9 GB for the `Method` codec. The numeric module computes and stays in `release`.
+[profile.release-module]
+inherits = "release"
+opt-level = "s"
+codegen-units = 16
+
 [profile.release-tiny]
 inherits = "release"
 opt-level = "z"
