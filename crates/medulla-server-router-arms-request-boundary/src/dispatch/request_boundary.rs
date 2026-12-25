@@ -3,12 +3,12 @@ use crate::dispatch::*;
 use medulla_server_consensus::dispatch::consensus::propose_native_mutation;
 #[cfg(feature = "raft")]
 use medulla_server_graph::dispatch::change_envelope::multi_graph_batch_update;
-use medulla_server_graph_request_boundary::dispatch::policy_door::Judged;
 use medulla_server_graph_request_boundary::dispatch::request_boundary::preflight::{
     preflight_rdf_body_bound, preflight_request_msgpack,
 };
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 use medulla_server_graph_request_boundary::dispatch::shared::validate_graph_create_type;
+use medulla_server_graph_request_boundary::dispatch::{graph_right, policy_door::Judged};
 #[cfg(all(feature = "sparql-http", feature = "raft"))]
 use medulla_server_graph_served_methods::dispatch::sparql_update::{
     coordinated_rdf_graph_write, coordinated_sparql_http_update,
@@ -376,6 +376,14 @@ pub async fn dispatch_preamble_checks<'a>(
     // replicated command never carries one.
     #[cfg(feature = "security")]
     stamp_identity_request(state, &mut req, verified_context, state_machine_authorized).await?;
+
+    // MEDULLA-IDENTITY-R779.3: the right to each graph the request names, before anything opens or
+    // reads one, waits for one or judges an argument.
+    if !state_machine_authorized {
+        if let Some(refused) = graph_right::refusal(state, &req, verified_context).await {
+            return Err(Box::new(Response::err(req.id, refused)));
+        }
+    }
 
     // MEDULLA-DURABLE-KERNEL-R086.12: a write waits for its graph here, before the first step
     // that reads the graph, takes a lane or proposes a command.

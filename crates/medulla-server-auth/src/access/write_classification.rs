@@ -41,6 +41,7 @@
 //! own mirrored lockstep feature there instead, like `jobs`/`statechart`), so
 //! `Method::ServedModality` genuinely does not exist without this crate's own
 //! `modality-serving` feature; that one arm keeps its cfg gate.
+use medulla_isolation::isolation::AccessLevel;
 use medulla_protocol_types::protocol::CypherMode;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::MethodWriteFamily;
@@ -399,6 +400,31 @@ fn requires_write_learning_surface(method: &Method) -> Option<bool> {
         return Some(true);
     }
     None
+}
+
+/// The right a method needs to the graph it runs on.
+pub fn graph_op_access_level(method: &Method) -> AccessLevel {
+    // TsAppend used to self-route before this boundary, which accidentally classified
+    // it as neither a graph read nor write. It is now graph-scoped and requires the
+    // same Write ACL as every other mutation; so do the other two `series.redb`
+    // mutations, TsEvict/TsDeleteSeries (retention) -- a Read-only caller must not be
+    // able to evict points or delete a whole series any more than they could append
+    // to one. All other Ts methods (including the read-only TsListSeries enumeration)
+    // require only Read.
+    if requires_write(method)
+        || matches!(
+            method,
+            Method::TsAppend { .. }
+                | Method::TsEvict { .. }
+                | Method::TsDeleteSeries { .. }
+                | Method::TsDefineSeries { .. }
+                | Method::TsDefineStateSpace { .. }
+        )
+    {
+        AccessLevel::Write
+    } else {
+        AccessLevel::Read
+    }
 }
 
 /// Whether a graph-targeted method mutates the target graph (Write) or only

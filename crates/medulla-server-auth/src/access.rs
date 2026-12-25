@@ -61,7 +61,7 @@ impl OwnerScopedCall<'_> {
 }
 
 mod write_classification;
-pub use write_classification::requires_write;
+pub use write_classification::{graph_op_access_level, requires_write};
 
 /// Path-scoped access of the source methods (MEDULLA-SCM-R007).
 pub mod path_grant;
@@ -151,7 +151,18 @@ pub fn absent_graph_refusal(
     graph_name: &str,
     access: AccessLevel,
 ) -> String {
-    let as_foreign = check_graph_access(
+    foreign_graph_denial(isolation, caller, graph_name, access)
+        .unwrap_or_else(|| format!("GRAPH_NOT_FOUND: Graph '{graph_name}' not found"))
+}
+
+/// Why `caller` could not use a graph `graph_name` it has no share in; `None` when it could.
+fn foreign_graph_denial(
+    isolation: &IsolationLayer,
+    caller: Option<&str>,
+    graph_name: &str,
+    access: AccessLevel,
+) -> Option<String> {
+    check_graph_access(
         isolation,
         caller,
         graph_name,
@@ -159,10 +170,22 @@ pub fn absent_graph_refusal(
         None,
         None,
         access,
-    );
-    match as_foreign {
-        Err(denied) => denied,
-        Ok(()) => format!("GRAPH_NOT_FOUND: Graph '{graph_name}' not found"),
+    )
+    .err()
+}
+
+/// [`graph_denial`] that refuses a graph nobody created in the same words. `None` for such a
+/// graph means that the caller could use one of that name (MEDULLA-IDENTITY-R779.3).
+pub fn graph_right_refusal(
+    state: &medulla_server_api::state::ServerState,
+    caller: Option<&str>,
+    graph_name: &str,
+    access: AccessLevel,
+) -> Option<String> {
+    if state.registry.exists(graph_name) {
+        graph_denial(state, caller, graph_name, access)
+    } else {
+        foreign_graph_denial(&state.isolation, caller, graph_name, access)
     }
 }
 

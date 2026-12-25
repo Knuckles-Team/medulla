@@ -31,7 +31,7 @@ pub const GOVERNED: [&str; 6] = [
 pub const PLAIN_WRITES: [&str; 4] = ["AddEdge", "AddNode", "BatchUpdate", "CreateNodeIfAbsent"];
 
 /// The methods that neither answer nor use the rows of a graph.
-pub const WITHOUT_ROWS: [&str; 91] = [
+pub const WITHOUT_ROWS: [&str; 92] = [
     // The service, its clusters and its graphs as a whole.
     "Backup",
     "CancelRequest",
@@ -57,6 +57,7 @@ pub const WITHOUT_ROWS: [&str; 91] = [
     "RebalanceExecute",
     "RebalancePlan",
     "RegisterServer",
+    "ReleaseHold",
     "Reshard",
     "ResourceStatsPage",
     "Shutdown",
@@ -450,33 +451,52 @@ fn refused_batch(
 /// Every text `method` holds under a key that names a graph or a repository, which is a graph.
 /// Nothing is looked for while no graph of the process ever stored a policy.
 fn named_graphs(method: &Method) -> BTreeSet<String> {
-    let mut found = Texts::default();
     if !ANY_POLICY.load(std::sync::atomic::Ordering::Acquire) {
-        return found.names;
+        return BTreeSet::new();
     }
+    let texts = texts_under_graph_keys(method).into_iter();
+    texts.map(|(_, name)| name).collect()
+}
+
+/// Every text `method` holds under a key that names a graph or a repository, each with the keys
+/// that lead to it from the parameters of the method, joined by dots.
+pub(super) fn texts_under_graph_keys(method: &Method) -> Vec<(String, String)> {
     if let Method::MultiGraphBatchUpdate { batches_msgpack } = method {
         // A body that does not decode is refused as such where it runs.
         let batches: Vec<(String, serde::de::IgnoredAny)> =
             rmp_serde::from_slice(batches_msgpack).unwrap_or_default();
-        return batches.into_iter().map(|(graph, _)| graph).collect();
+        let named = |(graph, _)| ("batches_msgpack".to_string(), graph);
+        return batches.into_iter().map(named).collect();
     }
+    #[cfg(feature = "streaming")]
+    if let Method::RegisterContinuousQuery { spec_msgpack, .. } = method {
+        let spec: Result<medulla_query_types::wire::ContinuousQuerySpec, _> =
+            rmp_serde::from_slice(spec_msgpack);
+        let named = |spec: medulla_query_types::wire::ContinuousQuerySpec| {
+            ("spec_msgpack".to_string(), spec.graph)
+        };
+        return spec.map(named).into_iter().collect();
+    }
+    let mut found = Texts::default();
     let body = method.canonical_body_bytes();
     let mut reader = rmp_serde::Deserializer::from_read_ref(&body);
     // A body that cannot be walked cannot be run either.
     let _ = serde::de::DeserializeSeed::deserialize(&mut found, &mut reader);
-    found.names
+    found.texts
 }
 
 /// Whether what stands under `key` names a graph.
-fn names_a_graph(key: &str) -> bool {
+pub(super) fn names_a_graph(key: &str) -> bool {
     let key = key.to_ascii_lowercase();
     key.contains("graph") || key.contains("repo")
 }
 
-/// Collects texts from an encoded method; `inside` is set below a key that names graphs.
+/// Collects texts from an encoded method; `inside` is set below a key that names graphs, and
+/// `keys` leads to the place the walk is at.
 #[derive(Default)]
 struct Texts {
-    names: BTreeSet<String>,
+    texts: Vec<(String, String)>,
+    keys: Vec<String>,
     inside: bool,
 }
 
@@ -515,7 +535,9 @@ impl<'de> serde::de::Visitor<'de> for &mut Texts {
     }
     fn visit_str<E>(self, text: &str) -> Result<(), E> {
         if self.inside {
-            self.names.insert(text.to_string());
+            // The first key is the one of the parameters.
+            let keys = self.keys.get(1..).unwrap_or_default();
+            self.texts.push((keys.join("."), text.to_string()));
         }
         Ok(())
     }
@@ -526,8 +548,11 @@ impl<'de> serde::de::Visitor<'de> for &mut Texts {
     fn visit_map<A: serde::de::MapAccess<'de>>(self, mut entries: A) -> Result<(), A::Error> {
         let outer = self.inside;
         while let Some(key) = entries.next_key::<serde_json::Value>()? {
-            self.inside = outer || key.as_str().is_some_and(names_a_graph);
+            let key = key.as_str().unwrap_or_default();
+            self.inside = outer || names_a_graph(key);
+            self.keys.push(key.to_string());
             entries.next_value_seed(&mut *self)?;
+            self.keys.pop();
         }
         self.inside = outer;
         Ok(())

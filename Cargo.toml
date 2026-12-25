@@ -2452,6 +2452,14 @@ name = "ontology_edit_revert"
 path = "benches/ontology_edit_revert.rs"
 harness = false
 
+# Door of the graph right (MEDULLA-IDENTITY-R779.3): what it adds to a request with 10,000
+# graphs in the registry, p99 <= 20 µs. Nightly suite.
+[[bench]]
+name = "graph_right"
+path = "benches/graph_right.rs"
+harness = false
+required-features = ["full"]
+
 # Anonymous admission budget (MEDULLA-IDENTITY-R003.2): the bounded `anon1.`
 # decoder at the 2 KiB / 256-byte bound, p99 <= 100 µs and <= 8 KiB allocated per
 # decode (counting allocator local to the bench). Default features; nightly suite.

@@ -152,30 +152,6 @@ pub fn gate_graph_op_under_lock(
     })
 }
 
-pub fn graph_op_access_level(method: &Method) -> AccessLevel {
-    // TsAppend used to self-route before this boundary, which accidentally classified
-    // it as neither a graph read nor write. It is now graph-scoped and requires the
-    // same Write ACL as every other mutation; so do the other two `series.redb`
-    // mutations, TsEvict/TsDeleteSeries (retention) -- a Read-only caller must not be
-    // able to evict points or delete a whole series any more than they could append
-    // to one. All other Ts methods (including the read-only TsListSeries enumeration)
-    // require only Read.
-    if requires_write(method)
-        || matches!(
-            method,
-            Method::TsAppend { .. }
-                | Method::TsEvict { .. }
-                | Method::TsDeleteSeries { .. }
-                | Method::TsDefineSeries { .. }
-                | Method::TsDefineStateSpace { .. }
-        )
-    {
-        AccessLevel::Write
-    } else {
-        AccessLevel::Read
-    }
-}
-
 /// The registry facts a graph operation needs after the registry lock is
 /// released. Copied out under the lock rather than held by reference.
 pub struct GraphEntryFacts {

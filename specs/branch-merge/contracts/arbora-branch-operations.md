@@ -5,7 +5,7 @@ Consumer: arbora ARBORA-OPS-R006
 
 ## Wire shape
 
-Arbora forwards `CreateBranch`, `BranchWrite`, `BranchMerge`, `BranchDiff` and `BranchReadAt` to the engine with the verified principal and tenant. Each method carries `tenant` and `graph`. Medulla checks `tenant` against the verified tenant and never reads a principal from the request body. A branch-scoped mutation is sent as `BranchWrite { tenant, graph, branch, mutation }`; a mutation that names no branch is a plain write to `main`.
+Arbora forwards `CreateBranch`, `BranchWrite`, `BranchMerge`, `BranchDiff` and `BranchReadAt` to the engine with the verified principal and tenant. Each method carries `tenant` and `graph`. Medulla checks `tenant` against the verified tenant and never reads a principal from the request body. The caller needs the read right to `graph` for `BranchDiff` and `BranchReadAt`, and the write right for the other three. Without it the answer is `ACCESS_DENIED`, also for a graph that does not exist (MEDULLA-IDENTITY-R779.3). A branch-scoped mutation is sent as `BranchWrite { tenant, graph, branch, mutation }`; a mutation that names no branch is a plain write to `main`.
 
 ## Refusal codes
 

@@ -1,0 +1,90 @@
+AgentAssemble request.templates: the graph is a program of agent steps, not a stored graph
+AgentComponent op.repository: a value of the record the request writes or compares
+AgentExecutionAnswer request.assembly: the graph is a program of agent steps, not a stored graph
+AgentGraph op: the graph is a program of agent steps, not a stored graph
+AnalyticsJob op.Submit.kind.AnalyticalQuery: the plan runs on the graph the job is submitted for
+AnalyticsJob op.Submit.kind.Dispatch: the job runs as a request of its own, asked about when it runs
+AnalyticsJob op.Submit.kind.ProgramOptimize: the program of an agent, not a stored graph
+ApplyChangeEnvelope envelope: the change runs as a request on the graph the outer request names
+ApplyChangeEnvelopeDraft draft: the change runs as a request on the graph the outer request names
+ApplyChangeEnvelopeDrafts drafts: the change runs as a request on the graph the outer request names
+ApplyChangeEnvelopes envelopes: the change runs as a request on the graph the outer request names
+ApproveSourceQuery source_approval: a value of the record the request writes or compares
+ArchitectureView scope.repository_id: the repository is a value of a row of the graph the request is addressed to
+ArchitectureView scope: the repository is a value of a row of the graph the request is addressed to
+BatchUpdate operations_msgpack: the changes run on the graph the request is addressed to
+BranchWrite mutation: the change runs as a request on the graph the outer request names
+BundleImport target_graph_prefix: the name of a graph this request creates
+CatalogAssign graph: only an administrator of the cluster asks, before any graph is looked at
+CatalogReassign graph: only an administrator of the cluster asks, before any graph is looked at
+CatalogRemove graph: only an administrator of the cluster asks, before any graph is looked at
+CodeExplanationRead request.repository_revision: the repository is a value of a row of the graph the request is addressed to
+CodeHealthSweep request.repo: the repository is a value of a row of the graph the request is addressed to
+ConceptLineage op.repository: a value of the record the request writes or compares
+CreateGraph graph_name: the name of a graph this request creates
+CypherQuery view: a value of the record the request writes or compares
+Decide request.candidates.plan: the graph of a source outside this engine
+Decide request.params: a value of the record the request writes or compares
+DecisionCommit request.record: a value of the record the request writes or compares
+DecisionCommit request.topology.evidence: a value of the record the request writes or compares
+DecisionLog op.record: a value of the record the request writes or compares
+DecisionLog op.request.attribution: a digest names nothing
+DecisionLog op.write: only an administrator of the decision heads asks, before any graph is looked at
+DeleteGraph graph_name: the graph the request is addressed to; another one is refused
+DeliveryList request.repo: the repository is a value of a row of the graph the request is addressed to
+DeliveryOpen request.repo: the repository is a value of a row of the graph the request is addressed to
+Discover hop_filter.graph: a name inside the RDF dataset of the request graph; a graph the caller cannot read is not in it
+ExplainPlan plan: the graph of a source outside this engine
+ExplainPolicy plan: the graph of a source outside this engine
+ExplainProvenance plan: the graph of a source outside this engine
+FileDefect request.repo: the repository is a value of a row of the graph the request is addressed to
+FrictionReport op.report: a value of the record the request writes or compares
+GetDefect request.repo: the repository is a value of a row of the graph the request is addressed to
+GoalPut goal.targets: the repository is a value of a row of the graph the request is addressed to
+Identity op: an administrator of the rights names what a right covers, also before it exists
+IndexRepository scope: the repository is a value of a row of the graph the request is addressed to
+KgDelegate request.context.graph: the graph the request is addressed to; another one is refused
+KgDelegate request.target.graph: the graph is a program of agent steps, not a stored graph
+LandingPolicyPut request.policy: the repository is a value of a row of the graph the request is addressed to
+MineAnomaly plan: the graph of a source outside this engine
+MineClassifyFit plan: the graph of a source outside this engine
+MineClassifyPredict plan: the graph of a source outside this engine
+MineCluster plan: the graph of a source outside this engine
+MineReduce plan: the graph of a source outside this engine
+MutationOutbox op.lease: a value of the record the request writes or compares
+PlanMatViewDefine plan: the graph of a source outside this engine
+PolicyEvolution op.request.report: a value of the record the request writes or compares
+PolicyEvolutionStore request.record: a value of the record the request writes or compares
+ProposalList request.repo: the repository is a value of a row of the graph the request is addressed to
+PublishCurrentPlan request.snapshot.task_plan: a value of the record the request writes or compares
+PublishCurrentPlan request.task_plan_proposal: a value of the record the request writes or compares
+RbacAdmin op: an administrator of the rights names what a right covers, also before it exists
+RbacElevation op.request.scopes: an administrator of the rights names what a right covers, also before it exists
+ReclaimWorkItemResources request: a value of the record the request writes or compares
+RecordGateVerdict branch: the branch belongs to the graph the request is addressed to
+RecordRelease release.repo: the repository is a value of a row of the graph the request is addressed to
+RegisterForeignSource source: the graph of a source outside this engine
+ReleaseWorkItemResources request: a value of the record the request writes or compares
+ReserveDevelopmentLane request.intent: a value of the record the request writes or compares
+ReserveWorkItemResources request: a value of the record the request writes or compares
+Reshard graph: only an administrator of the cluster asks, before any graph is looked at
+RetrievalRound request.plan: the graph of a source outside this engine
+SemanticIndex op.lease: a value of the record the request writes or compares
+SemanticIndex op.record: a value of the record the request writes or compares
+ShaclValidate data_graph: the content of a graph, not its name
+ShexValidate data_graph: the content of a graph, not its name
+Sparql default_graph_uris: a name inside the RDF dataset of the request graph; a graph the caller cannot read is not in it
+Sparql graph: a name inside the RDF dataset of the request graph; a graph the caller cannot read is not in it
+Sparql graph_media_type: the content of a graph, not its name
+Sparql named_graph_uris: a name inside the RDF dataset of the request graph; a graph the caller cannot read is not in it
+SpecStatus repo: the repository is a value of a row of the graph the request is addressed to
+SubmitWorkItem request.context.graph: the graph the request is addressed to; another one is refused
+SubmitWorkItems request.context.graph: the graph the request is addressed to; another one is refused
+SubmitWorkItems request.requests.context.graph: the graph the request is addressed to; another one is refused
+SyncMemorySnapshot stamp: a value of the record the request writes or compares
+TransitionDefect request.repo: the repository is a value of a row of the graph the request is addressed to
+TxnPlanWriteback plan: the graph of a source outside this engine
+TxnUnifiedQuery plan: the graph of a source outside this engine
+UnifiedQuery code_map: the repository is a value of a row of the graph the request is addressed to
+UnifiedQuery plan: the graph of a source outside this engine
+WorkOfferPut request.offer.repository_scope: a value of the record the request writes or compares

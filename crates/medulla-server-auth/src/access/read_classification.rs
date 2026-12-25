@@ -402,7 +402,7 @@ pub(super) const REASON_BLOB_OWNER_SCOPED: &str =
 pub(super) const REASON_TENANT_KEY_SCOPED_KV: &str =
     "src/server/kv.rs namespaces every key via CarrierAuthority::namespace(\"kv-namespace\", ...) -- the identical tenant+actor-scoped-key pattern as timeseries; never constructs a GraphView";
 pub(super) const REASON_BRANCH_CHAIN_TENANT_SCOPED: &str =
-    "crates/medulla-h-graph/src/graph_ops/branch/time_travel.rs reads the branch commit chain from the branch registry after `resolve_target`, which refuses any branch whose tenant is not the verified tenant (BRANCH_TENANT_DENIED); the answer is folded from that chain's recorded mutations, never from a GraphView of another tenant's rows";
+    "crates/medulla-h-graph/src/graph_ops/branch/time_travel.rs reads the branch commit chain from the branch registry after `resolve_target`, which refuses any branch whose tenant is not the verified tenant (BRANCH_TENANT_DENIED); the door of the graph right has asked the read right to the graph before (MEDULLA-IDENTITY-R779.3), and the answer is folded from that chain's recorded mutations";
 pub(super) const REASON_ADMIN_ONLY_CEP: &str =
     "src/server/cep.rs gates CEP subscription management, including polling one, behind CarrierAuthority::require_admin -- stricter than row RLS, not row-scoped at all";
 // L-RLS-1 follow-up audit (CONCEPT:EPI-P3-3/P3-6): the 5 formerly-`NOT_YET_AUDITED` epistemic

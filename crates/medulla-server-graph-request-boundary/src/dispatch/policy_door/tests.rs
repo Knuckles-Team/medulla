@@ -172,7 +172,7 @@ const INNER_STEPS: [&str; 26] = [
     "with_record_writes",
     "writer_is_system",
 ];
-const PREAMBLE_STEPS: [&str; 19] = [
+const PREAMBLE_STEPS: [&str; 20] = [
     "as_deref",
     "cfg",
     "check_scope_and_admin_authority",
@@ -184,6 +184,7 @@ const PREAMBLE_STEPS: [&str; 19] = [
     "new",
     "of",
     "policy",
+    "refusal",
     "stamp_bus_identity",
     "stamp_elevation_actor",
     "stamp_governed_actor",
