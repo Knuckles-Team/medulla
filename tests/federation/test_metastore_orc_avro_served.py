@@ -312,6 +312,17 @@ def test_a_location_outside_the_allowed_roots_is_refused(
                 clean_graph.query.sql(count.format(table))
             assert "foreign.metastore.allowed_roots" in str(refused.value)
             assert str(tmp_path) not in str(refused.value)
+        # While the allowed folder is away, nothing says that its tables changed.
+        away = warehouse_root.with_name("away")
+        warehouse_root.rename(away)
+        try:
+            with pytest.raises(EngineResponseError, match="DISCOVERY_UNREACHABLE"):
+                clean_graph.query.register_foreign_source(
+                    "hive-away", _source(hms_port)
+                )
+        finally:
+            away.rename(warehouse_root)
+        clean_graph.query.register_foreign_source("hive-away", _source(hms_port))
     finally:
         server.close()
 
