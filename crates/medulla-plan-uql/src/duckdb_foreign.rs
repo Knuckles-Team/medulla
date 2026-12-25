@@ -45,14 +45,21 @@ fn unavailable(error: impl std::fmt::Display) -> DuckdbReadError {
     DuckdbReadError::Unavailable(format!("duckdb could not read the source: {class}"))
 }
 
+/// The settings of every read. Without a temporary directory DuckDB writes no copy of the rows to
+/// the disk: a read that does not fit into its memory is refused (MEDULLA-DURABLE-KERNEL-R959).
+fn settings() -> duckdb::Result<Config> {
+    Config::default()
+        .access_mode(AccessMode::ReadOnly)?
+        .enable_external_access(false)?
+        .enable_autoload_extension(false)?
+        .with("temp_directory", "")
+}
+
 /// Open the DuckDB file read-only and closed in itself. The settings are part of the open call,
 /// so no statement runs before they hold, and the locked configuration keeps them. DuckDB opens
 /// the path by itself, so the path must still name the checked file afterwards.
 fn open(file: &AllowedFile) -> Result<Connection, DuckdbReadError> {
-    let config = Config::default()
-        .access_mode(AccessMode::ReadOnly)
-        .and_then(|config| config.enable_external_access(false))
-        .and_then(|config| config.enable_autoload_extension(false))
+    let config = settings()
         .and_then(|config| config.with("lock_configuration", "true"))
         .map_err(unavailable)?;
     let conn = Connection::open_with_flags(&file.path, config).map_err(unavailable)?;
@@ -290,12 +297,54 @@ mod tests {
             "SET autoload_known_extensions = true".to_string(),
             "SET autoinstall_known_extensions = true".to_string(),
             "SET lock_configuration = false".to_string(),
+            format!("SET temp_directory = '{}'", dir.display()),
         ] {
             assert!(conn.execute_batch(&statement).is_err(), "{statement}");
         }
         assert_eq!(read().unwrap(), 7);
         drop(conn);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The same statement with the same memory succeeds when it may write to the disk, so it is
+    /// one that needs the disk.
+    // spec: MEDULLA-DURABLE-KERNEL-R959
+    #[test]
+    fn a_read_above_its_memory_is_refused_and_writes_no_file() {
+        let folder =
+            std::env::temp_dir().join(format!("medulla-duckdb-mem-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let (path, disk) = (folder.join("own.duckdb"), folder.join("disk"));
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch("CREATE TABLE t AS SELECT hash(range) AS a FROM range(4000000)")
+            .unwrap();
+        let read = |config: Config| {
+            let config = config
+                .max_memory("24MB")
+                .and_then(|config| config.threads(1));
+            Connection::open_with_flags(&path, config.unwrap())
+                .unwrap()
+                .query_row(
+                    "SELECT count(*) FROM (SELECT a, row_number() OVER (ORDER BY a) AS n FROM t)",
+                    [],
+                    |row| row.get::<_, i64>(0),
+                )
+        };
+        let with_disk = Config::default()
+            .access_mode(AccessMode::ReadOnly)
+            .and_then(|config| config.with("temp_directory", disk.to_str().unwrap()));
+        assert_eq!(read(with_disk.unwrap()).unwrap(), 4_000_000);
+
+        let refused = read(settings().unwrap()).unwrap_err();
+        assert!(refused.to_string().contains("Out of Memory"), "{refused}");
+        let names: Vec<_> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|entry| *entry != disk)
+            .collect();
+        assert_eq!(names, [path]);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R020.2.2

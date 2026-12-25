@@ -273,8 +273,8 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
             == 0
 }
 
-/// Open an EPHEMERAL SQL catalog at a fresh temp path under THIS process's own
-/// grant authority, returning the store and the file it owns.
+/// Open an EPHEMERAL SQL catalog under THIS process's own grant authority. Its file has no name
+/// (MEDULLA-DURABLE-KERNEL-R959): it ends with the last handle of the store, or with the process.
 ///
 /// `medulla_table_store::tables::TableStore::open_temp` is compiled only under that crate's
 /// `cfg(test)` or its off-by-default `dev-scope-grant` feature, because
@@ -282,74 +282,73 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
 /// its own. This binary IS a composition root, so its ephemeral SQL stores are
 /// authenticated by the same [`EngineScopeAuthority`] as its durable ones and no
 /// build of this binary -- test or production -- links a development stand-in.
-///
-/// The caller owns the returned path: an ephemeral store is a real redb file and
-/// nothing else removes it (see `medulla_wire::wire::EphemeralStoreGuard`).
 #[cfg(feature = "query")]
-pub fn open_ephemeral_sql_store(
-) -> Result<(medulla_table_store::tables::TableStore, std::path::PathBuf), String> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static EPHEMERAL_SEQUENCE: AtomicU64 = AtomicU64::new(0);
-    let ordinal = EPHEMERAL_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!(
-        "medulla_root_sql_tables_{}_{}_{ordinal}.redb",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|elapsed| elapsed.as_nanos())
-            .unwrap_or(0),
-    ));
-    let authority = process_authority();
-    let store = medulla_table_store::tables::TableStore::open(
-        &path,
-        process_verifier(),
-        authority.principal(),
-        &authority.proof(),
-    )?;
-    Ok((store, path))
+pub fn open_ephemeral_sql_store() -> Result<medulla_table_store::tables::TableStore, String> {
+    open_unnamed_at(&medulla_core::fs::ephemeral::new_path("redb"))
 }
 
-/// An ephemeral SQL store holding a byte copy of the committed ephemeral store at `source`.
-/// Every write of such a store commits at `Durability::Immediate`, so the file is a
-/// complete image of what the source holds. A read projection layers its per-request
-/// relations over a copy of the shared base projection this way. The caller owns the
-/// returned path, exactly as for [`open_ephemeral_sql_store`].
+/// An ephemeral SQL store holding a byte copy of the ephemeral store `source`. A read projection
+/// layers its per-request relations over a copy of the shared base projection this way.
 #[cfg(feature = "query")]
 pub fn copy_ephemeral_sql_store(
-    source: &std::path::Path,
-) -> Result<(medulla_table_store::tables::TableStore, std::path::PathBuf), String> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static COPY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
-    let ordinal = COPY_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!(
-        "medulla_root_sql_overlay_{}_{ordinal}.redb",
-        std::process::id(),
-    ));
-    std::fs::copy(source, &path).map_err(|error| format!("projection overlay copy: {error}"))?;
-    // A store's physical root is derived from its path, so the byte copy is opened only after
-    // the copy this process just made from a store it trusts is rebound to its own path.
-    if let Err(error) = medulla_storage::rebind_copied_store(&path, source) {
-        let _ = std::fs::remove_file(&path);
-        return Err(format!("projection overlay rebind: {error}"));
-    }
+    source: &medulla_table_store::tables::TableStore,
+) -> Result<medulla_table_store::tables::TableStore, String> {
+    let path = medulla_core::fs::ephemeral::new_path("redb");
+    source
+        .copy_unnamed_into(&path)
+        .map_err(|error| format!("projection overlay copy: {error}"))?;
+    open_unnamed_at(&path)
+}
+
+#[cfg(feature = "query")]
+fn open_unnamed_at(
+    path: &std::path::Path,
+) -> Result<medulla_table_store::tables::TableStore, String> {
     let authority = process_authority();
-    match medulla_table_store::tables::TableStore::open(
-        &path,
+    let opened = medulla_table_store::tables::TableStore::open_unnamed(
+        path,
         process_verifier(),
         authority.principal(),
         &authority.proof(),
-    ) {
-        Ok(store) => Ok((store, path)),
-        Err(error) => {
-            let _ = std::fs::remove_file(&path);
-            Err(error)
-        }
+    );
+    if opened.is_err() {
+        // An open that is refused before the file loses its name leaves it.
+        let _ = std::fs::remove_file(path);
     }
+    opened
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R959
+    #[cfg(feature = "query")]
+    #[test]
+    fn a_copy_of_an_unnamed_store_is_a_store_of_its_own() {
+        use medulla_table_store::tables::TableStore;
+        use medulla_tables::schema::{Column, ColumnType, TableSchema};
+        let rows = |store: &TableStore| store.scan("people").unwrap().len();
+        let insert = |store: &TableStore, name: &str| {
+            let row = vec![serde_json::json!(name)];
+            store.insert_rows("people", &["name".to_owned()], &[row])
+        };
+        let base = open_ephemeral_sql_store().unwrap();
+        let schema = TableSchema::new(
+            "people",
+            vec![Column::new("name", ColumnType::Text, true, false)],
+        );
+        base.create_table(&schema, false).unwrap();
+        insert(&base, "one").unwrap();
+
+        let copy = copy_ephemeral_sql_store(&base).unwrap();
+        insert(&copy, "two").unwrap();
+        insert(&copy, "three").unwrap();
+        insert(&base, "four").unwrap();
+        assert_eq!((rows(&base), rows(&copy)), (2, 3));
+        drop(base);
+        assert_eq!(rows(&copy_ephemeral_sql_store(&copy).unwrap()), 3);
+    }
 
     fn scope() -> MutationScopeIdentity {
         MutationScopeIdentity::fixed_native(

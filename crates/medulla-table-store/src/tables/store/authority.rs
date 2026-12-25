@@ -30,7 +30,7 @@ use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_protocol_types::protocol::Method;
 use medulla_storage::{
     ledger_scope_key, OwnedStoreHandle, PhysicalStoreIdentity, ScopeGrantVerifier, SqlOwner,
-    StorageKernel, SQL_BOOTSTRAP_RESOURCE, SQL_SOURCE_AUTHORITY,
+    StorageKernel, StoreOpenOptions, SQL_BOOTSTRAP_RESOURCE, SQL_SOURCE_AUTHORITY,
 };
 use medulla_storage_schema::sql_names::SQL_PHYSICAL_STORE;
 use medulla_table_catalog::layout::{SqlRead, SqlWrite};
@@ -213,13 +213,14 @@ impl SqlAuthority {
         verifier: Arc<dyn ScopeGrantVerifier>,
         principal: &str,
         proof: &[u8],
+        options: StoreOpenOptions,
     ) -> Result<Self, String> {
         let identity = sql_scope_identity(tenant_scope, SQL_BOOTSTRAP_RESOURCE)?;
         let physical = PhysicalStoreIdentity::new(SQL_PHYSICAL_STORE)?;
         let kernel = if path.exists() {
-            StorageKernel::open_owner::<SqlOwner>(path, physical, None)
+            StorageKernel::open_owner_with::<SqlOwner>(path, physical, None, options)
         } else {
-            StorageKernel::create_owner::<SqlOwner>(path, physical, None)
+            StorageKernel::create_owner_with::<SqlOwner>(path, physical, None, options)
         }?;
         let source_authority_digest = kernel.owner_authority_digest()?;
         let (kernel, authority) = kernel.into_read_and_mutation_authority()?;
@@ -248,6 +249,11 @@ impl SqlAuthority {
     /// number of ledger batches copied.
     pub(crate) fn backup_into(&self, destination: &Path) -> Result<u64, String> {
         medulla_storage::backup_recovery_store(&self.kernel, destination).map(|kept| kept.batches)
+    }
+
+    /// [`StorageKernel::copy_unnamed_into`] of this store's file.
+    pub(crate) fn copy_unnamed_into(&self, destination: &Path) -> Result<(), String> {
+        self.kernel.copy_unnamed_into(destination)
     }
 
     /// The bound handle for one served scope and principal, binding it on first

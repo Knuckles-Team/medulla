@@ -21,7 +21,7 @@ use tokio::sync::{mpsc, watch};
 
 /// One audit line: each call appends it to its audit chain, until one succeeds. An error says
 /// that the store file did not take it, never that the line itself is refused.
-pub type ReadAuditWrite =
+pub(crate) type ReadAuditWrite =
     Box<dyn Fn() -> Pin<Box<dyn Future<Output = Result<(), String>> + Send>> + Send + Sync>;
 
 /// How long the drain waits before it tries a refused line again: at first, and at most. The
@@ -56,8 +56,9 @@ struct Lane {
     refusing: Arc<AtomicBool>,
 }
 
-/// The bounded read-audit queues, one for each store file, and their drain tasks.
-pub struct ReadAuditSink {
+/// The bounded read-audit queues, one for each store file, and their drain tasks. Only this crate
+/// reaches it: `OpenAudit` and `queue_audit` are the ways to queue an audit line.
+pub(crate) struct ReadAuditSink {
     /// The queue slots of one store file.
     depth: usize,
     /// Where the drains run; `None` when their thread did not start.
@@ -109,7 +110,7 @@ impl ReadAuditSink {
     /// outlives whichever runtime first touched it: a drain task spawned on a
     /// caller's runtime dies with that runtime, after which every later read
     /// would be refused `AUDIT_UNAVAILABLE` against a closed queue.
-    pub fn global() -> &'static Self {
+    pub(crate) fn global() -> &'static Self {
         SINK.get_or_init(|| {
             let depth = medulla_server_api_knob_config::knob_config::knobs()
                 .identity_read_audit_queue_depth;
@@ -137,7 +138,7 @@ impl ReadAuditSink {
 
     /// Queue one audit line for store file `store`. While the queue of that file is full, or the
     /// file did not take the line before, the answer is `AUDIT_UNAVAILABLE`.
-    pub fn enqueue(
+    pub(crate) fn enqueue(
         &'static self,
         store: usize,
         line: ReadAuditWrite,

@@ -4,6 +4,7 @@ use crate::physical::clean_marker::CleanMarker;
 use crate::physical::fault_latch::StorageFaultLatch;
 use crate::physical::kept_bindings::KeptBindings;
 use crate::physical::manifest::OwnerManifest;
+use medulla_direct_state::ephemeral::UnnamedFile;
 use medulla_storage_recovery::codec::encode_bounded;
 use medulla_storage_recovery::physical::incarnation::{
     persisted_root, require_persisted_root, StoreIncarnation, STORE_ROOT_KEY,
@@ -153,6 +154,8 @@ pub struct PhysicalStore {
     /// `None` once [`Self::close`] released the file; every later open of a
     /// transaction is refused as [`STORE_CLOSED`].
     database: std::sync::RwLock<Option<Database>>,
+    /// A second handle of the file, when the file has no name ([`StoreOpenOptions::unnamed`]).
+    unnamed: Option<UnnamedFile>,
     pub handle: StoreHandle,
     physical_path: PathBuf,
     private_integrity: Option<Arc<dyn PrivatePayloadIntegrity>>,
@@ -373,8 +376,26 @@ impl PhysicalStore {
         self.validate_physical_root()
     }
 
+    pub(crate) fn without_name(mut self, file: UnnamedFile) -> Self {
+        self.unnamed = Some(file);
+        self
+    }
+
+    pub(crate) fn unnamed(&self) -> Option<&UnnamedFile> {
+        self.unnamed.as_ref()
+    }
+
+    pub(crate) fn is_unnamed(&self) -> bool {
+        self.unnamed.is_some()
+    }
+
+    /// Refuse a store whose path leads to another file by now. A file without a name can not be
+    /// exchanged.
     pub(crate) fn validate_physical_root(&self) -> Result<(), String> {
         self.validations.path_resolved();
+        if self.is_unnamed() {
+            return Ok(());
+        }
         let (derived, canonical) = StoreIncarnation::derive(&self.physical_path)?;
         if derived != self.handle.incarnation || canonical != self.physical_path {
             return Err("mutation store physical root identity changed".to_string());
@@ -401,6 +422,7 @@ impl PhysicalStore {
             fault: Arc::new(StorageFaultLatch::new(physical_path.clone())),
             kept_bindings: KeptBindings::default(),
             database: std::sync::RwLock::new(Some(database)),
+            unnamed: None,
             handle,
             physical_path,
             private_integrity,

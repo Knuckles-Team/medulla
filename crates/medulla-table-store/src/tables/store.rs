@@ -443,6 +443,25 @@ impl TableStore {
         Self::open_scoped(path, "__legacy_store__", verifier, principal, proof)
     }
 
+    /// Open (creating if absent) a store whose file loses its name as soon as it is open, so that
+    /// its rows end with this process (MEDULLA-DURABLE-KERNEL-R959).
+    pub fn open_unnamed(
+        path: impl AsRef<Path>,
+        verifier: Arc<dyn ScopeGrantVerifier>,
+        principal: &str,
+        proof: &[u8],
+    ) -> Result<Self, String> {
+        let options = medulla_storage::StoreOpenOptions::default().unnamed();
+        let scope = "__legacy_store__".to_string();
+        Self::open_with(path.as_ref(), scope, verifier, principal, proof, options)
+    }
+
+    /// Copy the committed image of a store from [`Self::open_unnamed`] into the new file
+    /// `destination`.
+    pub fn copy_unnamed_into(&self, destination: &Path) -> Result<(), String> {
+        self.authority.copy_unnamed_into(destination)
+    }
+
     /// Open a store with an explicit owner scope for its secondary-index
     /// catalog. The scope is persisted in every index identity and is checked
     /// on CREATE/read/drop, preventing a cross-tenant name collision when a
@@ -456,7 +475,26 @@ impl TableStore {
         principal: &str,
         proof: &[u8],
     ) -> Result<Self, String> {
+        let options = medulla_storage::StoreOpenOptions::default();
         let tenant_scope = tenant_scope.into();
+        Self::open_with(
+            path.as_ref(),
+            tenant_scope,
+            verifier,
+            principal,
+            proof,
+            options,
+        )
+    }
+
+    fn open_with(
+        path: &Path,
+        tenant_scope: String,
+        verifier: Arc<dyn ScopeGrantVerifier>,
+        principal: &str,
+        proof: &[u8],
+        options: medulla_storage::StoreOpenOptions,
+    ) -> Result<Self, String> {
         // The owner scope is now the mutation TENANT of this store's bootstrap
         // scope, so it has to be a valid `ScopeTenantId` -- non-empty, NUL-free, and
         // free of the path- and address-shaped text `medulla-types` refuses to
@@ -465,7 +503,7 @@ impl TableStore {
         medulla_mutation_types::mutation_scope::ScopeTenantId::new(&tenant_scope)
             .map_err(|error| format!("SQL table-store tenant scope is invalid: {error}"))?;
         let authority =
-            SqlAuthority::open(path.as_ref(), &tenant_scope, verifier, principal, proof)?;
+            SqlAuthority::open(path, &tenant_scope, verifier, principal, proof, options)?;
         let opened_at = authority.source_snapshot(&authority.read()?)?.epoch;
         let store = Self {
             authority: Arc::new(authority),

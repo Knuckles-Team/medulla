@@ -13,13 +13,15 @@ use medulla_types_contract::storage_faults::{
 };
 use redb::backends::FileBackend;
 use redb::{CommitError, StorageBackend, StorageError, TransactionError};
+use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-/// A database with the latch that its file sets.
-pub(crate) type OpenedFile = (redb::Database, Arc<StorageFaultLatch>);
+/// A database with the latch that its file sets, and a second handle of a file that loses its
+/// name.
+pub(crate) type OpenedFile = (redb::Database, Arc<StorageFaultLatch>, Option<File>);
 
 /// The file of one store. Every I/O error of it sets the latch and carries the refusal as its
 /// text, so a write that ends with it is answered with the code of the latch.
@@ -29,20 +31,48 @@ pub(crate) struct LatchedFile<F> {
     latch: Arc<StorageFaultLatch>,
 }
 
+fn io_error(error: io::Error) -> String {
+    StorageError::Io(error).to_string()
+}
+
 impl LatchedFile<FileBackend> {
     pub(crate) fn open(
         path: &Path,
         create: bool,
         latch: Arc<StorageFaultLatch>,
     ) -> Result<Self, String> {
-        let io_error = |error: io::Error| StorageError::Io(error).to_string();
-        let file = std::fs::File::options()
+        let file = File::options()
             .read(true)
             .write(true)
             .create(create)
             .truncate(false)
-            .open(path)
-            .map_err(io_error)?;
+            .open(path);
+        Self::over(file, create, latch)
+    }
+
+    /// The file of a store that loses its name once it is open, and a second handle of it. Only
+    /// the owner may open a new one (MEDULLA-DURABLE-KERNEL-R959).
+    pub(crate) fn open_private(
+        path: &Path,
+        create: bool,
+        latch: Arc<StorageFaultLatch>,
+    ) -> Result<(Self, Option<File>), String> {
+        let file = if create {
+            medulla_direct_state::ephemeral::make_private_file(path)
+        } else {
+            File::options().read(true).write(true).open(path)
+        }
+        .map_err(io_error)?;
+        let image = file.try_clone().map_err(io_error)?;
+        Ok((Self::over(Ok(file), create, latch)?, Some(image)))
+    }
+
+    fn over(
+        file: io::Result<File>,
+        create: bool,
+        latch: Arc<StorageFaultLatch>,
+    ) -> Result<Self, String> {
+        let file = file.map_err(io_error)?;
         // redb makes a database of an empty file. An open must not.
         if !create && file.metadata().map_err(io_error)?.len() == 0 {
             return Err(io_error(io::ErrorKind::InvalidData.into()));

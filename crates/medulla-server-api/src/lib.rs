@@ -53,9 +53,6 @@ pub mod mutation_apply;
 /// The policy of the repository enrichment (MEDULLA-INCREMENTAL-VIEWS-R018.8).
 pub mod repository_enrichment;
 
-/// The read and claim audit sink (MEDULLA-IDENTITY-R610.5).
-pub mod read_audit;
-
 /// Work that runs once inside the System bootstrap request (MEDULLA-REPO-INGEST-R006.6).
 pub mod system_bootstrap;
 

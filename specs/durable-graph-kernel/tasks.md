@@ -1713,3 +1713,9 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [x] T3586 MEDULLA-DURABLE-KERNEL-R909.1 The identity of a request comes from what its caller sent
 - [x] T3592 [US4] MEDULLA-DURABLE-KERNEL-R004.10 A read proves with one look that the store path still names the opened file
 - [x] T3593 [US4] MEDULLA-DURABLE-KERNEL-R004.11 The binding of a scope is decoded once for each stored form
+- [ ] T3461 [US1] MEDULLA-DURABLE-KERNEL-R959 Let the files with copies of rows end with the process.
+  - Files: `crates/medulla-direct-state/src/ephemeral.rs`, `crates/medulla-storage/src/kernel.rs`, `crates/medulla-kernel/src/store_authority.rs`, `crates/medulla-server-auth/src/sql_catalog_acl.rs`, `crates/medulla-exec/src/runtime.rs`, `crates/medulla-sql/src/sql/spill.rs`, `crates/medulla-plan-uql/src/duckdb_foreign.rs`, `crates/medulla-server/src/server_startup.rs`.
+  - Outcome: The test must kill an engine that reads by SQL and find no file with rows of a copy.
+  - Refusal triggers: a link in the place of the directory refuses the start.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/test_ephemeral_files_served.py`.

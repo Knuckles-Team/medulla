@@ -284,7 +284,7 @@ async fn an_envelope_naming_a_delegation_runs_as_its_principal_bounded_to_its_op
 
     // The audit chain holds who acted for whom: the reservation and the outcome.
     let written = std::time::Duration::from_secs(20);
-    assert!(medulla_server_api::read_audit::settle(written).await);
+    assert!(medulla_persistence::read_audit::settle(written).await);
     let chain = medulla_store::redb_store::read_audit_chain_scope(host.tenant(), "__commons__");
     let persistence = state.read().await.persistence.clone().unwrap();
     let page = medulla_persistence::AsRedb::as_redb(&*persistence)

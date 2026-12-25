@@ -7,6 +7,7 @@
 #![deny(missing_docs)]
 
 pub mod durable_directory;
+pub mod ephemeral;
 pub mod hold;
 
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)

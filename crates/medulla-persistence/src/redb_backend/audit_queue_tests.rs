@@ -30,7 +30,7 @@ async fn a_line_refused_for_its_content_is_replaced_and_the_next_ones_follow() {
     let good = of("b", "usr:b", "good", "ok");
     let open = OpenAudit::reserve(backend.clone(), chain("b"), good).unwrap();
     open.close(AuditEvent::Succeed).unwrap();
-    assert!(medulla_server_api::read_audit::settle(Duration::from_secs(20)).await);
+    assert!(crate::read_audit::settle(Duration::from_secs(20)).await);
 
     let redb = backend.as_redb().unwrap();
     let lines = |tenant: &'static str| async move {

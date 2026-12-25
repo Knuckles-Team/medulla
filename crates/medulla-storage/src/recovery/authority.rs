@@ -193,8 +193,16 @@ pub fn store_root_is_current(path: &Path) -> Result<bool, String> {
 /// made from a store it already trusted.
 pub fn rebind_copied_store(path: &Path, copied_from: &Path) -> Result<(), String> {
     let (copied_from_root, _) = StoreIncarnation::derive(copied_from)?;
+    rebind_copy_of(path, &copied_from_root)
+}
+
+/// [`rebind_copied_store`] for a copy of the open store with the root `copied_from_root`.
+pub(crate) fn rebind_copy_of(
+    path: &Path,
+    copied_from_root: &StoreIncarnation,
+) -> Result<(), String> {
     let (adopted, _) = StoreIncarnation::derive(path)?;
-    if adopted == copied_from_root {
+    if adopted == *copied_from_root {
         // Same canonical path: there is nothing to rebind, and silently
         // succeeding would hide a caller that copied a file onto itself.
         return Err(
@@ -204,7 +212,7 @@ pub fn rebind_copied_store(path: &Path, copied_from: &Path) -> Result<(), String
         );
     }
     rebind(path, &adopted, |root| {
-        if *root != copied_from_root {
+        if root != copied_from_root {
             return Err(
                 "rebind_copied_store target does not carry the root of the store it was \
                  copied from"

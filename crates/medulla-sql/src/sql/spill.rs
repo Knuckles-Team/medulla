@@ -19,7 +19,7 @@ pub(super) const MAX_ROWS: usize = 50_000;
 // the drop-in replacement `run`/`run_typed` use instead: it drives DataFusion's own
 // `SendableRecordBatchStream` (the SAME physical plan, just pulled batch-by-batch
 // instead of awaited-to-completion), checks a [`CancellationToken`] BETWEEN
-// batches, and spills already-buffered batches to a temp Arrow-IPC file once the
+// batches, and spills already-buffered batches to an unnamed Arrow-IPC file once the
 // running row count crosses a threshold — bounding resident memory to that
 // threshold regardless of total result size.
 //
@@ -221,20 +221,19 @@ struct SpillIoHooks {
     start_release: Option<Mutex<std::sync::mpsc::Receiver<()>>>,
     #[cfg(test)]
     corrupt_before_read: std::sync::atomic::AtomicBool,
+    /// How many workers have let go of their file.
     #[cfg(test)]
-    force_cleanup_error: std::sync::atomic::AtomicBool,
-    #[cfg(test)]
-    cleanup_results: Mutex<Vec<(std::path::PathBuf, bool)>>,
+    released_files: std::sync::atomic::AtomicUsize,
     #[cfg(test)]
     worker_entered: Option<std::sync::mpsc::SyncSender<()>>,
     #[cfg(test)]
-    cleanup_completed: Option<std::sync::mpsc::SyncSender<()>>,
+    file_released: Option<std::sync::mpsc::SyncSender<()>>,
 }
 
 /// Async-side handle for a single owned blocking spill job. An unbounded channel
 /// is safe here because [`Self::append`] awaits each write acknowledgement before
 /// the collector can enqueue another resident batch. Dropping the handle closes
-/// the channel; the worker then closes and removes its file before exiting.
+/// the channel; the worker then lets go of its file, which has no name, before exiting.
 struct SpillWorker {
     commands: Option<std::sync::mpsc::SyncSender<SpillCommand>>,
     worker: Option<tokio::task::JoinHandle<Result<Vec<arrow::record_batch::RecordBatch>, String>>>,
@@ -303,8 +302,7 @@ fn run_spill_worker(
 ) -> Result<Vec<arrow::record_batch::RecordBatch>, String> {
     observe_worker_entry(hooks.as_ref());
 
-    let mut path = None;
-    let mut writer: Option<arrow::ipc::writer::FileWriter<std::fs::File>> = None;
+    let mut writer: Option<SpillWriter> = None;
     // `Receiver::recv` is a `disallowed_methods` entry aimed at a caller waiting
     // for a reply that may never come. This is the opposite shape: it is this
     // worker's IDLE state, and "no command for a while" is the normal, healthy
@@ -317,47 +315,48 @@ fn run_spill_worker(
     while let Ok(command) = receiver.recv() {
         match command {
             SpillCommand::Append { batches, completed } => {
-                match append_spill_batches(&mut path, &schema, &mut writer, &batches) {
+                match append_spill_batches(&schema, &mut writer, &batches) {
                     Ok(()) => {
                         record_completed_append(hooks.as_ref());
                         completed.complete(Ok(()));
                     }
                     Err(error) => {
-                        writer.take();
-                        let error = preserve_primary_error(
-                            error,
-                            cleanup_optional_spill_file(path.as_deref(), hooks.as_ref()),
-                        );
+                        release_spill_file(writer, hooks.as_ref());
                         completed.complete(Err(error.clone()));
                         return Err(error);
                     }
                 }
             }
             SpillCommand::Finish => {
-                let result = finish_and_read_spill(
-                    path.as_deref().ok_or("spill file was never initialized")?,
-                    writer.take(),
-                    hooks.as_ref(),
-                );
-                let cleanup = cleanup_optional_spill_file(path.as_deref(), hooks.as_ref());
-                return match result {
-                    Ok(batches) => cleanup.map(|()| batches),
-                    Err(error) => Err(preserve_primary_error(error, cleanup)),
-                };
+                let result = finish_and_read_spill(writer.take(), hooks.as_ref());
+                release_spill_file(None, hooks.as_ref());
+                return result;
             }
-            SpillCommand::Discard => {
-                writer.take();
-                cleanup_optional_spill_file(path.as_deref(), hooks.as_ref())?;
-                return Ok(Vec::new());
-            }
+            SpillCommand::Discard => break,
         }
     }
 
-    // The async future was dropped without a terminal command. Channel closure is
-    // the cancellation signal; all file ownership stays here on the blocking pool.
-    writer.take();
-    cleanup_optional_spill_file(path.as_deref(), hooks.as_ref())?;
+    // Either the batches are not wanted, or the async future was dropped without a terminal
+    // command. Channel closure is the cancellation signal; all file ownership stays here on the
+    // blocking pool.
+    release_spill_file(writer, hooks.as_ref());
     Ok(Vec::new())
+}
+
+/// Let go of the spill file. It has no name, so its content ends here.
+fn release_spill_file(writer: Option<SpillWriter>, _hooks: Option<&Arc<SpillIoHooks>>) {
+    drop(writer);
+    #[cfg(test)]
+    if let Some(hooks) = _hooks {
+        hooks
+            .released_files
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if let Some(released) = hooks.file_released.as_ref() {
+            released
+                .send(())
+                .expect("file release receiver was dropped");
+        }
+    }
 }
 
 fn observe_worker_entry(_hooks: Option<&Arc<SpillIoHooks>>) {
@@ -397,16 +396,16 @@ fn record_completed_append(_hooks: Option<&Arc<SpillIoHooks>>) {
     }
 }
 
+/// Writes Arrow IPC to a file without a name (MEDULLA-DURABLE-KERNEL-R959).
+type SpillWriter = arrow::ipc::writer::FileWriter<medulla_core::fs::ephemeral::UnnamedFile>;
+
 fn append_spill_batches(
-    path: &mut Option<std::path::PathBuf>,
     schema: &arrow::datatypes::Schema,
-    writer: &mut Option<arrow::ipc::writer::FileWriter<std::fs::File>>,
+    writer: &mut Option<SpillWriter>,
     batches: &[arrow::record_batch::RecordBatch],
 ) -> Result<(), String> {
     if writer.is_none() {
-        let (created_path, created_writer) = create_spill_writer(schema)?;
-        *path = Some(created_path);
-        *writer = Some(created_writer);
+        *writer = Some(create_spill_writer(schema)?);
     }
     let writer = writer.as_mut().ok_or("spill writer was not initialized")?;
     for batch in batches {
@@ -417,49 +416,21 @@ fn append_spill_batches(
     Ok(())
 }
 
-fn create_spill_writer(
-    schema: &arrow::datatypes::Schema,
-) -> Result<
-    (
-        std::path::PathBuf,
-        arrow::ipc::writer::FileWriter<std::fs::File>,
-    ),
-    String,
-> {
-    for _ in 0..32 {
-        let path = spill_path();
-        match open_new_spill_file(&path) {
-            Ok(file) => {
-                let writer = arrow::ipc::writer::FileWriter::try_new(file, schema)
-                    .map_err(|error| preserve_created_file_error(error.to_string(), &path))?;
-                return Ok((path, writer));
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(format!("spill create {}: {error}", path.display())),
-        }
-    }
-    Err("spill create exhausted 32 collision retries".to_string())
-}
-
-fn open_new_spill_file(path: &std::path::Path) -> std::io::Result<std::fs::File> {
-    medulla_core::fs::create_private_new_file(path)
-}
-
-fn preserve_created_file_error(error: String, path: &std::path::Path) -> String {
-    preserve_primary_error(
-        format!("spill writer: {error}"),
-        cleanup_spill_file(path, None),
-    )
+fn create_spill_writer(schema: &arrow::datatypes::Schema) -> Result<SpillWriter, String> {
+    let file = medulla_core::fs::ephemeral::UnnamedFile::new("arrow")
+        .map_err(|error| format!("spill create: {error}"))?;
+    arrow::ipc::writer::FileWriter::try_new(file, schema)
+        .map_err(|error| format!("spill writer: {error}"))
 }
 
 fn finish_and_read_spill(
-    path: &std::path::Path,
-    writer: Option<arrow::ipc::writer::FileWriter<std::fs::File>>,
+    writer: Option<SpillWriter>,
     _hooks: Option<&Arc<SpillIoHooks>>,
 ) -> Result<Vec<arrow::record_batch::RecordBatch>, String> {
-    let mut writer = writer.ok_or("spill file was never initialized")?;
-    writer.finish().map_err(|e| format!("spill finish: {e}"))?;
-    drop(writer);
+    let writer = writer.ok_or("spill file was never initialized")?;
+    let mut file = writer
+        .into_inner()
+        .map_err(|e| format!("spill finish: {e}"))?;
 
     #[cfg(test)]
     if _hooks.is_some_and(|hooks| {
@@ -467,15 +438,13 @@ fn finish_and_read_spill(
             .corrupt_before_read
             .load(std::sync::atomic::Ordering::SeqCst)
     }) {
-        std::fs::OpenOptions::new()
-            .write(true)
-            .truncate(true)
-            .open(path)
-            .map_err(|e| format!("spill test corruption {}: {e}", path.display()))?;
+        let length = std::io::Seek::seek(&mut file, std::io::SeekFrom::End(0)).unwrap();
+        std::io::Seek::rewind(&mut file).unwrap();
+        let zeros = vec![0; usize::try_from(length).unwrap()];
+        std::io::Write::write_all(&mut file, &zeros).unwrap();
     }
 
-    let file =
-        std::fs::File::open(path).map_err(|e| format!("spill reopen {}: {e}", path.display()))?;
+    std::io::Seek::rewind(&mut file).map_err(|e| format!("spill rewind: {e}"))?;
     let reader = arrow::ipc::reader::FileReader::try_new(file, None)
         .map_err(|e| format!("spill reader: {e}"))?;
     reader
@@ -483,73 +452,11 @@ fn finish_and_read_spill(
         .collect()
 }
 
-fn cleanup_spill_file(
-    path: &std::path::Path,
-    _hooks: Option<&Arc<SpillIoHooks>>,
-) -> Result<(), String> {
-    #[cfg(test)]
-    let force_error = _hooks.is_some_and(|hooks| {
-        hooks
-            .force_cleanup_error
-            .load(std::sync::atomic::Ordering::SeqCst)
-    });
-    #[cfg(not(test))]
-    let force_error = false;
-    let result = if force_error {
-        Err(format!(
-            "spill cleanup {}: injected failure",
-            path.display()
-        ))
-    } else {
-        match std::fs::remove_file(path) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(format!("spill cleanup {}: {error}", path.display())),
-        }
-    };
-    #[cfg(test)]
-    if let Some(hooks) = _hooks {
-        hooks
-            .cleanup_results
-            .lock()
-            .expect("spill cleanup test lock poisoned")
-            .push((path.to_path_buf(), result.is_ok()));
-        if let Some(completed) = hooks.cleanup_completed.as_ref() {
-            completed
-                .send(())
-                .expect("cleanup completion receiver was dropped");
-        }
-    }
-    result
-}
-
-fn cleanup_optional_spill_file(
-    path: Option<&std::path::Path>,
-    hooks: Option<&Arc<SpillIoHooks>>,
-) -> Result<(), String> {
-    match path {
-        Some(path) => cleanup_spill_file(path, hooks),
-        None => Ok(()),
-    }
-}
-
-/// A unique temp-file path for one spill (`<tmp>/medulla-query-sql-spill-<pid>-<seq>.arrow`):
-/// the process id + a monotonic counter avoid ordinary collisions across threads
-/// and concurrent queries. Creation remains atomic and retries collisions, so an
-/// existing path or symlink is never followed or truncated.
-fn spill_path() -> std::path::PathBuf {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-    let pid = std::process::id();
-    std::env::temp_dir().join(format!("medulla-query-sql-spill-{pid}-{seq}.arrow"))
-}
-
 /// Batch-at-a-time, spillable, cancellable materialization of a batch stream
 /// (CONCEPT:MEDULLA-KG.query.streaming-spillable-collect, MEDULLA-P1-4) — the streaming replacement for
 /// `DataFrame::collect()`'s eager whole-result buffering. Pulls ONE batch at a time
 /// (never blocking on the full result before the caller can act), checks `cancel`
-/// between batches, and spills already-buffered batches to a temp Arrow-IPC file
+/// between batches, and spills already-buffered batches to an unnamed Arrow-IPC file
 /// once the running row count crosses `spill_rows` — freeing them from RAM so peak
 /// resident memory is bounded by `spill_rows`, not the total result size. Stops
 /// early — never over-reading the source — once either `cancel` fires or
@@ -794,17 +701,11 @@ mod streaming_tests {
             .collect()
     }
 
-    fn assert_one_successful_cleanup(hooks: &SpillIoHooks) {
-        let cleanups = hooks.cleanup_results.lock().unwrap();
+    fn assert_file_released_once(hooks: &SpillIoHooks) {
         assert_eq!(
-            cleanups.len(),
+            hooks.released_files.load(Ordering::SeqCst),
             1,
-            "one spill file must be cleaned exactly once"
-        );
-        assert!(
-            cleanups[0].1,
-            "spill cleanup must remove {}",
-            cleanups[0].0.display()
+            "a worker lets go of its spill file exactly once"
         );
     }
 
@@ -853,11 +754,11 @@ mod streaming_tests {
         let recovered = spill_task.await.unwrap().unwrap();
         assert_eq!(flatten_i32(&recovered), vec![1, 2, 3]);
         assert_eq!(hooks.completed_appends.load(Ordering::SeqCst), 1);
-        assert_one_successful_cleanup(&hooks);
+        assert_file_released_once(&hooks);
     }
 
     /// A damaged Arrow IPC file remains a typed query error, and the worker still
-    /// removes the file after the reader rejects it.
+    /// lets go of the file after the reader rejects it.
     #[tokio::test(flavor = "current_thread")]
     async fn corrupt_spill_fails_closed_and_is_cleaned() {
         let hooks = Arc::new(SpillIoHooks {
@@ -871,11 +772,11 @@ mod streaming_tests {
             error.starts_with("spill reader:") || error.starts_with("spill read:"),
             "unexpected corruption error: {error}"
         );
-        assert_one_successful_cleanup(&hooks);
+        assert_file_released_once(&hooks);
     }
 
     /// Token cancellation after a real spill returns only the accepted prefix and
-    /// synchronously joins the worker's successful cleanup before completing.
+    /// joins the worker, which let go of its file, before completing.
     #[tokio::test(flavor = "current_thread")]
     async fn cancelled_spill_recovers_prefix_and_cleans_file() {
         let hooks = Arc::new(SpillIoHooks::default());
@@ -899,24 +800,24 @@ mod streaming_tests {
         assert_eq!(outcome.rows, 2);
         assert!(outcome.cancelled);
         assert!(outcome.spilled);
-        assert_one_successful_cleanup(&hooks);
+        assert_file_released_once(&hooks);
     }
 
     /// Dropping an in-flight collector handle closes its command channel. The
-    /// detached blocking owner observes that cancellation and removes its file.
+    /// detached blocking owner observes that cancellation and lets go of its file.
     #[tokio::test(flavor = "current_thread")]
     async fn dropped_spill_handle_cleans_file_off_executor() {
         let (cleaned, cleaned_receiver) = std::sync::mpsc::sync_channel(1);
         let hooks = Arc::new(SpillIoHooks {
-            cleanup_completed: Some(cleaned),
+            file_released: Some(cleaned),
             ..SpillIoHooks::default()
         });
         let worker = SpillWorker::start_with_hooks(batch(&[1]).schema(), Some(Arc::clone(&hooks)));
         worker.append(vec![batch(&[1, 2])]).await.unwrap();
         drop(worker);
 
-        await_signal(cleaned_receiver, "dropped spill cleanup").await;
-        assert_one_successful_cleanup(&hooks);
+        await_signal(cleaned_receiver, "the release of a dropped spill file").await;
+        assert_file_released_once(&hooks);
     }
 
     /// Cancellation registers the collector's task waker before polling the
@@ -945,39 +846,6 @@ mod streaming_tests {
         assert!(batches.is_empty());
         assert!(outcome.cancelled);
         assert_eq!(outcome.rows, 0);
-    }
-
-    /// Spill creation does not truncate an occupied path. The shared medulla-core
-    /// primitive separately proves private mode at creation on Unix.
-    #[test]
-    fn spill_file_creation_does_not_clobber_existing_contents() {
-        let occupied = spill_path();
-        let mut occupied_file = open_new_spill_file(&occupied).unwrap();
-        std::io::Write::write_all(&mut occupied_file, b"sentinel").unwrap();
-        drop(occupied_file);
-        let error = open_new_spill_file(&occupied).unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
-        assert_eq!(std::fs::read(&occupied).unwrap(), b"sentinel");
-        std::fs::remove_file(&occupied).unwrap();
-    }
-
-    /// Explicit completion does not hide a failed removal. The query returns the
-    /// cleanup error, and the retained path remains observable for recovery.
-    #[tokio::test(flavor = "current_thread")]
-    async fn explicit_finish_propagates_cleanup_failure() {
-        let hooks = Arc::new(SpillIoHooks {
-            force_cleanup_error: AtomicBool::new(true),
-            ..SpillIoHooks::default()
-        });
-        let worker = SpillWorker::start_with_hooks(batch(&[1]).schema(), Some(Arc::clone(&hooks)));
-        worker.append(vec![batch(&[1, 2])]).await.unwrap();
-        let error = worker.finish().await.unwrap_err();
-        assert!(error.contains("spill cleanup"), "unexpected error: {error}");
-
-        let cleanups = hooks.cleanup_results.lock().unwrap();
-        assert_eq!(cleanups.len(), 1);
-        assert!(!cleanups[0].1);
-        std::fs::remove_file(&cleanups[0].0).unwrap();
     }
 
     /// With a spill threshold far above the total row count, `collect_streaming`

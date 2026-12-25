@@ -938,8 +938,7 @@ mod tests {
         );
 
         // 2. Import into an ISOLATED user-table store (pure-Rust Reader).
-        let (store, store_path) =
-            medulla_kernel::store_authority::open_ephemeral_sql_store().unwrap();
+        let store = medulla_kernel::store_authority::open_ephemeral_sql_store().unwrap();
         let reader = Reader::open(&src).unwrap();
         let (txn, report) = prepare_sqlite_import(&reader).unwrap();
         store.commit_txn(&txn).unwrap();
@@ -995,7 +994,6 @@ mod tests {
         // Cleanup.
         rustix::fs::unlink(&src).unwrap();
         rustix::fs::unlink(&dst).unwrap();
-        rustix::fs::unlink(&store_path).unwrap();
         rustix::fs::rmdir(&test_root).unwrap();
     }
 

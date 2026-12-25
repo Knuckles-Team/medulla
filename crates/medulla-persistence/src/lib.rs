@@ -16,6 +16,10 @@
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod redb_backend;
 
+/// The read and claim audit sink (MEDULLA-IDENTITY-R610.5).
+#[cfg(feature = "redb")]
+pub mod read_audit;
+
 /// Recovers the concrete [`redb_backend::RedbBackend`] from a
 /// `dyn PersistenceBackend` (the former `PersistenceBackend::as_redb`).
 #[cfg(feature = "redb")]

@@ -4,6 +4,8 @@ use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::Path;
 
+pub use medulla_direct_state::ephemeral;
+
 /// Create a new writable file without following an existing final path.
 /// The new file is private from creation, before callers write data: mode 0600 on Unix, an
 /// owner-only ACL on Windows.

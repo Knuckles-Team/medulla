@@ -673,7 +673,7 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
     }
 
     // A read is answered when its audit record is queued: write the queue before the stores close.
-    if !medulla_server_api::read_audit::settle(std::time::Duration::from_secs(10)).await {
+    if !medulla_persistence::read_audit::settle(std::time::Duration::from_secs(10)).await {
         tracing::warn!(
             code = "READ_AUDIT_NOT_SETTLED",
             "audit records of answered reads are not written; the stores close without them"

@@ -321,10 +321,11 @@ fn spill_if_needed(cfg: &RuntimeConfig, rs: RowSet) -> Result<RowSet, String> {
 /// rebuild the `RowSet` — the spill/reload a bounded-memory engine does to keep a large
 /// intermediate off the heap. Lossless: `(id, score)` pairs round-trip verbatim and
 /// `RowSet::from_rows` preserves order (the rows are already unique), so the result equals
-/// the input byte-for-byte. The temp file is removed after reload (and on error).
+/// the input byte-for-byte. The file has no name
+/// (MEDULLA-DURABLE-KERNEL-R959) and ends with its handle.
 #[cfg(feature = "par-runtime")]
 fn spill_roundtrip(rs: RowSet) -> Result<RowSet, String> {
-    use std::io::{Read, Seek, SeekFrom, Write};
+    use std::io::{Read, Seek, Write};
 
     let rows: Vec<(String, Option<f32>)> =
         rs.rows().iter().map(|r| (r.id.clone(), r.score)).collect();
@@ -333,32 +334,18 @@ fn spill_roundtrip(rs: RowSet) -> Result<RowSet, String> {
     let bytes = rmp_serde::to_vec(&rows).map_err(|e| format!("spill encode: {e}"))?;
     drop(rows);
 
-    let path = spill_path();
-    let mut options = std::fs::OpenOptions::new();
-    options.create_new(true).read(true).write(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options
-        .open(&path)
+    let mut file = medulla_core::fs::ephemeral::UnnamedFile::new("mp")
         .map_err(|_| "unable to create query spill file".to_string())?;
-    let io_result = (|| -> Result<Vec<u8>, String> {
-        file.write_all(&bytes)
-            .map_err(|_| "unable to write query spill file".to_string())?;
-        let encoded_len = bytes.len();
-        drop(bytes);
-        file.seek(SeekFrom::Start(0))
-            .map_err(|_| "unable to rewind query spill file".to_string())?;
-        let mut back = vec![0u8; encoded_len];
-        file.read_exact(&mut back)
-            .map_err(|_| "unable to read query spill file".to_string())?;
-        Ok(back)
-    })();
+    file.write_all(&bytes)
+        .map_err(|_| "unable to write query spill file".to_string())?;
+    let encoded_len = bytes.len();
+    drop(bytes);
+    file.rewind()
+        .map_err(|_| "unable to rewind query spill file".to_string())?;
+    let mut back = vec![0u8; encoded_len];
+    file.read_exact(&mut back)
+        .map_err(|_| "unable to read query spill file".to_string())?;
     drop(file);
-    let _ = std::fs::remove_file(&path);
-    let back = io_result?;
 
     let decoded: Vec<(String, Option<f32>)> = medulla_types::msgpack::decode_bounded(
         &back,
@@ -370,18 +357,6 @@ fn spill_roundtrip(rs: RowSet) -> Result<RowSet, String> {
     )
     .map_err(|_| "invalid query spill file".to_string())?;
     Ok(RowSet::from_rows(decoded))
-}
-
-/// A unique temp-file path for one spill (`<tmp>/medulla-plan-spill-<pid>-<seq>.mp`): the process
-/// id and a monotonic counter together make it collision-free across threads and concurrent
-/// queries, with no temp-dir crate needed (dep-free, only `std`).
-#[cfg(feature = "par-runtime")]
-fn spill_path() -> std::path::PathBuf {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-    let pid = std::process::id();
-    std::env::temp_dir().join(format!("medulla-plan-spill-{pid}-{seq}.mp"))
 }
 
 #[cfg(all(test, feature = "par-runtime"))]

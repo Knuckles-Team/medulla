@@ -2150,12 +2150,10 @@ pub(crate) fn authorized_property_graph_records(
 }
 
 /// One physical projection file: the ephemeral store holding the rows and graph metadata
-/// one caller may see. It is removed from disk when its last holder drops, before the redb
-/// handle closes: no later open reads it, so its close has nothing to scan and leaves no
-/// clean-shutdown marker beside it.
+/// one caller may see. The file has no name and ends with its last holder
+/// (MEDULLA-DURABLE-KERNEL-R959).
 pub(crate) struct ProjectionFile {
-    store: Option<TableStore>,
-    path: std::path::PathBuf,
+    store: TableStore,
     /// This projection with the caller's read-only relations added, as the last catalog read
     /// left it. It is reused while the relations hold the same rows.
     related: std::sync::Mutex<Option<RelatedProjection>>,
@@ -2171,10 +2169,9 @@ struct RelatedProjection {
 const MAX_KEPT_RELATION_ROWS: usize = 1_000;
 
 impl ProjectionFile {
-    fn new(store: TableStore, path: std::path::PathBuf) -> Self {
+    fn new(store: TableStore) -> Self {
         Self {
-            store: Some(store),
-            path,
+            store,
             related: std::sync::Mutex::new(None),
         }
     }
@@ -2201,24 +2198,7 @@ impl ProjectionFile {
     }
 
     pub(crate) fn store(&self) -> &TableStore {
-        self.store
-            .as_ref()
-            .expect("projection file store remains present until drop")
-    }
-
-    pub(crate) fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
-impl Drop for ProjectionFile {
-    fn drop(&mut self) {
-        let removed = std::fs::remove_file(&self.path);
-        self.store.take();
-        // A platform that keeps an open file refuses the first removal.
-        if removed.is_err() {
-            let _ = std::fs::remove_file(&self.path);
-        }
+        &self.store
     }
 }
 
@@ -2369,13 +2349,11 @@ fn build_projection_file(
 > {
     let names = selectable_tables(authority, persist_dir)?;
     let property_graphs = authorized_property_graph_records(authority, persist_dir)?;
-    let (store, path) = medulla_kernel::store_authority::open_ephemeral_sql_store()?;
+    let store = medulla_kernel::store_authority::open_ephemeral_sql_store()?;
     // The projection records text-search usage into its tenant's counters
     // (MEDULLA-FEDERATED-QUERY-R077.6.3); counters are per tenant, never shared.
-    let file = ProjectionFile::new(
-        store.with_column_usage(std::sync::Arc::clone(tenant.column_usage())),
-        path,
-    );
+    let file =
+        ProjectionFile::new(store.with_column_usage(std::sync::Arc::clone(tenant.column_usage())));
     let mut ranking = None;
     for name in names {
         let (schema, rows, ranked) = table_rows(authority, persist_dir, &name, narrowing, nearest)?;
@@ -2454,11 +2432,9 @@ fn copy_projection_file(
     base: &ProjectionFile,
     tenant: &TableStore,
 ) -> Result<ProjectionFile, String> {
-    let (store, path) = medulla_kernel::store_authority::copy_ephemeral_sql_store(base.path())?;
-    let copy = ProjectionFile::new(
-        store.with_column_usage(std::sync::Arc::clone(tenant.column_usage())),
-        path,
-    );
+    let store = medulla_kernel::store_authority::copy_ephemeral_sql_store(base.store())?;
+    let copy =
+        ProjectionFile::new(store.with_column_usage(std::sync::Arc::clone(tenant.column_usage())));
     copy.store().adopt_column_blocks(base.store())?;
     Ok(copy)
 }

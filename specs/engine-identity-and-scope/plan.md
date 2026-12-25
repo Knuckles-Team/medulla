@@ -39,7 +39,7 @@ request -> admission (crates/medulla-server-api-knob-config/src/oidc.rs, crates/
 
 ```text
 crates/medulla-server-api-knob-config/src/oidc.rs, anonymous.rs         existing: verifier and anonymous authority
-crates/medulla-server-api/src/read_audit.rs                  new: read and claim audit sink
+crates/medulla-persistence/src/read_audit.rs                  new: read and claim audit sink
 crates/medulla-server-auth/src/auth.rs                       existing: admission, mode epoch, issuer material
 crates/medulla-isolation/src/isolation/                      existing: identity admin, scope_bound.rs; new: ownership.rs, share.rs
 crates/medulla-identity-types/src/identity/                  existing: ops, store, segment; new: mode.rs, ownership.rs, metadata.rs, delegation.rs

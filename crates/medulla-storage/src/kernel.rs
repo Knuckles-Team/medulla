@@ -21,6 +21,7 @@ use crate::physical::root::{
     initialize_strict_in, store_handle, validate_incarnation_read, PhysicalStore,
 };
 use crate::recovery::validate::{validate_recovery_content, validate_recovery_identity};
+use medulla_direct_state::ephemeral::UnnamedFile;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use medulla_storage_recovery::physical::incarnation::StoreIncarnation;
 use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
@@ -29,6 +30,7 @@ use medulla_storage_recovery::tables::SCOPE_BINDINGS;
 use medulla_types::durability_class::{DurabilityClass, DurabilityWritePlan};
 use redb::{Database, ReadableDatabase};
 use std::collections::BTreeSet;
+use std::fs::File;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -91,6 +93,7 @@ pub struct MutationOwnerAuthority {
 pub struct StoreOpenOptions {
     cache_bytes: Option<usize>,
     read_only: bool,
+    unnamed: bool,
 }
 
 impl StoreOpenOptions {
@@ -124,6 +127,14 @@ impl StoreOpenOptions {
         self
     }
 
+    /// The file loses its name as soon as it is open, for a store that ends with its handle
+    /// (MEDULLA-DURABLE-KERNEL-R959). Nothing else can open it, no stop closes it by its path, and
+    /// it gets no clean-shutdown marker, because no later open reads it.
+    pub fn unnamed(mut self) -> Self {
+        self.unnamed = true;
+        self
+    }
+
     pub fn cache_bytes(&self) -> Option<usize> {
         self.cache_bytes
     }
@@ -148,15 +159,20 @@ impl StoreOpenOptions {
         self.database(path, false)
     }
 
-    /// The database over a file that sets the latch of the store at its first I/O error.
+    /// The database over a file that sets the latch of the store at its first I/O error, and a
+    /// second handle of the file for copies of it when it loses its name.
     fn database(&self, path: &Path, create: bool) -> Result<OpenedFile, String> {
         let fault = Arc::new(StorageFaultLatch::new(path.to_path_buf()));
-        let file = LatchedFile::open(path, create, fault.clone())?;
+        let (file, image) = if self.unnamed {
+            LatchedFile::open_private(path, create, fault.clone())?
+        } else {
+            (LatchedFile::open(path, create, fault.clone())?, None)
+        };
         let database = medulla_storage_recovery::physical::read_only::opened(|| {
             self.builder().create_with_backend(file)
         })?
         .map_err(|error| error.to_string())?;
-        Ok((database, fault))
+        Ok((database, fault, image))
     }
 }
 
@@ -282,6 +298,29 @@ impl StorageKernel {
         self.store.close();
     }
 
+    /// Copy the committed image of a store without a name into the new file `destination`, which is
+    /// then a store of its own. Every commit of an owner store is durable when it returns, so the
+    /// file is complete at each moment without a write.
+    pub fn copy_unnamed_into(&self, destination: &Path) -> Result<(), String> {
+        let image = self
+            .store
+            .unnamed()
+            .ok_or("only a store without a name is copied by its handle")?;
+        let copied = medulla_direct_state::ephemeral::make_private_file(destination)
+            .and_then(|mut file| image.copy_to(&mut file))
+            .map_err(|error| error.to_string())
+            .and_then(|()| {
+                crate::recovery::authority::rebind_copy_of(
+                    destination,
+                    &self.store.handle.incarnation,
+                )
+            });
+        if copied.is_err() {
+            let _ = std::fs::remove_file(destination);
+        }
+        copied
+    }
+
     /// Phase split of this open and whether it skipped the recovery scan.
     pub fn open_report(&self) -> crate::physical::root::OpenReport {
         self.store.open_report()
@@ -295,7 +334,7 @@ impl StorageKernel {
     pub(crate) fn from_store(store: PhysicalStore) -> Self {
         let read_only = store.options().is_read_only();
         let store = Arc::new(store);
-        if !read_only {
+        if !read_only && !store.is_unnamed() {
             crate::physical::open_stores::register(&store);
         }
         Self {
@@ -771,8 +810,9 @@ pub(crate) fn create_physical_prebound_with(
     if path.exists() {
         return Err("mutation store create target already exists".to_string());
     }
-    let (database, fault) = options.create_database(path)?;
+    let (database, fault, image) = options.create_database(path)?;
     let (incarnation, physical_path) = StoreIncarnation::derive(path)?;
+    let unnamed = image.map(|image| UnnamedFile::of(image, path));
     let manifest = OwnerManifest::new(physical_identity, layout)?;
     let mut wtx = database.begin_write().map_err(|error| error.to_string())?;
     wtx.set_durability(redb::Durability::Immediate)
@@ -784,6 +824,12 @@ pub(crate) fn create_physical_prebound_with(
         bind_scope_in(&handle, &wtx, identity, *initial_version)?;
     }
     wtx.commit().map_err(|error| error.to_string())?;
+    if let Some(file) = unnamed {
+        let store =
+            PhysicalStore::from_parts(database, handle, physical_path, private_integrity, manifest);
+        let store = store.with_fault(fault).with_options(options);
+        return Ok(store.without_name(file));
+    }
     // A created file's content has not been through the recovery scan, so its
     // close validates it before writing a marker.
     let marker = crate::physical::clean_marker::CleanMarker::new(
@@ -851,9 +897,10 @@ pub(crate) fn open_physical_now(
     let physical_name = physical_identity.name().as_str().to_string();
     let marker_valid =
         crate::physical::clean_marker::is_valid(path, &pre_incarnation, &physical_name);
-    let (database, fault) = options.open_database(path)?;
+    let (database, fault, image) = options.open_database(path)?;
     let file_open = started.elapsed();
     let (incarnation, physical_path) = StoreIncarnation::derive(path)?;
+    let unnamed = image.map(|image| UnnamedFile::of(image, path));
     let validation_started = std::time::Instant::now();
     let rtx = database.begin_read().map_err(|error| error.to_string())?;
     validate_incarnation_read(&rtx, &incarnation)?;
@@ -873,6 +920,17 @@ pub(crate) fn open_physical_now(
     }
     let recovery = recovery_started.elapsed();
     drop(rtx);
+    if let Some(file) = unnamed {
+        let store = PhysicalStore::from_parts(
+            database,
+            store_handle(incarnation),
+            physical_path,
+            private_integrity,
+            manifest,
+        );
+        let store = store.with_fault(fault).with_options(options);
+        return Ok(store.without_name(file));
+    }
     // Either the scan just passed or a valid marker vouches for content that
     // passed it, so this open starts from validated content.
     let marker = crate::physical::clean_marker::CleanMarker::new(
