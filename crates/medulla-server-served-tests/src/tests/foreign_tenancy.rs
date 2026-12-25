@@ -162,7 +162,29 @@ fn assert_access_denied_for_caller(
 #[tokio::test]
 async fn foreign_source_resolves_only_for_the_registering_principal() {
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    let (_remote, local) = registered_by_owner_a(900).await;
+    let (_remote, remote_addr) = spawn_federation_remote().await;
+    let local = multi_tenant_state().await;
+    register_in(&local, 900, OWNER_A, federation_remote_spec(remote_addr)).await;
+    // The join keeps what is in both sets, and a join behind an empty set answers without asking
+    // the source. So both principals can read these Docs: A wrote them and shares them with the
+    // whole graph. `d1` is the one the remote does not answer.
+    for (id, node) in (905..).zip(["d1", "d2", "d3", "d4"]) {
+        let write = Method::AddNode {
+            node_id: node.into(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({
+                "type": "Doc",
+                "_shared_scope": "org",
+            }))
+            .unwrap(),
+        };
+        assert_ok(&dispatch_as(&local, id, OWNER_A, write).await);
+    }
+
+    for (id, reader) in [(910, OWNER_A), (911, OTHER_B)] {
+        let docs = dispatch_as(&local, id, reader, uql("MATCH (:Doc) |> LIMIT 10")).await;
+        assert_ok(&docs);
+        assert_eq!(sorted_uql_ids(&docs), ["d1", "d2", "d3", "d4"], "{reader}");
+    }
 
     let a = dispatch_as(&local, 901, OWNER_A, named_scan_plan()).await;
     assert_ok(&a);

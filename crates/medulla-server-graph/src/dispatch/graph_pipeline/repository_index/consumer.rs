@@ -266,10 +266,12 @@ pub fn verify_page_cas(
     snapshot: &EligibleSnapshot,
     page: &PagePlan,
 ) -> Result<(), String> {
+    // The bodies are held under the tenant scope.
+    let tenant = medulla_types::tenant_identity::tenant_scope_of(&snapshot.tenant_id);
     for unit in &page.units {
         medulla_server_blob::blob::engine_bodies::read_repository_content_ref(
             store,
-            &snapshot.tenant_id,
+            &tenant,
             &snapshot.repository_id,
             &unit.input_ref,
             &unit.content_digest,
@@ -396,6 +398,7 @@ pub trait PageActions {
         tenant: String,
         graph: String,
         page_key: String,
+        actor: String,
     ) -> Self::AuthorityFuture;
     fn submit(
         &mut self,
@@ -412,7 +415,7 @@ pub trait PageActions {
 #[cfg(feature = "blob")]
 impl<A, AF, S, F, P, PF> PageActions for PageCallbacks<A, S, P>
 where
-    A: FnMut(String, String, String) -> AF,
+    A: FnMut(String, String, String, String) -> AF,
     AF: Future<
         Output = Result<
             (
@@ -434,8 +437,14 @@ where
     type SubmitFuture = F;
     type ParkFuture = PF;
 
-    fn authority_for_page(&mut self, tenant: String, graph: String, page_key: String) -> AF {
-        (self.authority_for_page)(tenant, graph, page_key)
+    fn authority_for_page(
+        &mut self,
+        tenant: String,
+        graph: String,
+        page_key: String,
+        actor: String,
+    ) -> AF {
+        (self.authority_for_page)(tenant, graph, page_key, actor)
     }
 
     fn submit(
@@ -515,7 +524,52 @@ where
         submit,
         park_source,
     };
-    process_held_lease(persistence, graph_fname, store, &lease, &mut callbacks).await
+    let outcome = process_held_lease(persistence, graph_fname, store, &lease, &mut callbacks).await;
+    // Another attempt is refused again, and until then the source holds up every one behind it.
+    // An operator sees it among the dead letters and may rewind to it.
+    if outcome
+        .as_ref()
+        .is_err_and(|error| error.starts_with("ACCESS_DENIED"))
+    {
+        let write = medulla_transaction::OutboxWrite::Reject {
+            lease: Box::new(lease),
+            reason: medulla_transaction::OutboxRejectReason::DomainRefused,
+            now_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
+        };
+        persistence
+            .write_mutation_outbox(graph_fname, write)
+            .await?;
+        medulla_kernel::metrics::process().outbox_dead_lettered(
+            CONSUMER,
+            PENDING_TOPIC,
+            "domain_refused",
+            1,
+        );
+    }
+    outcome
+}
+
+/// Who committed the source. The commit itself answers, not the event: it also has to be one of
+/// the tenant the snapshot names.
+#[cfg(feature = "blob")]
+async fn committed_by(
+    persistence: &dyn PersistenceBackend,
+    graph_fname: &str,
+    snapshot: &EligibleSnapshot,
+) -> Result<String, String> {
+    let source = persistence
+        .read_change_envelope(graph_fname, &snapshot.source_envelope)
+        .await?
+        .ok_or("ACCESS_DENIED: repository enrichment names a source that was not committed")?;
+    let commit = &source.envelope.mutation;
+    let tenant = commit.identity.tenant().as_str();
+    if !medulla_types::tenant_identity::same_tenant(tenant, &snapshot.tenant_id) {
+        return Err(
+            "ACCESS_DENIED: repository enrichment names the tenant of another commit".into(),
+        );
+    }
+    let actor = medulla_server_api::batch_compile::batch_actor(commit);
+    Ok(actor.unwrap_or_default().to_string())
 }
 
 /// Classify only the first ordered dead letter using its immutable outbox row
@@ -607,6 +661,7 @@ async fn process_held_lease<C: PageActions>(
             .await?;
         return Ok(DrainOutcome::Acknowledged { pages: 0 });
     }
+    let actor = committed_by(persistence, graph_fname, &snapshot).await?;
     let mut checkpoint = read_checkpoint(persistence, graph_fname, &snapshot).await?;
     let mut pages = 0_u32;
     loop {
@@ -637,6 +692,7 @@ async fn process_held_lease<C: PageActions>(
                         snapshot: &snapshot,
                         checkpoint: &checkpoint,
                         plan: &page,
+                        actor: &actor,
                     },
                     callbacks,
                 )
@@ -681,6 +737,8 @@ struct ReadyPage<'a> {
     snapshot: &'a EligibleSnapshot,
     checkpoint: &'a EnrichmentBudgetCheckpoint,
     plan: &'a PagePlan,
+    /// Who committed the source, by persistence id.
+    actor: &'a str,
 }
 
 #[cfg(feature = "blob")]
@@ -695,6 +753,7 @@ async fn submit_ready_page<C: PageActions>(
         snapshot,
         checkpoint,
         plan: page,
+        actor,
     } = ready;
     let owned_snapshot = snapshot.clone();
     let owned_page = page.clone();
@@ -709,6 +768,7 @@ async fn submit_ready_page<C: PageActions>(
             snapshot.tenant_id.clone(),
             snapshot.graph.clone(),
             page.page_key.clone(),
+            actor.to_string(),
         )
         .await?;
     // The authority callback mints its context after CAS verification, which
@@ -1132,7 +1192,7 @@ mod tests {
             medulla_types_contract::contract::Digest256::from_bytes(Sha256::digest(body).into());
         let stored = store
             .put_repository_bodies(
-                "tenant",
+                &medulla_types::tenant_identity::tenant_scope_of("tenant"),
                 "repo",
                 &[medulla_server_blob::blob::engine_bodies::EngineBody {
                     sha256: source_digest,

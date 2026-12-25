@@ -234,7 +234,9 @@ fn preflight_feature_surface_msgpack(method: &Method) -> Option<Result<(), &'sta
             preflight_caller_material(std::iter::once(envelope.as_ref()))
                 .and_then(|()| preflight_envelope_rows(envelope)),
         ),
-        Method::BranchWrite { mutation, .. } => preflight_graph_write_msgpack(mutation),
+        Method::BranchWrite { mutation, .. } => {
+            preflight_graph_write_msgpack(mutation).or_else(|| preflight_batch_msgpack(mutation))
+        }
         // The batch bounds its cardinality up front (the per-envelope nested-blob
         // validation stays each envelope's own `validate()` responsibility).
         Method::ApplyChangeEnvelopes { envelopes } => Some(
@@ -606,6 +608,34 @@ mod tests {
         assert!(preflight_request_msgpack(&Method::Sql {
             query: "SELECT 1".to_string(),
             params_msgpack: Vec::new(),
+        })
+        .is_ok());
+    }
+
+    /// What a branch write carries is bounded like the same write outside a branch.
+    // spec: MEDULLA-BRANCH-MERGE-R002.2
+    #[test]
+    fn a_write_inside_a_branch_meets_the_same_bounds() {
+        let bomb = vec![0xdd, 0xff, 0xff, 0xff, 0xff];
+        let inside = |mutation: Method| {
+            preflight_request_msgpack(&Method::BranchWrite {
+                tenant: "tenant-a".into(),
+                graph: "graph-a".into(),
+                branch: "work".into(),
+                mutation: Box::new(mutation),
+            })
+        };
+        assert!(inside(Method::BatchUpdate {
+            operations_msgpack: bomb.clone(),
+        })
+        .is_err());
+        assert!(inside(Method::AddNode {
+            node_id: "node".into(),
+            properties_msgpack: bomb,
+        })
+        .is_err());
+        assert!(inside(Method::BatchUpdate {
+            operations_msgpack: vec![0x90],
         })
         .is_ok());
     }
