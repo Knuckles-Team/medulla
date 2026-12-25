@@ -1313,25 +1313,8 @@ async fn lower_rdf_envelopes(
         read_authority: ctx.read_authority.as_ref(),
         backend: backend.as_ref(),
     };
-    use medulla_h_sparql::rdf::EnvelopeLowering;
-    let mut lowered = LoweredEnvelopes::new();
-    let mut stage = medulla_h_sparql::rdf::RdfRowStage::default();
-    for (index, envelope) in envelopes.iter_mut().enumerate() {
-        let version = ctx.core.version().saturating_add(index as u64);
-        let lowering = medulla_h_sparql::rdf::lower_envelope(write, &mut stage, envelope, version)
-            .await
-            .map_err(|error| (index, error))?;
-        if lowering == EnvelopeLowering::Rows {
-            lowered.insert(index);
-        }
-        if lowering == EnvelopeLowering::Stale && refuse_stale {
-            return Err((
-                index,
-                format!("WRITE_CONFLICT: the envelope does not expect graph version {version}"),
-            ));
-        }
-    }
-    Ok(lowered)
+    let version = ctx.core.version();
+    medulla_h_sparql::rdf::lower_envelopes(write, envelopes, version, refuse_stale).await
 }
 
 async fn apply_change_envelope_batch(

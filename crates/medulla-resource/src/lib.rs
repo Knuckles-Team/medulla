@@ -493,16 +493,10 @@ fn cgroup_components(path: &str) -> Option<Vec<&str>> {
 
 /// Read the host's CPU and cgroup CPU source and apply the shared CPU policy.
 pub fn detect_cpu_budget(max_threads: usize, explicit_upper_bound: Option<usize>) -> usize {
-    let host = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1)
-        .max(1);
-    resolve_cpu_budget(
-        host,
-        read_cgroup_cpu_limit(),
-        max_threads,
-        explicit_upper_bound,
-    )
+    let bounded = detect_capacity().reserved_cpus().min(max_threads.max(1));
+    explicit_upper_bound
+        .filter(|value| *value > 0)
+        .map_or(bounded, |value| bounded.min(value))
 }
 
 /// Resolve a CPU budget from fixture inputs. A finite quota is floored (never
@@ -513,6 +507,16 @@ pub fn resolve_cpu_budget(
     max_threads: usize,
     explicit_upper_bound: Option<usize>,
 ) -> usize {
+    let reserved = reserve_cpu(cpu_limit(host_cpus, cgroup));
+    let bounded = reserved.min(max_threads.max(1));
+    explicit_upper_bound
+        .filter(|value| *value > 0)
+        .map_or(bounded, |value| bounded.min(value))
+        .max(1)
+}
+
+/// The whole cores the host and the container allow.
+fn cpu_limit(host_cpus: usize, cgroup: CpuLimit) -> usize {
     let host = host_cpus.max(1);
     let cgroup_cpus = match cgroup {
         CpuLimit::Limited {
@@ -523,13 +527,7 @@ pub fn resolve_cpu_budget(
         CpuLimit::Malformed => 1,
         CpuLimit::Limited { .. } => 1,
     };
-    let effective = host.min(cgroup_cpus).max(1);
-    let reserved = reserve_cpu(effective);
-    let bounded = reserved.min(max_threads.max(1));
-    explicit_upper_bound
-        .filter(|value| *value > 0)
-        .map_or(bounded, |value| bounded.min(value))
-        .max(1)
+    host.min(cgroup_cpus).max(1)
 }
 
 /// Resolve RAM from fixture inputs. A malformed cgroup source uses a bounded
@@ -587,23 +585,90 @@ pub fn detect_capacity() -> Capacity {
 }
 
 fn detect_capacity_uncached() -> Capacity {
-    let host_cpus = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1)
-        .max(1);
     let host_ram = std::fs::read_to_string("/proc/meminfo")
         .ok()
         .and_then(|value| parse_mem_total(&value))
         .unwrap_or(0);
-    let cpu_limit = read_cgroup_cpu_limit();
     let memory_limit = read_cgroup_memory_limit();
-    let cpus = resolve_cpu_budget(host_cpus, cpu_limit, usize::MAX, None);
+    let cpus = cpu_choice().cores;
     let total_ram_bytes = resolve_memory_bytes(host_ram, memory_limit);
     Capacity {
         cpus,
         total_ram_bytes,
         tier: tier_for(total_ram_bytes),
     }
+}
+
+/// The number of cores the operator gives the engine. An empty setting leaves it to the limit of
+/// the container or of the host.
+pub const MAX_PROCS_SETTING: &str = "MEDULLA_MAX_PROCS";
+
+/// How many cores every pool of the process is sized for, and why.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CpuChoice {
+    pub cores: usize,
+    /// The cores the host and the container allow.
+    pub limit: usize,
+    /// The number the operator set.
+    pub set: Option<usize>,
+}
+
+impl CpuChoice {
+    /// What `set` amounts to under `limit`. A number that is set counts as it is, up to the
+    /// limit; without one a part of the limit stays free.
+    fn of(limit: usize, set: Option<usize>) -> Self {
+        let cores = set.map_or_else(|| reserve_cpu(limit), |set| set.min(limit).max(1));
+        Self { cores, limit, set }
+    }
+
+    /// The number with where it comes from, for the log and for `Health`.
+    pub fn describe(&self) -> String {
+        let Self { cores, limit, set } = self;
+        match set {
+            Some(set) if set > limit => {
+                format!("{cores} cores: {MAX_PROCS_SETTING} is {set}, the limit is {limit}")
+            }
+            Some(_) => format!("{cores} cores: {MAX_PROCS_SETTING}, below or at the limit {limit}"),
+            None => format!("{cores} cores: from the limit {limit}, {MAX_PROCS_SETTING} is empty"),
+        }
+    }
+}
+
+/// Read a value of [`MAX_PROCS_SETTING`]: a positive whole number, or nothing.
+pub fn max_procs(raw: Option<&str>) -> Result<Option<usize>, String> {
+    match raw.map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(text) => match text.parse::<usize>() {
+            Ok(cores) if cores > 0 => Ok(Some(cores)),
+            _ => Err(format!(
+                "{MAX_PROCS_SETTING} must be a positive whole number or empty"
+            )),
+        },
+    }
+}
+
+/// The cores of this process, or the refusal of a setting nobody can read. It is decided once;
+/// the engine asks at its start and ends with the refusal.
+pub fn configured_cpus() -> Result<CpuChoice, String> {
+    static CHOICE: std::sync::OnceLock<Result<CpuChoice, String>> = std::sync::OnceLock::new();
+    CHOICE
+        .get_or_init(|| {
+            let raw = std::env::var_os(MAX_PROCS_SETTING);
+            let set = max_procs(raw.map(|raw| raw.to_string_lossy().into_owned()).as_deref())?;
+            let host = std::thread::available_parallelism().map_or(1, |cores| cores.get());
+            Ok(CpuChoice::of(cpu_limit(host, read_cgroup_cpu_limit()), set))
+        })
+        .clone()
+}
+
+/// The choice of a process that has no start to refuse, such as a tool or a client: one core
+/// when the setting can not be read.
+fn cpu_choice() -> CpuChoice {
+    configured_cpus().unwrap_or(CpuChoice {
+        cores: 1,
+        limit: 1,
+        set: None,
+    })
 }
 
 /// Host RAM only, retained as the facade's public `/proc` diagnostic seam.
@@ -686,6 +751,33 @@ impl Capacity {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R957
+    #[test]
+    fn the_cores_are_the_ones_set_up_to_the_limit_of_the_container() {
+        assert_eq!(max_procs(None), Ok(None));
+        assert_eq!(max_procs(Some(" ")), Ok(None));
+        assert_eq!(max_procs(Some("16")), Ok(Some(16)));
+        for unreadable in ["0", "-1", "1.5", "all", "99999999999999999999999"] {
+            let refusal = max_procs(Some(unreadable)).unwrap_err();
+            assert!(refusal.contains(MAX_PROCS_SETTING), "{unreadable}");
+        }
+        let limited = CpuLimit::Limited {
+            quota_us: 1_050_000,
+            period_us: 100_000,
+        };
+        let limit = cpu_limit(56, limited);
+        assert_eq!(limit, 10);
+        let cores = |set| CpuChoice::of(limit, set).cores;
+        assert_eq!(
+            [None, Some(1), Some(10), Some(24)].map(cores),
+            [9, 1, 10, 10]
+        );
+        assert!(CpuChoice::of(10, Some(24))
+            .describe()
+            .contains("limit is 10"));
+        assert!(CpuChoice::of(10, None).describe().contains("is empty"));
+    }
 
     #[test]
     fn v2_cpu_fixture_is_floored_and_unlimited_is_explicit() {

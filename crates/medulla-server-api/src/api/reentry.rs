@@ -104,6 +104,7 @@ pub type PageAuthorityFn = Box<
             String,
             String,
             String,
+            String,
         ) -> SeamFuture<
             'static,
             Result<

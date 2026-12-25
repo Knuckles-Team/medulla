@@ -71,6 +71,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T410 [US2] MEDULLA-TYPED-PACKS-R041.4 Damaged server registrations are counted and named
 - [ ] T411 [US2] MEDULLA-TYPED-PACKS-R041.5 A pack is checked before the lock of its tenant
 - [ ] T422 [US2] MEDULLA-TYPED-PACKS-R041.6 Imports of different connectors share a commit
+- [ ] T3441 [US2] MEDULLA-TYPED-PACKS-R041.8 An attestation holds the locks of an import, not the tenant alone
+- [ ] T3447 [US4] MEDULLA-TYPED-PACKS-R041.9 Import places that nobody waits for are lent
 - [ ] T063 [US2] MEDULLA-TYPED-PACKS-R042.1 Native capability annotation admission
 - [ ] T064 [US2] MEDULLA-TYPED-PACKS-R042.2 Served capability claim and refusal proof
 - [ ] T065 [US2] MEDULLA-TYPED-PACKS-R043 Modality annotations on pack entries
@@ -243,6 +245,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [x] T202 [US4] MEDULLA-TYPED-PACKS-R106.5 Evidence
 - [ ] T203 [US4] MEDULLA-TYPED-PACKS-R106.6 Hot-path proof
 - [x] T204 [US4] MEDULLA-TYPED-PACKS-R106.7 Competency queries
+- [ ] T3446 [US4] MEDULLA-TYPED-PACKS-R106.13 The catalogs of several connectors are evaluated side by side for one commit
+- [ ] T3460 [US4] MEDULLA-TYPED-PACKS-R106.15 A pack holds each schema once
 - [ ] T205 [US4] MEDULLA-TYPED-PACKS-R107.1 Model
 - [ ] T206 [US4] MEDULLA-TYPED-PACKS-R107.2 Behavior
 - [x] T207 [US4] MEDULLA-TYPED-PACKS-R107.3 Wiring

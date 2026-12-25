@@ -57,6 +57,7 @@ mod rights_rows;
 pub mod row_sight;
 
 /// The rows of a graph one caller sees, judged one by one (MEDULLA-IDENTITY-R760.22).
+pub mod rows_touched;
 pub mod seen_rows;
 
 #[allow(missing_docs)]

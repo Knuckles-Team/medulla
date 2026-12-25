@@ -95,6 +95,7 @@ Every listener is opt-in (feature **and** address must be set). Full connect exa
 | `MEDULLA_REDB_GROUP_LINGER_US` / `…_REDB_GROUP_SHALLOW` | Group-commit micro-linger window / shallow batch (MEDULLA-024). |
 | `MEDULLA_STORAGE_SCRUB_SECS` / `…_STORAGE_SCRUB_ROWS` | Background node-payload scrub (EH-384): seconds between passes (default `300`, `0` = off) / node payloads one pass opens per shard (default `4096`). Read-only MVCC walk with a durable resume cursor; each unreadable row is logged by graph and node id and counted on `medulla_storage_scrub_unreadable_total{cause}`. |
 | `MEDULLA_REDB_FLUSH_THRESHOLD` / `…_REDB_SHARDS` | redb flush threshold / shard count. Every K uses `graph-<n>.redb`; K=1 is `graph-0.redb`. |
+| `MEDULLA_MAX_PROCS` | The number of cores that every pool of the engine is sized for: a positive whole number. Empty: the CPU limit of the container (or the cores of the host), less a tenth. A number above the limit counts as the limit; anything else refuses the start. `Health` shows the number and where it is from under `readiness.warmups`, entry `cores`. |
 | `MEDULLA_MAX_INFLIGHT` / `…_MAX_INFLIGHT_PER_GRAPH` | Admission control / back-pressure. |
 | `MEDULLA_READ_RESERVED` | Reserved read-admission lane (MEDULLA-KG.coordination.reserved-read-lane) — keep reads fast under a write firehose. |
 | `MEDULLA_RESULT_CACHE_CAP` | Version-keyed result-cache capacity (KG-2.233). |

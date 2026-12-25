@@ -4,7 +4,8 @@
 //! the exact graph after that lease and source snapshot have been validated by
 //! the consumer adapter. Raft builds stay closed until a placement-fenced
 //! native submission route is composed here. The fixed service actor belongs
-//! to the deployment tenant; snapshots from another tenant fail closed.
+//! to the deployment tenant; snapshots from another tenant fail closed. Without
+//! sign-in the page is submitted for the one who committed the index.
 
 #[cfg(all(
     feature = "redb",
@@ -82,6 +83,7 @@ mod worker {
     const IDLE: Duration = Duration::from_millis(500);
     const MAX_GRAPHS_PER_SWEEP: usize = 16;
     const SERVICE: &str = "repository-enrichment-v1";
+    const SCOPES: &[&str] = &["work:submit", "repository:enrichment:submit"];
 
     pub async fn run(state: Arc<RwLock<ServerState>>) {
         let mut next_graph = 0_usize;
@@ -133,7 +135,10 @@ mod worker {
         first_error.map_or(Ok(progressed), Err)
     }
 
-    async fn sweep_graph(state: &Arc<RwLock<ServerState>>, graph: &str) -> Result<bool, String> {
+    pub(crate) async fn sweep_graph(
+        state: &Arc<RwLock<ServerState>>,
+        graph: &str,
+    ) -> Result<bool, String> {
         let (persistence, store) = {
             let state = state.read().await;
             let persistence = state
@@ -160,10 +165,10 @@ mod worker {
             persistence.as_ref(),
             &graph_name,
             Arc::new(store) as medulla_server_api::state::ErasedHandle,
-            Box::new(move |tenant, graph, page_key| {
+            Box::new(move |tenant, graph, page_key, actor| {
                 let service_state = Arc::clone(&service_state);
                 Box::pin(async move {
-                    service_authority(&service_state, &tenant, &graph, &page_key).await
+                    service_authority(&service_state, &tenant, &graph, &page_key, &actor).await
                 })
             }),
             Box::new(move |verified, request| {
@@ -220,6 +225,7 @@ mod worker {
         tenant: &str,
         graph: &str,
         page_key: &str,
+        actor: &str,
     ) -> Result<(VerifiedRequestContext, RequestContext), String> {
         // The graph core is needed only for a funded held lease. Idle catalog
         // polling must not materialize every cold graph into the resident cap.
@@ -234,17 +240,26 @@ mod worker {
         {
             return Err("CONFLICT: repository enrichment graph could not be opened".into());
         }
-        let (anonymous, server) = {
+        let scopes: Vec<String> = SCOPES.iter().map(ToString::to_string).collect();
+        let (anonymous, server, registered) = {
             let state = state.read().await;
-            (state.local_anonymous, state.context.clone())
+            (
+                state.local_anonymous,
+                state.context.clone(),
+                state.isolation.registered_agent_ids(),
+            )
         };
         let verified = if anonymous {
-            VerifiedRequestContext::anonymous_local(Some(page_key.to_string()))
+            VerifiedRequestContext::without_sign_in(
+                actor,
+                &registered,
+                tenant,
+                scopes.clone(),
+                page_key.to_string(),
+            )?
         } else {
             let service = VerifiedRequestContext::authenticated_fixed_service_actor(
-                &server,
-                SERVICE,
-                &["work:submit", "repository:enrichment:submit"],
+                &server, SERVICE, SCOPES,
             )?;
             VerifiedRequestContext::from_verified_claims_with_nonce(
                 service.claims().clone(),
@@ -267,7 +282,7 @@ mod worker {
             },
             tenant_id: tenant.to_string(),
             agent_id: verified.agent_id().to_string(),
-            scopes: vec!["work:submit".into(), "repository:enrichment:submit".into()],
+            scopes,
             audience: verified.claims().audience.clone(),
             authentication_method: if anonymous {
                 RequestContextAuthenticationMethod::Anonymous
@@ -329,3 +344,14 @@ mod worker {
         }
     }
 }
+
+#[cfg(all(
+    test,
+    feature = "redb",
+    feature = "ast",
+    feature = "blob",
+    feature = "jobs",
+    feature = "security",
+    not(feature = "raft")
+))]
+pub(crate) use worker::sweep_graph as sweep_graph_for_test;
