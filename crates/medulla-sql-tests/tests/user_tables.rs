@@ -9,6 +9,7 @@
 
 #![cfg(feature = "sql")]
 
+use crate::as_request::AsRequest as _;
 use medulla_graph_core::graph::{GraphCore, GraphView};
 use medulla_sql::sql::exec_sql_typed_with_tables;
 use medulla_sql_lang::{
@@ -2054,6 +2055,7 @@ fn stale_snapshot_commit_refuses() {
         ],
     });
     store
+        .as_request()
         .commit_txn_batch(&seed, &commit_batch::batch(&store, "seed", "idem-seed"), 1)
         .expect("seed");
 
@@ -2067,11 +2069,13 @@ fn stale_snapshot_commit_refuses() {
     other.pin(pinned);
 
     store
+        .as_request()
         .commit_txn_batch(&b, &commit_batch::batch(&store, "b", "idem-b"), 2)
         .expect("first writer commits");
     // The second writer of the same row refuses, naming the key, and the
     // first writer's value stays.
     let err = store
+        .as_request()
         .commit_txn_batch(&a, &commit_batch::batch(&store, "a", "idem-a"), 3)
         .expect_err("stale snapshot refuses");
     assert!(err.starts_with("TXN_CONFLICT"), "{err}");
@@ -2087,11 +2091,13 @@ fn stale_snapshot_commit_refuses() {
     assert_eq!(bal(1), Some(Cell::Int(12)));
     // A disjoint row from the same snapshot still commits.
     store
+        .as_request()
         .commit_txn_batch(&other, &commit_batch::batch(&store, "o", "idem-o"), 4)
         .expect("disjoint row commits");
     assert_eq!(bal(2), Some(Cell::Int(21)));
     // An auto-commit (unpinned) write is never refused by an old snapshot.
     store
+        .as_request()
         .commit_txn_batch(
             &occ_update(1, 13),
             &commit_batch::batch(&store, "c", "idem-c"),
@@ -2115,6 +2121,7 @@ fn concurrent_read_modify_write_loses_no_accepted_commit() {
         rows: vec![vec![1i64.into(), 0i64.into()]],
     });
     store
+        .as_request()
         .commit_txn_batch(&seed, &commit_batch::batch(&store, "seed", "idem-seed"), 1)
         .expect("seed");
     let balance = || match store.scan("acct").unwrap()[0][1] {
@@ -2132,7 +2139,7 @@ fn concurrent_read_modify_write_loses_no_accepted_commit() {
                     txn.pin(pinned);
                     let id = format!("w{writer}-{round}");
                     let batch = commit_batch::batch(store, &id, &format!("idem-{id}"));
-                    match store.commit_txn_batch(&txn, &batch, 2) {
+                    match store.as_request().commit_txn_batch(&txn, &batch, 2) {
                         Ok(_) => {
                             accepted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                         }
@@ -2165,6 +2172,7 @@ fn retry_bound_refuses() {
         rows: vec![vec![1i64.into(), 10i64.into()]],
     });
     store
+        .as_request()
         .commit_txn_batch(&seed, &commit_batch::batch(&store, "seed", "idem-seed"), 1)
         .expect("seed");
 
@@ -2180,6 +2188,7 @@ fn retry_bound_refuses() {
         mine.pin(store.commit_seq());
         rival += 1;
         store
+            .as_request()
             .commit_txn_batch(
                 &occ_update(1, rival),
                 &commit_batch::batch(
@@ -2190,7 +2199,7 @@ fn retry_bound_refuses() {
                 2,
             )
             .expect("rival commits");
-        store.commit_txn_batch(
+        store.as_request().commit_txn_batch(
             &mine,
             &commit_batch::batch(
                 &store,
@@ -2214,6 +2223,7 @@ fn retry_bound_refuses() {
         if tries < 3 {
             rival += 1;
             store
+                .as_request()
                 .commit_txn_batch(
                     &occ_update(1, rival),
                     &commit_batch::batch(
@@ -2225,7 +2235,7 @@ fn retry_bound_refuses() {
                 )
                 .expect("rival commits");
         }
-        store.commit_txn_batch(
+        store.as_request().commit_txn_batch(
             &mine,
             &commit_batch::batch(&store, &format!("m2-{tries}"), &format!("idem-m2-{tries}")),
             5,
@@ -2237,6 +2247,7 @@ fn retry_bound_refuses() {
     // The store entry point retries only an auto-commit UPDATE or DELETE: it
     // commits an unpinned update, and a pinned (explicit) one refuses at once.
     store
+        .as_request()
         .commit_txn_batch_retrying(
             &occ_update(1, 60),
             &commit_batch::batch(&store, "auto", "idem-auto"),
@@ -2248,6 +2259,7 @@ fn retry_bound_refuses() {
     let mut explicit = occ_update(1, 70);
     explicit.pin(pinned_stale);
     store
+        .as_request()
         .commit_txn_batch(
             &occ_update(1, 61),
             &commit_batch::batch(&store, "x", "idem-x"),
@@ -2255,6 +2267,7 @@ fn retry_bound_refuses() {
         )
         .expect("rival commits");
     let refused = store
+        .as_request()
         .commit_txn_batch_retrying(&explicit, &commit_batch::batch(&store, "e", "idem-e"), 8, 3)
         .expect_err("explicit transaction never retries");
     assert!(refused.starts_with("TXN_CONFLICT"), "{refused}");

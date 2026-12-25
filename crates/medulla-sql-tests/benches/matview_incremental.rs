@@ -14,6 +14,7 @@
 //! `MEDULLA_BENCH_ROWS` shrinks the table for a smoke run.
 #![allow(dead_code)]
 
+use as_request::AsRequest as _;
 use std::io::Write;
 use std::time::Instant;
 
@@ -28,6 +29,8 @@ use medulla_tables::index::SecondaryIndexColumn;
 use medulla_tables::schema::{Column, ColumnType, TableSchema};
 use serde_json::{json, Value};
 
+#[path = "../tests/common/as_request.rs"]
+mod as_request;
 #[path = "../tests/common/commit_batch.rs"]
 mod commit_batch;
 
@@ -52,6 +55,7 @@ fn commit(store: &TableStore, ops: Vec<TxnOp>, n: &mut u64) {
     }
     *n += 1;
     store
+        .as_request()
         .commit_txn_batch(
             &txn,
             &commit_batch::batch(store, &format!("mvb-{n}"), &format!("idem-mvb-{n}")),
@@ -111,6 +115,7 @@ fn create_view(store: &TableStore, select_sql: &str, n: &mut u64) {
 fn commit_txn(store: &TableStore, txn: &TableTxn, n: &mut u64) {
     *n += 1;
     store
+        .as_request()
         .commit_txn_batch(
             txn,
             &commit_batch::batch(store, &format!("mvb-{n}"), &format!("idem-mvb-{n}")),

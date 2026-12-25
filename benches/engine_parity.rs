@@ -58,6 +58,8 @@
 
 #![allow(dead_code)]
 
+#[path = "../crates/medulla-sql-tests/tests/common/as_request.rs"]
+mod as_request;
 #[path = "../crates/medulla-sql-tests/tests/common/commit_batch.rs"]
 mod commit_batch;
 #[path = "../tests/common/mod.rs"]
@@ -71,6 +73,7 @@ mod replay_fixture;
 #[path = "../tests/common/test_support.rs"]
 mod test_support;
 
+use as_request::AsRequest as _;
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -211,14 +214,12 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
 
 async fn write_node(backend: &RedbBackend, graph: &str, id: usize) -> Duration {
     let started = Instant::now();
-    backend
-        .record_durable(
-            graph,
-            &Method::AddNode {
-                node_id: format!("n{id}"),
-                properties_msgpack: redb_fan_in::node_props(id),
-            },
-        )
+    let add = Method::AddNode {
+        node_id: format!("n{id}"),
+        properties_msgpack: redb_fan_in::node_props(id),
+    };
+    let stored = backend.record_durable(graph, &add);
+    medulla_server_api::request_scope::engine_work("bench", stored)
         .await
         .expect("durable commit");
     started.elapsed()
@@ -327,7 +328,10 @@ static ATTEMPT: AtomicU64 = AtomicU64::new(0);
 fn commit(store: &TableStore, txn: &TableTxn) -> Result<(), String> {
     let n = ATTEMPT.fetch_add(1, Ordering::Relaxed);
     let batch = commit_batch::batch(store, &format!("b{n}"), &format!("idem-{n}"));
-    store.commit_txn_batch(txn, &batch, 1).map(|_| ())
+    store
+        .as_request()
+        .commit_txn_batch(txn, &batch, 1)
+        .map(|_| ())
 }
 
 fn w4_bulk_load() -> Record {
