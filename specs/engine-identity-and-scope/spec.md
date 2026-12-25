@@ -117,7 +117,7 @@ A tenant administrator wants accounting, encryption keys and retention to follow
 
 - **FR-001**: The primary verifier trusts an ordered multi-issuer list with per-issuer kind limits, and a token names its issuer and this server. Rows: `MEDULLA-IDENTITY-R001`, `MEDULLA-IDENTITY-R001.1`.
 - **FR-002**: Identity and RBAC writes recompute roles and audit atomically. Rows: `MEDULLA-IDENTITY-R002`.
-- **FR-003**: The identity mode is a durable singleton with a compare-and-set transition. Rows: `MEDULLA-IDENTITY-R003.4`, `MEDULLA-IDENTITY-R003.5`, `MEDULLA-IDENTITY-R003.6`, `MEDULLA-IDENTITY-R003.7`, `MEDULLA-IDENTITY-R003.8`.
+- **FR-003**: The identity mode is a durable singleton with a compare-and-set transition. Rows: `MEDULLA-IDENTITY-R003.4`, `MEDULLA-IDENTITY-R003.5`, `MEDULLA-IDENTITY-R003.6`, `MEDULLA-IDENTITY-R003.7`, `MEDULLA-IDENTITY-R003.11`, `MEDULLA-IDENTITY-R003.8`.
 - **FR-004**: An explicit isolated anonymous store is available over loopback or a private socket. Rows: `MEDULLA-IDENTITY-R003.1`, `MEDULLA-IDENTITY-R003.2`, `MEDULLA-IDENTITY-R003.3`.
 - **FR-005**: One generated scope registry classifies every capability scope. Rows: `MEDULLA-IDENTITY-R004`, `MEDULLA-IDENTITY-R007`.
 - **FR-006**: Semantic workers use one identity and tenant roles read the commons graph. Rows: `MEDULLA-IDENTITY-R005`, `MEDULLA-IDENTITY-R006`.

@@ -12,6 +12,9 @@
 pub mod cold_tier_impl;
 // Operator command over the storage kernel's registered offline store-format
 // upgrades (inspect / apply), and the startup refusal that names it.
+/// The rows that stay private when a store without sign-in is converted.
+#[cfg(all(feature = "redb", feature = "security"))]
+pub mod private_rows;
 #[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod store_upgrade;

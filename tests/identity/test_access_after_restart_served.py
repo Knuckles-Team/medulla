@@ -6,6 +6,7 @@ directory: every stored fact the access decision reads and every answer it gives
 same as before.
 """
 
+import asyncio
 import base64
 import contextlib
 import hmac
@@ -22,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-from medulla.client import EngineResponseError, SyncMedullaClient
+from medulla.client import EngineResponseError, MedullaClient, SyncMedullaClient
 from medulla.tenancy import tenant_graph_name
 
 try:
@@ -38,6 +39,7 @@ try:
         tenant_request_context,
         wait_for_server,
     )
+    from test_native_no_auth_served import clean_env, server
 except ModuleNotFoundError:  # package-root import
     from tests.conftest import (
         TEST_AGENT_ID,
@@ -51,11 +53,13 @@ except ModuleNotFoundError:  # package-root import
         tenant_request_context,
         wait_for_server,
     )
+    from tests.test_native_no_auth_served import clean_env, server
 
 AUTH_SECRET = "test-medulla-secret"
 ENCRYPTION_KEY = "test-medulla-encryption-key"
 ADMIN_PASSWORD = "restart-warden-passphrase-01"
 GRAPH = tenant_graph_name(TEST_TENANT, "__commons__")
+LOCAL_GRAPH = "tenant__local"
 IDP = "people"
 BROKER = "svc:restart-broker"
 ISSUER = "https://people.example"
@@ -508,6 +512,119 @@ def test_a_new_graph_takes_the_name_of_no_other_tenant(tmp_path):
         with _client(socket_path) as system:
             again = {row["name"]: str(row["type"]) for row in system.tenants.list()}
     assert again == after
+
+
+async def _fill_without_sign_in(address: str) -> None:
+    client = await MedullaClient.connect(
+        auth_mode="none", tcp_addr=address, graph_name=LOCAL_GRAPH
+    )
+    try:
+        # What a host creates at its first start.
+        await client.tenants.create(LOCAL_GRAPH, "Tenant")
+        await client.tenants.create("__control__", "Global")
+        for name in (tenant_graph_name("acme"), tenant_graph_name(TEST_TENANT)):
+            with pytest.raises(EngineResponseError, match="RESERVED_GRAPH_NAME"):
+                await client.tenants.create(name, "Tenant")
+        await client.nodes.add("first", {"node_type": "Note"})
+    finally:
+        await client.close()
+
+
+def _names(client: SyncMedullaClient) -> set[str]:
+    return {str(row["name"]) for row in client.tenants.list()}
+
+
+def _make_the_host_system(socket_path: str) -> None:
+    """The one call after a conversion: the administrator names the host's process."""
+    call = ("config", "repair_system_identity")
+    refused = [
+        # A person without the role, and an administrator without the scope.
+        ("usr:nina", "identity:admin", TEST_AGENT_ID, "IDENTITY_NOT_AUTHORIZED"),
+        ("usr:bootstrap", "*", TEST_AGENT_ID, "IDENTITY_NOT_AUTHORIZED"),
+        # A person is never the System identity.
+        ("usr:bootstrap", "identity:admin", "usr:nina", "IDENTITY_KIND_MISMATCH"),
+    ]
+    for principal, scope, target, code in refused:
+        with _client(socket_path, principal, scopes=[scope]) as client:
+            with pytest.raises(EngineResponseError, match=code):
+                _identity(client, *call, {"id": target})
+    with _client(socket_path, "usr:bootstrap", scopes=["identity:admin"]) as admin:
+        _identity(admin, *call, {"id": TEST_AGENT_ID})
+        trail = _identity(admin, "config", "audit", {"limit": 100})["value"]
+    repaired = [
+        entry for entry in trail if entry["event"] == "system_identity_repaired"
+    ]
+    assert [(entry["actor"], entry["target"]) for entry in repaired] == [
+        ("usr:bootstrap", TEST_AGENT_ID)
+    ]
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R765.13", "MEDULLA-IDENTITY-R003.7")
+def test_the_graph_of_the_local_person_stays_its_own_once_people_sign_in(tmp_path):
+    """The first start needs no sign-in; the same data is then opened with sign-in."""
+    key = {"MEDULLA_ENCRYPTION_KEY": ENCRYPTION_KEY}
+    with server(tmp_path, extra_env=key) as address:
+        asyncio.run(_fill_without_sign_in(f"{address[0]}:{address[1]}"))
+    (tmp_path / "data").rename(tmp_path / "persist")
+    binary = find_server_binary()
+    assert binary
+    store = str(tmp_path / "persist")
+    command = [binary, "identity-mode", "set", store, "--to", "local"]
+    command += ["--admin-username", "admin"]
+    environment = {**clean_env(), **key}
+    # Without --confirm the command says what will happen and does nothing.
+    for _ in range(2):
+        preview = subprocess.run(
+            command, capture_output=True, text=True, check=False, env=environment
+        )
+        said = preview.stdout + preview.stderr
+        assert preview.returncode == 1
+        assert "IDENTITY_MODE_NOT_CONFIRMED" in said
+        assert '"steps":[]' in said
+        assert f"{LOCAL_GRAPH}: 1\n" in said
+        assert '"op": "repair_system_identity"' in said
+    subprocess.run(
+        [*command, "--confirm"],
+        input=f"{ADMIN_PASSWORD}\n",
+        text=True,
+        check=True,
+        env=environment,
+    )
+
+    own = tenant_graph_name(TEST_TENANT)
+    with _engine(tmp_path) as socket_path:
+        with _client(socket_path, "usr:bootstrap", graph=LOCAL_GRAPH) as admin:
+            # The administrator reaches the graph; a private row stays the writer's.
+            assert not admin.nodes.has("first")
+            admin.nodes.add("notice", {"node_type": "Note"})
+            assert admin.nodes.has("notice")
+            types = {row["name"]: row["type"] for row in admin.tenants.list()}
+            assert types[LOCAL_GRAPH] == "Tenant"
+            admin.tenants.create(own, graph_type="Tenant")
+        _member(socket_path, TEST_TENANT, "nina")
+        with _client(socket_path, "usr:nina", graph=own) as nina:
+            nina.nodes.add("hers", {"node_type": "Note"})
+            assert _names(nina) & {own, LOCAL_GRAPH} == {own}
+        for principal in ("usr:nina", "usr:stranger"):
+            with _client(socket_path, principal, graph=LOCAL_GRAPH) as person:
+                assert _answer(lambda p=person: p.nodes.has("first")) == "refused"
+                write = _answer(
+                    lambda p=person: p.nodes.add("second", {"node_type": "Note"})
+                )
+                assert write == "refused"
+        _make_the_host_system(socket_path)
+        with _client(socket_path, graph=LOCAL_GRAPH) as system:
+            identity = system.consensus.get_identity(TEST_AGENT_ID)
+            assert identity is not None and "System" in str(identity)
+            assert system.nodes.has("first")
+
+    # The recorded owner is the tenant `local`: its member reaches the graph.
+    with _engine(tmp_path, tenant="local") as socket_path:
+        _member(socket_path, "local", "lea")
+        with _client(socket_path, "usr:lea", tenant="local", graph=LOCAL_GRAPH) as lea:
+            assert _names(lea) & {own, LOCAL_GRAPH} == {LOCAL_GRAPH}
+            lea.nodes.add("second", {"node_type": "Note"})
+            assert lea.nodes.has("second")
 
 
 def _member(socket_path: str, tenant: str, name: str) -> None:

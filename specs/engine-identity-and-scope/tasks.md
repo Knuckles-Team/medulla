@@ -28,6 +28,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T007 [US2] MEDULLA-IDENTITY-R003.5 Behavior: transition preconditions
 - [ ] T008 [US2] MEDULLA-IDENTITY-R003.6 Wiring: session invalidation and issuer rotation after the commit
 - [ ] T009 [US2] MEDULLA-IDENTITY-R003.7 Wiring: served transition method and offline conversion (`identity-mode set` in `src/operator_command.rs`, `set_local` in `crates/medulla-server/src/identity_mode_offline.rs`, `stamp_initialize` in `crates/medulla-server-identity/src/dispatch/identity_store/stamp.rs`)
+- [ ] T3488 [US2] MEDULLA-IDENTITY-R003.11 Hand the rows of the local person to a person in one confirmed step (planned for 3.3.7), and bind `tests/identity/test_access_after_restart_served.py::test_the_rows_of_the_local_person_are_handed_over_together`
 - [ ] T010 [US2] MEDULLA-IDENTITY-R003.8 Hot-path proof: mode round trip over the wire
 - [ ] T011 [US4] MEDULLA-IDENTITY-R004 Generated scope registry classifies every capability scope
 - [ ] T074 [US4] MEDULLA-IDENTITY-R004.1 Register the web interface scopes and bind the compute reads
