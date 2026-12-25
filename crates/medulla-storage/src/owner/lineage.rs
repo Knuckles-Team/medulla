@@ -28,6 +28,7 @@ use std::path::Path;
 use crate::owner::layout::OwnerLayout;
 use crate::owner::persisted_layout::LayoutPredecessor;
 use crate::physical::manifest::OwnerManifest;
+use medulla_storage_recovery::physical::format_mark::{admit_format, stored_format};
 use medulla_storage_recovery::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
 use medulla_storage_schema::predecessors::{
     AGENT_LIBRARY_TABLES_BEFORE_RETRY_ALLOWANCES, GRAPH_SHARD_TABLES_BEFORE_AUDIT_REQUESTS,
@@ -629,6 +630,8 @@ pub fn validate_against_lineage(manifest: &OwnerManifest) -> Result<(), String> 
 /// it for write. A file that cannot be inspected read-only is left to the
 /// normal open, which is the authority on what is wrong with it.
 pub(crate) fn refuse_lineage_file(path: &Path, layout: OwnerLayout) -> Result<(), String> {
+    // A writable open changes bytes, so another store format is refused before it.
+    stored_format(path, false).map_or(Ok(()), admit_format)?;
     for predecessor in layout_predecessors(layout) {
         crate::owner::persisted_layout::refuse_known_predecessor(path, predecessor)?;
     }

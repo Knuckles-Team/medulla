@@ -177,78 +177,61 @@ medulla-server store-upgrade rebind <data-dir> --snapshot --confirm
 The engine on it is then held until its release (below). It is not needed when the volume itself moves
 or the engine restarts. The engine does not recognise a snapshot without this command.
 
-Normal startup accepts only a contiguous canonical `graph-<n>.redb` set and fails on
-the retired unindexed `graph.redb`. With the engine stopped, convert that one-time
-persisted layout in place (leaving a timestamped backup) with:
+Normal startup accepts only a contiguous canonical `graph-<n>.redb` set. It fails on the unindexed
+`graph.redb` of an early release, which this release does not convert.
 
-```bash
-medulla-server migrate-shards --persist-dir "${GRAPH_SERVICE_PERSIST_DIR:?}" --shards 1
-```
+**Release 3.3.6 needs an empty data directory.** Its store format is new, and it opens no store of
+3.3.5 or an earlier release. There is no upgrade in place and
+no tested export and import. Load the data again from its sources. To change to 3.3.6:
 
-The engine migrates a store that an earlier build wrote, when a registered upgrade
-applies to it. The migration runs when the engine opens the data directory. The engine
-takes its exclusive lock first. It then checks every store, on a private scratch copy, for
-everything that can refuse an upgrade. If one store has a problem, the start stops with
-`STORE_UPGRADE_REFUSED` or the code of the problem, names every problem of every store, and
-upgrades no store. The release that wrote the directory still opens it. Without a problem the
-engine writes a journal under
-`<data-dir>/.store-upgrade-staging`. It runs each upgrade as one atomic commit. The
-engine logs every step as `store migration: ...`. It counts every step in
-`medulla_store_migration_steps_total{step,outcome}`. An interrupted migration
-resumes at the next start. The engine never writes a store that is too old to migrate
-(`STORE_FORMAT_TOO_OLD`). It also never writes a store outside its lineage
-(`STORE_FORMAT_TOO_NEW`). A graph shard in either state stops startup. The engine
-first recovers a store that was not closed cleanly, so the same start also migrates it. A
-file that can not be recovered stops startup with `STORE_RECOVERY_FAILED` and its path. The
-engine leaves that file as it is. Each upgrade
-inspects a scratch copy of its store. The check asks for the free space of the whole run
-before the first copy: the largest store plus a quarter and 64 MiB for its copy, and a quarter
-plus 1 MiB of every store that waits. The log names each store when its check or upgrade
-starts, repeats a line every 10 seconds, and gives the time at the end. The server
-listens only after the upgrade. A start that is killed before is safe: every store is upgraded
-in one commit, and the next start goes on with the stores that are left.
+1. Stop the earlier release and keep its data directory. Never start 3.3.6 on it as a trial: the start is
+   refused, so it shows nothing.
+2. Name an empty directory in `GRAPH_SERVICE_PERSIST_DIR`, and one in `MEDULLA_SECURITY_STATE_DIR` if you
+   set it.
+3. Start 3.3.6 and load the data again from its sources.
+4. To read the old data, start the earlier release on the kept directory.
 
-Upgrade a large store as its own step, without a startup limit, so that nothing stops it:
+Every store file holds the number of its format. The engine and the `store-upgrade` commands read it
+before any record, and before they recover, upgrade or create a file. What they find decides the code:
 
-1. Take an online backup while the earlier release runs. If it refuses, that
-   release can not open its store again after a stop. Then only the new release opens it, and
-   the copy of step 4 is a way back only together with the new release.
-2. Let running calls and jobs finish, and stop the clients. A call that the earlier release
-   applied can not be repeated on the new one: the answer is `IDEMPOTENCY_CONFLICT`, and nothing
-   is applied twice.
-   A job that is not finished ends as `Failed` with the reason `JOB_AUTHORITY_REVOKED` on the
-   new release and must be submitted again. The reason means here that the job carries no record
-   of who may run it, not that somebody lost a right. The log gives the number of such jobs.
-3. Stop the earlier release and wait until it has ended by itself. It closes the stores after
-   the stop signal, so give the stop enough time, for example a long termination grace period.
-   `Shutdown complete` and exit code 0 of a release before 3.3.6 do not prove a clean stop. After
-   a clean stop the log has no line `did not shut down cleanly`, and beside each store file lies a
-   file with the ending `.clean` that is newer than the stop signal. `jobs.redb` and the files in
-   `sql-catalog/` have none: those releases never close them. A graph store without its marker has
-   lost no answered write, but the next start reads the whole store once, which takes minutes
-   for a large one.
-   `store-upgrade inspect` on the stopped original says for each store what the next start does:
-   `closed cleanly, a start without an upgrade is short`, `complete, but the next start reads the
-   whole store`, or `not closed cleanly`. A copy never has a valid marker.
-4. Copy the data directory byte for byte to another disk. This copy is the way back. A store file
-   knows the file that it was written to, so the earlier release does not open the copy itself,
-   nor a file that replaced the original. To go back, stop the new release, delete the `.clean`
-   files, and write the copy into the files that are there:
-   `cp -a <copy>/. <data-dir>`. `cp` keeps an existing file and writes its content; `mv`, `tar` and
-   `rsync` without `--inplace` put a new file in its place.
-5. Run `store-upgrade rebind` and then `store-upgrade inspect` of the new release on a further
-   copy, with `--copied-from` naming the original directory. On another host, or when the original
-   is lost, leave `--copied-from` out: every store must have been closed cleanly, and the command
-   checks all pages and rows first; `STORE_COPY_NOT_PROVEN` names a store that fails. Do the same with the directory
-   of `MEDULLA_SECURITY_STATE_DIR` when it was copied too: it holds a store of its own, and the server
-   does not start before that one is bound. Both name every store file, also those in subdirectories; compare the names with the
-   directory. Go on only with `result: ready`.
-6. Run `store-upgrade apply --confirm` of the new release on the original data directory, and
-   `store-upgrade inspect` again.
-7. Start the new release. It finds nothing to upgrade. While a graph is loading, a request
-   on it, also a delete, answers `PARTIAL_MATERIALIZATION` with `retryable: true`; repeat it.
-   Compare the services that listen with those of the earlier release. A service that can not
-   open its store does not stop the server; the log then has an error `... is NOT running`.
+| Code | What it says | What to do |
+| --- | --- | --- |
+| `STORE_FORMAT_TOO_OLD` with a format number | An earlier release wrote the named stores. No store file was changed, and that release still opens them. | Take an empty directory, or start the earlier release. |
+| `STORE_FORMAT_TOO_NEW` with a format number | A later release wrote the named stores. No store file was changed. | Start the later release. |
+| `STORE_RECOVERY_FAILED`, `STORE_UPGRADE_REFUSED` or another code | The store has the format of this release, or names none, and is damaged or refused for the reason in the text. | Restore a backup. Do **not** start with an empty directory because of this code. |
+
+One store of another format refuses the whole directory, also when it lies in a subdirectory or beside
+stores of this release. The process ends with an error and creates no new store beside the old one. If a
+start of 3.3.6 already keeps `ENGINE_STATE.json` in the directory and a single store of an earlier format
+was put there without a clean stop, that one file is first recovered, as the release that wrote it would
+do, and then refused.
+
+**Upgrades from 3.3.6 on.** Later releases carry the format of 3.3.6 over. The engine then runs each
+registered upgrade when it opens the data directory. It takes its exclusive lock first and checks every
+store, on a private scratch copy, for everything that can refuse an upgrade. If one store has a problem,
+the start stops with `STORE_UPGRADE_REFUSED` or the code of the problem, names every problem of every
+store, and upgrades no store. Without a problem the engine writes a journal under
+`<data-dir>/.store-upgrade-staging`. It runs each upgrade as one atomic commit, logs every step as
+`store migration: ...` and counts it in `medulla_store_migration_steps_total{step,outcome}`. An
+interrupted migration resumes at the next start. The engine first recovers a store that was not closed
+cleanly. A file that can not be recovered stops startup with `STORE_RECOVERY_FAILED` and its path, and
+the engine leaves that file as it is.
+
+A store file knows the file that it was written to, so an engine does not open a copy, nor a file that
+replaced the original. To write a copy back, stop the engine, delete the `.clean` files, and write the
+copy into the files that are there: `cp -a <copy>/. <data-dir>`. `cp` keeps an existing file and writes
+its content; `mv`, `tar` and `rsync` without `--inplace` put a new file in its place. To open a copy at
+its own place, run `store-upgrade rebind` with `--copied-from` naming the original directory. On another
+host, or when the original is lost, leave `--copied-from` out: every store must have been closed cleanly,
+and the command checks all pages and rows first; `STORE_COPY_NOT_PROVEN` names a store that fails. Do the
+same with the directory of `MEDULLA_SECURITY_STATE_DIR` when it was copied too: it holds a store of its
+own, and the server does not start before that one is bound.
+
+`store-upgrade inspect` on a stopped directory says for each store what the next start does: `closed
+cleanly, a start without an upgrade is short`, `complete, but the next start reads the whole store`, or
+`not closed cleanly`. A copy never has a valid marker. While a graph is loading, a request on it, also a
+delete, answers `PARTIAL_MATERIALIZATION` with `retryable: true`; repeat it. A service that can not open
+its store does not stop the server; the log then has an error `... is NOT running`.
 
 From this release on, a stop ends with exit code 0 and `Shutdown complete` only when every store
 is closed. All stores make their closing commit at once, normally within seconds. Then each store
@@ -260,44 +243,30 @@ a second stop signal ended the wait; the log names the store (`STORE_NOT_CLOSED`
 `SHUTDOWN_CUT_OFF`. No answered write is lost then either, and the next start repairs and reads the
 store.
 
-If you let the first start do the upgrade instead, give the startup limit of the deployment
-enough time for it. The upgrade works on a copy in a folder inside the data directory. Set
+An upgrade works on a copy in a folder inside the data directory. Set
 `MEDULLA_STORE_UPGRADE_STAGING_DIR` to name another folder. It must have an absolute path, belong
 to the user of the server with mode `0700`, be on a local disk that locks files, have room for the
 largest store plus a quarter and 64 MiB, and not be in memory while the store is on a disk. The
 name of the folder does not matter. A folder that lacks one of these is refused with
 `STORE_UPGRADE_STAGING_UNAVAILABLE`, the property it lacks and a command that shows it.
 
-Set `MEDULLA_STORE_AUTO_MIGRATE=false` to run the upgrade by hand instead. The
-engine then refuses to start. It reports the `*_FORMAT_UPGRADE_REQUIRED` error of the
-store and the command to run. Stop the engine and inspect the data directory. Then
-apply the upgrades in place and start the engine again. A deployment job may run the
-same two commands ahead of the engine:
+Set `MEDULLA_STORE_AUTO_MIGRATE=false` to run an upgrade by hand instead. The engine then refuses to
+start on a store with a registered upgrade and names the command to run. A deployment job may run these
+two commands ahead of the engine:
 
 ```bash
 medulla-server store-upgrade inspect "${GRAPH_SERVICE_PERSIST_DIR:?}"
 medulla-server store-upgrade apply "${GRAPH_SERVICE_PERSIST_DIR:?}" --confirm
 ```
 
-`inspect` runs the same check and changes no store. Run it before the first start of a new
-release, on the stopped data directory or on a copy of it (run `store-upgrade rebind` on a
-copy first). It ends with one result. `result: ready` has exit status `0`. `result: ready, but
-no way back` has `3`: the upgrade works, but the release that wrote the directory can not open
-it again, also not from a copy, because a stored answer is over the limits of 3.3.5 and earlier. A store that was not closed
-cleanly and waits for an upgrade gives the same result, because its answers can not be compared
-with those limits; the reason says which case it is.
-`result: refused` has `1` and lists every problem. It also refuses a set
-`MEDULLA_RAFT_NODE_ID`, because this version runs as one server; run the command with the
-environment of the server, or that answer is not valid. A store that was not closed cleanly and has no
-upgrade waiting is refused, because the check recovers nothing: start and stop the earlier
-release first. A file that you move aside lets the other stores be upgraded; its data is
-missing until you restore the file. If `inspect` refuses, do not
-run `apply`: solve the problems first. `apply` upgrades no
-store while one has a problem; it lists the problems and does not exit `0`. It is safe to run on every deployment: with
-nothing to upgrade it changes no store and exits `0`. The upgrades and the full
-procedure are printed by
-`cargo run -p medulla-storage --example gen_owner_store_formats`, rendered from the
-layout lineage registry in `crates/medulla-storage/src/owner/lineage.rs`.
+`inspect` runs the same check and changes no store. It ends with one result: `result: ready` has exit
+status `0`, and `result: refused` has `1` and lists every problem. It also refuses a set
+`MEDULLA_RAFT_NODE_ID`, because this version runs as one server; run the command with the environment of
+the server, or that answer is not valid. `apply` upgrades no store while one has a problem; it lists the
+problems and does not exit `0`. It is safe to run on every deployment: with nothing to upgrade it changes
+no store and exits `0`. The upgrades and the full procedure are printed by
+`cargo run -p medulla-storage --example gen_owner_store_formats`, rendered from the layout lineage
+registry in `crates/medulla-storage/src/owner/lineage.rs`.
 
 **The tenant catalog.** `catalog.redb` names the shard of every graph that was moved. The
 engine does not start when this file is damaged, or when it is missing although a graph was
@@ -325,7 +294,7 @@ data. For a graph that holds data, use `Reshard`, which moves it. If a route was
 assign the former shard again and restart the engine.
 
 A graph whose name begins with `tenant__` but does not end in `__default` or
-`____commons__`, such as `tenant__local`, records no owning tenant. The upgrade names it.
+`____commons__`, such as `tenant__local`, records no owning tenant.
 Its stored grants still decide who reads it. An administrator gives a role access to it with
 one call of the Python client:
 
@@ -379,9 +348,8 @@ medulla-server restore --bundle "${BACKUP_BUNDLE:?}" --persist-dir "${GRAPH_SERV
 medulla-server restore --bundle "${BACKUP_BUNDLE:?}" --persist-dir "${TARGET_PERSIST_DIR:?}" --shards 8
 ```
 
-A bundle of an earlier 3.x version restores too, also after it was copied to another disk or host:
-the restore brings its own copy of each store to the current layout and only reads the bundle.
-The copy is made in the target directory, which needs the room for it.
+A bundle of 3.3.6 restores also after it was copied to another disk or host. The restore only reads the
+bundle. The copy is made in the target directory, which needs the room for it.
 A refused restore prints its reason and leaves no store file. After a restore that was killed, run
 the same command again; until then the server refuses to start on the directory with
 `RESTORE_INCOMPLETE` and names the command. In a build with the `object-store` feature, a restore to a

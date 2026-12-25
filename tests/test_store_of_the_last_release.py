@@ -1,11 +1,10 @@
-"""Every kind of record the last release stored reads and changes on this build.
+"""A store that holds every kind of record of the last release of the earlier format.
 
-Spec row: MEDULLA-DURABLE-KERNEL-R070.6. The last published release fills a store
-through its own server and client, and reads each record twice. What differs between
-those two reads is a clock or a counter, not a record. This build then opens the same
-store, reads every record, changes each kind once and reads again after a restart. An
-answer may gain a field. A changed or missing value fails, unless `DIFFERENCES` names it
-for that release.
+Spec row: MEDULLA-DURABLE-KERNEL-R070.6. The last release of the earlier store format
+fills a store through its own server and client, and reads each record twice. What
+differs between those two reads is a clock or a counter, not a record. This build
+refuses a start and the store commands on that store and changes no file of it. The
+same release then reads every record again, with the same answers.
 
 `scripts/fetch_last_release.py <dir>` prepares the release. Point
 `MEDULLA_PREVIOUS_PATCH_BINARY` at `<dir>/medulla/_bin/medulla-server`. With
@@ -24,9 +23,8 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 import pytest
-from conftest import find_server_binary, server_timeout
-
-import medulla
+from _earlier_store import assert_refused
+from conftest import find_server_binary, server_timeout, strict_server_env
 
 pytestmark = [
     pytest.mark.no_engine,  # The case owns its engines on its own store.
@@ -36,141 +34,6 @@ pytestmark = [
 STAGE = Path(__file__).resolve().parent / "_last_release_store.py"
 PREVIOUS_ENV = "MEDULLA_PREVIOUS_PATCH_BINARY"
 REQUIRE_ENV = "MEDULLA_REQUIRE_LAST_RELEASE"
-
-# The reads that ask for something the store does not hold or the caller may not see.
-NOTHING = {
-    "read change-next",
-    "read memory 3",
-    "read value c",
-    "read mine of agent:proposer",
-    "read graph as agent:stranger",
-    "read workflow 2",
-    "read papers-mine 2 of usr:member",
-    "read papers-ours 2 of usr:member",
-    # A memory document of 3.3.5 has no owner until its writer saves it again.
-    "read diary of usr:member",
-    "read paper private of usr:second",
-    "read papers-mine 1 of usr:second",
-    "read papers-mine 2 of usr:second",
-    "read papers-ours 2 of usr:second",
-    "read diary of usr:second",
-    "read colour of usr:second",
-}
-# The reads that the change stage changes.
-CHANGED = {
-    "read change-open",
-    "read change-next",
-    "read changes",
-    "read memory None",
-    "read memory 3",
-    "read memories",
-    "read queued",
-    "read claimed",
-    "read gap",
-    "read capacity",
-    "read reservation",
-    "read hosts",
-    "read servers",
-    "read value c",
-    "read series s1",
-    "read series s2",
-    "read stream",
-    "read nodes",
-    "read triples",
-    "read chart",
-    "read numbered",
-    "read rights",
-    "read graph as agent:reader",
-    "read profile",
-    "read profiles",
-    "read schedule nightly",
-    "read schedule once",
-    "read schedules",
-    "read branch",
-    "read claim",
-    "read workflow 2",
-    "read paper open of usr:member",
-    "read paper private of usr:member",
-    "read papers-mine 2 of usr:member",
-    "read papers-ours 2 of usr:member",
-    "read weekly of usr:member",
-    "read diary of usr:member",
-    "read colour of usr:member",
-    # The change stage makes edges and two decisions.
-    "read edges",
-    "+read decision route 2",
-    "+read decision ranking 2",
-    # What the second person sees of these changes.
-    "read paper open of usr:second",
-    "read papers-ours 2 of usr:second",
-    "read weekly of usr:second",
-}
-# What a second person tries on the records of the first, and the answer of this build.
-REFUSED = {
-    "resume weekly": "SCHEDULE_NOT_OWNER",
-    "save diary over None": "MEMSYNC_NAME_IN_USE",
-    "save diary over 1": "MEMSYNC_NOT_AVAILABLE",
-    "change private paper": "INVALID_ARGUMENT",
-    "cancel item": "missing",
-    "publish papers-mine": "INVALID_ARGUMENT",
-}
-# The fields this build adds to an answer of that release, by the reads that show them.
-ADDED = {
-    "ok.warnings.length": [
-        "read mine of agent:worker",
-        "read ours of agent:worker",
-        "read ours of agent:proposer",
-        "read papers-mine 1 of usr:member",
-        "read papers-ours 1 of usr:member",
-        "read papers-ours 1 of usr:second",
-    ],
-    "ok.effect_receipt": [
-        "read queued",
-        "read claimed",
-        "read deferred",
-        "read cancelled",
-        "read done",
-    ],
-    "ok.proposer_tenant": [
-        "read change-open",
-        "read change-approved",
-        "read change-revoked",
-    ],
-    "ok.0.proposer_tenant": ["read changes"],
-    "ok.1.proposer_tenant": ["read changes"],
-    "ok.2.proposer_tenant": ["read changes"],
-    "ok.commits.0.generation": ["read branch"],
-    "ok.commit.generation": ["read branch version"],
-    "ok.claim.proof_standing": ["read claim"],
-    "ok.record.outcome.ranked_total": ["read decision ranking 1"],
-    "ok.transitions.length": ["read capacity"],
-    "ok.transitions.0.lease_id": ["read capacity"],
-    "ok.transitions.0.entries.length": ["read capacity"],
-}
-# The documented differences per release, as `read name: path`.
-DIFFERENCES: dict[str, set[str]] = {
-    "3.3.5": {
-        "read capacity: ok.leases.0.state",
-        "read reservation: ok.record.tombstone",
-        "read reservation: ok.tombstone",
-        # A stored query one may not see answers as a name that does not exist.
-        "read mine of agent:proposer: error",
-        # A schedule of 3.3.5 names no agent and waits for its owner. A paused one is
-        # paused again once its owner is recorded.
-        "read schedule nightly: ok.state",
-        "read schedule once: ok.state",
-        "read schedules: ok.schedules.0.state",
-        "read schedules: ok.schedules.1.state",
-        "read schedules: ok.schedules.2.state",
-        "read weekly of usr:member: ok.state",
-        "read weekly of usr:second: ok.state",
-        "read papers-mine 1 of usr:second: error",
-        # The last release did not store who submitted an item, so only a holder of the
-        # right to read all items sees an older one (MEDULLA-IDENTITY-R763.4).
-        "read item of usr:member: lost",
-        "read item of usr:second: lost",
-    }
-}
 
 
 def _missing(reason: str) -> NoReturn:
@@ -186,17 +49,12 @@ def _previous() -> Path:
     return Path(named).resolve()
 
 
-def _run(verb: str, binary: str, root: Path, client: Path | None = None) -> Any:
+def _run(verb: str, binary: str, root: Path, client: Path) -> Any:
     """Run one stage against `binary`, with the client package under `client`."""
 
     env = dict(os.environ)
-    if client:
-        env["PYTHONPATH"] = str(client)
-        env["LD_LIBRARY_PATH"] = str(client / "medulla" / "_bin")
-    else:
-        # The stage takes the client this test imports.
-        ours = [str(Path(medulla.__file__).resolve().parents[1])]
-        env["PYTHONPATH"] = os.pathsep.join(ours + sys.path[1:])
+    env["PYTHONPATH"] = str(client)
+    env["LD_LIBRARY_PATH"] = str(client / "medulla" / "_bin")
     answers = root / f"{verb}.json"
     answers.unlink(missing_ok=True)
     stage = subprocess.run(
@@ -247,49 +105,25 @@ def _holds(answer: dict[str, Any]) -> bool:
     return "ok" in answer and answer["ok"] not in (None, [], {}, "")
 
 
-def _refusal(answer: dict[str, Any]) -> str:
-    """The code of a refusal, or the outcome of an answer that did nothing."""
-
-    if "error" in answer:
-        return str(answer["error"]).split(":")[0]
-    return str(answer["ok"].get("outcome", answer["ok"]))
-
-
-def _release_of(client: Path) -> str:
-    (named,) = client.glob("medulla-*.dist-info")
-    return named.name.removeprefix("medulla-").removesuffix(".dist-info")
-
-
-def test_every_kind_reads_and_changes(tmp_path: Path) -> None:
-    binary = _previous()
-    client = binary.parents[2]
+def test_every_kind_of_the_earlier_format_is_refused_and_kept(tmp_path: Path) -> None:
+    earlier = _previous()
+    client = earlier.parents[2]
     current = find_server_binary()
     assert current, "no server of this build"
 
-    _run("write", str(binary), tmp_path, client)
-    first = _run("read", str(binary), tmp_path, client)
-    before = _run("read", str(binary), tmp_path, client)
-    empty = {name for name, answer in before.items() if not _holds(answer)}
-    assert empty == NOTHING, "each read of the last release must hold a record"
-    noise = _differences(first, before)
+    _run("write", str(earlier), tmp_path, client)
+    first = _run("read", str(earlier), tmp_path, client)
+    before = _run("read", str(earlier), tmp_path, client)
+    held = {name for name, answer in before.items() if _holds(answer)}
+    assert len(held) > 40, "the last release filled its store"
 
-    after = _run("read", current, tmp_path)
-    documented = DIFFERENCES.get(_release_of(client), set()) | {
-        f"{name}: +{path}" for path, names in ADDED.items() for name in names
-    }
-    found = _differences(before, after) - noise
-    assert found == documented, {
-        name: (before[name], after.get(name))
-        for name in {item.split(": ")[0] for item in found ^ documented}
-    }
+    persist, state = tmp_path / "persist", tmp_path / "security"
+    env = strict_server_env(
+        str(state), auth_secret="test-last-release-secret", persist_dir=str(persist)
+    )  # sanitizer:ignore — test-only value
+    start = [current, "--socket-path", str(tmp_path / "current.sock")]
+    assert_refused(current, persist, start, {**os.environ, **env}, state)
 
-    attempts = _run("intrude", current, tmp_path)
-    assert {name: _refusal(answer) for name, answer in attempts.items()} == REFUSED
-    kept = _run("read", current, tmp_path)
-    taken = _differences(after, kept) - noise
-    assert not taken, "a refused attempt of another person changes nothing"
-
-    _run("change", current, tmp_path)
-    changed = _run("read", current, tmp_path)
-    names = {item.split(": ")[0] for item in _differences(after, changed) - noise}
-    assert names == CHANGED, "each change must show, and nothing else may change"
+    after = _run("read", str(earlier), tmp_path, client)
+    assert _differences(before, after) <= _differences(first, before)
+    assert {name for name, answer in after.items() if _holds(answer)} == held

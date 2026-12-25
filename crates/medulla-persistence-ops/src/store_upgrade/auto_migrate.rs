@@ -30,6 +30,7 @@ use medulla_storage::{
     classify_owner_store_format, classify_recovered_owner_store_format, graph_shard_holds_nodes,
     InspectedStoreUpgrade, OfflineStoreUpgrade, OwnerLayout, OwnerStoreFormat, UnreadStore,
 };
+use medulla_storage_recovery::physical::format_mark::{STORE_FORMAT_TOO_NEW, STORE_FORMAT_TOO_OLD};
 use serde::{Deserialize, Serialize};
 
 use super::check::{
@@ -60,6 +61,8 @@ pub enum AutoMigrationError {
     /// A layout outside this build's lineage: a newer build wrote it, or it is
     /// corrupt. The engine never guesses which.
     TooNew { file: String, layout: &'static str },
+    /// The store has the format of another release. The text is the refusal of its format number.
+    OtherFormat { file: String, refusal: String },
     /// An admitted upgrade was refused, or the journal could not be written.
     /// The store keeps its previous layout and the journal stays in place.
     Failed { file: String, detail: String },
@@ -77,8 +80,12 @@ impl AutoMigrationError {
     /// The stable error code.
     pub fn code(&self) -> &'static str {
         match self {
-            Self::TooOld { .. } => "STORE_FORMAT_TOO_OLD",
-            Self::TooNew { .. } => "STORE_FORMAT_TOO_NEW",
+            Self::TooOld { .. } => STORE_FORMAT_TOO_OLD,
+            Self::TooNew { .. } => STORE_FORMAT_TOO_NEW,
+            Self::OtherFormat { refusal, .. } if refusal.starts_with(STORE_FORMAT_TOO_NEW) => {
+                STORE_FORMAT_TOO_NEW
+            }
+            Self::OtherFormat { .. } => STORE_FORMAT_TOO_OLD,
             Self::Failed { .. } => "STORE_AUTO_MIGRATE_FAILED",
             Self::Refused { .. } | Self::Several(_) => "STORE_UPGRADE_REFUSED",
             Self::Damaged { .. } => "STORE_RECOVERY_FAILED",
@@ -100,6 +107,7 @@ impl std::fmt::Display for AutoMigrationError {
                 "{code}: the {layout} store {file} has a layout that is not in this build's \
                  lineage; a newer build wrote it or it is corrupt, and it is left untouched"
             ),
+            Self::OtherFormat { file, refusal } => write!(formatter, "{refusal}. Store: {file}"),
             Self::Failed { file, detail } => write!(
                 formatter,
                 "{code}: {file}: {detail}. The store keeps its previous layout; the next start \
@@ -146,7 +154,8 @@ pub struct AutoMigration {
 pub struct Refused {
     pub error: AutoMigrationError,
     /// The refusal stops startup: the store is a graph shard, which the engine
-    /// opens eagerly, or a damaged file, or another store waits for an upgrade.
+    /// opens eagerly, or a damaged file, or one of another store format, or another store waits for
+    /// an upgrade.
     /// Any other store keeps the local refusal of its lazy open.
     pub blocks_startup: bool,
 }
@@ -157,7 +166,10 @@ impl AutoMigration {
         tracing::error!(code = error.code(), "store migration: {error}");
         medulla_kernel::metrics::process().store_migration_step("store", error.code());
         let blocks_startup = store.served_layout == Some(OwnerLayout::GraphShard)
-            || matches!(error, AutoMigrationError::Damaged { .. });
+            || matches!(
+                error,
+                AutoMigrationError::Damaged { .. } | AutoMigrationError::OtherFormat { .. }
+            );
         self.refused.push(Refused {
             error,
             blocks_startup,

@@ -30,6 +30,7 @@ pub fn catalog_rebuild(data_dir: &Path, options: &CatalogRebuildOptions) -> Repo
 
 fn rebuild(data_dir: &Path, options: &CatalogRebuildOptions) -> Result<StoreReport, String> {
     let data_dir = existing_directory(data_dir)?;
+    super::format_gate::refuse_other_formats(&data_dir)?;
     let store = |status, detail| {
         StoreReport::new(
             CATALOG_FILE,

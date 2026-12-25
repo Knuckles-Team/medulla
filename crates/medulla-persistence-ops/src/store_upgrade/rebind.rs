@@ -92,6 +92,7 @@ fn rebind_stores(data_dir: &Path, options: &RebindOptions) -> Result<Vec<StoreRe
     let data_dir = existing_directory(data_dir)?;
     let copied_from = options.copied_from.as_deref();
     let copied_from = copied_from.map(existing_directory).transpose()?;
+    super::format_gate::refuse_other_formats(&data_dir)?;
     // The same single-writer lock the engine holds for its whole lifetime.
     let _lease = medulla_core_lifecycle::persist_lock::acquire(&data_dir.to_string_lossy())?;
     let _source_lease = match (options.retire_source, &copied_from) {

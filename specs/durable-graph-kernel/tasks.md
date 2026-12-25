@@ -118,10 +118,10 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T095 MEDULLA-DURABLE-KERNEL-R068 Channel-group leave returns its own result
 - [ ] T096 MEDULLA-DURABLE-KERNEL-R069 Scrub cursor fixture reliably tests the no-key encryption state
 - [ ] T097 [US3] MEDULLA-DURABLE-KERNEL-R070.1 The engine migrates an older supported store when it opens it
-- [ ] T098 [US3] MEDULLA-DURABLE-KERNEL-R070.2 Hot-path proof: a previous-patch store migrates and serves at open
+- [ ] T098 [US3] MEDULLA-DURABLE-KERNEL-R070.2 Hot-path proof: a store of the earlier format is refused at open and stays usable by its release
 - [ ] T262 [US3] MEDULLA-DURABLE-KERNEL-R070.3 Persisted authority records keep the protocol id they were signed with
-- [ ] T263 [US3] MEDULLA-DURABLE-KERNEL-R070.4 Release gate: a store of the last production release migrates and serves
-- [ ] T3340 [US3] MEDULLA-DURABLE-KERNEL-R070.6 Release gate: every kind of record the last release stored reads and changes on this build
+- [ ] T263 [US3] MEDULLA-DURABLE-KERNEL-R070.4 Release gate: a store of the last 2.x release is refused and kept
+- [ ] T3340 [US3] MEDULLA-DURABLE-KERNEL-R070.6 Release gate: a store with every kind of record of the last release of the earlier format is refused and kept
 - [ ] T099 MEDULLA-DURABLE-KERNEL-R072 Served task-queue methods over the durable job store
 - [ ] T297 MEDULLA-DURABLE-KERNEL-R072.1 Served TaskQueueRenew over the shared task-lease ownership check (Depends: R072)
 - [ ] T3341 MEDULLA-DURABLE-KERNEL-R072.2 Who queued a task reads its state and cancels it (Depends: R072)
@@ -405,6 +405,9 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T325 [US1] MEDULLA-DURABLE-KERNEL-R879.5 Recovery and replay: a restart sees the old version or the new one, and a replay answers the stored commit.
 - [ ] T326 [US1] MEDULLA-DURABLE-KERNEL-R879.6 Hot-path proof: a cut at every segment boundary leaves the old version, and memory stays bounded.
 - [ ] T3450 [US1] MEDULLA-DURABLE-KERNEL-R879.7 A staged commit stands on the graph and the rights of its commit.
+- [ ] T3451 [US1] MEDULLA-DURABLE-KERNEL-R070.10 A store of another store format is refused by its number, before a record is read or a file is written.
+- [ ] T3452 [US1] MEDULLA-DURABLE-KERNEL-R070.11 From 3.3.6 on, a store of the last release is carried over (planned for 3.3.7).
+- [ ] T3453 [US1] MEDULLA-DURABLE-KERNEL-R070.12 Conversions that only a store of 3.3.5 could need are removed (planned for 3.3.7).
 - [ ] T327 [US2] MEDULLA-DURABLE-KERNEL-R028.7 A claimed WorkItem answers the identity it was submitted with.
 - [ ] T329 [US6] MEDULLA-DURABLE-KERNEL-R083.9.1 Model: rendition precision and the attention report
 - [ ] T330 [US6] MEDULLA-DURABLE-KERNEL-R083.9.2 Behavior: the store keeps each rendition and serves the one a reader names

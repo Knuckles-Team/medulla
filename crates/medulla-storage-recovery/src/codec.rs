@@ -17,8 +17,21 @@ const MAX_MUTATION_COLLECTION_BYTES: usize = 512 * 1024 * 1024;
 
 /// Decode one bounded durable row.
 pub fn decode_ledger_record<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
-    medulla_types::msgpack::decode_bounded(bytes, RECORD_LIMITS)
-        .map_err(|_| "stored mutation record is invalid or exceeds resource limits".to_string())
+    medulla_types::msgpack::decode_bounded(bytes, RECORD_LIMITS).map_err(|_| unreadable_row(bytes))
+}
+
+/// Why a stored row can not be read: it is over the limits, or it is no such record.
+fn unreadable_row(bytes: &[u8]) -> String {
+    let sound = |limits| medulla_types::msgpack::validate_single_value(bytes, limits).is_ok();
+    let without_limits = medulla_types::msgpack::MsgpackLimits::new(
+        usize::MAX,
+        usize::MAX,
+        medulla_types::msgpack::DEFAULT_MAX_DEPTH,
+    );
+    if !sound(RECORD_LIMITS) && sound(without_limits) {
+        return "stored mutation record exceeds resource limits".to_string();
+    }
+    "stored mutation record is invalid".to_string()
 }
 
 /// Decode and validate one persisted batch receipt.

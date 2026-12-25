@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Breaking (3.3.6): this release starts with an empty data directory
+
+3.3.6 has a new store format and opens no data directory of 3.3.5 or earlier. There is no upgrade in
+place, and no export from 3.3.5 with an import into 3.3.6 that we have tested.
+
+- **What you see:** the server ends at the start with `STORE_FORMAT_TOO_OLD` and names the stores.
+  `medulla-server store-upgrade inspect <data-dir>` gives the same answer without a start. Every store
+  file stays as it was, and the release that wrote the directory still opens it.
+- **What to do:** give 3.3.6 an empty data directory and load the data again from its sources. Keep the
+  old directory, and the earlier release for reading it, as long as you need the data. Without a second
+  source for the data, stay on the earlier release.
+- `STORE_FORMAT_TOO_OLD` stands for a store that says it has an earlier format, never for damage. A
+  damaged store of 3.3.6 has another code: restore it from a backup, do not start with an empty directory.
+- Later releases carry the format of 3.3.6 over (MEDULLA-DURABLE-KERNEL-R070.10).
+
+---
+
 ## Security (3.3.6): an answer made from rows holds only what its caller may read
 
 These methods answer from the rows their caller may read; private rows of others, rows with a marking
@@ -68,9 +85,7 @@ another form was stored and is refused now with `INVALID_ARGUMENT`. A caller of 
 `KnowledgeStream` gives the result of a
 job to those who may read the job. A shared key-value entry needs the right to the graph it is shared
 in, and a schedule whose row its owner closes is not found by anybody else. The tile routes of the
-development viewer bind to a loopback address only. An override of the fleet catalog from 3.3.5 or
-earlier keeps a component off; to turn one on or to change its type, set it again
-(MEDULLA-TYPED-PACKS-R072.101).
+development viewer bind to a loopback address only.
 
 ---
 
@@ -84,8 +99,7 @@ earlier keeps a component off; to turn one on or to change its type, set it agai
   was released or was retired. The first start writes it. A graph store of this release without the
   file is held, so copy the whole data directory (MEDULLA-DURABLE-KERNEL-R862.20).
 - **A backup holds more:** files, objects of the S3 service, time series, statecharts and the scheduler
-  policy. The manifest has format 6 and gives every store one state; an earlier bundle still restores
-  and says what it lacks. The manifest names the state of the bundle, and only a `sealed` one restores
+  policy. The manifest has format 6 and gives every store one state. The manifest names the state of the bundle, and only a `sealed` one restores
   (`BUNDLE_INCOMPLETE`). The analytics jobs are not in a bundle, and the answers say so
   (MEDULLA-DURABLE-KERNEL-R862.17, MEDULLA-DURABLE-KERNEL-R862.18, MEDULLA-DURABLE-KERNEL-R862.23).
 - `Backup` and `Restore` answer with the new fields `stores`, `notices` and `dangling_references`. A
@@ -246,10 +260,7 @@ times (MEDULLA-TYPED-PACKS-R001.5).
   (MEDULLA-TYPED-PACKS-R107.4).
 - The change request of a held pack release is opened by who may import packs, and is the only one that
   decides it: a request in another graph, or a refused review, neither installs nor rejects the release.
-  Only an administrator names the stewards of a pack. For a release held before the upgrade, open the
-  change request once more (MEDULLA-TYPED-PACKS-R107.7).
-  After the upgrade an administrator checks the stewardship assignments on assets
-  `pack:<connector>` that somebody else made.
+  Only an administrator names the stewards of a pack (MEDULLA-TYPED-PACKS-R107.7).
 - `Stewardship.open_change_request` refuses a scope that does not hold the target, and the asset and the
   scheme of the target count even when the request does not name them (MEDULLA-TYPED-PACKS-R802.9).
 - Shapes that select their nodes with `sh:target` are refused by name; they were accepted and never
@@ -269,8 +280,6 @@ times (MEDULLA-TYPED-PACKS-R001.5).
 - The reasoning projection of a graph whose rows another process still held repeated the same refused
   write twice a second. It now rebuilds once and waits until the rows are free
   (MEDULLA-FEDERATED-QUERY-R004).
-- A start searches the graphs for retired addresses only after the upgrade of a store, not every time
-  (MEDULLA-DURABLE-KERNEL-R070.7).
 
 A pack, a seed or a crosswalk that names a retired address no translation knows is refused, and the
 refusal names the address. A seed that names a retired address is refused as `SEED_INVALID` and is told
@@ -471,14 +480,9 @@ the head of each connector once for a page and no longer once for each component
 
 ---
 
-## Upgrade note (3.3.6): open approval requests of 3.3.5
+## Changed (3.3.6): an approval belongs to one tenant
 
-A change that a second person approves (kind `governed.*`) now belongs to the tenant that proposed it.
-3.3.5 did not store the tenant.
-
-- **Before you upgrade:** approve and use open requests, or withdraw them.
-- **After the upgrade** an open request of 3.3.5 cannot be approved or used. Its proposer still sees it,
-  withdraws it and proposes it again under a new id. The server names such requests in its log at the start.
+A change that a second person approves (kind `governed.*`) belongs to the tenant that proposed it.
 
 ---
 
@@ -488,7 +492,7 @@ A change that a second person approves (kind `governed.*`) now belongs to the te
 memory whole, when it is idle, when room is needed or by `EvictLRU`, and only while nobody uses it
 and the store has every row. The next request opens it again.
 
-- **Before you upgrade:** a graph with more nodes than the setting now needs memory for all of them.
+- **Before you start 3.3.6:** a graph with more nodes than the setting now needs memory for all of them.
   Plan for at least 2 GiB per million nodes, more with long properties or vectors. The default of the
   setting is the number of nodes that fit in half of the reserved memory at 2,048 bytes each.
 - **The setting warns, it does not limit.** The new gauge `medulla_nodes_over_cap` counts the nodes
@@ -586,9 +590,8 @@ the read-audit chains, the observer logs and the measurements of cross-modal wri
 follow an explicit placement in `catalog.redb`. A store that had been restored or migrated once
 could not be restored from its next backup.
 
-- **Backup bundles are complete.** The backup copies whole files. A bundle of an earlier 3.x
-  version restores with 3.3.6 in full, so a store that was restored with an earlier version can be
-  restored again from the same bundle.
+- **Backup bundles are complete.** The backup copies whole files, so the bundles of an earlier version
+  hold these rows. Only the restore of 3.3.6 carries them, and it takes bundles of 3.3.6.
 - **`migrate-shards` in place** kept the untouched source in
   `.shard-migrate-backup-<time>/source`. It is complete. While it exists, nothing is lost.
 - **`migrate-shards --dest-dir`** moved the graphs out of the source directory, although its help
@@ -690,12 +693,8 @@ too: a program that reads one of the old names needs the 3.3.6 client.
 
 - `IcvConfigure` from a 3.3.5 client does not know `inferences`: it switches off a check of
   entailed triples that a 3.3.6 client has switched on. Renew the shapes with the 3.3.6 client.
-- Stop the 3.3.5 server cleanly before you open its store with 3.3.6. A log entry that is not
-  yet applied can hold one of the calls above in its old form.
 - A 3.3.6 client can talk to a 3.3.5 server as long as it uses no field, call or answer that is
   new or renamed in 3.3.6.
-- We did not measure what happens to the schema projection of a pack that a 3.3.5 server
-  imported. If the pack status shows no projection after the upgrade, import the pack again.
 
 ### Answers the 3.3.5 client cannot read
 
@@ -742,7 +741,7 @@ These readers need the 3.3.6 client. Without it, read the raw result.
 
 - A request reads the content of a marked row only when it holds every marking of the row as a
   scope `marking:<name>`. This holds on every read method, for administrators and the `System`
-  role too, and a wildcard scope holds no marking. **Before you upgrade, give the people and
+  role too, and a wildcard scope holds no marking. **Before you start 3.3.6, give the people and
   services that work with marked rows the scopes they need.**
 - Without the marking, a read by id answers `{"_redacted": true, "_missing_markings": [...]}`,
   and the row is no hit of a label, a filter, a count or a search. Markings a connector sent
@@ -787,31 +786,16 @@ These readers need the 3.3.6 client. Without it, read the raw result.
 - An administrator here is the System role or a stored Admin grant on `__control__` through a role
   that is no tenant role. A stored Read grant through such a role opens the items for reading
   only. A grant on all graphs counts too, so give one to no ordinary role.
-- Items submitted before the upgrade have no submitter: only such an administrator, a holder of
-  that Read grant, or the system identity sees them. So let running work finish, or give the right
-  first.
-- Work submitted before the upgrade can only be cancelled by an administrator. The submitter's own
-  cancel answers `missing` and changes nothing, also when the submitter can read the item. Let
-  running work finish before the upgrade, or have an administrator cancel it.
 - The kind of a new work item, or of the work a gap asks for, must be one of a fixed list; any
   other kind is refused with `WORK_ITEM_KIND_UNKNOWN`. 3.3.5 took every kind. If you have kinds of
   your own, submit the work as `tool_task`, write your kind in `metadata`, and let your workers
   claim by `work_item_id`. A list by kind then answers `tool_task`; read your kind from
-  `metadata`. Items already stored keep their kind and run to their end.
-- A `PolicyEvolution` evaluation that 3.3.5 stored cannot be read and supports no promotion: it
-  does not say who graded it. The read is refused with `POLICY_RECORD_TAMPERED` and says so. Commit
-  the evaluation again with the 3.3.6 client. The other policy records stay readable.
-- 3.3.5 did not store whether a recorded run succeeded. A run whose receipt counts at least one
-  positive or negative reads as successful. Any other earlier run reads as not successful, and a
-  session note for it is refused with `NOTE_RUN_NOT_SUCCESSFUL`; record it under a new `run_id`.
-- A submit or cancel sent before the upgrade and repeated afterwards with the same idempotency key
-  is refused with `IDEMPOTENCY_CONFLICT`.
+  `metadata`.
 - A receipt in `CommitWorkItemResult` names only its own class and the tenant of its item. The
   commit is refused when the receipt's properties carry a field that the engine or the row rules
   own, such as an owner, sharing, markings or `trace_ref`. The references belong in the outcome
   bundle.
-- A whole graph image (state algorithm `sha256`) is no longer accepted as a write. An old
-  replicated log entry of that form is refused; no write path of this engine commits one
+- A whole graph image (state algorithm `sha256`) is no longer accepted as a write
   (MEDULLA-IDENTITY-R763).
 
 ---
@@ -840,8 +824,7 @@ that repeats the same rights costs no caller anything (MEDULLA-IDENTITY-R943).
 
 A query, plan, stored query, plan view, analytical job, mining plan or virtual graph query
 that carries a foreign source written out in full is refused `INLINE_SOURCE_FORBIDDEN`
-unless its caller holds `federation:admin`, the right that registers a source. This also
-applies to what was stored before the upgrade. The way out: an administrator registers the
+unless its caller holds `federation:admin`, the right that registers a source. The way out: an administrator registers the
 source, and the query reads it by its name. Queries that name registered sources do not
 change (MEDULLA-UNIFIED-DATA-PLANE-R942).
 
@@ -866,11 +849,8 @@ that the name exists. It now answers `STORED_QUERY_NOT_FOUND`, as for a name tha
 
 ## Upgrade note (3.3.6): a stored query keeps its result for the caller who ran it
 
-The kept result of a stored query answers only the caller who ran it, and only through a call.
-Results kept by an earlier version are not used any more and stay in the graph; they are
-derived data. The engine's system identity removes them, per graph, with the Cypher write
-`MATCH (n) WHERE n.type = 'StoredQueryResult' DETACH DELETE n`; the next call of a stored
-query computes its result again (MEDULLA-FEDERATED-QUERY-R708.5).
+The kept result of a stored query answers only the caller who ran it, and only through a call
+(MEDULLA-FEDERATED-QUERY-R708.5).
 
 ---
 
@@ -976,40 +956,22 @@ is planned for 3.3.7 (MEDULLA-DURABLE-KERNEL-R068.2).
 
 ---
 
-## Upgrade note (3.3.6): stored rows and who reads them
+## Changed (3.3.6): a row has its writer as owner
 
-An upgrade keeps what your stored rows say. It makes the author of a stored query its owner and
-renames the ontology terms of the next section. Who reads a row stays the same too, with one
-exception: a row that is shared with named persons and states no visibility is read only by its
-owner and these persons, see "rows shared with named persons" below. The rows below were written by a 3.3.5 server and read there, then read again
-after a 3.3.6 server opened the same store. The answers are the same in both.
-
-| Written in 3.3.5 by | Writer reads it | Another member | Graph administrator | System |
-| --- | --- | --- | --- | --- |
-| `AddNode` of a member | yes | yes | yes | yes |
-| `AddNode` of a member, `_shared_scope: private` | yes | no | no | yes |
-| Batch update, triples, SPARQL update, Cypher, a transaction, trajectory, summary or consolidated memory of a member | no | no | no | yes |
-| Source ingest of a connector | no | no | no | yes |
-| `AddNode` of the system identity | not applicable | no | no | yes |
-
-New rows differ in the third line: 3.3.6 gives a row its writer as owner on these paths, so its
-writer and the readers of the graph see it. To give an older row an owner, the system identity
-sets `_owner_id` on it with `CompareAndSetNodeFields`.
+A batch update, triples, a SPARQL update, Cypher, a transaction, a trajectory, a summary and a
+consolidated memory give a new row its writer as owner. In 3.3.5 they gave it none, and only the
+system identity read it. Now its writer and the readers of the graph see it.
 
 **A save keeps the owner, the sharing and the markings of a memory document.** Before, the next save
 of its owner reset the sharing. The owner, a member of a team that the document is shared with, and
 the System identity save it. Everybody else who may read it, also a person whom it names, gets
 `ACCESS_DENIED` for a save. The general right to write nodes of a graph is not narrowed by this.
 
-**Settle open memory conflicts before the upgrade.** 3.3.5 did not store who wrote a conflicting
-save. 3.3.6 keeps these saves and counts them against the capacity, but does not offer them any
-more.
-
 ---
 
-## Upgrade note (3.3.6): renamed ontology terms
+## Changed (3.3.6): renamed ontology terms
 
-After the start, 3.3.6 rewrites the terms below in every stored node and edge. Write the new name
+The terms below have a new name. Write it
 in your own queries, shapes and imports: a query that names the old term finds nothing, and it gets
 no error. All names are below `https://knuckles-team.github.io/ontology/`.
 
@@ -1047,13 +1009,13 @@ no error. All names are below `https://knuckles-team.github.io/ontology/`.
 | `infrastructure#GPUAccelerator` | `core#Accelerator` |
 | `infrastructure#hasInterface` | `core#hasNetworkInterface` |
 
-## Upgrade note (3.3.6): rows shared with named persons
+## Changed (3.3.6): rows shared with named persons
 
 Rows shared with named persons are readable only by them and their owner. The names stand in
 `_grants`, as a list or as one text with commas.
 
 - Rows with named persons and no stated visibility are readable only by their owner and these
-  persons after the upgrade. Set the visibility explicitly where everyone shall read them
+  persons. Set the visibility explicitly where everyone shall read them
   (`_visibility: public`).
 - `ShareGrant` with scope `tenant` and names shares with these names only, and its answer says so.
   Sent again without names it withdraws the last one, and only the owner reads the row. To open the
@@ -1066,7 +1028,7 @@ Rows shared with named persons are readable only by them and their owner. The na
 
 ---
 
-## Upgrade note (3.3.6): how a source names the roles that may read a record
+## Changed (3.3.6): how a source names the roles that may read a record
 
 An entry in `access_read_roles` is compared exactly with the caller's agent id and roles. Roles of
 people from the identity store are written as `idm:<role>`; a role registered with `RbacAdmin` has
@@ -1074,24 +1036,15 @@ no prefix. An entry `auditor` therefore does not admit a person whose role `audi
 identity store: write `idm:auditor` and import the record again. A group is written `group:<id>`.
 An email address admits nobody unless it is the agent id (MEDULLA-IDENTITY-R706).
 
-From 3.3.6 on, a record and a source group name the identity that first brought them in. Only that
-identity or `System` sends them again, withdraws them or changes their access. What an earlier
-version stored names nobody yet:
-
-- A record without an access list is sent again by any ingesting identity and gets the name then.
-- A record with an access list, a transcript, an ontology proposal and every source group is sent
-  again by `System`; until then the groups open no record. This concerns
-  connectors that do not run as `System` and that send access or group batches, as the permission
-  sync of scion-sdk 0.12.0 to 0.17.1 does. After that `System` stays the identity that sends them.
+A record and a source group name the identity that first brought them in. Only that
+identity or `System` sends them again, withdraws them or changes their access.
 
 A source group opens the records of the identity that sent the group, and every record when that
 identity is `System`. A connector that sends its groups under another identity than its records
 sends both under one identity, or the groups as `System`.
 
 A piece of a document's text is read by whoever reads the document in full, at the version the piece
-was cut from, and by nobody else; `System` is not exempt. Pieces stored by an earlier version are
-closed until their source sends the document again: after the upgrade, read every document source
-again in full, or its documents are not found by their text. The outgoing change feed carries no
+was cut from, and by nobody else; `System` is not exempt. The outgoing change feed carries no
 text of a piece. A record sent again with other readers takes them at once, also at an unchanged row
 version, unless an access batch has set its readers since. A newer version of a record, or a record
 without `_row_version`, brings its own readers, which replace those of an earlier access batch until
@@ -1142,14 +1095,12 @@ so in its log at the start.
 
 ---
 
-## Upgrade step (3.3.6): `MEDULLA_CONNECTOR_PACK_IMPORTERS` names agent ids
+## Changed (3.3.6): `MEDULLA_CONNECTOR_PACK_IMPORTERS` names agent ids
 
 Write each entry as `<connector>=<agent id>` (`*` for any connector). The earlier form
 `<connector>=principal:sha256:<hash>` is not converted. The engine starts with it, names each
 such entry in the log, lists `connector_pack_importers` as `failed` in the readiness report,
-and refuses the imports that rely on it with `IMPORTER_MISMATCH`. Bindings already stored are
-rewritten once at the first start; one that matches no known user or agent refuses
-`CONNECTOR_PACK_IMPORTER_UNRESOLVED` until it is bound again. Change the setting together with
+and refuses the imports that rely on it with `IMPORTER_MISMATCH`. Change the setting together with
 the version: 3.3.5 reads only the earlier form (MEDULLA-TYPED-PACKS-R074.2).
 
 ## Changed (3.3.6): a connector keeps its tools when its schema is too large
@@ -1178,7 +1129,7 @@ with the code `UNRESOLVED_CAPABILITY_IRI`, which the 3.3.5 client knows
 that holds data, use `Reshard`, which moves it. If a route was set wrongly, assign the former
 shard again and restart the engine: with the wrong route, the graph is not found after a restart.
 
-## Upgrade note (3.3.6): what a member may change in a shared graph
+## Changed (3.3.6): what a member may change in a shared graph
 
 Whoever may write to a graph changes the rows of it they may read, and no other row. A row
 shared for reading can therefore be changed by every reader who also may write to the graph;
@@ -1195,35 +1146,11 @@ owner, agent and tenant it runs for are its writer's. The owner is the agent tha
 schedule: a second agent that acts for the same person cannot change it, so use the first agent
 or make the schedule anew.
 
-**Schedules of an earlier release wait for their owner.** 3.3.5 did not store which agent a
-schedule runs as, so 3.3.6 runs none of them before its owner confirms it:
-
-- `ScheduleGet` and `ScheduleList` show the new state `awaiting_owner` for it, `ScheduleTicks` shows its
-  windows as `refused` with `SCHEDULE_NO_ORIGINATOR`, and the engine logs the number for each graph
-  once after it starts.
-- One `ScheduleResume` with the name of the schedule confirms it and changes nothing else. The owner
-  does this for its own, one call for each schedule. A schedule made by a service or by an agent
-  run belongs to that identity; if it can not confirm it, an administrator must.
-- **An administrator who resumes such a schedule of somebody else takes it over:** it then belongs
-  to the administrator and runs with the administrator's rights. The administrator reads it with
-  `ScheduleGet` and passes that answer as `seen` (`schedule_resume(graph, name, seen=...)`). When
-  the schedule is another one by then, the call is refused with `CONFLICT` and the present schedule.
-  A client of an earlier release has no `seen` and can not take a schedule over. An `agent_run`
-  schedule can not be taken over; make it anew.
-- **Before you start 3.3.6**, list the schedules that already name an agent. 3.3.5 does not write
-  that field, so review what this query finds and remove it. Run it on 3.3.5 as the System identity,
-  once for each graph that holds schedules:
-
-  ```cypher
-  MATCH (s) WHERE s.type = 'Schedule' AND s.schedule_body CONTAINS '"originator"'
-  RETURN s.name, s._owner
-  ```
-
-A schedule made by an agent that acts for somebody else names no agent either, and answers the same;
-make it with the agent it shall run as. A refused window does not stop other schedules.
+A schedule made by an agent that acts for somebody else names no agent. Its windows are refused with
+`SCHEDULE_NO_ORIGINATOR`; make it with the agent it shall run as. A refused window does not stop other schedules.
 
 A row that names no owner stays as it was: only the system identity reads and changes it, unless
-its own tags make it public. No stored row is changed by the upgrade. A broker message is
+its own tags make it public. A broker message is
 acknowledged or rejected only under the queue it stands in.
 
 ---
@@ -1639,7 +1566,7 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   change envelope or a transaction belongs to that agent, like one created with `nodes.add`.** In
   3.3.5 such a node had no owner, so without a visibility of its own no agent could read it, not
   even its author. Now its author can read it, and unless the node is private so can every agent
-  of the tenant that may read the graph. Stored nodes do not change. To keep a node private,
+  of the tenant that may read the graph. To keep a node private,
   create it with `_shared_scope: private`; SPARQL and triples cannot name that key, so create the
   node first, or write to a graph that only you may read. Nodes that the engine writes for an
   ingest, and nodes of a `System` identity, get no owner, as in 3.3.5.
@@ -1656,35 +1583,15 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   when it clears or deletes a graph that holds one. One such row refuses the whole batch, change
   envelope or transaction. Reading is unchanged. A program that wrote these records itself must
   use the operation of arbora that owns them.
-- **Import connector packs again after the upgrade.** A connector pack stored by an earlier
-  version is not visible until it is imported again: queries do not see its ontology, and
-  `SourceIngest` for its connector answers `PACK_RECORD_UNDECODABLE`. The new import replaces
-  the stored pack. Packs can be imported one at a time and in any order.
-- **Only the bound importer imports a pack.** The upgrade keeps the importer of each stored
-  pack. If your deployment now imports with another identity, the import is refused with
-  `IMPORTER_MISMATCH`, which names the bound importer and the caller. Before the upgrade, compare
-  the importing identity of the old and the new deployment. If they differ, a pack
+- **Only the bound importer imports a pack.** If your deployment now imports with another identity, the import is refused with
+  `IMPORTER_MISMATCH`, which names the bound importer and the caller. A pack
   administrator binds the new one with `ConnectorPack.Bind`.
 - **A damaged tenant catalog stops the start.** Earlier versions started without `catalog.redb` and
   did not find a graph that had been moved to another shard. The start is now refused with
   `TENANT_CATALOG_UNUSABLE`, and `medulla-server store-upgrade catalog-rebuild <data-dir>` writes
   the file again.
 - **A deleted graph leaves only its audit record.** Earlier versions kept some rows, such as write
-  counts and run checkpoints, and a new graph of the same name found them. Creating a graph also
-  removes what an earlier version left under its name.
-- **Time series of version 3.3.3 and earlier are readable again.** Versions 3.3.4 and 3.3.5
-  could not read a chunk of a time series that an earlier version stored: a range read was
-  refused, and a UQL `TSSCAN` answered without its points. The points were never removed. If you
-  upgraded to 3.3.4 or 3.3.5, this version gives you the old points back, also in a series that
-  holds chunks of both forms. Nothing needs to be done; a chunk takes the current form at its
-  next append. A damaged chunk now refuses with `SERIES_CHUNK_UNREADABLE` and the name of the
-  series.
-- **Every graph name of an earlier version is upgraded.** A graph with a canonical tenant name
-  (`tenant__<slug>__default`, `tenant__<slug>____commons__`) records its owning tenant. A graph
-  whose name begins with `tenant__` in another form, such as the `tenant__local` of an install
-  without sign-in, keeps its record and its stored grants, and the upgrade names it in the log.
-  An administrator gives a role access to such a graph with
-  `client.rbac.add_grant("<role>", {"Graph": "tenant__local"}, "Read")`.
+  counts and run checkpoints, and a new graph of the same name found them.
 - **A stop ends with exit code 0 only when every store is closed.** The engine now waits for each
   store, however long that takes, and says every 10 seconds which one it waits for. After a store
   was written, its rows are read once while it closes, so a large store can need minutes. Give the
@@ -1703,28 +1610,9 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   stop signal on, and the requests that run get their answer, and answered reads their audit record,
   before the stores close. Before, such a
   client could read `ACCESS_DENIED` or an internal error (MEDULLA-DURABLE-KERNEL-R006.10).
-- **An upgrade that can not finish does not begin.** Before the first store is upgraded, the engine
-  checks all of them for everything that can refuse an upgrade. If one has a problem, the start
-  stops, names every problem and changes nothing, and the earlier release still opens the data
-  directory. `medulla-server store-upgrade inspect <data-dir>` runs the same check on a stopped
-  data directory; `store-upgrade apply` follows the same rule.
-- **Let calls and jobs finish before the upgrade.** A graph write that an earlier version applied
-  can not be repeated with the same idempotency key on this version. The answer is
-  `IDEMPOTENCY_CONFLICT`, says that the recorded call was applied, and nothing is applied twice.
-  A job that an earlier version accepted and did not finish ends as `Failed` with the reason
-  `JOB_AUTHORITY_REVOKED`: it carries no record of who may run it. Nobody took a right away.
-  Submit it again. The engine logs the number of such jobs when it opens the job store.
-- **The upgrade covers the stores in subdirectories.** The first start and `store-upgrade apply`
-  upgrade the index of the S3 service (`s3-index/kv.redb`) like every other store, and the
-  commands check, name and rebind the stores of the observability service (`obs/`) too. A store
-  file that this version does not know refuses `inspect`, `apply` and `rebind` with
-  `STORE_FILE_UNKNOWN` and its name. If the observability or the S3 service can not open its
-  stores, the server logs an error that names the service and the command to run.
 - **Media records need an encryption key.** Set `MEDULLA_ENCRYPTION_KEY` before the first start of a
   server that stores media records. Without it, the server refuses to write one with
-  `MODALITY_DATA_KEY_REQUIRED`. A store that already holds data refuses a new key. A graph with
-  media records that an earlier version wrote without the key was "not found" after a restart; it
-  opens again, with its media records.
+  `MODALITY_DATA_KEY_REQUIRED`. A store that already holds data refuses a new key.
   The compose files now ask for this key. For a volume that was filled without a key, remove the
   line; the server refuses to start with a key it did not have before.
 - **A graph that can not be loaded is no longer "not found".** Requests on it, and a create with its
@@ -1732,12 +1620,8 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   the cause. A delete removes the rows, so only an administrator of the engine may delete it.
 - **The first delete of a large graph can answer `PARTIAL_MATERIALIZATION`:** the graph is loaded first.
   Repeat the call with the same idempotency key.
-- **On 3.3.5, when a graph that existed is suddenly "not found":** do not delete it and do not set
-  it up anew. Back up the data directory first, and start 3.3.6 with a copy of the directory.
 - **A refused `Backup` or `Restore` says why.** The answer has the code `BACKUP_REFUSED` and one sentence
   for the check that failed. The server log has the details under the same `error_ref`.
-- **A data directory under `/tmp` or `.cache` can be upgraded and restored.** The folder for the working
-  copy is judged by its properties and not by its name. A refusal names the property that is missing.
 - **A backup and a move of a graph between shards no longer run together.** The one that starts second
   is refused (`BACKUP_REFUSED` or `BACKUP_RUNNING`). Repeat it when the first one has ended.
 - **A move of a graph that was cut off can be finished.** When the server stopped after the graph got
@@ -1752,18 +1636,10 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   (`MEDULLA_POLICY_VERSION`). After a change of one of them the server no longer finds the earlier
   media records and reports no error. Keep the old value: with it the records are shown again. If
   you must change the secret, for example because it was disclosed, ingest the media again.
-- **Work items survive the upgrade; use them with the client of this version.** A waiting item can
-  be claimed and a leased one keeps its lease. The answer of `work_items.get` has the new field
-  `effect_receipt`, and the answer of `work_items.claim` names the identity that the item was
-  submitted with. The Python client of 3.3.5 and earlier refuses answers with unknown fields, so
-  update a program that claims or reads work items together with the server.
-- **Capacity leases of an earlier version stay valid.** The upgrade stores an `active` lease as
-  `granted` and a `reclaimed` lease as `expired`. The holder can renew and release it as before.
 - **What the engine stores, it can read again.** A write whose answer or request held more than
   one million values was stored, and the store then refused to open at the next start. Reader
   and writer now share one limit: a stored mutation record may hold 64 MiB, a write over it
-  refuses with `ENGINE_RESOURCE_EXHAUSTED` before anything is stored, and a store with such a
-  record of an earlier release opens. A graph holds up to 384 MiB of node vectors, about 78,000
+  refuses with `ENGINE_RESOURCE_EXHAUSTED` before anything is stored. A graph holds up to 384 MiB of node vectors, about 78,000
   vectors of 1,024 numbers or 209,000 of 384; a write over it is refused and named. If stored
   vectors can not be read, the graph serves its rows, refuses vector reads, vector writes and
   writes that depend on them, and keeps the bytes; `Health` names it and the gauge
@@ -1778,19 +1654,6 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
 - **RDF writes work in a graph that holds job results.** The result rows of an analytics job are
   not RDF resources. Version 3.3.5 refused every RDF write to a graph that held one; now the
   write reads the RDF resources of the graph and leaves the other rows out.
-- **Rows without an owner stay without one.** An earlier version stored some rows without
-  `_owner_id`: RDF rows, imported rows, and rows of a change envelope that named no owner. The
-  upgrade gives them no owner. A system identity reads and changes them, and an importer with an
-  administrator grant can import them again. For everyone else a change of such a row answers
-  "does not exist". To give another reader access, a system identity can grant a share.
-- **A data directory that was not closed cleanly is upgraded too.** The engine first recovers
-  each store and then migrates it, in the same start. A store file that can not be recovered
-  stops the start with `STORE_RECOVERY_FAILED` and its path, and the engine does not change it.
-- **Let running calls and jobs finish before the upgrade.** A call that is repeated after it with
-  the same idempotency key is refused with `IDEMPOTENCY_CONFLICT` and is not applied again. A job
-  of an earlier version that has not finished ends as failed with the reason
-  `JOB_AUTHORITY_REVOKED`, because it does not record who started it. Its result may already be
-  stored: look at the graph before you start the job again.
 - **A job whose result can not be stored no longer blocks other jobs.** It waits, at most a
   minute at a time, before it runs again. It succeeds when it finds its own result in the graph.
   When the graph holds another operation in its place, it fails with the reason
@@ -1801,10 +1664,6 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   published server ignored these settings and ran as one server, and a build with the `cluster`
   feature accepted no value of the required `MEDULLA_ADVERTISED_CLIENT_ADDR`. Remove these
   settings before the upgrade.
-- **Assembly decision records of an earlier version must be made again.** The digest that seals
-  an assembly decision record no longer covers the clock value `created_at_ms`, so the same
-  decision seals to the same digest whenever it runs. Such a record sealed by 3.3.5 or earlier
-  is refused with `DECISION_RECORD_RETIRED_DIGEST`. Run the decision again to get a new record.
 - **Filters on declared source columns go to the source.** When a foreign source is registered
   with declared columns, a `WHERE` directly after the scan on a declared column is now
   evaluated by the source, also when the column has the same name as a node property (`name`,

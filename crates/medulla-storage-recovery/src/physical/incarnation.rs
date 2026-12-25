@@ -1,4 +1,5 @@
 use crate::codec::decode_ledger_record;
+use crate::physical::format_mark::{admit_format, declared_format};
 use medulla_mutation_types::mutation_scope::IncarnationId;
 use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
@@ -22,7 +23,10 @@ use std::os::unix::fs::MetadataExt;
 ///   gained the two replay tables and `mutation_classes`; a census change on
 ///   its own already fails closed at `validate_table_census`, so it needs no
 ///   further version bump. Greenfield format, no migration.
-pub const STORAGE_KERNEL_SCHEMA_VERSION: u16 = 2;
+/// * v3 -- a batch receipt names the digest of its outbox events, and its identity covers what the
+///   caller sent. A store of v2 is refused by this number before any of its records is read
+///   (MEDULLA-DURABLE-KERNEL-R070.10). Later releases carry this format over.
+pub const STORAGE_KERNEL_SCHEMA_VERSION: u16 = 3;
 pub const STORE_ROOT_KEY: &str = "root";
 const STORE_DIGEST_DOMAIN: &[u8] = b"eg/mutation-store-root/v1\0";
 const PHYSICAL_ROOT_DOMAIN: &[u8] = b"eg/mutation-store-physical-root/v1\0";
@@ -74,12 +78,7 @@ impl StoreIncarnation {
     }
 
     pub fn validate_digest(&self) -> Result<(), String> {
-        if self.schema_version != STORAGE_KERNEL_SCHEMA_VERSION {
-            return Err(format!(
-                "unsupported mutation store schema {} (expected {})",
-                self.schema_version, STORAGE_KERNEL_SCHEMA_VERSION
-            ));
-        }
+        admit_format(self.schema_version)?;
         if self.identity_digest != store_digest(self.schema_version, &self.root_id) {
             return Err("mutation store root digest mismatch".to_string());
         }
@@ -107,7 +106,20 @@ impl<'de> Deserialize<'de> for StoreIncarnation {
     }
 }
 
+/// The format number of the one store root in `table`, whatever format it names. The digest of the
+/// root covers the number, so a damaged number names no format.
+pub(crate) fn declared_root_format<T>(table: &T) -> Option<u16>
+where
+    T: redb::ReadableTable<&'static str, &'static [u8]>,
+{
+    let decode = |bytes: &[u8]| decode_ledger_record::<StoreIncarnationWire>(bytes);
+    let root = read_single_slot(table, STORE_ROOT_KEY, "", decode).ok()??;
+    let sealed = store_digest(root.schema_version, &root.root_id) == root.identity_digest;
+    sealed.then_some(root.schema_version)
+}
+
 fn decode_incarnation(bytes: &[u8]) -> Result<StoreIncarnation, String> {
+    admit_format(declared_format(bytes)?)?;
     let wire: StoreIncarnationWire = decode_ledger_record(bytes)?;
     StoreIncarnation::from_wire(wire)
 }
@@ -156,6 +168,23 @@ where
     T: redb::ReadableTable<&'static str, &'static [u8]>,
 {
     persisted_root(table)?.ok_or_else(|| "mutation store root is missing".to_string())
+}
+
+/// Fixture helper: give the one root of a store file the format number `format`, sealed as the
+/// release of that format seals it.
+#[doc(hidden)]
+pub fn stamp_root_format(write: &redb::WriteTransaction, format: u16) -> Result<(), String> {
+    let mut table = write
+        .open_table(crate::tables::STORE_ROOT)
+        .map_err(|error| error.to_string())?;
+    let mut root = require_persisted_root(&table)?;
+    root.schema_version = format;
+    root.identity_digest = store_digest(format, &root.root_id);
+    let row = crate::codec::encode_bounded(&root, "fixture root")?;
+    table
+        .insert(STORE_ROOT_KEY, row.as_slice())
+        .map(drop)
+        .map_err(|error| error.to_string())
 }
 
 fn store_digest(schema_version: u16, root_id: &IncarnationId) -> StoreIdentityDigest {

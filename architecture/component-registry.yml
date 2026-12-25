@@ -4526,6 +4526,7 @@ components:
       - "tests/test_world_view_ontology.py"
       - "tests/uql_decay_engine_clock.rs"
       - "tests/_postgres_server.py"
+      - "tests/_earlier_store.py"
       - "tests/_last_release_records.py"
       - "tests/_last_release_store.py"
       - "tests/_pgwire_client.py"
