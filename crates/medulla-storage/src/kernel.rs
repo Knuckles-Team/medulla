@@ -15,6 +15,7 @@ use crate::owner::{
     write_new_manifest,
 };
 use crate::physical::binding::{bind_scope_in, scope_binding_is_current};
+use crate::physical::fault_latch::{LatchedFile, OpenedFile, StorageFaultLatch};
 use crate::physical::manifest::{OwnerManifest, OwnerManifestDigest};
 use crate::physical::root::{
     initialize_strict_in, store_handle, validate_incarnation_read, PhysicalStore,
@@ -139,14 +140,23 @@ impl StoreOpenOptions {
         builder
     }
 
-    fn create_database(&self, path: &Path) -> Result<Database, String> {
-        self.builder()
-            .create(path)
-            .map_err(|error| error.to_string())
+    fn create_database(&self, path: &Path) -> Result<OpenedFile, String> {
+        self.database(path, true)
     }
 
-    fn open_database(&self, path: &Path) -> Result<Database, String> {
-        self.builder().open(path).map_err(|error| error.to_string())
+    fn open_database(&self, path: &Path) -> Result<OpenedFile, String> {
+        self.database(path, false)
+    }
+
+    /// The database over a file that sets the latch of the store at its first I/O error.
+    fn database(&self, path: &Path, create: bool) -> Result<OpenedFile, String> {
+        let fault = Arc::new(StorageFaultLatch::new(path.to_path_buf()));
+        let file = LatchedFile::open(path, create, fault.clone())?;
+        let database = self
+            .builder()
+            .create_with_backend(file)
+            .map_err(|error| error.to_string())?;
+        Ok((database, fault))
     }
 }
 
@@ -761,7 +771,7 @@ pub(crate) fn create_physical_prebound_with(
     if path.exists() {
         return Err("mutation store create target already exists".to_string());
     }
-    let database = options.create_database(path)?;
+    let (database, fault) = options.create_database(path)?;
     let (incarnation, physical_path) = StoreIncarnation::derive(path)?;
     let manifest = OwnerManifest::new(physical_identity, layout)?;
     let mut wtx = database.begin_write().map_err(|error| error.to_string())?;
@@ -787,6 +797,7 @@ pub(crate) fn create_physical_prebound_with(
     );
     Ok(
         PhysicalStore::from_parts(database, handle, physical_path, private_integrity, manifest)
+            .with_fault(fault)
             .with_options(options)
             .with_marker(marker, crate::physical::root::OpenReport::default()),
     )
@@ -840,7 +851,7 @@ pub(crate) fn open_physical_now(
     let physical_name = physical_identity.name().as_str().to_string();
     let marker_valid =
         crate::physical::clean_marker::is_valid(path, &pre_incarnation, &physical_name);
-    let database = options.open_database(path)?;
+    let (database, fault) = options.open_database(path)?;
     let file_open = started.elapsed();
     let (incarnation, physical_path) = StoreIncarnation::derive(path)?;
     let validation_started = std::time::Instant::now();
@@ -886,6 +897,7 @@ pub(crate) fn open_physical_now(
         private_integrity,
         manifest,
     )
+    .with_fault(fault)
     .with_options(options)
     .with_marker(
         marker,

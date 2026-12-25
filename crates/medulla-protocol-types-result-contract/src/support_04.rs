@@ -281,7 +281,12 @@ impl Response {
     /// Create an error response.
     #[track_caller]
     pub fn err(id: u64, error: impl Into<String>) -> Self {
-        let text = error.into();
+        let mut text = error.into();
+        // A fault of a store keeps its code, whichever step of a write met it
+        // (MEDULLA-DURABLE-KERNEL-R884.1).
+        if let Some(fault) = medulla_types_contract::storage_faults::storage_fault_in(&text) {
+            text = fault.to_string();
+        }
         let (error, error_detail) = match text.split_once(": ") {
             Some((code, detail)) if crate::error_registry::declared_error_code(code) => {
                 (code.to_string(), Some(detail.to_string()))

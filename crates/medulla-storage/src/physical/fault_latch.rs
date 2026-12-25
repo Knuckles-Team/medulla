@@ -3,15 +3,91 @@
 //! After an I/O error redb refuses every later write to the file until it is opened again. The
 //! latch gives that state one code, one log line and one entry in the readiness report. It never
 //! clears: only a new start of the engine opens the file with a recovery scan.
+//!
+//! [`LatchedFile`] sets it at the I/O error itself. A write that needs a larger file fails before
+//! its commit, in whichever step asked for the room, and a step hands its error on as text.
 
 use medulla_storage_recovery::physical::storage_faults::{
     note_storage_fault, store_file_name, STORAGE_FAULT_LATCHED,
 };
-use redb::{CommitError, StorageError, TransactionError};
+use redb::backends::FileBackend;
+use redb::{CommitError, StorageBackend, StorageError, TransactionError};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+/// A database with the latch that its file sets.
+pub(crate) type OpenedFile = (redb::Database, Arc<StorageFaultLatch>);
+
+/// The file of one store. Every I/O error of it sets the latch and carries the refusal as its
+/// text, so a write that ends with it is answered with the code of the latch.
+#[derive(Debug)]
+pub(crate) struct LatchedFile<F> {
+    file: F,
+    latch: Arc<StorageFaultLatch>,
+}
+
+impl LatchedFile<FileBackend> {
+    pub(crate) fn open(
+        path: &Path,
+        create: bool,
+        latch: Arc<StorageFaultLatch>,
+    ) -> Result<Self, String> {
+        let io_error = |error: io::Error| StorageError::Io(error).to_string();
+        let file = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .create(create)
+            .truncate(false)
+            .open(path)
+            .map_err(io_error)?;
+        // redb makes a database of an empty file. An open must not.
+        if !create && file.metadata().map_err(io_error)?.len() == 0 {
+            return Err(io_error(io::ErrorKind::InvalidData.into()));
+        }
+        let file = FileBackend::new(file).map_err(|error| error.to_string())?;
+        Ok(Self { file, latch })
+    }
+}
+
+impl<F> LatchedFile<F> {
+    fn latched<T>(&self, result: io::Result<T>) -> io::Result<T> {
+        result.map_err(|error| {
+            self.latch.record(&error.to_string());
+            io::Error::new(error.kind(), refusal(&self.latch.path))
+        })
+    }
+}
+
+impl<F: StorageBackend> StorageBackend for LatchedFile<F> {
+    fn len(&self) -> io::Result<u64> {
+        self.latched(self.file.len())
+    }
+
+    fn read(&self, offset: u64, out: &mut [u8]) -> io::Result<()> {
+        self.latched(self.file.read(offset, out))
+    }
+
+    fn set_len(&self, len: u64) -> io::Result<()> {
+        self.latched(self.file.set_len(len))
+    }
+
+    fn sync_data(&self) -> io::Result<()> {
+        self.latched(self.file.sync_data())
+    }
+
+    fn write(&self, offset: u64, data: &[u8]) -> io::Result<()> {
+        self.latched(self.file.write(offset, data))
+    }
+
+    fn close(&self) -> io::Result<()> {
+        self.file.close()
+    }
+}
 
 /// Whether the store file at `path` refuses every write, since an I/O error.
+#[derive(Debug)]
 pub(crate) struct StorageFaultLatch {
     path: PathBuf,
     latched: AtomicBool,
@@ -97,10 +173,6 @@ mod tests {
     use crate::physical::clean_marker::marker_path;
     use crate::physical::root::PhysicalStore;
     use medulla_storage_recovery::physical::storage_faults::storage_faults;
-    use redb::backends::FileBackend;
-    use redb::StorageBackend;
-    use std::io;
-    use std::sync::Arc;
 
     /// A file whose disk is full once `full` is set. It can still be read.
     #[derive(Debug)]
@@ -197,6 +269,69 @@ mod tests {
             );
         }
         assert_eq!(reported(), 1, "a store is reported once");
+    }
+
+    /// A write that needs a larger file meets the full disk in a step before its commit.
+    // spec: MEDULLA-DURABLE-KERNEL-R884.1
+    #[test]
+    fn an_io_error_before_the_commit_latches_and_names_the_code() {
+        const NAME: &str = "no-room-to-grow.redb";
+        const ROWS: redb::TableDefinition<u64, &[u8]> = redb::TableDefinition::new("rows");
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(NAME);
+        let identity = PhysicalStoreIdentity::new("physical:test:no-room").unwrap();
+        let created = create_physical(&path, identity, None, OwnerLayout::LedgerOnly).unwrap();
+        let (handle, manifest) = (created.handle.clone(), created.manifest().clone());
+        let physical_path = created.physical_path().to_path_buf();
+        drop(created);
+
+        let full = Arc::new(AtomicBool::new(false));
+        let latch = Arc::new(StorageFaultLatch::new(path.clone()));
+        let opened = LatchedFile::open(&path, false, latch.clone()).unwrap();
+        let file = LatchedFile {
+            file: FillingDisk {
+                file: opened.file,
+                full: full.clone(),
+            },
+            latch: latch.clone(),
+        };
+        let database = redb::Builder::new().create_with_backend(file).unwrap();
+        let store = PhysicalStore::from_parts(database, handle, physical_path, None, manifest)
+            .with_fault(latch.clone());
+
+        let write = store.begin_write().unwrap();
+        full.store(true, Ordering::SeqCst);
+        let big = vec![7_u8; 64 * 1024 * 1024];
+        let met = {
+            let mut rows = write.open_table(ROWS).unwrap();
+            let met = rows.insert(1, big.as_slice()).map(|_| ()).unwrap_err();
+            met.to_string()
+        };
+        assert!(
+            met.contains("STORAGE_FAULT_LATCHED: ") && met.contains(NAME),
+            "{met}"
+        );
+        assert!(
+            latch.check().is_err(),
+            "latched before the transaction ends"
+        );
+        assert!(storage_faults().iter().any(|(name, _)| name == NAME));
+        let ended = write.abort().unwrap_err();
+        assert!(ended.starts_with("STORAGE_FAULT_LATCHED: "), "{ended}");
+        assert_eq!(store.begin_write().err(), Some(ended));
+    }
+
+    /// An empty file is no store, and an open does not make one of it.
+    #[test]
+    fn an_open_refuses_an_empty_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("empty.redb");
+        let latch = || Arc::new(StorageFaultLatch::new(path.clone()));
+        assert!(LatchedFile::open(&path, false, latch()).is_err());
+        assert!(!path.exists());
+        std::fs::write(&path, b"").unwrap();
+        assert!(LatchedFile::open(&path, false, latch()).is_err());
+        assert_eq!(std::fs::metadata(&path).unwrap().len(), 0);
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R884.1
