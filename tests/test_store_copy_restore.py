@@ -189,7 +189,7 @@ def test_copied_bundle_restores_and_serves(tmp_path):
         # The answer names the stores on disk that the bundle leaves out.
         held = {path.name for path in store.persist.glob("*.redb")}
         assert set(receipt["excluded_stores"]) <= held, receipt
-        assert "blob.redb" in receipt["excluded_stores"], receipt
+        assert receipt["stores"]["blob.redb"]["state"] == "contained", receipt
         assert not set(receipt["bundled_stores"]) & set(receipt["excluded_stores"])
 
     store.run(binary, back_up, **{BACKUP_ROOT_ENV: str(backup_root)})
@@ -280,7 +280,9 @@ def test_a_copy_opens_without_its_source_and_a_changed_file_is_refused(tmp_path)
 
     marked = b"copy-restore-a"
     holder = next(
-        path for path in sorted(damaged.glob("graph-*.redb")) if marked in path.read_bytes()
+        path
+        for path in sorted(damaged.glob("graph-*.redb"))
+        if marked in path.read_bytes()
     )
     content = bytearray(holder.read_bytes())
     for at in range(len(content) - len(marked)):
@@ -289,7 +291,10 @@ def test_a_copy_opens_without_its_source_and_a_changed_file_is_refused(tmp_path)
     holder.write_bytes(content)
     rebind = [binary, "store-upgrade", "rebind", "--confirm"]
     refused = subprocess.run(
-        [*rebind, str(damaged)], capture_output=True, text=True, timeout=server_timeout()
+        [*rebind, str(damaged)],
+        capture_output=True,
+        text=True,
+        timeout=server_timeout(),
     )
     answer = refused.stdout + refused.stderr
     assert refused.returncode == 1, answer
@@ -303,7 +308,7 @@ def test_a_copy_opens_without_its_source_and_a_changed_file_is_refused(tmp_path)
     )
     assert inspected.returncode == 1, inspected.stdout + inspected.stderr
 
-    # A sound copy is not ready either before it is bound, and the answer says what to do.
+    # A sound copy is not ready before it is bound either; the answer says what to do.
     unbound = subprocess.run(
         [binary, "store-upgrade", "inspect", str(copy_dir)],
         capture_output=True,

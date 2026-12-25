@@ -130,6 +130,12 @@ pub trait ChunkStore: Send + Sync {
     /// Mark-and-sweep GC over every owner under the default retention policy.
     fn sweep(&self) -> Result<SweepStats, String>;
 
+    /// The place of the chunk bytes when they lie in an object store outside the engine. It names
+    /// no credential.
+    fn outside_place(&self) -> Option<String> {
+        None
+    }
+
     /// Total distinct chunks currently stored (dedup observability).
     fn chunk_count(&self) -> Result<u64, String>;
 

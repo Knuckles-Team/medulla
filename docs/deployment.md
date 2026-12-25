@@ -496,6 +496,11 @@ A restore brings back every row of the bundle as it was, including control lease
 already decided, such as a consumed approval. The scope `admin:backup` stands for that: give it
 only to operators who may bring back an earlier decision.
 
+The bundle holds the files, the S3 objects, the time series and the statecharts too. The manifest and
+the answers name what it does not hold, such as the analytics jobs. After a restore the engine is
+held: it fires, delivers and hands out nothing until an administrator calls `ReleaseHold`. See
+[the runbook](operations/runbook.md).
+
 Both paths are redb-only; a non-redb build returns a clean "not available" error.
 
 ### Encryption key lifecycle (NE-028 / BUG-248)

@@ -325,6 +325,24 @@ pub async fn passed_schedules(
     schedule_tick::passed_schedules(state).await
 }
 
+/// On an engine whose store was restored, say of an absent job that the restore can be the cause:
+/// jobs are not in a backup (`MEDULLA-DURABLE-KERNEL-R862.23`). A job of another owner answers the
+/// same.
+pub fn name_lost_job(mut response: Response, restored: bool) -> Response {
+    let absent = response.error.as_deref() == Some(core::JOB_NOT_FOUND);
+    if let Some(detail) = response
+        .error_detail
+        .as_mut()
+        .filter(|_| absent && restored)
+    {
+        detail.push_str(
+            "; this engine was restored from a backup, which does not hold jobs: a job from \
+             before it was lost and does not run, so submit it again",
+        );
+    }
+    response
+}
+
 /// Classify a job-store refusal: a lifecycle transition the job's state forbids
 /// is a conflict, an unknown job is invalid input, and a store fault is internal.
 pub(super) fn job_refusal(error: &medulla_jobs::JobError) -> String {
@@ -1067,6 +1085,20 @@ pub fn observe_downtime_job(
 #[cfg(test)]
 mod read_rls_tests {
     use super::*;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R862.23
+    #[test]
+    fn an_absent_job_of_a_restored_engine_says_that_it_was_lost() {
+        let absent = || Response::err(1, "JOB_NOT_FOUND: analytics job not found");
+        let detail = |response: Response| response.error_detail.unwrap();
+        assert!(detail(name_lost_job(absent(), true)).contains("submit it again"));
+        assert_eq!(
+            detail(name_lost_job(absent(), false)),
+            "analytics job not found"
+        );
+        let other = Response::err(1, "INVALID_ARGUMENT: a job");
+        assert_eq!(detail(name_lost_job(other, true)), "a job");
+    }
 
     /// Locks in TODAY's classification for both currently-shipped kinds, so a
     /// future change that flips one to graph-row-reading is a visible,

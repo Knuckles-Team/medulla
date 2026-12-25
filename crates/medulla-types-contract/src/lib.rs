@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+pub mod backup_bundle_machine;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod bookmark_query;
 #[allow(missing_docs)]

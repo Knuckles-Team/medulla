@@ -191,6 +191,11 @@ macro_rules! __eg_method_chunk_3 {
         /// Required current target layout. Setting this to a different value from the
         /// bundle proves restore-time migration rather than silently preserving K.
         target_shards: usize,
+        /// Restore a bundle whose records name files that it does not hold, and count these
+        /// references in the answer. Without it such a bundle is refused
+        /// (MEDULLA-DURABLE-KERNEL-R862.19).
+        #[serde(default)]
+        allow_dangling: bool,
     },
 
     /// Release the hold of an engine on a restored store (MEDULLA-DURABLE-KERNEL-R862.21).

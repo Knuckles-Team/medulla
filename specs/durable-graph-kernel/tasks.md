@@ -304,12 +304,20 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Files: `crates/medulla-storage/src/owner/sql_checkpoint_upgrade/preview.rs`, `crates/medulla-storage-tests/src/offline_upgrade_tests.rs`, `docs/operations/runbook.md`
 - [x] T3304 [US3] MEDULLA-DURABLE-KERNEL-R862.10.1 A backup and an online move of a graph refuse each other
   - Files: `crates/medulla-persistence-shardops/src/move_or_backup.rs`, `crates/medulla-persistence/src/redb_backend/backend_routing.rs`, `crates/medulla-persistence/src/redb_backend/backend_backup.rs`, `crates/medulla-persistence-tests/src/shard_migrate_tests/contents.rs`
+- [x] T3396 [US3] MEDULLA-DURABLE-KERNEL-R862.17 Carry the files, the series, the charts and the scheduler policy
+  - Files: `crates/medulla-persistence-shardops/src/backup.rs`, `crates/medulla-persistence-shardops/src/move_or_backup.rs`, `crates/medulla-storage/src/physical/open_stores.rs`, `crates/medulla-persistence/src/redb_backend/backend_backup.rs`, `crates/medulla-h-admin/src/admin/cluster.rs`, `crates/medulla-h-ingest-repository/src/blob.rs`, `tests/test_backup_complete_served.py`
+- [x] T3397 [US3] MEDULLA-DURABLE-KERNEL-R862.18 Give every store one state in the manifest
+  - Files: `crates/medulla-types-contract/src/backup_bundle_machine.rs`, `crates/medulla-persistence-shardops/src/durable_stores.rs`, `crates/medulla-persistence-shardops/src/backup.rs`, `crates/medulla-protocol-types-result-contract/src/storage_wire.rs`
+- [x] T3398 [US3] MEDULLA-DURABLE-KERNEL-R862.19 Check the references to files before a restore
+  - Files: `crates/medulla-persistence-shardops/src/bundle_references.rs`, `crates/medulla-persistence-shardops/src/refused_check.rs`, `src/offline_tools/restore.rs`
 - [x] T3399 [US3] MEDULLA-DURABLE-KERNEL-R862.20 Hold an engine on a restored store
   - Files: `crates/medulla-types-contract/src/engine_hold_machine.rs`, `crates/medulla-direct-state/src/hold.rs`, `crates/medulla-persistence-ops/src/store_upgrade/engine_record.rs`, `crates/medulla-storage/src/owner/lineage.rs`, `crates/medulla-persistence-shardops/src/restore_run.rs`, `crates/medulla-server-cdc/src/cdc.rs`, `crates/medulla-server/src/delivery_recovery.rs`, `crates/medulla-server-router/src/dispatch/router.rs`, `crates/medulla-protocol-types/src/protocol/method/handout.rs`, `crates/medulla-h-jobs/src/jobs/schedule_tick.rs`, `crates/medulla-types-contract/src/readiness_report.rs`
 - [x] T3400 [US3] MEDULLA-DURABLE-KERNEL-R862.21 Release the hold with one audited operation
   - Files: `crates/medulla-h-admin/src/admin/release_hold.rs`, `crates/medulla-persistence/src/redb_backend/backend_effect_audit.rs`, `crates/medulla-h-jobs-executor-quality/src/mutation_outbox/memory_events.rs`, `medulla/client.py`
 - [x] T3401 [US3] MEDULLA-DURABLE-KERNEL-R862.22 Hold a copied store and retire a moved source
   - Files: `crates/medulla-persistence-ops/src/store_upgrade/rebind.rs`, `src/operator_command.rs`, `crates/medulla-direct-state/src/hold.rs`, `docs/operations/runbook.md`
+- [x] T3402 [US3] MEDULLA-DURABLE-KERNEL-R862.23 Name a job that a restore lost
+  - Files: `crates/medulla-h-jobs/src/jobs.rs`
 - [x] T3404 [US3] MEDULLA-DURABLE-KERNEL-R862.24 Start schedules and job workers with the engine
   - Files: `crates/medulla-server/src/server_startup.rs`, `src/main.rs`, `crates/medulla-jobs/src/store.rs`
 - [x] T3305 [US3] MEDULLA-DURABLE-KERNEL-R862.10.2 The same move again finishes a move that was cut off
@@ -1372,7 +1380,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: STORE_FORMAT_TOO_NEW.
   - Release: 3.3.7, near the top.
   - Accept: `pytest tests/test_vector_rows_served.py::test_a_large_vector_graph_is_written_searched_backed_up_and_reopened -q`.
-- [ ] T3169 [US1] MEDULLA-DURABLE-KERNEL-R903 Carry every owner store in a bundle.
+- [ ] T3169 [US1] MEDULLA-DURABLE-KERNEL-R903 Carry the jobs and the observability store, and go on after a stop.
   - Files: `crates/medulla-persistence/src/redb_backend/backend_backup.rs`, `crates/medulla-h-admin/src/admin/cluster.rs`, new: `tests/test_online_backup_complete_served.py`.
   - Outcome: The test must write one record of each kind, back up while serving, restore and compare the counts.
   - Refusal triggers: BACKUP_INCOMPLETE.
@@ -1384,6 +1392,18 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: n/a: the row states no refusal.
   - Release: 3.3.7.
   - Accept: `pytest tests/test_backup_under_load_served.py::test_reads_writes_and_readiness_go_on_during_a_large_backup -q`.
+- [ ] T3403 [US1] MEDULLA-DURABLE-KERNEL-R952 Read only the rows of the caller's tenant in a pull.
+  - Files: `crates/medulla-transaction/src/outbox/index.rs`, `crates/medulla-h-jobs-executor-quality/src/mutation_outbox/memory_events.rs`, new: `tests/test_outbox_fairness_served.py`.
+  - Outcome: The test must write many events of one tenant and show that the pull of another reads none of them.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_outbox_fairness_served.py::test_a_pull_does_not_walk_the_rows_of_other_tenants -q`.
+- [ ] T3405 [US1] MEDULLA-DURABLE-KERNEL-R953 Open a graph when one of its schedules comes due.
+  - Files: `crates/medulla-h-jobs/src/jobs/schedule_tick.rs`, new: `tests/test_schedule_cold_graph_served.py`.
+  - Outcome: The test must restart an engine, open no graph, and see the schedule fire.
+  - Refusal triggers: a graph that does not open completely refuses with `PARTIAL_MATERIALIZATION`, and the tick tries again.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_schedule_cold_graph_served.py -q`.
 - [ ] T3171 [US1] MEDULLA-DURABLE-KERNEL-R905 Answer startup checks before the stores are open.
   - Files: `crates/medulla-persistence-ops/src/store_upgrade/auto_migrate.rs`, `src/main.rs`, new: `tests/test_startup_answer_during_upgrade.py`.
   - Outcome: The test must hold an upgrade longer than the liveness limit.
