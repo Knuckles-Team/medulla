@@ -1492,7 +1492,9 @@
   "PackWarning.code has the new value PROOF_NOT_PROVEN",
   "PackWarning.code has the new value PROVER_BUDGET_EXCEEDED",
   "PackWarning.code has the new value PROVER_UNAVAILABLE",
-  "PackWarning.code has the new value TEMPLATE_NOT_DERIVED"
+  "PackWarning.code has the new value TEMPLATE_BLOCKED",
+  "PackWarning.code has the new value TEMPLATE_NOT_DERIVED",
+  "PackWarning.code has the new value TEMPLATE_TIGHTENED"
  ],
  "send_connector_pack_status": [
   "ConnectorPackStatus.held_releases is new",
@@ -1509,7 +1511,9 @@
   "PackWarning.code has the new value PROOF_NOT_PROVEN",
   "PackWarning.code has the new value PROVER_BUDGET_EXCEEDED",
   "PackWarning.code has the new value PROVER_UNAVAILABLE",
-  "PackWarning.code has the new value TEMPLATE_NOT_DERIVED"
+  "PackWarning.code has the new value TEMPLATE_BLOCKED",
+  "PackWarning.code has the new value TEMPLATE_NOT_DERIVED",
+  "PackWarning.code has the new value TEMPLATE_TIGHTENED"
  ],
  "send_decision_commit": [
   "AgentComponentEntry.kind has the new value planner_cost_head",

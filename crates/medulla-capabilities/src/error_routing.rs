@@ -338,7 +338,11 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     ),
     // MEDULLA-ORCH-VOCAB-R006.5: a graph template whose topology facts break a publish
     // shape rule is refused with the rule's detail.
-    ("AgentGraph", &["TOPOLOGY_SHAPE_INVALID"]),
+    // MEDULLA-TYPED-PACKS-R106.14: a node pins a template of a pack that starts nothing.
+    (
+        "AgentGraph",
+        &["TEMPLATE_NOT_STARTABLE", "TOPOLOGY_SHAPE_INVALID"],
+    ),
     // MEDULLA-DURABLE-KERNEL-R862.11: the check of a backup or restore that failed.
     ("Backup", &["BACKUP_REFUSED"]),
     ("Restore", &["BACKUP_REFUSED"]),
@@ -2450,6 +2454,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         &[
             // MEDULLA-TYPED-PACKS-R106.14: the prompt that frames the target was retired.
             medulla_agent_types::agent_component::AGENT_PROMPT_RETIRED,
+            // The prompt says more limits now than when the agent was made of it.
+            medulla_agent_types::agent_component::AGENT_LIMITS_TIGHTENED,
             "CLUSTER_CONFIGURATION_INVALID",
             "REPLAY_NONCE_CONSUMED",
             "STALE_AGENT_LIBRARY_REVISION",
@@ -4375,6 +4381,8 @@ mod tests {
         assert!(method_allows_error("KgDelegate", "REPLAY_NONCE_CONSUMED"));
         // MEDULLA-TYPED-PACKS-R106.14: what refuses a template reaches the caller by its code.
         assert!(method_allows_error("KgDelegate", "AGENT_PROMPT_RETIRED"));
+        assert!(method_allows_error("KgDelegate", "AGENT_LIMITS_TIGHTENED"));
+        assert!(method_allows_error("AgentGraph", "TEMPLATE_NOT_STARTABLE"));
         for code in medulla_agent_types::agent_template::REFUSALS {
             for method in ["AgentTemplate", "AgentLibrary"] {
                 assert!(
@@ -4504,6 +4512,10 @@ mod tests {
             (
                 "PACK_RELEASE_NOT_HELD",
                 "the approval that meets it goes on",
+            ),
+            (
+                "PACK_RETIRED_AGENTS_UNLISTED",
+                "a log line, the retirement stands",
             ),
             ("DUPLICATE_VERSION", "the detail of a violation"),
             ("UNKNOWN_VERSION", "the detail of a violation"),

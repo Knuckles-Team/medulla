@@ -76,6 +76,27 @@ impl AgentConduct {
         ]
     }
 
+    /// The first statement of `limits` that this one lacks, or the first use of data beyond it. A
+    /// use that is not stated is beyond one that is.
+    pub fn looser_than(&self, limits: &Self) -> Option<String> {
+        let (own, all) = (self.lists(), limits.lists());
+        for ((name, own), (_, limits)) in own.into_iter().zip(all).take(4) {
+            let is_limit = matches!(name, "approval_required" | "never");
+            let (few, many) = if is_limit {
+                (own, limits)
+            } else {
+                (limits, own)
+            };
+            if let Some(more) = many.iter().find(|one| !few.contains(one)) {
+                return Some(format!("{name}: {more}"));
+            }
+            if !is_limit && own.is_empty() && !limits.is_empty() {
+                return Some(format!("{name} is not stated"));
+            }
+        }
+        None
+    }
+
     /// The bytes of every written statement, which count against the size of the agent.
     pub(super) fn written_bytes(&self) -> usize {
         let lists = self.lists().into_iter();

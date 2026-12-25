@@ -266,6 +266,11 @@ asyncio.run(main())
 | — | `MEDULLA_POLICY_VERSION` | — (**required**) | Exact authorization-policy revision accepted by request verification |
 | — | `MEDULLA_SIGNER_KEYS_JSON` | — (**required**) | Runtime secret map of trusted operation signer ids to HMAC keys |
 | — | `MEDULLA_CONTROL_LEASE_KIND_POLICY_JSON` | unset (no principal restricted) | Per-principal control-lease kind allowlist, `{"<agent_id>": ["<kind>", ...]}`. A named principal may issue or transition only the listed kinds; unnamed principals are unaffected. Malformed JSON refuses every control-lease write. See [request authority](architecture/request_authority.md#control-lease-kind-allowlist). |
+| — | `MEDULLA_REPOSITORY_ENRICHMENT_POLICY_DIGEST` | unset (no enrichment under a policy) | SHA-256, as 64 hexadecimal digits, of the policy under which the units of a committed repository index are enriched. It takes this setting, the model digest, the budget and the unit cost together; a part of them, or an invalid value, refuses every index with the reason. All `MEDULLA_REPOSITORY_ENRICHMENT_*` settings are read once at the start. See [the runbook](operations/runbook.md#enrichment-of-repository-indexes) |
+| — | `MEDULLA_REPOSITORY_ENRICHMENT_MODEL_DIGEST` | unset | SHA-256, as 64 hexadecimal digits, of the model that may be used |
+| — | `MEDULLA_REPOSITORY_ENRICHMENT_BUDGET_UNITS` | unset | Units of compute one source starts with; above 0 |
+| — | `MEDULLA_REPOSITORY_ENRICHMENT_UNIT_COST` | unset | What one unit of content costs; above 0 and at most the budget |
+| — | `MEDULLA_REPOSITORY_ENRICHMENT_MAX_BUDGET_UNITS` | the budget | Units one source may reach with its top-ups; at least the budget |
 | — | `MEDULLA_BACKUP_ROOT` | unset (RPC disabled) | Private operator-owned root for logical-name online backup/restore RPCs |
 | — | `MEDULLA_SQLITE_TRANSFER_ROOT` | unset (RPC disabled) | Private operator-owned root for logical `.db` import/export names |
 | — | `MEDULLA_SQLITE_MAX_BYTES` / `MEDULLA_SQLITE_MAX_ROWS` | 256 MiB / 1,000,000 | SQLite transfer resource ceilings |

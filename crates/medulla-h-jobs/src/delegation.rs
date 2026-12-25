@@ -62,9 +62,9 @@ pub use admission::*;
 use validation::unprefixed_digest;
 #[cfg(feature = "redb")]
 pub(crate) use validation::{
-    bind_request, decode_submit_result, lower_work_item, placement_authority,
-    refuse_retired_prompt, replay_request_matches, result_from_submit, retained_agent,
-    retained_graph, validate_request_binding,
+    bind_request, decode_submit_result, lower_work_item, placement_authority, refuse_new_work,
+    replay_request_matches, result_from_submit, retained_agent, retained_graph,
+    validate_request_binding,
 };
 
 /// Shared identity comparison for request-boundary and delegation validation.
@@ -627,7 +627,7 @@ mod tests {
             RetainedTarget::Graph(Box::new(graph)),
         ];
         for target in &targets {
-            refuse_retired_prompt(&store, target).unwrap();
+            refuse_new_work(&store, target).unwrap();
         }
         store
             .retire_component(AgentComponentRetireRequest {
@@ -643,7 +643,7 @@ mod tests {
             })
             .unwrap();
         for target in &targets {
-            let refused = refuse_retired_prompt(&store, target).unwrap_err();
+            let refused = refuse_new_work(&store, target).unwrap_err();
             assert!(refused.starts_with("AGENT_PROMPT_RETIRED"), "{refused}");
         }
     }

@@ -44,6 +44,7 @@ use crate::agent_component::{AgentComponentKind, ComponentDependency};
 use crate::agent_library::agent_library_machine::{
     lifecycle_refusal_text, AgentLibraryEvent, LifecycleFacts,
 };
+use crate::agent_library::conduct::AgentConduct;
 use crate::agent_library::{AgentLibraryEntryDraft, AgentLibraryLifecycle};
 use medulla_types::tenant_cursor::CursorFamily;
 use medulla_types_contract::refusal_code::RefusalCode;
@@ -573,14 +574,7 @@ impl AgentTemplateEntry {
     ) -> Result<AgentLibraryEntryDraft, String> {
         self.validate()?;
         refuse_not_published(self.lifecycle)?;
-        if let Some(reason) = self.blocked {
-            return Err(format!(
-                "{}: agent template '{}' can not be started: {}",
-                base::BLOCKED_CODE,
-                self.template_id,
-                reason.as_str()
-            ));
-        }
+        self.refuse_blocked()?;
         validate_text("agent_id", agent_id)?;
 
         let declared: BTreeMap<&str, &TemplateParam> = self
@@ -717,6 +711,80 @@ impl AgentTemplateEntry {
         named(&mut pin)?;
         agent.model_identity = pin.model_identity;
         Ok(())
+    }
+}
+
+impl AgentTemplateEntry {
+    /// Refuse to build on the definition `definition_digest` when this head of a pack's template
+    /// says something else, or says itself that it starts nothing. An earlier pack may have been
+    /// looser. A template that a request published leaves the choice of a revision to who uses it.
+    pub fn refuse_other_than_head(&self, definition_digest: &str) -> Result<(), String> {
+        if !self.lifecycle_facts().pack_member {
+            return Ok(());
+        }
+        self.refuse_blocked()?;
+        if self.definition_digest == definition_digest {
+            return Ok(());
+        }
+        Err(format!(
+            "{}: agent template '{}' belongs to a connector pack, and only its present revision \
+             {} starts an agent",
+            base::BLOCKED_CODE,
+            self.template_id,
+            self.entry_revision
+        ))
+    }
+
+    fn refuse_blocked(&self) -> Result<(), String> {
+        let Some(reason) = self.blocked else {
+            return Ok(());
+        };
+        Err(format!(
+            "{}: agent template '{}' can not be started: {}",
+            base::BLOCKED_CODE,
+            self.template_id,
+            reason.as_str()
+        ))
+    }
+
+    /// What makes an agent with `tools` and `conduct` looser than this head of a pack's template
+    /// says today; none when it is within it. A tool that the prompt still names and its pack no
+    /// longer holds loosens nothing.
+    pub fn looser_than_head(
+        &self,
+        tools: &[ComponentDependency],
+        conduct: &AgentConduct,
+    ) -> Option<String> {
+        if !self.lifecycle_facts().pack_member {
+            return None;
+        }
+        if let Some(reason) = &self.withdrawn_because {
+            return Some(format!("its prompt can not be read: {reason}"));
+        }
+        if !self.unknown_words.is_empty() {
+            let words = self.unknown_words.join(", ");
+            return Some(format!(
+                "its prompt has words the engine does not know: {words}"
+            ));
+        }
+        if let Some(limit) = conduct.looser_than(&self.base.runtime.conduct) {
+            return Some(limit);
+        }
+        let named: BTreeSet<&str> = self
+            .base
+            .tools
+            .iter()
+            .map(|pin| pin.component_id.as_str())
+            .collect();
+        let gone = |id: &str| {
+            let name = id.split_once("/tool/").map(|(_, name)| name);
+            name.is_some_and(|name| self.missing_tools.iter().any(|missing| missing == name))
+        };
+        let more = tools
+            .iter()
+            .map(|pin| pin.component_id.as_str())
+            .find(|id| !named.contains(id) && !gone(id))?;
+        Some(format!("its prompt gives the tool '{more}' no more"))
     }
 }
 
@@ -1928,6 +1996,97 @@ mod tests {
             },
             policy_digest: digest('c'),
         }
+    }
+
+    /// Only the head of a pack's template counts, and each way in which it can say more than an
+    /// older one is found.
+    // spec: MEDULLA-TYPED-PACKS-R106.14
+    #[test]
+    fn an_older_looser_revision_of_a_pack_s_template_counts_for_nothing() {
+        let made = |change: &dyn Fn(&mut AgentTemplateDraft)| {
+            let mut draft = open_template();
+            draft.base.tools = vec![dep("mcp:a/tool/list", AgentComponentKind::Tool, '1')];
+            change(&mut draft);
+            AgentTemplateEntry::publish(draft, 1, 1_000).unwrap()
+        };
+        let old = made(&|_| {});
+        let judge = |head: &AgentTemplateEntry| {
+            let refused = head.refuse_other_than_head(&old.definition_digest);
+            let conduct = &old.base.runtime.conduct;
+            (refused, head.looser_than_head(&old.base.tools, conduct))
+        };
+        assert_eq!(judge(&old), (Ok(()), None));
+        let cases: [(&str, &dyn Fn(&mut AgentTemplateDraft), Option<&str>); 6] = [
+            (
+                "a limit more",
+                &|d| d.base.runtime.conduct.guardrails.never.push("pay".into()),
+                Some("never: pay"),
+            ),
+            (
+                "an approval",
+                &|d| {
+                    d.base
+                        .runtime
+                        .conduct
+                        .guardrails
+                        .approval_required
+                        .push("buy".into())
+                },
+                Some("approval_required: buy"),
+            ),
+            (
+                "the data",
+                &|d| d.base.runtime.conduct.data.reads.push("orders".into()),
+                Some("data reads is not stated"),
+            ),
+            (
+                "another tool",
+                &|d| d.base.tools[0].component_id = "mcp:a/tool/show".into(),
+                Some("'mcp:a/tool/list'"),
+            ),
+            (
+                "a tool the pack lost",
+                &|d| {
+                    d.base.tools[0].component_id = "mcp:a/tool/show".into();
+                    d.missing_tools = vec!["list".into()];
+                },
+                None,
+            ),
+            (
+                "an unknown word",
+                &|d| {
+                    d.blocked = Some(TemplateBlock::UnknownWord);
+                    d.unknown_words = vec!["'guardrail'".into()];
+                },
+                Some("'guardrail'"),
+            ),
+        ];
+        for (name, change, looser) in cases {
+            let (refused, says) = judge(&made(change));
+            let refused = refused.unwrap_err();
+            assert!(
+                refused.starts_with("TEMPLATE_NOT_STARTABLE"),
+                "{name}: {refused}"
+            );
+            match (looser, &says) {
+                (Some(part), Some(says)) => assert!(says.contains(part), "{name}: {says}"),
+                (None, None) => {}
+                _ => panic!("{name}: {says:?}"),
+            }
+        }
+        // What was written of the data and is not any more, or of fewer data, is looser as well.
+        let few = made(&|d| d.base.runtime.conduct.data.reads = vec!["a".into()]);
+        let many = made(&|d| d.base.runtime.conduct.data.reads = vec!["a".into(), "b".into()]);
+        let looser = |head: &AgentTemplateEntry, of: &AgentTemplateEntry| {
+            head.looser_than_head(&of.base.tools, &of.base.runtime.conduct)
+        };
+        assert_eq!(looser(&many, &few), None);
+        assert_eq!(looser(&few, &many).as_deref(), Some("data reads: b"));
+        // A template that a request published leaves the choice to who uses it.
+        let mut own = open_template();
+        own.origin = TemplateOrigin::Request;
+        let own = AgentTemplateEntry::publish(own, 2, 1_000).unwrap();
+        assert_eq!(judge(&own), (Ok(()), None));
     }
 
     // spec: MEDULLA-TYPED-PACKS-R106.14

@@ -157,6 +157,12 @@ pub enum PackWarningCode {
     // The engine derives no agent template from a prompt that describes an agent; the detail
     // says why (MEDULLA-TYPED-PACKS-R106.14).
     TemplateNotDerived,
+    // A prompt says something about its agent in a word the engine does not know: its agent
+    // template is stored and starts nothing (MEDULLA-TYPED-PACKS-R106.14).
+    TemplateBlocked,
+    // A prompt gives its agent more limits than the pack before did: agents made of the earlier
+    // template take no new work until they are made again (MEDULLA-TYPED-PACKS-R106.14).
+    TemplateTightened,
 }
 
 /// One rejection, attributed to the entry that caused it where possible.
@@ -442,6 +448,9 @@ pub struct PackRetireResult {
     /// a caller that may not read the Agent Library.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agents: Option<PackRetiredAgents>,
+    /// The entries are retired and the agents could not be listed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agents_unlisted: bool,
 }
 
 /// The agents a retired prompt framed.
