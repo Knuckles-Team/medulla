@@ -43,7 +43,7 @@ use medulla_stream::telemetry::incident_authority::IncidentAuthority;
 use medulla_stream::telemetry::incident_nodes::{
     incident_operations, incident_record, INCIDENT_TYPE,
 };
-use serde_json::{Map, Value};
+use serde_json::Value;
 use {
     medulla_catalog_source_types::data_product::product_schema_digest,
     medulla_catalog_source_types::data_product::ContractPromise,
