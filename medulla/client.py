@@ -5963,7 +5963,7 @@ class CapacityLeaseClient:
             f"{method} result",
             result,
             frozenset({"schema_version", "cells", "leases", "next_cursor"}),
-            frozenset({"transitions"}),
+            frozenset({"transitions", "unreadable_cells", "unreadable_leases"}),
         )
         if (
             answer["schema_version"] != "1"
@@ -18579,18 +18579,16 @@ class AdminClient:
         that it does not hold is refused; with ``allow_dangling`` it is restored and
         ``dangling_references`` counts them. The engine on the restored store is held
         until :meth:`release_hold`."""
-        return (
-            await _gen.storage.send_restore(
-                self._client,
-                {
-                    "source": source,
-                    "target_shards": _integer(
-                        "target_shards", target_shards, minimum=1, maximum=64
-                    ),
-                    "allow_dangling": allow_dangling,
-                },
-            )
-        ).payload
+        request: dict[str, Any] = {
+            "source": source,
+            "target_shards": _integer(
+                "target_shards", target_shards, minimum=1, maximum=64
+            ),
+        }
+        # A 3.3.5 server refuses the field, so only a request that needs it names it.
+        if allow_dangling:
+            request["allow_dangling"] = True
+        return (await _gen.storage.send_restore(self._client, request)).payload
 
     async def release_hold(
         self, *, execute: bool = False, drop_before_ms: int | None = None

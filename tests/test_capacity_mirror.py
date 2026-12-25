@@ -94,6 +94,8 @@ def test_the_lease_client_reads_an_answer_with_every_field_of_the_contract() -> 
         "leases": [],
         "next_cursor": None,
         "transitions": [],
+        "unreadable_cells": ["cell-1"],
+        "unreadable_leases": ["lease-1"],
     }
     assert set(status) == set(models.CapacityStatusResult.model_fields)
     assert lease._capacity_status_result("CapacityStatus", status) == status
