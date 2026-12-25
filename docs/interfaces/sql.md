@@ -101,6 +101,11 @@ is replicated/durable like any other mutation. The DML surface is now full (MEDU
 - **`INSERT INTO nodes … SELECT`** (MEDULLA-KG.query.insert-into-nodes-select): populate the node store from a SELECT that may JOIN user
   tables and the graph, with `RETURNING`;
 - **Multi-table DML** (MEDULLA-047): correlated `UPDATE nodes … FROM …` / `DELETE FROM nodes … USING …`;
+- **An id that is taken** (MEDULLA-UNIFIED-DATA-PLANE-R941): an `INSERT INTO nodes` without `ON CONFLICT`
+  makes new nodes only. When one id is taken the whole statement is refused with `NODE_ID_EXISTS`
+  (SQLSTATE `23505`) and nothing changes. All interfaces follow one rule: insert and create refuse, the
+  native `AddNode` replaces the whole row, an upsert joins the properties it gives to the row, and a
+  compare-and-set changes the fields it names.
 - **`ON CONFLICT`** (MEDULLA-KG.query.delete-returning-sees-row): `INSERT … ON CONFLICT (cols) DO NOTHING|DO UPDATE` for `nodes` and user
   tables, plus `RETURNING` on user-table `INSERT`/`UPDATE`/`DELETE`;
 - `INSERT INTO edges …` still errors (target must be `nodes`); `id` cannot be reassigned.

@@ -383,7 +383,7 @@ def test_a_replacement_drops_no_access_key(
 
 
 @pytest.mark.parametrize("way", ["sql", "graphql"])
-def test_an_owner_that_inserts_its_private_row_anew_keeps_it_private(
+def test_an_owner_that_inserts_its_private_row_anew_is_refused(
     people: People, way: str
 ) -> None:
     node, owner = people.id(), people.clients["owner"]
@@ -391,17 +391,18 @@ def test_an_owner_that_inserts_its_private_row_anew_keeps_it_private(
     owner.nodes.add(node, row)
     before = _access(people, node)
     assert people.readers(node) == {"owner"}
-    if way == "sql":
-        owner.query.sql(
-            "INSERT INTO nodes (id, type, node_type, name, text) VALUES "
-            f"('{node}', 'Access', 'Access', '{node}', 'new')"
-        )
-    else:
-        owner.query.graphql(
-            f'mutation {{ createNode(label: "Access", id: "{node}", '
-            f'props: {{name: "{node}", text: "new"}}) {{ id }} }}'
-        )
-    assert people.system.nodes.properties(node)["text"] == "new"
+    with pytest.raises(EngineResponseError, match="NODE_ID_EXISTS"):
+        if way == "sql":
+            owner.query.sql(
+                "INSERT INTO nodes (id, type, node_type, name, text) VALUES "
+                f"('{node}', 'Access', 'Access', '{node}', 'new')"
+            )
+        else:
+            owner.query.graphql(
+                f'mutation {{ createNode(label: "Access", id: "{node}", '
+                f'props: {{name: "{node}", text: "new"}}) {{ id }} }}'
+            )
+    assert people.system.nodes.properties(node)["text"] == "words"
     assert _access(people, node) == before
     assert people.readers(node) == {"owner"}
 

@@ -1593,13 +1593,16 @@ async fn on_conflict_over_the_wire_keeps_a_stored_node() {
     };
     let addr = spawn_listener(state).await;
     let client = connect(&addr).await;
-    let insert = "INSERT INTO nodes (id, title) VALUES ('c1', 'second') ON CONFLICT (id) DO";
     for in_txn in [false, true] {
-        let first = "INSERT INTO nodes (id, title, kept, _visibility, _owner) \
-                     VALUES ('c1', 'first', 'yes', 'public', 'tester')";
-        client.simple_query(first).await.expect("insert");
+        let id = format!("c-{in_txn}");
+        let insert = format!("INSERT INTO nodes (id, title) VALUES ('{id}', 'second')");
+        let first = format!(
+            "INSERT INTO nodes (id, title, kept, _visibility, _owner) \
+             VALUES ('{id}', 'first', 'yes', 'public', 'tester')"
+        );
+        client.simple_query(&first).await.expect("insert");
         let title = || {
-            let row = unstamped_row(&core, "c1");
+            let row = unstamped_row(&core, &id);
             assert_eq!(row["kept"], "yes", "in a transaction: {in_txn}");
             row["title"].as_str().unwrap().to_string()
         };
@@ -1607,7 +1610,7 @@ async fn on_conflict_over_the_wire_keeps_a_stored_node() {
             if in_txn {
                 client.simple_query("BEGIN").await.expect("BEGIN");
             }
-            let statement = format!("{insert} {clause}");
+            let statement = format!("{insert} ON CONFLICT (id) DO {clause}");
             client.simple_query(&statement).await.expect("conflict");
             if in_txn {
                 client.simple_query("COMMIT").await.expect("COMMIT");
@@ -1615,6 +1618,67 @@ async fn on_conflict_over_the_wire_keeps_a_stored_node() {
             assert_eq!(title(), expected, "in a transaction: {in_txn}");
         }
     }
+}
+
+/// An insert without a clause never replaces a stored node: one statement, a prepared one, a
+/// `SELECT`, a statement with one id twice, and a transaction are refused by name.
+// spec: MEDULLA-UNIFIED-DATA-PLANE-R941
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_insert_over_the_wire_never_replaces_a_stored_node() {
+    let state = seeded_state();
+    let core = {
+        let state = state.read().await;
+        state.registry.get("__commons__").unwrap().core.clone()
+    };
+    let addr = spawn_listener(state).await;
+    let client = connect(&addr).await;
+    let other = connect(&addr).await;
+    let first = "INSERT INTO nodes (id, title, _visibility, _owner) \
+                 VALUES ('k1', 'first', 'public', 'tester')";
+    client.simple_query(first).await.expect("insert");
+    let stored = unstamped_row(&core, "k1");
+    let taken = |error: tokio_postgres::Error| {
+        let error = error.as_db_error().expect("a refusal of the server");
+        assert_eq!(error.code().code(), "23505", "{error}");
+        assert!(error.message().contains("NODE_ID_EXISTS"), "{error}");
+        assert!(error.message().contains("ON CONFLICT"), "{error}");
+    };
+    for statement in [
+        "INSERT INTO nodes (id, title) VALUES ('k1', 'second')",
+        "INSERT INTO nodes (id, title) VALUES ('k2', 'new'), ('k1', 'second')",
+        "INSERT INTO nodes (id, title) SELECT id, 'second' FROM nodes WHERE id = 'k1'",
+        "INSERT INTO nodes (id, title) VALUES ('k2', 'one'), ('k2', 'two')",
+    ] {
+        taken(client.simple_query(statement).await.expect_err(statement));
+        client.simple_query("BEGIN").await.expect("BEGIN");
+        taken(client.simple_query(statement).await.expect_err(statement));
+        client.simple_query("ROLLBACK").await.expect("ROLLBACK");
+    }
+    let prepared = "INSERT INTO nodes (id, title) VALUES ($1, 'second')";
+    taken(client.execute(prepared, &[&"k1"]).await.expect_err("prepared"));
+    assert_eq!(unstamped_row(&core, "k1"), stored);
+    assert!(!core.has_node("k2"));
+
+    // Of two transactions that insert one id, the first to commit creates the node.
+    for connection in [&client, &other] {
+        connection.simple_query("BEGIN").await.expect("BEGIN");
+    }
+    let insert = |who: &str| format!("INSERT INTO nodes (id, title) VALUES ('k3', '{who}')");
+    client.simple_query(&insert("one")).await.expect("staged");
+    other.simple_query(&insert("two")).await.expect("staged");
+    client.simple_query("COMMIT").await.expect("first commit");
+    other.simple_query("COMMIT").await.expect_err("second commit");
+    assert_eq!(unstamped_row(&core, "k3")["title"], "one");
+
+    // A transaction that removes the node may insert it again.
+    client
+        .batch_execute(
+            "BEGIN; DELETE FROM nodes WHERE id = 'k1'; \
+             INSERT INTO nodes (id, title) VALUES ('k1', 'again'); COMMIT",
+        )
+        .await
+        .expect("removed and inserted");
+    assert_eq!(unstamped_row(&core, "k1")["title"], "again");
 }
 
 // ───────────────────────────────────────────────────────────────────────────

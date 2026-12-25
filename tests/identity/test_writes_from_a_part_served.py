@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from medulla.client import SyncMedullaClient
+from medulla.client import EngineResponseError, SyncMedullaClient
 
 from ._write_paths import (
     ADDS_TO_A_ROW,
@@ -23,6 +23,7 @@ from ._write_paths import (
     CREATES_ONLY,
     KNOWS,
     MERGES,
+    REFUSES_A_TAKEN_ID,
     TEXT,
     Target,
     labelled,
@@ -72,7 +73,11 @@ def _kept(client: SyncMedullaClient, node: str) -> dict[str, Any]:
 def test_a_write_of_a_part_keeps_the_rest_of_the_row(stored, way: str) -> None:
     client, target, other = stored
     for _ in range(2):
-        PARTS[way](client, target)
+        if way in REFUSES_A_TAKEN_ID:
+            with pytest.raises(EngineResponseError, match="NODE_ID_EXISTS"):
+                PARTS[way](client, target)
+        else:
+            PARTS[way](client, target)
         assert _kept(client, target.node) == KEPT
         assert client.edges.properties(target.node, other) == [{"relationship": KNOWS}]
     if way in ADDS_TO_A_ROW - {"batch-upsert"}:

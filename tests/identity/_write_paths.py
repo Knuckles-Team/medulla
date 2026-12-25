@@ -200,14 +200,6 @@ CREATES: dict[str, Callable[[SyncMedullaClient, Target], object]] = {
         ),
     ),
     "transaction-graphql": _graphql_transaction,
-    "graphql-create": lambda c, t: c.query.graphql(
-        f'mutation {{ createNode(label: "{t.label}", id: "{t.node}", '
-        f'props: {{{t.field}: "{t.key}", text: "changed"}}) {{ id }} }}'
-    ),
-    "sql-insert": lambda c, t: c.query.sql(
-        f"INSERT INTO nodes (id, type, node_type, {t.field}, text) VALUES "
-        f"('{t.node}', '{t.label}', '{t.label}', '{t.key}', 'changed')"
-    ),
     "rdf-add": lambda c, t: c.rdf.add_triples(ntriples=_triples(t)),
     "rdf-staged": lambda c, t: c.rdf.add_triples_chunked(
         [_triples(t).encode()],
@@ -249,7 +241,18 @@ CREATES_ONLY: dict[str, Callable[[SyncMedullaClient, Target], object]] = {
     "cypher-create": lambda c, t: c.query.cypher_write(
         f"CREATE (:{t.label} {{id: '{t.node}', {t.field}: '{t.key}', text: 'changed'}})"
     ),
+    "graphql-create": lambda c, t: c.query.graphql(
+        f'mutation {{ createNode(label: "{t.label}", id: "{t.node}", '
+        f'props: {{{t.field}: "{t.key}", text: "changed"}}) {{ id }} }}'
+    ),
+    "sql-insert": lambda c, t: c.query.sql(
+        f"INSERT INTO nodes (id, type, node_type, {t.field}, text) VALUES "
+        f"('{t.node}', '{t.label}', '{t.label}', '{t.key}', 'changed')"
+    ),
 }
+
+#: The creates that say by name that the id is taken; the others say so in their answer.
+REFUSES_A_TAKEN_ID = frozenset({"cypher-create", "graphql-create", "sql-insert"})
 
 #: Writes that change a stored row and do nothing to an absent one.
 CHANGES: dict[str, Callable[[SyncMedullaClient, Target], object]] = {

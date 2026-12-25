@@ -531,9 +531,9 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Accept: `cargo test -p medulla-protocol-types-debezium-bridge cdc_lag`.
   - Docs: n/a: the module doc comment of `cdc_lag.rs` is the only document that changes.
   - Depends: MEDULLA-UNIFIED-DATA-PLANE-R021.3, MEDULLA-OBSERVE-R007.
-- [x] T247 [US1] MEDULLA-UNIFIED-DATA-PLANE-R941 Refuse a `CREATE` whose `id` exists.
-  - Files: `crates/medulla-cypher/src/cypher/exec.rs`, `crates/medulla-server-api-knob-config/src/mutation_batch/node_stamp.rs`, new: `tests/test_cypher_create_existing_id.py`.
+- [x] T247 [US1] MEDULLA-UNIFIED-DATA-PLANE-R941 Refuse a create whose `id` exists.
+  - Files: `crates/medulla-cypher/src/cypher/exec.rs`, `crates/medulla-graphql/src/mutation.rs`, `crates/medulla-h-query-read-explain-handlers/src/query/sql_write.rs`, `crates/medulla-wire-core/src/wire/mod.rs`, `crates/medulla-server-api-knob-config/src/mutation_batch/node_stamp.rs`, new: `tests/test_cypher_create_existing_id.py`.
   - Outcome: A stored node must keep every property and its owner.
   - Refusal triggers: NODE_ID_EXISTS.
-  - Release: 3.3.7, near the top. The served row-ownership tests list this write among those that only create.
+  - Release: 3.3.6. The served row-ownership tests list these writes among those that only create.
   - Accept: `pytest tests/test_cypher_create_existing_id.py::test_create_with_a_stored_id_is_refused_and_keeps_the_node -q`.
