@@ -64,6 +64,7 @@ const ATTEMPTS: usize = 5;
 /// The difference between what a graph holds of one connector and what it should hold.
 #[derive(Clone)]
 struct Change {
+    tenant: String,
     graph: String,
     stated_by: String,
     added: Vec<Triple>,
@@ -138,10 +139,13 @@ pub(super) async fn follow(
         }
         return Ok(false);
     }
+    if !holds {
+        only_the_host(state, by).await?;
+    }
     let mut attempt = 0;
     while !holds {
         attempt += 1;
-        let change = difference(state, connector.as_str(), stated, &desired).await?;
+        let change = difference(state, tenant, connector.as_str(), stated, &desired).await?;
         if change.added.is_empty() && change.removed.is_empty() {
             break;
         }
@@ -161,6 +165,19 @@ pub(super) async fn follow(
     };
     record(state, store, tenant, connector, by, work).await?;
     Ok(true)
+}
+
+/// Refuse the catalog that an agent described who is no System identity: the nodes of a connector
+/// confer authority, and the engine takes them from nobody else. Said here in words that help;
+/// the guard of the graph judges the write itself.
+async fn only_the_host(state: &Arc<RwLock<ServerState>>, stated_by: &str) -> Result<(), String> {
+    if state.read().await.isolation.is_system(stated_by) {
+        return Ok(());
+    }
+    Err(format!(
+        "ACCESS_DENIED: the host itself has to describe this pack. '{stated_by}' described it and \
+         is no System identity, so its catalog is not written, and waiting does not help"
+    ))
 }
 
 /// Record a failed attempt at the catalog of `connector`, with the time of the next one.
@@ -393,6 +410,7 @@ fn declared_classes(ontology: &str, classes: &mut BTreeMap<String, String>) -> R
 /// connector holds, never the graph: its assets are the nodes that name it.
 async fn difference(
     state: &Arc<RwLock<ServerState>>,
+    tenant: &str,
     connector: &str,
     described: &StatedCatalog,
     desired: &[Triple],
@@ -407,6 +425,7 @@ async fn difference(
     .await?;
     let (connector, desired) = (connector.to_string(), desired.to_vec());
     let (graph, stated_by) = (described.graph.clone(), described.stated_by.clone());
+    let tenant = tenant.to_string();
     blocking(move || {
         let node = format!("<{}>", connector_node(&connector));
         let near = expand_focus(core.as_ref(), std::slice::from_ref(&node), 1).into_ids();
@@ -430,6 +449,7 @@ async fn difference(
             owned(&connector, &subject) || (subject == node && connector_part(triple))
         };
         Ok(Change {
+            tenant,
             graph,
             stated_by,
             added: desired
@@ -621,7 +641,7 @@ fn triples_of_a_turn() -> usize {
     bound.min(PACE.triples_in(TURN))
 }
 
-/// Changes that can share a commit: one graph, one writer, no more connectors than one commit
+/// Changes that can share a commit: one tenant, one graph, one writer, no more connectors than one commit
 /// takes and no more than `bound` triples. A larger change has a commit of its own.
 fn groups(waiting: Vec<Waiting>, bound: usize) -> Vec<Vec<Waiting>> {
     let mut groups: Vec<(usize, Vec<Waiting>)> = Vec::new();
@@ -631,7 +651,8 @@ fn groups(waiting: Vec<Waiting>, bound: usize) -> Vec<Vec<Waiting>> {
             let first = &group[0].0;
             held.saturating_add(size) <= bound
                 && group.len() < MAX_TOGETHER
-                && (&first.graph, &first.stated_by) == (&change.graph, &change.stated_by)
+                && (&first.tenant, &first.graph, &first.stated_by)
+                    == (&change.tenant, &change.graph, &change.stated_by)
         };
         match groups.iter_mut().find(fits) {
             Some((held, group)) => {
@@ -651,7 +672,7 @@ async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[Arc<Change>]) -> Re
     let Some(first) = changes.first() else {
         return Ok(());
     };
-    let context = writer(state, &first.stated_by).await?;
+    let context = writer(state, &first.tenant, &first.stated_by).await?;
     // Each attempt is an envelope of its own: a refused one must not answer for the next.
     let attempt = context
         .attempt_nonce()
@@ -817,16 +838,29 @@ fn envelope(
 /// The agent that described the pack, with the one scope the write needs.
 async fn writer(
     state: &Arc<RwLock<ServerState>>,
+    tenant: &str,
     stated_by: &str,
 ) -> Result<VerifiedRequestContext, String> {
-    let (anonymous, server) = {
+    let (without_sign_in, server) = {
         let state = state.read().await;
-        (state.local_anonymous, state.context.clone())
+        let registered = state
+            .local_anonymous
+            .then(|| state.isolation.registered_agent_ids());
+        (registered, state.context.clone())
     };
-    if anonymous {
+    if let Some(registered) = without_sign_in {
         // Each write has a key of its own, as with a job authority: what is left to write is
         // read from the head and the graph, never from an earlier answer.
-        return Ok(VerifiedRequestContext::anonymous_local(None));
+        return VerifiedRequestContext::without_sign_in(
+            stated_by,
+            &registered,
+            tenant,
+            super::CATALOG_SCOPES
+                .iter()
+                .map(|scope| (*scope).to_string())
+                .collect(),
+            medulla_types_contract::contract::Nonce::minted().to_hex(),
+        );
     }
     super::originator_with(&server, stated_by, super::CATALOG_SCOPES)
 }
@@ -840,7 +874,7 @@ async fn record(
     stated_by: &str,
     work: CatalogWork,
 ) -> Result<(), String> {
-    let verified = writer(state, stated_by).await?;
+    let verified = writer(state, tenant, stated_by).await?;
     let context = medulla_persistence_records::agent_library::context::bind_agent_library_context(
         store,
         0,
@@ -861,6 +895,7 @@ mod tests {
         let triple = "<urn:a> <urn:p> <urn:b> .";
         let one = medulla_rdf::mapping::parse_ntriples(triple).unwrap();
         let change = Change {
+            tenant: "acme".to_string(),
             graph: graph.to_string(),
             stated_by: "host".to_string(),
             added: vec![one[0].clone(); size],

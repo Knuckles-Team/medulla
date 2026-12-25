@@ -25,7 +25,7 @@ async fn page(served: &Served, after: Option<&str>, limit: Option<u32>) -> Conne
     ok("Overview", served.pack("overview", op).await)
 }
 
-async fn all(served: &Served) -> Vec<(String, HeldPack)> {
+pub(super) async fn all(served: &Served) -> Vec<(String, HeldPack)> {
     let page = page(served, None, None).await;
     assert_eq!(page.next, None);
     let row = |row: medulla_catalog_types::connector_pack::overview::ConnectorPackOverviewRow| {

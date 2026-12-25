@@ -79,6 +79,9 @@ pub struct HeldPack {
     /// The code of the last failed attempt that nothing has made good since.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed_attempt: Option<String>,
+    /// What went wrong then, in words that name the place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_detail: Option<String>,
     /// The digest of the evidence the host named in its last statement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence_digest: Option<Digest256>,

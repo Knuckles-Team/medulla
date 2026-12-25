@@ -236,6 +236,9 @@ impl SweepReport {
     }
 }
 
+const NO_ORIGINATOR: &str =
+    "IMPACT_WATCH_NO_ORIGINATOR: the watch node names no writer; its writeback is refused";
+
 /// Submit one planned writeback as the watch's writer, its `_owner_id`.
 async fn submit(
     state: &Arc<RwLock<ServerState>>,
@@ -244,12 +247,23 @@ async fn submit(
     method: medulla_protocol_types::protocol::Method,
     as_of_ms: u64,
 ) -> Result<(), String> {
-    let anonymous = state.read().await.local_anonymous;
-    let context = if anonymous {
-        VerifiedRequestContext::anonymous_local(Some(format!(
-            "{WATCH_SERVICE}:{}:{as_of_ms}",
-            watch.id
-        )))
+    let without_sign_in = {
+        let state = state.read().await;
+        state
+            .local_anonymous
+            .then(|| state.isolation.registered_agent_ids())
+    };
+    let context = if let Some(registered) = without_sign_in {
+        let (Some(sender), Some(tenant)) = (&watch.owner_id, &watch.tenant) else {
+            return Err(NO_ORIGINATOR.to_string());
+        };
+        VerifiedRequestContext::without_sign_in(
+            sender,
+            &registered,
+            tenant,
+            vec!["mining:write".to_string()],
+            format!("{WATCH_SERVICE}:{}:{as_of_ms}", watch.id),
+        )?
     } else {
         let server = state.read().await.context.clone();
         originator_context(&server, watch)
@@ -286,10 +300,7 @@ pub(crate) fn originator_context(
 ) -> Result<VerifiedRequestContext, String> {
     let originator = watch.owner_id.as_deref().unwrap_or_default();
     if originator.trim().is_empty() {
-        return Err(
-            "IMPACT_WATCH_NO_ORIGINATOR: the watch node names no writer; its writeback is refused"
-                .to_string(),
-        );
+        return Err(NO_ORIGINATOR.to_string());
     }
     let tenant = server.request_policy()?.expected_tenant.clone();
     let authority = medulla_jobs::actor_authority::actor_authority(

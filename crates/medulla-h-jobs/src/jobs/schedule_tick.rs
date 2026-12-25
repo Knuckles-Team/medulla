@@ -118,13 +118,7 @@ struct ScheduleCache {
 
 impl ScheduleCache {
     /// The schedules of `graph`, re-read when the graph changed or the list is a minute old.
-    fn schedules(
-        &mut self,
-        graph: &str,
-        core: &GraphCore,
-        now_ms: u64,
-        signed_in: bool,
-    ) -> Vec<ScheduleRecord> {
+    fn schedules(&mut self, graph: &str, core: &GraphCore, now_ms: u64) -> Vec<ScheduleRecord> {
         let version = core.version();
         if let Some((read_at, seen, list)) = self.by_graph.get(graph) {
             if *seen == version && now_ms < read_at + SCHEDULE_REREAD_MS {
@@ -138,7 +132,7 @@ impl ScheduleCache {
         {
             if let Some(record) = decode_node(core, &id)
                 .and_then(|node| node.get("schedule_body")?.as_str().map(str::to_string))
-                .and_then(|body| super::schedules::read_body(&body, signed_in).ok())
+                .and_then(|body| super::schedules::read_body(&body).ok())
             {
                 list.push(record);
             }
@@ -268,8 +262,7 @@ async fn tick_pass(
             }
         }
         relint_stored_queries(state, &graph, &core, cache, host, now_ms, poll_s).await?;
-        let signed_in = !state.read().await.local_anonymous;
-        let schedules = cache.schedules(&graph, &core, now_ms, signed_in);
+        let schedules = cache.schedules(&graph, &core, now_ms);
         if cache.reported.insert(graph.clone()) {
             let waiting = schedules
                 .iter()
@@ -704,13 +697,10 @@ async fn relint_stored_queries(
 pub(super) async fn passed_schedules(
     state: &Arc<RwLock<ServerState>>,
 ) -> Result<(u64, Option<u64>), String> {
-    let (mut graphs, signed_in): (Vec<String>, bool) = {
+    let mut graphs: Vec<String> = {
         let current = state.read().await;
         let listed = current.registry.list().into_iter();
-        (
-            listed.map(|(graph, _)| graph).collect(),
-            !current.local_anonymous,
-        )
+        listed.map(|(graph, _)| graph).collect()
     };
     graphs.sort();
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
@@ -727,7 +717,7 @@ pub(super) async fn passed_schedules(
     for name in graphs {
         let opened = medulla_server_api::api::reentry::open_graphs(state, vec![name]).await?;
         for (graph, core) in opened {
-            for record in cache.schedules(&graph, &core, now_ms, signed_in) {
+            for record in cache.schedules(&graph, &core, now_ms) {
                 if record.state != ScheduleState::Enabled {
                     continue;
                 }
@@ -813,19 +803,35 @@ fn upsert(id: &str, fields: serde_json::Map<String, Value>) -> Value {
 /// the tick dispatches as the owner and never as a fixed service actor. A
 /// schedule that names no originator, or another one than its owner, is refused
 /// with a typed code: a stored record may be older than the guard of its write.
+/// Without sign-in the owner is the owner of the instance or a program with a name of its own.
 async fn owner_context(
     state: &Arc<RwLock<ServerState>>,
     record: &ScheduleRecord,
     session: String,
 ) -> Result<VerifiedRequestContext, String> {
-    if state.read().await.local_anonymous {
-        return Ok(VerifiedRequestContext::anonymous_local(Some(session)));
-    }
     if record.state == ScheduleState::AwaitingOwner || !super::schedules::names_its_owner(record) {
         return Err(
             "SCHEDULE_NO_ORIGINATOR: the schedule names no originator that is its owner; its \
              fired window is refused"
                 .to_string(),
+        );
+    }
+    let without_sign_in = {
+        let state = state.read().await;
+        state
+            .local_anonymous
+            .then(|| state.isolation.registered_agent_ids())
+    };
+    if let Some(registered) = without_sign_in {
+        return VerifiedRequestContext::without_sign_in(
+            &record.originator,
+            &registered,
+            &record.tenant,
+            medulla_jobs::actor_authority::SCHEDULE_TICK_SCOPES
+                .iter()
+                .map(|scope| (*scope).to_string())
+                .collect(),
+            session,
         );
     }
     let tenant = medulla_types::tenant_identity::tenant_scope_of(&record.tenant);
@@ -1607,6 +1613,98 @@ mod schedule_lifecycle_tick_tests {
         assert_eq!((load.queued, load.running), (1, 0));
     }
 
+    /// Without sign-in a program with a name of its own keeps its schedule, and each window runs
+    /// with the rights the program has at that moment.
+    #[cfg(feature = "security")]
+    #[tokio::test]
+    // spec: MEDULLA-IDENTITY-R761.1.3
+    async fn without_sign_in_a_window_runs_as_the_program_that_planned_it() {
+        use medulla_identity_core_types::acl::{
+            AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+        };
+        const PROGRAM: &str = "agent:planner";
+        let (state, clock) = ticked_state().await;
+        let write = Grant {
+            role: "planner".into(),
+            resource: ResourceSelector::Graph(GRAPH.into()),
+            action: RbacAction::Write,
+            effect: GrantEffect::Allow,
+        };
+        {
+            let mut state = state.write().await;
+            state.local_anonymous = true;
+            state.isolation.add_role(Role::new("planner"));
+            state.isolation.add_grant(Grant {
+                action: RbacAction::Read,
+                ..write.clone()
+            });
+            state.isolation.add_grant(write.clone());
+            for (agent_id, role, roles) in [
+                ("anonymous", AgentRole::System, vec![]),
+                (PROGRAM, AgentRole::Agent, vec!["planner".to_string()]),
+            ] {
+                state.isolation.register_agent(AgentIdentity {
+                    agent_id: agent_id.to_string(),
+                    role,
+                    teams: Vec::new(),
+                    roles,
+                });
+            }
+        }
+        let create = JobOp::ScheduleCreate {
+            graph: GRAPH.into(),
+            name: "planned".into(),
+            spec: json!({"interval": {"every_ms": EVERY_MS, "start_ms": clock.now_ms()}}),
+            task_kind: "agent_run".into(),
+            max_run_s: None,
+            max_tokens: None,
+            period_s: None,
+            exclusion_group: None,
+            min_spacing_s: None,
+        };
+        let created = with_engine_clock_offset(
+            engine_offset(&clock),
+            medulla_server_api::api::reentry::dispatch_verified_request(
+                &state,
+                Request {
+                    id: 1,
+                    graph: GRAPH.into(),
+                    auth_token: String::new(),
+                    agent_id: Some(PROGRAM.into()),
+                    method: Method::AnalyticsJob { op: create },
+                    trace_id: None,
+                },
+                VerifiedRequestContext::sandbox_tenant(
+                    PROGRAM,
+                    TENANT,
+                    vec!["*".to_string()],
+                    "plan".to_string(),
+                ),
+            ),
+        )
+        .await;
+        assert_eq!(created.refusal_text(), None);
+
+        let mut cache = ScheduleCache::default();
+        let mut last_ms = clock.now_ms();
+        clock.advance_ms(EVERY_MS / 4);
+        wake(&state, &mut cache, &mut last_ms, &clock).await;
+        let store = outbox_job_store(&state).await.expect("the job store");
+        let queued = || {
+            store
+                .task_queue_load(TENANT, "agent_run")
+                .expect("the queue")
+                .queued
+        };
+        assert_eq!(queued(), 1, "the program may write the graph: it runs");
+
+        // The program loses its right; the next window may not do what it may not.
+        assert!(state.write().await.isolation.remove_grant(&write));
+        clock.advance_ms(EVERY_MS);
+        wake(&state, &mut cache, &mut last_ms, &clock).await;
+        assert_eq!(queued(), 1, "a window ran for a program without the right");
+    }
+
     /// A state with [`GRAPH`] whose tick the test wakes itself, and its clock at the start of a
     /// window.
     async fn ticked_state() -> (Arc<RwLock<ServerState>>, ManualClock) {
@@ -1803,7 +1901,7 @@ mod schedule_lifecycle_tick_tests {
         let own = core.nodes_by_property("type", "Schedule").unwrap();
         let node = decode_node(&core, &own[0]).unwrap();
         let body = node["schedule_body"].as_str().unwrap();
-        let record = super::super::schedules::read_body(body, true).unwrap();
+        let record = super::super::schedules::read_body(body).unwrap();
         let store = outbox_job_store(&state).await.expect("the job store");
 
         let mut cache = ScheduleCache::default();

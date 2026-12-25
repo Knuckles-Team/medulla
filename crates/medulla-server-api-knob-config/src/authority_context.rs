@@ -120,6 +120,13 @@ impl VerifiedRequestContext {
         context
     }
 
+    /// The owner of the engine without sign-in, when `actor` is one of the names the owner is
+    /// recorded by; an empty name is nobody's. For work that only the owner may leave behind.
+    pub fn owner_without_sign_in(actor: &str, idempotency_key: &str) -> Option<Self> {
+        let owner = Self::anonymous_local(Some(idempotency_key.to_string()));
+        (actor == owner.principal() || actor == owner.principal_persistence_id()).then_some(owner)
+    }
+
     /// For whom the engine does the work a commit left behind, without sign-in: for `actor`, who
     /// committed it in `tenant`. That is the owner of the engine, or a sandbox principal of a named
     /// tenant, who holds `scopes` and no more. `actor` is an agent id, or the persistence id of one
@@ -132,8 +139,7 @@ impl VerifiedRequestContext {
         scopes: Vec<String>,
         idempotency_key: String,
     ) -> Result<Self, String> {
-        let owner = Self::anonymous_local(Some(idempotency_key.clone()));
-        if actor == owner.principal() || actor == owner.principal_persistence_id() {
+        if let Some(owner) = Self::owner_without_sign_in(actor, &idempotency_key) {
             return Ok(owner);
         }
         let principal =
