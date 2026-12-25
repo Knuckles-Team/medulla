@@ -265,7 +265,12 @@ mod tests {
                 layer.try_unregister_agent(ANONYMOUS_AGENT_ID).unwrap();
             }
             drop(layer);
-            crate::server_startup::prepare_auth_store("authenticated", path).unwrap_err();
+            let refused = crate::server_startup::prepare_auth_store("authenticated", path);
+            let text = refused.unwrap_err().to_string();
+            assert!(
+                text.starts_with("store authentication mode conflict"),
+                "{text}"
+            );
             crate::server_startup::prepare_auth_store("none", path).unwrap();
 
             let report = set_local(dir, "admin", password(), true);
@@ -274,7 +279,12 @@ mod tests {
             let kept = Some("keep_the_administrator_of_the_run_that_was_cut_off");
             assert_eq!(first == kept, done >= 1, "after {done} steps");
             crate::server_startup::prepare_auth_store("authenticated", path).unwrap();
-            crate::server_startup::prepare_auth_store("none", path).unwrap_err();
+            let refused = crate::server_startup::prepare_auth_store("none", path);
+            let text = refused.unwrap_err().to_string();
+            assert!(
+                text.starts_with("anonymous mode refuses an existing"),
+                "{text}"
+            );
             let layer = policy(dir);
             assert!(!layer.is_registered(ANONYMOUS_AGENT_ID));
             let config = layer.rbac().identity_store().config().unwrap();
