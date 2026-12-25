@@ -71,6 +71,7 @@ mod previous_release;
 #[cfg(all(feature = "owl", feature = "shacl"))]
 mod process_sync;
 mod scale;
+mod schema_in_body;
 mod self_served_catalog;
 #[cfg(all(feature = "owl", feature = "shacl"))]
 mod skill_package_render;

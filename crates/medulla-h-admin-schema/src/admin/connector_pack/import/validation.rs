@@ -291,11 +291,14 @@ impl<'a> IndexValidator<'a> {
         };
         // An in-range section covers its bytes whatever else is wrong with it,
         // so an oversized section is reported as G2 alone, never also as a G4
-        // coverage gap it did not cause.
-        self.ranges.push((
-            section.offset,
-            section.offset.saturating_add(section.length),
-        ));
+        // coverage gap it did not cause. A schema may stand inside the body of its own entry,
+        // which covers it (MEDULLA-TYPED-PACKS-R106.15).
+        if std::ptr::eq(section, &entry.body) || !lies_within(section, &entry.body) {
+            self.ranges.push((
+                section.offset,
+                section.offset.saturating_add(section.length),
+            ));
+        }
         if !section.chunks.is_empty() {
             self.validate_chunks(entry, section, limit);
             return;
@@ -422,6 +425,39 @@ impl<'a> IndexValidator<'a> {
         };
         if entry.kind == PackEntryKind::Prompt {
             self.validate_prompt_blueprint_body(entry, &document);
+        }
+        if entry.kind == PackEntryKind::Tool {
+            self.validate_named_schemas(entry, &document);
+        }
+    }
+
+    /// A tool whose body names its schemas has exactly these as sections. A reader of the body
+    /// and the engine then see the same arguments (MEDULLA-TYPED-PACKS-R106.15).
+    fn validate_named_schemas(&mut self, entry: &PackEntry, document: &serde_json::Value) {
+        for (field, section) in [
+            ("input_schema", &entry.input_schema),
+            ("output_schema", &entry.output_schema),
+        ] {
+            let Some(named) = document.get(field) else {
+                continue;
+            };
+            let section = section.as_ref();
+            let bytes = section.and_then(|section| section_bytes(self.archive, section).ok());
+            let given = bytes.map(serde_json::from_slice::<serde_json::Value>);
+            // A section that is no JSON is refused with the schemas.
+            if !matches!(given, Some(Err(_)))
+                && given
+                    .and_then(Result::ok)
+                    .as_ref()
+                    .unwrap_or(&serde_json::Value::Null)
+                    != named
+            {
+                self.reject(
+                    PackViolationCode::MalformedBody,
+                    Some(&entry.uri),
+                    &format!("the tool's body names another {field} than its section holds"),
+                );
+            }
         }
     }
 
@@ -1554,6 +1590,22 @@ pub fn section_bytes<'a>(
     archive
         .get(start..end)
         .ok_or_else(|| "section outside archive".to_string())
+}
+
+/// Whether every byte of `section` is a byte of `body`. An empty section or a range that does not
+/// fit a number is in no body.
+fn lies_within(
+    section: &medulla_catalog_types::connector_pack::PackSection,
+    body: &medulla_catalog_types::connector_pack::PackSection,
+) -> bool {
+    let end =
+        |of: &medulla_catalog_types::connector_pack::PackSection| of.offset.checked_add(of.length);
+    match (end(section), end(body)) {
+        (Some(section_end), Some(body_end)) => {
+            section.length > 0 && section.offset >= body.offset && section_end <= body_end
+        }
+        _ => false,
+    }
 }
 
 pub fn violation(code: PackViolationCode, uri: Option<&str>, detail: &str) -> PackViolation {
