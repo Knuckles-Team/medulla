@@ -1443,6 +1443,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: INVALID_SCHEDULE, SCHEDULE_NOT_OWNER.
   - Release: 3.3.7.
   - Accept: `cargo test -p medulla-h-jobs an_update_renews_and_a_delete_revokes_the_delegation`.
+- [ ] T3370 [US1] MEDULLA-DURABLE-KERNEL-R887.2 Store a trigger and queue one task per delivery. Bound to crates/medulla-h-jobs/src/jobs/triggers.rs. Size: M, 1 PR, 6 hours
 - [ ] T3202 [US1] MEDULLA-DURABLE-KERNEL-R082.12 Fix the order in the test.
   - Files: `crates/medulla-jobs/src/store.rs`.
   - Outcome: The test must fail ten times in ten runs without the rule and pass ten times in ten runs with it.
