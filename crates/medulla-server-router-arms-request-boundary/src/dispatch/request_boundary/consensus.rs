@@ -90,17 +90,22 @@ pub async fn route_consensus_before_gateway<'a>(
         if matches!(req.method, Method::FinanceRecordPut { .. }) {
             precheck_finance_record_put_on_leader(state, &req, verified_context).await?;
         }
-        return Err(Box::new(
-            propose_native_mutation(
-                state,
-                &req.graph,
-                req.id,
-                verified_context,
-                identity_bootstrap,
-                req.method,
-            )
-            .await,
-        ));
+        let written = writes_its_graph(&medulla_capabilities::policy(&req.method));
+        let graph = req.graph;
+        let answer = propose_native_mutation(
+            state,
+            &graph,
+            req.id,
+            verified_context,
+            identity_bootstrap,
+            req.method,
+        );
+        // The proposal is asked for the rights of its caller (MEDULLA-IDENTITY-R760.29).
+        let written = written.then_some(graph.as_str());
+        let admission = in_scope::Admission::ToWrite;
+        let response =
+            in_scope::answered(state, req.id, verified_context, admission, written, answer).await;
+        return Err(Box::new(response));
     }
 
     // The batch envelope coordinator (`ApplyChangeEnvelopes`) fans out by itself: it groups the

@@ -749,7 +749,8 @@ impl MultiRaft {
     /// Submit an engine-internal command to a specific placement group, forwarding
     /// it over the authenticated Raft peer channel when this node is not that
     /// group's leader. This is the non-nested coordinator seam used by distributed
-    /// transaction prepare/decision/commit; state-machine apply never calls it.
+    /// transaction prepare/decision/commit; state-machine apply never calls it. Whoever acts
+    /// for a caller asks its rights before: a decided transaction has to finish without them.
     pub async fn client_write_group(
         &self,
         group_id: GroupId,
@@ -768,12 +769,7 @@ impl MultiRaft {
             .await
             .ok_or_else(|| format!("placement group {group_id} has no current leader"))?;
         if leader == self.node_id {
-            return super::RaftHandle {
-                raft,
-                node_id: self.node_id,
-            }
-            .client_write(request)
-            .await;
+            return super::propose(&raft, request).await;
         }
         let addr = {
             let metrics = raft.metrics();

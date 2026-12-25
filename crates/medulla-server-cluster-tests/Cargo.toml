@@ -51,6 +51,7 @@ medulla-persistence-records = { path = "../medulla-persistence-records" }
 medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-server-router = { path = "../medulla-server-router" }
+medulla-server-router-arms-request-boundary = { path = "../medulla-server-router-arms-request-boundary" }
 
 medulla-server = { path = "../medulla-server", features = ["test-support"] }
 

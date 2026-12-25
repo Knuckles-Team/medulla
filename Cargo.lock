@@ -11211,6 +11211,7 @@ dependencies = [
  "medulla-server-auth",
  "medulla-server-ops",
  "medulla-server-router",
+ "medulla-server-router-arms-request-boundary",
  "medulla-storage",
  "medulla-store",
  "medulla-test-ambient-auth",
