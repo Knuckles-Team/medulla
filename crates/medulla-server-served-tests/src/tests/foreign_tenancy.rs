@@ -164,6 +164,20 @@ async fn foreign_source_resolves_only_for_the_registering_principal() {
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let (_remote, local) = registered_by_owner_a(900).await;
 
+    // The local rows of the fixture are open to nobody but `System`, so the join of A's own view
+    // with the remote set is empty: what the remote answers is no way to rows A cannot read.
+    let closed = dispatch_as(&local, 905, OWNER_A, named_scan_plan()).await;
+    assert_ok(&closed);
+    assert_eq!(sorted_ids(&closed), Vec::<String>::new());
+    for (id, node_id) in (906..).zip(["d1", "d2", "d3", "d4", "d5", "old"]) {
+        let row = serde_json::json!({"type": "Doc", "year": 2025, "_shared_scope": "org"});
+        let open = Method::AddNode {
+            node_id: node_id.into(),
+            properties_msgpack: rmp_serde::to_vec_named(&row).unwrap(),
+        };
+        assert_ok(&dispatch_on_heap(&local, request(id, "__commons__", None, open)).await);
+    }
+
     let a = dispatch_as(&local, 901, OWNER_A, named_scan_plan()).await;
     assert_ok(&a);
     assert_eq!(
