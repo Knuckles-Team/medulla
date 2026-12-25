@@ -1514,3 +1514,31 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: BUSY.
   - Release: 3.3.6.
   - Accept: `pytest tests/test_graceful_shutdown.py`.
+- [ ] T3451 [US1] MEDULLA-DURABLE-KERNEL-R956.1 Store the halt record, its copies and its machine. Bound to crates/medulla-jobs/src/work_halt.rs. Size: L, 1 PR, 10 hours
+  - Files: `crates/medulla-jobs/src/work_halt.rs`.
+  - Refusal triggers: TRANSITION_REFUSED, REVISION_CONFLICT.
+  - Accept: `cargo test -p medulla-jobs a_restart_between_two_copies_ends_held`.
+- [ ] T3452 [US1] MEDULLA-DURABLE-KERNEL-R956.2 Check the halt in each grant of the jobs store. Bound to crates/medulla-jobs/src/work_halt.rs. Size: M, 1 PR, 8 hours
+  - Files: `crates/medulla-jobs/src/work_halt.rs`.
+  - Refusal triggers: WORK_HALTED.
+  - Accept: `cargo test -p medulla-jobs no_claim_commits_after_the_raise`.
+- [ ] T3453 [US1] MEDULLA-DURABLE-KERNEL-R956.3 Check the halt copy in each grant of a graph shard. Bound to crates/medulla-work-store/src/redb_store/work_item/claim.rs. Size: L, 1 PR, 10 hours
+  - Files: `crates/medulla-work-store/src/redb_store/work_item/claim.rs`.
+  - Refusal triggers: WORK_HALTED, WORK_HALT_UNKNOWN.
+  - Accept: `cargo test -p medulla-work-store a_halt_refuses_claim_lease_and_effect_start`.
+- [ ] T3454 [US1] MEDULLA-DURABLE-KERNEL-R956.4 Skip windows and deliveries of a halted scope. Bound to crates/medulla-h-jobs/src/jobs/schedule_tick.rs. Size: M, 1 PR, 6 hours
+  - Files: `crates/medulla-h-jobs/src/jobs/schedule_tick.rs`.
+  - Refusal triggers: WORK_HALTED.
+  - Accept: `cargo test -p medulla-h-jobs windows_during_a_halt_are_skipped_and_not_made_up`.
+- [ ] T3455 [US1] MEDULLA-DURABLE-KERNEL-R956.5 Serve raise, get, held and lift. Bound to tests/test_work_halt_served.py. Size: L, 1 PR, 12 hours
+  - Files: `tests/test_work_halt_served.py`.
+  - Refusal triggers: WORK_HALT_PERSON_REQUIRED, REVISION_CONFLICT, TRANSITION_REFUSED, ACCESS_DENIED.
+  - Accept: `pytest tests/test_work_halt_served.py::test_a_lift_starts_only_the_chosen_entries`.
+- [ ] T3456 [US1] MEDULLA-DURABLE-KERNEL-R956.6 Write one outbox record per transition. Bound to crates/medulla-jobs/src/work_halt.rs. Size: S, 1 PR, 3 hours
+  - Files: `crates/medulla-jobs/src/work_halt.rs`.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `cargo test -p medulla-jobs each_transition_writes_one_outbox_record`.
+- [ ] T3457 [US1] MEDULLA-DURABLE-KERNEL-R956.7 Prove the halt under load and through a restart. Bound to tests/test_work_halt_served.py. Size: M, 1 PR, 8 hours
+  - Files: `tests/test_work_halt_served.py`.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_work_halt_served.py::test_a_loaded_engine_starts_nothing_after_a_raise`.

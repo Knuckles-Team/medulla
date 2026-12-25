@@ -44,3 +44,20 @@ A MutationBatch commits graph, table, KV and time-series members together or non
 - `CapacityDenial::CeilingExceeded` carries capacity, consumed, leased and requested.
 - Owner: `crates/medulla-mutation-types/src/capacity_lease.rs`; stored by `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`.
 - A spend lease names its run through the idempotency key `spend:<run id>`, and the work item names its lease in the metadata key `spend_lease_id`.
+
+## State machine: work-halt
+
+Row: `MEDULLA-DURABLE-KERNEL-R956.1`. Owner: `WorkHaltMachine` in `crates/medulla-jobs/src/work_halt.rs` (planned). One stored field `state` in the jobs store. Each graph shard holds a copy.
+
+| From | Event | To |
+|---|---|---|
+| `Free` | `raise` | `Raising` |
+| `Raising` | `copies_written` | `Held` |
+| `Held` | `lift` | `Lifting` |
+| `Lifting` | `entries_settled` | `Free` |
+| `Lifting` | `raise` | `Raising` |
+
+- Initial: `Free`.
+- Terminal: none; a halt can be raised again at any time.
+- Refusal: `TRANSITION_REFUSED`; the state stays as it was.
+- Illegal pairs: every pair that is not in the table. A `raise` in `Raising` or `Held` is no transition and returns the present record.
