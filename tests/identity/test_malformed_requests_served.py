@@ -35,7 +35,8 @@ def engine_env() -> dict[str, str]:
 def _methods() -> dict[str, type[Any] | None]:
     """Every method of the contract with the model of its parameters."""
     found: dict[str, type[Any] | None] = {}
-    for name, model in vars(models).items():
+    for name in dir(models):
+        model = getattr(models, name)
         if name.startswith("Method") and "method" in getattr(model, "model_fields", {}):
             found[name.removeprefix("Method")] = getattr(models, f"{name}Params", None)
     return found
