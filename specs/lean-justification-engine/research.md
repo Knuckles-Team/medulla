@@ -101,7 +101,7 @@ Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
 - The job plane reused: `crates/medulla-work-types/src/jobs.rs:24` (`JobOp`, including `WorkerClaim`, `WorkerStage`, `WorkerPublish`, `WorkerFail`), `:278` (`JobKind`); `crates/medulla-jobs/src/store.rs:699` (`submit`) and `submit_batch`; `crates/medulla-h-jobs/src/jobs/worker_requests.rs:102` (`handle_worker_claim`); `crates/medulla-h-jobs/src/jobs/host_capabilities.rs:39` (`declared_for`) and `registered_host_declaration`; `crates/medulla-server-api/src/authority_context.rs:361` (`allows_analytics_worker`); `crates/medulla-decision-types/src/decision/statistical/placement.rs:443` (`HeavyCapability`).
 - The audit writer: `crates/medulla-store/src/redb_store/operation_audit.rs:398` (`operation_audit_append`).
 - Pack import: `crates/medulla-h-admin-schema/src/admin/connector_pack/import/validation.rs:886` (`verify_proof_payload_imports`), run on one blocking thread under the tenant pack lock (`crates/medulla-h-admin-schema/src/admin/connector_pack/import.rs:89`).
-- Rows: MEDULLA-DECISION-ENGINE-R652.10, R652.11, R652.13; MEDULLA-PLACEMENT-R004.1, R004.3; MEDULLA-FEDERATED-QUERY-R006, R068; CONN-LEAN-MCP-R001; ARBORA-OPS-R897.7 (maps the engine's refusal codes).
+- Rows: MEDULLA-DECISION-ENGINE-R652.10, R652.11, R652.13; MEDULLA-PLACEMENT-R004.3; MEDULLA-FEDERATED-QUERY-R006, R068; CONN-LEAN-MCP-R001; ARBORA-OPS-R897.7 (maps the engine's refusal codes).
 
 ## Assumptions
 

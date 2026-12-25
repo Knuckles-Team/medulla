@@ -16,7 +16,7 @@ The entities the rows add or reshape. The receipt is one type at one anchor; the
 
 ## The proof-check job
 
-`JobKind::ProofCheck { claim_id, theorem_statement, statement_digest, check_target, generation, tenant_scope, agent }` in `crates/medulla-work-types/src/jobs.rs`, `required_capabilities = ["proof_check"]` (`HeavyCapability::ProofCheck`, `MEDULLA-PLACEMENT-R004.1`). `check_target = { project_dir, file, declaration }` — references into the connector workspace only. Submission of the receipt: `JobOp::WorkerProofReceipt { job_id, worker_instance, lease_epoch, receipt }`. Published output row: `{ receipt, proof: Option<Proof> }` (`MEDULLA-LEAN-JUSTIFICATION-R001`, `-R003`, `-R012`).
+`JobKind::ProofCheck { claim_id, theorem_statement, statement_digest, check_target, generation, tenant_scope, agent }` in `crates/medulla-work-types/src/jobs.rs`, `required_capabilities = ["proof_check"]` (`HeavyCapability::ProofCheck`, added by `MEDULLA-LEAN-JUSTIFICATION-R001`). `check_target = { project_dir, file, declaration }` — references into the connector workspace only. Submission of the receipt: `JobOp::WorkerProofReceipt { job_id, worker_instance, lease_epoch, receipt }`. Published output row: `{ receipt, proof: Option<Proof> }` (`MEDULLA-LEAN-JUSTIFICATION-R001`, `-R003`, `-R012`).
 
 ## The engine's toolchain record
 
