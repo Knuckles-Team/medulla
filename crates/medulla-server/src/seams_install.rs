@@ -321,6 +321,9 @@ struct EntailmentSeam;
 impl medulla_server_api::api::entailment_authority::EntailmentAuthority for EntailmentSeam {
     fn status<'a>(
         &'a self,
+        persistence: Option<
+            &'a std::sync::Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
+        >,
         persist_dir: Option<&'a str>,
         graph: &'a str,
     ) -> medulla_server_api::api::reentry::SeamFuture<
@@ -329,12 +332,12 @@ impl medulla_server_api::api::entailment_authority::EntailmentAuthority for Enta
     > {
         use medulla_server_api::api::entailment_authority::EntailmentStatus;
         Box::pin(async move {
-            match medulla_h_retrieve::reasoning_projection::stale_materializations(
+            let owner = medulla_h_retrieve::reasoning_projection::ImageOwner::of(
+                persistence,
                 persist_dir,
                 graph,
-            )
-            .await
-            {
+            )?;
+            match medulla_h_retrieve::reasoning_projection::stale_materializations(owner).await {
                 Ok((stale, graph_version)) => Ok(EntailmentStatus {
                     stale: !stale.is_empty(),
                     graph_version,

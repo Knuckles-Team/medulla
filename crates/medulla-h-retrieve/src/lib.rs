@@ -16,6 +16,16 @@ pub mod bookmark_binding;
 pub mod code_explanation;
 pub mod design_read;
 pub mod reasoning_pause;
+/// Remove the files this crate keeps beside the store for a graph that has been deleted
+/// (MEDULLA-INCREMENTAL-VIEWS-R018). They name the incarnation they were made for, so what a crash
+/// leaves behind is read by nobody.
+pub async fn forget_graph_files(persist_dir: Option<&str>, graph: &str) {
+    #[cfg(feature = "epistemic-tms")]
+    reasoning_projection::forget_graph(persist_dir, graph).await;
+    #[cfg(not(feature = "epistemic-tms"))]
+    let _ = (persist_dir, graph);
+}
+
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[cfg(feature = "epistemic-tms")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
