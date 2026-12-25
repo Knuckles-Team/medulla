@@ -7,7 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use medulla_rdf::oxrdf::{Graph, NamedNode, NamedOrBlankNode, Term, Triple};
+use medulla_rdf::oxrdf::{Graph, NamedNode, NamedNodeRef, NamedOrBlankNode, Term, Triple};
 
 use crate::icv::{introduced_violations, IcvViolation};
 use crate::radius::{reads_forward, shape_radius, FocusRadius};
@@ -15,7 +15,7 @@ use crate::reads::{shape_reads, shape_steps, Reads};
 use crate::report::ValidationReport;
 use crate::shapes::{Constraint, Path, Shape, ShapesGraph, SparqlConstraint, Target};
 use crate::validate::Validator;
-use crate::vocab::RDF_TYPE;
+use crate::vocab::{self, RDF_TYPE};
 
 /// Every shape and SPARQL constraint a shapes graph's roots reach, by node.
 #[derive(Debug, Default)]
@@ -191,6 +191,26 @@ impl CompiledPolicy {
             graph,
             parsed,
             roots,
+        }
+    }
+
+    /// Refuse shapes that select their nodes with `sh:target`: no query or custom target is
+    /// evaluated, so such a shape would accept everything without a word.
+    pub fn require_applied_targets(&self) -> Result<(), String> {
+        let shapes = ShapesGraph::new(&self.graph);
+        let unapplied = self
+            .graph
+            .triples_for_predicate(NamedNodeRef::new_unchecked(vocab::TARGET))
+            .map(|triple| Term::from(triple.subject.into_owned()))
+            .filter(|shape| !shapes.parse_shape(shape).deactivated)
+            .map(|shape| shapes.shape_name(&shape))
+            .min();
+        match unapplied {
+            Some(shape) => Err(format!(
+                "the shape {shape} selects its nodes with sh:target, which is not evaluated; use \
+                 sh:targetClass, sh:targetNode, sh:targetSubjectsOf or sh:targetObjectsOf"
+            )),
+            None => Ok(()),
         }
     }
 
@@ -395,5 +415,32 @@ mod tests {
             assert_eq!(introduced.len(), violations);
         }
         assert_eq!(parse_count(), before);
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R794.4
+    /// A shape that no evaluation would ever reach is named, unless its author switched it off.
+    #[test]
+    fn a_shape_with_a_query_target_is_refused_by_name() {
+        let check = |shape: &str| {
+            let shapes = crate::graph_from_turtle(&format!(
+                "@prefix sh: <http://www.w3.org/ns/shacl#> . @prefix ex: <http://example.org/> . \
+                 ex:S a sh:NodeShape ; sh:property [ sh:path ex:p ; sh:maxCount 1 ] ; {shape} ."
+            ))
+            .unwrap();
+            CompiledPolicy::compile(shapes).require_applied_targets()
+        };
+        let query =
+            "sh:target [ a sh:SPARQLTarget ; sh:select \"SELECT ?this WHERE { ?this a ?c }\" ]";
+        for shape in [
+            query,
+            "sh:target ex:Custom",
+            &format!("sh:targetClass ex:T ; {query}"),
+        ] {
+            let refused = check(shape).expect_err(shape);
+            assert!(refused.contains("<http://example.org/S>"), "{refused}");
+            assert!(refused.contains("sh:target,"), "{refused}");
+        }
+        assert_eq!(check("sh:targetClass ex:T"), Ok(()));
+        assert_eq!(check(&format!("{query} ; sh:deactivated true")), Ok(()));
     }
 }

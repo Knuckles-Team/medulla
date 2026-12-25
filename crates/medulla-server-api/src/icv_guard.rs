@@ -188,6 +188,7 @@ pub fn configure_policy(
         operator.icv_inferences = inferences;
     }
     crate::schema_compose::validate_and_compose(&sources)
+        .and_then(|composed| composed.policy().require_applied_targets())
         .map_err(|error| format!("IcvConfigure: {error}"))?;
     core.install_schema_sources(Arc::new(sources));
     Ok(())
@@ -219,11 +220,15 @@ pub struct CoreIcvGuard<'a> {
 
 /// Whether the graph's materialized entailments may be read by a commit-time check
 /// (MEDULLA-UNIFIED-DATA-PLANE-R796.1). `Stale` entailments are never used: the write is
-/// evaluated over the asserted triples and a refusal says `entailments stale`.
+/// evaluated over the asserted triples and a refusal says `entailments stale`. While the
+/// projection is `Behind`, nobody knows yet whether a stored derived fact still holds: the check
+/// derives the class closure itself and uses no stored one (MEDULLA-UNIFIED-DATA-PLANE-R796.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntailmentFreshness {
     /// The entailments match the graph (the materialization status is `Fresh`).
     Fresh,
+    /// The status describes an earlier version of the graph.
+    Behind,
     /// The materialization status is `Stale`.
     Stale,
 }
@@ -365,8 +370,9 @@ impl CoreIcvGuard<'_> {
         } else {
             None
         };
-        let stale = freshness == Some(EntailmentFreshness::Stale);
-        let entailed = if wants_inferences && !stale {
+        let entailed = if freshness == Some(EntailmentFreshness::Behind) {
+            entailed_over(std::iter::empty(), base, &checked, removals)
+        } else if freshness == Some(EntailmentFreshness::Fresh) {
             match &self.focus {
                 Some(focus) => entailed_over(
                     focus.iter().filter_map(|id| {
@@ -405,9 +411,13 @@ impl CoreIcvGuard<'_> {
             })
             .map_err(|rejection| name_first_violation(rejection, additions, removals))
             .map_err(|mut rejection| {
-                if stale {
-                    rejection.message.push_str(" (entailments stale)");
-                }
+                rejection.message.push_str(match freshness {
+                    Some(EntailmentFreshness::Stale) => " (entailments stale)",
+                    Some(EntailmentFreshness::Behind) => {
+                        " (entailments behind the graph; repeat the write when they caught up)"
+                    }
+                    Some(EntailmentFreshness::Fresh) | None => "",
+                });
                 rejection
             })?;
         Ok(registry
@@ -421,7 +431,8 @@ impl CoreIcvGuard<'_> {
 ///
 /// A policy that does not ask for inferences never reads them, so no status is read. A policy
 /// that does reads the materialization status through the installed entailment authority,
-/// and a build with none installed, or a failed read, refuses the write.
+/// and a build with none installed, or a failed read, refuses the write. The version of the graph
+/// is read first, so a commit in between can only make the status newer than what it is held to.
 pub async fn resolve_entailments(
     state: &Arc<tokio::sync::RwLock<crate::state::ServerState>>,
     core: &GraphCore,
@@ -430,19 +441,24 @@ pub async fn resolve_entailments(
     if !icv_inferences(core) {
         return Ok(EntailmentFreshness::Fresh);
     }
-    let (authority, persist_dir) = {
+    let (authority, persist_dir, version) = {
         let current = state.read().await;
+        // The copy a statement runs on counts its own changes, so the served graph is asked.
+        let served = current.registry.get(graph);
         (
             current.seams.entailments.get().cloned(),
             current.persist_dir.clone(),
+            served.map_or_else(|| core.version(), |entry| entry.core.version()),
         )
     };
     let Some(authority) = authority else {
         return Err(crate::api::entailment_authority::ENTAILMENT_AUTHORITY_MISSING.to_string());
     };
-    let stale = authority.is_stale(persist_dir.as_deref(), graph).await?;
-    Ok(if stale {
+    let status = authority.status(persist_dir.as_deref(), graph).await?;
+    Ok(if status.stale {
         EntailmentFreshness::Stale
+    } else if status.graph_version < version {
+        EntailmentFreshness::Behind
     } else {
         EntailmentFreshness::Fresh
     })
@@ -2397,6 +2413,114 @@ ex:OwnerShape a sh:NodeShape ;
         // Stale entailments are not used: the write refuses and says so.
         let refused = write(true, EntailmentFreshness::Stale).unwrap_err();
         assert!(refused.message.contains("entailments stale"), "{refused}");
+    }
+
+    /// An authority that reports one fixed status.
+    struct FixedStatus(crate::api::entailment_authority::EntailmentStatus);
+
+    impl crate::api::entailment_authority::EntailmentAuthority for FixedStatus {
+        fn status<'a>(
+            &'a self,
+            _: Option<&'a str>,
+            _: &'a str,
+        ) -> crate::api::reentry::SeamFuture<
+            'a,
+            Result<crate::api::entailment_authority::EntailmentStatus, String>,
+        > {
+            Box::pin(async { Ok(self.0) })
+        }
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R796.3
+    /// The status speaks for the version the projection has read, and for no later one.
+    #[tokio::test]
+    async fn a_projection_behind_the_graph_does_not_vouch_for_its_entailments() {
+        let core = GraphCore::new();
+        configure_policy(&core, "graph", None, "enforce", true, CLASS_SHAPES).unwrap();
+        core.add_node("n".into(), Vec::new());
+        core.mark_dirty();
+        let version = core.version();
+        assert!(version > 0);
+        for (stale, graph_version, expected) in [
+            (false, version, EntailmentFreshness::Fresh),
+            (false, version - 1, EntailmentFreshness::Behind),
+            (false, 0, EntailmentFreshness::Behind),
+            (true, version - 1, EntailmentFreshness::Stale),
+        ] {
+            let state = crate::state::ServerState::new_for_test("entailments", Default::default());
+            let status = crate::api::entailment_authority::EntailmentStatus {
+                stale,
+                graph_version,
+            };
+            let _ = crate::api::entailment_authority::install_entailment_authority(
+                &state.seams,
+                Arc::new(FixedStatus(status)),
+            );
+            let state = Arc::new(tokio::sync::RwLock::new(state));
+            let resolved = resolve_entailments(&state, &core, "graph").await;
+            assert_eq!(resolved, Ok(expected), "{status:?}");
+        }
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R796.3
+    /// While the projection is behind, a write whose classes follow from the graph itself is
+    /// accepted, and a stored derived class admits nothing.
+    #[test]
+    fn a_check_behind_the_graph_derives_the_classes_and_uses_no_stored_one() {
+        let core = Arc::new(GraphCore::new());
+        configure_policy(&core, "graph", None, "enforce", true, CLASS_SHAPES).unwrap();
+        let add = |additions: &[Triple], freshness| {
+            check_before_write(&core, "graph", additions, &[], freshness)
+        };
+        assert!(add(&owner_of_a_dog(), EntailmentFreshness::Behind).is_ok());
+
+        // `rex` is an animal only by a derived class that is stored on its node.
+        let stored = serde_json::json!({"inferred_types": ["http://example.org/Animal"]});
+        core.add_node(
+            "<http://example.org/rex>".into(),
+            rmp_serde::to_vec_named(&stored).unwrap(),
+        );
+        let (a, rex) = ("http://example.org/a", "http://example.org/rex");
+        let owns = [
+            triple(a, RDF_TYPE, "http://example.org/Owner"),
+            triple(a, "http://example.org/owns", rex),
+        ];
+        assert!(add(&owns, EntailmentFreshness::Fresh).is_ok());
+        let refused = add(&owns, EntailmentFreshness::Behind).unwrap_err();
+        assert!(refused.message.contains("behind the graph"), "{refused}");
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R794.4
+    /// Shapes with a target that is not evaluated enter by neither door, and the policy that
+    /// was in force stays.
+    #[test]
+    fn shapes_with_a_query_target_do_not_become_a_policy() {
+        let core = GraphCore::new();
+        configure(&core, "graph", None, "enforce", CLASS_SHAPES).unwrap();
+        let before = core.schema_sources();
+        let shapes = CLASS_SHAPES.replace("sh:targetClass ex:Owner", "sh:target ex:Custom");
+        let refused = configure(&core, "graph", None, "enforce", &shapes).unwrap_err();
+        assert!(
+            refused.contains("<http://example.org/OwnerShape>"),
+            "{refused}"
+        );
+        assert!(Arc::ptr_eq(&before, &core.schema_sources()));
+
+        let mut sources = GraphSchemaSources::default();
+        let source = GraphSchemaSource::new(
+            SchemaSourceOrigin::Operator,
+            Some(Arc::from(shapes.as_str())),
+            None,
+            0,
+        );
+        sources
+            .attach_dynamic(OPERATOR_SOURCE_ID.to_string(), source.unwrap())
+            .unwrap();
+        let refused = crate::schema_compose::validate_entering_schema(&sources).unwrap_err();
+        assert!(
+            refused.contains("<http://example.org/OwnerShape>"),
+            "{refused}"
+        );
     }
 
     #[test]

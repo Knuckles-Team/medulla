@@ -144,7 +144,9 @@ const SCHEMA_ENTRY_ABOX_BUDGET: medulla_reasoner::owl::DerivationBudget =
 pub fn validate_entering_schema(sources: &GraphSchemaSources) -> Result<(), String> {
     sources.validate()?;
     accepted::AcceptedSchemas::process().check(sources, SCHEMA_ENTRY_ABOX_STEPS, || {
-        compose_checked(sources)?.require_abox_consistency(SCHEMA_ENTRY_ABOX_BUDGET)
+        let composed = compose_checked(sources)?;
+        composed.policy().require_applied_targets()?;
+        composed.require_abox_consistency(SCHEMA_ENTRY_ABOX_BUDGET)
     })
 }
 
