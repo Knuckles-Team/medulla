@@ -1582,3 +1582,6 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Accept: `cargo nextest run -p medulla-storage-tests physical_tests`.
 - [ ] T3492 [US1] MEDULLA-DURABLE-KERNEL-R086.17 An engine with room keeps every graph in memory
 - [ ] T3497 [US1] MEDULLA-DURABLE-KERNEL-R086.18 Latency: the graphs of one request open side by side
+- [ ] T3503 [US1] MEDULLA-DURABLE-KERNEL-R086.19 Latency: the reasoning projection works when something was committed
+- [ ] T3504 [US1] MEDULLA-DURABLE-KERNEL-R086.20 Behavior: the digest of a batch is computed once per content
+- [ ] T3506 [US1] MEDULLA-DURABLE-KERNEL-R086.21 Latency: the memory census reads a graph again only when it changed
