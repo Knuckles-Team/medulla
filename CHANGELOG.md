@@ -22,6 +22,12 @@ pack writes only the assets that changed. For that `cp:packVersion` stands once,
 query for the version of a tool goes over `cp:ofConnector`. A pack may hold 32 MiB (it was 16) and its
 index as much (MEDULLA-TYPED-PACKS-R106.16, MEDULLA-TYPED-PACKS-R106.19).
 
+`FleetCatalog` `list` no longer refuses a tenant with more than 16,384 rows. Its rows come in the order
+of the connector and the id, no longer of the name. The cursor holds `after_id`, `total` and
+`snapshot_digest`; `after_name` is gone, and a cursor of an earlier release is not read. A pack that is
+too large is refused with the name of its connector, its size and the bound
+(MEDULLA-TYPED-PACKS-R106.16).
+
 ## Connectors (3.3.6): an address in a description does not cost a connector its catalog
 
 A description that quotes an e-mail address or a path of a host was refused with the whole catalog of
@@ -729,6 +735,7 @@ too: a program that reads one of the old names needs the 3.3.6 client.
 | `AgentTemplate` publish, retire, status, current, history, list | answer | the base of a template is an `AgentLibraryEntryDraft` | the base is a `TemplateBase`: `model` and `policy` in place of `model_profile`, `model_identity` and `policy_digest`, and no `instantiated_from` | Upgrade the client. |
 | `AgentTemplate` publish | request | the base of a template has `instantiated_from`, and always a model and a policy | no `instantiated_from`; `model` and `policy` say whether the template pins them or leaves them to the installation | Upgrade the client. |
 | `FleetCatalog` list | answer | a skill row has no `domain` and no `tags` | it has both | Upgrade the client. |
+| `FleetCatalog` list cursor | request, answer | `after_name`, `after_id`, `snapshot_digest`; pages by name | `after_id`, `total`, `snapshot_digest`; pages by connector and id | Upgrade the client and begin with the first page; sort by name after the last page. |
 | `AuditAppend` | request | any `status` text | `reserved`, `ok`, `error` or `denied` | Send one of the four. |
 | `ForeignSourceSpec` Cypher | request | backends `Neo4j`, `FalkorDb` | only `Age` (`FOREIGN_CYPHER_BACKEND_UNKNOWN`) | Use an `Age` source. |
 | `DataPrepDeclare` | answer | `content_digest` always | absent for a refused declaration (`refusal_code`, `refused`) | Read `refused` first. |

@@ -84,7 +84,7 @@ def _client(pages: list[dict[str, Any]]) -> tuple[FleetCatalogClient, _Transport
 
 def _cursor(after: str) -> dict[str, Any]:
     return {
-        "after_name": after,
+        "total": 2,
         "after_id": f"mcp:github/tool/{after}",
         "snapshot_digest": _DIGEST,
     }

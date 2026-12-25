@@ -684,15 +684,25 @@ fn validate_import_identity(
     {
         return Err("MALFORMED_INDEX: unsupported connector pack schema version".to_string());
     }
-    if request.index.archive.length > medulla_catalog_types::connector_pack::MAX_PACK_ARCHIVE_BYTES
-    {
-        return Err("PACK_TOO_LARGE: connector pack archive exceeds the served bound".to_string());
-    }
+    let within = |part: &str, size: u64, bound: u64| {
+        let name = &request.index.connector;
+        match medulla_catalog_types::connector_pack::too_large(name, part, size, bound) {
+            Some(detail) => Err(format!("PACK_TOO_LARGE: {detail}")),
+            None => Ok(()),
+        }
+    };
+    within(
+        "archive",
+        request.index.archive.length,
+        medulla_catalog_types::connector_pack::MAX_PACK_ARCHIVE_BYTES,
+    )?;
     let encoded =
         medulla_storage_recovery::codec::encode_bounded(&request.index, "connector pack index")?;
-    if encoded.len() > medulla_catalog_types::connector_pack::MAX_PACK_INDEX_BYTES {
-        return Err("PACK_TOO_LARGE: connector pack index exceeds the served bound".to_string());
-    }
+    within(
+        "index",
+        encoded.len() as u64,
+        medulla_catalog_types::connector_pack::MAX_PACK_INDEX_BYTES as u64,
+    )?;
     Ok(())
 }
 

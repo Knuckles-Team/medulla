@@ -109,13 +109,6 @@ pub const MAX_FLEET_QUERY_BYTES: usize = 128;
 pub const MAX_FLEET_COMPONENT_ID_BYTES: usize = 1024;
 /// Longest reachability error a discovery observation may record.
 pub const MAX_DISCOVERY_ERROR_BYTES: usize = 1024;
-/// Most rows one kind's visible snapshot may hold.
-///
-/// A page is digest-fenced over the WHOLE visible snapshot of its kind, so the
-/// snapshot itself needs a bound. A tenant past it is refused by name
-/// (`FLEET_SNAPSHOT_TOO_LARGE`), never silently truncated: a truncated snapshot
-/// would page, count and digest a catalog that does not exist.
-pub const MAX_FLEET_SNAPSHOT_ROWS: usize = 16_384;
 
 /// Every fleet catalog operation.
 ///

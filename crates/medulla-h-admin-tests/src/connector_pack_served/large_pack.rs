@@ -109,23 +109,42 @@ async fn a_connector_of_25_000_tools_is_loaded_whole() {
     println!("import {loaded:?}, catalog {shown:?}, 50 changed tools {again:?}");
 }
 
-/// The next bound a growing connector meets is the size of its index. It is refused by name and
-/// whole: no part of it is there afterwards.
+/// The next bound a growing connector meets is the size of its index. The refusal says whose pack
+/// it is and by how much, no part of it is there afterwards, and the other connectors stand.
 // spec: MEDULLA-TYPED-PACKS-R106.16
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_connector_over_the_bound_of_the_index_is_refused_whole() {
+    const OTHER: &str = "small-pack";
     let (served, _guard) = served().await;
-    bind(&served, NAME, ADMIN).await;
-    let answer = import(&served, &build_pack(NAME, &entries(4 * TOOLS, 0)), None).await;
-    let codes: Vec<_> = match ok("Import", answer) {
-        PackImportResult::Rejected { violations, .. } => {
-            println!("{} tools: {:?}", 4 * TOOLS, violations.iter().next());
-            violations.iter().map(|one| one.code).collect()
-        }
-        other => panic!("the pack is refused: {other:?}"),
+    for name in [NAME, OTHER] {
+        bind(&served, name, ADMIN).await;
+    }
+    let other = build_pack(OTHER, &[tool(OTHER, "one", "Does one thing.")]);
+    imported(&served, &other, None).await;
+    let large = build_pack(NAME, &entries(4 * TOOLS, 0));
+    let answer = import(&served, &large, None).await;
+    let PackImportResult::Rejected { violations, .. } = ok("Import", answer) else {
+        panic!("the pack is refused");
     };
-    assert_eq!(codes, [PackViolationCode::PackTooLarge]);
+    let [refusal] = violations.as_slice() else {
+        panic!("one reason: {violations:?}");
+    };
+    println!("{} tools: {}", 4 * TOOLS, refusal.detail);
+    assert_eq!(refusal.code, PackViolationCode::PackTooLarge);
+    let bound = medulla_catalog_types::connector_pack::MAX_PACK_INDEX_BYTES.to_string();
+    for part in ["index", NAME, bound.as_str()] {
+        assert!(refusal.detail.contains(part), "{part}: {}", refusal.detail);
+    }
+    let mut numbers = refusal
+        .detail
+        .split(' ')
+        .filter_map(|word| word.parse().ok());
+    let size: usize = numbers.next().expect("the refusal names the size");
+    assert!(size > medulla_catalog_types::connector_pack::MAX_PACK_INDEX_BYTES);
     assert!(members(&served).await.is_empty());
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let kept = store.current_component(TENANT, &format!("mcp:{OTHER}/tool/one"));
+    assert!(kept.unwrap().is_some());
 }
 
 /// Without a kept lane each evaluation of the large catalog would lose its race.

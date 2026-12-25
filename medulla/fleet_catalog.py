@@ -110,7 +110,7 @@ class FleetCatalogClient:
         cursor: FleetCatalogCursor | None = None
         identity: tuple[str, int] | None = None
         seen_ids: set[str] = set()
-        seen_cursors: set[tuple[str, str]] = set()
+        seen_cursors: set[str] = set()
         rows: list[Any] = []
         while True:
             page = await self.page(
@@ -148,11 +148,10 @@ def _append_unique(rows: list[Any], seen_ids: set[str], page_rows: Any) -> None:
         rows.append(row)
 
 
-def _check_cursor(seen: set[tuple[str, str]], cursor: FleetCatalogCursor) -> None:
-    key = (cursor.after_name, cursor.after_id)
-    if key in seen:
+def _check_cursor(seen: set[str], cursor: FleetCatalogCursor) -> None:
+    if cursor.after_id in seen:
         raise FleetCatalogSnapshotError("fleet catalog pagination repeated a cursor")
-    seen.add(key)
+    seen.add(cursor.after_id)
 
 
 def _complete(rows: list[Any], total: int) -> tuple[Any, ...]:

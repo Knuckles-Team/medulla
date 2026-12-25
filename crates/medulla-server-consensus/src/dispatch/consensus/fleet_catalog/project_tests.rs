@@ -355,36 +355,55 @@ fn list(limit: u16, cursor: Option<FleetCatalogCursor>) -> FleetCatalogListReque
     }
 }
 
-#[test]
-fn snapshot_filters_case_insensitively_and_orders_by_name_then_id() {
-    let rows = filtered_snapshot(tools(&["Zeta", "alpha", "Beta"]), Some("A")).unwrap();
-    let names: Vec<&str> = rows.iter().map(|row| row.key().0).collect();
-    assert_eq!(names, ["alpha", "Beta", "Zeta"]);
-    let rows = filtered_snapshot(tools(&["Zeta", "alpha", "Beta"]), Some("ze")).unwrap();
-    assert_eq!(rows.len(), 1);
-    let described = filtered_snapshot(tools(&["alpha"]), Some("SUMMARY OF")).unwrap();
-    assert_eq!(described.len(), 1, "the description is searched too");
+fn cut(rows: &[FleetCatalogRow], request: &FleetCatalogListRequest) -> (FleetCatalogPage, Names) {
+    let fence = snapshot_fence(request, &"one state").unwrap();
+    let mut cut = PageCut::new(request, fence).unwrap();
+    let after = cut.after().map(str::to_string);
+    for row in rows {
+        if after.as_deref() >= Some(row.key().1) {
+            continue;
+        }
+        if cut.offer(row, || row.key().0.to_string()).is_break() {
+            break;
+        }
+    }
+    cut.finish(9, 10).unwrap()
 }
 
+type Names = Vec<String>;
+
 #[test]
-fn pages_resume_exclusively_and_go_stale_when_the_snapshot_changes() {
-    let snapshot = filtered_snapshot(tools(&["charlie", "alpha", "bravo"]), None).unwrap();
-    let first = page(snapshot.clone(), &list(2, None), 9, 10).unwrap();
-    assert_eq!(first.total, 3);
-    assert_eq!(first.rows.len(), 2);
-    let cursor = first.next_cursor.clone().expect("a third row remains");
-    let second = page(snapshot.clone(), &list(2, Some(cursor.clone())), 9, 11).unwrap();
-    assert_eq!(second.rows.as_slice()[0].key().0, "charlie");
-    assert!(second.next_cursor.is_none());
+fn a_filter_ignores_case_and_reads_the_description() {
+    let asked = |query: &str| FleetCatalogListRequest {
+        query: Some(query.to_string()),
+        ..list(10, None)
+    };
+    let rows = tools(&["Beta", "Zeta", "alpha"]);
+    assert_eq!(cut(&rows, &asked("ZE")).1, ["Zeta"]);
+    assert_eq!(cut(&rows, &asked("SUMMARY OF")).1.len(), 3);
+    assert_eq!(cut(&rows, &asked("ze")).0.total, 1);
+}
 
-    let grown = filtered_snapshot(tools(&["charlie", "alpha", "bravo", "delta"]), None).unwrap();
-    let stale = page(grown, &list(2, Some(cursor)), 9, 12).unwrap_err();
+// spec: MEDULLA-TYPED-PACKS-R106.16
+#[test]
+fn pages_follow_each_other_and_end_with_the_state_they_are_cut_from() {
+    let rows = tools(&["alpha", "bravo", "charlie", "delta", "echo"]);
+    let mut next = None;
+    let mut names = Vec::new();
+    loop {
+        let (page, held) = cut(&rows, &list(2, next));
+        assert_eq!(page.total, 5, "every page says how many there are");
+        assert!(held.len() <= 2);
+        names.extend(held);
+        next = page.next_cursor;
+        if next.is_none() {
+            break;
+        }
+    }
+    assert_eq!(names, ["alpha", "bravo", "charlie", "delta", "echo"]);
+
+    let request = list(2, cut(&rows, &list(2, None)).0.next_cursor);
+    let other = snapshot_fence(&request, &"another state").unwrap();
+    let stale = PageCut::<()>::new(&request, other).err().unwrap();
     assert!(stale.starts_with("FLEET_CURSOR_STALE"));
-
-    let heartbeat = page(snapshot, &list(2, first.next_cursor.clone()), 99, 13).unwrap();
-    assert_eq!(
-        heartbeat.rows.len(),
-        1,
-        "a __commons__ revision change alone does not stale the cursor"
-    );
 }
