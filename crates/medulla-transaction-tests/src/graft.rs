@@ -15,7 +15,7 @@ use medulla_storage_recovery::tables::ScopeFence;
 use medulla_transaction::AdmittedMutation;
 use medulla_transaction::{outbox_cursor, outbox_status, OutboxClaimBudget};
 use medulla_transaction::{read_batches, read_class, read_fences};
-use medulla_transaction::{GraftDestination, GraftSource};
+use medulla_transaction::{GraftDestination, GraftSource, GraftedScope};
 use std::collections::BTreeMap;
 
 const TOPIC: &str = "engine.projection.rebuild";
@@ -268,6 +268,54 @@ fn a_moved_scope_moves_again_and_back() {
             "step {step}: one marker, not one per move"
         );
     }
+}
+
+/// Move the scope between two files.
+fn moved(
+    source: &(Fixture, OwnedStoreHandle<LedgerOnlyOwner>),
+    destination: &(Fixture, OwnedStoreHandle<LedgerOnlyOwner>),
+) -> Result<GraftedScope, String> {
+    let target = GraftDestination::new(
+        &destination.0.mutations,
+        &destination.0.kernel,
+        &destination.1,
+    );
+    source.0.mutations.graft_begin(&source.1, &target)?;
+    destination.0.mutations.graft_scope(
+        GraftSource::new(&source.0.mutations, &source.0.kernel, &source.1),
+        &target,
+    )
+}
+
+/// The file system gives the number of a removed file to a new one. A copy that gets the number
+/// of the file its scope came from is at rest and moves on.
+// spec: MEDULLA-DURABLE-KERNEL-R862.4
+#[test]
+fn a_copy_with_the_file_number_of_an_earlier_file_moves() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name);
+    let identity = native_identity("tenant-a", "incarnation:graft:file-number");
+    let empty = |name: &str| empty_destination(&path(name), identity.clone(), "tenant-a");
+    let origin = populated_source(&path("origin.redb"), &identity);
+    let first = empty("0.redb");
+    let second = empty("1.redb");
+    moved(&origin, &first).unwrap();
+    moved(&first, &second).unwrap();
+    let earlier = first.0.kernel.owner_authority_digest().unwrap();
+    drop((first, second));
+
+    // Writing over the file keeps its number.
+    std::fs::copy(path("1.redb"), path("0.redb")).unwrap();
+    medulla_storage::rebind_copied_store(&path("0.redb"), &path("1.redb")).unwrap();
+    let copy = Fixture::open::<LedgerOnlyOwner>(&path("0.redb"), "physical:test:destination", None);
+    let copy_owner = bind_scope(&copy, "tenant-a", identity.clone());
+    assert_eq!(copy.kernel.owner_authority_digest().unwrap(), earlier);
+    assert_eq!(
+        copy.mutations.graft_source_marker(&copy_owner).unwrap(),
+        None,
+        "the marker belongs to the finished move"
+    );
+    moved(&(copy, copy_owner), &empty("2.redb")).unwrap();
 }
 
 #[test]

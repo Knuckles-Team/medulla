@@ -80,6 +80,9 @@ loopback address only.
   its new owner, and a root never replaces a local graph of another owner (MEDULLA-IDENTITY-R765.9).
 - The server does not start with a tenant name that the engine keeps for itself, such as `__shard__`,
   and refuses it in a request (MEDULLA-IDENTITY-R777).
+- A restored, copied or resharded graph can always be moved again. Before, the next move could be refused
+  with `graft source carries a marker for a different authority or destination` when the file system
+  gave its file the number of a removed one (MEDULLA-DURABLE-KERNEL-R862.4).
 - Schedules and queued jobs from before a start go on by themselves; no job request is needed first
   (MEDULLA-DURABLE-KERNEL-R862.24).
 - A one-shot schedule whose time is over is refused with `INVALID_SCHEDULE`, and one whose time passes
