@@ -344,11 +344,12 @@ fn rejection_for(
 /// The lock of one tenant's packs, from a bounded striped table that keeps no
 /// attacker-controlled tenant strings.
 ///
-/// A pack write that can touch any pack of the tenant -- bind, unbind, retire,
+/// A pack write that can touch any pack of the tenant -- retire,
 /// approval, the attestation of a source and the body reconciler -- holds it
 /// alone, so none of them interleaves between what another write read and the
-/// commit that relies on it. An import, and the attestation of the catalog a
-/// connector serves itself, holds it together with those of other connectors
+/// commit that relies on it. An import, the attestation of the catalog a
+/// connector serves itself, and the change of the importer of one connector
+/// hold it together with those of other connectors
 /// ([`import_lock`]).
 ///
 /// A waiter whose request is cancelled (EH-536: client gone, deadline expired)
@@ -440,8 +441,8 @@ impl ConnectorLock {
     }
 }
 
-/// Lock one connector of one tenant, and the MCP server its pack names, for an import or for the
-/// attestation that import relies on (MEDULLA-TYPED-PACKS-R041.6, R041.8). `names` holds the
+/// Lock one connector of one tenant, and the MCP server its pack names, for an import, for a change
+/// of who may import it, or for the attestation that import relies on (MEDULLA-TYPED-PACKS-R041.6, R041.8). `names` holds the
 /// connector and the server.
 ///
 /// Imports of different connectors run side by side: what an import reads and writes in the

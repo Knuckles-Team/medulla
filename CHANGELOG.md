@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 The digest of a batch is computed once for its content (MEDULLA-DURABLE-KERNEL-R086.20).
 The reasoning projection looks at a graph when something was committed to it, not four times a second
 (MEDULLA-DURABLE-KERNEL-R086.19).
+Binding an importer no longer waits for the imports of other connectors, and the right to it is asked for
+again when its turn comes (MEDULLA-TYPED-PACKS-R106.25).
 
 ## Security (3.3.6): an assembly and a coverage question name the tools they read
 
