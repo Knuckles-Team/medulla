@@ -3,6 +3,7 @@
 //! A host asks once at its start. Where the content digest is the one it would import and the
 //! connector is approved, projected and in the catalog, nothing is left to read, build or send.
 
+use super::namespace::RefusedClasses;
 use serde::{Deserialize, Serialize};
 
 use super::result::PackProjectionState;
@@ -120,6 +121,9 @@ pub struct HeldPack {
     /// The texts of the written catalog that lack what the graph refuses to store.
     #[serde(default, skip_serializing_if = "RedactedTexts::is_empty")]
     pub redacted: RedactedTexts,
+    /// The classes the pack declares in the namespace of another connector.
+    #[serde(default, skip_serializing_if = "RefusedClasses::is_empty")]
+    pub refused_classes: RefusedClasses,
     /// The digest of the evidence the host named in its last statement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence_digest: Option<Digest256>,

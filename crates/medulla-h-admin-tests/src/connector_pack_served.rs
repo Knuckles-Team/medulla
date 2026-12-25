@@ -147,7 +147,17 @@ fn next_id() -> u64 {
 
 impl Served {
     pub(crate) fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
+        Self::on(tempfile::tempdir().unwrap())
+    }
+
+    /// Another engine on the stores of this one, which is gone.
+    pub(crate) fn restarted(self) -> Self {
+        let Self { dir, state } = self;
+        assert!(Arc::into_inner(state).is_some(), "nothing holds the engine");
+        Self::on(dir)
+    }
+
+    fn on(dir: tempfile::TempDir) -> Self {
         // The second write-back approver (MEDULLA-DECISION-ENGINE-R615.3) holds admin capability
         // like the admin: the approve op is gated on `admin:decision-head`.
         let isolation = ServerState::test_isolation_for([

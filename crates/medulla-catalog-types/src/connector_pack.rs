@@ -28,6 +28,7 @@ pub mod digest;
 pub mod ids;
 pub mod index;
 pub mod joined_import;
+pub mod namespace;
 pub mod ops;
 pub mod overview;
 pub mod page;
