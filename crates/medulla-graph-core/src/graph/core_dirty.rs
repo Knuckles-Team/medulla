@@ -79,14 +79,29 @@ impl GraphCore {
     /// durable version (a purely in-memory graph) uses [`Self::mark_dirty`], which counts
     /// the next version instead. Returns whether the counter moved.
     pub fn mark_dirty_at(&self, version: u64) -> bool {
-        self.advance_to(version, true)
+        self.advance_to(version, version, true)
+    }
+
+    /// Publish the commits that made the versions `first..=last` in one step. A reader sees none
+    /// of the versions before `last`, whose writers named them with
+    /// [`Self::record_passed_version`]; each has its own change notice.
+    pub fn mark_dirty_through(&self, first: u64, last: u64) -> bool {
+        self.advance_to(first, last, true)
+    }
+
+    /// The rows written so far under the held guard are those of `version`, and more rows of a
+    /// later version follow before the graph is published at the last one.
+    pub fn record_passed_version(&self, version: u64) {
+        self.node_history.stamp(version);
+        self.version_commits
+            .record(version, super::version_commits::now_epoch_ms());
     }
 
     /// As [`Self::mark_dirty_at`] for a commit whose node-derived caches were maintained
     /// incrementally (see [`Self::mark_dirty_preserving_indexes`]).
     #[doc(hidden)]
     pub fn mark_dirty_at_preserving_indexes(&self, version: u64) -> bool {
-        self.advance_to(version, false)
+        self.advance_to(version, version, false)
     }
 
     /// Raise the serving write version to `durable`, the mutation scope's
@@ -99,7 +114,7 @@ impl GraphCore {
     /// The counter is raised with one compare-and-swap loop, so two callers accounting
     /// the same commit end at `durable` and never above it.
     pub fn account_durable_version(&self, durable: u64) -> bool {
-        self.advance_to(durable, true)
+        self.advance_to(durable, durable, true)
     }
 
     /// The one place the write version reaches an exact target. The loop never writes
@@ -107,7 +122,7 @@ impl GraphCore {
     /// clock for `target` once. A caller that finds the counter already at `target`
     /// retires the caches again: the data of that commit may be applied only now, and a
     /// cache built in between holds the version with the content of the one before.
-    fn advance_to(&self, target: u64, invalidate_node_indexes: bool) -> bool {
+    fn advance_to(&self, first: u64, target: u64, invalidate_node_indexes: bool) -> bool {
         use std::sync::atomic::Ordering;
         let mut seen = self.version.load(Ordering::Acquire);
         loop {
@@ -126,7 +141,7 @@ impl GraphCore {
             ) {
                 Ok(_) => {
                     self.dirty.store(true, Ordering::Relaxed);
-                    self.after_version_bump(target, invalidate_node_indexes);
+                    self.after_version_bump(first, target, invalidate_node_indexes);
                     return true;
                 }
                 Err(current) => seen = current,
@@ -178,12 +193,18 @@ impl GraphCore {
             .version
             .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
             + 1;
-        self.after_version_bump(new_version, invalidate_node_indexes);
+        self.after_version_bump(new_version, new_version, invalidate_node_indexes);
     }
 
     /// The effects of the counter reaching `new_version`, shared by the counted bump and
     /// the exact one.
-    fn after_version_bump(&self, new_version: u64, invalidate_node_indexes: bool) {
+    /// The versions from `first_version` became visible with it, and each has its notice.
+    fn after_version_bump(
+        &self,
+        first_version: u64,
+        new_version: u64,
+        invalidate_node_indexes: bool,
+    ) {
         // The node images the writes since the last bump replaced become the history
         // of this version (MEDULLA-DECISION-ENGINE-R121.2).
         self.node_history.stamp(new_version);
@@ -215,7 +236,9 @@ impl GraphCore {
         // CONCEPT:MEDULLA-KG.compute.cdc-event-emit — fan out a change notification (post-write version) to any
         // live subscribers (the GraphQL subscription carrier). A single relaxed
         // atomic load when there are none, so this is off the write hot path.
-        self.changes.emit(new_version);
+        for version in first_version..=new_version {
+            self.changes.emit(version);
+        }
     }
 
     /// Drop each lazy node-derived cache whose STAMP is stale relative to `new_version`

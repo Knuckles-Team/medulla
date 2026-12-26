@@ -4,6 +4,7 @@
 //! result is known before durability, but persistence receives only this bounded
 //! row delta rather than a serialized copy of every node, edge and embedding.
 
+use std::borrow::Cow;
 #[cfg(test)]
 use std::collections::BTreeMap;
 use std::collections::{BTreeSet, HashMap};
@@ -12,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::graph::{GraphCore, GraphSnapshot, GraphTxn};
 use crate::protocol::Method;
-use medulla_graph_core::index::{ChangeSet, NodeChange};
+use medulla_graph_core::index::{ChangeSet, NodeChange, PreparedDelta};
 use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_semantic_index::semantic::SemanticStore;
 
@@ -213,7 +214,26 @@ impl GraphRowDelta {
 
     /// Apply the delta to `core`.
     pub fn apply_to(&self, core: &GraphCore) -> Result<(), String> {
-        self.apply_noting(core, None)
+        let mut transaction = core.txn();
+        ensure_final_edge_endpoints([self], &transaction)?;
+        let mut semantic = core.semantic_store.write();
+        for method in &self.operations {
+            apply_row_operation(&mut transaction, &mut semantic, method)?;
+        }
+        drop(semantic);
+        drop(transaction);
+        self.install_beside_the_rows(core);
+        Ok(())
+    }
+
+    /// What the delta changes beside the rows of nodes and edges.
+    fn install_beside_the_rows(&self, core: &GraphCore) {
+        if self.clears_ledger {
+            core.clear_ledger();
+        }
+        if let Some(sources) = self.schema_sources_update() {
+            core.install_schema_sources(std::sync::Arc::clone(sources));
+        }
     }
 
     /// Apply the delta to the serving graph `core`, whose version it then makes `version`: the
@@ -221,34 +241,125 @@ impl GraphRowDelta {
     /// written under, and are not built again from the whole graph at the next read
     /// (MEDULLA-DURABLE-KERNEL-R064.4). The caller publishes the version.
     pub fn publish_to(&self, core: &GraphCore, version: u64) -> Result<(), String> {
+        GroupPublication::of(core, vec![Cow::Borrowed(self)]).show(core, version)
+    }
+}
+
+/// The rows of the commits of one graph that follow each other, which readers see in one step
+/// (MEDULLA-TYPED-PACKS-R106.36). A single commit is a group of one: there is no other way to
+/// publish a row delta.
+pub struct GroupPublication<'d> {
+    /// One for each commit, in the order of the commits.
+    deltas: Vec<Cow<'d, GraphRowDelta>>,
+    /// The rows as the last commit leaves them, each once.
+    change: ChangeSet,
+    /// Whether a commit takes a row out that is there again after the last one. To an index such
+    /// a row is a removal that comes after the write, so the indexes are left behind and the new
+    /// version retires them.
+    rewrites: bool,
+}
+
+impl<'d> GroupPublication<'d> {
+    /// The publication of `deltas`, in their order, over the rows that `core` shows now.
+    pub fn of(core: &GraphCore, deltas: Vec<Cow<'d, GraphRowDelta>>) -> Self {
+        let content = core.wants_change_content();
+        let mut last = std::collections::BTreeMap::new();
+        let mut taken_out = BTreeSet::new();
+        for method in deltas.iter().flat_map(|delta| &delta.operations) {
+            match method {
+                Method::AddNode {
+                    node_id,
+                    properties_msgpack,
+                } => {
+                    last.insert(node_id, Some(properties_msgpack));
+                }
+                Method::RemoveNode { node_id } => {
+                    last.insert(node_id, None);
+                    taken_out.insert(node_id);
+                }
+                _ => {}
+            }
+        }
         let mut change = ChangeSet::new();
-        self.apply_noting(core, Some((&mut change, version)))
+        let mut rewrites = false;
+        for (id, row) in last {
+            let Some(row) = row else {
+                change.removed_nodes.push(id.clone());
+                continue;
+            };
+            rewrites |= taken_out.contains(id);
+            change.added_nodes.push(if content {
+                NodeChange::with_properties(id.clone(), row.clone())
+            } else {
+                NodeChange::new(id.clone())
+            });
+        }
+        Self {
+            deltas,
+            change,
+            rewrites,
+        }
     }
 
-    fn apply_noting(
-        &self,
-        core: &GraphCore,
-        mut noting: Option<(&mut ChangeSet, u64)>,
-    ) -> Result<(), String> {
+    /// Write the index entries where no reader finds them.
+    pub fn prepare(&mut self, core: &GraphCore) {
+        if !self.rewrites {
+            self.change.prepared = Some(PreparedDelta::next());
+            core.indexes().prepare_server_indexes(&self.change);
+        }
+    }
+
+    /// The commits are durable, or none of them is and the publication is given up.
+    pub fn settle(&self, core: &GraphCore, durable: bool) {
+        if let Some(prepared) = self.change.prepared {
+            core.indexes().settle_prepared(prepared, durable);
+        }
+    }
+
+    /// Show the rows and index entries of all commits; the first made `core` the version `first`,
+    /// and each of the others the next one. A refusal leaves `core` as it was.
+    pub fn publish_to(self, core: &GraphCore, first: u64) -> Result<(), String> {
+        let last = self.last_version(first)?;
+        self.show(core, first)?;
+        if !core.mark_dirty_through(first, last) {
+            // It was accounted before its rows were here: an answer kept since then holds this
+            // version with the rows of the one before.
+            core.note_unversioned_change();
+        }
+        Ok(())
+    }
+
+    fn last_version(&self, first: u64) -> Result<u64, String> {
+        let commits = u64::try_from(self.deltas.len()).map_err(|error| error.to_string())?;
+        commits
+            .checked_sub(1)
+            .and_then(|others| first.checked_add(others))
+            .ok_or_else(|| "a publication without a commit, or past the last version".to_string())
+    }
+
+    /// [`Self::publish_to`] without the last version, which the caller publishes.
+    fn show(mut self, core: &GraphCore, first: u64) -> Result<(), String> {
+        let last = self.last_version(first)?;
         let mut transaction = core.txn();
         let held = std::time::Instant::now();
-        ensure_final_edge_endpoints(&self.operations, &transaction)?;
+        ensure_final_edge_endpoints(self.deltas.iter().map(Cow::as_ref), &transaction)?;
+        self.capture_replaced_rows(&transaction);
         let mut semantic = core.semantic_store.write();
-        let content = core.wants_change_content();
-        for method in &self.operations {
-            if let Some((change, _)) = noting.as_mut() {
-                note_row_operation(change, &transaction, method, content);
+        for (version, delta) in (first..=last).zip(&self.deltas) {
+            for method in &delta.operations {
+                note_edge_operation(&mut self.change, &transaction, method);
+                apply_row_operation(&mut transaction, &mut semantic, method)?;
             }
-            apply_row_operation(&mut transaction, &mut semantic, method)?;
+            if version != last {
+                core.record_passed_version(version);
+            }
         }
         drop(semantic);
-        // A row removed and written again is a removal to an index that comes after the write:
-        // such a delta leaves the indexes behind, and the caller's version retires them.
-        if let Some((change, version)) = noting.filter(|(change, _)| !rewrites_a_row(change)) {
+        if !self.rewrites {
             let began = std::time::Instant::now();
             core.maintain_indexes_at(
-                change,
-                version,
+                &self.change,
+                last,
                 transaction.node_count(),
                 transaction.edge_count(),
             );
@@ -256,13 +367,29 @@ impl GraphRowDelta {
         }
         drop(transaction);
         crate::commit_clock::note(crate::commit_clock::Stage::Hold, held.elapsed());
-        if self.clears_ledger {
-            core.clear_ledger();
-        }
-        if let Some(sources) = self.schema_sources_update() {
-            core.install_schema_sources(std::sync::Arc::clone(sources));
+        for delta in &self.deltas {
+            delta.install_beside_the_rows(core);
         }
         Ok(())
+    }
+
+    /// Keep the rows as they were before the first commit, for the indexes.
+    fn capture_replaced_rows(&mut self, transaction: &GraphTxn<'_>) {
+        let added: Vec<String> = self
+            .change
+            .added_nodes
+            .iter()
+            .map(|n| n.id.clone())
+            .collect();
+        for id in &added {
+            transaction.record_replaced_image(&mut self.change, id);
+        }
+        for id in &self.change.removed_nodes {
+            // A row that only a commit of this group added has no entry in any index.
+            if let Some(row) = transaction.get_node_properties(id) {
+                self.change.removed_node_props.insert(id.clone(), row);
+            }
+        }
     }
 }
 
@@ -448,24 +575,26 @@ fn schema_sources_delta(
 
 /// Every added edge must have both endpoints present once the delta applies:
 /// added by this delta, or already present and not removed by it.
-fn ensure_final_edge_endpoints(
-    operations: &[Method],
+fn ensure_final_edge_endpoints<'d>(
+    deltas: impl IntoIterator<Item = &'d GraphRowDelta>,
     transaction: &GraphTxn<'_>,
 ) -> Result<(), String> {
-    let (added, removed) = node_row_ids(operations);
-    let present_after = |node_id: &str| {
-        added.contains(node_id) || (transaction.has_node(node_id) && !removed.contains(node_id))
-    };
-    for method in operations {
-        if let Method::AddEdge {
-            source_id,
-            target_id,
-            ..
-        } = method
-        {
-            if !present_after(source_id) || !present_after(target_id) {
-                return Err("graph row delta edge has a missing final endpoint".to_string());
-            }
+    // What the deltas so far made of a node: there, or not.
+    let mut so_far: HashMap<&str, bool> = HashMap::new();
+    for delta in deltas {
+        let (added, removed) = node_row_ids(&delta.operations);
+        so_far.extend(removed.into_iter().map(|node| (node, false)));
+        so_far.extend(added.into_iter().map(|node| (node, true)));
+        let there = |node: &str| {
+            let known = so_far.get(node).copied();
+            known.unwrap_or_else(|| transaction.has_node(node))
+        };
+        let missing = |method: &Method| {
+            matches!(method, Method::AddEdge { source_id, target_id, .. }
+                if !there(source_id) || !there(target_id))
+        };
+        if delta.operations.iter().any(missing) {
+            return Err("graph row delta edge has a missing final endpoint".to_string());
         }
     }
     Ok(())
@@ -485,33 +614,13 @@ fn node_row_ids(operations: &[Method]) -> (BTreeSet<&str>, BTreeSet<&str>) {
     (added, removed)
 }
 
-/// Record in `change` what `method` is about to do to the rows of `transaction`.
-fn note_row_operation(
-    change: &mut ChangeSet,
-    transaction: &GraphTxn<'_>,
-    method: &Method,
-    content: bool,
-) {
+/// Record in `change` the edges that `method` is about to add or take out of `transaction`.
+fn note_edge_operation(change: &mut ChangeSet, transaction: &GraphTxn<'_>, method: &Method) {
     match method {
-        Method::AddNode {
-            node_id,
-            properties_msgpack,
-        } => {
-            transaction.record_replaced_image(change, node_id);
-            change.added_nodes.push(if content {
-                NodeChange::with_properties(node_id.clone(), properties_msgpack.clone())
-            } else {
-                NodeChange::new(node_id.clone())
-            });
+        Method::RemoveNode { node_id } => {
+            let incident = transaction.incident_edge_rels(node_id);
+            change.removed_edge_rels.merge(incident);
         }
-        Method::RemoveNode { node_id } => match transaction.get_node_properties(node_id) {
-            Some(properties) => change.record_remove_node_captured(
-                node_id.clone(),
-                properties,
-                transaction.incident_edge_rels(node_id),
-            ),
-            None => change.record_remove_node(node_id.clone()),
-        },
         Method::AddEdge {
             source_id,
             target_id,
@@ -528,17 +637,6 @@ fn note_row_operation(
         ),
         _ => {}
     }
-}
-
-/// Whether the change removes a node and adds it again.
-fn rewrites_a_row(change: &ChangeSet) -> bool {
-    let removed: std::collections::HashSet<&str> =
-        change.removed_nodes.iter().map(String::as_str).collect();
-    !removed.is_empty()
-        && change
-            .added_nodes
-            .iter()
-            .any(|added| removed.contains(added.id.as_str()))
 }
 
 fn apply_row_operation(

@@ -1,9 +1,10 @@
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_kernel::graph_delta::GraphRowDelta;
+use medulla_kernel::graph_delta::{GraphRowDelta, GroupPublication};
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
 use medulla_protocol_types::protocol::Method;
 
@@ -19,6 +20,19 @@ struct StagedVectors<'a> {
     declared: Vec<&'a medulla_index_types::embedding::EmbeddingSpaceRef>,
 }
 
+impl<'a> StagedVectors<'a> {
+    /// Stage what `method` says about vectors.
+    fn of(&mut self, method: &'a Method) -> Result<(), String> {
+        match method {
+            Method::RemoveNode { node_id } => self.removed.push(node_id),
+            Method::AddEmbedding { node_id, embedding } => stage_vector(node_id, embedding, self)?,
+            Method::DeclareEmbeddingSpace { space } => self.declared.push(space),
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
 /// A projection slower than this names its phases in the log, so a slow envelope says
 /// whether the rows or the vector publication spent the time.
 const SLOW_PROJECTION: Duration = Duration::from_secs(1);
@@ -27,67 +41,102 @@ fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
-/// Publish the graph-row projection of a durably committed ChangeEnvelope.
+/// The rows and index entries of envelopes that one durable commit writes, made while it writes
+/// them (MEDULLA-TYPED-PACKS-R106.36). It is in one state: made by [`Self::prepare`], then shown
+/// by [`publish_envelopes`] or thrown away by [`Self::discard`].
+pub struct PreparedEnvelopes {
+    rows: GroupPublication<'static>,
+    /// The version the first envelope expects.
+    source_version: u64,
+}
+
+impl PreparedEnvelopes {
+    /// Stage `envelopes`, which follow each other, on a copy of the rows they name, and write
+    /// their index entries beside the readers. `None`, with nothing written, when their
+    /// publication can only be made after the commit.
+    pub fn prepare(core: &GraphCore, envelopes: &[&ChangeEnvelope]) -> Option<Self> {
+        let (source_version, _) = versions(envelopes).ok()?;
+        let mut rows = staged_rows(core, envelopes, source_version).ok()??;
+        rows.prepare(core);
+        Some(Self {
+            rows,
+            source_version,
+        })
+    }
+
+    /// The durable commit of the envelopes failed.
+    pub fn discard(self, core: &GraphCore) {
+        self.rows.settle(core, false);
+    }
+}
+
+/// Show the rows of `envelopes`, which one durable commit wrote in this order, to the readers of
+/// `core` in one step, and then their vectors. There is no other way to publish an envelope.
 /// Durable redb state remains authoritative; a failure here is repaired from the
 /// transactional `engine.projection.rebuild` outbox rather than rolling back or
-/// pretending the envelope did not commit.
+/// pretending the envelopes did not commit.
 ///
-/// `shard` is the durable shard that stores the envelope's graph: the drift monitors key
-/// the vectors the envelope carries by it (MEDULLA-DECISION-ENGINE-R174.8.3).
-pub fn publish_change_envelope_projection(
+/// `shard` is the durable shard that stores the graph: the drift monitors key the vectors the
+/// envelopes carry by it (MEDULLA-DECISION-ENGINE-R174.8.3).
+pub fn publish_envelopes(
     core: &Arc<GraphCore>,
-    envelope: &ChangeEnvelope,
+    envelopes: &[&ChangeEnvelope],
+    prepared: Option<PreparedEnvelopes>,
     shard: u32,
 ) -> Result<(), String> {
-    // Project into an isolated copy first. A late CAS failure or missing edge
-    // endpoint must never leave the live cache with only the earlier operations
-    // applied after the authoritative redb transaction committed atomically.
     let started = Instant::now();
-    // The version this commit made authoritative: the envelope committed against the
-    // graph version it expected, so its commit is the next one. The serving counter is
-    // published at exactly that version, never counted from wherever it stands now: a
-    // reader that accounted the durable commit before this publication (the counter is
-    // already at the target) must not make the same commit count twice.
-    let medulla_protocol_types::mutation_batch::VersionExpectation::Graph(expected) =
-        envelope.mutation.version_expectation
-    else {
-        return Err("ChangeEnvelope projection requires a graph version expectation".to_string());
+    let current = core.version();
+    // The versions these commits made authoritative follow the one the first of them expected.
+    // The serving counter is published at exactly the last, never counted from wherever it
+    // stands now: a reader that accounted the durable commit before this publication (the
+    // counter is already at the target) must not make the same commit count twice.
+    let checked = versions(envelopes).and_then(|(source, target)| {
+        if current == source || current == target {
+            return Ok((source, target));
+        }
+        Err(format!(
+            "ChangeEnvelope projection raced another write: expected version {source}, current {current}"
+        ))
+    });
+    let (source, target) = match checked {
+        Ok(versions) => versions,
+        Err(error) => {
+            if let Some(prepared) = prepared {
+                prepared.discard(core);
+            }
+            return Err(error);
+        }
     };
-    let target_graph_version = expected
-        .checked_add(1)
-        .ok_or_else(|| "authoritative graph version overflow".to_string())?;
-    let source_version = core.version();
-    if source_version != expected && source_version != target_graph_version {
-        return Err(format!(
-            "ChangeEnvelope projection raced another write: expected version {expected}, current {source_version}"
-        ));
-    }
-    let mut vectors = StagedVectors::default();
-    if !publish_named_rows(
-        core,
-        envelope,
-        source_version,
-        target_graph_version,
-        &mut vectors,
-    )? {
-        vectors = StagedVectors::default();
-        publish_whole_image(
-            core,
-            envelope,
-            source_version,
-            target_graph_version,
-            &mut vectors,
-        )?;
+    let rows = match prepared {
+        Some(prepared) if prepared.source_version == source => Some(prepared.rows),
+        Some(prepared) => {
+            prepared.discard(core);
+            staged_rows(core, envelopes, current)?
+        }
+        None => staged_rows(core, envelopes, current)?,
+    };
+    let shown = rows.is_some_and(|rows| {
+        rows.settle(core, true);
+        core.version() == current && rows.publish_to(core, source + 1).is_ok()
+    });
+    if !shown {
+        publish_whole_image(core, envelopes, current, target)?;
     }
     let installed = started.elapsed();
-    let published = publish_vectors(core, vectors, envelope, shard);
+    let published = envelopes.iter().try_for_each(|envelope| {
+        let mut vectors = StagedVectors::default();
+        for operation in &envelope.mutation.operations {
+            vectors.of(&operation.method)?;
+        }
+        publish_vectors(core, vectors, envelope, shard)
+    });
     let total = started.elapsed();
     medulla_kernel::commit_clock::note(medulla_kernel::commit_clock::Stage::Publish, total);
     if total >= SLOW_PROJECTION {
         tracing::warn!(
             target: "medulla::projection",
-            operations = envelope.mutation.operations.len(),
-            graph_version = source_version,
+            envelopes = envelopes.len(),
+            graph_version = current,
             rows_ms = millis(installed),
             vectors_ms = millis(total.saturating_sub(installed)),
             total_ms = millis(total),
@@ -95,6 +144,71 @@ pub fn publish_change_envelope_projection(
         );
     }
     published
+}
+
+/// The graph version the first of `envelopes` expects and the one the last of them makes, when
+/// each follows the one before.
+fn versions(envelopes: &[&ChangeEnvelope]) -> Result<(u64, u64), String> {
+    let mut versions: Option<(u64, u64)> = None;
+    for envelope in envelopes {
+        let medulla_protocol_types::mutation_batch::VersionExpectation::Graph(expected) =
+            envelope.mutation.version_expectation
+        else {
+            return Err(
+                "ChangeEnvelope projection requires a graph version expectation".to_string(),
+            );
+        };
+        let target = expected
+            .checked_add(1)
+            .ok_or_else(|| "authoritative graph version overflow".to_string())?;
+        versions = match versions {
+            None => Some((expected, target)),
+            Some((source, last)) if last == expected => Some((source, target)),
+            Some(_) => {
+                return Err("the envelopes of one commit do not follow each other".to_string())
+            }
+        };
+    }
+    versions.ok_or_else(|| "a commit without an envelope".to_string())
+}
+
+/// Stage the operations of `envelopes` on a copy of the rows they name, so the cost follows the
+/// envelopes and not the graph (MEDULLA-DURABLE-KERNEL-R064.4). `None` when only the whole image
+/// is certain: an envelope does not name all its rows, or rows of the graph are not in memory.
+fn staged_rows(
+    core: &GraphCore,
+    envelopes: &[&ChangeEnvelope],
+    version: u64,
+) -> Result<Option<GroupPublication<'static>>, String> {
+    let named: Option<Vec<BTreeSet<&str>>> = envelopes
+        .iter()
+        .map(|envelope| named_rows(&envelope.mutation.operations))
+        .collect();
+    let Some(named) = named else {
+        return Ok(None);
+    };
+    let all: BTreeSet<&str> = named.iter().flatten().copied().collect();
+    let Ok((image, found)) = core.rows_image(all) else {
+        return Ok(None);
+    };
+    if found != version {
+        return Ok(None);
+    }
+    let staged = GraphCore::from_snapshot(image, version)?;
+    let mut deltas = Vec::with_capacity(envelopes.len());
+    for (envelope, rows) in envelopes.iter().zip(named) {
+        let Ok((before, _)) = staged.rows_image(rows.iter().copied()) else {
+            return Ok(None);
+        };
+        for operation in &envelope.mutation.operations {
+            stage_operation(&staged, operation)?;
+        }
+        let Ok((after, _)) = staged.rows_image(rows) else {
+            return Ok(None);
+        };
+        deltas.push(Cow::Owned(GraphRowDelta::between(&before, &after)?));
+    }
+    Ok(Some(GroupPublication::of(core, deltas)))
 }
 
 /// The rows `operations` name, when they name every row they can read or change; `None` when
@@ -140,56 +254,21 @@ fn named_rows(
     Some(rows)
 }
 
-/// Stage the operations on a copy of the rows they name and publish the row difference, so the
-/// cost follows the envelope and not the graph (MEDULLA-DURABLE-KERNEL-R064.4). A refused
-/// operation leaves the live graph as it was. `false`, with the live graph unchanged, when only
-/// the whole image is certain.
-fn publish_named_rows<'a>(
-    core: &GraphCore,
-    envelope: &'a ChangeEnvelope,
-    source_version: u64,
-    target_version: u64,
-    vectors: &mut StagedVectors<'a>,
-) -> Result<bool, String> {
-    let operations = &envelope.mutation.operations;
-    let Some(rows) = named_rows(operations) else {
-        return Ok(false);
-    };
-    let Ok((before, version)) = core.rows_image(rows) else {
-        return Ok(false);
-    };
-    if version != source_version {
-        return Ok(false);
-    }
-    let staged = GraphCore::from_snapshot(before.clone(), version)?;
-    for operation in operations {
-        stage_operation(&staged, operation, vectors)?;
-    }
-    let delta = GraphRowDelta::between(&before, &staged.snapshot())?;
-    if core.version() != source_version || delta.publish_to(core, target_version).is_err() {
-        return Ok(false);
-    }
-    if !core.mark_dirty_at(target_version) {
-        // The commit was accounted before its rows were here: an answer kept since then holds
-        // this version with the rows of the one before.
-        core.note_unversioned_change();
-    }
-    Ok(true)
-}
-
 /// Stage the operations on a copy of the whole graph and install the copy.
-fn publish_whole_image<'a>(
+fn publish_whole_image(
     core: &GraphCore,
-    envelope: &'a ChangeEnvelope,
+    envelopes: &[&ChangeEnvelope],
     source_version: u64,
     target_version: u64,
-    vectors: &mut StagedVectors<'a>,
 ) -> Result<(), String> {
     let staged = GraphCore::new();
     let (live, complete) = core.snapshot_to_install();
     staged.install_committed_snapshot(live, source_version)?;
-    for operation in &envelope.mutation.operations {
-        stage_operation(&staged, operation, vectors)?;
+    for operation in envelopes
+        .iter()
+        .flat_map(|envelope| &envelope.mutation.operations)
+    {
+        stage_operation(&staged, operation)?;
     }
     if core.version() != source_version {
         return Err(format!(
@@ -204,10 +283,9 @@ fn publish_whole_image<'a>(
 }
 
 /// Apply one committed operation to the staged copy.
-fn stage_operation<'a>(
+fn stage_operation(
     staged: &GraphCore,
-    operation: &'a medulla_protocol_types::mutation_batch::MutationOperation,
-    vectors: &mut StagedVectors<'a>,
+    operation: &medulla_protocol_types::mutation_batch::MutationOperation,
 ) -> Result<(), String> {
     match &operation.method {
         Method::AddNode {
@@ -220,12 +298,8 @@ fn stage_operation<'a>(
         } => {
             let _ = staged.create_node_if_absent(node_id.clone(), properties_msgpack.clone());
         }
-        Method::RemoveNode { node_id } => {
-            staged.remove_node(node_id.clone());
-            vectors.removed.push(node_id);
-        }
-        Method::AddEmbedding { node_id, embedding } => stage_vector(node_id, embedding, vectors)?,
-        Method::DeclareEmbeddingSpace { space } => vectors.declared.push(space),
+        Method::RemoveNode { node_id } => staged.remove_node(node_id.clone()),
+        Method::AddEmbedding { .. } | Method::DeclareEmbeddingSpace { .. } => {}
         Method::CompareAndSetNodeFields {
             node_id,
             conditions_msgpack,
@@ -501,10 +575,9 @@ mod tests {
         let envelope = envelope(version, every_row_operation());
 
         let copies = by_rows.whole_copies();
-        publish_change_envelope_projection(&by_rows, &envelope, 0).unwrap();
+        publish_envelopes(&by_rows, &[&envelope], None, 0).unwrap();
         assert_eq!(by_rows.whole_copies(), copies);
-        let mut vectors = StagedVectors::default();
-        publish_whole_image(&by_image, &envelope, version, version + 1, &mut vectors).unwrap();
+        publish_whole_image(&by_image, &[&envelope], version, version + 1).unwrap();
 
         assert_eq!(rows_of(&by_rows), rows_of(&by_image));
         assert_eq!(by_rows.version(), version + 1);
@@ -522,6 +595,159 @@ mod tests {
         }
     }
 
+    /// Commits that add rows and edges, replace a row again and take rows out.
+    fn group(first: u64) -> Vec<ChangeEnvelope> {
+        let node = |id: &str, label: &str| Method::AddNode {
+            node_id: id.into(),
+            properties_msgpack: row(serde_json::json!({"type": label})),
+        };
+        let edge = |source: &str, target: &str, kind: &str| Method::AddEdge {
+            source_id: source.into(),
+            target_id: target.into(),
+            properties_msgpack: row(serde_json::json!({"relationship": kind})),
+        };
+        let changed = Method::CompareAndSetNodeFields {
+            node_id: "a".into(),
+            conditions_msgpack: row(serde_json::json!({"type": "Thing"})),
+            updates_msgpack: row(serde_json::json!({"n": 1})),
+        };
+        vec![
+            envelope(first, vec![node("new", "Other"), node("a", "Other")]),
+            envelope(
+                first + 1,
+                vec![
+                    node("b", "Other"),
+                    edge("new", "b", "one"),
+                    edge("a", "b", "three"),
+                ],
+            ),
+            envelope(
+                first + 2,
+                vec![
+                    node("new", "Third"),
+                    node("last", "Third"),
+                    edge("last", "new", "one"),
+                ],
+            ),
+            envelope(first + 3, vec![node("a", "Thing"), changed]),
+            // One row of the graph and one of this group go, with an edge added before.
+            envelope(
+                first + 4,
+                vec![
+                    Method::RemoveNode {
+                        node_id: "gone".into(),
+                    },
+                    Method::RemoveNode {
+                        node_id: "last".into(),
+                    },
+                    node("late", "Third"),
+                ],
+            ),
+        ]
+    }
+
+    #[derive(Default)]
+    struct Notices(std::sync::Mutex<Vec<u64>>);
+
+    impl medulla_graph_core::graph::ChangeSink for Notices {
+        fn on_change(&self, event: &medulla_graph_core::graph::ChangeEvent) {
+            self.0.lock().unwrap().push(event.version);
+        }
+    }
+
+    /// Everything a reader can ask `core` about the versions from `first`.
+    fn seen(core: &GraphCore, first: u64) -> (Rows, u64, Vec<String>) {
+        let mut answers = Vec::new();
+        for label in ["Thing", "Other", "Third"] {
+            let found = core.get_nodes_by_label(label, 10);
+            let mut ids: Vec<_> = found.into_iter().map(|(id, _)| id).collect();
+            ids.sort();
+            answers.push(format!("{label} {ids:?}"));
+        }
+        for version in first..=core.version() {
+            for id in ["new", "a", "b", "last", "gone", "late"] {
+                answers.push(format!("{id} {:?}", core.node_properties_at(id, version)));
+            }
+            answers.push(format!("{}", core.committed_at_ms(version).is_some()));
+        }
+        (rows_of(core), core.version(), answers)
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.36
+    #[test]
+    fn a_group_published_once_is_the_group_published_one_after_the_other() {
+        let (together, apart) = (Arc::new(graph()), Arc::new(graph()));
+        let first = together.version();
+        let group = group(first);
+        let group: Vec<_> = group.iter().collect();
+        let (notices, others) = (Arc::<Notices>::default(), Arc::<Notices>::default());
+        for (core, sink) in [(&together, &notices), (&apart, &others)] {
+            assert_eq!(core.get_nodes_by_label("Thing", 10).len(), 4);
+            let sink: Arc<dyn medulla_graph_core::graph::ChangeSink> = Arc::clone(sink) as _;
+            core.changes().subscribe(&sink);
+        }
+
+        let before = seen(&together, first);
+        let given_up = PreparedEnvelopes::prepare(&together, &group).unwrap();
+        given_up.discard(&together);
+        let prepared = PreparedEnvelopes::prepare(&together, &group).unwrap();
+        assert_eq!(seen(&together, first), before);
+        assert!(notices.0.lock().unwrap().is_empty());
+        publish_envelopes(&together, &group, Some(prepared), 0).unwrap();
+
+        for envelope in &group {
+            publish_envelopes(&apart, &[envelope], None, 0).unwrap();
+        }
+        assert_eq!(seen(&together, first), seen(&apart, first));
+        assert_eq!(*notices.0.lock().unwrap(), *others.0.lock().unwrap());
+    }
+
+    /// What was prepared beside a write that came between is not shown, and a group with a row
+    /// that goes and comes again is shown all the same.
+    // spec: MEDULLA-TYPED-PACKS-R106.36
+    #[test]
+    fn a_group_is_shown_as_the_rows_are_when_it_is_published() {
+        let core = Arc::new(graph());
+        let first = core.version();
+        let whole = group(first);
+        let mut group: Vec<_> = whole.iter().collect();
+        let apart = [group[0], group[2]];
+        assert!(PreparedEnvelopes::prepare(&core, &apart).is_none());
+        assert!(publish_envelopes(&core, &apart, None, 0).is_err());
+
+        let again = envelope(
+            first + 5,
+            vec![Method::AddNode {
+                node_id: "gone".into(),
+                properties_msgpack: row(serde_json::json!({"type": "Third"})),
+            }],
+        );
+        group.push(&again);
+        let prepared = PreparedEnvelopes::prepare(&core, &group).unwrap();
+        publish_envelopes(&core, &group, Some(prepared), 0).unwrap();
+        let mut third: Vec<_> = core.get_nodes_by_label("Third", 10);
+        third.sort();
+        let third: Vec<_> = third.into_iter().map(|(id, _)| id).collect();
+        assert_eq!(third, ["gone", "late", "new"]);
+        assert!(rows_of(&core)
+            .1
+            .iter()
+            .all(|(source, target, _)| source != "gone" && target != "gone"));
+
+        let next = envelope(
+            first + 6,
+            vec![Method::RemoveNode {
+                node_id: "late".into(),
+            }],
+        );
+        let prepared = PreparedEnvelopes::prepare(&core, &[&next]).unwrap();
+        core.add_node("other".into(), row(serde_json::json!({"type": "Thing"})));
+        core.mark_dirty_at(first + 9);
+        let before = rows_of(&core);
+        assert!(publish_envelopes(&core, &[&next], Some(prepared), 0).is_err());
+        assert_eq!(rows_of(&core), before);
+    }
+
     /// The counter can reach the version of the commit before its rows are published.
     // spec: MEDULLA-DURABLE-KERNEL-R064.7
     #[test]
@@ -531,7 +757,7 @@ mod tests {
         let envelope = envelope(version, every_row_operation());
         assert!(core.account_durable_version(version + 1));
         assert_eq!(core.get_nodes_by_label("Other", 10).len(), 0);
-        publish_change_envelope_projection(&core, &envelope, 0).unwrap();
+        publish_envelopes(&core, &[&envelope], None, 0).unwrap();
         assert_eq!(core.version(), version + 1);
         assert_eq!(core.get_nodes_by_label("Other", 10).len(), 1);
     }
@@ -555,7 +781,7 @@ mod tests {
             ],
         );
         assert!(named_rows(&envelope.mutation.operations).is_none());
-        publish_change_envelope_projection(&core, &envelope, 0).unwrap();
+        publish_envelopes(&core, &[&envelope], None, 0).unwrap();
         assert!(core.has_node("gone"));
         assert!(rows_of(&core)
             .1

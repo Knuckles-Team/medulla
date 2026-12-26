@@ -25,6 +25,8 @@ pub enum Stage {
     Write,
     /// The end of the durable commit: the ledger is sealed and the file is synced.
     Sync,
+    /// The rows and index entries are prepared for readers beside `Write`, on a thread of its own.
+    Prepare,
     /// The rows are put into the graph that readers ask, with `Hold`.
     Publish,
     /// The readers of that graph wait while its rows are replaced, with `Indexes`.
@@ -35,7 +37,7 @@ pub enum Stage {
     Text,
 }
 
-const STAGES: usize = 10;
+const STAGES: usize = 11;
 
 /// The seconds of one commit, by stage.
 #[derive(Debug, Default)]

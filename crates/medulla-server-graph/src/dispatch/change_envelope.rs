@@ -8,6 +8,7 @@ use medulla_server_api_knob_config::caller_rows::{ReplacedEnds, RowWriter};
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 #[cfg(feature = "raft")]
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
+use medulla_server_mutation::mutation_batch::PreparedEnvelopes;
 
 /// Batch envelope coordinator (CONCEPT:MEDULLA-KG.ingest.batched-change-envelopes). Validates
 /// each envelope's context against the verified request authority, groups envelopes
@@ -474,10 +475,76 @@ async fn try_replicate_new_change_envelope(
     try_replicate_change_envelope(ctx, envelope, source_budget, committed_at_ms).await
 }
 
-/// The resolved graph context a single-envelope `ApplyChangeEnvelope` commit
-/// runs against: the live core, its durability backend, the placement route and
-/// the tenant authority. Bundled to keep the dispatcher at the documented
-/// parameter cap.
+/// How many operations one commit has at least when its rows and index entries are prepared while
+/// it is written. For fewer the second task costs more than it saves.
+const PREPARED_FROM: usize = 256;
+
+/// Run the durable `commit` of `envelopes`, whose graph lane the caller holds, and prepare their
+/// publication beside it (MEDULLA-TYPED-PACKS-R106.36).
+async fn commit_and_prepare<T>(
+    core: &Arc<medulla_graph_core::graph::GraphCore>,
+    envelopes: &Arc<Vec<medulla_protocol_types::change_envelope::ChangeEnvelope>>,
+    commit: impl std::future::Future<Output = T>,
+) -> (T, Option<PreparedEnvelopes>) {
+    let operations: usize = envelopes
+        .iter()
+        .map(|envelope| envelope.mutation.operations.len())
+        .sum();
+    if operations < PREPARED_FROM {
+        return (commit.await, None);
+    }
+    let (core, envelopes) = (Arc::clone(core), Arc::clone(envelopes));
+    let work = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        let began = std::time::Instant::now();
+        let envelopes: Vec<_> = envelopes.iter().collect();
+        let prepared = PreparedEnvelopes::prepare(&core, &envelopes);
+        (prepared, began.elapsed())
+    });
+    let (answer, prepared) = tokio::join!(commit, work);
+    let prepared = match prepared {
+        Ok((prepared, took)) => {
+            medulla_kernel::commit_clock::note(medulla_kernel::commit_clock::Stage::Prepare, took);
+            prepared
+        }
+        Err(error) => {
+            tracing::warn!(error = %error, "a publication could not be prepared");
+            None
+        }
+    };
+    (answer, prepared)
+}
+
+/// Publish what a durable commit wrote of `envelopes` in one step. A replayed envelope is not
+/// published again. The answer is the failure of the publication, if it failed.
+fn publish_committed(
+    core: &Arc<medulla_graph_core::graph::GraphCore>,
+    envelopes: &[medulla_protocol_types::change_envelope::ChangeEnvelope],
+    commits: &[medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit],
+    prepared: Option<PreparedEnvelopes>,
+    shard: u32,
+) -> Option<String> {
+    let written: Vec<_> = envelopes
+        .iter()
+        .zip(commits)
+        .filter(|(_, commit)| !commit.replayed)
+        .map(|(envelope, _)| envelope)
+        .collect();
+    let prepared = if written.len() == envelopes.len() {
+        prepared
+    } else {
+        // It holds the rows of the replayed ones too.
+        if let Some(prepared) = prepared {
+            prepared.discard(core);
+        }
+        None
+    };
+    if written.is_empty() {
+        return None;
+    }
+    medulla_server_mutation::mutation_batch::publish_envelopes(core, &written, prepared, shard)
+        .err()
+}
+
 /// Commit a `ApplyChangeEnvelopes` batch and translate the durable result
 /// (all-or-nothing per `crate::persist::sanitize`d graph) into the per-envelope
 /// JSON result array the caller returns as `{"results": [...]}` -- success
@@ -488,28 +555,28 @@ async fn commit_change_envelope_batch_results(
     core: &Arc<medulla_graph_core::graph::GraphCore>,
     fname: &str,
     (envelopes, ends): (
-        &[medulla_protocol_types::change_envelope::ChangeEnvelope],
+        &Arc<Vec<medulla_protocol_types::change_envelope::ChangeEnvelope>>,
         &ReplacedEnds,
     ),
     committed_at_ms: u64,
 ) -> Vec<txn_results::ChangeEnvelopeOutcome> {
-    match backend
-        .commit_change_envelopes(fname, envelopes, committed_at_ms)
-        .await
-    {
-        Ok(commits) => envelopes
-            .iter()
-            .zip(commits.iter())
-            .map(|(envelope, committed)| {
-                change_envelope_applied_entry(
-                    core,
-                    envelope,
-                    committed,
-                    backend.shard_of(fname) as u32,
-                )
-            })
-            .collect(),
-        Err((failing_index, error)) => {
+    let commit = backend.commit_change_envelopes(fname, envelopes, committed_at_ms);
+    match commit_and_prepare(core, envelopes, commit).await {
+        (Ok(commits), prepared) => {
+            let shard = backend.shard_of(fname) as u32;
+            let failed = publish_committed(core, envelopes, &commits, prepared, shard);
+            commits
+                .iter()
+                .map(|committed| {
+                    let failed = failed.clone().filter(|_| !committed.replayed);
+                    change_envelope_applied_entry(committed, failed)
+                })
+                .collect()
+        }
+        (Err((failing_index, error)), prepared) => {
+            if let Some(prepared) = prepared {
+                prepared.discard(core);
+            }
             change_envelope_abort_entries(envelopes, failing_index, &ends.restore(&error))
         }
     }
@@ -520,19 +587,9 @@ async fn commit_change_envelope_batch_results(
 /// a projection failure is surfaced as `projection_pending` rather than
 /// pretending the durable commit did not happen.
 fn change_envelope_applied_entry(
-    core: &Arc<medulla_graph_core::graph::GraphCore>,
-    envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
     committed: &medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit,
-    shard: u32,
+    projection_error: Option<String>,
 ) -> txn_results::ChangeEnvelopeOutcome {
-    let projection_error = if committed.replayed {
-        None
-    } else {
-        medulla_server_mutation::mutation_batch::publish_change_envelope_projection(
-            core, envelope, shard,
-        )
-        .err()
-    };
     let entry = change_envelope_result(committed, projection_error.is_some());
     if committed.replayed {
         txn_results::ChangeEnvelopeOutcome::IdempotentSkip(entry)
@@ -981,34 +1038,35 @@ async fn apply_one_change_envelope_inner(
         };
     }
 
-    let committed_result = {
+    let envelopes = Arc::new(vec![envelope]);
+    let envelope = &envelopes[0];
+    let commit = async {
         #[cfg(feature = "redb")]
         {
             if let Some(authority) = source_budget {
                 backend
-                    .commit_repository_change_envelope(
-                        &fname,
-                        &envelope,
-                        authority,
-                        committed_at_ms,
-                    )
+                    .commit_repository_change_envelope(&fname, envelope, authority, committed_at_ms)
                     .await
             } else {
                 backend
-                    .commit_change_envelope(&fname, &envelope, committed_at_ms)
+                    .commit_change_envelope(&fname, envelope, committed_at_ms)
                     .await
             }
         }
         #[cfg(not(feature = "redb"))]
         {
             backend
-                .commit_change_envelope(&fname, &envelope, committed_at_ms)
+                .commit_change_envelope(&fname, envelope, committed_at_ms)
                 .await
         }
     };
+    let (committed_result, prepared) = commit_and_prepare(core, &envelopes, commit).await;
     let committed = match committed_result {
         Ok(committed) => committed,
         Err(error) => {
+            if let Some(prepared) = prepared {
+                prepared.discard(core);
+            }
             // Keep a declared admission code (e.g. INVALID_ARGUMENT from
             // `ChangeEnvelope::validate`) first so `Response::err` keeps it and its
             // detail; an uncoded storage failure is reported as INTERNAL with its
@@ -1023,17 +1081,15 @@ async fn apply_one_change_envelope_inner(
             );
         }
     };
-    let projection_error = if committed.replayed {
-        None
-    } else {
-        medulla_server_mutation::mutation_batch::publish_change_envelope_projection(
-            core,
-            &envelope,
-            backend.shard_of(&fname) as u32,
-        )
-        .err()
-    };
-    let mut result = change_envelope_result(&committed, projection_error.is_some());
+    let commits = [committed];
+    let failed = publish_committed(
+        core,
+        &envelopes,
+        &commits,
+        prepared,
+        backend.shard_of(&fname) as u32,
+    );
+    let mut result = change_envelope_result(&commits[0], failed.is_some());
     result.write_conflict = write_conflict;
     Response::ok(
         req_id,
@@ -1492,7 +1548,7 @@ async fn apply_change_envelope_batch(
         backend,
         &core,
         &fname,
-        (&envelopes, &ends),
+        (&Arc::new(envelopes), &ends),
         committed_at_ms,
     )
     .await;
