@@ -39,6 +39,15 @@ pub fn note_storage_fault(path: &Path) {
 /// What the database answers to a step after the one that met the fault. It names no store.
 pub const LATER_FAULT: &str = "Previous I/O error occurred. Please close and re-open the database.";
 
+/// The refusal of every write to the store file `name` after an I/O error, and of a read there that
+/// waits for such a write.
+pub fn closed_store_refusal(name: &str) -> String {
+    format!(
+        "{STORAGE_FAULT_LATCHED}: the store '{name}' refuses every write since an I/O error; repair \
+         the storage, then start the engine again"
+    )
+}
+
 /// The refusal of a faulted store inside `text`, the error of a step that met the fault, or of a
 /// later one, a read too. Each step hands on the text of the storage error.
 pub fn storage_fault_in(text: &str) -> Option<String> {
@@ -51,10 +60,18 @@ pub fn storage_fault_in(text: &str) -> Option<String> {
                 .strip_prefix(STORAGE_FAULT_LATCHED)
                 .is_some_and(|rest| rest.starts_with(": "))
         });
+    let faults = storage_faults();
+    // The words of the store itself, wherever a step that hands them on puts its own.
+    if let Some(closed) = faults
+        .iter()
+        .map(|(name, _)| closed_store_refusal(name))
+        .find(|closed| text.contains(closed.as_str()))
+    {
+        return Some(closed);
+    }
     if refusal.is_none() && !text.contains(LATER_FAULT) {
         return None;
     }
-    let faults = storage_faults();
     // Without a fault it is the text of a request, which an error may repeat.
     let (first, _) = faults.first()?;
     Some(refusal.map_or_else(
@@ -117,6 +134,12 @@ mod tests {
         let told = storage_fault_in(&format!("open the table: {LATER_FAULT}")).unwrap();
         assert!(told.starts_with("STORAGE_FAULT_LATCHED: "), "{told}");
         assert_eq!(storage_fault_in("STORAGE_FAULT_LATCHED: a title"), None);
+
+        // The words of the store itself are known behind those of any step, for a listed store.
+        let closed = closed_store_refusal("listed-once.redb");
+        let step = format!("graph '__commons__': {closed}");
+        assert_eq!(unread_row_refusal(&step), closed);
+        assert_eq!(storage_fault_in(&closed_store_refusal("other.redb")), None);
 
         // So does work that only read a row there; a read that may pass later has its own code.
         let told = unread_row_refusal(&format!("graph 'g': {LATER_FAULT}"));

@@ -243,6 +243,12 @@ def test_a_full_disk_turns_the_engine_not_ready(
             assert fault["state"] == "degraded" and fault["since_unix_ms"] > 0
         assert str(tmp_path) not in body
 
+        # A signed read needs the store of the nonces, which is on the same disk. The
+        # caller hears of the disk, and not that it is not signed in.
+        with pytest.raises(EngineResponseError) as unread:
+            engine.client.nodes.has("before")
+        assert CODE in str(unread.value), unread.value
+
         # Liveness stays, so that no supervisor restarts the engine in a loop.
         assert _probe(engine.address, "/healthz") == (200, "ok")
         assert engine.process.poll() is None
