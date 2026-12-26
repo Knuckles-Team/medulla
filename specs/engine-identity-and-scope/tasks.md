@@ -557,3 +557,8 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: WRITE_CONFLICT, ACCESS_DENIED, DELEGATION_INVALID, ENGINE_UNAVAILABLE.
   - Release: 3.3.6.
   - Accept: `cargo nextest run -p medulla-transaction-tests turn`.
+- [x] T3545 MEDULLA-IDENTITY-R760.10 Only the media runtime writes the rows of its records
+- [x] T3546 MEDULLA-IDENTITY-R023.17 A metadata label is judged where a label can stand, not in text
+- [x] T3547 MEDULLA-IDENTITY-R023.18 Only a typed node write makes or changes the record of a person
+- [x] T3548 MEDULLA-IDENTITY-R943 A changed right acts on the next read
+- [x] T3549 MEDULLA-IDENTITY-R944 Every way to read or write a row asks one rule
