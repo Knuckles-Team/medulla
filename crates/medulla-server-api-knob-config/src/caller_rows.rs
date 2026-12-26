@@ -1949,7 +1949,9 @@ pub struct CallerParts<'a> {
 
 /// The rows one part leaves, beside those the graph held under the same ids.
 pub struct PartRows {
+    /// What the graph held under the ids of the part.
     pub before: GraphSnapshot,
+    /// What the part leaves under them.
     pub after: GraphSnapshot,
 }
 

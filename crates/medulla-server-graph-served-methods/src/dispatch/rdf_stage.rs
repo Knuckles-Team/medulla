@@ -198,6 +198,28 @@ pub struct SealedStage {
     pub triples: u64,
     /// The SHA-256 the chunks hashed to.
     pub sha256: String,
+    /// Held until the commit is over.
+    pub closing: Closing,
+}
+
+/// The hold of one commit on its stage. While it lives no other call of this run closes the
+/// stage; it ends with the commit, however that ends.
+#[derive(Debug)]
+pub struct Closing(PathBuf);
+
+impl Closing {
+    /// `None` while another call holds the stage.
+    fn take(dir: PathBuf) -> Option<Self> {
+        // Dropping a hold gives the stage back, so none is made for a stage another call holds.
+        let free = closing().insert(dir.clone());
+        free.then(|| Self(dir))
+    }
+}
+
+impl Drop for Closing {
+    fn drop(&mut self) {
+        closing().remove(&self.0);
+    }
 }
 
 /// One writer at a time inside the process: stage calls are short file operations.
@@ -333,7 +355,8 @@ fn delete_bytes(dir: &Path, record: &mut StageRecord) {
 }
 
 /// Delete every stage of every principal under `root` that is older than the time to live:
-/// an open stage expires first (`Open` to `Aborted`), then its directory goes.
+/// an open stage expires first (`Open` to `Aborted`), then its directory goes. A sealed stage
+/// stays until its commit, or the ledger after a stop, says how it ended.
 pub fn expire_stale(root: &Path, now_secs: u64, ttl_secs: u64) {
     let _guard = lock();
     let Ok(principals) = std::fs::read_dir(root) else {
@@ -346,7 +369,10 @@ pub fn expire_stale(root: &Path, now_secs: u64, ttl_secs: u64) {
         for stage in stages.flatten() {
             let dir = stage.path();
             let stale = match read_record(&dir) {
-                Ok(Some(record)) => now_secs.saturating_sub(record.created_secs) >= ttl_secs,
+                Ok(Some(record)) => {
+                    record.state != RdfStageState::Sealed
+                        && now_secs.saturating_sub(record.created_secs) >= ttl_secs
+                }
                 _ => true,
             };
             if stale {
@@ -588,8 +614,14 @@ pub fn seal_stage(
     match verify_sealed(&dir, &mut record, limits, (chunk_count, sha256)) {
         Ok(held) => {
             write_record(&dir, &record)?;
-            closing().insert(dir.clone());
+            let closing = Closing::take(dir.clone()).ok_or_else(|| {
+                RdfStageRefusal::new(
+                    "RDF_STAGE_STATE_ILLEGAL",
+                    "another call is closing this stage",
+                )
+            })?;
             Ok(SealedStage {
+                closing,
                 graph: record.graph.clone(),
                 batches: (0..record.batches)
                     .map(|index| batch_path(&dir, index))
@@ -653,24 +685,19 @@ fn verify_sealed(
 
 /// Take over a stage that an earlier run of the engine sealed and did not close
 /// (MEDULLA-FEDERATED-QUERY-R747.8). The caller finds out whether its graph was written and then
-/// calls [`finish_stage`], or [`release_stage`] when it can not say. `false` for any other stage,
-/// one that a commit of this run is closing included.
+/// calls [`finish_stage`]; when it can not say, the stage stays as it was. `None` for any other
+/// stage, one that a commit of this run is closing included.
 pub fn take_interrupted(
     root: &Path,
     principal: &str,
     stage_id: &str,
     graph: &str,
-) -> Result<bool, RdfStageRefusal> {
+) -> Result<Option<Closing>, RdfStageRefusal> {
     let _guard = lock();
     let dir = stage_dir(root, principal, stage_id);
     let interrupted = read_record(&dir)?
         .is_some_and(|record| record.state == RdfStageState::Sealed && record.graph == graph);
-    Ok(interrupted && closing().insert(dir))
-}
-
-/// Leave a stage taken with [`take_interrupted`] as it was.
-pub fn release_stage(root: &Path, principal: &str, stage_id: &str) {
-    closing().remove(&stage_dir(root, principal, stage_id));
+    Ok(interrupted.then(|| Closing::take(dir)).flatten())
 }
 
 /// Close a sealed stage after its commit: `Committed` when it landed, `Aborted` when it was
@@ -696,7 +723,6 @@ pub fn finish_stage(
         abort_dir(&dir, record)?;
         RdfStageState::Aborted
     };
-    closing().remove(&dir);
     Ok(state)
 }
 
@@ -968,21 +994,22 @@ mod tests {
     fn a_stage_an_earlier_run_left_sealed_is_taken_over_once_and_closed() {
         let root = scratch("interrupted");
         let take = |id: &str| take_interrupted(&root, "p", id, "g").unwrap();
-        for (id, written, state) in [
+        for (id, written, ended) in [
             ("yes", true, RdfStageState::Committed),
             ("no", false, RdfStageState::Aborted),
         ] {
             put(&root, "p", id, 0, &line(1)).unwrap();
-            assert!(!take(id), "an open stage is not interrupted");
-            seal(&root, "p", id, 1, &sha(&line(1))).unwrap();
-            assert!(!take(id), "the commit of this run is under way");
-            // The commit of an earlier run is in no list of this one.
-            release_stage(&root, "p", id);
-            assert!(!take_interrupted(&root, "p", id, "other").unwrap());
-            assert!(take(id));
-            assert!(!take(id), "one caller closes it");
-            assert_eq!(finish_stage(&root, "p", id, written).unwrap(), state);
-            assert!(!take(id));
+            assert!(take(id).is_none(), "an open stage is not interrupted");
+            let sealed = seal(&root, "p", id, 1, &sha(&line(1))).unwrap();
+            assert!(take(id).is_none(), "the commit of this run is under way");
+            // The commit of an earlier run holds nothing in this one.
+            drop(sealed);
+            assert!(take_interrupted(&root, "p", id, "other").unwrap().is_none());
+            let held = take(id).unwrap();
+            assert!(take(id).is_none(), "one caller closes it");
+            assert_eq!(finish_stage(&root, "p", id, written).unwrap(), ended);
+            drop(held);
+            assert!(take(id).is_none());
             assert_eq!(files(top(&root), "batch-"), 0);
         }
         let _ = std::fs::remove_dir_all(top(&root));

@@ -25,8 +25,8 @@ use tokio::sync::RwLock;
 use super::parts::{Part, StageParts};
 use super::segments::StagedGraphSegments;
 use super::{
-    append_chunk, expire_stale, finish_stage, release_stage, seal_stage, stage_root,
-    take_interrupted, ChunkInput, RdfStageLimits, RdfStageRefusal, SealedStage,
+    append_chunk, expire_stale, finish_stage, seal_stage, stage_root, take_interrupted, ChunkInput,
+    RdfStageLimits, RdfStageRefusal, SealedStage,
 };
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
@@ -182,6 +182,25 @@ pub async fn handle_rdf_stage_commit(
     context: &VerifiedRequestContext,
     commit: StageCommitCall,
 ) -> Response {
+    // A deadline or a lost connection drops this request, but not a commit that began: the
+    // memory, the change event and the stage follow what the store wrote.
+    let (state, context) = (Arc::clone(state), context.clone());
+    let work = medulla_server_api::request_scope::task(async move {
+        commit_stage(&state, req_id, &context, commit).await
+    });
+    match tokio::spawn(work).await {
+        Ok(response) => response,
+        Err(error) => task_failed(req_id, error),
+    }
+}
+
+/// Seal the stage, commit it and close it.
+async fn commit_stage(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    context: &VerifiedRequestContext,
+    commit: StageCommitCall,
+) -> Response {
     let root = match staging_root_for_writer(
         state,
         req_id,
@@ -248,6 +267,26 @@ pub async fn handle_rdf_stage_commit(
         (batch_id.as_str(), replace),
     )
     .await;
+    // A failure after the transaction is not a refusal: the ledger says what was written.
+    let result = match result {
+        Ok(payload) => Ok(payload),
+        Err(refusal) => match recorded_report(state, &commit, &batch_id).await {
+            Ok(Some(payload)) => {
+                tracing::warn!(error = %refusal, "a staged commit landed and reported a failure");
+                Ok(payload)
+            }
+            Ok(None) => Err(refusal),
+            Err(error) => {
+                tracing::error!(error = %error, "the end of a staged commit is not known");
+                return Response::err(
+                    req_id,
+                    format!(
+                        "{refusal}; whether the graph was written is not known, send this commit again to ask"
+                    ),
+                );
+            }
+        },
+    };
     let landed = result.is_ok();
     let closed = {
         let (root, principal, stage_id) = (root, principal, commit.stage_id.clone());
@@ -255,11 +294,12 @@ pub async fn handle_rdf_stage_commit(
             finish_stage(&root, &principal, &stage_id, landed)
         })
         .await
+        .map_err(|error| error.to_string())
+        .and_then(|closed| closed.map_err(|refusal| refusal.message()))
     };
-    match closed {
-        Ok(Ok(_)) => {}
-        Ok(Err(refusal)) => return refuse(req_id, refusal),
-        Err(error) => return task_failed(req_id, error),
+    // The stage stays sealed then, and the same commit asks the ledger.
+    if let Err(error) = closed {
+        tracing::error!(error = %error, landed, "a stage could not be closed after its commit");
     }
     match result {
         Ok(payload) => {
@@ -268,6 +308,30 @@ pub async fn handle_rdf_stage_commit(
         }
         Err(message) => Response::err(req_id, message),
     }
+}
+
+/// The report the mutation ledger holds for the commit of this stage; `None` when its graph was
+/// not written.
+async fn recorded_report(
+    state: &Arc<RwLock<ServerState>>,
+    commit: &StageCommitCall,
+    batch_id: &str,
+) -> Result<Option<ResultPayload>, String> {
+    let persistence = timed_read(state).await.persistence.clone();
+    let persistence = persistence.ok_or_else(|| "a staged commit needs its store".to_string())?;
+    let name = medulla_kernel::persist::sanitize(&commit.graph);
+    let Some(record) = persistence.read_mutation_batch(&name, batch_id).await? else {
+        return Ok(None);
+    };
+    let result = record
+        .result_msgpack
+        .ok_or_else(|| "a staged commit receipt has no result".to_string())?;
+    let payload: ResultPayload =
+        rmp_serde::from_slice(&result).map_err(|error| error.to_string())?;
+    // A stage id used again after its first stage expired names that first commit too.
+    let same = matches!(&payload, ResultPayload::Json(report)
+        if report["request_sha256"].as_str().is_some_and(|sha| sha.eq_ignore_ascii_case(&commit.sha256)));
+    Ok(same.then_some(payload))
 }
 
 /// Close a stage that an earlier run of the engine left sealed (MEDULLA-FEDERATED-QUERY-R747.8):
@@ -281,35 +345,13 @@ async fn resolve_interrupted(
     commit: &StageCommitCall,
     batch_id: &str,
 ) -> Result<Option<ResultPayload>, String> {
-    if !take_interrupted(root, principal, &commit.stage_id, &commit.graph)
+    let Some(_closing) = take_interrupted(root, principal, &commit.stage_id, &commit.graph)
         .map_err(|refusal| refusal.message())?
-    {
+    else {
         return Ok(None);
-    }
-    let persistence = timed_read(state).await.persistence.clone();
-    let name = medulla_kernel::persist::sanitize(&commit.graph);
-    let recorded = match persistence {
-        Some(persistence) => persistence.read_mutation_batch(&name, batch_id).await,
-        None => Err("a staged commit needs its store".to_string()),
     };
-    let answer = recorded.and_then(|record| {
-        record
-            .map(|record| {
-                let result = record
-                    .result_msgpack
-                    .ok_or_else(|| "a staged commit receipt has no result".to_string())?;
-                rmp_serde::from_slice::<ResultPayload>(&result).map_err(|error| error.to_string())
-            })
-            .transpose()
-    });
-    let answer = match answer {
-        Ok(answer) => answer,
-        Err(error) => {
-            // Nothing is known about the graph, so the stage stays as it is.
-            release_stage(root, principal, &commit.stage_id);
-            return Err(error);
-        }
-    };
+    // When the ledger can not be read, nothing is known and the stage stays as it is.
+    let answer = recorded_report(state, commit, batch_id).await?;
     finish_stage(root, principal, &commit.stage_id, answer.is_some())
         .map_err(|refusal| refusal.message())?;
     answer.map(Some).ok_or_else(|| {
@@ -389,17 +431,7 @@ async fn audit_chunk(
 #[cfg(feature = "streaming")]
 async fn emit_commit_cdc(state: &Arc<RwLock<ServerState>>, commit: &StageCommitCall) {
     use medulla_server_cdc::cdc::CdcStateExt;
-    let (hub, core) = {
-        let current = timed_read(state).await;
-        (
-            current.cdc_hub().cloned(),
-            current
-                .registry
-                .get(&commit.graph)
-                .map(|entry| entry.core.clone()),
-        )
-    };
-    let (Some(hub), Some(core)) = (hub, core) else {
+    let Some(hub) = timed_read(state).await.cdc_hub().cloned() else {
         return;
     };
     let method = medulla_protocol_types::protocol::Method::RdfStageCommit {
@@ -409,13 +441,8 @@ async fn emit_commit_cdc(state: &Arc<RwLock<ServerState>>, commit: &StageCommitC
         chunk_count: commit.chunk_count,
         sha256: commit.sha256.clone(),
     };
-    medulla_server_cdc::cdc::emit_for_method(
-        &hub,
-        &core,
-        &commit.graph,
-        &method,
-        medulla_server_cdc::cdc::CdcPre::Skip,
-    );
+    // The commit put the graph out of memory, and its marker needs no row of it.
+    medulla_server_cdc::cdc::emit_marker(&hub, &commit.graph, &method);
 }
 
 #[cfg(not(feature = "streaming"))]

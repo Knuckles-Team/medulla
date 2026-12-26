@@ -1079,7 +1079,7 @@ pub fn capture_before(core: &GraphCore, method: &Method) -> CdcPre {
 /// `lines_per_file` budget. Re-exported so `medulla_server::cdc::emit_for_method`
 /// (every call site) is unchanged.
 mod dispatch;
-pub use dispatch::emit_for_method;
+pub use dispatch::{emit_for_method, emit_marker};
 
 /// Emit the privacy-safe category marker used by both the single-node mutation
 /// gateway and the sanitized Raft state machine. No occurrence or partition id is

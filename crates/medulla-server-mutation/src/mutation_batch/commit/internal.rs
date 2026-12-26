@@ -1282,7 +1282,7 @@ pub async fn commit_staged_graph_delta(
             max_total_bytes: request.max_total_bytes,
         })));
     let judged = began.elapsed();
-    let committed = persistence
+    let written = persistence
         .commit_mutation_batch_state_segments(
             &graph_fname,
             &batch,
@@ -1291,34 +1291,70 @@ pub async fn commit_staged_graph_delta(
             created_at_ms,
             true,
         )
-        .await?;
-    committed.validate()?;
-    let written = began.elapsed();
-    // The commit wrote rows the resident core does not hold: evict it here, at the one
-    // chokepoint, so the next read materializes the committed rows page by page.
-    let kept = {
-        let mut state = request.state.write().await;
-        let left = state.registry.evict_resident(request.graph);
-        let entry = state.registry.get(request.graph);
-        entry.filter(|_| !left).map(|entry| Arc::clone(&entry.core))
+        .await;
+    let committed = match written {
+        Ok(committed) => committed,
+        // An answer can be lost behind the transaction; then the ledger holds the batch.
+        Err(error) => match persistence
+            .read_mutation_batch(&graph_fname, request.batch_id)
+            .await
+        {
+            Ok(Some(record)) => medulla_protocol_types::mutation_batch::MutationBatchCommit {
+                identity: record.identity.clone(),
+                record,
+                replayed: false,
+            },
+            Ok(None) | Err(_) => return Err(error.into()),
+        },
     };
-    // The commons never leaves memory, so it takes the committed rows in one step.
+    let written = began.elapsed();
     drop(request.segments);
-    if let Some(core) = kept {
-        let (mut snapshot, version) = persistence
-            .read_authoritative_graph_snapshot(&graph_fname)
-            .await?
-            .ok_or_else(|| "the image of a staged commit is missing".to_string())?;
-        snapshot.ledger = core.get_ledger();
-        core.install_committed_snapshot(snapshot, version)?;
-    }
+    show_staged_commit(request.state, persistence, request.graph, &graph_fname).await;
     tracing::info!(
         judged_ms = judged.as_millis() as u64,
         transaction_ms = (written - judged).as_millis() as u64,
         shown_ms = (began.elapsed() - written).as_millis() as u64,
         "staged commit written"
     );
+    committed.validate()?;
     Ok(committed)
+}
+
+/// Bring the memory of a graph to what a staged commit wrote. The commit wrote rows the resident
+/// core does not hold, so the graph leaves memory and the next read materializes the committed
+/// rows page by page. The commons takes them in one step, and leaves memory like the others when
+/// that fails: the commit has landed, so a failure here is no refusal.
+async fn show_staged_commit(
+    state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
+    persistence: &Arc<dyn PersistenceBackend>,
+    graph: &str,
+    graph_fname: &str,
+) {
+    let kept = {
+        let mut state = state.write().await;
+        let left = state.registry.evict_resident(graph);
+        state.registry.handle(graph).filter(|_| !left)
+    };
+    let Some(kept) = kept else { return };
+    let shown = async {
+        let (mut snapshot, version) = persistence
+            .read_authoritative_graph_snapshot(graph_fname)
+            .await?
+            .ok_or_else(|| "the image of a staged commit is missing".to_string())?;
+        snapshot.ledger = kept.core.get_ledger();
+        kept.core.install_committed_snapshot(snapshot, version)
+    };
+    if let Err(error) = shown.await {
+        use medulla_kernel::lock_recovery::WriteRecovery as _;
+        tracing::error!(error = %error, "a staged commit landed and its graph is loaded again");
+        let mut state = state.write().await;
+        if let Some(manifest) = state.registry.materialization_handle(graph) {
+            manifest
+                .write_recovering("the manifest of a graph a staged commit wrote")
+                .fail(true);
+        }
+        state.registry.evict_resident_if_current(&kept);
+    }
 }
 
 #[cfg(test)]
@@ -1515,8 +1551,9 @@ mod tests {
     /// The rows as they stand, at the version the probe reports.
     async fn base(
         state: &tokio::sync::RwLock<medulla_server_api::state::ServerState>,
+        graph: &str,
     ) -> super::super::StagedBase {
-        let core = state.read().await.registry.get("staged-graph").map_or_else(
+        let core = state.read().await.registry.get(graph).map_or_else(
             || Arc::new(GraphCore::new()),
             |entry| Arc::clone(&entry.core),
         );
@@ -1631,8 +1668,19 @@ mod tests {
         clustered: bool,
         max_total_bytes: u64,
     ) -> Result<MutationBatchCommit, String> {
+        let how = (replace, clustered, max_total_bytes);
+        run_on("staged-graph", backend, state, segments, how).await
+    }
+
+    async fn run_on(
+        graph: &str,
+        backend: &Arc<StagedProbe>,
+        state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
+        segments: &Segments,
+        (replace, clustered, max_total_bytes): (bool, bool, u64),
+    ) -> Result<MutationBatchCommit, String> {
         let persistence: Arc<dyn PersistenceBackend> = backend.clone();
-        let base = base(state).await;
+        let base = base(state, graph).await;
         commit_staged_graph_delta(StagedGraphCommitRequest {
             persistence: Some(&persistence),
             state,
@@ -1640,7 +1688,7 @@ mod tests {
                 request_id: 1,
                 principal: Some("agent:staged-test"),
             },
-            graph: "staged-graph",
+            graph,
             tenant: "tenant-staged",
             batch_id: "staged-batch-1",
             result: &ResultPayload::Bool(true),
@@ -1667,6 +1715,30 @@ mod tests {
                 other => panic!("a removal segment holds only RemoveNode, not {other:?}"),
             })
             .collect()
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R747.8
+    #[tokio::test]
+    async fn a_commons_that_can_not_be_shown_after_its_commit_is_loaded_again() {
+        // The probe refuses the whole image, which the commons takes after a commit.
+        let backend = StagedProbe::new(vec![vec!["old".to_string()]]);
+        let state = serving_state();
+        let staged = set(vec![staged_segment(0)]);
+        let commit = run_on(
+            "__commons__",
+            &backend,
+            &state,
+            &staged,
+            (true, false, u64::MAX),
+        )
+        .await
+        .unwrap();
+        assert!(!commit.replayed);
+        assert_eq!(backend.commits.load(Ordering::SeqCst), 1);
+        // The old rows are out of memory and the next access loads the stored ones.
+        let state = state.read().await;
+        assert!(!state.registry.is_resident("__commons__"));
+        assert!(state.registry.prepare_lazy_open("__commons__").is_some());
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R879.3
@@ -1744,7 +1816,7 @@ mod tests {
         system: bool,
     ) -> Result<MutationBatchCommit, String> {
         let persistence: Arc<dyn PersistenceBackend> = backend.clone();
-        let base = base(state).await;
+        let base = base(state, "staged-graph").await;
         commit_staged_graph_delta(StagedGraphCommitRequest {
             persistence: Some(&persistence),
             state,
@@ -1792,7 +1864,7 @@ mod tests {
         let (state, backend) = (serving_state(), StagedProbe::new(Vec::new()));
         let segments = set(vec![staged_segment(0)]);
         let persistence: Arc<dyn PersistenceBackend> = backend.clone();
-        let base = base(&state).await;
+        let base = base(&state, "staged-graph").await;
         {
             let state = state.read().await;
             change(&state.registry.get("staged-graph").unwrap().core);

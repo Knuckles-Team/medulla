@@ -201,3 +201,157 @@ async fn each_oversized_body_refuses_with_the_limit_and_the_alternative() {
     let store = oversized_body_refusal("graph-store write", over.len(), limit, STAGE_ALTERNATIVE);
     assert!(store.contains(&limit.to_string()) && store.contains("use RdfStageChunk"));
 }
+
+/// A served state whose graphs are stored, with the stage `s1` held for `GRAPH`.
+async fn stored(dir: &std::path::Path) -> Arc<RwLock<ServerState>> {
+    let state = served(dir).await;
+    let graphs = dir.join("graphs");
+    std::fs::create_dir_all(&graphs).unwrap();
+    state.write().await.persistence = Some(Arc::new(
+        medulla_persistence::redb_backend::RedbBackend::open(
+            graphs.to_string_lossy().into_owned(),
+            64,
+        )
+        .unwrap(),
+    ));
+    let held = send(&state, OWNER, 1, chunk(0)).await;
+    assert!(held.error.is_none(), "{:?}", held.refusal_text());
+    state
+}
+
+/// The commit of the one chunk of [`stored`].
+fn right_commit() -> Method {
+    use sha2::Digest;
+    let Method::RdfStageChunk { body, .. } = chunk(0) else {
+        unreachable!("a chunk")
+    };
+    Method::RdfStageCommit {
+        stage_id: "s1".into(),
+        graph: GRAPH.into(),
+        mode: "replace".into(),
+        chunk_count: 1,
+        sha256: hex::encode(sha2::Sha256::digest(&body)),
+    }
+}
+
+/// The record files of the stages held under `dir`.
+fn records(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let list = |dir: &std::path::Path| -> Vec<_> {
+        std::fs::read_dir(dir).map_or_else(
+            |_| Vec::new(),
+            |entries| entries.flatten().map(|entry| entry.path()).collect(),
+        )
+    };
+    list(&dir.join("rdf-stage"))
+        .iter()
+        .flat_map(|principal| list(principal))
+        .map(|stage| stage.join("state.json"))
+        .collect()
+}
+
+/// Wait until the one stage under `dir` is in `state`.
+async fn stage_is(dir: &std::path::Path, state: &str) {
+    let named = format!("\"{state}\"");
+    for _ in 0..2_000 {
+        if records(dir)
+            .iter()
+            .any(|record| std::fs::read_to_string(record).is_ok_and(|text| text.contains(&named)))
+        {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the stage never was {state}");
+}
+
+/// The stored rows are the new ones, no old row is in memory, and one change event went out.
+async fn the_commit_is_seen(state: &Arc<RwLock<ServerState>>) {
+    let current = state.read().await;
+    let persistence = current.persistence.clone().unwrap();
+    assert!(!current.registry.is_resident(GRAPH));
+    #[cfg(feature = "streaming")]
+    {
+        use medulla_server_cdc::cdc::CdcStateExt;
+        let read = current.cdc_hub().unwrap().read(GRAPH, 0, 10);
+        assert_eq!(read.events.len(), 1, "one event for one commit");
+    }
+    drop(current);
+    let (stored, _) = persistence
+        .read_authoritative_graph_snapshot(&medulla_kernel::persist::sanitize(GRAPH))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!stored.nodes.is_empty());
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R747.8
+#[tokio::test(flavor = "multi_thread")]
+async fn a_commit_whose_request_is_dropped_ends_whole_and_its_stage_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = stored(dir.path()).await;
+    // Another writer holds the graph, so the commit waits past the deadline of its request.
+    let lane = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(GRAPH).await;
+    let mut request = Box::pin(send(&state, OWNER, 2, right_commit()));
+    tokio::select! {
+        response = &mut request => panic!("answered early: {:?}", response.refusal_text()),
+        () = stage_is(dir.path(), "Sealed") => {}
+    }
+    drop(request);
+
+    // While it runs, the same commit is told that the stage is sealed.
+    let again = send(&state, OWNER, 3, right_commit()).await;
+    let text = again.refusal_text().expect("a refusal");
+    assert!(
+        text.contains("RDF_STAGE_STATE_ILLEGAL") && text.contains("Sealed"),
+        "{text}"
+    );
+
+    drop(lane);
+    stage_is(dir.path(), "Committed").await;
+    // The event follows the stage.
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    the_commit_is_seen(&state).await;
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R747.8
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stage_does_not_expire_under_its_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = stored(dir.path()).await;
+    let lane = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(GRAPH).await;
+    let mut request = Box::pin(send(&state, OWNER, 2, right_commit()));
+    tokio::select! {
+        response = &mut request => panic!("answered early: {:?}", response.refusal_text()),
+        () = stage_is(dir.path(), "Sealed") => {}
+    }
+
+    // The stage is older than its time to live, and a chunk of another stage clears old ones.
+    let record = records(dir.path()).remove(0);
+    let mut held: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&record).unwrap()).unwrap();
+    held["created_secs"] = 1.into();
+    std::fs::write(&record, serde_json::to_vec(&held).unwrap()).unwrap();
+    let Method::RdfStageChunk {
+        media_type,
+        body,
+        seq,
+        ..
+    } = chunk(0)
+    else {
+        unreachable!("a chunk")
+    };
+    let other = Method::RdfStageChunk {
+        stage_id: "s2".into(),
+        seq,
+        media_type,
+        body,
+    };
+    let other = send(&state, OWNER, 3, other).await;
+    assert!(other.error.is_none(), "{:?}", other.refusal_text());
+
+    drop(lane);
+    let answer = request.await;
+    assert!(answer.error.is_none(), "{:?}", answer.refusal_text());
+    stage_is(dir.path(), "Committed").await;
+    the_commit_is_seen(&state).await;
+}

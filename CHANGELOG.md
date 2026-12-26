@@ -65,7 +65,8 @@ one bound with `VALUES` or a filter, reads the graphs' own statements alone. The
 A chunked RDF import no longer holds its whole graph during the commit: the triples are sorted by
 subject into files and the rows are built one part at a time. The commit needs about six times the
 bytes of the import as free disk and refuses `RDF_STAGE_NO_SPACE` without it. A stage whose commit
-a stop of the engine cut off now says after the restart whether its graph was written
+a stop of the engine cut off now says after the restart whether its graph was written, and a
+commit that began ends whole when its request meets a deadline
 (MEDULLA-FEDERATED-QUERY-R747.6, MEDULLA-FEDERATED-QUERY-R747.8).
 
 The readings one call adds to an incident for one series are one `HealthAnomaly` row with all of

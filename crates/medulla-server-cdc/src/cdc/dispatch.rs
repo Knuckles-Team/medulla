@@ -60,7 +60,7 @@ pub fn emit_for_method(hub: &CdcHub, core: &GraphCore, graph: &str, method: &Met
         // self-translates into `Method::AddNode` in `dispatch.rs` BEFORE ever
         // reaching `commit_mutation`, so the REAL CDC event for a registration is
         // AddNode's own (`srv:<name>`, AddNode/UpdateNode kind). ──
-        (m, _) => emit_marker_if_known(hub, graph, m),
+        (m, _) => emit_marker(hub, graph, m),
     }
 }
 
@@ -100,7 +100,7 @@ fn emit_mutating_served_modality(
 /// The trailing fallback of [`emit_for_method`]'s dispatch: emit the reserved marker
 /// event for `method` if [`marker_event_id`] classifies it as one, else no-op. Split
 /// out so the outer tuple match stays under the complexity cap.
-fn emit_marker_if_known(hub: &CdcHub, graph: &str, method: &Method) {
+pub fn emit_marker(hub: &CdcHub, graph: &str, method: &Method) {
     if let Some(marker) = marker_event_id(method) {
         hub.emit(
             graph,
