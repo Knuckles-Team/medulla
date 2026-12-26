@@ -7,16 +7,14 @@
 //! result is a [`TaskPlanProposal`] that [`super::plan_explicit_tasks`]
 //! canonicalizes: the one canonicalizer and the one cycle check.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
 use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::start_order::MAX_PLAN_STEPS;
 
-use super::{
-    error, valid_id, AggregationOp, TaskPlanAggregation, TaskPlanProposal, TaskPlanTask,
-    MAX_CONCURRENCY,
-};
+use super::{error, valid_id, AggregationOp, TaskPlanAggregation, TaskPlanProposal, TaskPlanTask};
 use medulla_decision_statistical_types::decision::knob_families::task_plan::SPECIALIST_MIN_SCORE;
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
 
@@ -40,7 +38,7 @@ pub struct DecomposeSubtask {
     pub id: String,
     pub text: String,
     #[serde(default)]
-    pub depends_on: BoundedVec<String, 64>,
+    pub depends_on: BoundedVec<String, MAX_PLAN_STEPS>,
     /// The shape of this subtask's answer; equal schemas let the output vote.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer_schema: Option<String>,
@@ -55,7 +53,7 @@ pub struct DecomposeSubtask {
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct DecomposeFacts {
     pub output_task_id: String,
-    pub subtasks: BoundedVec<DecomposeSubtask, 64>,
+    pub subtasks: BoundedVec<DecomposeSubtask, MAX_PLAN_STEPS>,
 }
 
 /// The knobs decomposition reads, resolved from the pinned decision policy.
@@ -63,6 +61,8 @@ pub struct DecomposeFacts {
 pub struct DecomposeKnobs {
     /// `task_plan.specialist_min_score` in millionths.
     pub specialist_min_score_micros: i64,
+    /// The bounds of the plan.
+    pub limits: super::PlanLimits,
 }
 
 impl DecomposeKnobs {
@@ -75,6 +75,7 @@ impl DecomposeKnobs {
         };
         Self {
             specialist_min_score_micros: micros,
+            limits: super::PlanLimits::from_policy(policy),
         }
     }
 
@@ -84,36 +85,12 @@ impl DecomposeKnobs {
     }
 }
 
-/// The ids whose transitive `depends_on` closure is empty: a task with no
-/// dependency, or a dependency set that is empty after closure. A dependency
-/// on an unknown id keeps the closure non-empty, so the later missing
-/// dependency check refuses it instead of this count hiding it.
+/// The ids of the tasks that wait for no other task.
 pub fn independent_ids(tasks: &[TaskPlanTask]) -> BTreeSet<&str> {
-    let direct: BTreeMap<&str, &[String]> = tasks
+    tasks
         .iter()
-        .map(|task| (task.task_id.as_str(), task.depends_on.as_slice()))
-        .collect();
-    let closure_empty = |start: &str| {
-        let mut seen = BTreeSet::new();
-        let mut pending: Vec<&str> = direct
-            .get(start)
-            .into_iter()
-            .flat_map(|d| d.iter())
-            .map(String::as_str)
-            .collect();
-        while let Some(id) = pending.pop() {
-            if seen.insert(id) {
-                if let Some(next) = direct.get(id) {
-                    pending.extend(next.iter().map(String::as_str));
-                }
-            }
-        }
-        seen.is_empty()
-    };
-    direct
-        .keys()
-        .copied()
-        .filter(|id| closure_empty(id))
+        .filter(|task| task.depends_on.is_empty())
+        .map(|task| task.task_id.as_str())
         .collect()
 }
 
@@ -173,6 +150,8 @@ pub fn decompose_task(
             duration_ms: None,
             priority_weight: None,
             reasoning: None,
+            agent: None,
+            changes: None,
             foreach: None,
         });
     }
@@ -198,7 +177,7 @@ pub fn decompose_task(
     Ok(TaskPlanProposal {
         tasks: BoundedVec::new(tasks).map_err(|detail| error("PLAN_BOUNDS", detail))?,
         output_task_id: facts.output_task_id.clone(),
-        max_concurrency: count.clamp(1, usize::from(MAX_CONCURRENCY)) as u16,
+        max_concurrency: knobs.limits.places(count),
         max_steps,
         final_artifact: None,
     })

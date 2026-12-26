@@ -13,9 +13,9 @@ use medulla_ingestion_types::skill_plan::{
 use medulla_types_contract::contract::{BoundedVec, Digest256, ServerErrorCode};
 use {
     medulla_decision_program_types::decision::task_plan::plan_explicit_tasks,
+    medulla_decision_program_types::decision::task_plan::PlanLimits,
     medulla_decision_program_types::decision::task_plan::TaskPlanProposal,
     medulla_decision_program_types::decision::task_plan::TaskPlanTask,
-    medulla_decision_program_types::decision::task_plan::MAX_CONCURRENCY,
 };
 
 const STEPS_HEADING: &str = "## Steps";
@@ -179,7 +179,7 @@ fn task_of(step: &ParsedStep<'_>) -> Result<TaskPlanTask, SkillPlanRefusal> {
         task_id: step.id.to_string(),
         prompt: step.instruction.to_string(),
         depends_on: BoundedVec::new(after)
-            .map_err(|_| SkillPlanRefusal::TypeUnsupported("more than 64 dependencies".into()))?,
+            .map_err(|_| SkillPlanRefusal::TypeUnsupported("too many dependencies".into()))?,
         call: None,
         aggregation: None,
         assignee: step.capability.map(str::to_string),
@@ -190,6 +190,8 @@ fn task_of(step: &ParsedStep<'_>) -> Result<TaskPlanTask, SkillPlanRefusal> {
         duration_ms: None,
         priority_weight: None,
         reasoning: None,
+        agent: None,
+        changes: None,
         foreach: None,
     })
 }
@@ -199,9 +201,9 @@ fn proposal_of(steps: &[ParsedStep<'_>]) -> Result<TaskPlanProposal, SkillPlanRe
     let count = u16::try_from(steps.len()).unwrap_or(u16::MAX);
     Ok(TaskPlanProposal {
         tasks: BoundedVec::new(tasks)
-            .map_err(|_| SkillPlanRefusal::TypeUnsupported("more than 64 steps".to_string()))?,
+            .map_err(|_| SkillPlanRefusal::TypeUnsupported("too many steps".to_string()))?,
         output_task_id: steps[steps.len() - 1].id.to_string(),
-        max_concurrency: count.min(MAX_CONCURRENCY),
+        max_concurrency: PlanLimits::default().places(steps.len()),
         max_steps: count,
         final_artifact: None,
     })

@@ -32797,6 +32797,23 @@ class ReasoningSetting(BaseModel):
     wish: ReasoningWish | None = None
 
 
+class StepAgent(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    agent_id: str
+    definition_digest: str
+    version: str
+
+
+class PlanStepStart(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    agent: StepAgent | None = None
+    plan_digest: str
+    run_id: str
+    task_id: str
+
+
 class StepReasoning(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -32868,6 +32885,16 @@ class StepTimetable(BaseModel):
     widest_round: Annotated[int, Field(ge=0, le=65535)]
 
 
+class PlanLimits(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    max_concurrency: Annotated[int, Field(ge=0, le=65535)]
+    max_expanded_calls: Annotated[int, Field(ge=0)]
+    max_prompt_bytes: Annotated[int, Field(ge=0)]
+    max_tasks: Annotated[int, Field(ge=0, le=65535)]
+    max_total_prompt_bytes: Annotated[int, Field(ge=0)]
+
+
 class TaskPlan(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -32876,18 +32903,19 @@ class TaskPlan(BaseModel):
     final_artifact: FinalArtifactDecl | None = None
     horizons: HorizonPartition | None = None
     input_digest: str
+    limits: PlanLimits | None = None
     max_concurrency: Annotated[int, Field(ge=0, le=65535)]
     max_steps: Annotated[int, Field(ge=0, le=65535)]
     output_task_id: str
     plan_digest: str
     policy_digest: str
     policy_revision: str
-    reasoning: Annotated[list[StepSetting], Field(max_length=64)] = Field(
+    reasoning: Annotated[list[StepSetting], Field(max_length=10000)] = Field(
         default_factory=list
     )
     skill_trees: BoundedVec_TaskSkillTree_64 | None = None
     start_order: StartOrder | None = None
-    tasks: BoundedVec_TaskPlanTask_64
+    tasks: BoundedVec_TaskPlanTask_10000
     total_tasks: Annotated[int, Field(ge=0, le=65535)]
     trajectory: TrajectoryDecision | None = None
 
@@ -33643,7 +33671,7 @@ class TaskPlanProposal(BaseModel):
     max_concurrency: Annotated[int, Field(ge=0, le=65535)]
     max_steps: Annotated[int, Field(ge=0, le=65535)]
     output_task_id: str
-    tasks: BoundedVec_TaskPlanTask_64
+    tasks: BoundedVec_TaskPlanTask_10000
 
 
 class TaskPlanBranchKind(str, Enum):
@@ -33715,13 +33743,15 @@ class ApprovalSpec(BaseModel):
 class TaskPlanTask(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    agent: StepAgent | None = None
     aggregation: TaskPlanAggregation | None = None
     approval: ApprovalSpec | None = None
     assignee: str | None = None
     branch: BranchSpec | None = None
     call: TaskPlanCall | None = None
+    changes: bool | None = None
     decision: DecisionSpec | None = None
-    depends_on: BoundedVec_string_64 = Field(default_factory=list)
+    depends_on: BoundedVec_string_10000 = Field(default_factory=list)
     duration_ms: Annotated[int, Field(ge=0)] | None = None
     foreach: TaskPlanForeach | None = None
     join: JoinSpec | None = None
@@ -34960,6 +34990,23 @@ class TypedValueSkillUpgrade(BaseModel):
     value: SkillUpgradeRequest
 
 
+class WorkflowStart(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    content_digest: str
+    max_concurrency: Annotated[int, Field(ge=0, le=65535)] | None = None
+    registration: WorkflowRegistrationEntry | None = None
+    version: str
+    workflow_id: str
+
+
+class TypedValueWorkflow(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    type: Literal["workflow"]
+    value: WorkflowStart
+
+
 class EntryTrust(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -35232,6 +35279,7 @@ TypedValue = Annotated[
     | TypedValueThoughtSearch
     | TypedValueToolAssignment
     | TypedValueToolSet
+    | TypedValueWorkflow
     | TypedValueTopology
     | TypedValueRewardDecomposition
     | TypedValueCurriculumPromotion
@@ -36359,7 +36407,9 @@ BoundedVec_StatisticalDecisionRecord_256 = Annotated[
 ]
 
 
-BoundedVec_TaskPlanTask_64 = Annotated[list[TaskPlanTask], Field(max_length=64)]
+BoundedVec_TaskPlanTask_10000 = Annotated[list[TaskPlanTask], Field(max_length=10000)]
+
+BoundedVec_string_10000 = Annotated[list[str], Field(max_length=10000)]
 
 
 BoundedVec_TypedParam_16 = Annotated[list[TypedParam], Field(max_length=16)]
@@ -41289,8 +41339,11 @@ class WorkflowLifecycle(str, Enum):
 class WorkflowStep(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    agent: StepAgent | None = None
+    changes: bool | None = None
     depends_on: list[str] = Field(default_factory=list)
     duration_ms: Annotated[int, Field(ge=0)] | None = None
+    prompt: str | None = None
     reasoning: StepReasoning | None = None
     served_by: list[str] = Field(default_factory=list)
     step_id: str
@@ -41310,9 +41363,11 @@ class WorkflowRegistrationEntry(BaseModel):
     identity: WorkflowIdentity
     lifecycle: WorkflowLifecycle
     owner_scope: str
+    questions: list[str] = Field(default_factory=list)
     skills: list[WorkflowSkill] = Field(default_factory=list)
     steps: list[WorkflowStep] = Field(default_factory=list)
     steps_digest: str | None = None
+    summary: str | None = None
 
 
 class WorkflowRegistryOpRead(BaseModel):
@@ -50551,7 +50606,7 @@ __all__ = [
     "BoundedVec_SqlSourceCell_256",
     "BoundedVec_StatisticalDecisionRecord_256",
     "BoundedVec_SubagentAllowance_6",
-    "BoundedVec_TaskPlanTask_64",
+    "BoundedVec_TaskPlanTask_10000",
     "BoundedVec_TemplateFacts_8",
     "BoundedVec_TopologyAdmission_64",
     "BoundedVec_TypedParam_16",
@@ -50803,6 +50858,8 @@ __all__ = [
     "StartRound",
     "StepLengthBasis",
     "StepRank",
+    "PlanStepStart",
+    "StepAgent",
     "StepReasoning",
     "StepSetting",
     "StepTime",
@@ -56440,6 +56497,10 @@ __all__ = [
     "TypedValuePlanningAdmission",
     "TypedValueRetrievedEntries",
     "TypedValueSkillBinding",
+    "TypedValueWorkflow",
+    "WorkflowStart",
+    "PlanLimits",
+    "BoundedVec_string_10000",
     "TypedValueSkillPlanQuery",
     "TypedValueSkillUpgrade",
     "TypedValueSkillWorkflowDraft",

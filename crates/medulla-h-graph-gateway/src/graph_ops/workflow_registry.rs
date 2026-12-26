@@ -9,6 +9,7 @@
 //! `medulla-h-admin` and never reaches this module.
 
 use super::*;
+use medulla_decision_program_types::decision::task_plan::workflow::check_startable;
 use medulla_protocol_types_result_contract::result_contract::coordination::WorkflowRegistryRegister;
 use medulla_work_types_orchestration::orchestration::workflow_machine::WORKFLOW_MACHINE;
 use medulla_work_types_orchestration::orchestration::workflows::{
@@ -51,6 +52,8 @@ pub fn admit_registration(
     let identity = &registration.identity;
     registration.validate_steps()?;
     registration.validate_skills()?;
+    registration.validate_texts()?;
+    check_startable(registration)?;
     WorkflowRegistry::default()
         .register(identity.clone())
         .map_err(|error| refuse(error, "invalid workflow identity"))?;
@@ -64,6 +67,8 @@ pub fn admit_registration(
         identity: identity.clone(),
         owner_scope: tenant_scope.to_string(),
         lifecycle: registration.lifecycle,
+        summary: registration.summary.clone(),
+        questions: registration.questions.clone(),
         steps: registration.steps.clone(),
         steps_digest: registration.digest_of_steps(),
         skills: registration.skills.clone(),
@@ -89,6 +94,8 @@ pub fn admit_registration(
             if stored.lifecycle == entry.lifecycle
                 && stored.skills == entry.skills
                 && stored.steps == entry.steps
+                && stored.summary == entry.summary
+                && stored.questions == entry.questions
             {
                 return Ok(Admitted::Same(entry));
             }

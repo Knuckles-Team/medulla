@@ -4,6 +4,57 @@
 
 use crate::decision::knobs::{KnobSafety, KnobSpec, KnobValue};
 
+/// The most tasks one plan may hold (MEDULLA-DECISION-ENGINE-R134.111.27).
+pub const MAX_TASKS: KnobSpec = KnobSpec {
+    name: "task_plan.max_tasks",
+    unit: "tasks",
+    default: KnobValue::Integer(1_000),
+    min: KnobValue::Integer(1),
+    max: KnobValue::Integer(10_000),
+    safety: KnobSafety::Tunable,
+};
+
+/// The most tasks of one plan that may run side by side.
+pub const MAX_CONCURRENCY: KnobSpec = KnobSpec {
+    name: "task_plan.max_concurrency",
+    unit: "tasks",
+    default: KnobValue::Integer(256),
+    min: KnobValue::Integer(1),
+    max: KnobValue::Integer(10_000),
+    safety: KnobSafety::Tunable,
+};
+
+/// The most bytes of one prompt.
+pub const MAX_PROMPT_BYTES: KnobSpec = KnobSpec {
+    name: "task_plan.max_prompt_bytes",
+    unit: "bytes",
+    default: KnobValue::Integer(1_048_576),
+    min: KnobValue::Integer(256),
+    max: KnobValue::Integer(8_388_608),
+    safety: KnobSafety::Tunable,
+};
+
+/// The most bytes of all prompts and call arguments of one plan together.
+pub const MAX_TOTAL_PROMPT_BYTES: KnobSpec = KnobSpec {
+    name: "task_plan.max_total_prompt_bytes",
+    unit: "bytes",
+    default: KnobValue::Integer(4_194_304),
+    min: KnobValue::Integer(256),
+    max: KnobValue::Integer(16_777_216),
+    safety: KnobSafety::Tunable,
+};
+
+/// The most calls one plan expands to: a foreach step counts its `max_items`, every other tool
+/// step counts one.
+pub const MAX_EXPANDED_CALLS: KnobSpec = KnobSpec {
+    name: "task_plan.max_expanded_calls",
+    unit: "calls",
+    default: KnobValue::Integer(10_000),
+    min: KnobValue::Integer(1),
+    max: KnobValue::Integer(100_000),
+    safety: KnobSafety::Tunable,
+};
+
 /// The lowest `Q32` specialist score, as a fraction, that qualifies.
 pub const SPECIALIST_MIN_SCORE: KnobSpec = KnobSpec {
     name: "task_plan.specialist_min_score",
@@ -100,7 +151,7 @@ pub const HORIZON_MAX_STEPS: KnobSpec = KnobSpec {
     unit: "steps",
     default: KnobValue::Integer(8),
     min: KnobValue::Integer(1),
-    max: KnobValue::Integer(64),
+    max: KnobValue::Integer(10_000),
     safety: KnobSafety::Tunable,
 };
 
@@ -116,6 +167,11 @@ pub const HORIZON_CREDIT_CEILING: KnobSpec = KnobSpec {
 
 /// Every `task_plan.*`, `skill_plan.*` and `horizon.*` knob, each `Tunable`.
 pub const KNOBS: &[KnobSpec] = &[
+    MAX_TASKS,
+    MAX_CONCURRENCY,
+    MAX_PROMPT_BYTES,
+    MAX_TOTAL_PROMPT_BYTES,
+    MAX_EXPANDED_CALLS,
     HORIZON_MAX_STEPS,
     HORIZON_CREDIT_CEILING,
     WEIGHT_SCALE,

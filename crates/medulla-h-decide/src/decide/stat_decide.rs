@@ -323,9 +323,17 @@ pub(super) async fn serve(
             telemetry::Stage::Candidates,
             &family,
             verified.tenant(),
-            medulla_h_decide_families::decide::family::task_context::with_task_context(
-                state, verified, request,
-            ),
+            async {
+                let request =
+                    medulla_h_decide_families::decide::family::workflow_plan::with_workflow(
+                        state, verified, request,
+                    )
+                    .await?;
+                medulla_h_decide_families::decide::family::task_context::with_task_context(
+                    state, verified, request,
+                )
+                .await
+            },
         )
         .await?
     } else if request.question.kind == QuestionKind::SkillEvolution {

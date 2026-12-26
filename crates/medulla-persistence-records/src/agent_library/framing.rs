@@ -17,6 +17,9 @@ use medulla_agent_types::agent_library::{
     AgentLibraryCurrentEntry, AgentLibraryLifecycle, AgentStop,
 };
 use medulla_agent_types::agent_template::AgentTemplateEntry;
+use medulla_types_contract::plan_step::{
+    StepAgent, AGENT_DIGEST_CHANGED, AGENT_TAKES_NO_NEW_WORK, AGENT_UNKNOWN,
+};
 
 use super::super::agent_component::{component_tables, ComponentLayer};
 use super::super::agent_graph::{graph_tables, GraphLayer};
@@ -346,6 +349,39 @@ impl AgentLibraryStore {
             entry,
             takes_no_new_work,
         }))
+    }
+
+    /// Refuse a step whose agent is not published any more, has another version or definition than
+    /// the step names, or takes no new work (MEDULLA-DECISION-ENGINE-R134.111.26). The refusal
+    /// names the version the library has now, which every reader of the tenant may see.
+    pub fn check_step_agents(
+        &self,
+        tenant_id: &str,
+        agents: &BTreeSet<StepAgent>,
+    ) -> Result<(), String> {
+        if agents.is_empty() {
+            return Ok(());
+        }
+        let work = NewWork::new(self, tenant_id, false)?;
+        for asked in agents {
+            let id = &asked.agent_id;
+            let entry = work
+                .agent(id, |_| true)?
+                .filter(|entry| entry.lifecycle == AgentLibraryLifecycle::Published)
+                .ok_or_else(|| format!("{AGENT_UNKNOWN}: no agent '{id}' is published"))?;
+            if entry.version != asked.version || entry.definition_digest != asked.definition_digest
+            {
+                return Err(format!(
+                    "{AGENT_DIGEST_CHANGED}: agent '{id}' has version {} with definition {}, and \
+                     the step names version {} with {}",
+                    entry.version, entry.definition_digest, asked.version, asked.definition_digest
+                ));
+            }
+            if let Some(stop) = work.stop_of(&entry)? {
+                return Err(format!("{AGENT_TAKES_NO_NEW_WORK}: {}", stop.refusal()));
+            }
+        }
+        Ok(())
     }
 
     /// The published agents whose system prompt is one of `prompts`.

@@ -16,8 +16,12 @@ use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
 use serde::{Deserialize, Serialize};
 
+/// Most steps one request may carry. It bounds the size of a request only; how large a plan may
+/// be is a value of the decision policy.
+pub const MAX_PLAN_STEPS: usize = 10_000;
+
 /// Most places a timetable is computed for.
-pub const MAX_PLACES: u16 = 256;
+pub const MAX_PLACES: u16 = MAX_PLAN_STEPS as u16;
 
 /// What the length of a step is taken from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,7 +152,7 @@ pub enum OrderRefusal {
     #[error("step {0} has a duration of zero")]
     ZeroDuration(String),
     /// No place, or more than [`MAX_PLACES`].
-    #[error("{0} places; a timetable is for 1 to 256")]
+    #[error("{0} places; a timetable is for 1 to {MAX_PLACES}")]
     Places(u16),
     /// More steps than a rank can name.
     #[error("the plan has more than 65535 steps")]
@@ -621,6 +625,9 @@ mod tests {
         );
         let one = [step("a", &[], None)];
         assert_eq!(timetable(&one, 0), Err(OrderRefusal::Places(0)));
-        assert_eq!(timetable(&one, 257), Err(OrderRefusal::Places(257)));
+        assert_eq!(
+            timetable(&one, MAX_PLACES + 1),
+            Err(OrderRefusal::Places(MAX_PLACES + 1))
+        );
     }
 }

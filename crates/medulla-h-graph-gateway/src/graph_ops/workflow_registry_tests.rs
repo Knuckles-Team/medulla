@@ -26,6 +26,8 @@ fn registration(identity: WorkflowIdentity) -> WorkflowRegistrationEntry {
         lifecycle: WorkflowLifecycle::Active,
         steps: Vec::new(),
         steps_digest: None,
+        summary: None,
+        questions: Vec::new(),
         skills: Vec::new(),
     }
 }

@@ -2513,3 +2513,28 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Outcome: `Read` must answer the stored steps and their digest.
   - Refusal triggers: INVALID_ARGUMENT.
   - Accept: `pytest tests/workflows/test_registry_served.py::test_a_registration_keeps_its_steps_and_refuses_a_plan_that_cannot_run -q`.
+- [ ] T1170 [US1] MEDULLA-DECISION-ENGINE-R134.111.26 A step of a plan names its agent by id, version and definition digest.
+  - Files: `crates/medulla-types-contract/src/plan_step.rs`, `crates/medulla-decision-program-types/src/decision/task_plan.rs`, `crates/medulla-persistence-records/src/agent_library/framing.rs`.
+  - Outcome: No plan must be answered or bound whose agent is absent, changed or stopped.
+  - Refusal triggers: AGENT_UNKNOWN, AGENT_DIGEST_CHANGED, AGENT_TAKES_NO_NEW_WORK, PLAN_AGENT_INVALID, STEP_KIND_CONFLICT.
+  - Accept: `pytest tests/orchestration/test_agent_plan_served.py::test_a_workflow_is_planned_by_its_identity_and_started_by_its_agents -q`.
+- [ ] T1171 [US1] MEDULLA-DECISION-ENGINE-R134.111.27 The bounds of a plan are values of the policy.
+  - Files: `crates/medulla-decision-program-types/src/decision/task_plan/limits.rs`, `crates/medulla-decision-program-types/src/decision/task_plan.rs`, `crates/medulla-decision-statistical-types/src/decision/knob_families/task_plan.rs`.
+  - Outcome: A plan within the bounds of the policy must be answered, whatever its size.
+  - Refusal triggers: PLAN_BOUNDS, PLAN_TEXT_BOUNDS, FOREACH_BOUNDS.
+  - Accept: `pytest tests/orchestration/test_agent_plan_served.py::test_a_plan_of_a_thousand_steps_is_answered_and_bound -q`.
+- [ ] T1172 [US1] MEDULLA-DECISION-ENGINE-R134.111.28 The engine checks the start of a step against the bound plan.
+  - Files: `crates/medulla-types-contract/src/plan_step.rs`, `crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/authorization.rs`.
+  - Outcome: A start that is not the bound plan must write nothing.
+  - Refusal triggers: PLAN_NOT_BOUND, PLAN_DIGEST_CHANGED, PLAN_STEP_UNKNOWN, AGENT_UNKNOWN, AGENT_DIGEST_CHANGED, AGENT_TAKES_NO_NEW_WORK, INVALID_ARGUMENT.
+  - Accept: `pytest tests/orchestration/test_agent_plan_served.py::test_a_workflow_is_planned_by_its_identity_and_started_by_its_agents -q`.
+- [ ] T1173 [US1] MEDULLA-DECISION-ENGINE-R134.111.29 A registered workflow is planned by its identity.
+  - Files: `crates/medulla-h-decide-families/src/decide/family/workflow_plan.rs`, `crates/medulla-decision-program-types/src/decision/task_plan/workflow.rs`, `medulla/decision_client.py`.
+  - Outcome: The plan must have exactly the stored steps.
+  - Refusal triggers: WORKFLOW_IDENTITY_UNKNOWN, WORKFLOW_UNAUTHORIZED, WORKFLOW_NOT_ACTIVE, WORKFLOW_NOT_STARTABLE, PLAN_PARAMETER_CONFLICT.
+  - Accept: `pytest tests/orchestration/test_agent_plan_served.py::test_a_workflow_is_planned_by_its_identity_and_started_by_its_agents -q`.
+- [ ] T1174 [US1] MEDULLA-DECISION-ENGINE-R166.9 A workflow registration can be started: its steps have prompts and agents.
+  - Files: `crates/medulla-work-types-orchestration/src/orchestration/workflows.rs`, `crates/medulla-h-graph-gateway/src/graph_ops/workflow_registry.rs`.
+  - Outcome: An active registration that names agents must have a plan.
+  - Refusal triggers: WORKFLOW_NOT_STARTABLE, AGENT_UNKNOWN, AGENT_DIGEST_CHANGED, AGENT_TAKES_NO_NEW_WORK, PLAN_AGENT_INVALID, INVALID_ARGUMENT.
+  - Accept: `pytest tests/orchestration/test_agent_plan_served.py::test_a_registration_that_names_agents_can_be_started_or_is_refused -q`.

@@ -34,6 +34,8 @@ pub mod modality;
 pub mod object_root_machine;
 #[allow(missing_docs)]
 pub mod paper_ingest;
+/// The agent of a plan step and the start of the step.
+pub mod plan_step;
 #[allow(missing_docs)]
 pub mod policy_source;
 #[allow(missing_docs)]

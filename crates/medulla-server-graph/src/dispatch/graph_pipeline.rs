@@ -65,9 +65,9 @@ use dispatch_helpers::*;
 use gateway::*;
 use graph_access::*;
 use graph_dispatch::dispatch_graph_op_inner;
-#[cfg(feature = "redb")]
-pub use graph_dispatch::work_item_for_engine;
 pub(super) use graph_dispatch::GraphOpRouting;
+#[cfg(feature = "redb")]
+pub use graph_dispatch::{current_plan_for_engine, work_item_for_engine};
 #[cfg(all(feature = "raft", feature = "modality-serving"))]
 use modality::*;
 use native_routes::*;
