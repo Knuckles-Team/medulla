@@ -745,7 +745,47 @@ def _task_plan_task(task: Mapping[str, Any]) -> dict[str, Any]:
     for key in ("duration_ms", "priority_weight"):
         if task.get(key) is not None:
             body[key] = task[key]
+    reasoning = task.get("reasoning")
+    if reasoning is not None:
+        body["reasoning"] = {"wish": _reasoning_wish(reasoning["wish"])}
+        if reasoning.get("model_profile") is not None:
+            body["reasoning"]["model_profile"] = reasoning["model_profile"]
     return body
+
+
+def _reasoning_wish(wish: Mapping[str, Any]) -> dict[str, Any]:
+    body = {"kind": wish["kind"]}
+    if wish["kind"] == "exact":
+        body["value"] = wish["value"]
+    return body
+
+
+def _step_settings(settings: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The chosen reasoning per step in Rust declaration order (R134.111.25)."""
+    out = []
+    for step in settings:
+        asked = step["setting"]
+        setting: dict[str, Any] = {}
+        if asked.get("wish") is not None:
+            setting["wish"] = _reasoning_wish(asked["wish"])
+        if asked.get("value") is not None:
+            setting["value"] = asked["value"]
+        setting["reason"] = asked["reason"]
+        out.append({"task_id": step["task_id"], "setting": setting})
+    return out
+
+
+def _start_order(order: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The start ranks in Rust declaration order (R134.111.23)."""
+    if order is None:
+        return None
+    return {
+        "basis": order["basis"],
+        "ranks": [
+            {"step_id": rank["step_id"], "rank": rank["rank"]}
+            for rank in order["ranks"]
+        ],
+    }
 
 
 def _condition_body(condition: Mapping[str, Any]) -> dict[str, Any]:
@@ -848,7 +888,8 @@ def _horizons(value: Mapping[str, Any] | None) -> dict[str, Any] | None:
 
 def _plan_digest(body: Mapping[str, Any], plan: Mapping[str, Any]) -> str:
     """``compute_plan_digest``: v1 bare, v2 with the derived chain and
-    horizons, v3 with those and the final-artifact declaration."""
+    horizons, v3 with those and the final-artifact declaration, v4 with those,
+    the start order and the reasoning settings."""
     from medulla.decision._digest import digest_text
 
     core = [
@@ -863,6 +904,13 @@ def _plan_digest(body: Mapping[str, Any], plan: Mapping[str, Any]) -> str:
     chain = _critical_chain(plan.get("critical_chain"))
     horizons = _horizons(plan.get("horizons"))
     final_artifact = body.get("final_artifact")
+    start_order = _start_order(plan.get("start_order"))
+    reasoning = _step_settings(plan.get("reasoning") or [])
+    if start_order is not None or reasoning:
+        return digest_text(
+            "eg/task-plan/v4",
+            [core, chain, horizons, final_artifact, start_order, reasoning],
+        )
     if final_artifact is not None:
         return digest_text("eg/task-plan/v3", [core, chain, horizons, final_artifact])
     if chain is None and horizons is None:
@@ -1012,6 +1060,9 @@ def verify_task_plan_receipt(
         branch = task.get("branch")
         if branch is not None and branch.get("exhaustive") is False:
             del branch["exhaustive"]
+    # ``TaskPlan::reasoning`` is skipped on the wire when no step states a wish.
+    if not plan.get("reasoning"):
+        plan.pop("reasoning", None)
     return _verify_task_plan_claims(plan, asked)
 
 
@@ -1933,17 +1984,21 @@ def usage_record(
     content: str | None = None,
     project_id: str = "",
     agent_id: str = "",
+    reasoning: dict[str, Any] | None = None,
+    first_word_ms: int | None = None,
 ) -> dict[str, Any]:
     """Build one ``UsageRecord`` for :func:`usage_append_op`.
 
     Only a SHA-256 digest of ``content`` (default: the run id) travels; the
     engine stamps the verified principal over ``principal``. ``project_id`` and
     ``agent_id`` are what a grouped rollup folds by (MEDULLA-DECISION-ENGINE-R801.9).
+    ``reasoning`` holds what is known of ``asked`` (the wish), ``chosen``, ``used`` and
+    ``tokens``; leave out what the model did not report (R801.10).
     """
     import hashlib
 
     digest = hashlib.sha256((content or run_id).encode("utf-8")).hexdigest()
-    return {
+    record: dict[str, Any] = {
         "schema_version": 1,
         "recorded_at_ms": recorded_at_ms,
         "child_id": child_id,
@@ -1961,6 +2016,11 @@ def usage_record(
         "project_id": project_id,
         "agent_id": agent_id,
     }
+    if reasoning is not None:
+        record["reasoning"] = reasoning
+    if first_word_ms is not None:
+        record["first_word_ms"] = first_word_ms
+    return record
 
 
 def correction_record_op(

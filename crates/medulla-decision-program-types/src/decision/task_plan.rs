@@ -8,7 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::reasoning::{ReasoningSetting, StepReasoning};
 use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_types_contract::start_order::{start_order, OrderedStep, StartOrder};
 
 use medulla_query_types::solve_scalar::digest_text;
 
@@ -151,6 +153,19 @@ pub struct TaskPlanTask {
     /// The step's priority weight in units of `task_plan.weight_scale` (R134.15).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority_weight: Option<u32>,
+    /// The wish for the reasoning of the model that runs this step
+    /// (MEDULLA-DECISION-ENGINE-R134.111.25). Only a step that a model runs has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<StepReasoning>,
+}
+
+/// The setting the engine chose for one step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct StepSetting {
+    pub task_id: String,
+    pub setting: ReasoningSetting,
 }
 
 /// The one typed artifact a plan's designated coordinator delivers
@@ -214,6 +229,16 @@ pub struct TaskPlan {
     /// the horizon limit has one horizon. The plan digest covers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub horizons: Option<horizon::HorizonPartition>,
+    /// The rank each step starts by, present on a served plan
+    /// (MEDULLA-DECISION-ENGINE-R134.111.23). A runner that takes the ready step with the
+    /// lowest rank whenever a place is free starts them the longest way first. The plan digest
+    /// covers it, so a run that goes on from a checkpoint keeps the order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_order: Option<StartOrder>,
+    /// The reasoning setting of each step that states a wish
+    /// (MEDULLA-DECISION-ENGINE-R134.111.25). The plan digest covers it.
+    #[serde(default, skip_serializing_if = "BoundedVec::is_empty")]
+    pub reasoning: BoundedVec<StepSetting, 64>,
     /// The trajectory decision the request asked for, when it asked for one
     /// (MEDULLA-DECISION-ENGINE-R140.104). It is not part of the plan digest:
     /// the executable body is the same with or without it.
@@ -293,6 +318,8 @@ pub const TASK_PLAN_REFUSALS: &[RefusalCode] = &[
     RefusalCode::new(CRITICAL_PATH_INVALID_DURATION),
     RefusalCode::new(CRITICAL_PATH_OVERFLOW),
     RefusalCode::new(horizon::HORIZON_UNSPLITTABLE),
+    RefusalCode::new(medulla_types_contract::reasoning::REASONING_VALUE_UNKNOWN),
+    RefusalCode::new(medulla_types_contract::reasoning::REASONING_VALUE_FORBIDDEN),
 ];
 
 fn error(code: &str, detail: impl std::fmt::Display) -> String {
@@ -335,6 +362,18 @@ fn canonical_task(task: &TaskPlanTask, bytes: &mut usize) -> Result<TaskPlanTask
     }
     control::check_kind(task)?;
     call::check_foreach_has_call(task)?;
+    if let Some(reasoning) = &task.reasoning {
+        if task.call.is_some() || control::control_fact(task).is_some() {
+            return Err(error(
+                STEP_KIND_CONFLICT,
+                format!(
+                    "{}: no model runs this step, so it has no reasoning",
+                    task.task_id
+                ),
+            ));
+        }
+        reasoning.wish.validate()?;
+    }
     let mut canonical = task.clone();
     control::canonicalize(task, &mut canonical)?;
     canonical.foreach = call::canonical_foreach(task)?;
@@ -455,6 +494,8 @@ pub fn plan_explicit_tasks(proposal: &TaskPlanProposal) -> Result<TaskPlan, Stri
         skill_trees: BoundedVec::default(),
         critical_chain: None,
         horizons: None,
+        start_order: None,
+        reasoning: BoundedVec::default(),
         trajectory: None,
         context: None,
     };
@@ -464,7 +505,8 @@ pub fn plan_explicit_tasks(proposal: &TaskPlanProposal) -> Result<TaskPlan, Stri
 
 /// The plan digest: the canonical body and policy, plus the critical chain when
 /// the plan carries one (R134.15) and the final-artifact declaration when the plan
-/// declares one (R134.101). A plan without any of them digests as before.
+/// declares one (R134.101). A plan with a start order or a reasoning setting digests all of
+/// them together (R134.111.23, R134.111.25); a plan without any of them digests as before.
 pub fn compute_plan_digest(plan: &TaskPlan) -> String {
     let body = (
         &plan.tasks,
@@ -475,7 +517,19 @@ pub fn compute_plan_digest(plan: &TaskPlan) -> String {
         &plan.policy_revision,
         &plan.policy_digest,
     );
-    if let Some(decl) = &plan.final_artifact {
+    if plan.start_order.is_some() || !plan.reasoning.is_empty() {
+        digest_text(
+            "eg/task-plan/v4",
+            &(
+                body,
+                &plan.critical_chain,
+                &plan.horizons,
+                &plan.final_artifact,
+                &plan.start_order,
+                &plan.reasoning,
+            ),
+        )
+    } else if let Some(decl) = &plan.final_artifact {
         digest_text(
             "eg/task-plan/v3",
             &(body, &plan.critical_chain, &plan.horizons, decl),
@@ -491,14 +545,40 @@ pub fn compute_plan_digest(plan: &TaskPlan) -> String {
 }
 
 /// The plan as `plan_explicit_tasks` derives it, without the engine-derived
-/// critical chain, horizons and run context a served plan adds.
+/// critical chain, horizons, start order, reasoning settings and run context a served plan adds.
 pub fn without_derived(plan: &TaskPlan) -> TaskPlan {
     let mut base = plan.clone();
     base.critical_chain = None;
     base.horizons = None;
+    base.start_order = None;
+    base.reasoning = BoundedVec::default();
     base.context = None;
     base.plan_digest = compute_plan_digest(&base);
     base
+}
+
+/// The steps of a plan as the start order reads them.
+pub fn ordered_steps(plan: &TaskPlan) -> Vec<OrderedStep> {
+    plan.tasks
+        .iter()
+        .map(|task| OrderedStep {
+            step_id: task.task_id.clone(),
+            depends_on: task.depends_on.as_slice().to_vec(),
+            duration_ms: task.duration_ms,
+            priority_weight: task.priority_weight,
+        })
+        .collect()
+}
+
+/// Attach the start order and the reasoning settings, before the critical chain and the
+/// horizons: those name the digest of the plan they were computed over, so a checkpoint of a
+/// horizon is bound to the order and the settings too.
+pub fn attach_run_settings(plan: &mut TaskPlan, reasoning: Vec<StepSetting>) -> Result<(), String> {
+    plan.start_order =
+        Some(start_order(&ordered_steps(plan)).map_err(|refused| error("PLAN_CYCLE", refused))?);
+    plan.reasoning = BoundedVec::new(reasoning).map_err(|detail| error("PLAN_BOUNDS", detail))?;
+    plan.plan_digest = compute_plan_digest(plan);
+    Ok(())
 }
 
 #[cfg(test)]

@@ -14,6 +14,7 @@ fn task(id: &str, deps: &[&str]) -> TaskPlanTask {
         approval: None,
         duration_ms: None,
         priority_weight: None,
+        reasoning: None,
         foreach: None,
     }
 }
@@ -201,6 +202,7 @@ fn maximum_bounded_chain_is_valid() {
             approval: None,
             duration_ms: None,
             priority_weight: None,
+            reasoning: None,
             foreach: None,
         })
         .collect();
@@ -1421,4 +1423,91 @@ fn refuses_each_foreach_defect() {
         foreach_refusal(nested),
         "FOREACH_NESTED: task=c pointer=/foreach/source"
     );
+}
+
+// spec: MEDULLA-DECISION-ENGINE-R134.111.23
+#[test]
+fn the_start_order_is_the_longest_way_first_and_the_digest_covers_it() {
+    let mut plan = plan_explicit_tasks(&proposal()).unwrap();
+    let bare = plan.clone();
+    attach_run_settings(&mut plan, Vec::new()).unwrap();
+    let order = plan
+        .start_order
+        .clone()
+        .expect("a served plan has an order");
+    assert_eq!(
+        order.basis,
+        medulla_types_contract::start_order::StepLengthBasis::EqualLengths
+    );
+    let ids: Vec<&str> = order.ranks.iter().map(|r| r.step_id.as_str()).collect();
+    assert_eq!(ids, ["b", "a", "c", "join"]);
+    assert_ne!(plan.plan_digest, bare.plan_digest);
+    assert_eq!(plan.plan_digest, compute_plan_digest(&plan));
+    assert_eq!(without_derived(&plan), bare);
+
+    let mut turned = plan.clone();
+    turned.start_order.as_mut().unwrap().ranks.swap(0, 1);
+    assert_ne!(compute_plan_digest(&turned), plan.plan_digest);
+    // The declared order of the steps changes neither the ranks nor the digest.
+    let mut reversed = proposal();
+    let mut tasks = reversed.tasks.as_slice().to_vec();
+    tasks.reverse();
+    reversed.tasks = BoundedVec::new(tasks).unwrap();
+    let mut other = plan_explicit_tasks(&reversed).unwrap();
+    attach_run_settings(&mut other, Vec::new()).unwrap();
+    assert_eq!(other.plan_digest, plan.plan_digest);
+}
+
+// spec: MEDULLA-DECISION-ENGINE-R134.111.25
+#[test]
+fn a_step_states_its_wish_and_the_digest_covers_the_level() {
+    use medulla_types_contract::reasoning::{ReasoningWish, SettingReason, StepReasoning};
+    let wish = StepReasoning {
+        wish: ReasoningWish::Most,
+        model_profile: Some("large".into()),
+    };
+    let with = |change: &dyn Fn(&mut TaskPlanTask)| {
+        let mut proposal = proposal();
+        let mut tasks = proposal.tasks.as_slice().to_vec();
+        change(&mut tasks[1]);
+        proposal.tasks = BoundedVec::new(tasks).unwrap();
+        plan_explicit_tasks(&proposal)
+    };
+    let bare = plan_explicit_tasks(&proposal()).unwrap();
+    let mut plan = with(&|task| task.reasoning = Some(wish.clone())).unwrap();
+    assert_ne!(plan.input_digest, bare.input_digest);
+    let level = |value: &str| {
+        vec![StepSetting {
+            task_id: "c".into(),
+            setting: ReasoningSetting {
+                wish: Some(ReasoningWish::Most),
+                value: Some(value.into()),
+                reason: SettingReason::AsWished,
+            },
+        }]
+    };
+    attach_run_settings(&mut plan, level("high")).unwrap();
+    let mut lower = plan.clone();
+    attach_run_settings(&mut lower, level("low")).unwrap();
+    assert_ne!(plan.plan_digest, lower.plan_digest);
+    let text = serde_json::to_string(&plan).unwrap();
+    assert_eq!(serde_json::from_str::<TaskPlan>(&text).unwrap(), plan);
+
+    // A step that no model runs has no reasoning, and an exact wish names its value.
+    let refused = with(&|task| {
+        task.reasoning = Some(wish.clone());
+        task.call = tool("c", &["b"], serde_json::json!({})).call;
+    })
+    .unwrap_err();
+    assert!(refused.starts_with(STEP_KIND_CONFLICT), "{refused}");
+    let refused = with(&|task| {
+        task.reasoning = Some(StepReasoning {
+            wish: ReasoningWish::Exact {
+                value: String::new(),
+            },
+            model_profile: None,
+        });
+    })
+    .unwrap_err();
+    assert!(refused.starts_with("REASONING_VALUE_UNKNOWN"), "{refused}");
 }

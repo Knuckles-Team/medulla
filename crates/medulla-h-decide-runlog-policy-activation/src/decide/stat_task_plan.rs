@@ -2,6 +2,7 @@
 
 use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_agent_types::agent_library::lifecycle::AgentLibraryLifecycle;
+use medulla_decision_policy_types::decision::knob_families::route::reasoning_values_allowed;
 use medulla_decision_policy_types::decision::task_plan::skill_binding::SKILL_BINDING_PARAM;
 use medulla_decision_program_types::decision::task_plan::trajectory::TRAJECTORY_PARAM;
 use medulla_decision_statistical_types::decision::tool_set::ToolSet;
@@ -11,6 +12,7 @@ use medulla_decision_stats::decision::skill_plan::{
 use medulla_decision_types::decision::code_registry;
 use medulla_decision_types::decision::statistical::TypedParam;
 use medulla_h_decide_base::decide::family::support::named_tools;
+use medulla_h_decide_base::decide::model_profile::{controls_of, model_profile};
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_support::invalid_parameter;
 use medulla_h_decide_families::decide::candidates::library_candidates;
@@ -20,16 +22,20 @@ use medulla_h_decide_families::decide::family::task_context::{
 use medulla_ingestion_types::skill_plan::skill_binding_stale;
 use medulla_query_types::solve_scalar::digest_text;
 use medulla_types_contract::contract::{BoundedVec, Digest256, ServerErrorCode};
+use medulla_types_contract::reasoning::choose_setting;
 use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_types_contract::start_order::StepLengthBasis;
 use std::collections::BTreeMap;
 use {
     medulla_decision_program_types::decision::task_plan::attach_critical_chain,
     medulla_decision_program_types::decision::task_plan::attach_horizons,
+    medulla_decision_program_types::decision::task_plan::attach_run_settings,
     medulla_decision_program_types::decision::task_plan::decompose_task,
     medulla_decision_program_types::decision::task_plan::without_derived,
     medulla_decision_program_types::decision::task_plan::CriticalPathKnobs,
     medulla_decision_program_types::decision::task_plan::DecomposeKnobs,
     medulla_decision_program_types::decision::task_plan::HorizonKnobs,
+    medulla_decision_program_types::decision::task_plan::StepSetting,
     medulla_decision_program_types::decision::task_plan::TaskPlanProposal,
 };
 use {
@@ -622,6 +628,8 @@ pub fn task_plan(
     let (proposal, notes) = proposal;
     let proposal = &proposal;
     let mut plan = plan_explicit_tasks(proposal).map_err(invalid_parameter)?;
+    let reasoning = step_settings(ctx, &plan, policy)?;
+    attach_run_settings(&mut plan, reasoning).map_err(invalid_parameter)?;
     attach_critical_chain(&mut plan, &CriticalPathKnobs::from_policy(policy))
         .map_err(invalid_parameter)?;
     attach_horizons(&mut plan, &HorizonKnobs::from_policy(policy)).map_err(invalid_parameter)?;
@@ -648,6 +656,82 @@ pub fn task_plan(
         ));
     }
     Ok(Some(Planned::Plan(Box::new(plan), notes)))
+}
+
+/// The reasoning setting of each step that states a wish, from the profile of the model the
+/// step names (MEDULLA-DECISION-ENGINE-R134.111.25). A wish the model or the policy does not
+/// allow refuses the plan and names the step.
+fn step_settings(
+    ctx: &ExecutionContext,
+    plan: &TaskPlan,
+    policy: &DecisionPolicy,
+) -> Result<Vec<StepSetting>, String> {
+    let values_allowed = reasoning_values_allowed(policy);
+    plan.tasks
+        .iter()
+        .filter_map(|task| Some((task, task.reasoning.as_ref()?)))
+        .map(|(task, asked)| {
+            let profile = match &asked.model_profile {
+                Some(id) => model_profile(ctx, id)?,
+                None => None,
+            };
+            let controls = profile.as_ref().and_then(controls_of);
+            let setting = choose_setting(controls, Some(&asked.wish), Some(values_allowed))
+                .map_err(|refused| {
+                    invalid_parameter(format!("{refused} (step {})", task.task_id))
+                })?;
+            Ok(StepSetting {
+                task_id: task.task_id.clone(),
+                setting,
+            })
+        })
+        .collect()
+}
+
+/// One premise for the start order and one per chosen setting (MEDULLA-DECISION-ENGINE-R134.111.23,
+/// R134.111.25).
+fn run_setting_premises(plan: &TaskPlan) -> Vec<PremiseRef> {
+    let mut out: Vec<PremiseRef> = plan
+        .reasoning
+        .iter()
+        .map(|step| PremiseRef {
+            subject: step.task_id.clone(),
+            fact: format!(
+                "task_plan_reasoning:value={};reason={}",
+                step.setting.value.as_deref().unwrap_or(""),
+                step.setting.reason.as_str()
+            ),
+            class: PremiseClass::Claim,
+            provenance: PremiseProvenance::Request {
+                field: "params.task_plan.tasks.reasoning".to_string(),
+            },
+            trust_tier: None,
+        })
+        .collect();
+    if let Some(order) = &plan.start_order {
+        out.push(PremiseRef {
+            subject: plan.output_task_id.clone(),
+            fact: format!(
+                "task_plan_start_order:basis={};steps={}",
+                match order.basis {
+                    StepLengthBasis::Durations => "durations",
+                    StepLengthBasis::EqualLengths => "equal_lengths",
+                },
+                order
+                    .ranks
+                    .iter()
+                    .map(|rank| rank.step_id.as_str())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+            class: PremiseClass::Definition,
+            provenance: PremiseProvenance::Policy {
+                policy_digest: plan.policy_digest.clone(),
+            },
+            trust_tier: None,
+        });
+    }
+    out
 }
 
 pub fn outcome(_plan: &TaskPlan) -> StatisticalOutcome {
@@ -760,6 +844,7 @@ pub fn premises(plan: &TaskPlan, notes: &PlanNotes) -> Vec<PremiseRef> {
     out.extend(notes.process_premises.iter().cloned());
     out.extend(critical_chain_premises(plan));
     out.extend(horizon_premises(plan));
+    out.extend(run_setting_premises(plan));
     out.push(PremiseRef {
         subject: plan.policy_revision.clone(),
         fact: format!(

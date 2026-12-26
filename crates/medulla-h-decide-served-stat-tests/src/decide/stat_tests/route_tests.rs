@@ -446,6 +446,8 @@ fn seed_model_cost(h: &Harness, tenant: &str, model: &str, out_per_mtok_micro: u
         content_digest: "a".repeat(64),
         project_id: String::new(),
         agent_id: String::new(),
+        reasoning: None,
+        first_word_ms: None,
     };
     let catalog = PriceCatalog {
         aliases: std::collections::BTreeMap::new(),

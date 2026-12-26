@@ -82,6 +82,7 @@ pub fn seed_library(store: &AgentLibraryStore, tenant: &str) {
         supports_structured_output: true,
         supports_vision: false,
         input_capabilities: None,
+        reasoning_controls: None,
         modalities: ModalityFacts::default(),
         cost: None,
         latency_declared: None,

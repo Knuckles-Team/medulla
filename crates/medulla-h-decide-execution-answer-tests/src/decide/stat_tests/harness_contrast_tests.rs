@@ -269,6 +269,8 @@ pub async fn ledger(h: &Harness, tenant: &str, costs: &[(&str, u64)]) {
                 content_digest: "a".repeat(64),
                 project_id: String::new(),
                 agent_id: String::new(),
+                reasoning: None,
+                first_word_ms: None,
             },
         )
         .collect();

@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Added (3.3.6): the reasoning level of a model and the order of a plan
+
+- A model profile can name its reasoning controls: none, on and off, named levels or a token budget
+  (MEDULLA-DECISION-ENGINE-R815.1). `Decide` with `route` takes a wish (off, least, most, free or an
+  exact value) and answers the model with its one value and the reason (MEDULLA-DECISION-ENGINE-R039.4).
+- `Decide` with `run_adjustment` and the attempts of a run answers the one thing that the next attempt
+  changes, and the attempt with the best grade (MEDULLA-DECISION-ENGINE-R158.8, MEDULLA-DECISION-ENGINE-R158.9).
+- A usage record keeps the wish, the chosen and the used value, the tokens for reasoning and the time
+  until the first word; what is not known stays absent (MEDULLA-DECISION-ENGINE-R801.10).
+- The answer of a plan carries a start rank for each step and the chosen level of each step that states
+  a wish; both are in the plan digest (MEDULLA-DECISION-ENGINE-R134.111.23,
+  MEDULLA-DECISION-ENGINE-R134.111.25). A client that verifies the digest itself must know the form
+  `eg/task-plan/v4`.
+- `WorkflowRegistry` keeps the steps of a workflow with their dependencies, durations and wishes, and
+  answers how they run with a number of places (MEDULLA-DECISION-ENGINE-R166.8,
+  MEDULLA-DECISION-ENGINE-R134.111.24).
+
 ## Security (3.3.6): whose class and whose name
 
 A class belongs to the connector whose namespace it is in, whichever pack came first. A pack that declares one

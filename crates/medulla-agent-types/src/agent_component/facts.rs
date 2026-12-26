@@ -340,6 +340,10 @@ pub enum AgentComponentFacts {
         /// Declaration bound by this component's definition digest. Missing is unknown.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         input_capabilities: Option<ModelInputCapabilities>,
+        /// How the model takes its reasoning setting
+        /// (MEDULLA-DECISION-ENGINE-R815.1). Missing is unknown.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reasoning_controls: Option<medulla_types_contract::reasoning::ReasoningControls>,
         #[serde(default)]
         modalities: ModalityFacts,
         #[serde(default)]
@@ -455,11 +459,15 @@ impl AgentComponentFacts {
                 stopping_behaviour,
                 supports_vision,
                 input_capabilities,
+                reasoning_controls,
                 ..
             } => {
                 validate_model_identity(provider, model_identity)?;
                 validate_input_capabilities(input_capabilities.as_ref(), *supports_vision)?;
                 validate_window(*context_window_tokens, *max_output_tokens)?;
+                if let Some(controls) = reasoning_controls {
+                    controls.validate()?;
+                }
                 validate_observation(latency_observed_ref.as_ref())?;
                 if let Some(fact) = shell_proficiency {
                     fact.validate()?;

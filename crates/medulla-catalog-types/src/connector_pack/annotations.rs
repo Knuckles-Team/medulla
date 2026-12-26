@@ -45,6 +45,10 @@ pub struct PackModelFacts {
     pub supports_vision: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_capabilities: Option<ModelInputCapabilities>,
+    /// How the model takes its reasoning setting (MEDULLA-DECISION-ENGINE-R815.1).
+    /// Absent is unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_controls: Option<medulla_types_contract::reasoning::ReasoningControls>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -293,6 +297,13 @@ mod tests {
                     media_types: vec![ModelInputMediaType::Text, ModelInputMediaType::Png],
                     max_aggregate_bytes: 1024,
                     max_parts: 4,
+                }),
+                reasoning_controls: Some(medulla_types_contract::reasoning::ReasoningControls {
+                    form: medulla_types_contract::reasoning::ReasoningForm::OnOff,
+                    values: vec!["on".to_string()],
+                    can_switch_off: true,
+                    default_value: Some("off".to_string()),
+                    strengths: vec!["code".to_string()],
                 }),
                 shell_proficiency: Some(MeasuredFact {
                     value: ShellProficiency::High,

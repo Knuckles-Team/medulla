@@ -17,13 +17,27 @@
 //! run whose every window is stale abstains `WINDOW_STALE` and a newest window
 //! with an unknown error rate abstains `RATE_UNKNOWN`; every other refusal is a
 //! `PARAMETER_INVALID` request refusal naming its code.
+//!
+//! A question that carries the JSON text param `attempts` asks about the attempts
+//! of one run instead (MEDULLA-DECISION-ENGINE-R158.8, R158.9): which one is the
+//! best, and which one thing the next one changes. The attempts and their grades
+//! are the claims of the caller; the reasoning values a next attempt may use come
+//! from the model profiles of the tenant. No further attempt abstains
+//! `ATTEMPTS_EXHAUSTED` unless the last one is good enough, and the answer names
+//! the best attempt in either case.
 
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_graph_core::graph::GraphView;
+use medulla_types_contract::attempts::{
+    next_attempt, Attempt, AttemptLimits, AttemptModel, AttemptStep, AttemptStop,
+    ATTEMPTS_EXHAUSTED, FULL_GRADE_PPM,
+};
 use medulla_types_contract::contract::BoundedVec;
 use medulla_types_contract::refusal_code::RefusalCode;
 use medulla_work_types::run_observation::{Measured, RunObservationWindow};
 use {
+    medulla_decision_policy_types::decision::knob_families::route::reasoning_values_allowed,
+    medulla_decision_policy_types::decision::run_adjustment::attempt_limits,
     medulla_decision_policy_types::decision::run_adjustment::decide_adjustment,
     medulla_decision_policy_types::decision::run_adjustment::error_rate_q32,
     medulla_decision_policy_types::decision::run_adjustment::latency_p95,
@@ -46,6 +60,7 @@ use {
 };
 use {
     medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind,
+    medulla_decision_types::decision::statistical::outcome::FamilyAnswer,
     medulla_decision_types::decision::statistical::CandidateSource,
     medulla_decision_types::decision::statistical::DecideRequest,
     medulla_decision_types::decision::statistical::StatisticalOutcome,
@@ -55,18 +70,22 @@ use {
 use {
     medulla_h_decide_base::decide::stat_executor::Executed,
     medulla_h_decide_base::decide::stat_executor::ExecutionContext,
+    medulla_h_decide_base::decide::stat_executor::FamilyExecuted,
     medulla_h_decide_base::decide::stat_executor::FamilyPremise,
     medulla_h_decide_base::decide::stat_executor::FamilyPremiseSource,
 };
 
 use crate::decide::windows_read::select_windows;
 use medulla_h_decide_base::decide::family::DecisionFamily;
+use medulla_h_decide_base::decide::model_profile::{controls_of, model_profile};
 use {
     medulla_h_decide_base::decide::family::support::advisory,
     medulla_h_decide_base::decide::family::support::int_param,
     medulla_h_decide_base::decide::family::support::invalid,
+    medulla_h_decide_base::decide::family::support::json_param,
     medulla_h_decide_base::decide::family::support::param,
     medulla_h_decide_base::decide::family::support::text_param,
+    medulla_h_decide_base::decide::family::support::unsigned_param,
 };
 
 /// The family of the `run_adjustment` question kind.
@@ -333,6 +352,127 @@ fn conclude_adjustment(
     }
 }
 
+/// The JSON text param that states the attempts of one run.
+const ATTEMPTS_PARAM: &str = "attempts";
+
+/// One claim of the caller, or the policy that bounds the attempts.
+fn attempt_premise(fact: String, source: FamilyPremiseSource) -> FamilyPremise {
+    FamilyPremise {
+        subject: "run_attempts".into(),
+        fact,
+        class: match source {
+            FamilyPremiseSource::Policy => PremiseClass::Definition,
+            _ => PremiseClass::Claim,
+        },
+        source,
+    }
+}
+
+/// What follows the last attempt of a run, and the best one
+/// (MEDULLA-DECISION-ENGINE-R158.8, R158.9).
+fn conclude_attempts(
+    ctx: &ExecutionContext,
+    request: &DecideRequest,
+    policy: &DecisionPolicy,
+) -> Result<Executed, String> {
+    let CandidateSource::Declared { options } = &request.candidates else {
+        return Err(invalid("a run_adjustment question declares its models"));
+    };
+    let attempts: Vec<Attempt> = json_param(request, ATTEMPTS_PARAM)?;
+    let models = tiers(options.as_slice())?
+        .into_iter()
+        .map(|tier| {
+            let profile = model_profile(ctx, &tier.model)?;
+            Ok(AttemptModel {
+                controls: profile.as_ref().and_then(controls_of).cloned(),
+                model: tier.model,
+                tier: tier.tier,
+                cost_weight: tier.cost_weight,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let grade_floor_ppm = u32::try_from(count_param(request, "grade_floor_ppm")?)
+        .ok()
+        .filter(|floor| *floor <= FULL_GRADE_PPM)
+        .ok_or_else(|| invalid("parameter grade_floor_ppm is above 1000000"))?;
+    let (further_attempts, cost_factor) = attempt_limits(policy);
+    let limits = AttemptLimits {
+        grade_floor_ppm,
+        further_attempts,
+        cost_factor,
+        expected_cost_micros: unsigned_param(request, "expected_cost_micros")?,
+        time_left_ms: unsigned_param(request, "time_left_ms")?,
+        expected_ms: unsigned_param(request, "expected_ms")?,
+        values_allowed: Some(reasoning_values_allowed(policy)),
+    };
+    let answer = next_attempt(&attempts, &models, &limits).map_err(invalid)?;
+    let mut executed = match &answer.next {
+        AttemptStep::Again { model, value, .. } => advisory(
+            std::iter::once(format!("model:{model}"))
+                .chain(value.iter().map(|value| format!("value:{value}")))
+                .collect(),
+        )?,
+        AttemptStep::End {
+            reason: AttemptStop::GoodEnough | AttemptStop::NotGraded,
+        } => advisory(
+            answer
+                .best_attempt
+                .iter()
+                .map(|best| format!("attempt:{best}"))
+                .collect(),
+        )?,
+        AttemptStep::End { reason } => abstain(
+            ATTEMPTS_EXHAUSTED,
+            format!(
+                "no further attempt after {}: {}",
+                attempts.len(),
+                name_of(reason)?
+            ),
+        )?,
+    };
+    executed.family_premises = attempts
+        .iter()
+        .map(|attempt| {
+            Ok(attempt_premise(
+                format!(
+                    "attempt:{}:model={};value={};end={};grade_ppm={};cost_micros={}",
+                    attempt.attempt_id,
+                    attempt.model,
+                    attempt.value.as_deref().unwrap_or(""),
+                    name_of(&attempt.end)?,
+                    number(attempt.grade_ppm.map(u64::from)),
+                    number(attempt.cost_micros)
+                ),
+                FamilyPremiseSource::Request("params.attempts"),
+            ))
+        })
+        .collect::<Result<_, String>>()?;
+    executed.family_premises.push(attempt_premise(
+        format!("attempts:further={further_attempts};cost_factor={cost_factor}"),
+        FamilyPremiseSource::Policy,
+    ));
+    executed.family = Some(FamilyExecuted {
+        answer: Some(FamilyAnswer::Attempts(Box::new(answer))),
+        premises: Vec::new(),
+        resolution: None,
+        evidence: None,
+    });
+    Ok(executed)
+}
+
+/// A number that may not be known; unknown is never written as zero.
+fn number(value: Option<u64>) -> String {
+    value.map_or_else(|| "unknown".to_string(), |value| value.to_string())
+}
+
+/// The wire name of a value that serializes to one.
+fn name_of(value: &impl serde::Serialize) -> Result<String, String> {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_string))
+        .ok_or_else(|| invalid("the value has no name"))
+}
+
 impl DecisionFamily for RunAdjustmentFamily {
     fn conclude(
         &self,
@@ -341,7 +481,11 @@ impl DecisionFamily for RunAdjustmentFamily {
         policy: &DecisionPolicy,
         _graph_view: Option<&GraphView>,
     ) -> Option<Result<Executed, String>> {
-        Some(conclude_adjustment(ctx, request, policy))
+        Some(if request.params.iter().any(|p| p.name == ATTEMPTS_PARAM) {
+            conclude_attempts(ctx, request, policy)
+        } else {
+            conclude_adjustment(ctx, request, policy)
+        })
     }
 
     fn premises(

@@ -65,6 +65,7 @@ pub fn admit_registration(
         owner_scope: tenant_scope.to_string(),
         lifecycle: registration.lifecycle,
         steps: registration.steps.clone(),
+        steps_digest: registration.digest_of_steps(),
         skills: registration.skills.clone(),
     };
     let node_id = WorkflowRegistrationEntry::node_id(identity);
@@ -85,12 +86,15 @@ pub fn admit_registration(
                     format!("{node_id} belongs to another scope"),
                 ));
             }
-            if stored.lifecycle == entry.lifecycle && stored.skills == entry.skills {
+            if stored.lifecycle == entry.lifecycle
+                && stored.skills == entry.skills
+                && stored.steps == entry.steps
+            {
                 return Ok(Admitted::Same(entry));
             }
             // MEDULLA-ORCH-VOCAB-R815.9: a changed lifecycle fires the event of the
             // requested state on the stored one; `Reactivate` has no edge. Declaring other
-            // skills for the stored state is an update of the same node (R166.7).
+            // skills or steps for the stored state is an update of the same node (R166.7, R166.8).
             if stored.lifecycle != entry.lifecycle {
                 stored
                     .lifecycle
@@ -127,7 +131,7 @@ pub async fn handle_workflow_register(
     let WorkflowRegistryOp::Register { registration } = op.as_ref() else {
         return Some(Response::err(
             ctx.req_id,
-            "INVALID_ARGUMENT: WorkflowRegistry read is served by the catalog admin route",
+            "INVALID_ARGUMENT: a WorkflowRegistry read is served by the catalog admin route",
         ));
     };
     let (write, entry) =
