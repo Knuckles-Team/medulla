@@ -13523,6 +13523,7 @@ dependencies = [
  "medulla-protocol-types-result-contract",
  "medulla-query-types",
  "medulla-result-types",
+ "medulla-semantic-index",
  "medulla-server",
  "medulla-server-api",
  "medulla-server-api-knob-config",
