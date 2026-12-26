@@ -3944,6 +3944,7 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-DECISION-ENGINE-R134.111.30`: `tests/orchestration/test_agent_plan_served.py::test_the_parts_of_a_task_go_to_the_agents_that_speak_of_them` (L3), `crates/medulla-h-decide-families/src/decide/family/agent_plan.rs::each_part_goes_to_the_agent_that_speaks_of_it` (L1), `crates/medulla-h-decide-families/src/decide/family/agent_plan.rs::a_part_without_an_agent_and_a_tie_are_named` (L1).
 - `MEDULLA-DECISION-ENGINE-R134.111.31`: `tests/orchestration/test_agent_plan_served.py::test_a_question_finds_the_registered_workflow_that_answers_it` (L3), `crates/medulla-h-decide-families/src/decide/features/likeness.rs::a_question_in_other_words_finds_its_workflow` (L1), `crates/medulla-h-decide-families/src/decide/features/likeness.rs::a_question_about_something_else_finds_none` (L1), `crates/medulla-h-decide-families/src/decide/family/workflow_plan.rs::the_newest_active_version_of_the_nearest_workflow_is_chosen` (L1).
 - `MEDULLA-DECISION-ENGINE-R134.111.32`: `tests/orchestration/test_plan_extension_served.py::test_a_running_plan_takes_new_steps_and_keeps_the_old_ones` (L3, planned).
+- `MEDULLA-DECISION-ENGINE-R617.10`: `tests/memory/test_participant_memory_served.py::test_a_stranger_who_knows_the_session_id_becomes_no_member` observes that the stranger becomes no member.
 
 ## Long-running run rows
 
