@@ -375,8 +375,9 @@ fn reservation_batch<D: OwnerDomain>(
                 query: reservation_query(source_digest, destination_digest),
                 idempotency_key: None,
             },
-        }],
-        outbox: Vec::new(),
+        }]
+        .into(),
+        outbox: Default::default(),
         created_at_ms: 0,
     };
     batch.validate()?;

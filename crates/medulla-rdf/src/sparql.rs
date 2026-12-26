@@ -52,6 +52,9 @@ mod aggregate;
 use self::aggregate::*;
 mod graph_match;
 use self::graph_match::*;
+mod core_tree;
+mod triple_index;
+use self::triple_index::TripleIndex;
 mod expression;
 use self::expression::*;
 mod scalar;
@@ -192,28 +195,7 @@ impl Projection {
         node_key: &str,
         obj: &serde_json::Map<String, serde_json::Value>,
     ) -> Vec<String> {
-        let own = obj
-            .get("type")
-            .or_else(|| obj.get("node_type"))
-            .and_then(|x| x.as_str());
-        let entailed = obj
-            .get(medulla_graph_core::inference_keys::INFERRED_TYPES_KEY)
-            .and_then(serde_json::Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(serde_json::Value::as_str);
-        // An ingested record keeps its class's label in `type` and the mapped class IRI whole
-        // in `source_class_iri` (MEDULLA-INGEST-WORKER-R606.2): the IRI is the class the node is
-        // typed with, where the bare label names none.
-        let class_iri = obj
-            .get("source_class_iri")
-            .and_then(|x| x.as_str())
-            .filter(|class| {
-                (class.contains("://") || class.starts_with("urn:")) && Some(*class) != own
-            });
-        own.into_iter()
-            .chain(class_iri)
-            .chain(entailed)
+        stated_types(obj)
             .filter_map(|ty| self.node_type_iri(node_key, ty))
             .collect()
     }
@@ -224,15 +206,8 @@ impl Projection {
         &self,
         obj: &serde_json::Map<String, serde_json::Value>,
     ) -> Vec<(String, String)> {
-        obj.get(medulla_graph_core::inference_keys::INFERRED_LINKS_KEY)
-            .and_then(serde_json::Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|link| {
-                let predicate = link.get("predicate")?.as_str()?;
-                let object = link.get("object")?.as_str()?;
-                Some((self.pred_iri(predicate), self.node_iri(object)))
-            })
+        stated_links(obj)
+            .map(|(predicate, object)| (self.pred_iri(predicate), self.node_iri(object)))
             .collect()
     }
 
@@ -245,6 +220,48 @@ impl Projection {
         };
         Some(format!("<{base}{local}>"))
     }
+}
+
+/// The classes one node blob states or entails, in their stored form: its own `type`/`node_type`,
+/// its mapped class, then each class a reasoning pass recorded.
+fn stated_types(obj: &serde_json::Map<String, serde_json::Value>) -> impl Iterator<Item = &str> {
+    let own = obj
+        .get("type")
+        .or_else(|| obj.get("node_type"))
+        .and_then(|x| x.as_str());
+    let entailed = obj
+        .get(medulla_graph_core::inference_keys::INFERRED_TYPES_KEY)
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str);
+    // An ingested record keeps its class's label in `type` and the mapped class IRI whole
+    // in `source_class_iri` (MEDULLA-INGEST-WORKER-R606.2): the IRI is the class the node is
+    // typed with, where the bare label names none.
+    let class_iri = obj
+        .get("source_class_iri")
+        .and_then(|x| x.as_str())
+        .filter(move |class| {
+            (class.contains("://") || class.starts_with("urn:")) && Some(*class) != own
+        });
+    own.into_iter().chain(class_iri).chain(entailed)
+}
+
+/// The `(predicate, object)` pairs one node blob entails over a connected pair, in their stored
+/// form.
+fn stated_links(
+    obj: &serde_json::Map<String, serde_json::Value>,
+) -> impl Iterator<Item = (&str, &str)> {
+    obj.get(medulla_graph_core::inference_keys::INFERRED_LINKS_KEY)
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|link| {
+            Some((
+                link.get("predicate")?.as_str()?,
+                link.get("object")?.as_str()?,
+            ))
+        })
 }
 
 /// CamelCase a local name to mirror AU's `s.replace(" ", "_").title().replace("_", "")`
@@ -329,16 +346,20 @@ pub struct Dataset<'a> {
     /// into `default` and `named` (MEDULLA-FEDERATED-QUERY-R746.2), so evaluation does not
     /// scope the dataset a second time.
     resolved: bool,
+    /// Whether the class and property tree of the core is part of the default graph.
+    core_tree: bool,
 }
 
 impl<'a> Dataset<'a> {
     /// A multi-graph dataset. `default` is the default graph; `named` is the set of
-    /// named graphs keyed by their BARE graph IRI (no angle brackets).
+    /// named graphs keyed by their BARE graph IRI (no angle brackets). The class and property
+    /// tree of the core is part of the default graph (MEDULLA-FEDERATED-QUERY-R767).
     pub fn new(default: &'a GraphView, named: Vec<(String, &'a GraphView)>) -> Self {
         Self {
             default,
             named,
             resolved: false,
+            core_tree: true,
         }
     }
 
@@ -350,6 +371,24 @@ impl<'a> Dataset<'a> {
             default,
             named,
             resolved: true,
+            core_tree: false,
+        }
+    }
+
+    /// A resolved dataset whose default graph no clause has named, so that it has the tree of the
+    /// core.
+    pub fn with_core_tree(self) -> Self {
+        Self {
+            core_tree: true,
+            ..self
+        }
+    }
+
+    /// The dataset without the tree of the core: a statement that writes reads what is stored.
+    pub fn as_stored(self) -> Self {
+        Self {
+            core_tree: false,
+            ..self
         }
     }
 
@@ -413,6 +452,8 @@ pub fn merge_views<'v>(views: impl Iterator<Item = &'v GraphView>) -> GraphView 
 struct Ctx<'a> {
     ds: &'a Dataset<'a>,
     active: &'a GraphView,
+    /// Whether the active graph is a default graph with the tree of the core.
+    core_tree: bool,
     proj: &'a Projection,
     service: Option<&'a dyn RemoteSparql>,
     /// The values fixed once for the whole query: the `NOW()` instant and the `BASE` that
@@ -492,6 +533,7 @@ impl<'a> Ctx<'a> {
         Ctx {
             ds: self.ds,
             active,
+            core_tree: false,
             proj: self.proj,
             service: self.service,
             env: self.env,
@@ -611,6 +653,8 @@ fn evaluate_query(
                 default,
                 named,
                 resolved: false,
+                // `FROM` names the whole default graph.
+                core_tree: ds.core_tree && qd.default.is_empty(),
             };
             &scoped_ds
         }
@@ -621,6 +665,7 @@ fn evaluate_query(
     let ctx = Ctx {
         ds,
         active: ds.default,
+        core_tree: ds.core_tree,
         proj,
         service,
         env: &env,
@@ -718,6 +763,7 @@ pub fn eval_where(
     let ctx = Ctx {
         ds,
         active: ds.default,
+        core_tree: ds.core_tree,
         proj,
         // UPDATE/DESCRIBE WHERE never spans a remote SERVICE (CONCEPT:MEDULLA-KG.query.sparql-service-federation-client).
         service: None,

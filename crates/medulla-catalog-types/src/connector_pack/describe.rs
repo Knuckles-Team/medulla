@@ -13,8 +13,6 @@ use medulla_types_contract::contract::{Digest256, ResourceId};
 
 /// The most connectors one request describes.
 pub const MAX_DESCRIBED_CONNECTORS: usize = 1_024;
-/// The most differing tools one statement lists.
-pub const MAX_DIFFERING_TOOLS: usize = 4_096;
 const MAX_TEXT: usize = 512;
 
 /// What a host says a call of a tool does.
@@ -101,10 +99,8 @@ impl ConnectorStatement {
             .iter()
             .map(|row| row.tool.as_str())
             .collect();
-        if self.differences.len() > MAX_DIFFERING_TOOLS || names.len() < self.differences.len() {
-            return Err(format!(
-                "INVALID_ARGUMENT: at most {MAX_DIFFERING_TOOLS} differing tools, each named once"
-            ));
+        if names.len() < self.differences.len() {
+            return Err("INVALID_ARGUMENT: a differing tool is named more than once".into());
         }
         for digest in [&self.pack_digest, &self.receipt.evidence_digest] {
             if is_digest_of_nothing(digest) {
@@ -239,5 +235,19 @@ mod tests {
         for bad in [with(&["a", "a"]), with(&[" "]), with(&["a\u{7}"])] {
             assert!(bad.validate().unwrap_err().starts_with("INVALID_ARGUMENT:"));
         }
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.10
+    #[test]
+    fn a_statement_lists_every_tool_that_differs() {
+        let mut row = statement();
+        row.differences = (0..12_000)
+            .map(|number| ToolDifference {
+                tool: format!("tool_{number}"),
+                served: true,
+                effect: None,
+            })
+            .collect();
+        assert_eq!(row.validate(), Ok(()));
     }
 }

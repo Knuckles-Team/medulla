@@ -11,6 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 pub use crate::emit::encode;
+use medulla_protocol_types::change_envelope::{asset_name, names_a_node, shown_address};
+
 use crate::emit::{Object, Triple, CAT, CORE, OWNER_MISSING_FLAG, SKOS_PREF_LABEL};
 
 /// The connector pack vocabulary namespace.
@@ -74,15 +76,19 @@ pub enum MemberKind {
     Prompt(Vec<String>),
     /// A skill.
     Skill,
+    /// A resource the server hands out under a URI, which is its name here.
+    Resource,
 }
 
-/// One tool, prompt or skill the current head of the pack publishes.
+/// One tool, prompt, skill or resource the current head of the pack publishes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
     /// What it is.
     pub kind: MemberKind,
     /// Its name inside the connector.
     pub name: String,
+    /// What it is shown as when its name, which can be an address, may not be stored.
+    pub title: Option<String>,
     /// The SHA-256 of its body in the pack, as 64 lowercase hex digits.
     pub digest: String,
     /// The description it declares.
@@ -142,8 +148,9 @@ pub struct ConnectorSurface<'a> {
     pub classes: &'a BTreeMap<String, String>,
     /// The owner the host states; it counts only when the pack declares none.
     pub owner: Option<&'a str>,
-    /// The other connectors of the tenant: a pack declares no class in their namespace.
-    pub others: &'a BTreeSet<String>,
+    /// The classes of the pack's ontologies that belong to another connector, because it holds
+    /// their namespace.
+    pub refused: &'a BTreeSet<String>,
 }
 
 /// The tasks a prompt says it can frame as a system prompt, read from its declaration
@@ -193,8 +200,12 @@ pub fn connector_node(connector: &str) -> String {
 }
 
 /// The node of one asset of a connector.
+///
+/// A name that says a host path, a person or a secret is judged before it is encoded and is not in
+/// the id, see [`asset_name`].
 pub fn asset_node(connector: &str, kind: &str, name: &str) -> String {
-    let (connector, name) = (encode(connector), encode(name));
+    let connector = encode(connector);
+    let name = encode(&asset_name(name, name));
     format!("urn:arbora:asset:{connector}:{kind}:{name}")
 }
 
@@ -242,6 +253,8 @@ pub fn connector_catalog(surface: &ConnectorSurface<'_>) -> Vec<Triple> {
     let node = catalog.node.clone();
     catalog.iri(&node, RDF_TYPE, &format!("{CP}Connector"));
     catalog.text(&node, RDFS_LABEL, surface.connector);
+    // Here and at no asset: a new pack changes the assets whose content is another, and no others.
+    catalog.text(&node, &format!("{CP}packVersion"), surface.pack_digest);
     for member in surface.members {
         catalog.member(member);
     }
@@ -293,14 +306,25 @@ impl Catalog<'_> {
 
     /// The node of one asset with what every asset carries.
     fn asset(&mut self, kind: &str, class: &str, name: &str, digest: &str) -> String {
-        let node = asset_node(self.surface.connector, kind, name);
-        let (connector, pack) = (self.node.clone(), self.surface.pack_digest);
+        self.titled(kind, class, (name, name), digest)
+    }
+
+    /// The node of one asset by its name, under the title it is shown with.
+    fn titled(
+        &mut self,
+        kind: &str,
+        class: &str,
+        (name, title): (&str, &str),
+        digest: &str,
+    ) -> String {
+        let node = asset_node(self.surface.connector, kind, &asset_name(name, title));
+        let connector = self.node.clone();
         self.iri(&node, RDF_TYPE, &format!("{CAT}{class}"));
-        self.text(&node, RDFS_LABEL, name);
-        self.text(&node, SKOS_PREF_LABEL, name);
+        let label = shown_address(if names_a_node(name) { name } else { title });
+        self.text(&node, RDFS_LABEL, &label);
+        self.text(&node, SKOS_PREF_LABEL, &label);
         self.iri(&node, &format!("{CP}ofConnector"), &connector);
         self.text(&node, &format!("{CP}digest"), digest);
-        self.text(&node, &format!("{CP}packVersion"), pack);
         self.assets.insert(node.clone());
         node
     }
@@ -310,8 +334,11 @@ impl Catalog<'_> {
             MemberKind::Tool(_) => ("tool", "ToolAsset"),
             MemberKind::Prompt(_) => ("prompt", "PromptAsset"),
             MemberKind::Skill => ("skill", "SkillAsset"),
+            // Not `resource`: that is a source of records, which has fields and a key.
+            MemberKind::Resource => ("mcp-resource", "ResourceAsset"),
         };
-        let node = self.asset(kind, class, &member.name, &member.digest);
+        let title = member.title.as_deref().unwrap_or(&member.name);
+        let node = self.titled(kind, class, (&member.name, title), &member.digest);
         self.comment(&node, member.description.as_deref());
         match &member.kind {
             MemberKind::Tool(action) => {
@@ -320,7 +347,7 @@ impl Catalog<'_> {
                 self.cat(&connector, "lineageTo", &node);
             }
             MemberKind::Prompt(targets) => self.prompt_targets(&node, targets),
-            MemberKind::Skill => {}
+            MemberKind::Skill | MemberKind::Resource => {}
         }
     }
 
@@ -354,7 +381,9 @@ impl Catalog<'_> {
             self.text(&task, RDFS_LABEL, target);
             if is_class_name(target) {
                 let served = self.class_named(target);
-                self.iri(&task, &format!("{CP}servesClass"), &served);
+                if !self.surface.refused.contains(&served) {
+                    self.iri(&task, &format!("{CP}servesClass"), &served);
+                }
             }
         }
     }
@@ -373,7 +402,7 @@ impl Catalog<'_> {
     }
 
     /// One data resource with its schema, fields and key. A source whose records are of no
-    /// single class is none.
+    /// single class is none, and neither is one of a class that belongs to another connector.
     fn source(&mut self, source: &Value) {
         let Some(id) = scalar(source.get("source_id")) else {
             return;
@@ -382,7 +411,8 @@ impl Catalog<'_> {
         let mapping = self.surface.declaration.get("schema_mappings");
         let mapping = mapping.and_then(|all| all.get(&record_type));
         let named = mapping.and_then(|mapping| scalar(mapping.get("ontology_class")));
-        let Some(served) = self.class_of(&named.unwrap_or(record_type)) else {
+        let served = self.class_of(&named.unwrap_or(record_type));
+        let Some(served) = served.filter(|class| !self.surface.refused.contains(class)) else {
             return;
         };
         let digest = digest_of(source);
@@ -471,7 +501,12 @@ impl Catalog<'_> {
                 continue;
             };
             let node = steward_node(&asset);
-            let principal = if is_absolute(owner) {
+            let principal = if !names_a_node(owner) {
+                // An e-mail address or a secret in it stays out: the owner of this connector,
+                // whoever that is. No name encodes to an id with this colon.
+                let connector = encode(self.surface.connector);
+                format!("urn:arbora:principal:owner-of:{connector}")
+            } else if is_absolute(owner) {
                 owner.to_string()
             } else {
                 format!("urn:arbora:principal:{}", encode(owner))
@@ -485,23 +520,19 @@ impl Catalog<'_> {
     }
 
     /// Whether the pack may say of this class that it is one: its own ontology declares it, and
-    /// its namespace is not the engine's nor another connector's.
+    /// its namespace is not another connector's nor the engine's.
     fn declares(&self, class: &str) -> bool {
-        if !self.surface.classes.values().any(|own| own == class) {
-            return false;
-        }
-        let Some(namespace) = namespace_of(class) else {
-            return false;
-        };
-        let connectors_own = class
-            .strip_prefix(ONTOLOGY_ROOT)
-            .is_none_or(|rest| rest.starts_with("connector/"));
-        let namespace = namespace.to_lowercase();
-        let holds = |name: &str| format!("{name}-").starts_with(&format!("{namespace}-"));
-        connectors_own
-            && (holds(self.surface.connector)
-                || !self.surface.others.iter().any(|other| holds(other)))
+        self.surface.classes.values().any(|own| own == class)
+            && !self.surface.refused.contains(class)
+            && !is_of_the_engine(class)
     }
+}
+
+/// Whether a class is in the engine's own vocabulary, where no connector declares one.
+pub fn is_of_the_engine(class: &str) -> bool {
+    class
+        .strip_prefix(ONTOLOGY_ROOT)
+        .is_some_and(|rest| !rest.starts_with("connector/"))
 }
 
 fn digest_of(value: &Value) -> String {
@@ -544,15 +575,6 @@ fn property_of(value: &Value) -> Option<String> {
     named.then(|| format!("{CORE}{name}"))
 }
 
-/// The last part of the IRI before the class itself.
-fn namespace_of(class: &str) -> Option<&str> {
-    let rest = class
-        .strip_prefix("https://")
-        .or_else(|| class.strip_prefix("http://"))?;
-    let (namespace, local) = rest.rsplit_once(['#', '/'])?;
-    (!local.is_empty()).then(|| namespace.rsplit('/').next().unwrap_or(namespace))
-}
-
 fn slug(label: &str) -> String {
     let mut out = String::new();
     for c in label.to_lowercase().chars() {
@@ -577,12 +599,13 @@ mod tests {
         Member {
             kind: MemberKind::Tool(action),
             name: name.to_string(),
+            title: None,
             digest: format!("digest-of-{name}"),
             description: Some("Reads orders. ".repeat(100)),
         }
     }
 
-    fn catalog(members: &[Member], declaration: &Value, others: &[&str]) -> Vec<Triple> {
+    fn catalog(members: &[Member], declaration: &Value, refused: &[&str]) -> Vec<Triple> {
         let own = "https://knuckles-team.github.io/ontology/connector/demo#Order";
         let foreign = "https://example.org/orders#Order";
         connector_catalog(&ConnectorSurface {
@@ -596,7 +619,7 @@ mod tests {
                 ("Order".to_string(), own.to_string()),
                 ("Foreign".to_string(), foreign.to_string()),
             ]),
-            others: &others.iter().map(|other| (*other).to_string()).collect(),
+            refused: &refused.iter().map(|class| (*class).to_string()).collect(),
         })
     }
 
@@ -630,6 +653,49 @@ mod tests {
         assert_eq!(Read.stricter(None), Read);
     }
 
+    /// A name that may not be stored is judged as the connector gave it, not as the id encodes it,
+    /// and two such resources stay two.
+    // spec: MEDULLA-TYPED-PACKS-R106.8
+    #[test]
+    fn an_address_with_a_secret_reaches_no_node_and_no_label() {
+        let resource = |name: &str, title: &str| Member {
+            kind: MemberKind::Resource,
+            name: name.into(),
+            title: Some(title.into()),
+            digest: "r".into(),
+            description: None,
+        };
+        let members = [
+            resource("https://ann:hidden@host/a", "Orders"),
+            resource("https://ann:hidden2@host/a", "Refunds"),
+            resource("https://host/b?token=hidden", "https://host/b?token=hidden"),
+            resource("file:///hidden/c", "Notes"),
+            resource("data://demo/%2Fhome%2Fhidden", "Home"),
+        ];
+        let triples = catalog(&members, &Value::Null, &[]);
+        let document = crate::emit::to_ntriples(&triples);
+        assert!(!document.contains("hidden"), "{document}");
+        assert!(!document.contains("ann"), "{document}");
+        let mut labels = Vec::new();
+        for member in &members {
+            let title = member.title.as_deref().unwrap();
+            let node = asset_node("demo", "mcp-resource", &asset_name(&member.name, title));
+            assert!(node.contains(":sha256-"), "{node}");
+            labels.extend(values(&triples, &node, RDFS_LABEL));
+        }
+        let shown = [
+            "Orders",
+            "Refunds",
+            "https://host/b?token=",
+            "Notes",
+            "Home",
+        ];
+        assert_eq!(labels, shown);
+        let tool = asset_node("demo", "tool", "/home/hidden/run");
+        assert!(tool.contains(":tool:sha256-"), "{tool}");
+        assert!(asset_node("demo", "tool", "list orders").ends_with(":tool:list%20orders"));
+    }
+
     // spec: MEDULLA-TYPED-PACKS-R106.8
     #[test]
     fn every_asset_names_its_connector_its_body_and_its_pack() {
@@ -638,13 +704,22 @@ mod tests {
             Member {
                 kind: MemberKind::Prompt(vec!["Order".into(), "Triage a case".into()]),
                 name: "triage".into(),
+                title: None,
                 digest: "p".into(),
                 description: None,
             },
             Member {
                 kind: MemberKind::Skill,
                 name: "refund".into(),
+                title: None,
                 digest: "s".into(),
+                description: None,
+            },
+            Member {
+                kind: MemberKind::Resource,
+                name: "data://demo/orders".into(),
+                title: None,
+                digest: "r".into(),
                 description: None,
             },
         ];
@@ -653,19 +728,20 @@ mod tests {
             ("tool", "list orders", "digest-of-list orders"),
             ("prompt", "triage", "p"),
             ("skill", "refund", "s"),
+            ("mcp-resource", "data://demo/orders", "r"),
         ] {
             let node = asset_node("demo", kind, name);
             let one = |local: &str| values(&triples, &node, &format!("{CP}{local}"));
             assert_eq!(one("ofConnector"), [connector_node("demo")]);
-            assert_eq!(
-                (one("digest"), one("packVersion")),
-                (vec![digest.to_string()], vec![PACK.to_string()])
-            );
+            assert_eq!(one("digest"), [digest]);
+            assert_eq!(one("packVersion"), [""; 0]);
             assert_eq!(
                 values(&triples, &node, &format!("{CAT}flag")),
                 [OWNER_MISSING_FLAG]
             );
         }
+        let version = format!("{CP}packVersion");
+        assert_eq!(values(&triples, &connector_node("demo"), &version), [PACK]);
         let shown = values(
             &triples,
             "urn:arbora:asset:demo:tool:list%20orders",
@@ -698,7 +774,8 @@ mod tests {
     // spec: MEDULLA-TYPED-PACKS-R106.8
     #[test]
     fn a_declared_source_has_its_fields_key_reader_and_owner() {
-        let triples = catalog(&[tool("list", ToolAction::Read)], &declaration(), &[]);
+        let members = [tool("list", ToolAction::Read)];
+        let triples = catalog(&members, &declaration(), &[]);
         let orders = asset_node("demo", "resource", "orders");
         let field = asset_node("demo", "field", "orders.id");
         let tool = asset_node("demo", "tool", "list");
@@ -721,6 +798,20 @@ mod tests {
             values(&triples, &steward, &format!("{CAT}principal")),
             ["urn:arbora:principal:orders-team"]
         );
+        for hidden in [
+            "ann@vendor.net",
+            "mailto:ann@vendor.net",
+            "https://ann:pw@host/a",
+        ] {
+            let mut declared = declaration();
+            declared["owner"] = hidden.into();
+            let triples = catalog(&members, &declared, &[]);
+            assert_eq!(
+                values(&triples, &steward, &format!("{CAT}principal")),
+                ["urn:arbora:principal:owner-of:demo"]
+            );
+            assert!(!crate::emit::to_ntriples(&triples).contains("ann"));
+        }
         // Records of no single class are no resource, and a tool the pack lacks reads nothing.
         let named = |part: &str| triples.iter().any(|triple| triple.subject.contains(part));
         assert!(!named(":mixed") && !named("gone"));
@@ -757,12 +848,14 @@ mod tests {
     fn a_pack_declares_only_classes_of_its_own() {
         let own = "https://knuckles-team.github.io/ontology/connector/demo#Order";
         let foreign = "https://example.org/orders#Order";
-        let free = catalog(&[], &declaration(), &["billing"]);
+        let free = catalog(&[], &declaration(), &["https://example.org/other#Thing"]);
         assert_eq!(values(&free, own, RDF_TYPE), [OWL_CLASS]);
         assert_eq!(values(&free, foreign, RDF_TYPE), [OWL_CLASS]);
-        let taken = catalog(&[], &declaration(), &["orders-api"]);
+        let taken = catalog(&[], &declaration(), &["https://example.org/orders#Order"]);
         assert_eq!(values(&taken, own, RDF_TYPE), [OWL_CLASS]);
         assert!(values(&taken, foreign, RDF_TYPE).is_empty());
+        let names_it = |all: &[Triple]| all.iter().any(|t| t.object == Object::Iri(foreign.into()));
+        assert!(names_it(&free) && !names_it(&taken));
     }
 
     // spec: MEDULLA-TYPED-PACKS-R106.14
@@ -784,7 +877,7 @@ mod tests {
             templates: std::slice::from_ref(&template),
             declaration: &Value::Null,
             classes: &BTreeMap::new(),
-            others: &BTreeSet::new(),
+            refused: &BTreeSet::new(),
         });
         let node = asset_node("demo", "template", "triage");
         let prompt = asset_node("demo", "prompt", "triage");

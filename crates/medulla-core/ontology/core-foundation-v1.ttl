@@ -120,7 +120,7 @@
 
 :Goal a owl:Class ;
     rdfs:label "Goal"@en ;
-    rdfs:comment "An objective the agent is pursuing. BFO:GenericallyDependentContinuant."@en ;
+    rdfs:comment "An objective that a person, a team, an organization or an agent pursues. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:allValuesFrom bfo:0000001 ;
             owl:onProperty :influenced ],
@@ -205,7 +205,7 @@ Typed as a :Concept so it federates with the SKOS taxonomy; :partOf its
 
 :Observation a owl:Class ;
     rdfs:label "Observation"@en ;
-    rdfs:comment "Something perceived by the agent. Subtype of Event, aligned to prov:Activity."@en ;
+    rdfs:comment "A value or state observed or measured at a time by a person, a device, a service or an agent. Subtype of Event, aligned to prov:Activity."@en ;
     rdfs:seeAlso prov:Activity ;
     rdfs:subClassOf :Event .
 

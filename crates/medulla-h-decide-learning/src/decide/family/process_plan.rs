@@ -8,6 +8,7 @@
 //! workflow and the binding links of its step nodes only, never a source format (R704.9).
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 
 use medulla_compute_assemble::process_plan::rank::ranked_bindings;
 use medulla_decision_program_types::decision::task_plan::plan_explicit_tasks;
@@ -144,6 +145,7 @@ struct Binder<'a> {
     policy: &'a DecisionPolicy,
     view: &'a GraphView,
     knobs: ProcessPlanKnobs,
+    asked: &'a ProcessPlanRequest,
     failure: RefCell<Option<String>>,
 }
 
@@ -157,6 +159,8 @@ impl Binder<'_> {
             top_k: MAX_TOP_K,
             context_budget_tokens: u32::MAX,
             required_capabilities: BoundedVec::default(),
+            servers: self.asked.servers.clone(),
+            tools: self.asked.tools.clone(),
         };
         match medulla_h_decide_learning_stat_adapter::decide::family::tool_relevance::fused_ranking(
             self.ctx,
@@ -171,13 +175,45 @@ impl Binder<'_> {
         }
     }
 
+    /// Whether the question may see the target of a binding. The graph names a tool by its own
+    /// name, the library by the id its pack gives it.
+    fn sees(&self, target: &BindingTarget) -> bool {
+        let BindingTarget::Tool { server, tool, .. } = target else {
+            return true;
+        };
+        let set = self.asked.tool_set();
+        set.holds(tool, server) || set.holds(&format!("mcp:{server}/tool/{tool}"), server)
+    }
+
     /// The explicit bindings of `workflow` (stored at `node`) and the ranked bindings of its
-    /// unbound agent steps.
+    /// unbound agent steps. A step whose own tool is outside the set stays unbound: no other tool
+    /// takes its place, and nothing names the one it has.
     fn bind(&self, node: &str, workflow: &CanonicalWorkflow) -> (Vec<StepBinding>, Vec<String>) {
-        let explicit = resolve_bindings(self.view, node, workflow);
+        let mut explicit = resolve_bindings(self.view, node, workflow);
+        let mut outside: BTreeSet<String> = BTreeSet::new();
+        explicit.bindings.retain(|binding| {
+            let sees = self.sees(&binding.target);
+            if !sees {
+                outside.insert(binding.step_id.clone());
+            }
+            sees
+        });
+        explicit.premises.retain(|premise| {
+            let step = premise.split_once(":step=").map_or("", |(_, rest)| rest);
+            !outside.iter().any(|id| {
+                step.strip_prefix(id)
+                    .is_some_and(|rest| rest.starts_with(';'))
+            })
+        });
+        let steps: Vec<_> = workflow
+            .steps
+            .iter()
+            .filter(|step| !outside.contains(&step.id))
+            .cloned()
+            .collect();
         let contract_of = |server: &str, tool: &str| registered_contract(self.view, server, tool);
         let ranked = ranked_bindings(
-            &workflow.steps,
+            &steps,
             &explicit.bindings,
             self.knobs.min_tool_score_micros,
             &|label, lane| self.relevance(label, lane),
@@ -336,6 +372,7 @@ pub(in crate::decide) fn plan(
         policy,
         view,
         knobs,
+        asked: &asked,
         failure: RefCell::new(None),
     };
     let (bindings, dropped) = binder.bind(&node, &workflow);

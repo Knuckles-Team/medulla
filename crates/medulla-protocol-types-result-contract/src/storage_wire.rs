@@ -202,8 +202,6 @@ pub struct RestoreReceipt {
     pub nodes: u64,
     /// Edge rows imported.
     pub edges: u64,
-    /// Rows of the graphs' own operation ledgers imported.
-    pub ledger: u64,
     /// Semantic-store rows imported.
     pub semantic: u64,
     /// Audit-chain rows imported, verbatim.

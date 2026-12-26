@@ -63,7 +63,7 @@ method_results! {
     Backup(Backup) => Json<BackupReceipt>;
     Restore(Restore) => Json<RestoreReceipt>;
     ReleaseHold(ReleaseHold) => Json<HoldReport>;
-    AgentLibraryCurrent(AgentLibrary / "current") => Raw<Option<AgentLibraryEntry>>;
+    AgentLibraryCurrent(AgentLibrary / "current") => Raw<Option<medulla_agent_types::agent_library::AgentLibraryCurrentEntry>>;
     AgentLibraryHistory(AgentLibrary / "history") => Raw<Vec<AgentLibraryEntry>>;
     AgentLibraryPublish(AgentLibrary / "publish") => Raw<AgentLibraryWriteResult>;
     AgentLibraryRetire(AgentLibrary / "retire") => Raw<AgentLibraryWriteResult>;

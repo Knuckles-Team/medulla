@@ -202,6 +202,7 @@ pub fn request(tasks: &[&str], capabilities: &[&str]) -> AssemblyRequest {
         prompts: Default::default(),
         step_contracts: Default::default(),
         template_key: None,
+        tool_set: None,
     }
 }
 

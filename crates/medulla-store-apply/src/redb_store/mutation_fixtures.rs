@@ -100,13 +100,15 @@ pub fn batch(batch_id: &str, key: &str) -> MutationBatch {
                 domain: DurabilityDomain::GraphRows,
                 method: node("b", 2),
             },
-        ],
+        ]
+        .into(),
         outbox: vec![MutationOutboxIntent {
             topic: "projection.test".to_string(),
             key: batch_id.to_string(),
             payload: vec![1, 2, 3],
             headers: Default::default(),
-        }],
+        }]
+        .into(),
         created_at_ms: 100,
     };
     batch
@@ -165,7 +167,7 @@ pub fn native_claim_batch(
                 max_tenant_in_flight,
             },
         },
-    }];
+    }].into();
     claim
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],

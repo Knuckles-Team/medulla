@@ -103,7 +103,10 @@ fn route(ctx: &ExecutionContext, request: &DecideRequest) -> Result<Executed, St
             ))
         }
     };
-    let read = library_candidates(ctx.store, ctx.tenant_id, scope)?;
+    let set =
+        medulla_h_decide_base::decide::family::support::named_tools(request.params.as_slice())?
+            .unwrap_or_default();
+    let read = library_candidates(ctx.store, ctx.tenant_id, scope, &set)?;
     let known: Vec<String> = read
         .entries
         .iter()

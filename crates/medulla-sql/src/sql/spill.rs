@@ -737,10 +737,25 @@ pub(super) async fn collect_default(
     let stream = df
         .execute_stream()
         .await
-        .map_err(|e| format!("execute_stream: {e}"))?;
-    let stream = stream.map(|r| r.map_err(|e| format!("stream: {e}")));
+        .map_err(|e| failure("execute_stream", &e))?;
+    let stream = stream.map(|r| r.map_err(|e| failure("stream", &e)));
     let (batches, _outcome) = collect_streaming(stream, cancel, default_spill_rows()).await?;
     Ok(batches)
+}
+
+/// The text of a failed step. A refusal a relation gave with a published code stays as it was
+/// given, so the caller gets that code and not the one of a bad statement.
+fn failure(step: &str, error: &datafusion::error::DataFusionError) -> String {
+    use medulla_protocol_types_result_contract::error_registry::declared_error_code;
+    if let datafusion::error::DataFusionError::Execution(text) = error.find_root() {
+        let code = text
+            .split_once(": ")
+            .map_or(text.as_str(), |(code, _)| code);
+        if declared_error_code(code) {
+            return text.clone();
+        }
+    }
+    format!("{step}: {error}")
 }
 
 // ── streaming / spillable / cancellable collect tests (CONCEPT:MEDULLA-KG.query.streaming-spillable-collect, MEDULLA-P1-4) ──

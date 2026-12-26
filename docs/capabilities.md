@@ -144,6 +144,7 @@ See [Atomic Batch Updates](interfaces/batch_update.md) for the complete operatio
 | Content negotiation (SPARQL-results JSON/XML/CSV/TSV, Turtle/N-Triples out) | ✅ | hand-written serializers + `oxttl` (CONCEPT:MEDULLA-KG.ontology.content-negotiation-serializers) |
 | Graph Store Protocol + `COPY`/`MOVE`/`ADD` | ✅ | `/rdf-graphs/…?graph=` (CONCEPT:MEDULLA-KG.query.graph-store-http-protocol) |
 | RDF-star / SPARQL-star (RDF 1.2 quoted triples) | ✅ | CONCEPT:MEDULLA-KG.ontology.concept-5 |
+| Class and property tree of the core in every default graph | ✅ | The stated `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:equivalentClass` and `owl:equivalentProperty` edges of the core vocabulary answer a pattern or a path that itself names one of the four predicates, also mixed and inverse paths. A predicate that is a variable (also one bound with `VALUES` or a filter) reads the graphs' own statements alone, and `FROM` reads exactly the graphs it names. An edge a graph states too is one row (MEDULLA-FEDERATED-QUERY-R767) |
 
 ### RDF serialization + validation (`medulla-rdf` + `medulla-shacl`)
 

@@ -8,6 +8,7 @@ use medulla_agent_types::agent_library::{
     AgentLibraryLifecycle, AgentLibraryListEntry, AgentLibraryPage,
 };
 
+use super::framing::NewWork;
 use super::*;
 
 /// Most heads one listing page may examine, whatever the filter matches. The bound applies to
@@ -23,21 +24,22 @@ impl AgentLibraryStore {
     /// A page stops at whichever comes first: the caller's `limit`, the scan bound or the byte
     /// bound. None of them refuses; each returns a cursor that resumes strictly after the last
     /// head the page consumed. The tenant half of every key is the request's, so no cursor can
-    /// walk out of the tenant prefix.
+    /// walk out of the tenant prefix. A published agent that takes no new work says why; the
+    /// reason says what its template asks for today when `names_limits`.
     pub fn list(
         &self,
         tenant_id: &str,
         lifecycle: Option<AgentLibraryLifecycle>,
         limit: Option<u32>,
         cursor: Option<&str>,
+        names_limits: bool,
     ) -> Result<AgentLibraryPage, String> {
         validate_list_request(tenant_id, limit, cursor)?;
         let resume_after = cursor
             .map(|cursor| decode_list_cursor(tenant_id, cursor))
             .transpose()?;
-        let read = self.read()?;
         scan_list_page(
-            &read,
+            &NewWork::new(self, tenant_id, names_limits)?,
             tenant_id,
             lifecycle,
             list_page_limit(limit),
@@ -47,12 +49,13 @@ impl AgentLibraryStore {
 }
 
 fn scan_list_page(
-    read: &ScopedRead<'_, medulla_storage::AgentLibraryOwner>,
+    work: &NewWork<'_>,
     tenant_id: &str,
     lifecycle: Option<AgentLibraryLifecycle>,
     limit: usize,
     resume_after: Option<&str>,
 ) -> Result<AgentLibraryPage, String> {
+    let read = work.rows();
     let heads = read.open_owner_table(medulla_storage::AGENT_LIBRARY_HEADS)?;
     let revisions = read.open_owner_table(medulla_storage::AGENT_LIBRARY_REVISIONS)?;
     let mut entries = Vec::new();
@@ -93,7 +96,11 @@ fn scan_list_page(
         let entry = decode_entry(value.value())?;
         validate_entry_key(&entry, tenant_id, agent_id, head_revision)?;
         if lifecycle.is_none_or(|wanted| entry.lifecycle == wanted) {
-            entries.push(AgentLibraryListEntry::from(&entry));
+            let mut listed = AgentLibraryListEntry::from(&entry);
+            if !entry.is_retired() {
+                listed.takes_no_new_work = work.stop_of(&entry)?;
+            }
+            entries.push(listed);
         }
         last_consumed = Some(agent_id.to_string());
     }

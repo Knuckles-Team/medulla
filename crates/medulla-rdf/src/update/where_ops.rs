@@ -31,7 +31,7 @@ pub(super) fn exec_delete_insert(
     let (default_view, named_views) = snapshot_dataset_views(store)?;
     let named_refs: Vec<(String, &medulla_graph_core::graph::GraphView)> =
         named_views.iter().map(|(n, v)| (n.clone(), v)).collect();
-    let ds = Dataset::new(&default_view, named_refs);
+    let ds = Dataset::new(&default_view, named_refs).as_stored();
 
     let solutions = crate::sparql::eval_where(&ds, pattern, proj)?;
 

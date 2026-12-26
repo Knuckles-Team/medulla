@@ -163,9 +163,9 @@ def g2_body(spec: PackSpec) -> MalformedPack:
 
 
 def g2_index(spec: PackSpec) -> MalformedPack:
-    pack = assemble(spec.with_entries(_tools(spec, 8_192, uri_padding=2_200)))
+    pack = assemble(spec.with_entries(_tools(spec, 16_384, uri_padding=2_200)))
     return case(
-        "G2", "index_over_16mib", "an encoded index well over 16 MiB", pack, _TOO_LARGE
+        "G2", "index_over_32mib", "an encoded index well over 32 MiB", pack, _TOO_LARGE
     )
 
 
@@ -199,12 +199,12 @@ def g2_iri_list(spec: PackSpec) -> MalformedPack:
 def g2_archive(spec: PackSpec) -> MalformedPack:
     big = [
         content.skill(spec.connector, 10 + i, (), size=_MIB * 19 // 10)
-        for i in range(9)
+        for i in range(18)
     ]
     return case(
         "G2",
-        "archive_over_16mib",
-        "nine 1.9 MiB skills, a 17 MiB archive",
+        "archive_over_32mib",
+        "eighteen 1.9 MiB skills, a 34 MiB archive",
         added(spec, *big),
         _TOO_LARGE,
     )

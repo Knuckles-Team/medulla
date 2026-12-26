@@ -722,6 +722,7 @@ fn write_outbox<D: OwnerDomain>(
             // id, which is not commit order, so a consumer that resumed from a
             // position in it would skip a later batch whose id sorts earlier.
             crate::outbox::index_outbox_row(write, &outbox)?;
+            crate::outbox::arrivals::written(&intent.topic);
         }
     }
     Ok(())
@@ -763,6 +764,7 @@ pub(crate) fn commit<D: OwnerDomain>(
 ) -> Result<(), String> {
     seal(&write, batch)?;
     write.commit()?;
+    crate::outbox::arrivals::committed(&[batch]);
     certification_fault(batch, MutationCommitPhase::AfterCommitBeforeAck)
 }
 
@@ -814,6 +816,7 @@ pub(crate) fn commit_group<D: OwnerDomain>(
     // Close the span before the redb commit, which `redb_commit` times.
     drop(sealing);
     group.end(true)?;
+    crate::outbox::arrivals::committed(batches);
     for batch in batches {
         certification_fault(batch, MutationCommitPhase::AfterCommitBeforeAck)?;
     }

@@ -110,6 +110,8 @@
   "CapacityScope.priority has the new value train",
   "ComponentDependency.kind has the new value planner_cost_head",
   "ComponentDependency.kind has the new value playbook",
+  "DesignationAsk.servers is new",
+  "DesignationAsk.tools is new",
   "ExplorationRecord.pool is new",
   "FanoutSubtaskResult.outcome is new",
   "FanoutSubtaskResult.status is gone",
@@ -137,6 +139,8 @@
   "HarnessConfigRequestBody.required_capabilities is new",
   "LoadSetQuestion.persona is new",
   "LoadSetQuestion.removed_capabilities is new",
+  "LoadSetQuestion.servers is new",
+  "LoadSetQuestion.tools is new",
   "PlacementConstraints.priority has the new value land_gate",
   "PlacementConstraints.priority has the new value lane",
   "PlacementConstraints.priority has the new value train",
@@ -183,6 +187,8 @@
   "TaskPlan.context is new",
   "TaskPlan.trajectory is new",
   "TaskPlanTask.foreach is new",
+  "ToolAssignmentRequest.servers is new",
+  "ToolAssignmentRequest.tools is new",
   "TypedParam.value can be TypedValueAdversarialAdmission",
   "TypedParam.value can be TypedValueAutonomyVerdict",
   "TypedParam.value can be TypedValueCurriculumPromotion",
@@ -346,6 +352,8 @@
   "DecisionPolicy.limits is new",
   "DecisionPolicy.safety_bounds is new",
   "DelegationQualityRequest.policy can be DecisionPolicyRefChampion",
+  "DesignationAsk.servers is new",
+  "DesignationAsk.tools is new",
   "DocumentEncodingPolicy.space is new",
   "Elimination.violation can be ViolationInadequate",
   "Elimination.violation can be ViolationPlacement",
@@ -355,6 +363,8 @@
   "FanoutSubtaskResult.status is gone",
   "FinanceMarketOpSignalAdvance.checkpoint is new",
   "FinanceMarketOpSignalAdvance.state is gone",
+  "FleetCatalogCursor.after_name is gone",
+  "FleetCatalogCursor.total is new",
   "FleetOverrideClearRequest.field has the new value enabled",
   "FleetOverrideSetRequest.value can be FleetOverrideEnabled",
   "ForeignOperationCapabilities.raw is new",
@@ -420,6 +430,8 @@
   "LibraryCandidateScope.kinds has the new value playbook",
   "LoadSetQuestion.persona is new",
   "LoadSetQuestion.removed_capabilities is new",
+  "LoadSetQuestion.servers is new",
+  "LoadSetQuestion.tools is new",
   "MemoryChangeBenchmarkRequest.policy can be DecisionPolicyRefChampion",
   "MemoryRewriteProposal.policy_ref can be DecisionPolicyRefChampion",
   "MethodAddTriplesParams.nquads is new",
@@ -1071,6 +1083,8 @@
   "TemplateParam.kind has the new value planner_cost_head",
   "TemplateParam.kind has the new value playbook",
   "TokenRedeem.purpose has the new value login_state",
+  "ToolAssignmentRequest.servers is new",
+  "ToolAssignmentRequest.tools is new",
   "TransitionControlLeaseRequest.decided_by is new",
   "TypedParam.value can be TypedValueAdversarialAdmission",
   "TypedParam.value can be TypedValueAutonomyVerdict",
@@ -1220,6 +1234,9 @@
  "decode_rank_by_provenance": [
   "RankedResultWire.source_reliability is new"
  ],
+ "decode_rebalance_execute": [
+  "ShardReshardReport.ledger is gone"
+ ],
  "decode_reclaim_expired_capacity": [
   "CapacityReclaimResult.decision has the new value revoked",
   "CapacityReclaimResult.decision has the new value started"
@@ -1276,6 +1293,15 @@
  ],
  "decode_restore": [
   "RestoreReceipt.dangling_references is new",
+  "RestoreReceipt.notices is new",
+  "RestoreReceipt.stores is new"
+ ],
+ "decode_reshard": [
+  "ShardReshardReport.ledger is gone"
+ ],
+ "decode_restore": [
+  "RestoreReceipt.dangling_references is new",
+  "RestoreReceipt.ledger is gone",
   "RestoreReceipt.notices is new",
   "RestoreReceipt.stores is new"
  ],
@@ -1537,6 +1563,8 @@
   "the answer can be None"
  ],
  "send_fleet_catalog_list": [
+  "FleetCatalogCursor.after_name is gone",
+  "FleetCatalogCursor.total is new",
   "FleetSkillRow.domain is new",
   "FleetSkillRow.package is new",
   "FleetSkillRow.package_refusal is new",

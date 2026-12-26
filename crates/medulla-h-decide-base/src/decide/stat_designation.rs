@@ -293,7 +293,9 @@ async fn pack_descriptors(
         return BTreeMap::new();
     };
     let names: Vec<String> = entries.iter().map(|(_, graph)| graph.clone()).collect();
-    let Ok(cores) = medulla_server_api::api::reentry::open_graphs(state, names).await else {
+    let Ok(cores) =
+        medulla_server_api::api::reentry::open_graphs_to_read(state, &tenant, names).await
+    else {
         return BTreeMap::new();
     };
     medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {

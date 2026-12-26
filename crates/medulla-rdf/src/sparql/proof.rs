@@ -18,15 +18,15 @@
 //! presented as a complete one.
 
 use medulla_query_types::rdf_report::{
-    SparqlObjectKind, SparqlProofCoverage, SparqlRowProof, SparqlWitnessTriple,
+    ProofSource, SparqlObjectKind, SparqlProofCoverage, SparqlRowProof, SparqlWitnessTriple,
 };
 use spargebra::algebra::{Expression, GraphPattern};
 use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
 use spargebra::Query;
 
 use super::{
-    bnode_var, eval_filter, evaluate_query, match_triple_pattern, merge, parse_query, Binding, Ctx,
-    Dataset, Projection, QueryEnv, Solution, SparqlResult,
+    bnode_var, core_tree, eval_filter, evaluate_query, match_triple_pattern, merge, parse_query,
+    Binding, Ctx, Dataset, Projection, QueryEnv, Solution, SparqlResult,
 };
 
 /// Most candidate matches one row's witness search tries before giving up.
@@ -64,6 +64,7 @@ pub fn execute_explained(
     let ctx = Ctx {
         ds,
         active: ds.default,
+        core_tree: ds.core_tree,
         proj,
         service: None,
         env: &env,
@@ -215,14 +216,14 @@ impl WitnessSearch<'_, '_> {
         indices.sort_unstable();
         indices
             .into_iter()
-            .filter_map(|index| ground(self.obligations.patterns[index].0, binding))
+            .filter_map(|index| ground(self.ctx, self.obligations.patterns[index].0, binding))
             .collect()
     }
 }
 
 /// `pattern` with every term resolved under `binding`, or `None` when a term is
 /// unbound.
-fn ground(pattern: &TriplePattern, binding: &Solution) -> Option<SparqlWitnessTriple> {
+fn ground(ctx: &Ctx, pattern: &TriplePattern, binding: &Solution) -> Option<SparqlWitnessTriple> {
     let (subject, _) = term(&pattern.subject, binding)?;
     let predicate = match &pattern.predicate {
         NamedNodePattern::NamedNode(node) => node.as_str().to_string(),
@@ -232,11 +233,15 @@ fn ground(pattern: &TriplePattern, binding: &Solution) -> Option<SparqlWitnessTr
         },
     };
     let (object, object_kind) = term(&pattern.object, binding)?;
+    let source = (object_kind == SparqlObjectKind::Resource
+        && core_tree::is_core(ctx, &predicate, &subject, &object))
+    .then_some(ProofSource::CoreVocabulary {});
     Some(SparqlWitnessTriple {
         subject,
         predicate,
         object,
         object_kind,
+        source,
     })
 }
 

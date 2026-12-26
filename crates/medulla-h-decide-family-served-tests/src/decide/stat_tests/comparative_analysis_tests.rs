@@ -73,17 +73,27 @@ fn comparative_request(
         feature_schema: pin.clone(),
         head: None,
         policy: DecisionPolicyRef::Default,
-        params: BoundedVec::new(vec![TypedParam {
-            name: "comparative_analysis".into(),
-            value: TypedValue::ComparativeAnalysis(Box::new(ComparativeAnalysisRequest {
-                space_id: "space:a".into(),
-                space_revision: 3,
-                query_vector_digest: DIGEST.into(),
-                unified_query_result_digest: DIGEST.into(),
-                candidates: BoundedVec::new(candidates).unwrap(),
-                total_call_ceiling: 10,
-            })),
-        }])
+        params: BoundedVec::new(vec![
+            TypedParam {
+                name: "comparative_analysis".into(),
+                value: TypedValue::ComparativeAnalysis(Box::new(ComparativeAnalysisRequest {
+                    space_id: "space:a".into(),
+                    space_revision: 3,
+                    query_vector_digest: DIGEST.into(),
+                    unified_query_result_digest: DIGEST.into(),
+                    candidates: BoundedVec::new(candidates).unwrap(),
+                    total_call_ceiling: 10,
+                })),
+            },
+            tool_set(&[
+                "cand-a",
+                "cand-b",
+                "cand-c",
+                "cand-own",
+                "cand-foreign",
+                "cand-missing",
+            ]),
+        ])
         .unwrap(),
         max_records: None,
         belief_as_of: BoundedVec::default(),
@@ -97,7 +107,7 @@ fn publish_tools(h: &Harness, tenant: &str, ids: &[&str]) -> Vec<(String, u64)> 
         h.commit_in(tenant, test_component_draft(tenant, id), None)
             .unwrap();
     }
-    library_candidates(&h.store, tenant, &tool_scope())
+    library_candidates(&h.store, tenant, &tool_scope(), &Default::default())
         .unwrap()
         .entries
         .iter()

@@ -113,7 +113,6 @@ fn report_counter<'r>(report: &'r mut MigrationReport, table: &str) -> &'r mut u
     match table {
         "nodes" => &mut report.nodes,
         "edges" => &mut report.edges,
-        "ledger" => &mut report.ledger,
         "semantic_store" => &mut report.semantic,
         "audit_chain" => &mut report.audit,
         name if name.starts_with("change_") || name == "content_versions" => &mut report.auxiliary,

@@ -36,16 +36,18 @@ pub(crate) fn retained_graph(
         })
 }
 
-/// Refuse a target an agent of which takes no new work any more.
+/// Refuse a target an agent of which takes no new work any more. The refusal says what a template
+/// asks for today when `names_limits`.
 #[cfg(feature = "redb")]
 pub(crate) fn refuse_new_work(
     store: &AgentLibraryStore,
     target: &RetainedTarget,
+    names_limits: bool,
 ) -> Result<(), String> {
     match target {
-        RetainedTarget::Agent(agent) => store.refuse_new_work(agent),
+        RetainedTarget::Agent(agent) => store.refuse_new_work(agent, names_limits),
         RetainedTarget::Graph(graph) => {
-            store.refuse_new_work_in_graph(&graph.tenant_id, &graph.shape)
+            store.refuse_new_work_in_graph(&graph.tenant_id, &graph.shape, names_limits)
         }
     }
 }

@@ -191,6 +191,9 @@ pub(super) async fn serve(
         }
         Ok(())
     })?;
+    let whole = super::tool_guard::reads_the_whole_tenant(&request)?;
+    medulla_h_decide_base::decide::family::support::require_tool_set(state, verified, whole)
+        .await?;
     let (store, secret) = {
         let mut guard = state.write().await;
         (guard.ensure_agent_library()?, guard.auth_secret.clone())

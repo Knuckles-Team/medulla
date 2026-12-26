@@ -35,7 +35,8 @@ fn commit_image(
             query: "sha256:opaque".to_string(),
             idempotency_key: None,
         },
-    }];
+    }]
+    .into();
     mutation.authoritative_state = Some(MutationStateDescriptor {
         algorithm: "sha256".to_string(),
         digest: hex::encode(Sha256::digest(&state)),

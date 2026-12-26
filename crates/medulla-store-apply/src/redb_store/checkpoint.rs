@@ -200,7 +200,6 @@ fn apply_checkpoint_dump(
         &mut tables.nodes,
         &mut tables.work_item_transitions,
         &mut tables.edges,
-        &mut tables.ledger,
     )?;
     for (id, props) in &dump.nodes {
         let blob = crypto.seal_kept_node(id, props)?;
@@ -215,12 +214,6 @@ fn apply_checkpoint_dump(
         tables
             .edges
             .insert((graph, src.as_str(), tgt.as_str(), ordinal), blob.as_ref())
-            .map_err(|e| e.to_string())?;
-    }
-    for (seq, line) in dump.ledger.iter().enumerate() {
-        tables
-            .ledger
-            .insert((graph, seq as u64), line.as_str())
             .map_err(|e| e.to_string())?;
     }
     let semantic = crypto.seal(&dump.semantic);
@@ -455,7 +448,6 @@ pub fn restore_graph_rows(
                 &mut tables.nodes,
                 &mut tables.work_item_transitions,
                 &mut tables.edges,
-                &mut tables.ledger,
             )?;
             for (id, props) in nodes {
                 let blob = crypto.seal_kept_node(id, props)?;

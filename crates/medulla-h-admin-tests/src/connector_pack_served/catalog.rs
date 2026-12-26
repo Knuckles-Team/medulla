@@ -13,13 +13,15 @@ use medulla_catalog_types::connector_pack::{
     ConnectorPackIndex, ConnectorPackOp, ConnectorPackRetireRequest, ConnectorPackUnbindRequest,
 };
 use medulla_h_admin::connector_pack_projection::worker::sweep;
+use medulla_persistence_catalog_ledgers::connector_pack::describe::ConnectorPackDescribeExt;
+use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types::protocol::Method;
 use medulla_types_contract::contract::{Digest256, ResourceId};
 
 use super::{bind, build_pack, context, head_of, imported, ok, refused, skill, tool};
-use super::{Content, Served, ADMIN};
+use super::{Content, Served, ADMIN, TENANT};
 
-const GRAPH: &str = "catalog-of-packs";
+pub(super) const GRAPH: &str = "catalog-of-packs";
 
 pub(super) async fn served() -> (Served, medulla_kernel::crypto::TestEnvReadGuard) {
     let served = Served::new();
@@ -185,7 +187,7 @@ async fn the_catalog_follows_from_the_pack_and_a_new_pack_takes_its_place_at_onc
     assert_eq!(browse(&served).await, (expected.clone(), 3));
     let held = stored(&served).await;
     let digest = first.0.pack_digest.to_hex();
-    assert_eq!(held.iter().filter(|t| t.contains(&digest)).count(), 3);
+    assert_eq!(held.iter().filter(|t| t.contains(&digest)).count(), 1);
     assert!(held
         .iter()
         .any(|t| t.contains("tool:remove") && t.contains("DeleteAction")));
@@ -215,6 +217,141 @@ async fn the_catalog_follows_from_the_pack_and_a_new_pack_takes_its_place_at_onc
     assert!(!held
         .iter()
         .any(|t| t.contains(&digest) || t.contains("tool:remove")));
+}
+
+/// Every resource of a pack is an asset under its URI and
+/// leaves with the pack that no longer has it.
+// spec: MEDULLA-TYPED-PACKS-R106.8
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn every_resource_of_a_pack_is_an_asset() {
+    use medulla_catalog_types::connector_pack::{PackAnnotations, PackEntryKind};
+    let resource = |uri: &str| Content {
+        kind: PackEntryKind::Resource,
+        uri: uri.to_string(),
+        name: uri.rsplit('/').next().unwrap_or(uri).to_string(),
+        media_type: "application/json",
+        body: b"{}".to_vec(),
+        input_schema: None,
+        annotations: PackAnnotations::default(),
+        references: Vec::new(),
+    };
+    let (served, _guard) = served().await;
+    let name = "pack-resources";
+    bind(&served, name, ADMIN).await;
+    let (one, two) = ("config://demo/limits", "data://demo/orders");
+    let first = build_pack(
+        name,
+        &[tool(name, "list", "l"), resource(one), resource(two)],
+    );
+    let receipt = imported(&served, &first, None).await;
+    describe(&served, "resources:1", vec![statement(&first.0)]).await;
+    work(&served).await;
+    let shown = ["list", one, two].map(str::to_string).to_vec();
+    let (mut names, count) = browse(&served).await;
+    names.sort_by_key(|name| shown.iter().position(|other| other == name));
+    assert_eq!((names, count), (shown, 3));
+    let held = stored(&served).await;
+    let typed = |t: &&String| t.contains("catalog#ResourceAsset");
+    assert_eq!(held.iter().filter(typed).count(), 2);
+
+    let second = build_pack(name, &[tool(name, "list", "l"), resource(two)]);
+    let (mut index, archive) = second.clone();
+    index.archive.blob_digest = served.upload(&archive).await;
+    let landed = super::import_uploaded_with(&served, index, Some(head_of(&receipt)), true).await;
+    let _: serde_json::Value = ok("the second import", landed);
+    describe(&served, "resources:2", vec![statement(&second.0)]).await;
+    work(&served).await;
+    let (names, count) = browse(&served).await;
+    assert_eq!(count, 2);
+    assert!(!names.contains(&one.to_string()), "{names:?}");
+
+    // Retired alone, it is in no read before a worker has run.
+    let key = "retire:resource";
+    let uris = vec![two.to_string()];
+    let request = ConnectorPackRetireRequest {
+        context: context(key),
+        connector: ResourceId::new(name).unwrap(),
+        uri_pages: medulla_catalog_types::connector_pack::paginate(uris).unwrap(),
+    };
+    let _: serde_json::Value = ok(
+        "Retire",
+        served.pack(key, ConnectorPackOp::Retire { request }).await,
+    );
+    assert_eq!(browse(&served).await, (vec!["list".to_string()], 1));
+}
+
+/// The address of a resource can name a user and hold a secret. Neither is in the graph or in SQL,
+/// and two such resources stay two assets.
+// spec: MEDULLA-TYPED-PACKS-R106.8
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_address_of_a_resource_is_stored_without_its_secrets() {
+    use medulla_catalog_types::connector_pack::{PackAnnotations, PackEntryKind};
+    let resource = |uri: &str, name: &str| Content {
+        kind: PackEntryKind::Resource,
+        uri: uri.to_string(),
+        name: name.to_string(),
+        media_type: "application/json",
+        body: b"{}".to_vec(),
+        input_schema: None,
+        annotations: PackAnnotations::default(),
+        references: Vec::new(),
+    };
+    let (served, _guard) = served().await;
+    let name = "pack-addresses";
+    bind(&served, name, ADMIN).await;
+    let pack = build_pack(
+        name,
+        &[
+            tool(name, "list", "l"),
+            resource("https://ann:hidden@host/a", "orders-a"),
+            resource("https://host/b?token=hidden", "orders-b"),
+            resource("data://demo/%2Fhome%2Fhidden", "orders-c"),
+        ],
+    );
+    imported(&served, &pack, None).await;
+    describe(&served, "addresses:1", vec![statement(&pack.0)]).await;
+    work(&served).await;
+    let (names, count) = browse(&served).await;
+    assert_eq!(count, 4, "{names:?}");
+    for shown in ["orders-a", "orders-b", "orders-c"] {
+        assert!(names.contains(&shown.to_string()), "{names:?}");
+    }
+    let held = stored(&served).await;
+    assert!(held.iter().all(|t| !t.contains("hidden")), "{held:?}");
+    let query = "SELECT uri FROM connector_resources ORDER BY name";
+    let found = super::catalog_sql::read(&served, "addresses:sql", query).await;
+    let shown = [
+        "https://host/a",
+        "https://host/b?token=",
+        "data://demo/%2Fhome%2Fhidden",
+    ];
+    assert_eq!(found, shown.map(|uri| serde_json::json!({ "uri": uri })));
+}
+
+/// The first catalog is written alone and the others, which wait for it, in one commit. Each is
+/// written at its first attempt.
+// spec: MEDULLA-TYPED-PACKS-R106.13
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn catalogs_of_one_commit_are_written_at_once() {
+    let (served, _guard) = served().await;
+    let names: Vec<String> = (0..8).map(|at| format!("pack-beside-{at}")).collect();
+    let mut statements = Vec::new();
+    for name in &names {
+        bind(&served, name, ADMIN).await;
+        let pack = build_pack(name, &tools(name));
+        imported(&served, &pack, None).await;
+        statements.push(statement(&pack.0));
+    }
+    describe(&served, "describe:beside", statements).await;
+    work(&served).await;
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    for name in &names {
+        let connector = ResourceId::new(name).unwrap();
+        let head = store.described_connector_pack(TENANT, &connector).unwrap();
+        let catalog = head.unwrap().catalog.unwrap();
+        assert_eq!(catalog.state(), PackCatalogProgress::Written, "{name}");
+        assert!(catalog.retry().is_none(), "{catalog:?}");
+    }
 }
 
 // spec: MEDULLA-TYPED-PACKS-R106.10
@@ -438,4 +575,120 @@ async fn without_sign_in_a_catalog_is_written_on_the_rights_of_who_described_the
     assert_ne!(written, 0);
     assert_eq!(held.catalog, PackCatalogProgress::Written);
     assert_eq!((held.failed_attempt, held.failed_detail), (None, None));
+}
+
+/// Two connectors: the pack of the first declares a class in the namespace of the second.
+const CLAIMANT: &str = "demo-shop";
+const HOLDER: &str = "orders-api";
+const CLAIMED: &str = "https://example.org/connector/orders#Order";
+const OWN: &str = "https://example.org/connector/demo#Basket";
+
+/// Import and describe one of the two, without a run of the worker.
+async fn bring(served: &Served, name: &str) {
+    let mut entries = tools(name);
+    if name == CLAIMANT {
+        let class = |iri: &str| format!("<{iri}> a owl:Class ; rdfs:subClassOf kg:Agreement .\n");
+        let classes = class(CLAIMED) + &class(OWN);
+        entries.push(super::contract::ontology(name, &classes));
+        let mut declaration = super::scale::declaration();
+        let sources = serde_json::json!({"sources": [
+            {"source_id": "orders", "record_type": "Order"},
+            {"source_id": "baskets", "record_type": "Basket"},
+        ]});
+        declaration.body = sources.to_string().into_bytes();
+        entries.push(declaration);
+    }
+    bind(served, name, ADMIN).await;
+    let pack = build_pack(name, &entries);
+    imported(served, &pack, None).await;
+    describe(
+        served,
+        &format!("describe:{name}"),
+        vec![statement(&pack.0)],
+    )
+    .await;
+}
+
+/// The classes the catalog names, and what the state of the claimant says of the refused ones.
+async fn judged(served: &Served) -> (Vec<&'static str>, Vec<(String, String)>) {
+    let triples = stored(served).await;
+    let is_class = |class: &&str| {
+        let start = format!("<{class}> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>");
+        triples.iter().any(|triple| triple.starts_with(&start))
+    };
+    let classes = [CLAIMED, OWN].into_iter().filter(is_class).collect();
+    assert!(mentions(&triples, CLAIMANT) > 0, "the rest of it stays");
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let connector = ResourceId::new(CLAIMANT).unwrap();
+    let head = store.described_connector_pack(TENANT, &connector).unwrap();
+    let catalog = head.unwrap().catalog.unwrap();
+    assert_eq!(catalog.state(), PackCatalogProgress::Written);
+    assert!(catalog.retry().is_none(), "{:?}", catalog.retry());
+    let refused = catalog.written().unwrap().refused_classes.clone();
+    assert_eq!(refused.count, refused.classes.len() as u64);
+    let refused = refused.classes.into_iter();
+    (
+        classes,
+        refused.map(|class| (class.class, class.held_by)).collect(),
+    )
+}
+
+fn withdrawn() -> (Vec<&'static str>, Vec<(String, String)>) {
+    (vec![OWN], vec![(CLAIMED.to_string(), HOLDER.to_string())])
+}
+
+/// The catalog is the same whichever of the two comes first, and when both come at once.
+// spec: MEDULLA-TYPED-PACKS-R106.26
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_class_in_the_namespace_of_another_connector_is_refused_in_both_orders() {
+    for order in [[CLAIMANT, HOLDER], [HOLDER, CLAIMANT]] {
+        for between in [true, false] {
+            let (served, _guard) = served().await;
+            for name in order {
+                bring(&served, name).await;
+                if between {
+                    work(&served).await;
+                }
+            }
+            work(&served).await;
+            assert_eq!(judged(&served).await, withdrawn(), "{order:?} {between}");
+        }
+    }
+    let (served, _guard) = served().await;
+    tokio::join!(bring(&served, CLAIMANT), bring(&served, HOLDER));
+    work(&served).await;
+    assert_eq!(judged(&served).await, withdrawn());
+}
+
+// spec: MEDULLA-TYPED-PACKS-R106.26
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_connector_that_comes_later_takes_its_namespace_back() {
+    let (served, _guard) = served().await;
+    bring(&served, CLAIMANT).await;
+    work(&served).await;
+    assert_eq!(judged(&served).await, (vec![CLAIMED, OWN], Vec::new()));
+    // The holder needs no statement: its name is taken when its pack is there.
+    bind(&served, HOLDER, ADMIN).await;
+    let pack = build_pack(HOLDER, &tools(HOLDER));
+    imported(&served, &pack, None).await;
+    work(&served).await;
+    assert_eq!(judged(&served).await, withdrawn());
+}
+
+/// The engine ends after the second import and before any worker ran.
+// spec: MEDULLA-TYPED-PACKS-R106.26
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_restart_between_the_two_changes_nothing() {
+    let (served, guard) = served().await;
+    bring(&served, CLAIMANT).await;
+    work(&served).await;
+    bring(&served, HOLDER).await;
+    drop(guard);
+    let served = served.restarted();
+    let _guard = served.with_graph_persistence().await;
+    // The start of the server brings the stored graphs back.
+    let stores = served.state.read().await.persistence.clone().unwrap();
+    assert!(stores.load_all(&served.state).await.unwrap() > 0);
+    work(&served).await;
+    assert_eq!(judged(&served).await, withdrawn());
 }

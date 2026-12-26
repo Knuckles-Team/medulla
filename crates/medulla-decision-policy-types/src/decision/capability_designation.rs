@@ -11,11 +11,14 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use base64::Engine as _;
-use medulla_types_contract::contract::{OpaqueId, TenantId};
+use medulla_types_contract::contract::{BoundedVec, OpaqueId, TenantId};
 use medulla_types_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
 
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
+use medulla_decision_statistical_types::decision::tool_set::{
+    ToolSet, MAX_ASKED_SERVERS, MAX_ASKED_TOOLS,
+};
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,
     medulla_decision_statistical_types::decision::knobs::KnobSpec,
@@ -385,6 +388,20 @@ pub struct DesignationAsk {
     pub question: CapabilityDesignationQuestion,
     /// The graph whose composed schema holds the capability classes.
     pub graph: String,
+    /// The servers whose tools take part, and single tools beside them, by id. Absent together
+    /// they ask the whole tenant, which only the System identity may (`TOOL_SET_REQUIRED`); an
+    /// empty list names no tool. The answer, its reasons and its premises name no tool outside.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub servers: Option<BoundedVec<String, MAX_ASKED_SERVERS>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<BoundedVec<String, MAX_ASKED_TOOLS>>,
+}
+
+impl DesignationAsk {
+    /// The tools the question may see.
+    pub fn tool_set(&self) -> ToolSet {
+        ToolSet::of(&self.servers, &self.tools)
+    }
 }
 
 /// A record or question names another embedding version than the index.

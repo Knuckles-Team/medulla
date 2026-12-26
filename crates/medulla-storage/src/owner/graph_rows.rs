@@ -41,7 +41,6 @@ pub trait GraphTableVisitor {
 pub fn visit_graph_scoped_tables<V: GraphTableVisitor>(visitor: &mut V) -> Result<(), String> {
     visitor.visit(shard::NODES)?;
     visitor.visit(shard::EDGES)?;
-    visitor.visit(shard::LEDGER)?;
     visitor.visit(shard::SEMANTIC_STORE)?;
     visitor.visit(shard::AUDIT_CHAIN)?;
     visitor.visit(shard::PROVENANCE_ANCHOR_MEMBERS)?;

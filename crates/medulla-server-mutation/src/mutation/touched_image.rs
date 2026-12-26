@@ -28,8 +28,6 @@ pub(super) enum WholeImage {
     Evicted,
     /// The stored vectors can not be read.
     Vectors,
-    /// The write could trim the ledger.
-    Ledger,
 }
 
 impl WholeImage {
@@ -42,7 +40,6 @@ impl WholeImage {
             Self::Version => "version",
             Self::Evicted => "evicted",
             Self::Vectors => "vectors",
-            Self::Ledger => "ledger",
         }
     }
 }
@@ -52,7 +49,6 @@ impl From<RowsImageRefusal> for WholeImage {
         match refusal {
             RowsImageRefusal::Evicted => Self::Evicted,
             RowsImageRefusal::VectorsUnreadable => Self::Vectors,
-            RowsImageRefusal::LedgerFull => Self::Ledger,
         }
     }
 }
@@ -109,8 +105,7 @@ fn image_of(
     if !complete_in_memory(ctx) {
         return Err(WholeImage::Incomplete);
     }
-    // One row, one ledger entry.
-    let (image, version) = ctx.core.rows_image([row], 1)?;
+    let (image, version) = ctx.core.rows_image([row])?;
     if stored != Some(version) {
         return Err(WholeImage::Version);
     }

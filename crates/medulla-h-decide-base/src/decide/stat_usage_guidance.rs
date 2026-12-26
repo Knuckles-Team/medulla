@@ -15,6 +15,7 @@ use std::sync::Arc;
 use medulla_catalog_types::connector_pack::{pack_component_id, PackEntryKind};
 use medulla_decision_run_types::decision::jobs::RecordWindow;
 use medulla_decision_run_types::decision::statistical::log::OutcomeAggregateRequest;
+use medulla_decision_statistical_types::decision::tool_set::{ToolSet, TOOL_SET_PARAM};
 use medulla_decision_stats::decision::usage_guidance::ToolRate;
 use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, QuestionSafety, TypedValue,
@@ -28,6 +29,7 @@ use {
     medulla_decision_program_types::decision::usage_guidance::USAGE_GUIDANCE_JOB_CLASS_PARAM,
 };
 
+use super::family::support::named_tools;
 use super::stat_designation::{shared_capability_index, DesignationRuntime};
 use super::stat_support::invalid_parameter;
 use super::SharedState;
@@ -44,6 +46,8 @@ pub struct UsageQuestion {
     pub connector: String,
     pub job_class: String,
     pub(super) graph: String,
+    /// The servers and tools the asker may use; the whole tenant when absent.
+    pub tools: ToolSet,
 }
 
 /// One object of a triple the pack is read from.
@@ -153,11 +157,13 @@ pub fn question_of(request: &DecideRequest) -> Result<UsageQuestion, String> {
             (USAGE_GUIDANCE_GRAPH_PARAM, TypedValue::Text(name)) if graph.is_none() => {
                 graph = Some(name.clone())
             }
+            // Read by the one reader of the set, below.
+            (TOOL_SET_PARAM, _) => {}
             _ => {
                 return Err(invalid_parameter(format!(
                     "usage_guidance takes `{USAGE_GUIDANCE_CONNECTOR_PARAM}` and \
-                     `{USAGE_GUIDANCE_JOB_CLASS_PARAM}` as IRIs and an optional \
-                     `{USAGE_GUIDANCE_GRAPH_PARAM}` as text; got `{}`",
+                     `{USAGE_GUIDANCE_JOB_CLASS_PARAM}` as IRIs, an optional \
+                     `{USAGE_GUIDANCE_GRAPH_PARAM}` as text, with `{TOOL_SET_PARAM}`; got `{}`",
                     param.name
                 )))
             }
@@ -192,6 +198,7 @@ pub fn question_of(request: &DecideRequest) -> Result<UsageQuestion, String> {
         connector,
         job_class,
         graph: graph.unwrap_or_else(|| DEFAULT_USAGE_GUIDANCE_GRAPH.to_string()),
+        tools: named_tools(request.params.as_slice())?.unwrap_or_default(),
     })
 }
 
@@ -306,6 +313,27 @@ pub fn facts_of(connector: &str, job_class: &str, triples: &[Fact]) -> PackFacts
         });
     }
     out
+}
+
+impl PackFacts {
+    /// These facts as an asker sees them who may use the tools in `set`. A connector of which the
+    /// set names nothing is answered as one that nobody has imported. The prompts of a connector
+    /// are shown with the connector, not with a single tool of it.
+    pub fn within(mut self, set: &ToolSet, connector: &str) -> Self {
+        let name = connector.strip_prefix("mcp-server://").unwrap_or(connector);
+        self.tools.retain(|iri, tool| {
+            let owner = tool_name(iri).map_or("", |(owner, _)| owner);
+            set.holds(&tool.component_id, owner)
+        });
+        if set.is_whole() || set.names_server(name) {
+            return self;
+        }
+        if self.tools.is_empty() {
+            return Self::default();
+        }
+        self.prompts.clear();
+        self
+    }
 }
 
 /// The facts of exported triples: an IRI subject with an IRI or literal
@@ -426,15 +454,18 @@ pub async fn with_usage_guidance_runtime(
         .into_iter()
         .filter(|name| *name != graph)
         .collect();
-    let packs = medulla_server_api::api::reentry::open_graphs(state, pack_names).await?;
+    let packs =
+        medulla_server_api::api::reentry::open_graphs_to_read(state, verified.tenant(), pack_names)
+            .await?;
     let (connector, job_class) = (question.connector.clone(), question.job_class.clone());
+    let set = question.tools.clone();
     let facts = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let mut triples = medulla_rdf::mapping::export_triples(&core, &graph)?;
         for (name, pack) in &packs {
             triples.extend(medulla_rdf::mapping::export_triples(pack, name)?);
         }
         let facts = facts_of_triples(&triples);
-        Ok::<_, String>(facts_of(&connector, &job_class, &facts))
+        Ok::<_, String>(facts_of(&connector, &job_class, &facts).within(&set, &connector))
     })
     .await
     .map_err(|error| format!("usage guidance pack read task failed: {error}"))??;

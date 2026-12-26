@@ -50,10 +50,11 @@ pub use kernel::MutationKernel;
 pub use maintenance::MaintenanceBatch;
 pub use outbox::{
     consumer_standing, max_delivery_attempts, operate_outbox, outbox_cursor, outbox_position,
-    outbox_status, queue_capacity, read_outbox_view, OutboxClaimBudget, OutboxClaimCursor,
-    OutboxClaimOutcome, OutboxConsumerState, OutboxDeadLetterPage, OutboxDeferral, OutboxDelivery,
-    OutboxHead, OutboxPosition, OutboxRejectReason, OutboxRewindOutcome, OutboxRewindTarget,
-    OutboxStatus, OutboxView, OutboxViewAnswer, OutboxWrite, OutboxWriteReply,
+    outbox_status, queue_capacity, read_outbox_view, OutboxArrivals, OutboxClaimBudget,
+    OutboxClaimCursor, OutboxClaimOutcome, OutboxConsumerState, OutboxDeadLetterPage,
+    OutboxDeferral, OutboxDelivery, OutboxHead, OutboxPosition, OutboxRejectReason,
+    OutboxRewindOutcome, OutboxRewindTarget, OutboxStatus, OutboxView, OutboxViewAnswer,
+    OutboxWrite, OutboxWriteReply,
 };
 pub use participant::{
     decode_record, decode_record_key, encode_record, encode_record_key, is_sealed_payload,

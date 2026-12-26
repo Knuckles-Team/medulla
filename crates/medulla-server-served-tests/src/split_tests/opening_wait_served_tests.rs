@@ -446,3 +446,64 @@ async fn a_new_graph_does_not_ask_its_store_for_rows_it_never_had() {
     assert!(!holds("one").await);
     assert_eq!(counted.reads.load(Ordering::SeqCst), before);
 }
+
+/// Two graphs that are not in memory, each of more than one page: the read of both waits until
+/// both are open, and one that fails refuses the whole answer.
+// spec: MEDULLA-DURABLE-KERNEL-R086.18
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_over_many_closed_graphs_answers_once_they_are_open() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let (state, gate, _release) = evicted().await;
+    let connection = Connection::new(&state);
+    let own = Method::CreateGraph {
+        graph_name: "opening-asker".into(),
+        graph_type: GraphType::Global,
+    };
+    connection.accept("opening-asker", own).await;
+    let last = format!("n{:02}", ROWS - 1);
+    let both = || Method::UnionGetNodeProperties {
+        graphs: vec![GRAPH.into(), OTHER.into()],
+        node_id: last.clone(),
+    };
+    let close = || async {
+        // The call that evicts a graph opens it first.
+        gate.set(true);
+        for graph in [GRAPH, OTHER] {
+            connection
+                .accept(graph, Method::EvictLRU { max_nodes: 1 })
+                .await;
+            assert!(!state.read().await.registry.is_resident(graph));
+        }
+        gate.set(false);
+    };
+    let pages_of_both = || async {
+        tokio::time::timeout(Duration::from_secs(30), async {
+            loop {
+                let s = state.read().await;
+                if s.registry.is_resident(GRAPH) && s.registry.is_resident(OTHER) {
+                    return;
+                }
+                drop(s);
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("both opened side by side");
+    };
+
+    close().await;
+    let read = connection.send(ROOT, "opening-asker", both());
+    pages_of_both().await;
+    assert!(!read.is_finished(), "it waits for the other pages");
+    gate.set(true);
+    let response = read.await.unwrap();
+    assert!(response.error.is_none(), "{:?}", response.refusal_text());
+
+    close().await;
+    let read = connection.send(ROOT, "opening-asker", both());
+    pages_of_both().await;
+    gate.fails.store(true, Ordering::SeqCst);
+    gate.set(true);
+    let response = read.await.unwrap();
+    assert_eq!(response.error.as_deref(), Some("GRAPH_UNREADABLE"));
+}

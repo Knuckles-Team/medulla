@@ -58,7 +58,6 @@ fn page_reads_are_independent_of_prefix_length() {
             ),
             nodes: nodes.clone(),
             edges: Vec::new(),
-            ledger: Vec::new(),
             semantic: Vec::new(),
         })],
         DurableCrypto::none(),

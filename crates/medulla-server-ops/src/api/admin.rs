@@ -69,6 +69,18 @@ pub trait DecideApi: Send + Sync {
         None
     }
 
+    /// The relations of the connector catalog as `authority` may read them
+    /// (MEDULLA-TYPED-PACKS-R106.17). A statement that names none of them reads nothing.
+    #[cfg(feature = "query")]
+    async fn system_relations(
+        &self,
+        state: &Arc<RwLock<ServerState>>,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
+    ) -> Option<medulla_server_auth::sql_catalog_acl::SharedSystemRelations> {
+        let _ = (state, authority);
+        None
+    }
+
     /// The caller's visible decision log as a UQL `DECISIONS` source.
     #[cfg(all(feature = "decide", feature = "query"))]
     async fn decision_source(

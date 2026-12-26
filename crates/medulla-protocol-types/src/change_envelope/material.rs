@@ -19,6 +19,7 @@
 //! declared `INVALID_ARGUMENT` code and names the shape it found without
 //! echoing the value (spec: MEDULLA-DURABLE-KERNEL-R043.8).
 
+use medulla_types_contract::contract::Digest256;
 use serde::{Deserialize, Serialize};
 
 /// How an envelope's inline material values are screened for host identity.
@@ -68,14 +69,58 @@ fn is_token_boundary(ch: char) -> bool {
 /// `local@domain.tld` with a non-empty local part and an alphabetic top-level
 /// label. A decorator (`@dataclass`, `@app.route`) has no local part and a
 /// version pin (`pkg@1.2.3`) has a numeric last label: neither is an address.
-/// Sentence punctuation after the domain (`dev@example.com.`) is ignored.
+/// Sentence punctuation after the domain (`dev@vendor.net.`) is ignored. A domain that is
+/// reserved for documentation belongs to nobody, and `icon@2x.png` is a file name.
 fn is_email_token(token: &str) -> bool {
     token.split_once('@').is_some_and(|(local, domain)| {
         let domain = domain.trim_end_matches(['.', ',', ':', ';', '!', '?']);
         let dotted = domain.contains('.') && !domain.starts_with('.');
         let tld = domain.rsplit('.').next().unwrap_or_default();
         let alphabetic_tld = tld.len() >= 2 && tld.bytes().all(|b| b.is_ascii_alphabetic());
-        !local.is_empty() && dotted && alphabetic_tld
+        !local.is_empty()
+            && dotted
+            && alphabetic_tld
+            && !is_reserved_domain(domain)
+            && !is_image_scale(domain)
+    })
+}
+
+/// The domains the standards set aside for documentation and tests.
+const RESERVED_DOMAINS: &[&str] = &["example.com", "example.net", "example.org"];
+
+/// The top-level labels the standards set aside for documentation and tests.
+const RESERVED_ENDINGS: &[&str] = &["example", "invalid", "localhost", "test"];
+
+/// The endings of an image file that has variants for denser screens.
+const IMAGE_ENDINGS: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "svg", "bmp", "tiff",
+];
+
+/// Whether the whole of `domain` is one of the reserved domains, or its last label is one of the
+/// reserved ones. Anything that is no plain host name is not.
+fn is_reserved_domain(domain: &str) -> bool {
+    let is = |known: &&str, found: &str| found.eq_ignore_ascii_case(known);
+    let mut labels = domain.split('.');
+    let host = labels.all(|label| {
+        !label.is_empty()
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    });
+    let last = domain.rsplit('.').next().unwrap_or_default();
+    host && (RESERVED_DOMAINS.iter().any(|known| is(known, domain))
+        || RESERVED_ENDINGS.iter().any(|known| is(known, last)))
+}
+
+/// `2x.png`: digits, an `x`, a dot and an image ending, and nothing else.
+fn is_image_scale(domain: &str) -> bool {
+    domain.split_once('.').is_some_and(|(scale, ending)| {
+        let digits = scale.strip_suffix('x').unwrap_or_default();
+        !digits.is_empty()
+            && digits.bytes().all(|byte| byte.is_ascii_digit())
+            && IMAGE_ENDINGS
+                .iter()
+                .any(|known| ending.eq_ignore_ascii_case(known))
     })
 }
 
@@ -189,6 +234,139 @@ pub(super) fn validate_attested_text(value: &str) -> Result<(), String> {
     Err(host_identity_refusal(shape, "attested material"))
 }
 
+/// What stands in a stored text where host identity stood.
+pub const REDACTED_HOST_IDENTITY: &str = "[redacted: host identity]";
+
+/// `value` as the attested rule admits it, or `None` when it admits it as it is. Each token that
+/// names a host path, a file URI or an address is replaced; when a finding spans tokens, the
+/// whole text is.
+pub fn redacted_attested_text(value: &str) -> Option<String> {
+    if validate_attested_text(value).is_ok() {
+        return None;
+    }
+    let mut text = String::with_capacity(value.len());
+    for piece in value.split_inclusive(is_token_boundary) {
+        let token = piece.trim_end_matches(is_token_boundary);
+        let kept = validate_attested_text(token).is_ok();
+        text.push_str(if kept { token } else { REDACTED_HOST_IDENTITY });
+        text.push_str(&piece[token.len()..]);
+    }
+    if validate_attested_text(&text).is_err() {
+        text = REDACTED_HOST_IDENTITY.to_string();
+    }
+    Some(text)
+}
+
+/// `address` without what can hold a secret: the user of its host, and the values of its query and
+/// of its fragment. A value that is a placeholder of a template (`{id}`) stays, and so does a text that is no address. Every place that
+/// shows or stores an address a connector published takes it from here.
+pub fn shown_address(text: &str) -> String {
+    // Each address of a longer text, which stays as it is around them.
+    let words = text.split_inclusive(char::is_whitespace);
+    words.map(shown_word).collect()
+}
+
+fn shown_word(address: &str) -> String {
+    let Some((scheme, rest)) = address.split_once("://") else {
+        return address.to_string();
+    };
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (host, tail) = rest.split_at(end);
+    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
+    let mut shown = format!("{scheme}://{host}");
+    let from = tail.find(['?', '#']).unwrap_or(tail.len());
+    shown.push_str(&tail[..from]);
+    for part in tail[from..].split_inclusive(['&', '?', '#', ';']) {
+        let end = part.trim_end_matches(['&', '?', '#', ';']);
+        match end.split_once('=') {
+            Some((key, value)) if !(value.starts_with('{') && value.ends_with('}')) => {
+                shown.push_str(key);
+                shown.push('=');
+            }
+            _ => shown.push_str(end),
+        }
+        shown.push_str(&part[end.len()..]);
+    }
+    shown
+}
+
+/// Whether a node may be called by `name`, the name or address of something a connector
+/// published: it holds no host identity and nothing [`shown_address`] leaves out, as it stands and
+/// with its percent-encoded characters read. Asked of the raw name, before a node id encodes it.
+pub fn names_a_node(name: &str) -> bool {
+    let mut read = name.to_string();
+    // Each round reads one layer of encoding, and a name without any ends it.
+    for _ in 0..4 {
+        // An address has no space, so what stands behind one could be a part of a secret.
+        let broken = read.contains("://") && read.contains(char::is_whitespace);
+        if broken || validate_attested_text(&read).is_err() || shown_address(&read) != read {
+            return false;
+        }
+        // An encoded path of a host stands behind the separator of the address.
+        let own = read.find("://").map_or(0, |at| at + 3);
+        let mut inner = read[own..].match_indices("//");
+        if inner.any(|(at, _)| validate_attested_text(&read[own + at + 1..]).is_err()) {
+            return false;
+        }
+        let next = percent_decoded(&read);
+        if next == read {
+            return true;
+        }
+        read = next;
+    }
+    false
+}
+
+/// What the id of a node calls something a connector published as `entry` under the address
+/// `name`: the name itself, or, for one no node may be called by, a digest. The digest is made of
+/// what is left of both without the user and the query values of an address, so nobody can try
+/// secrets against it; `entry` keeps apart two addresses that differ in nothing else.
+pub fn asset_name(name: &str, entry: &str) -> String {
+    if names_a_node(name) {
+        return name.to_string();
+    }
+    let said = format!("{}\0{}", without_secrets(name), without_secrets(entry));
+    format!("sha256-{}", Digest256::sha256(said.as_bytes()).to_hex())
+}
+
+/// `text` as it reads decoded, without what [`shown_address`] leaves out. Of an address with a
+/// space only the scheme is left: what stands behind the space could be a part of a secret.
+fn without_secrets(text: &str) -> String {
+    let mut read = text.to_string();
+    loop {
+        let next = percent_decoded(&read);
+        // Decoding only ever shortens a text.
+        if next.len() >= read.len() {
+            break;
+        }
+        read = next;
+    }
+    match read.split_once("://") {
+        Some((scheme, _)) if read.contains(char::is_whitespace) => scheme.to_string(),
+        _ => shown_address(&read),
+    }
+}
+
+fn percent_decoded(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut read = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let digits = text.get(at + 1..at + 3).filter(|_| bytes[at] == b'%');
+        match digits.and_then(|digits| u8::from_str_radix(digits, 16).ok()) {
+            Some(byte) => {
+                read.push(byte);
+                at += 3;
+            }
+            None => {
+                read.push(bytes[at]);
+                at += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&read).into_owned()
+}
+
 pub(super) fn validate_repository_text(value: &str) -> Result<(), String> {
     let lower = value.to_ascii_lowercase();
     let host_path = HOST_PATH_PREFIXES.iter().any(|prefix| {
@@ -203,6 +381,80 @@ pub(super) fn validate_repository_text(value: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: MEDULLA-TYPED-PACKS-R106.8
+    #[test]
+    fn an_address_is_shown_without_its_secrets() {
+        for (address, shown) in [
+            ("data://demo/orders", "data://demo/orders"),
+            ("https://user:pw@host.org/a", "https://host.org/a"),
+            ("https://a@b:pw@host.org", "https://host.org"),
+            (
+                "https://h/a?token=x&page={page}",
+                "https://h/a?token=&page={page}",
+            ),
+            ("https://h/a{?q,limit}", "https://h/a{?q,limit}"),
+            ("https://h/a#access_token=x", "https://h/a#access_token="),
+            ("list a@b", "list a@b"),
+            ("Why? a=b & c", "Why? a=b & c"),
+        ] {
+            assert_eq!(shown_address(address), shown);
+            assert_eq!(names_a_node(address), address == shown, "{address}");
+        }
+    }
+
+    /// Whatever the secret is, the digest is the same, so it tells nothing about it.
+    // spec: MEDULLA-TYPED-PACKS-R106.8
+    #[test]
+    fn no_digest_is_made_of_a_secret() {
+        for secret in ["a", "b", "p w", "%2541"] {
+            for (address, shown) in [
+                (
+                    format!("https://ann:{secret}@host/a"),
+                    "https://ann:x@host/a",
+                ),
+                (format!("https://host/a?t={secret}"), "https://host/a?t=x"),
+                (
+                    format!("https%3A%2F%2Fu%3A{secret}%40host"),
+                    "https%3A%2F%2Fu%3Ax%40host",
+                ),
+            ] {
+                let of = |entry: &str| asset_name(&address, entry);
+                assert!(of("orders").starts_with("sha256-"), "{address}");
+                assert_ne!(of("orders"), of("refunds"));
+                if !secret.contains(' ') {
+                    assert_eq!(of("orders"), asset_name(shown, "orders"));
+                }
+            }
+        }
+        assert_eq!(asset_name("data://demo/a", "orders"), "data://demo/a");
+        assert_ne!(asset_name("/home/a", "a"), asset_name("/home/b", "a"));
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.8
+    #[test]
+    fn an_encoded_name_is_judged_by_what_it_says() {
+        for name in [
+            "file:///srv/a",
+            "data://x/%2Fhome%2Fperson%2Fa",
+            "%252Fhome%252Fperson",
+            "https%3A%2F%2Fuser%3Apw%40host.org",
+            "mail%20dev%40vendor.net",
+            "https://user:p w@host",
+        ] {
+            assert!(!names_a_node(name), "{name}");
+        }
+        for name in [
+            "list orders",
+            "100% sure",
+            "%zz",
+            "a%20b",
+            "é%C3%A9",
+            "ts/get@2",
+        ] {
+            assert!(names_a_node(name), "{name}");
+        }
+    }
 
     #[test]
     fn repository_content_keeps_code_and_relative_paths() {
@@ -225,7 +477,7 @@ mod tests {
             "/home/alice/src/x.py",
             "/Users/bob",
             "file:///etc/passwd",
-            "mail dev@example.com now",
+            "mail dev@vendor.net now",
         ] {
             assert!(rule(value).is_err(), "{value} carries host identity");
         }
@@ -261,8 +513,8 @@ mod tests {
             "path=/Users/person",
             "open file:///etc/hosts",
             "C:\\Users\\person\\Desktop",
-            "mail dev@example.com now",
-            "write to dev@example.com.",
+            "mail dev@vendor.net now",
+            "write to dev@vendor.net.",
         ] {
             assert!(rule(value).is_err(), "{value} carries host identity");
         }
@@ -314,10 +566,74 @@ mod tests {
         assert!(MaterialClass::RepositorySnapshot.value_rule()("/Users/bob").is_err());
     }
 
+    // spec: MEDULLA-DURABLE-KERNEL-R043.7
+    #[test]
+    fn a_reserved_domain_and_an_image_scale_are_no_address() {
+        for class in [MaterialClass::Attested, MaterialClass::RepositorySnapshot] {
+            for value in [
+                "an address (`ada@example.org`) or a domain (`@example.org`)",
+                "dev@example.com",
+                "DEV@Example.NET.",
+                "a@shop.example",
+                "a@mail.vendor.invalid",
+                "a@host.test, b@host.localhost",
+                "layers named \"200% foo@2x.png\", \"icon@10x.JPG\"",
+            ] {
+                assert!(class.value_rule()(value).is_ok(), "{value} names nobody");
+            }
+            for value in [
+                "dev@vendor.net",
+                "a@example.org.attacker.net",
+                "a@evil-example.org",
+                "a@notexample.com",
+                "a@mail.example.org",
+                "a@example.de",
+                "a@test.vendor.net",
+                "a@example.invalid.vendor.net",
+                "a@b@example.org",
+                "a@x_y.test",
+                "a@x..test",
+                "foo@2x.png.vendor.net",
+                "foo@x.png",
+                "foo@2y.png",
+                "foo@a2x.png",
+                "foo@2x.com",
+                "foo@2x.a.png",
+                "a@example.org dev@vendor.net",
+            ] {
+                assert!(class.value_rule()(value).is_err(), "{value} is an address");
+            }
+        }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R043.7
+    #[test]
+    fn a_redacted_text_keeps_everything_but_the_finding() {
+        let mark = REDACTED_HOST_IDENTITY;
+        assert_eq!(redacted_attested_text("ping @alice, a @ b"), None);
+        for (value, stored) in [
+            (
+                "write to <dev@vendor.net>, or call",
+                format!("write to <{mark}>, or call"),
+            ),
+            ("dev@vendor.net", mark.to_string()),
+            (
+                "see /home/person/x and\nfile:///etc/hosts",
+                format!("see {mark} and\n{mark}"),
+            ),
+            // The path goes on after a blank, so no single token is the finding.
+            ("C:\\Documents and Settings\\person", mark.to_string()),
+        ] {
+            let redacted = redacted_attested_text(value).unwrap();
+            assert_eq!(redacted, stored);
+            assert_eq!(redacted_attested_text(&redacted), None, "{redacted}");
+        }
+    }
+
     // spec: MEDULLA-DURABLE-KERNEL-R043.8
     #[test]
     fn host_identity_refusals_are_coded_and_do_not_echo_the_value() {
-        let address = "dev@example.com";
+        let address = "dev@vendor.net";
         for err in [
             MaterialClass::Attested.value_rule()(address).unwrap_err(),
             MaterialClass::RepositorySnapshot.value_rule()(address).unwrap_err(),

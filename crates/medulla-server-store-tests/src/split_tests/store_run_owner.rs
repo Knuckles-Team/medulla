@@ -311,7 +311,7 @@ fn ordinary_completion_projection_requires_exact_committed_payload() {
         headers: Default::default(),
     };
     let digest = hex::encode(Sha256::digest(&intent.payload));
-    receipt.batch.outbox = vec![intent.clone()];
+    receipt.batch.outbox = vec![intent.clone()].into();
     let event = medulla_mutation_types::mutation_scope::MutationOutboxRecord {
         schema_version: 1,
         batch_id: receipt.batch.batch_id.clone(),

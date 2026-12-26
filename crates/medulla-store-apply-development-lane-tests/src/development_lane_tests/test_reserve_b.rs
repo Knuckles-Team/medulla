@@ -72,13 +72,15 @@ fn authoritative_snapshot_and_row_delta_paths_refuse_orphaning_lane_work_item() 
                         query: "sha256:state-path".into(),
                         idempotency_key: None,
                     },
-                }],
+                }]
+                .into(),
                 outbox: vec![MutationOutboxIntent {
                     topic: "state-path.test".into(),
                     key: batch_id.into(),
                     payload: Vec::new(),
                     headers: std::collections::BTreeMap::new(),
-                }],
+                }]
+                .into(),
                 created_at_ms: TEST_NOW,
             };
             batch

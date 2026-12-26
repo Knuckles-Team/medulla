@@ -1,6 +1,6 @@
 //! MEDULLA-TYPED-PACKS-R807: reads and revokes a connector's conformance evidence.
 //!
-//! The evidence record lives on the connector's head row, so the import commit that
+//! The evidence record lives in the release row of the connector's head, so the import commit that
 //! writes a head writes its evidence in the same admitted batch and a later head replaces
 //! it: the record always covers the current immutable revision. The only other writer is
 //! [`AgentLibraryStore::revoke_connector_conformance_evidence`], which applies the
@@ -17,11 +17,14 @@ use medulla_protocol_types::protocol::Method;
 use medulla_types_contract::contract::{Digest256, ResourceId, ServerErrorCode};
 use redb::ReadableTable;
 
+use super::release::{committed_release, release_row, write_release_row};
+use super::undecodable::UndecodableRows;
 use super::ConnectorPackHeadRow;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::admitted::{
     PackWriteEffects, PackWriteIdentity,
 };
+use medulla_persistence_records::connector_pack_rows::decode_stored;
 
 const CONFORMANCE_REVOKE_RESULT_SCHEMA_ID: &str = "connector-pack-conformance-revoke-result.v1";
 
@@ -64,19 +67,9 @@ impl ConnectorPackConformanceExt for AgentLibraryStore {
     ) -> Result<ConformanceEvidence, String> {
         medulla_agent_types::agent_library::validate_key(tenant_id, connector.as_str())?;
         let read = self.read()?;
-        let heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
-        let row = heads
-            .get((tenant_id, connector.as_str()))
-            .map_err(|error| error.to_string())?
-            .ok_or_else(|| absent("connector has no pack head"))?;
-        let head: ConnectorPackHeadRow =
-            medulla_persistence_records::connector_pack_rows::decode_stored(
-                row.value(),
-                "connector pack head",
-            )?;
-        let evidence = head
-            .conformance_evidence
-            .ok_or_else(|| absent("the current pack head carries no evidence"))?;
+        let evidence = release_row(&read, tenant_id, connector, UndecodableRows::Refuse)?
+            .ok_or_else(|| absent("the connector has no pack head that carries evidence"))?
+            .conformance_evidence;
         if !evidence.is_current(now_ms) {
             return Err(absent("the evidence is revoked or expired"));
         }
@@ -121,31 +114,23 @@ impl ConnectorPackConformanceExt for AgentLibraryStore {
         let tenant = context.tenant_id.clone();
         let at_ms = context.created_at_ms;
         self.commit_pack_write(&context, identity, effects, |write, _staged| {
-            let mut heads = write.open_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
-            let current = heads
-                .get((tenant.as_str(), connector.as_str()))
+            let key = (tenant.as_str(), connector.as_str());
+            let heads = write.open_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
+            let head = heads
+                .get(key)
                 .map_err(|error| error.to_string())?
                 .ok_or_else(|| absent("connector has no pack head"))?;
-            let mut head: ConnectorPackHeadRow =
-                medulla_persistence_records::connector_pack_rows::decode_stored(
-                    current.value(),
-                    "connector pack head",
-                )?;
-            drop(current);
-            let mut evidence = head
-                .conformance_evidence
-                .take()
-                .ok_or_else(|| absent("the current pack head carries no evidence"))?;
-            evidence
+            let head: ConnectorPackHeadRow = decode_stored(head.value(), "connector pack head")?;
+            let mut row = {
+                let rows = write.open_table(medulla_storage::CONNECTOR_PACK_RELEASES)?;
+                let row = rows.get(key).map_err(|error| error.to_string())?;
+                committed_release(&head, connector, row.as_ref().map(|row| row.value()))?
+            };
+            row.conformance_evidence
                 .apply(ConformanceEvidenceEvent::Revoke, at_ms)
                 .map_err(|_| absent("the evidence is already revoked"))?;
-            head.conformance_evidence = Some(evidence.clone());
-            let bytes =
-                medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;
-            heads
-                .insert((tenant.as_str(), connector.as_str()), bytes.as_slice())
-                .map_err(|error| error.to_string())?;
-            Ok(evidence)
+            write_release_row(write, key.0, key.1, &row)?;
+            Ok(row.conformance_evidence)
         })
     }
 }

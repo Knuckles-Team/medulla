@@ -218,9 +218,10 @@ pub fn derive(
             Ok(Some(commit)) => {
                 let earlier = kept.as_ref().and_then(|kept| {
                     let base = &kept.base;
+                    let conduct = &base.runtime.conduct;
                     commit
                         .entry
-                        .looser_than_head(&base.tools, &base.runtime.conduct)
+                        .looser_than_head(&base.tools, &base.skills, conduct)
                 });
                 if let Some(limit) = earlier {
                     derived.warnings.push(PackWarning {

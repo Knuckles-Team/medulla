@@ -916,7 +916,8 @@ mod tests {
                 properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"value": "skew"}))
                     .expect("encode"),
             },
-        }];
+        }]
+        .into();
         if let medulla_protocol_types::mutation_batch::MutationEnvelope::Operation(operation) =
             &mut mutation.envelope
         {

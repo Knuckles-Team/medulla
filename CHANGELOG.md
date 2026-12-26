@@ -6,6 +6,166 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Security (3.3.6): whose class and whose name
+
+A class belongs to the connector whose namespace it is in, whichever pack came first. A pack that declares one
+in the namespace of another connector keeps everything else; its state (`refused_classes`) and the log name the
+class and its holder (MEDULLA-TYPED-PACKS-R106.26).
+
+A connector name that differs from a stored one in letter case only is refused with
+`CONNECTOR_PACK_NAME_TAKEN` (MEDULLA-TYPED-PACKS-R106.27).
+
+## Changed (3.3.6): a question over classes goes through the core
+
+The stated edges between classes and between properties of the core vocabulary belong to every default
+graph, so `rdfs:subClassOf*` from a connector class reaches every core class above it and answers can hold
+more rows than before. Counts of classes, exports and copies are unchanged; `FROM` still names exactly the
+graphs that are read. The edges answer a pattern or a path that itself names `rdfs:subClassOf`,
+`rdfs:subPropertyOf`, `owl:equivalentClass` or `owl:equivalentProperty`; a predicate that is a variable, also
+one bound with `VALUES` or a filter, reads the graphs' own statements alone. The proof of a row names such an edge with the source `core_vocabulary`
+(MEDULLA-FEDERATED-QUERY-R767).
+
+## Performance (3.3.6): questions over many connectors
+
+The joined view of the graphs a question reads is kept for the next question of the same reader, with an
+index by predicate, and ends with any write or any change of a right. After a start the graphs are opened and
+filtered side by side (MEDULLA-FEDERATED-QUERY-R768, MEDULLA-DURABLE-KERNEL-R086.18).
+
+## Fixed (3.3.6): a read waits for every graph it names
+
+A union, a dataset or a question over the connectors refused `PARTIAL_MATERIALIZATION` when one of the other
+graphs had more than one page of rows. The read now waits for them as it waits for its own graph
+(MEDULLA-DURABLE-KERNEL-R086.18).
+
+## Performance (3.3.6): an idle engine and a loading one do less
+
+The digest of a batch is computed once for its content (MEDULLA-DURABLE-KERNEL-R086.20).
+The reasoning projection looks at a graph when something was committed to it, not four times a second
+(MEDULLA-DURABLE-KERNEL-R086.19).
+Binding an importer no longer waits for the imports of other connectors, and the right to it is asked for
+again when its turn comes (MEDULLA-TYPED-PACKS-R106.25).
+
+## Security (3.3.6): an assembly and a coverage question name the tools they read
+
+`AgentAssemble`, `AgentExecutionAnswer` and `CapabilityCoverage` take the servers and tools of the asker in
+`tool_set` and refuse `TOOL_SET_REQUIRED` without it, except for the System identity. A tenant with more
+than 4,096 components is no longer refused (MEDULLA-DECISION-ENGINE-R134.110.8).
+
+## Security (3.3.6): the address of a resource is stored without its secrets
+
+The user of a host, the values of a query and host paths in the address or the name of a pack member no
+longer reach a node id or a label of the catalog, also when they were percent-encoded. `connector_resources`
+shows the address without them. A withdrawn resource leaves the catalog reads at once, as tools do
+(MEDULLA-TYPED-PACKS-R106.8, MEDULLA-TYPED-PACKS-R106.9).
+
+## Fixed (3.3.6): a table named as a relation of the engine fails no statement
+
+An imported file could bring a table called `connectors` or `nodes`, and every later `SELECT` of its owner
+and of an administrator failed. The store refuses such a name from every way into it. A table that has one
+already is in no read, and `ALTER TABLE ... RENAME TO` and `DROP TABLE` take it away
+(MEDULLA-TYPED-PACKS-R106.17).
+
+## Security (3.3.6): every question that reads tools names them
+
+`UsageGuidance`, a plan over published skills and every question whose candidates are the tools, servers,
+prompts, resources or skills of the library answer only within the parameter `tool_set`; without it they
+refuse `TOOL_SET_REQUIRED`, except for the System identity. `ToolRelevance` refuses a second parameter,
+which could stand for the set of the first (MEDULLA-DECISION-ENGINE-R134.110.8).
+
+## Fixed (3.3.6): an engine with room keeps every graph in memory
+
+Each connector has a graph of its own, and the memory budget counted each as a tenant. The graph of the
+real tenant got one part of more than a hundred, left memory every 15 seconds and was loaded again. What
+the others leave of the ceiling is now free for it (MEDULLA-DURABLE-KERNEL-R086.17).
+
+## Changed (3.3.6): the store keeps no log of a graph beside its rows
+
+`GetLedger` reads the changes since the start of the engine, as before. The store no longer holds a copy
+of them, which halves what a load writes. `ledger` is gone from the answers of a restore and of a
+reshard (MEDULLA-DURABLE-KERNEL-R064.8).
+
+## Changed (3.3.6): an idle engine reads no connector
+
+The projection worker looks for due retries after a commit and when the next one is due, no longer twice
+a second. A question about the state of a connector no longer reads its tools
+(MEDULLA-TYPED-PACKS-R106.22).
+
+## Added (3.3.6): the resources of a connector are assets of the catalog
+
+Each resource of a pack is a `cat:ResourceAsset` with its URI as its name, beside the tools, prompts and
+skills. `CatalogRead` takes the kind `ResourceAsset` (MEDULLA-TYPED-PACKS-R106.1,
+MEDULLA-TYPED-PACKS-R106.8).
+
+## Added (3.3.6): the connector catalog answers SQL
+
+The relations `connectors`, `connector_tools`, `connector_prompts`, `connector_resources`,
+`connector_skills`, `agent_templates` and `agent_template_tools` are read from the records of the packs
+as they are when the statement starts. A caller needs `agent:component-read` and sees the rows of its
+own tenant. The names are reserved: a table of a user cannot take one of them
+(MEDULLA-TYPED-PACKS-R106.17).
+
+## Connectors of any size (3.3.6): the catalog is written in parts
+
+A connector whose catalog holds more triples than one write takes was refused with
+`CATALOG_BATCH_TOO_LARGE`. Its catalog is now written in parts that take effect together, and a new
+pack writes only the assets that changed. For that `cp:packVersion` stands once, on the connector: a
+query for the version of a tool goes over `cp:ofConnector`. A pack may hold 32 MiB (it was 16) and its
+index as much (MEDULLA-TYPED-PACKS-R106.16, MEDULLA-TYPED-PACKS-R106.19).
+
+`FleetCatalog` `list` no longer refuses a tenant with more than 16,384 rows. Its rows come in the order
+of the connector and the id, no longer of the name. The cursor holds `after_id`, `total` and
+`snapshot_digest`; `after_name` is gone, and a cursor of an earlier release is not read. A pack that is
+too large is refused with the name of its connector, its size and the bound
+(MEDULLA-TYPED-PACKS-R106.16).
+
+## Connectors (3.3.6): an address in a description does not cost a connector its catalog
+
+A description that quotes an e-mail address or a path of a host was refused with the whole catalog of
+its connector. The catalog now holds the text with `[redacted: host identity]` in its place, and
+`ConnectorPack` `Overview` names the texts in `redacted`; the pack keeps what it was sent. A catalog
+that is refused for good says in `failed_detail` which tool is the reason (MEDULLA-TYPED-PACKS-R106.8,
+MEDULLA-TYPED-PACKS-R106.11).
+
+## Changed (3.3.6): an address of an example is not taken for the address of a person
+
+A text with an address at a name that is reserved for examples (`example.org`, `example.com`,
+`example.net` and the endings `.example`, `.invalid`, `.localhost` and `.test`) or with the name of
+an image such as `logo@2x.png` is no longer refused by a change envelope. A refusal names the node of
+the operation it refuses (MEDULLA-DURABLE-KERNEL-R043.7, MEDULLA-DURABLE-KERNEL-R043.8).
+
+## Component events (3.3.6): one event names up to 256 revisions
+
+Every event of the topic `medulla.agent-component.revision.v1` has a new form, and the old one is not
+read. It holds `schema_version`, `tenant_id`, `performing_actor`, `action_actor_scope` and `revisions`,
+a list of up to 256 entries with `change`, `component_id`, `kind`, `entry_revision` and
+`definition_digest`; the definition itself is no longer in it. Its key names the first revision, and
+the events of an import say in the header `revisions` how many there are. A pack import writes one event for every 256
+components it changed, so the size of a pack is not bounded by the events it writes. No method shows
+the content of these events to a caller (MEDULLA-DECISION-ENGINE-R073.1).
+
+## Agent library (3.3.6): an entry says why an agent takes no new work
+
+The entries of `list` and `get` and the answer of `current` have the optional field
+`takes_no_new_work` with `code` (`AGENT_PROMPT_RETIRED` or `AGENT_LIMITS_TIGHTENED`) and `reason`. It
+is there when a delegation to the agent would be refused for that; an agent without it takes work
+(MEDULLA-TYPED-PACKS-R106.14).
+
+## Tool search (3.3.6): the best tools of an installation of any size
+
+`Decide` with `ToolRelevance` ranks every tool of a tenant, however many there are.
+`CATALOG_TOO_LARGE` and the knob `tool_subset.max_tools` are gone. A word index per tenant answers a
+question from the lists of its own words, and a question reads the heads of the components alone to
+learn whether something changed. `servers` and `tools` in the request name what the asker may see;
+the scores and the best `top_k` are those of these tools. The knob `tool_relevance.top_k` is 50 by
+default, so the request decides how many it gets (MEDULLA-DECISION-ENGINE-R134.110,
+MEDULLA-DECISION-ENGINE-R134.751).
+
+## Tool search (3.3.6): a question about tools names the tools its asker may use
+
+`Decide` with `ToolRelevance`, `LoadSet`, `ProcessPlan` and `CapabilityDesignation` takes the fields
+`servers` and `tools`. Only the System identity may leave out both and ask about the whole tenant;
+everybody else is refused with `TOOL_SET_REQUIRED`. An empty list names no tool. The answer, its
+reasons and its premises name no tool outside the set (MEDULLA-DECISION-ENGINE-R134.110.8).
 ## Breaking (3.3.6): this release starts with an empty data directory
 
 3.3.6 has a new store format and opens no data directory of 3.3.5 or earlier. There is no upgrade in
@@ -755,6 +915,7 @@ too: a program that reads one of the old names needs the 3.3.6 client.
 | `AgentTemplate` publish, retire, status, current, history, list | answer | the base of a template is an `AgentLibraryEntryDraft` | the base is a `TemplateBase`: `model` and `policy` in place of `model_profile`, `model_identity` and `policy_digest`, and no `instantiated_from` | Upgrade the client. |
 | `AgentTemplate` publish | request | the base of a template has `instantiated_from`, and always a model and a policy | no `instantiated_from`; `model` and `policy` say whether the template pins them or leaves them to the installation | Upgrade the client. |
 | `FleetCatalog` list | answer | a skill row has no `domain` and no `tags` | it has both | Upgrade the client. |
+| `FleetCatalog` list cursor | request, answer | `after_name`, `after_id`, `snapshot_digest`; pages by name | `after_id`, `total`, `snapshot_digest`; pages by connector and id | Upgrade the client and begin with the first page; sort by name after the last page. |
 | `AuditAppend` | request | any `status` text | `reserved`, `ok`, `error` or `denied` | Send one of the four. |
 | `ForeignSourceSpec` Cypher | request | backends `Neo4j`, `FalkorDb` | only `Age` (`FOREIGN_CYPHER_BACKEND_UNKNOWN`) | Use an `Age` source. |
 | `DataPrepDeclare` | answer | `content_digest` always | absent for a refused declaration (`refusal_code`, `refused`) | Read `refused` first. |
@@ -813,6 +974,8 @@ These readers need the 3.3.6 client. Without it, read the raw result.
   `decode_release_capacity`, `decode_renew_capacity`, `decode_throttle_capacity_cell`,
   `decode_update_capacity_cell`, `send_agent_component_current`, `send_agent_component_search`,
   `send_decision_commit`, `send_graph_schema`, `send_graph_schema_list`, `send_ontology_inspect`.
+- A count of the stored log is gone from the answers of `Restore` and `Reshard`: `decode_rebalance_execute`,
+  `decode_reshard`, `decode_restore`.
 - The call is gone: `send_evict_below`, `decode_feature_ledger`.
 
 ## Changed (3.3.6): the markings of a row apply to every read and every write

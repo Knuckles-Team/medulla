@@ -508,6 +508,40 @@ pub trait ConnectorPackProjectionRetryExt {
     ) -> Result<Vec<ResourceId>, String>;
 }
 
+/// When the next retry of the tenant that was asked for last is due. It stands until the store
+/// commits again, so a worker with nothing to do reads no head (MEDULLA-TYPED-PACKS-R106.22).
+#[derive(Default)]
+struct RetryWatch {
+    /// The tenant, the commits of the store before its heads were read, and the time.
+    seen: std::sync::Mutex<Option<(String, u64, u64)>>,
+    scans: std::sync::atomic::AtomicU64,
+}
+
+impl RetryWatch {
+    fn seen(&self) -> std::sync::MutexGuard<'_, Option<(String, u64, u64)>> {
+        self.seen
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn is_quiet(&self, tenant: &str, commits: u64, now_ms: u64) -> bool {
+        matches!(&*self.seen(), Some((of, at, next_ms)) if of == tenant && *at == commits && now_ms < *next_ms)
+    }
+
+    fn found(&self, tenant: &str, commits: u64, next_ms: u64) {
+        *self.seen() = Some((tenant.to_string(), commits, next_ms));
+        self.scans
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// How often the heads of `store` were read for due retries.
+#[cfg(any(test, feature = "test-support"))]
+pub fn retry_scans(store: &AgentLibraryStore) -> u64 {
+    let watch = store.derived_slot::<RetryWatch>("connector-pack-retries");
+    watch.scans.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 impl ConnectorPackProjectionRetryExt for AgentLibraryStore {
     fn connector_pack_projection_retry(
         &self,
@@ -536,22 +570,41 @@ impl ConnectorPackProjectionRetryExt for AgentLibraryStore {
         tenant_id: &str,
         now_ms: u64,
     ) -> Result<Vec<ResourceId>, String> {
+        let watch = self.derived_slot::<RetryWatch>("connector-pack-retries");
+        let commits = self.commits();
+        if watch.is_quiet(tenant_id, commits, now_ms) {
+            return Ok(Vec::new());
+        }
         let read = self.read()?;
         let heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
         let mut due = Vec::new();
-        for (connector, head) in super::undecodable::tenant_heads(&heads, tenant_id)? {
+        let mut next_ms = u64::MAX;
+        let heads = super::undecodable::tenant_heads(&heads, tenant_id)?;
+        let names: Vec<ResourceId> = heads.iter().map(|(name, _)| name.clone()).collect();
+        for (connector, head) in heads {
             // A head that does not decode is replaced by an import, not projected again.
             let Ok(head) = head else {
                 continue;
             };
+            let catalog = head.catalog.as_ref();
+            if catalog.is_some_and(|state| {
+                state.outdated_by(&head.head, names.iter().map(ResourceId::as_str))
+            }) {
+                due.push(connector);
+                continue;
+            }
             let of_catalog = head.catalog.as_ref().and_then(|state| state.retry());
-            let is_due = |retry: &PackProjectionRetry| {
-                !retry.is_terminal() && retry.next_attempt_ms <= now_ms
-            };
-            if head.graph_retry().into_iter().chain(of_catalog).any(is_due) {
+            let retries = head.graph_retry().into_iter().chain(of_catalog);
+            let earliest = retries
+                .filter(|retry| !retry.is_terminal())
+                .map(|retry| retry.next_attempt_ms)
+                .min();
+            next_ms = next_ms.min(earliest.unwrap_or(u64::MAX));
+            if earliest.is_some_and(|at| at <= now_ms) {
                 due.push(connector);
             }
         }
+        watch.found(tenant_id, commits, next_ms);
         Ok(due)
     }
 }
@@ -686,7 +739,7 @@ fn apply_projection_rows(
 pub(super) mod tests {
     use super::*;
     use crate::connector_pack::commit::ConnectorPackCommitExt;
-    use crate::connector_pack::ConnectorPackCatalogExt;
+    use crate::connector_pack::{ConnectorPackCatalogExt, ConnectorPackReleaseRow};
     use medulla_agent_types::{
         agent_component::AgentComponentKind, agent_component::ComponentDependency,
     };
@@ -1173,6 +1226,120 @@ pub(super) mod tests {
         assert!(due(u64::MAX).is_empty());
         end(&store, "three", 4, applied(3)).unwrap();
         assert_eq!(retry(), None);
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.22
+    #[test]
+    fn a_worker_that_waits_reads_no_head_until_something_changes() {
+        let (_dir, store) = medulla_persistence_records::agent_fixtures::open_agent_store();
+        let connector = ResourceId::new("demo").unwrap();
+        commit_pack(&store, "tenant-a", "demo", 1, None, 1);
+        let due = |now| store.due_connector_pack_retries("tenant-a", now).unwrap();
+        for now in 0..100 {
+            assert!(due(now).is_empty());
+        }
+        assert_eq!(retry_scans(&store), 1);
+        // A commit is read once, and the retry it left ends the rest when its time comes.
+        end(&store, "one", 2, failed("STORE_BUSY", 200)).unwrap();
+        for now in 0..205 {
+            assert!(due(now).is_empty());
+        }
+        assert_eq!(retry_scans(&store), 2);
+        assert_eq!(due(205), [connector.clone()]);
+        assert_eq!(due(206), [connector]);
+        // Another tenant has an answer of its own.
+        assert!(store
+            .due_connector_pack_retries("tenant-b", u64::MAX)
+            .unwrap()
+            .is_empty());
+        assert!(!due(206).is_empty());
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.22
+    #[test]
+    fn a_head_without_the_release_row_it_was_committed_with_is_damage() {
+        use crate::connector_pack::conformance::ConnectorPackConformanceExt;
+        use crate::connector_pack::release::ConnectorPackReleaseExt;
+        use medulla_persistence_records::connector_pack_rows::{
+            decode_stored, PACK_RECORD_UNDECODABLE,
+        };
+        let connector = ResourceId::new("demo").unwrap();
+        let other_revision = |stored: &[u8]| {
+            let mut row: ConnectorPackReleaseRow = decode_stored(stored, "row").unwrap();
+            row.binding_revision = 2;
+            Some(rmp_serde::to_vec_named(&row).unwrap())
+        };
+        type Damage<'d> = &'d dyn Fn(&[u8]) -> Option<Vec<u8>>;
+        let damages: [(&str, Damage<'_>); 3] = [
+            ("absent", &|_: &[u8]| None),
+            ("of revision 2", &other_revision),
+            ("does not decode", &|_: &[u8]| Some(vec![0xc1])),
+        ];
+        for (found, damage) in damages {
+            let (_dir, store) = medulla_persistence_records::agent_fixtures::open_agent_store();
+            // Without a head there is no release, and that is no damage.
+            assert_eq!(
+                store.connector_pack_release("tenant-a", &connector),
+                Ok(None)
+            );
+            commit_pack(&store, "tenant-a", "demo", 1, None, 1);
+            let evidence = || store.connector_pack_conformance_evidence("tenant-a", &connector, 0);
+            assert_eq!(evidence().unwrap().revision, 1);
+            store
+                .maintain_control_rows("tenant-a", "release-row-test", |write| {
+                    let mut rows = write.open_table(medulla_storage::CONNECTOR_PACK_RELEASES)?;
+                    let key = ("tenant-a", "demo");
+                    let stored = rows.get(key).unwrap().unwrap().value().to_vec();
+                    match damage(&stored) {
+                        Some(bytes) => drop(rows.insert(key, bytes.as_slice()).unwrap()),
+                        None => drop(rows.remove(key).unwrap()),
+                    }
+                    Ok(())
+                })
+                .unwrap();
+            // The import asks for the release to compare with: it is refused as well.
+            for refused in [
+                evidence().unwrap_err(),
+                store
+                    .connector_pack_release("tenant-a", &connector)
+                    .unwrap_err(),
+            ] {
+                assert!(refused.starts_with(PACK_RECORD_UNDECODABLE), "{refused}");
+                assert!(refused.contains("'demo'"), "{refused}");
+                assert!(refused.contains(found), "{refused}");
+            }
+            // The administrator takes the importer away. Nothing is judged by the lost row any
+            // more, and the next import has no release to compare with.
+            use crate::connector_pack::admin::{BindingChange, ConnectorPackAdminExt};
+            let importer = BindingChange::Bind {
+                importer: "agent-a",
+            };
+            for (nonce, change) in (40u8..).zip([importer, BindingChange::Unbind]) {
+                let context = medulla_persistence_records::agent_fixtures::mutation_context(
+                    &store,
+                    "tenant-a",
+                    &format!("end:{nonce}"),
+                    nonce,
+                    0,
+                    "connector-pack:bind",
+                );
+                assert!(store
+                    .connector_pack_release("tenant-a", &connector)
+                    .is_err());
+                store
+                    .change_connector_pack_binding(context, &connector, change)
+                    .unwrap();
+            }
+            assert_eq!(
+                store.connector_pack_release("tenant-a", &connector),
+                Ok(None)
+            );
+            let refused = evidence().unwrap_err();
+            assert!(
+                refused.starts_with("CONFORMANCE_EVIDENCE_ABSENT"),
+                "{refused}"
+            );
+        }
     }
 
     // spec: MEDULLA-TYPED-PACKS-R096.2

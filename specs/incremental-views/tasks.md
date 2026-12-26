@@ -110,6 +110,7 @@ The first slice is the unblocked frontier: rows whose dependencies are delivered
 - [x] T075 [US7] MEDULLA-INCREMENTAL-VIEWS-R016.1 Move MaterializationStatus to crates/medulla-types/src/materialization_status_machine.rs with MATERIALIZATION_STATUS_MACHINE (M01-M05), apply, absorbs and result_text; delete ProjectedMaterializationStatus; replace the three materialization sets of IncrementalReasoningIndex with one BTreeMap<String, MaterializationStatus> written only by fire; route the TruthMaintenance writers through its fire; bump REASONING_PROJECTION_VERSION to 5 with a versioned snapshot directory; render wire status with result_text and RECOMPUTE_QUEUED_STATUS; add the MaterializationStatusMachine Turtle block and vocabulary tests
 - [ ] T076 [US7] MEDULLA-INCREMENTAL-VIEWS-R016.2 MaterializationManifest/MaterializationPhase state machine: route 4 census findings through MaterializationPhase::apply
 - [ ] T3445 [US7] MEDULLA-INCREMENTAL-VIEWS-R018.6 An expired registration is removed by a batch
+- [ ] T3448 [US7] MEDULLA-INCREMENTAL-VIEWS-R018.7 The events of a sweep enter the reasoning image in one pass
 - [ ] T3458 [US7] MEDULLA-INCREMENTAL-VIEWS-R018.8 Every event names its verified sender, and a caller sends none of the engine
 - [ ] T3484 [US7] MEDULLA-INCREMENTAL-VIEWS-R018.9 The enrichment under a policy serves every tenant that the store holds (3.3.7)
 - [ ] T3444 [US7] MEDULLA-INCREMENTAL-VIEWS-R018.5 An image ahead of its graph is made again, and a restore removes the images

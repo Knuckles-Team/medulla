@@ -379,12 +379,12 @@ pub fn for_kind(kind: QuestionKind) -> &'static dyn DecisionFamily {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// One entry per `QuestionKind` variant; the match is exhaustive, so a
     /// new variant without a family fails to compile.
-    fn all_kinds() -> Vec<QuestionKind> {
+    pub(crate) fn all_kinds() -> Vec<QuestionKind> {
         let kinds = vec![
             QuestionKind::Route,
             QuestionKind::Rank,

@@ -8,6 +8,7 @@
 //! class is `Claim` and the resolution is `Constraint`.
 
 use medulla_agent_types::agent_component::AgentComponentEntry;
+use medulla_decision_statistical_types::decision::tool_set::TOOL_SET_PARAM;
 use medulla_decision_stats::decision::ladder::LadderResult;
 use medulla_decision_stats_records::decision::comparative_analysis::plan_comparative_analysis;
 use medulla_graph_core::graph::GraphView;
@@ -70,18 +71,20 @@ fn body(request: &DecideRequest) -> Result<Option<&ComparativeAnalysisRequest>, 
         }
         return Ok(None);
     }
+    // The set of tools stands beside the one parameter of the question.
+    let mut own = request.params.iter().filter(|p| p.name != TOOL_SET_PARAM);
+    let param = own.next();
     if request.question.safety != QuestionSafety::Ordinary
         || request.head.is_some()
         || !request.belief_as_of.is_empty()
-        || request.params.len() != 1
+        || own.next().is_some()
     {
         return Err(invalid_parameter(
             "comparative_analysis_plan needs ordinary safety, no head or belief slices, and one parameter",
         ));
     }
-    let param = &request.params.as_slice()[0];
-    match &param.value {
-        TypedValue::ComparativeAnalysis(body) if param.name == PARAM => Ok(Some(body)),
+    match param.map(|param| (param.name.as_str(), &param.value)) {
+        Some((PARAM, TypedValue::ComparativeAnalysis(body))) => Ok(Some(body)),
         _ => Err(invalid_parameter(
             "comparative_analysis_plan requires a typed comparative_analysis parameter",
         )),

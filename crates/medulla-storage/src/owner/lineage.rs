@@ -568,10 +568,10 @@ pub fn pinned_layout_digest(layout: OwnerLayout) -> &'static str {
             "0561a2a2ae13f067bf01a4c94d6cbaeb280aaefa56c68036a1f01da92cba8431"
         }
         OwnerLayout::GraphShard => {
-            "8ac991c9243bc855f25cedcecc8e45ff3eba70a2efb158a1c7c81109995602cf"
+            "29b88c15ed16006ab3807fa13910b02e0f4099d517db27705c6c76dee8fe16a9"
         }
         OwnerLayout::AgentLibrary => {
-            "2c6c76fd721bf9b0115dc2f2fc51245d6449027069238b63b66bb36d8bc8a569"
+            "0638b19410a5e151e86cecd2d72dbba2735fceb7923ea14282261b61c53cb9ee"
         }
         OwnerLayout::BranchRegistry => {
             "f8b3f0bc54cc11357787200c0091ebf8ccd7ae67af7fbea1930837e1d24019b4"

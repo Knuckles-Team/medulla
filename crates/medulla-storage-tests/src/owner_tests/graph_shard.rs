@@ -37,7 +37,6 @@ fn the_graph_shard_census_is_exact_and_carries_no_private_mutation_ledger() {
     for (name, key, value) in [
         ("nodes", "(&str,&str)", "&[u8]"),
         ("edges", "(&str,&str,&str,u32)", "&[u8]"),
-        ("ledger", "(&str,u64)", "&str"),
         ("semantic_store", "&str", "&[u8]"),
         ("audit_chain", "(&str,u64)", "&[u8]"),
         ("provenance_anchor_members", "(&str,u64)", "&[u8]"),
@@ -213,7 +212,7 @@ fn the_shard_separates_graph_scoped_rows_from_file_wide_rows() {
         .filter(|name| scope_of(name) == TableScope::StorePrivate)
         .count();
     // The write-day, graph-creator, WorkItem-transition and observer-event tables are serving tables.
-    assert_eq!((private, names.len() - private), (14, 54));
+    assert_eq!((private, names.len() - private), (14, 53));
 }
 
 /// The catalog is readable by the scope that exists before any graph is known,

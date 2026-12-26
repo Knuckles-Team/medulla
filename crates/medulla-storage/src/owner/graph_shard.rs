@@ -45,7 +45,6 @@ macro_rules! visit_graph_shard_tables {
         use medulla_storage_recovery::shard_tables as shard;
         $visit!(shard::NODES);
         $visit!(shard::EDGES);
-        $visit!(shard::LEDGER);
         $visit!(shard::SEMANTIC_STORE);
         $visit!(shard::AUDIT_CHAIN);
         $visit!(shard::PROVENANCE_ANCHOR_MEMBERS);
@@ -172,7 +171,8 @@ pub fn scope(name: &str) -> Option<TableScope> {
         | "series_chunks"
         | "series_meta"
         | "series_projection_state" => Some(TableScope::StorePrivate),
-        name if GRAPH_SHARD_TABLES.contains(&name) => Some(TableScope::Serving),
+        // `ledger` is retired; only the contract of an earlier generation still names it.
+        name if name == "ledger" || GRAPH_SHARD_TABLES.contains(&name) => Some(TableScope::Serving),
         _ => None,
     }
 }

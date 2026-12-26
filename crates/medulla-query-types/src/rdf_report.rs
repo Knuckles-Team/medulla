@@ -146,6 +146,18 @@ pub struct SparqlWitnessTriple {
     pub predicate: String,
     pub object: String,
     pub object_kind: SparqlObjectKind,
+    /// Where an asserted triple comes from; absent when the queried graph states it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<ProofSource>,
+}
+
+/// The source of an asserted premise (MEDULLA-FEDERATED-QUERY-R943.1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ProofSource {
+    /// The core vocabulary of the release (MEDULLA-FEDERATED-QUERY-R767).
+    CoreVocabulary {},
 }
 
 /// The proof of one SPARQL SELECT row (EH-197): the ground triples that instantiate

@@ -142,13 +142,15 @@ fn caller_outbox_batch(graph: &str, batch_id: &str) -> MutationBatch {
                 node_id: "backend-outbox-node".to_string(),
                 properties_msgpack: props(serde_json::json!({"source": "backend"})),
             },
-        }],
+        }]
+        .into(),
         outbox: vec![MutationOutboxIntent {
             topic: "projection.backend".to_string(),
             key: batch_id.to_string(),
             payload: rmp_serde::to_vec_named(&serde_json::json!({"event": "backend"})).unwrap(),
             headers: std::collections::BTreeMap::from([(MUTATION_ACTOR_HEADER.to_string(), actor)]),
-        }],
+        }]
+        .into(),
         created_at_ms: 10,
     };
     let schema_digest = batch
@@ -3149,9 +3151,9 @@ async fn online_reshard_moves_graph_live_no_loss() {
     // refill is complete.
     let core = medulla_graph_core::graph::GraphCore::new();
     core.hibernate();
-    assert!(core.rows_image(["post"], 1).is_err());
+    assert!(core.rows_image(["post"]).is_err());
     rehydrate_core_from_dump(&core, &dump2).unwrap();
-    let (image, _) = core.rows_image(["post"], 1).unwrap();
+    let (image, _) = core.rows_image(["post"]).unwrap();
     assert_eq!(image.nodes.len(), 1);
 
     // The unrelated graph is completely unaffected.

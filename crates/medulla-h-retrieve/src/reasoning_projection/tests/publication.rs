@@ -4,6 +4,7 @@ use super::*;
 use medulla_graph_core::graph::GraphCore;
 use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
 use medulla_transaction::OutboxClaimBudget;
+use std::time::Duration;
 
 /// A graph whose only commit, one derived node, is durable and not yet shown by `core`.
 struct Unpublished {
@@ -49,12 +50,19 @@ async fn unpublished(name: &str) -> Unpublished {
 impl Unpublished {
     fn sweep(&self) -> tokio::task::JoinHandle<bool> {
         let (context, graph, core) = (self.context.clone(), self.graph.clone(), self.core.clone());
-        tokio::spawn(async move {
+        let sweep = async move {
             let now = current_time_ms();
             let mut budget =
                 OutboxClaimBudget::new(CLAIM_SWEEP_LIMIT, CLAIM_LEASE_MS, now).unwrap();
-            process_graph(&context, &held(&graph, &core), &mut budget).await
-        })
+            process_graph(&context, &held(&graph, &core), &mut budget)
+                .await
+                .progressed()
+        };
+        // The worker runs as named work of the engine; only such work commits.
+        tokio::spawn(medulla_server_api::request_scope::engine_work(
+            "reasoning-projection",
+            sweep,
+        ))
     }
 
     async fn status(&self) -> Option<MaterializationStatus> {

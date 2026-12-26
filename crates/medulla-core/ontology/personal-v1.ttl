@@ -27,8 +27,8 @@ person a :Document is member_of (CONCEPT:KG-2.165)."""@en ;
 
 :Tag a owl:Class ;
     rdfs:label "Tag"@en ;
-    rdfs:comment """A Paperless-ngx tag — a classification label a :Document is tagged_with.
-A specialization of :Concept (CONCEPT:KG-2.165)."""@en ;
+    rdfs:comment """A label that a person or a system puts on a thing to sort or find it, such as a document, a
+record or a repository. A specialization of :Concept (CONCEPT:KG-2.165)."""@en ;
     rdfs:subClassOf :Concept .
 
 :attachedFile a owl:ObjectProperty ;

@@ -513,6 +513,51 @@ async fn projection_commit_upserts_pack_records() {
     assert_eq!(live, 0, "another tenant sees none of the pack's records");
 }
 
+// spec: MEDULLA-DECISION-ENGINE-R073.1
+/// The feed reads the revision an event names, not the newest one: a tool withdrawn before the
+/// feed ran is gone after it, and a revision that is not there holds none of its event back.
+#[tokio::test]
+async fn an_event_is_fed_by_the_revisions_it_names() {
+    use medulla_agent_types::agent_component::{
+        AgentComponentKind, AgentComponentMutationKind, AgentComponentRevisionRef,
+    };
+    use medulla_persistence_records::agent_library::AgentLibraryStateExt;
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let served = Served::new();
+    served.declare_generation().await;
+    served.bind().await;
+    let first = served.import(build_pack()).await;
+    let head = PackHeadRef {
+        binding_revision: first.binding_revision,
+        pack_digest: first.pack_digest,
+    };
+    served
+        .import_over(build_pack_with(&[("b", None)]), Some(head))
+        .await;
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let b = store
+        .current_component(TENANT, tool_id("b").as_str())
+        .unwrap()
+        .unwrap();
+    let named = |id: &str| AgentComponentRevisionRef {
+        change: AgentComponentMutationKind::Publish,
+        component_id: id.to_string(),
+        kind: AgentComponentKind::Tool,
+        entry_revision: b.entry_revision,
+        definition_digest: b.definition_digest.clone(),
+    };
+    let event = vec![named("tool:gone"), named(&b.component_id)];
+    store.emit_component_event_for_test(TENANT, &b.actor_scope, 79, event);
+
+    served.feed(TENANT).await;
+    let index = shared_capability_index(&*served.state.read().await);
+    let tenant = TenantId::new(TENANT).unwrap();
+    let held = index.shard(Some(&tenant)).unwrap().snapshot();
+    assert!(held.record(&tool_id("b")).is_some());
+    assert!(held.record(&tool_id("a")).is_none());
+    assert_eq!(held.live_count(), 1);
+}
+
 /// The next attempt nonce a `tool_ranking` harness starts from.
 static HARNESS_NONCE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
 
@@ -561,6 +606,8 @@ async fn tool_ranking(served: &Served, task: &str) -> (Vec<String>, u64, String)
             top_k: 10,
             context_budget_tokens: 1000,
             required_capabilities: BoundedVec::default(),
+            servers: None,
+            tools: None,
         })),
     }])
     .unwrap();
@@ -660,6 +707,25 @@ async fn withdrawn_pack_tool_leaves_the_tool_index() {
         "the catalog digest left the withdrawn tool"
     );
     assert!(next_revision > revision, "{next_revision} > {revision}");
+}
+
+/// The number of tools has no bound: the last one of a connector of 25,000 is found.
+// spec: MEDULLA-TYPED-PACKS-R106.16
+// spec: MEDULLA-DECISION-ENGINE-R134.110
+#[tokio::test]
+async fn a_question_ranks_every_tool_of_a_connector_of_25_000() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let served = Served::new();
+    served.declare_generation().await;
+    served.bind().await;
+    let names: Vec<String> = (0..25_000).map(|at| format!("operation_{at:05}")).collect();
+    let tools: Vec<_> = names.iter().map(|name| (name.as_str(), Some(20))).collect();
+    served.import(build_pack_with(&tools)).await;
+    served.project().await;
+    for last in ["24999", "00000", "12345"] {
+        let (found, _, _) = tool_ranking(&served, &format!("operation {last}")).await;
+        assert_eq!(found[0], format!("mcp:{CONNECTOR}/tool/operation_{last}"));
+    }
 }
 
 // proves R172.7.2: a new active generation re-seats a pinned tenant index

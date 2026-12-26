@@ -249,6 +249,7 @@ async fn assemble_enforces_slot_agent_kind() {
         store,
         super::assemble_tests::TENANT,
         &request(Vec::new()).candidates,
+        &Default::default(),
     )
     .expect("candidates read");
     let mut verifier_slot = slot("check", SlotRole::Verifier, (1, 1), Some(100));

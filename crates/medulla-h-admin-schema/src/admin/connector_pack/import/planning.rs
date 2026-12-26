@@ -719,14 +719,15 @@ impl<'a> PlanCollector<'a> {
             &record,
             "connector pack import record",
         )?;
-        if record_bytes.len() > medulla_catalog_types::connector_pack::MAX_PACK_RECORD_BYTES {
+        if let Some(detail) = medulla_catalog_types::connector_pack::too_large(
+            &self.request.index.connector,
+            "import record",
+            record_bytes.len() as u64,
+            medulla_catalog_types::connector_pack::MAX_PACK_RECORD_BYTES as u64,
+        ) {
             return rejected(
                 self.request,
-                vec![violation(
-                    PackViolationCode::PackTooLarge,
-                    None,
-                    "the planned import record exceeds its served bound",
-                )],
+                vec![violation(PackViolationCode::PackTooLarge, None, &detail)],
             );
         }
         Ok(Prepared::Ready(Box::new(ReadyPlan {

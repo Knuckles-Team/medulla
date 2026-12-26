@@ -20,10 +20,12 @@ use medulla_catalog::connector::{
     connector_catalog, connector_node, owns_node, prompt_targets, AssetKind, ConnectorSurface,
     Member, MemberKind, Template, ToolAction, CP,
 };
-use medulla_catalog::emit::CAT;
+use medulla_catalog::emit::{Object, CAT};
 use medulla_catalog_types::connector_pack::describe::StatedEffect;
-use medulla_catalog_types::connector_pack::overview::PackCatalogProgress;
+use medulla_catalog_types::connector_pack::namespace::ClassClaims;
+use medulla_catalog_types::connector_pack::overview::{PackCatalogProgress, RedactedTexts};
 use medulla_catalog_types::connector_pack::PackEntryKind;
+use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
 use medulla_kernel::lock_recovery::LockRecovery;
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
 use medulla_persistence_catalog_ledgers::connector_pack::describe::{
@@ -31,7 +33,7 @@ use medulla_persistence_catalog_ledgers::connector_pack::describe::{
 };
 use medulla_persistence_catalog_ledgers::connector_pack::importer::require_importer;
 use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionExt;
-use medulla_persistence_catalog_ledgers::connector_pack::withdrawn::member_name;
+use medulla_persistence_catalog_ledgers::connector_pack::withdrawn::{entry_name, member_name};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::catalog_state::{
     CatalogWork, StatedCatalog, WrittenCatalog,
@@ -41,7 +43,8 @@ use medulla_persistence_records::connector_pack_rows::{
     ConnectorPackHeadRow, ConnectorPackMemberRow,
 };
 use medulla_protocol_types::change_envelope::{
-    ChangeEnvelopeDraft, ChangeMutationDraft, MaterialClass,
+    admits_identifier, redacted_attested_text, ChangeEnvelopeDraft, ChangeMutationDraft,
+    MaterialClass,
 };
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::{Method, Request};
@@ -55,20 +58,32 @@ use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_rdf::oxrdf::Triple;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::routed_write_coalescer::{before_the_lane, with_graph_lane};
 use medulla_server_blob::blob::BlobStateExt;
 use medulla_types_contract::contract::{Digest256, ResourceId};
+
+mod parts;
 
 /// How often one connector is written again after another writer changed the graph first.
 const ATTEMPTS: usize = 5;
 
+/// How often a change may lose its race against the other writers of the graph. The next time it
+/// keeps the lane of the graph while it is evaluated, so that it is written for certain.
+const RACES: usize = 2;
+
 /// The difference between what a graph holds of one connector and what it should hold.
 #[derive(Clone)]
 struct Change {
+    connector: String,
     tenant: String,
     graph: String,
     stated_by: String,
     added: Vec<Triple>,
     removed: Vec<Triple>,
+    /// Classes this connector no longer vouches for; see [`given_up`].
+    classes: Vec<String>,
+    /// How often another writer came first.
+    overtaken: usize,
 }
 
 impl Change {
@@ -122,15 +137,18 @@ pub(super) async fn follow(
         }
         return Ok(false);
     }
-    let desired = if approved {
+    let (desired, redacted, claims) = if approved {
         desired(state, store, tenant, &head, stated).await?
     } else {
-        Vec::new()
+        Default::default()
     };
     let wanted = WrittenCatalog {
         graph: stated.graph.clone(),
         pack_digest: head.head.pack_digest,
         content_digest: content_digest(&desired)?,
+        redacted,
+        refused_classes: claims.refused_classes(),
+        open_namespaces: claims.open.clone(),
     };
     let holds = described.written() == Some(&wanted);
     if holds && described.state() == end {
@@ -145,8 +163,11 @@ pub(super) async fn follow(
     let mut attempt = 0;
     while !holds {
         attempt += 1;
-        let change = difference(state, tenant, connector.as_str(), stated, &desired).await?;
-        if change.added.is_empty() && change.removed.is_empty() {
+        let refused = claims.refused.keys().cloned().collect();
+        let mut change =
+            difference(state, tenant, connector.as_str(), stated, &desired, refused).await?;
+        change.overtaken = attempt - 1;
+        if change.size() == 0 && change.classes.is_empty() {
             break;
         }
         match write_together(state, change).await {
@@ -157,6 +178,25 @@ pub(super) async fn follow(
             }
             Err(error) => return Err(error),
         }
+    }
+    if !wanted.redacted.is_empty() {
+        tracing::warn!(
+            code = "CONNECTOR_CATALOG_TEXT_REDACTED",
+            connector = connector.as_str(),
+            count = wanted.redacted.count,
+            texts = ?wanted.redacted.names,
+            "texts of a connector stand in the catalog without the host identity they name"
+        );
+    }
+    if !wanted.refused_classes.is_empty() {
+        tracing::warn!(
+            code = "CONNECTOR_CLASS_OF_ANOTHER_CONNECTOR",
+            connector = connector.as_str(),
+            count = wanted.refused_classes.count,
+            classes = ?wanted.refused_classes.classes,
+            "a connector declares classes in the namespace of another one; its catalog does not \
+             say that they are classes"
+        );
     }
     let work = if approved {
         CatalogWork::Written(wanted, stated.digest()?)
@@ -231,7 +271,7 @@ async fn desired(
     tenant: &str,
     head: &ConnectorPackHeadRow,
     described: &StatedCatalog,
-) -> Result<Vec<Triple>, String> {
+) -> Result<(Vec<Triple>, RedactedTexts, ClassClaims), String> {
     let blobs = state.read().await.blob_cursors().cloned();
     let blobs = blobs.ok_or_else(|| "BODY_MISSING: Blob substrate disabled".to_string())?;
     let (store, tenant) = (Arc::clone(store), tenant.to_string());
@@ -268,7 +308,7 @@ async fn desired(
             let kind = match asset.kind {
                 MemberKind::Tool(_) => Some(AssetKind::Tool),
                 MemberKind::Skill => Some(AssetKind::Skill),
-                MemberKind::Prompt(_) => None,
+                MemberKind::Prompt(_) | MemberKind::Resource => None,
             };
             if let Some(kind) = kind {
                 names.insert(member.component_id, (kind, asset.name.clone()));
@@ -291,8 +331,11 @@ async fn desired(
                 declaration = serde_json::from_slice(&bytes).unwrap_or_default();
             }
         }
-        let others = store.connector_names(&tenant)?;
-        let triples = connector_catalog(&ConnectorSurface {
+        let own = classes.values().map(String::as_str);
+        let own = own.filter(|class| !medulla_catalog::connector::is_of_the_engine(class));
+        let names = store.connector_names(&tenant)?;
+        let claims = ClassClaims::judge(connector.as_str(), own, &names);
+        let mut triples = connector_catalog(&ConnectorSurface {
             connector: connector.as_str(),
             pack_digest: &digest,
             members: &members,
@@ -300,14 +343,57 @@ async fn desired(
             declaration: &declaration,
             classes: &classes,
             owner: statement.owner.as_deref(),
-            others: &others
-                .into_iter()
-                .filter(|name| name != connector.as_str())
-                .collect(),
+            refused: &claims.refused.keys().cloned().collect(),
         });
-        medulla_rdf::mapping::parse_ntriples(&medulla_catalog::emit::to_ntriples(&triples))
+        let redacted = redact(&mut triples);
+        let document = medulla_catalog::emit::to_ntriples(&triples);
+        let triples = medulla_rdf::mapping::parse_ntriples(&document)?;
+        Ok((triples, redacted, claims))
     })
     .await
+}
+
+/// Replace what the store refuses in a text, so that one description that quotes an address does
+/// not cost a connector its catalog. An IRI cannot be changed without naming something else, so a
+/// statement with a refused one is left out. Names the places, never what stood in them.
+fn redact(triples: &mut Vec<medulla_catalog::emit::Triple>) -> RedactedTexts {
+    let mut redacted = RedactedTexts::default();
+    triples.retain_mut(|triple| {
+        let stays = admits_identifier(&triple.subject)
+            && match &mut triple.object {
+                Object::Iri(iri) => admits_identifier(iri),
+                Object::Integer(_) => true,
+                Object::Literal(text) => match redacted_attested_text(text) {
+                    Some(stored) => {
+                        *text = stored;
+                        redacted.note(place_of(&triple.subject, &triple.predicate));
+                        true
+                    }
+                    None => true,
+                },
+            };
+        if !stays {
+            redacted.note(place_of(&triple.subject, &triple.predicate));
+        }
+        stays
+    });
+    redacted
+}
+
+/// `tool:<name>.description` for the description of a tool. The node of an asset whose name holds
+/// what the store refuses names its digest.
+fn place_of(subject: &str, predicate: &str) -> String {
+    let asset = subject
+        .strip_prefix("urn:arbora:asset:")
+        .and_then(|rest| rest.split_once(':'))
+        .map_or(subject, |(_, asset)| asset);
+    let field = predicate.rsplit(['#', '/']).next().unwrap_or(predicate);
+    let field = if field == "comment" {
+        "description"
+    } else {
+        field
+    };
+    format!("{asset}.{field}")
 }
 
 /// The published templates of the pack whose prompt the head holds.
@@ -372,9 +458,11 @@ fn asset(
     stricter: &BTreeMap<&str, ToolAction>,
 ) -> Result<Member, String> {
     let name = member_name(member.kind, &member.uri)?;
+    let title = entry_name(&member.component_id);
     let kind = match member.kind {
         PackEntryKind::Prompt => MemberKind::Prompt(targets),
         PackEntryKind::Skill => MemberKind::Skill,
+        PackEntryKind::Resource => MemberKind::Resource,
         _ => {
             let stated = stricter.get(name.as_str()).copied();
             MemberKind::Tool(action(effect_of_pack(entry)).stricter(stated))
@@ -384,7 +472,9 @@ fn asset(
         kind,
         digest: member.body_sha256.to_hex(),
         // A member without a description carries its own name as its summary.
-        description: Some(entry.summary.clone()).filter(|text| *text != name),
+        description: Some(entry.summary.clone())
+            .filter(|text| *text != name && Some(text) != title.as_ref()),
+        title,
         name,
     })
 }
@@ -414,6 +504,7 @@ async fn difference(
     connector: &str,
     described: &StatedCatalog,
     desired: &[Triple],
+    refused: Vec<String>,
 ) -> Result<Change, String> {
     use medulla_rdf::mapping::{expand_focus, export_focus_triples, Focus};
     let core = medulla_server_auth::access::open_named_graph(
@@ -448,7 +539,19 @@ async fn difference(
             let subject = triple.subject.to_string();
             owned(&connector, &subject) || (subject == node && connector_part(triple))
         };
+        let removed: Vec<Triple> = held
+            .into_iter()
+            .filter(|triple| ours(triple) && !wanted.contains(&triple.to_string()))
+            .collect();
+        let refused = refused.into_iter().map(|class| format!("<{class}>"));
+        let no_more_served = removed
+            .iter()
+            .filter(|triple| serves(triple.predicate.as_str()));
+        let classes: BTreeSet<String> = refused
+            .chain(no_more_served.map(|triple| triple.object.to_string()))
+            .collect();
         Ok(Change {
+            connector: connector.clone(),
             tenant,
             graph,
             stated_by,
@@ -456,26 +559,70 @@ async fn difference(
                 .into_iter()
                 .filter(|triple| !held_keys.contains(&triple.to_string()))
                 .collect(),
-            removed: held
-                .into_iter()
-                .filter(|triple| ours(triple) && !wanted.contains(&triple.to_string()))
-                .collect(),
+            removed,
+            classes: classes.into_iter().collect(),
+            overtaken: 0,
         })
     })
     .await
+}
+
+fn serves(predicate: &str) -> bool {
+    predicate == format!("{CP}servesClass")
+}
+
+/// The line that says of `class` that it is one, as a triple is shown.
+fn typed(class: &str) -> String {
+    let says = medulla_rdf::oxrdf::vocab::rdf::TYPE.as_str();
+    format!("{class} <{says}> <http://www.w3.org/2002/07/owl#Class>")
+}
+
+/// The statements that something is a class which the changes of one commit leave without a
+/// connector behind them, by the place of the change that takes them out. A class node belongs
+/// to no connector, so its statement goes when no asset serves the class any more, or when only
+/// the connector that may not declare it does. Asked in the turn that commits: the connectors
+/// beside it wrote before or come after. `near` holds what the graph says around those classes.
+fn given_up(near: &[Triple], changes: &[Arc<Change>]) -> Vec<Vec<Triple>> {
+    let all = |of: fn(&Change) -> &Vec<Triple>| -> BTreeSet<String> {
+        let triples = changes.iter().flat_map(|change| of(change).iter());
+        triples.map(ToString::to_string).collect()
+    };
+    let (added, removed) = (all(|change| &change.added), all(|change| &change.removed));
+    let mut open: BTreeMap<String, &Triple> = near.iter().map(|t| (t.to_string(), t)).collect();
+    let mut left = Vec::new();
+    for change in changes {
+        let another_serves = |class: &str| {
+            near.iter().any(|triple| {
+                let asset = triple.subject.to_string();
+                serves(triple.predicate.as_str())
+                    && triple.object.to_string() == class
+                    && asset.starts_with("<urn:arbora:asset:")
+                    && !owned(&change.connector, &asset)
+                    && !removed.contains(&triple.to_string())
+            })
+        };
+        let classes = change
+            .classes
+            .iter()
+            .filter(|class| !added.contains(&typed(class)) && !another_serves(class));
+        let statements = classes.filter_map(|class| open.remove(&typed(class)));
+        left.push(statements.cloned().collect());
+    }
+    left
 }
 
 fn owned(connector: &str, id: &str) -> bool {
     owns_node(connector, id.trim_start_matches('<').trim_end_matches('>'))
 }
 
-/// What the catalog itself writes on the node of a connector: its label, its type and the
-/// lineage to its tools. Other records may say more about a connector.
+/// What the catalog itself writes on the node of a connector: its label, its type, the digest of
+/// its pack and the lineage to its tools. Other records may say more about a connector.
 fn connector_part(triple: &Triple) -> bool {
     let predicate = triple.predicate.as_str();
     predicate == medulla_rdf::oxrdf::vocab::rdfs::LABEL.as_str()
         || (predicate == medulla_rdf::oxrdf::vocab::rdf::TYPE.as_str()
             && triple.object.to_string() == format!("<{CP}Connector>"))
+        || predicate == format!("{CP}packVersion")
         || predicate == format!("{CAT}lineageTo")
 }
 
@@ -641,8 +788,9 @@ fn triples_of_a_turn() -> usize {
     bound.min(PACE.triples_in(TURN))
 }
 
-/// Changes that can share a commit: one tenant, one graph, one writer, no more connectors than one commit
-/// takes and no more than `bound` triples. A larger change has a commit of its own.
+/// Changes that can share a commit: one tenant, one graph, one writer, no more connectors than one
+/// commit takes and no more than `bound` triples. A larger change has a commit of its own, after
+/// the others.
 fn groups(waiting: Vec<Waiting>, bound: usize) -> Vec<Vec<Waiting>> {
     let mut groups: Vec<(usize, Vec<Waiting>)> = Vec::new();
     for (change, answer) in waiting {
@@ -662,12 +810,14 @@ fn groups(waiting: Vec<Waiting>, bound: usize) -> Vec<Vec<Waiting>> {
             None => groups.push((size, vec![(change, answer)])),
         }
     }
+    groups.sort_by_key(|(held, _)| *held > bound);
     groups.into_iter().map(|(_, group)| group).collect()
 }
 
-/// One commit with one served change envelope for each change: its outdated triples leave and its
-/// new ones arrive. The envelopes are evaluated side by side (MEDULLA-TYPED-PACKS-R106.13), and
-/// nothing is written when one is refused.
+/// One commit with one served change envelope for each change, or for each part of a large one
+/// (MEDULLA-TYPED-PACKS-R106.19): its outdated triples leave and its new ones arrive. The
+/// envelopes are evaluated side by side (MEDULLA-TYPED-PACKS-R106.13), and nothing is written
+/// when one is refused.
 async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[Arc<Change>]) -> Result<(), Refused> {
     let Some(first) = changes.first() else {
         return Ok(());
@@ -678,11 +828,43 @@ async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[Arc<Change>]) -> Re
         .attempt_nonce()
         .ok_or_else(|| "the writer of a catalog has no attempt identity".to_string())?
         .to_hex();
-    let mut drafts = changes
-        .iter()
-        .enumerate()
-        .map(|(place, change)| draft(&context, change, &format!("{attempt}:{place}")))
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut drafts = Vec::new();
+    // Per envelope, the place of its change.
+    let mut places = Vec::new();
+    let left = if changes.iter().all(|change| change.classes.is_empty()) {
+        vec![Vec::new(); changes.len()]
+    } else {
+        let core = medulla_server_auth::access::open_named_graph(
+            state,
+            Some(&first.stated_by),
+            &first.graph,
+            medulla_isolation::isolation::AccessLevel::Write,
+        )
+        .await?;
+        let of = changes.to_vec();
+        blocking(move || {
+            use medulla_rdf::mapping::{export_focus_triples, Focus};
+            let classes: Vec<String> = of.iter().flat_map(|c| c.classes.clone()).collect();
+            let near = export_focus_triples(core.as_ref(), &Focus::of_nodes(&classes))?;
+            Ok(given_up(&near, &of))
+        })
+        .await?
+    };
+    for (place, (change, left)) in changes.iter().zip(left).enumerate() {
+        let removed: Vec<Triple> = change.removed.iter().cloned().chain(left).collect();
+        if change.added.is_empty() && removed.is_empty() {
+            continue;
+        }
+        for part in parts::parts(&change.connector, &change.added, &removed) {
+            let attempt = format!("{attempt}:{}", drafts.len());
+            drafts.push(draft(&context, &change.graph, &part, &attempt)?);
+            places.push(place);
+        }
+    }
+    if drafts.is_empty() {
+        return Ok(());
+    }
+    let batch = drafts.len() > 1;
     let method = match drafts.pop() {
         Some(draft) if drafts.is_empty() => Method::ApplyChangeEnvelopeDraft {
             draft: Box::new(draft),
@@ -692,7 +874,6 @@ async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[Arc<Change>]) -> Re
             Method::ApplyChangeEnvelopeDrafts { drafts }
         }
     };
-    let batch = changes.len() > 1;
     let request = Request {
         id: 0,
         graph: first.graph.clone(),
@@ -701,26 +882,35 @@ async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[Arc<Change>]) -> Re
         method,
         trace_id: None,
     };
-    let response =
-        medulla_server_api::api::reentry::dispatch_verified_request(state, request, context).await;
+    let answer =
+        medulla_server_api::api::reentry::dispatch_verified_request(state, request, context);
+    let answer = with_marked_row_work(MarkedRowWork::ConnectorCatalog, answer);
+    let response = if changes.iter().any(|change| change.overtaken >= RACES) {
+        with_graph_lane(&first.graph, answer).await
+    } else {
+        before_the_lane(answer).await
+    };
     if let Some(refusal) = response.refusal_text() {
         return Err(refusal.to_string().into());
     }
     if batch {
-        written(response.result.as_ref())?;
+        written(response.result).map_err(|refused| Refused {
+            place: refused.place.and_then(|part| places.get(part).copied()),
+            error: refused.error,
+        })?;
     }
     Ok(())
 }
 
 /// Whether every envelope of a batch was written; otherwise the refusal of the one that stopped
 /// the others, with its place.
-fn written(result: Option<&ResultPayload>) -> Result<(), Refused> {
-    let Some(ResultPayload::Raw(bytes)) = result else {
+fn written(result: Option<ResultPayload>) -> Result<(), Refused> {
+    let Some(ResultPayload::Json(results)) = result else {
         let error = "INTERNAL: a batch of catalogs was answered without its results";
         return Err(error.to_string().into());
     };
     let batch: ChangeEnvelopeBatch =
-        rmp_serde::from_slice(bytes).map_err(|error| format!("INTERNAL: {error}"))?;
+        serde_json::from_value(results).map_err(|error| format!("INTERNAL: {error}"))?;
     let mut stopped = None;
     for (place, result) in batch.results.into_iter().enumerate() {
         let ChangeEnvelopeOutcome::Conflict(conflict) = result else {
@@ -738,21 +928,18 @@ fn written(result: Option<&ResultPayload>) -> Result<(), Refused> {
     stopped.map_or(Ok(()), Err)
 }
 
-/// The envelope of one change.
+/// The envelope of one part of a change.
 fn draft(
     context: &VerifiedRequestContext,
-    change: &Change,
+    graph: &str,
+    (added, removed): &parts::Part,
     attempt: &str,
 ) -> Result<ChangeEnvelopeDraft, String> {
-    let removed = medulla_rdf::mapping::to_ntriples(&change.removed)?;
-    let added = medulla_rdf::mapping::to_ntriples(&change.added)?;
+    let removed = medulla_rdf::mapping::to_ntriples(removed)?;
+    let added = medulla_rdf::mapping::to_ntriples(added)?;
     let digest = Digest256::framed(
         b"eg/connector-catalog-write/v1",
-        &[
-            change.graph.as_bytes(),
-            removed.as_bytes(),
-            added.as_bytes(),
-        ],
+        &[graph.as_bytes(), removed.as_bytes(), added.as_bytes()],
     )?
     .to_hex();
     let mut methods = Vec::new();
@@ -771,7 +958,7 @@ fn draft(
             replace_named: false,
         });
     }
-    Ok(envelope(context, &change.graph, &digest, attempt, methods))
+    Ok(envelope(context, graph, &digest, attempt, methods))
 }
 
 fn envelope(
@@ -841,12 +1028,10 @@ async fn writer(
     tenant: &str,
     stated_by: &str,
 ) -> Result<VerifiedRequestContext, String> {
-    let (without_sign_in, server) = {
+    let without_sign_in = {
         let state = state.read().await;
-        let registered = state
-            .local_anonymous
-            .then(|| state.isolation.registered_agent_ids());
-        (registered, state.context.clone())
+        let registered = || state.isolation.registered_agent_ids();
+        state.local_anonymous.then(registered)
     };
     if let Some(registered) = without_sign_in {
         // Each write has a key of its own, as with a job authority: what is left to write is
@@ -862,7 +1047,7 @@ async fn writer(
             medulla_types_contract::contract::Nonce::minted().to_hex(),
         );
     }
-    super::originator_with(&server, stated_by, super::CATALOG_SCOPES)
+    super::originator_with(tenant, stated_by, super::CATALOG_SCOPES)
 }
 
 /// Record on the head how the work on its catalog ended.
@@ -889,22 +1074,139 @@ async fn record(
 
 #[cfg(test)]
 mod tests {
+    use medulla_protocol_types_result_contract::result_contract::transactions::{
+        ApplyChangeEnvelopeDrafts, ChangeEnvelopeConflict,
+    };
+
     use super::*;
 
     fn waiting_of(graph: &str, size: usize) -> Waiting {
         let triple = "<urn:a> <urn:p> <urn:b> .";
         let one = medulla_rdf::mapping::parse_ntriples(triple).unwrap();
         let change = Change {
+            connector: "one".to_string(),
             tenant: "acme".to_string(),
             graph: graph.to_string(),
             stated_by: "host".to_string(),
             added: vec![one[0].clone(); size],
             removed: Vec::new(),
+            classes: Vec::new(),
+            overtaken: 0,
         };
         (Arc::new(change), oneshot::channel().0)
     }
 
+    /// The statement that something is a class goes with the last connector behind it.
+    // spec: MEDULLA-TYPED-PACKS-R106.26
+    #[test]
+    fn a_class_stays_one_while_another_connector_stands_behind_it() {
+        let parse = |text: &str| medulla_rdf::mapping::parse_ntriples(text).unwrap();
+        let serve =
+            |by: &str| format!("<urn:arbora:asset:{by}:resource:x> <{CP}servesClass> <urn:c> .\n");
+        let class = format!("{} .\n", typed("<urn:c>"));
+        let near = |by: &[&str]| {
+            parse(&(class.clone() + &by.iter().map(|by| serve(by)).collect::<String>()))
+        };
+        let change = |connector: &str, added: &str, removed: &str| {
+            Arc::new(Change {
+                connector: connector.to_string(),
+                graph: "g".to_string(),
+                stated_by: "host".to_string(),
+                added: parse(added),
+                removed: parse(removed),
+                classes: vec!["<urn:c>".to_string()],
+                overtaken: 0,
+            })
+        };
+        let gone = |near: &[Triple], changes: &[Arc<Change>]| -> Vec<usize> {
+            given_up(near, changes).iter().map(Vec::len).collect()
+        };
+        // A refused class goes although the connector itself still serves it.
+        assert_eq!(gone(&near(&["one"]), &[change("one", "", "")]), [1]);
+        assert_eq!(gone(&near(&["one", "two"]), &[change("one", "", "")]), [0]);
+        // Two that leave in one commit take it out once; one that arrives with them keeps it.
+        let both = [
+            change("one", "", &serve("one")),
+            change("two", "", &serve("two")),
+        ];
+        assert_eq!(gone(&near(&["one", "two"]), &both), [1, 0]);
+        let comes = [change("one", "", &serve("one")), change("two", &class, "")];
+        assert_eq!(gone(&near(&["one"]), &comes), [0, 0]);
+        assert_eq!(gone(&parse(&serve("one")), &[change("one", "", "")]), [0]);
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.8
+    #[test]
+    fn a_refused_text_is_redacted_and_its_place_is_named_without_it() {
+        use medulla_catalog::connector::asset_node;
+        use medulla_protocol_types::change_envelope::{asset_name, REDACTED_HOST_IDENTITY};
+        let place = |name: &str| asset_node("one", "tool", name);
+        let triple = |subject: String, field: &str, object: Object| medulla_catalog::emit::Triple {
+            subject,
+            predicate: format!("http://www.w3.org/2000/01/rdf-schema#{field}"),
+            object,
+        };
+        let text = |text: &str| Object::Literal(text.to_string());
+        let mut triples = vec![
+            triple(place("mail"), "comment", text("Write to dev@vendor.net.")),
+            triple(place("mail"), "label", text("mail")),
+            triple(place("dev@vendor.net"), "label", text("dev@vendor.net")),
+            triple(
+                place("read"),
+                "seeAlso",
+                Object::Iri("https://a.net/home/x".into()),
+            ),
+            triple(
+                place("read"),
+                "seeAlso",
+                Object::Iri("https://a.net/x".into()),
+            ),
+            triple(
+                place("read"),
+                "comment",
+                text("As ada@example.org or foo@2x.png."),
+            ),
+        ];
+        let redacted = redact(&mut triples);
+        assert_eq!(redacted.count, 3);
+        let name = asset_name("dev@vendor.net", "dev@vendor.net");
+        let marked = format!("tool:{name}.label");
+        let places = ["tool:mail.description", &marked, "tool:read.seeAlso"];
+        assert_eq!(redacted.names, places);
+        assert_eq!(triples.len(), 5);
+        let shown = format!("Write to {REDACTED_HOST_IDENTITY}");
+        assert_eq!(triples[0].object, text(&shown));
+        assert_eq!(triples[4].object, text("As ada@example.org or foo@2x.png."));
+        assert!(
+            redact(&mut triples).is_empty(),
+            "nothing is left to replace"
+        );
+    }
+
+    /// The answer is read in the form the engine gives it, and the refusal that stopped a batch
+    /// is told from those it took with it.
     // spec: MEDULLA-TYPED-PACKS-R106.13
+    #[test]
+    fn the_answer_of_a_batch_is_read_as_the_engine_gives_it() {
+        let answer = |errors: &[&str]| {
+            let conflict = |error: &&str| {
+                ChangeEnvelopeOutcome::Conflict(ChangeEnvelopeConflict {
+                    envelope_id: None,
+                    error: (*error).to_string(),
+                })
+            };
+            let results = errors.iter().map(conflict).collect();
+            let batch = ChangeEnvelopeBatch { results };
+            Some(ResultPayload::of::<ApplyChangeEnvelopeDrafts>(batch).unwrap())
+        };
+        assert!(written(answer(&[])).is_ok());
+        let aborted = "ABORTED_ATOMIC_GRAPH_BATCH: envelope 1 failed";
+        let refused = written(answer(&[aborted, "TERM_UNKNOWN: t", aborted])).unwrap_err();
+        assert_eq!(refused.place, Some(1));
+        assert_eq!(refused.error, "TERM_UNKNOWN: t");
+        assert!(written(None).is_err());
+    }
+
     #[test]
     fn a_commit_takes_no_more_than_its_turn() {
         let sizes = |waiting: Vec<Waiting>, bound| -> Vec<usize> {
@@ -912,7 +1214,7 @@ mod tests {
         };
         let small = (0..40).map(|_| waiting_of("catalog", 1)).collect();
         assert_eq!(sizes(small, 100), [16, 16, 8]);
-        let by_size = [60, 50, 40, 500].map(|size| waiting_of("catalog", size));
+        let by_size = [500, 60, 50, 40].map(|size| waiting_of("catalog", size));
         assert_eq!(sizes(by_size.into(), 100), [2, 1, 1]);
         let apart = ["catalog", "other"].map(|graph| waiting_of(graph, 1));
         assert_eq!(sizes(apart.into(), 100), [1, 1]);

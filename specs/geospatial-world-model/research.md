@@ -24,7 +24,7 @@ spec lands on.
 
 ## 2. What can be reused?
 
-- `:Observation` (core-foundation, "Something perceived by the agent",
+- `:Observation` (core-foundation, "A value or state observed or measured at a time by a person, a device, a service or an agent",
   subtype of `:Event`) — `:Fix` extends it; SOSA close-match.
 - `:Event` (core-foundation, `bfo:0000015`, equivalent to `schema:Event`) —
   the four event classes extend it.

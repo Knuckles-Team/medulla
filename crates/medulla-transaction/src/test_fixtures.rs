@@ -93,8 +93,9 @@ pub fn batch(identity: MutationScopeIdentity, batch_id: &str) -> MutationBatch {
                 query: "opaque".to_string(),
                 idempotency_key: None,
             },
-        }],
-        outbox: Vec::new(),
+        }]
+        .into(),
+        outbox: Default::default(),
         created_at_ms: 1,
     };
     batch

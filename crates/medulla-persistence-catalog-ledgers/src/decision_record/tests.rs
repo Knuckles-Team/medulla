@@ -168,6 +168,7 @@ fn request(tenant: &str) -> AssemblyRequest {
         prompts: Default::default(),
         step_contracts: Default::default(),
         template_key: None,
+        tool_set: None,
     }
 }
 
@@ -185,7 +186,7 @@ pub fn decided_under(
     policy: DecisionPolicy,
 ) -> Assembly {
     let entries = store
-        .assembly_candidates(tenant, &request(tenant).candidates)
+        .assembly_candidates(tenant, &request(tenant).candidates, &ToolSet::default())
         .expect("reads");
     let candidates = candidate_facts(&entries).expect("facts");
     let inputs = inputs(request(tenant), candidates, Vec::new(), policy).expect("inputs");
@@ -445,7 +446,7 @@ fn a_pinned_policy_component_decides_and_commits() {
     let mut asked = request(TENANT);
     asked.policy = DecisionPolicyRef::Pinned { component: pin };
     let entries = store
-        .assembly_candidates(TENANT, &asked.candidates)
+        .assembly_candidates(TENANT, &asked.candidates, &ToolSet::default())
         .expect("reads");
     let candidates = candidate_facts(&entries).expect("facts");
     let inputs = inputs(asked, candidates, Vec::new(), read).expect("inputs");

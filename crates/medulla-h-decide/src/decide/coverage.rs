@@ -50,13 +50,16 @@ pub(super) async fn coverage_for(
         decision::coverage::CAPABILITY_COVERAGE_RESULT_SCHEMA_VERSION,
     };
     use medulla_decision_types::decision::request::LibraryCandidateScope;
+    use medulla_h_decide_base::decide::family::support::scoped_tool_set;
 
     if request.tenant_id != verified.tenant() {
         return Err("ACCESS_DENIED: coverage tenant must match the verified request tenant".into());
     }
     let store = state.write().await.ensure_agent_library()?;
+    let asked = request.tool_set.as_ref();
+    let set = scoped_tool_set(state, verified, &request.candidates, asked).await?;
     let library: Vec<_> = store
-        .assembly_candidates(&request.tenant_id, &request.candidates)?
+        .assembly_candidates(&request.tenant_id, &request.candidates, &set)?
         .into_iter()
         .filter(|entry| entry.kind != AgentComponentKind::A2aAgentCard)
         .collect();
@@ -70,7 +73,7 @@ pub(super) async fn coverage_for(
         classification_under: None,
     };
     let a2a_cards: Vec<(String, Vec<String>)> = store
-        .assembly_candidates(&request.tenant_id, &card_scope)?
+        .assembly_candidates(&request.tenant_id, &card_scope, &set)?
         .into_iter()
         .map(|entry| (entry.component_id, entry.declared_capabilities))
         .collect();

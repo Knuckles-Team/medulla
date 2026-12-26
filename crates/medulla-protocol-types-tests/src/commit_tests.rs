@@ -21,8 +21,9 @@ fn graph_batch(identity: MutationScopeIdentity) -> MutationBatch {
             method: Method::RemoveNode {
                 node_id: "node-a".to_string(),
             },
-        }],
-        outbox: Vec::new(),
+        }]
+        .into(),
+        outbox: Default::default(),
         created_at_ms: 10,
     };
     batch
