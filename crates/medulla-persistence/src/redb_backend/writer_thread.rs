@@ -288,7 +288,7 @@ fn handle_cmd(
     stats: &RedbCommitStats,
 ) -> bool {
     let cmd = match cmd {
-        Cmd::Held { rights, write } => match rights.ask() {
+        Cmd::Held { rights, write } => match write.ask(&rights) {
             Ok(()) => *write,
             Err(refusal) => {
                 write.refuse(refusal);
@@ -395,6 +395,21 @@ fn in_graph_write<T>(
 ) -> Result<T, String> {
     let members = shard.graph_members(&[graph])?;
     in_write(shard, &members, label, rows)
+}
+
+/// Answer from `graph` in the turn of the writer, on everything written before. What `rows` would
+/// write is not kept: the group is never committed.
+fn in_graph_turn<T>(
+    shard: &Shard,
+    graph: &str,
+    label: &str,
+    rows: impl FnOnce(&ShardWrite<'_>) -> Result<T, String>,
+) -> Result<T, String> {
+    let members = shard.graph_members(&[graph])?;
+    let (group, batches) = shard.admit_maintenance(&members, &shard_write_attempt_id(label))?;
+    let answer = ShardWrite::open(shard, &group, &members, &batches).and_then(|turn| rows(&turn));
+    shard.mutations().abort_group(group)?;
+    answer
 }
 
 type ShardMember = (

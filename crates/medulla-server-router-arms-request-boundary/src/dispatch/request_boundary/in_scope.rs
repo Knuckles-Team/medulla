@@ -14,6 +14,9 @@ pub enum Admission {
     ToWrite,
     /// To read: a commit is refused.
     ToRead,
+    /// To read in the turn of a writer. The store asks the rights of the caller there, and a
+    /// commit is refused.
+    ToReadInTurn,
     /// A replicated apply, which was admitted where it was proposed.
     Replicated,
 }
@@ -30,7 +33,12 @@ pub async fn answered(
 ) -> Response {
     let agent = caller.agent_id();
     let admitted = match admission {
-        Admission::ToWrite => request_scope::admitted_to_write(state, caller).await,
+        Admission::ToWrite => {
+            Admitted::ToWrite(request_scope::held_when_judged(state, caller).await)
+        }
+        Admission::ToReadInTurn => {
+            Admitted::ToReadInTurn(request_scope::held_when_judged(state, caller).await)
+        }
         Admission::ToRead => Admitted::ToRead,
         Admission::Replicated => Admitted::Replicated,
     };

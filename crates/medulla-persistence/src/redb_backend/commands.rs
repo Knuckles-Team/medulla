@@ -676,11 +676,23 @@ impl Cmd {
         }
         // Asked here too, where a test shows the place that forgot to name its work.
         if rights.is_barred() {
-            let _ = rights.ask();
+            let _ = self.ask(&rights);
         }
         Self::Held {
             rights,
             write: Box::new(self),
+        }
+    }
+
+    /// Ask `rights` for this command: to read for the one that stores nothing, else to store.
+    #[track_caller]
+    pub(super) fn ask(
+        &self,
+        rights: &medulla_semantic_index::commit_rights::RightsAtCommit,
+    ) -> Result<(), String> {
+        match self {
+            Self::VerifyWorkItemClaimCapability { .. } => rights.ask_to_read(),
+            _ => rights.ask(),
         }
     }
 
