@@ -468,3 +468,5 @@ Each task line reads `- [ ] T001 [P] [US1] <ID> description`. One task per leaf 
   - Docs: `specs/orchestration-vocabulary/contracts/governed-actions.md`.
 - [ ] T235 [US4] MEDULLA-ORCH-VOCAB-R822 A terminal commit stores each output of the run.
 - [ ] T221 [US4] MEDULLA-ORCH-VOCAB-R823 RunOutputsRead pages the outputs of one run.
+- [x] T236 [US4] MEDULLA-ORCH-VOCAB-R824 Another way is a declared record of the graph.
+- [x] T237 [US4] MEDULLA-ORCH-VOCAB-R824.1 A declaration never covers a decision, a change or an unnamed fault.

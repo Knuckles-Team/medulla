@@ -1795,3 +1795,141 @@
     rdfs:comment "A task class is a kind of its parent task class. A descendant gap query follows these edges."@en ;
     rdfs:domain :TaskClass ;
     rdfs:range :TaskClass .
+
+# MEDULLA-ORCH-VOCAB-R824: another way is taken only when it is declared here.
+:DeclaredAlternative a owl:Class ;
+    rdfs:label "Declared Alternative"@en ;
+    rdfs:comment "A declared way that gives the result after the asked one failed or was left out, or the declared absence of a result. What is not declared is not taken."@en ;
+    rdfs:subClassOf bfo:0000001 .
+
+:Shortcut a owl:Class ;
+    rdfs:label "Shortcut"@en ;
+    rdfs:comment "A declared alternative that leaves a step out because a valid result of it is there."@en ;
+    rdfs:subClassOf :DeclaredAlternative .
+
+:EngineOperator a owl:Class ;
+    rdfs:label "Engine Operator"@en ;
+    rdfs:comment "A way of the engine to produce a result, named so that an alternative between two of them can be declared."@en ;
+    rdfs:subClassOf bfo:0000001 .
+
+:alternativeFor a owl:DatatypeProperty ;
+    rdfs:label "alternative for"@en ;
+    rdfs:comment "The step, tool or operator whose result is replaced or missing."@en ;
+    rdfs:domain :DeclaredAlternative ;
+    rdfs:range xsd:string .
+
+:alternativeUse a owl:DatatypeProperty ;
+    rdfs:label "alternative use"@en ;
+    rdfs:comment "The step, tool or operator that is used instead. Absent only when the loss is no_result."@en ;
+    rdfs:domain :DeclaredAlternative ;
+    rdfs:range xsd:string .
+
+:alternativeWhen a owl:DatatypeProperty ;
+    rdfs:label "alternative when"@en ;
+    rdfs:comment "The closed condition: not_connected, not_found, unsupported, timed_out, too_old, predecessor_ended or ended_with_fault."@en ;
+    rdfs:domain :DeclaredAlternative ;
+    rdfs:range xsd:string .
+
+:coversFault a owl:DatatypeProperty ;
+    rdfs:label "covers fault"@en ;
+    rdfs:comment "One fault code that ended_with_fault covers. There is no wildcard, and a refusal is never covered."@en ;
+    rdfs:domain :DeclaredAlternative ;
+    rdfs:range xsd:string .
+
+:alternativeEffect a owl:DatatypeProperty ;
+    rdfs:label "alternative effect"@en ;
+    rdfs:comment "read or write: whether the step can change something. A write whose end can be unknown has no alternative."@en ;
+    rdfs:domain :DeclaredAlternative ;
+    rdfs:range xsd:string .
+
+:alternativeLoss a owl:DatatypeProperty ;
+    rdfs:label "alternative loss"@en ;
+    rdfs:comment "What the person loses: complete, fresh, exact, slower, less_isolated, no_result or none."@en ;
+    rdfs:domain :DeclaredAlternative ;
+    rdfs:range xsd:string .
+
+:asksPerson a owl:DatatypeProperty ;
+    rdfs:label "asks person"@en ;
+    rdfs:comment "Whether a person is asked before the alternative is taken."@en ;
+    rdfs:domain :DeclaredAlternative ;
+    rdfs:range xsd:boolean .
+
+:alternativeOrder a owl:DatatypeProperty ;
+    rdfs:label "alternative order"@en ;
+    rdfs:comment "The place among the alternatives of one step. The lowest is tried first."@en ;
+    rdfs:domain :DeclaredAlternative ;
+    rdfs:range xsd:integer .
+
+:alternativeDeclaredBy a owl:DatatypeProperty ;
+    rdfs:label "alternative declared by"@en ;
+    rdfs:comment "Who declared it: product, operator, workflow or plan."@en ;
+    rdfs:domain :DeclaredAlternative ;
+    rdfs:range xsd:string .
+
+:alternativeVersion a owl:DatatypeProperty ;
+    rdfs:label "alternative version"@en ;
+    rdfs:comment "The version of the declaration. A run keeps the version it started with."@en ;
+    rdfs:domain :DeclaredAlternative ;
+    rdfs:range xsd:string .
+
+:skipsStep a owl:DatatypeProperty ;
+    rdfs:label "skips step"@en ;
+    rdfs:comment "The step that a shortcut leaves out."@en ;
+    rdfs:domain :Shortcut ;
+    rdfs:range xsd:string .
+
+:becauseResult a owl:DatatypeProperty ;
+    rdfs:label "because result"@en ;
+    rdfs:comment "The step or the kept result that makes the left-out step needless."@en ;
+    rdfs:domain :Shortcut ;
+    rdfs:range xsd:string .
+
+:validWhile a owl:DatatypeProperty ;
+    rdfs:label "valid while"@en ;
+    rdfs:comment "The closed rule for the kept result: same_input, same_source_versions or not_older_than."@en ;
+    rdfs:domain :Shortcut ;
+    rdfs:range xsd:string .
+
+:validForSeconds a owl:DatatypeProperty ;
+    rdfs:label "valid for seconds"@en ;
+    rdfs:comment "The longest age of the kept result under not_older_than."@en ;
+    rdfs:domain :Shortcut ;
+    rdfs:range xsd:integer .
+
+:ContinuousView a owl:NamedIndividual, :EngineOperator ;
+    rdfs:label "Continuous View"@en ;
+    rdfs:comment "A view that the engine keeps up to date with each write."@en .
+
+:ComputedView a owl:NamedIndividual, :EngineOperator ;
+    rdfs:label "Computed View"@en ;
+    rdfs:comment "The same view, computed when it is asked."@en .
+
+:ListWorkItems a owl:NamedIndividual, :EngineOperator ;
+    rdfs:label "List Work Items"@en ;
+    rdfs:comment "The read of work items over their index."@en .
+
+:RowFilter a owl:NamedIndividual, :EngineOperator ;
+    rdfs:label "Row Filter"@en ;
+    rdfs:comment "The same read, by a filter over all rows."@en .
+
+:ContinuousViewAlternative a owl:NamedIndividual, :DeclaredAlternative ;
+    :alternativeFor "ContinuousView" ;
+    :alternativeUse "ComputedView" ;
+    :alternativeWhen "unsupported" ;
+    :alternativeEffect "read" ;
+    :alternativeLoss "slower" ;
+    :asksPerson false ;
+    :alternativeOrder 1 ;
+    :alternativeDeclaredBy "product" ;
+    :alternativeVersion "1" .
+
+:ListWorkItemsAlternative a owl:NamedIndividual, :DeclaredAlternative ;
+    :alternativeFor "ListWorkItems" ;
+    :alternativeUse "RowFilter" ;
+    :alternativeWhen "unsupported" ;
+    :alternativeEffect "read" ;
+    :alternativeLoss "slower" ;
+    :asksPerson false ;
+    :alternativeOrder 1 ;
+    :alternativeDeclaredBy "product" ;
+    :alternativeVersion "1" .

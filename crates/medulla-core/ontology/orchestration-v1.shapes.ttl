@@ -468,3 +468,124 @@
 :PersonaShape a sh:NodeShape ;
     sh:targetClass :Persona ;
     sh:property [ sh:path :includes ; sh:minCount 1 ] .
+
+# MEDULLA-ORCH-VOCAB-R824.1: what may never have an alternative is refused here.
+:DeclaredAlternativeShape a sh:NodeShape ;
+    sh:targetClass :DeclaredAlternative, :Shortcut ;
+    sh:property [ sh:path :alternativeFor ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+        sh:message "An alternative names one step that it stands for." ] ;
+    sh:property [ sh:path :alternativeUse ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;
+    sh:property [ sh:path :alternativeWhen ;
+        sh:in ( "not_connected" "not_found" "unsupported" "timed_out" "too_old" "predecessor_ended" "ended_with_fault" ) ;
+        sh:message "The condition is one of the closed list. A refusal is no condition." ] ;
+    sh:property [ sh:path :coversFault ; sh:datatype xsd:string ; sh:pattern "^[A-Z][A-Z0-9_]*$" ;
+        sh:message "A covered fault is one whole code; there is no wildcard." ] ;
+    sh:property [ sh:path :coversFault ; sh:not [ sh:pattern "(DENIED|REFUSED|REQUIRED|UNAUTH|FORBIDDEN|ALLOWED|APPROV|SCOPE|PERMISSION|STOP|CANCEL|BUDGET|SPENT|LIMIT|QUOTA|USED_UP|UNCLEAR|UNKNOWN_END)" ] ;
+        sh:message "A refusal by a right, an approval, a person, a stop or a budget is never covered." ] ;
+    sh:property [ sh:path :alternativeEffect ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "read" "write" ) ;
+        sh:message "An alternative says whether its step reads or writes." ] ;
+    sh:property [ sh:path :alternativeLoss ; sh:minCount 1 ;
+        sh:in ( "complete" "fresh" "exact" "slower" "less_isolated" "no_result" "none" ) ;
+        sh:message "An alternative names its loss from the closed list." ] ;
+    sh:property [ sh:path :asksPerson ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:boolean ;
+        sh:message "An alternative says whether a person is asked." ] ;
+    sh:property [ sh:path :alternativeOrder ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ;
+        sh:message "An alternative has one place in the order." ] ;
+    sh:property [ sh:path :alternativeDeclaredBy ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "product" "operator" "workflow" "plan" ) ;
+        sh:message "An alternative says who declared it." ] ;
+    sh:property [ sh:path :alternativeVersion ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+        sh:message "An alternative has one version." ] ;
+    sh:sparql [
+        sh:message "An alternative names its condition; only a shortcut has none." ;
+        sh:select """
+            PREFIX : <https://knuckles-team.github.io/ontology/core#>
+            SELECT $this WHERE {
+                $this :alternativeFor ?step .
+                FILTER NOT EXISTS { $this :alternativeWhen ?when }
+                FILTER NOT EXISTS { $this a :Shortcut }
+            }
+        """
+    ],
+    [
+        sh:message "ended_with_fault names each fault code that it covers." ;
+        sh:select """
+            PREFIX : <https://knuckles-team.github.io/ontology/core#>
+            SELECT $this WHERE {
+                $this :alternativeWhen "ended_with_fault" .
+                FILTER NOT EXISTS { $this :coversFault ?code }
+            }
+        """
+    ],
+    [
+        sh:message "A fault code is covered only under ended_with_fault." ;
+        sh:select """
+            PREFIX : <https://knuckles-team.github.io/ontology/core#>
+            SELECT $this WHERE {
+                $this :coversFault ?code .
+                FILTER NOT EXISTS { $this :alternativeWhen "ended_with_fault" }
+            }
+        """
+    ],
+    [
+        sh:message "A step that writes has no alternative after a fault or a passed time, because its end can be unknown." ;
+        sh:select """
+            PREFIX : <https://knuckles-team.github.io/ontology/core#>
+            SELECT $this WHERE {
+                $this :alternativeEffect "write" ; :alternativeWhen ?when .
+                FILTER (?when = "ended_with_fault" || ?when = "timed_out")
+            }
+        """
+    ],
+    [
+        sh:message "Without another way the loss is no_result or complete." ;
+        sh:select """
+            PREFIX : <https://knuckles-team.github.io/ontology/core#>
+            SELECT $this WHERE {
+                $this :alternativeLoss ?loss .
+                FILTER NOT EXISTS { $this :alternativeUse ?way }
+                FILTER NOT EXISTS { $this a :Shortcut }
+                FILTER (?loss != "no_result" && ?loss != "complete")
+            }
+        """
+    ],
+    [
+        sh:message "The loss none stands alone." ;
+        sh:select """
+            PREFIX : <https://knuckles-team.github.io/ontology/core#>
+            SELECT $this WHERE {
+                $this :alternativeLoss "none" ; :alternativeLoss ?loss .
+                FILTER (?loss != "none")
+            }
+        """
+    ],
+    [
+        sh:message "Only the product or an operator takes the loss less_isolated." ;
+        sh:select """
+            PREFIX : <https://knuckles-team.github.io/ontology/core#>
+            SELECT $this WHERE {
+                $this :alternativeLoss "less_isolated" ; :alternativeDeclaredBy ?who .
+                FILTER (?who != "product" && ?who != "operator")
+            }
+        """
+    ] .
+
+:ShortcutShape a sh:NodeShape ;
+    sh:targetClass :Shortcut ;
+    sh:property [ sh:path :skipsStep ; sh:minCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+        sh:message "A shortcut names each step that it leaves out." ] ;
+    sh:property [ sh:path :becauseResult ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+        sh:message "A shortcut names the result that makes the step needless." ] ;
+    sh:property [ sh:path :validWhile ; sh:minCount 1 ;
+        sh:in ( "same_input" "same_source_versions" "not_older_than" ) ;
+        sh:message "A shortcut names the rule under which the kept result is valid." ] ;
+    sh:property [ sh:path :validForSeconds ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ] ;
+    sh:sparql [
+        sh:message "not_older_than names its longest age." ;
+        sh:select """
+            PREFIX : <https://knuckles-team.github.io/ontology/core#>
+            SELECT $this WHERE {
+                $this :validWhile "not_older_than" .
+                FILTER NOT EXISTS { $this :validForSeconds ?age }
+            }
+        """
+    ] .
