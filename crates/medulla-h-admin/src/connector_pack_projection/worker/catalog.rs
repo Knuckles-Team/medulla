@@ -61,6 +61,7 @@ use medulla_server_api_knob_config::routed_write_coalescer::{before_the_lane, wi
 use medulla_server_blob::blob::BlobStateExt;
 use medulla_types_contract::contract::{Digest256, ResourceId};
 
+use super::window::Seat;
 use super::RetryAt;
 use crate::admin::connector_pack::reproject::projection_error_code;
 use crate::connector_pack_projection::failure_words::{
@@ -108,6 +109,7 @@ pub(super) async fn follow(
     tenant: &str,
     connector: &ResourceId,
     ready: bool,
+    seat: &Seat,
 ) -> Result<bool, String> {
     let (library, scope, name) = (Arc::clone(store), tenant.to_string(), connector.clone());
     let head = blocking(move || library.described_connector_pack(&scope, &name)).await?;
@@ -175,9 +177,14 @@ pub(super) async fn follow(
         if change.size() == 0 && change.classes.is_empty() {
             break;
         }
-        match write_together(state, change).await {
+        let written = {
+            let _held = at_rest(change.size()).await?;
+            seat.rest();
+            write_together(state, change).await
+        };
+        match written {
             Ok(()) => break,
-            Err(error) if attempt < ATTEMPTS && overtaken(&error) => {}
+            Err(error) if attempt < ATTEMPTS && overtaken(&error) => seat.resume(),
             Err(error) if overtaken(&error) => {
                 return Err(format!("PACK_PROJECTION_STORE_BUSY: {error}"))
             }
@@ -639,6 +646,20 @@ fn connector_part(triple: &Triple) -> bool {
             && triple.object.to_string() == format!("<{CP}Connector>"))
         || predicate == format!("{CP}packVersion")
         || predicate == format!("{CAT}lineageTo")
+}
+
+/// How many triples the changes that wait for a commit may hold together, so that packs which
+/// gave their place away do not fill the memory. A larger change waits until it is alone.
+const TRIPLES_AT_REST: u32 = 1_000_000;
+
+/// Until a change of `triples` may rest. The pack keeps its place meanwhile, so no further one
+/// starts.
+async fn at_rest(triples: usize) -> Result<tokio::sync::SemaphorePermit<'static>, String> {
+    static ROOM: tokio::sync::Semaphore =
+        tokio::sync::Semaphore::const_new(TRIPLES_AT_REST as usize);
+    let wanted = u32::try_from(triples).map_or(TRIPLES_AT_REST, |size| size.min(TRIPLES_AT_REST));
+    let closed = |_| "UNAVAILABLE: the room for waiting catalogs is closed".to_string();
+    ROOM.acquire_many(wanted).await.map_err(closed)
 }
 
 type Waiting = (Arc<Change>, oneshot::Sender<Result<(), String>>);

@@ -178,6 +178,8 @@ pub mod worker {
         retried: Retried,
         committed_graphs: usize,
         settled: usize,
+        /// The most rows that were worked on at once and that rested at once, since the last report.
+        most: (usize, usize),
         since: Instant,
     }
 
@@ -266,6 +268,10 @@ pub mod worker {
                 self.report_progress();
             }
         }
+
+        fn occupied(&mut self, working: usize, resting: usize) {
+            self.most = (self.most.0.max(working), self.most.1.max(resting));
+        }
     }
 
     impl<C: Fn() -> RetryAt> ImportStream<'_, C> {
@@ -315,9 +321,12 @@ pub mod worker {
             let rows = std::mem::take(&mut self.settled);
             let committed_graphs = std::mem::take(&mut self.committed_graphs);
             let since = std::mem::replace(&mut self.since, Instant::now());
+            let (most_at_work, most_at_rest) = std::mem::take(&mut self.most);
             tracing::info!(
                 rows,
                 committed_graphs,
+                most_at_work,
+                most_at_rest,
                 elapsed_ms = u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX),
                 "connector pack projection: projected rows of the import outbox"
             );
@@ -418,17 +427,18 @@ pub mod worker {
             retried: Arc::clone(&retried),
             committed_graphs: 0,
             settled: 0,
+            most: (0, 0),
             since: Instant::now(),
         };
         let limits = window::Limits {
             side_by_side: packs_side_by_side(),
             held: HELD,
         };
-        let swept = window::sweep(&mut stream, limits, |record| {
+        let swept = window::sweep(&mut stream, limits, |record, seat| {
             let (state, store, tenant) = (Arc::clone(state), Arc::clone(&store), tenant.clone());
             let retried = Arc::clone(&retried);
             async move {
-                let decision = decide(&state, &store, &tenant, record.as_ref(), clock());
+                let decision = decide(&state, &store, &tenant, record.as_ref(), clock(), &seat);
                 let outcome = match tokio::time::timeout(longest, decision).await {
                     Ok(outcome) => outcome,
                     Err(_) => {
@@ -590,11 +600,12 @@ pub mod worker {
         tenant: &str,
         connector: Option<&ResourceId>,
         retry_at: RetryAt,
+        seat: &window::Seat,
     ) -> Outcome {
         match connector {
             None => (Some(OutboxRejectReason::InvalidEvent), false),
             Some(connector) => {
-                match project(state, store, tenant, connector, retry_at).await {
+                match project(state, store, tenant, connector, retry_at, seat).await {
                     Ok(projected) => (None, projected),
                     Err(error) => {
                         // MEDULLA-TYPED-PACKS-R096.2: the row is resolved either way so
@@ -721,11 +732,12 @@ pub mod worker {
         tenant: &str,
         connector: &ResourceId,
         at: RetryAt,
+        seat: &window::Seat,
     ) -> Result<bool, String> {
         let projected = project_graph(state, store, tenant, connector, at).await;
         // A withdrawn pack leaves the catalog also when its own graph cannot be projected.
         let ready = projected.is_ok();
-        let followed = catalog::follow(state, store, tenant, connector, ready).await;
+        let followed = catalog::follow(state, store, tenant, connector, ready, seat).await;
         if let Err(error) = &followed {
             let recorded = catalog::fail(state, store, tenant, connector, at, error).await;
             report_unrecorded(connector, recorded);
@@ -1043,7 +1055,8 @@ pub mod worker {
             tenant: &str,
             connector: &medulla_types_contract::contract::ResourceId,
         ) -> Result<bool, String> {
-            super::project(state, store, tenant, connector, super::RetryAt::now()).await
+            let (at, seat) = (super::RetryAt::now(), super::window::Seat::alone());
+            super::project(state, store, tenant, connector, at, &seat).await
         }
 
         /// One sweep over the deployment tenant's component revision stream.

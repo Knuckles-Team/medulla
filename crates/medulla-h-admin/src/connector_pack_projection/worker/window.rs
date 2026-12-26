@@ -6,18 +6,22 @@
 //! waits for an earlier one of its own key takes no place, so many rows of one connector leave
 //! the places to the others.
 //!
-//! Two limits are fixed: how many rows are decided side by side, and how many claimed rows wait
-//! for their turn to be settled.
+//! A row that waits for something it cannot speed up, such as the commit it shares with others,
+//! says so at its [`Seat`]. It rests, and the next row takes its place (MEDULLA-TYPED-PACKS-R106.32).
+//!
+//! Two limits are fixed: how many rows are worked on side by side, and how many claimed rows wait
+//! for their turn to be settled, those at rest included.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
 
+use tokio::sync::mpsc;
 use tokio::task::{Id, JoinError, JoinSet};
 
 /// The fixed limits of one sweep.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Limits {
-    /// Rows decided at the same time.
+    /// Rows worked on at the same time.
     pub(super) side_by_side: usize,
     /// Rows claimed and not yet settled, those being decided included.
     pub(super) held: usize,
@@ -45,11 +49,45 @@ pub(super) trait Stream {
 
     /// Settle rows, in the order of the stream. A row whose task failed has no outcome.
     async fn settle(&mut self, rows: Vec<(Self::Lease, Option<Self::Outcome>)>);
+
+    /// How many rows are worked on and how many rest, each time that changes.
+    fn occupied(&mut self, working: usize, resting: usize);
+}
+
+/// The place of a row that is being decided. Dropping it says nothing: a row ends with its task.
+pub(super) struct Seat {
+    position: usize,
+    tell: mpsc::UnboundedSender<Told>,
+}
+
+/// The position of a row, and whether it rests from now on.
+type Told = (usize, bool);
+
+impl Seat {
+    /// The row waits for others from now on, and its place is free.
+    pub(super) fn rest(&self) {
+        // A sweep that is gone gives no places.
+        let _ = self.tell.send((self.position, true));
+    }
+
+    /// The row is worked on again. It does not wait for a place: it holds what it has read, and
+    /// the others that start wait until enough places are free again.
+    pub(super) fn resume(&self) {
+        let _ = self.tell.send((self.position, false));
+    }
+
+    /// A place outside of any sweep.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(super) fn alone() -> Self {
+        let (tell, _) = mpsc::unbounded_channel();
+        Self { position: 0, tell }
+    }
 }
 
 enum Progress<R, O> {
     Waiting(R),
     Running,
+    Resting,
     Decided(Option<O>),
 }
 
@@ -81,15 +119,15 @@ impl<L, R, O> Window<L, R, O> {
         let mut keys = HashSet::new();
         let mut busy = 0;
         for row in &self.held {
-            let decided = matches!(row.progress, Progress::Decided(_));
-            if decided {
+            if matches!(row.progress, Progress::Decided(_)) {
                 continue;
             }
-            // A row behind another one of its key takes no place.
-            busy += match &row.key {
-                Some(key) => usize::from(keys.insert(key.as_str())),
-                None => 1,
+            // A row behind another one of its key takes no place, and neither does one at rest.
+            let first = match &row.key {
+                Some(key) => keys.insert(key.as_str()),
+                None => true,
             };
+            busy += usize::from(first && !matches!(row.progress, Progress::Resting));
         }
         let free = self.limits.side_by_side.saturating_sub(busy);
         free.min(self.limits.held.saturating_sub(self.held.len()))
@@ -106,8 +144,7 @@ impl<L, R, O> Window<L, R, O> {
     /// The first row that can start: a place is free and no earlier row of its key is
     /// undecided. Answers its position in the sweep.
     fn start(&mut self) -> Option<(usize, R)> {
-        let running = |row: &&Held<L, R, O>| matches!(row.progress, Progress::Running);
-        if self.held.iter().filter(running).count() >= self.limits.side_by_side {
+        if self.occupied().0 >= self.limits.side_by_side {
             return None;
         }
         let at = (0..self.held.len()).find(|&at| self.can_start(at))?;
@@ -126,6 +163,32 @@ impl<L, R, O> Window<L, R, O> {
                 && !matches!(earlier.progress, Progress::Decided(_))
         };
         matches!(row.progress, Progress::Waiting(_)) && !self.held.range(..at).any(blocked)
+    }
+
+    /// How many rows are worked on and how many rest.
+    fn occupied(&self) -> (usize, usize) {
+        let mut count = (0, 0);
+        for row in &self.held {
+            match row.progress {
+                Progress::Running => count.0 += 1,
+                Progress::Resting => count.1 += 1,
+                Progress::Waiting(_) | Progress::Decided(_) => {}
+            }
+        }
+        count
+    }
+
+    /// What a row said at its seat. One that is decided already has no place to give.
+    fn told(&mut self, (position, rests): Told) {
+        let row = position.checked_sub(self.first);
+        let Some(row) = row.and_then(|at| self.held.get_mut(at)) else {
+            return;
+        };
+        match (&row.progress, rests) {
+            (Progress::Running, true) => row.progress = Progress::Resting,
+            (Progress::Resting, false) => row.progress = Progress::Running,
+            _ => {}
+        }
     }
 
     fn decided(&mut self, position: usize, outcome: Option<O>) {
@@ -160,7 +223,7 @@ pub(super) async fn sweep<S, D, F>(
 where
     S: Stream,
     S::Outcome: Send + 'static,
-    D: Fn(S::Record) -> F,
+    D: Fn(S::Record, Seat) -> F,
     F: Future<Output = S::Outcome> + Send + 'static,
 {
     let mut window = Window::new(limits);
@@ -168,7 +231,12 @@ where
     let mut running: HashMap<Id, usize> = HashMap::new();
     let mut claimed = 0;
     let mut failure = None;
+    let mut occupied = (0, 0);
+    let (tell, mut heard) = mpsc::unbounded_channel();
     loop {
+        while let Ok(told) = heard.try_recv() {
+            window.told(told);
+        }
         let decided = window.take_decided();
         if !decided.is_empty() {
             stream.settle(decided).await;
@@ -187,8 +255,17 @@ where
             }
         }
         while let Some((position, record)) = window.start() {
-            let task = tasks.spawn(medulla_server_api::request_scope::task(decide(record)));
-            running.insert(task.id(), position);
+            let seat = Seat {
+                position,
+                tell: tell.clone(),
+            };
+            let work = medulla_server_api::request_scope::task(decide(record, seat));
+            running.insert(tasks.spawn(work).id(), position);
+        }
+        let now = window.occupied();
+        if now != occupied {
+            occupied = now;
+            stream.occupied(now.0, now.1);
         }
         if tasks.is_empty() {
             return failure.map_or(Ok(claimed), Err);
@@ -201,6 +278,7 @@ where
                     window.decided(position, outcome);
                 }
             }
+            Some(told) = heard.recv() => window.told(told),
             () = stream.arrival(), if wakes => {}
         }
     }
@@ -243,6 +321,10 @@ mod tests {
         next: usize,
         settled: Vec<(usize, Option<bool>)>,
         most_held: usize,
+        most_working: usize,
+        most_resting: usize,
+        /// Connectors whose rows rest for all their turns.
+        rests: &'static [&'static str],
         claims_fail_after: usize,
         log: Log,
     }
@@ -254,6 +336,9 @@ mod tests {
                 next: 0,
                 settled: Vec::new(),
                 most_held: 0,
+                most_working: 0,
+                most_resting: 0,
+                rests: &[],
                 claims_fail_after: usize::MAX,
                 log: Log::default(),
             }
@@ -263,14 +348,18 @@ mod tests {
             let (now, most) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
             let log = Arc::clone(&self.log);
             let peak = Arc::clone(&most);
+            let rests = self.rests;
             let result = sweep(
                 self,
                 limits,
-                move |(connector, turns): (&'static str, u64)| {
+                move |(connector, turns): (&'static str, u64), seat| {
                     let (now, most, log) = (Arc::clone(&now), Arc::clone(&peak), Arc::clone(&log));
                     async move {
                         most.fetch_max(now.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
                         log.lock().unwrap().push(format!("start {connector}"));
+                        if rests.contains(&connector) {
+                            seat.rest();
+                        }
                         for _ in 0..turns {
                             tokio::task::yield_now().await;
                         }
@@ -322,6 +411,11 @@ mod tests {
 
         async fn settle(&mut self, rows: Vec<(usize, Option<bool>)>) {
             self.settled.extend(rows);
+        }
+
+        fn occupied(&mut self, working: usize, resting: usize) {
+            self.most_working = self.most_working.max(working);
+            self.most_resting = self.most_resting.max(resting);
         }
     }
 
@@ -391,5 +485,72 @@ mod tests {
         let (claimed, most) = script.run(LIMITS).await;
         assert_eq!((claimed, most), (Ok(4), LIMITS.side_by_side));
         assert!(script.at("end a") < script.at("end slow"));
+    }
+
+    /// Rows that wait for a shared commit give their places to the rows behind them, which start
+    /// and end before the waiting ones do.
+    // spec: MEDULLA-TYPED-PACKS-R106.32
+    #[tokio::test]
+    async fn a_row_at_rest_gives_its_place_to_the_next_one() {
+        let rows = [("a", 900), ("b", 900), ("c", 900), ("d", 10)];
+        let mut script = Script::new(&rows);
+        script.rests = &["a", "b", "c"];
+        let (claimed, _) = script.run(LIMITS).await;
+        assert_eq!(claimed, Ok(4));
+        assert!(script.at("end d") < script.at("end a"));
+        assert_eq!(script.most_resting, 3);
+        assert!(script.most_working <= LIMITS.side_by_side);
+        let order: Vec<usize> = script.settled.iter().map(|(lease, _)| *lease).collect();
+        assert_eq!(order, [0, 1, 2, 3]);
+    }
+
+    /// Rest does not lift the bound of the claimed rows, and a row behind a resting one of its own
+    /// connector still waits for it.
+    // spec: MEDULLA-TYPED-PACKS-R106.32
+    #[tokio::test]
+    async fn rows_at_rest_count_as_claimed_and_keep_their_connector() {
+        let mut rows = vec![("same", 50), ("same", 1)];
+        rows.extend([
+            ("a", 40),
+            ("b", 40),
+            ("c", 40),
+            ("d", 40),
+            ("e", 1),
+            ("f", 1),
+        ]);
+        let mut script = Script::new(&rows);
+        script.rests = &["same", "a", "b", "c", "d"];
+        let (claimed, _) = script.run(LIMITS).await;
+        assert_eq!(claimed, Ok(8));
+        assert_eq!(script.most_held, LIMITS.held);
+        let log = script.log.lock().unwrap().clone();
+        let same: Vec<&String> = log.iter().filter(|line| line.ends_with("same")).collect();
+        assert_eq!(same, ["start same", "end same", "start same", "end same"]);
+    }
+
+    /// What a row says after it was settled changes nothing, and one that is worked on again has
+    /// its place back.
+    // spec: MEDULLA-TYPED-PACKS-R106.32
+    #[test]
+    fn a_late_word_of_a_row_changes_nothing() {
+        let mut window: Window<usize, (), bool> = Window::new(LIMITS);
+        for lease in 0..2 {
+            window.push(Row {
+                lease,
+                key: None,
+                record: (),
+            });
+            window.start();
+        }
+        assert_eq!((window.occupied(), window.room()), ((2, 0), 0));
+        window.told((0, true));
+        assert_eq!((window.occupied(), window.room()), ((1, 1), 1));
+        window.told((0, false));
+        assert_eq!((window.occupied(), window.room()), ((2, 0), 0));
+        window.decided(0, Some(true));
+        window.told((0, true));
+        assert_eq!(window.take_decided().len(), 1);
+        window.told((0, true));
+        assert_eq!(window.occupied(), (1, 0));
     }
 }
