@@ -153,6 +153,7 @@ WITNESS = {
     "predicate": "http://example.org/name",
     "object": "Alice",
     "object_kind": "literal",
+    "source": None,
 }
 ALICE = {"kind": "literal", "value": "Alice", "datatype": XSD_STRING}
 ALICE_TERM = models.SparqlTerm(

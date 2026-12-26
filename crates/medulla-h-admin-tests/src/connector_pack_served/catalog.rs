@@ -303,7 +303,7 @@ async fn the_address_of_a_resource_is_stored_without_its_secrets() {
         name,
         &[
             tool(name, "list", "l"),
-            resource("https://ann:hidden@host/a", "orders-a"),
+            resource("https://ann:secret-hidden@host/a", "orders-a"),
             resource("https://host/b?token=hidden", "orders-b"),
             resource("data://demo/%2Fhome%2Fhidden", "orders-c"),
         ],
